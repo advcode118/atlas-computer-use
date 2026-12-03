@@ -221,9 +221,19 @@ def test_www_alias_is_allowed_for_auto_derived_compile_hosts_but_not_strict_fetc
 
     log = [["GET", final, True, False]]
     entry, why = c.compile_one(READ, start, "Answer", requests=log,
-                               site="sqlite.org", allowed_hosts=["sqlite.org"])
+                               site="sqlite.org", allowed_hosts=["sqlite.org"],
+                               allowed_hosts_auto_derived=True)
     assert why == "ok" and entry["final_url"] == final
+    assert entry["allowed_hosts_auto_derived"] is True
     assert c.replay(entry)["answer"] == "Answer"
+
+    explicit_entry, explicit_why = c.compile_one(READ, start, "Answer", requests=log,
+                                                 site="sqlite.org", allowed_hosts=["sqlite.org"])
+    assert explicit_entry is None and "outside the allowed site host set" in explicit_why
+
+    explicit_replay = c.replay(entry, allowed_hosts=["sqlite.org"])
+    assert explicit_replay["answer"] is None
+    assert "outside the allowed site host set" in explicit_replay["error"]
 
 
 def test_multi_host_compile_envelope_does_not_widen_www_alias(monkeypatch):

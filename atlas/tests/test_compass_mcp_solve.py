@@ -742,3 +742,98 @@ def test_mcp_solve_tool_is_registered_and_does_not_block_event_loop(isolated_sto
 
     anyio.run(exercise)
     manager.close_all()
+
+
+def test_commit_audit_includes_get_unknown_method_and_navigation_evidence_fail_closed():
+    from atlas.compass.mcp_session import _commit_safety_audit
+
+    receipt = {
+        "final_url": "http://one.test/final",
+        "visited_urls": ["http://one.test/visited"],
+        "nav_log": ["http://one.test/nav"],
+        "requests": [
+            {"method": "GET", "url": "http://one.test/read", "navigation": False},
+            {"method": "POST", "url": "http://one.test/commit", "navigation": False},
+            {"url": "http://one.test/unknown-method", "navigation": False},
+        ],
+    }
+    trusted, detail = _commit_safety_audit(CompassResult(status="completed", receipts=[receipt]))
+
+    assert trusted["http_request_count"] == 3
+    assert trusted["write_request_count"] == 1
+    assert trusted["unknown_method_request_count"] == 1
+    assert trusted["audit_status"] == "unknown"
+    assert trusted["audit_complete"] is False
+    assert "http://" not in json.dumps(trusted)  # trusted control summary stays free of evidence URLs
+    rows = detail["http_requests"]
+    assert [(row["method"], row["url"]) for row in rows] == [
+        ("GET", "http://one.test/read"),
+        ("POST", "http://one.test/commit"),
+        (None, "http://one.test/unknown-method"),
+    ]
+    navigation = {(row["kind"], row["url"], row["receipt_source"], row["receipt_index"]) for row in detail["navigation_urls"]}
+    assert ("visited_url", "http://one.test/visited", "accepted", 0) in navigation
+    assert ("navigation_url", "http://one.test/nav", "accepted", 0) in navigation
+    assert ("final_url", "http://one.test/final", "accepted", 0) in navigation
+
+
+def test_autonomous_only_solve_is_exactly_one_shot_per_manager(isolated_store):
+    state, factory = make_harness()
+    manager = manager_for(factory, CompassMCPPolicy(autonomous_only=True))
+
+    first = manager.solve_goal(goal="get answer", granted_hosts=["one.test"])
+    second = manager.solve_goal(goal="get answer", granted_hosts=["one.test"])
+
+    assert first["status"] == "completed"
+    assert second["ok"] is False
+    assert second["error_code"] == "one_shot_exhausted"
+    assert second["terminal"] is True
+    manager.close_all()
+
+
+def test_autonomous_only_server_registers_only_solve_goal(isolated_store):
+    state, factory = make_harness()
+    manager = manager_for(factory, CompassMCPPolicy(autonomous_only=True))
+    server = create_mcp_server(manager=manager)
+
+    tools = anyio.run(server.list_tools)
+    assert [tool.name for tool in tools] == ["compass_solve_goal"]
+    schema = tools[0].input_schema
+    assert "goal" in schema["required"]
+    assert "session_id" not in schema["properties"]
+    manager.close_all()
+
+    default_manager = manager_for(factory)
+    default_names = {tool.name for tool in anyio.run(create_mcp_server(manager=default_manager).list_tools)}
+    assert "compass_start_goal" in default_names and "compass_solve_goal" in default_names
+    default_manager.close_all()
+
+
+def test_large_policy_projection_is_compacted_and_actual_wire_frame_is_capped(isolated_store):
+    long_label = "a" * 60
+    huge_hosts = tuple(f"h{i}.{long_label}.example.test" for i in range(1200))
+    manager = manager_for(make_harness()[1], CompassMCPPolicy(allowed_hosts=huge_hosts))
+    server = create_mcp_server(manager=manager)
+
+    async def exercise():
+        called = await server.call_tool("compass_solve_goal", {"goal": "read one.test"})
+        payload = called.structured_content
+        wire = (called.model_dump_json(by_alias=True) + "\n").encode("utf-8")
+        assert len(wire) <= 64 * 1024
+        assert payload["ok"] is False
+        assert payload["result"] is None
+        policy = payload["trusted"]["policy"]
+        assert len(json.dumps(policy)) < 8 * 1024
+        assert b"h1199.example.test" not in wire
+
+    anyio.run(exercise)
+    manager.close_all()
+
+
+def test_autonomous_only_cli_flag_sets_policy_and_defaults_off():
+    import argparse
+    from atlas.compass.mcp_session import add_policy_arguments, policy_from_args
+
+    parser = add_policy_arguments(argparse.ArgumentParser())
+    assert policy_from_args(parser.parse_args([])).autonomous_only is False
+    assert policy_from_args(parser.parse_args(["--autonomous-only"])).autonomous_only is True

@@ -44,6 +44,10 @@ class _H(http.server.BaseHTTPRequestHandler):
             self.send_response(302)
             self.send_header("Location", "http://169.254.169.254/latest/meta-data")
             self.end_headers()
+        elif self.path == "/redirect-www":
+            self.send_response(302)
+            self.send_header("Location", "http://www.example.test/payload.bin")
+            self.end_headers()
         else:
             self.send_response(404)
             self.end_headers()
@@ -173,3 +177,49 @@ def test_egress_nets_setting_admits_only_the_named_non_private_range(monkeypatch
     for bad in ("10.0.0.2", "127.0.0.1", "169.254.169.254", "192.168.1.1", "::1"):
         with pytest.raises(RuntimeError):
             rt._public_ip(bad)  # never private, loopback or metadata, whatever the setting says
+
+
+def test_operator_host_envelope_exact_wildcard_port_and_no_implicit_www(monkeypatch):
+    import json
+
+    def entries(*values):
+        monkeypatch.setenv("ATLAS_PARAMS", json.dumps({"__atlas_allowed_hosts": list(values)}))
+
+    entries("example.test")
+    rt._check_url("https://example.test/a.pdf")
+    with pytest.raises(RuntimeError, match="operator allowed host"):
+        rt._check_url("https://www.example.test/a.pdf")  # no implicit www widening
+    with pytest.raises(RuntimeError, match="operator allowed host"):
+        rt._check_url("https://sub.example.test/a.pdf")
+
+    entries("*.example.test")
+    rt._check_url("https://www.example.test/a.pdf")
+    rt._check_url("https://deep.sub.example.test/a.pdf")
+    with pytest.raises(RuntimeError, match="operator allowed host"):
+        rt._check_url("https://example.test/a.pdf")  # wildcard does not include the apex
+
+    entries("example.test:8443")
+    rt._check_url("https://example.test:8443/a.pdf")
+    with pytest.raises(RuntimeError, match="operator allowed host"):
+        rt._check_url("https://example.test/a.pdf")
+
+
+def test_operator_host_envelope_blocks_original_url_and_each_redirect(server, public_loopback, monkeypatch):
+    import json
+    port = server.rsplit(":", 1)[1]
+    monkeypatch.setenv("ATLAS_PARAMS", json.dumps({"__atlas_allowed_hosts": [f"127.0.0.1:{port}"]}))
+    with pytest.raises(RuntimeError, match="DOWNLOAD_BLOCKED"):
+        rt.download_file(_Page("a", "http://www.example.test/form.pdf"), "a")  # blocked before DNS/connect
+    with pytest.raises(RuntimeError, match="DOWNLOAD_BLOCKED"):
+        rt.download_file(_Page("a", server + "/redirect-www"), "a")  # redirect hop blocked before following
+    assert rt._dl_finish() == []
+
+
+def test_browser_host_policy_preserves_non_network_schemes_and_fails_closed_http():
+    entries = ("example.test",)
+    assert rt._browser_url_allowed_by_host_policy("https://example.test/x", entries) is True
+    assert rt._browser_url_allowed_by_host_policy("https://www.example.test/x", entries) is False
+    assert rt._browser_url_allowed_by_host_policy("http://", entries) is False
+    assert rt._browser_url_allowed_by_host_policy("data:text/html,hello", entries) is True
+    assert rt._browser_url_allowed_by_host_policy("blob:https://example.test/id", entries) is True
+    assert rt._browser_url_allowed_by_host_policy("about:blank", entries) is True

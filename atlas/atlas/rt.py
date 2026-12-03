@@ -868,6 +868,12 @@ def _check_url(url):
         raise RuntimeError("DOWNLOAD_BLOCKED: credentials in URL")
     if not p.hostname:
         raise RuntimeError("DOWNLOAD_BLOCKED: no host")
+    entries, strict = _allowed_host_policy()
+    if strict:
+        if not entries or not _strict_url_host_allowed(url, entries):
+            raise RuntimeError("DOWNLOAD_BLOCKED: host is outside the operator allowed host scope")
+    elif entries and _host_key(p.netloc) != _host_key(entries[0]):
+        raise RuntimeError("DOWNLOAD_BLOCKED: host is outside the allowed host scope")
     return p
 
 
@@ -1596,6 +1602,30 @@ def _strict_url_host_allowed(url, entries):
         elif (target_host, target_port) == (pattern_host, pattern_port):
             return True
     return False
+
+
+def _browser_url_allowed_by_host_policy(url, entries):
+    """Whether one browser request may be sent under the strict operator host envelope.
+
+    Only http(s) can contact a network host here; data:, blob:, about: and other browser-internal
+    schemes keep their existing behavior.  Malformed or hostless http(s) URLs fail closed.
+    """
+    text = str(url or "")
+    if not text:
+        return False
+    try:
+        parts = urllib.parse.urlsplit(text)
+    except (TypeError, ValueError):
+        return False
+    if parts.scheme.lower() not in ("http", "https"):
+        return True
+    return _strict_url_host_allowed(text, entries)
+
+
+def _record_host_policy_block(context, url):
+    sink = getattr(context, "_atlas_host_blocked_sink", None) if context is not None else None
+    if isinstance(sink, list):
+        sink.append(str(url or "")[:500])
 
 
 def _dict_answer_context_values(answer, limit=8):
@@ -2435,19 +2465,12 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             def _host_policy(route):
                 context = host_context_ref()
                 state = getattr(context, "_atlas_host_policy_state", None) if context is not None else None
-                request = route.request
-                try:
-                    navigation = _main_frame_document_navigation(request)
-                except Exception:  # noqa: BLE001 - uncertainty about a document navigation fails closed
-                    navigation = str(getattr(request, "resource_type", "") or "").casefold() == "document"
-                if not state or not state.get("active") or not navigation:
+                if not state or not state.get("active"):
                     return route.fallback()
-                url = str(getattr(request, "url", "") or "")
-                if _strict_url_host_allowed(url, tuple(state.get("entries") or ())):
+                url = str(getattr(route.request, "url", "") or "")
+                if _browser_url_allowed_by_host_policy(url, tuple(state.get("entries") or ())):
                     return route.fallback()
-                sink = getattr(context, "_atlas_host_blocked_sink", None) if context is not None else None
-                if isinstance(sink, list):
-                    sink.append(url[:500])
+                _record_host_policy_block(context, url)
                 return route.abort()
             ctx.route("**/*", _host_policy)
             ctx._atlas_host_policy_route_installed = True
@@ -2464,6 +2487,11 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                     method = str(getattr(request, "method", "GET") or "GET").upper()
                     write = method not in ("GET", "HEAD", "OPTIONS")
                     url = str(getattr(request, "url", "") or "")
+                    host_state = getattr(context, "_atlas_host_policy_state", None) if context is not None else None
+                    if (host_state and host_state.get("active")
+                            and not _browser_url_allowed_by_host_policy(url, tuple(host_state.get("entries") or ()))):
+                        _record_host_policy_block(context, url)
+                        return route.abort()  # the write budget must never relay an off-envelope write
                     same_site = _url_on_allowed_host(url)
                     # Without an allowed host every non-GET HTTP(S) write is treated conservatively as in scope.
                     if not same_site and not _allowed_host():
@@ -3144,7 +3172,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             out["host_policy_blocked"] = True
             out["host_policy_blocked_urls"] = list(host_blocked[:8])
             out["answer"] = None
-            out["error"] = ("HOST_POLICY_BLOCKED: operator host policy blocked main-frame navigation to "
+            out["error"] = ("HOST_POLICY_BLOCKED: operator host policy blocked an outbound browser request to "
                             f"{host_blocked[0]!r}")
         if write_allowance is not None and write_budget.get("over"):
             out["approval_overrun"] = True

@@ -44,13 +44,18 @@ def create_mcp_server(
     *,
     manager: CompassSessionManager | None = None,
     name: str = "atlas-compass",
+    autonomous_only: bool | None = None,
 ) -> Any:
-    """Create an MCP server with all Compass tools registered.
+    """Create an MCP server with Compass tools registered.
 
     The manager/policy boundary is constructed outside the tools so a host agent can never use
     tool arguments to widen server scope, select another leaf model, or enable commit approval.
+    In autonomous-only mode only ``compass_solve_goal`` is exposed; the default surface is unchanged.
     """
     manager = manager or CompassSessionManager(policy or CompassMCPPolicy())
+    if autonomous_only is None:
+        manager_policy = getattr(manager, "policy", None)
+        autonomous_only = bool(getattr(manager_policy, "autonomous_only", False))
     server = _ServerClass(name=name)
 
     def compass_start_goal(
@@ -248,6 +253,8 @@ def create_mcp_server(
         (compass_close_session, "compass_close_session",
          "Close and release a Compass session."),
     ]
+    if autonomous_only:
+        tools = [row for row in tools if row[1] == "compass_solve_goal"]
     for fn, tool_name, description in tools:
         _add_tool(server, fn, name=tool_name, description=description)
     return server

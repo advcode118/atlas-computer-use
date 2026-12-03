@@ -99,10 +99,12 @@ class CompassMCPPolicy:
     max_steps_ceiling: int = 64
     max_time_s_ceiling: float = 600.0
     max_finish_repairs_ceiling: int = 3
+    autonomous_only: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "allow_commit_approval", _bool(self.allow_commit_approval, "allow_commit_approval"))
         object.__setattr__(self, "plan_reuse_allowed", _bool(self.plan_reuse_allowed, "plan_reuse_allowed"))
+        object.__setattr__(self, "autonomous_only", _bool(self.autonomous_only, "autonomous_only"))
         object.__setattr__(self, "max_sessions", _positive_int(self.max_sessions, "max_sessions"))
         object.__setattr__(self, "max_active_solves", _positive_int(self.max_active_solves, "max_active_solves"))
         object.__setattr__(self, "session_ttl_s", _positive_float(self.session_ttl_s, "session_ttl_s"))
@@ -151,6 +153,7 @@ class CompassMCPPolicy:
             "max_steps_ceiling": self.max_steps_ceiling,
             "max_time_s_ceiling": self.max_time_s_ceiling,
             "max_finish_repairs_ceiling": self.max_finish_repairs_ceiling,
+            "autonomous_only": self.autonomous_only,
         }
 
 
@@ -362,6 +365,7 @@ def _install_created_action_projection(untrusted: dict[str, Any], step_id: Any) 
 
 _COMMIT_AUDIT_DETAIL_LIMIT = 32
 _COMMIT_AUDIT_SCAN_LIMIT = 256
+_COMMIT_AUDIT_NAVIGATION_PER_RECEIPT_LIMIT = 16
 _READ_REQUEST_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
@@ -371,9 +375,12 @@ def _request_method_url(entry: Any) -> tuple[str, str]:
     if isinstance(entry, (list, tuple)) and len(entry) >= 2:
         return str(entry[0] or "").upper(), str(entry[1] or "")
     if isinstance(entry, str):
-        parts = entry.split(None, 1)
-        if len(parts) == 2 and parts[0].upper() in {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}:
+        text = entry.strip()
+        parts = text.split(None, 1)
+        if len(parts) == 2 and parts[1].startswith(("http://", "https://")):
             return parts[0].upper(), parts[1]
+        if text.startswith(("http://", "https://")):
+            return "", text  # bare URL: method unknown, fail closed
     return "", ""
 
 
@@ -387,10 +394,16 @@ def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[st
     run_audit_incomplete = bool(metadata.get("audit_incomplete") or metadata.get("unjoined_workers"))
     groups = (("accepted", result.receipts), ("late", result.late_receipts), ("discarded", result.discarded_receipts))
     entries: list[dict[str, Any]] = []
+    http_entries: list[dict[str, Any]] = []
+    navigation_entries: list[dict[str, Any]] = []
     incomplete: list[dict[str, Any]] = []
     write_methods: set[str] = set()
     write_request_count = 0
     write_side_effect_count = 0
+    http_request_count = 0
+    unknown_method_request_count = 0
+    navigation_url_count = 0
+    malformed_request_rows = 0
     incomplete_count = 0
     receipt_count = 0
     overflow = False
@@ -399,6 +412,13 @@ def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[st
         nonlocal overflow
         if len(entries) < _COMMIT_AUDIT_DETAIL_LIMIT:
             entries.append(entry)
+        else:
+            overflow = True
+
+    def add_bounded(bucket: list[dict[str, Any]], entry: dict[str, Any]) -> None:
+        nonlocal overflow
+        if len(bucket) < _COMMIT_AUDIT_DETAIL_LIMIT:
+            bucket.append(entry)
         else:
             overflow = True
 
@@ -423,6 +443,29 @@ def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[st
                     incomplete.append({**ref, "reason": "receipt audit incomplete"})
                 else:
                     overflow = True
+            nav_rows = []
+            nav_truncated = False
+            for nav_key, nav_kind in (("visited_urls", "visited_url"), ("nav_log", "navigation_url"),
+                                      ("redirect_chain", "redirect_url")):
+                raw_nav = receipt.get(nav_key)
+                nav_values = [raw_nav] if isinstance(raw_nav, str) else (raw_nav if isinstance(raw_nav, list) else [])
+                for item in nav_values:
+                    if len(nav_rows) >= _COMMIT_AUDIT_NAVIGATION_PER_RECEIPT_LIMIT:
+                        nav_truncated = True
+                        break
+                    if isinstance(item, str) and item.startswith(("http://", "https://")):
+                        nav_rows.append({**ref, "kind": nav_kind, "url": item, "sequence": len(nav_rows)})
+            final_url = receipt.get("final_url")
+            if isinstance(final_url, str) and final_url.startswith(("http://", "https://")):
+                if len(nav_rows) >= _COMMIT_AUDIT_NAVIGATION_PER_RECEIPT_LIMIT:
+                    nav_truncated = True
+                elif not any(row["url"] == final_url for row in nav_rows):
+                    nav_rows.append({**ref, "kind": "final_url", "url": final_url, "sequence": len(nav_rows)})
+            navigation_url_count += len(nav_rows)
+            if nav_truncated:
+                overflow = True
+            for nav_row in nav_rows:
+                add_bounded(navigation_entries, nav_row)
             side_effects = receipt.get("side_effects") if isinstance(receipt.get("side_effects"), list) else []
             if len(side_effects) > _COMMIT_AUDIT_SCAN_LIMIT:
                 overflow = True
@@ -438,12 +481,23 @@ def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[st
             requests = receipt.get("requests") if isinstance(receipt.get("requests"), list) else []
             if len(requests) > _COMMIT_AUDIT_SCAN_LIMIT:
                 overflow = True
-            for request in requests[:_COMMIT_AUDIT_SCAN_LIMIT]:
+            for request_index, request in enumerate(requests[:_COMMIT_AUDIT_SCAN_LIMIT]):
                 method, url = _request_method_url(request)
-                if method and method not in _READ_REQUEST_METHODS:
+                if not url.startswith(("http://", "https://")):
+                    if not url:
+                        malformed_request_rows += 1
+                    continue  # non-http(s) rows cannot contact a network host and are outside this audit
+                http_request_count += 1
+                row = {**ref, "kind": "http_request", "request_index": request_index,
+                       "method": method or None, "url": url}
+                if isinstance(request, dict) and request.get("navigation") is not None:
+                    row["navigation"] = bool(request.get("navigation"))
+                add_bounded(http_entries, row)
+                if not method:
+                    unknown_method_request_count += 1
+                elif method not in _READ_REQUEST_METHODS:
                     write_request_count += 1
-                    if method:
-                        write_methods.add(method)
+                    write_methods.add(method)
                     add_detail({**ref, "kind": "write_request", "method": method, "url": url})
             commit_requests = receipt.get("commit_requests") if isinstance(receipt.get("commit_requests"), list) else []
             if len(commit_requests) > _COMMIT_AUDIT_SCAN_LIMIT:
@@ -454,10 +508,12 @@ def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[st
                 write_side_effect_count += 1
                 if method:
                     write_methods.add(method)
+                else:
+                    unknown_method_request_count += 1
                 add_detail({**ref, "kind": "commit_request", "method": method or None, "url": url or None})
     if len(incomplete) > _COMMIT_AUDIT_DETAIL_LIMIT:
         overflow = True
-    unknown = overflow
+    unknown = overflow or malformed_request_rows > 0 or unknown_method_request_count > 0
     status = "unknown" if unknown else ("incomplete" if incomplete_count or run_audit_incomplete else "complete")
     trusted = {
         "audit_complete": status == "complete",
@@ -467,6 +523,9 @@ def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[st
         "accepted_receipt_count": len(result.receipts) if isinstance(result.receipts, list) else 0,
         "late_receipt_count": len(result.late_receipts) if isinstance(result.late_receipts, list) else 0,
         "discarded_receipt_count": len(result.discarded_receipts) if isinstance(result.discarded_receipts, list) else 0,
+        "http_request_count": http_request_count,
+        "unknown_method_request_count": unknown_method_request_count,
+        "navigation_url_count": navigation_url_count,
         "write_request_count": write_request_count,
         "write_side_effect_count": write_side_effect_count,
         "receipts_with_incomplete_audit": incomplete_count,
@@ -475,6 +534,8 @@ def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[st
     detail = {
         **trusted,
         "write_methods": sorted(write_methods),
+        "http_requests": http_entries,
+        "navigation_urls": navigation_entries,
         "write_side_effects": entries,
         "incomplete_receipts": incomplete[:_COMMIT_AUDIT_DETAIL_LIMIT],
     }
@@ -492,6 +553,91 @@ def _copy_solve_control_fields(source: dict[str, Any], target: dict[str, Any]) -
     for key in (*SOLVE_TELEMETRY_FIELDS, "plan_reuse", "plan_reuse_fallback_reason", "plan_save"):
         if key in source:
             target[key] = source[key]
+
+
+def _compact_policy_for_wire(policy: Any) -> dict[str, Any]:
+    """Small control-plane policy projection: scalars plus bounded host/state lists, never bulky prose."""
+    if not isinstance(policy, dict):
+        return {"omitted_for_size": True}
+    compact: dict[str, Any] = {}
+    omitted_keys: list[str] = []
+    for key, value in policy.items():
+        name = str(key)
+        if value is None or isinstance(value, bool) or isinstance(value, int):
+            compact[name] = value
+        elif isinstance(value, float):
+            compact[name] = value if math.isfinite(value) else str(value)
+        elif isinstance(value, str):
+            compact[name] = value[:160]
+        elif isinstance(value, (list, tuple)):
+            items = []
+            for item in list(value)[:MAX_GOAL_HOSTS]:
+                if isinstance(item, str):
+                    items.append(item[:253])
+                elif item is None or isinstance(item, (bool, int, float)):
+                    items.append(item)
+            compact[name] = items
+            if len(value) > len(items):
+                compact[name + "_omitted_count"] = len(value) - len(items)
+        else:
+            omitted_keys.append(name)
+    if omitted_keys:
+        compact["omitted_keys"] = sorted(omitted_keys)[:24]
+    return compact
+
+
+def _small_wire_text(value: Any, limit: int = 160) -> str | None:
+    if value is None:
+        return None
+    return str(value)[:limit]
+
+
+def _cap_mcp_control_response(response: dict[str, Any]) -> dict[str, Any]:
+    """Measure a fail-closed control response after policy/control copying and guarantee the wire cap."""
+    if _serialized_tool_result_bytes(response) <= MAX_MCP_RESPONSE_BYTES:
+        return response
+    reduced = dict(response)
+    trusted = dict(reduced.get("trusted") or {})
+    if isinstance(trusted.get("policy"), dict):
+        trusted["policy"] = _compact_policy_for_wire(trusted["policy"])
+        reduced["trusted"] = trusted
+        reduced["payload_truncated"] = True
+    if _serialized_tool_result_bytes(reduced) <= MAX_MCP_RESPONSE_BYTES:
+        return reduced
+
+    minimal: dict[str, Any] = {
+        "ok": False,
+        "terminal": bool(reduced.get("terminal", True)),
+        "status": _small_wire_text(reduced.get("status") or "response_too_large", 80),
+        "session_status": _small_wire_text(reduced.get("session_status") or reduced.get("status") or "response_too_large", 80),
+        "error": _small_wire_text(reduced.get("error") or "response exceeds the MCP response byte limit", 240),
+        "error_code": _small_wire_text(reduced.get("error_code") or "response_too_large", 80),
+        "result": None,
+        "result_trust": "untrusted_page_derived",
+        "payload_truncated": True,
+        "untrusted_data": {"data_trust": "untrusted_page_derived", "omitted_for_size": True},
+        "trusted": {
+            "trust_domain": "server_control_plane",
+            "status": _small_wire_text(reduced.get("status") or "response_too_large", 80),
+            "terminal": bool(reduced.get("terminal", True)),
+            "error_code": _small_wire_text(reduced.get("error_code") or "response_too_large", 80),
+            "policy": {"omitted_for_size": True},
+        },
+    }
+    if reduced.get("session_id") is not None:
+        minimal["session_id"] = _small_wire_text(reduced.get("session_id"), 128)
+    untrusted = reduced.get("untrusted_data") if isinstance(reduced.get("untrusted_data"), dict) else {}
+    if untrusted.get("verified_result_size_bytes") is not None:
+        minimal["untrusted_data"]["verified_result_size_bytes"] = untrusted.get("verified_result_size_bytes")
+        minimal["untrusted_data"]["result_withheld"] = True
+    if _serialized_tool_result_bytes(minimal) <= MAX_MCP_RESPONSE_BYTES:
+        return minimal
+    return {
+        "ok": False, "terminal": True, "status": "response_too_large",
+        "error": "response exceeds the MCP response byte limit", "error_code": "response_too_large",
+        "result": None, "result_trust": "untrusted_page_derived", "payload_truncated": True,
+        "untrusted_data": {"data_trust": "untrusted_page_derived", "omitted_for_size": True},
+    }
 
 
 def _response_too_large(payload: dict[str, Any], result_size: int) -> dict[str, Any]:
@@ -516,7 +662,7 @@ def _response_too_large(payload: dict[str, Any], result_size: int) -> dict[str, 
         },
     }
     _copy_solve_control_fields(payload, response)
-    return response
+    return _cap_mcp_control_response(response)
 
 
 def _bounded_payload(payload: dict[str, Any]) -> dict[str, Any]:
@@ -589,7 +735,7 @@ def _bounded_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "untrusted_data": {"data_trust": "untrusted_page_derived", "omitted_for_size": True},
     }
     _copy_solve_control_fields(reduced, response)
-    return response
+    return _cap_mcp_control_response(response)
 
 
 def _host_within(host: str, allowed: tuple[str, ...]) -> bool:
@@ -702,6 +848,7 @@ class CompassSessionManager:
         self._lock = threading.RLock()
         self._sessions: dict[str, _ManagedSession] = {}
         self._active_solves = 0
+        self._autonomous_solve_consumed = False
         self._shutting_down = False
         self._sweep_stop = threading.Event()
         sweep_interval = min(60.0, max(0.05, self.policy.session_ttl_s / 4.0))
@@ -1870,6 +2017,14 @@ class CompassSessionManager:
         """
         started_perf = time.perf_counter()
         with self._lock:
+            if self.policy.autonomous_only:
+                if self._autonomous_solve_consumed:
+                    return self._solve_error_response(
+                        "one_shot_exhausted",
+                        "autonomous-only MCP server permits exactly one compass_solve_goal call per process",
+                        started_perf=started_perf,
+                    )
+                self._autonomous_solve_consumed = True
             if self._shutting_down:
                 return self._solve_error_response(
                     "manager_shutting_down", "session manager is shutting down", started_perf=started_perf)
@@ -2203,6 +2358,8 @@ def add_policy_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentPa
     parser.add_argument("--max-steps-ceiling", type=int, default=64)
     parser.add_argument("--max-time-s-ceiling", type=float, default=600.0)
     parser.add_argument("--max-finish-repairs-ceiling", type=int, default=3)
+    parser.add_argument("--autonomous-only", action="store_true",
+                        help="expose only compass_solve_goal and permit exactly one solve call per server process")
     return parser
 
 
@@ -2220,4 +2377,5 @@ def policy_from_args(args: argparse.Namespace) -> CompassMCPPolicy:
         max_steps_ceiling=args.max_steps_ceiling,
         max_time_s_ceiling=args.max_time_s_ceiling,
         max_finish_repairs_ceiling=args.max_finish_repairs_ceiling,
+        autonomous_only=bool(getattr(args, "autonomous_only", False)),
     )

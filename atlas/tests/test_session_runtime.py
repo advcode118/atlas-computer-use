@@ -719,3 +719,25 @@ def test_session_capacity_fails_loudly_without_evicting_live_sessions(tmp_path, 
         assert accepted["answer"] == "marked" and accepted.get("error") is None
     finally:
         pool.kill()
+
+
+def test_operator_host_policy_blocks_off_envelope_subresource_write_before_network(session_server, monkeypatch):
+    pw = pytest.importorskip("playwright.sync_api")
+    port = session_server.url.rsplit(":", 1)[1]
+    monkeypatch.setenv("ATLAS_PARAMS", json.dumps({"__atlas_allowed_hosts": [f"127.0.0.1:{port}"]}))
+
+    def run(page):
+        page.goto(session_server.url + "/start", wait_until="domcontentloaded")
+        page.evaluate("""async () => {
+            try { await fetch('http://www.example.test/off-envelope', {method: 'POST', body: 'x'}); } catch (e) {}
+        }""")
+        return "done"
+
+    with pw.sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        out = rt.run_in_browser(browser, run)
+        browser.close()
+    assert out["host_policy_blocked"] is True
+    assert out["host_policy_blocked_urls"] == ["http://www.example.test/off-envelope"]
+    assert out["answer"] is None
+    assert "HOST_POLICY_BLOCKED" in out["error"]

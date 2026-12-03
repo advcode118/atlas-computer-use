@@ -1821,8 +1821,8 @@ def _host_policy_is_auto_derived(site, allowed_hosts, fallback_url) -> bool:
     """Whether a one-host compile policy merely restates its site key (so www/bare spelling is incidental).
 
     Explicit multi-host or wildcard envelopes remain exact. Direct ``fetch``/``validate_outbound_url`` callers
-    also remain exact when they pass ``allowed_hosts`` themselves; this inference is used only by compile/replay
-    policies, where the sole host is normally auto-derived from the verified task site.
+    also remain exact when they pass ``allowed_hosts`` themselves; compile/replay callers must separately mark
+    a same-shaped policy as automatically derived before this shape check can enable the conventional alias.
     """
     if allowed_hosts is None:
         return True
@@ -2605,7 +2605,8 @@ def _scalar_extraction_spec(root: Node, want: str, params: dict | None, wide: bo
 def build(code: str, final_url: str, answer: str, requests=None, params: dict | None = None,
           wide: bool | None = None, url_slots: dict | None = None, *, site=None, allowed_hosts=None,
           auth_state=None, effect_class=None, write_observed: bool = False, requests_truncated: bool = False,
-          require_navigation: bool = False, audit: list | None = None) -> tuple[dict | None, str]:
+          require_navigation: bool = False, audit: list | None = None,
+          allowed_hosts_auto_derived: bool = False) -> tuple[dict | None, str]:
     """Compile one verified run. Returns (entry, reason).
 
     ``build`` remains the low-level compatible compiler: absent optional evidence is not invented.  The
@@ -2635,11 +2636,15 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
     if answer_why:
         return None, answer_why
 
+    if not isinstance(allowed_hosts_auto_derived, bool):
+        return None, "allowed_hosts_auto_derived must be a bool"
     compile_requests = audit if isinstance(audit, list) else []
     policy_site = site if site is not None else final_url
+    auto_derived = (allowed_hosts_auto_derived
+                    and _host_policy_is_auto_derived(site, allowed_hosts, final_url))
     token = _FETCH_POLICY.set({"site": policy_site,
                                "allowed_hosts": allowed_hosts,
-                               "allow_www_alias": _host_policy_is_auto_derived(site, allowed_hosts, final_url)})
+                               "allow_www_alias": auto_derived})
     try:
         hops = []
         if is_action_script(code):
@@ -2707,6 +2712,8 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
             base["site"] = site_key
         if allowed_patterns is not None:
             base["allowed_hosts"] = allowed_patterns
+            if auto_derived:
+                base["allowed_hosts_auto_derived"] = True
         donor_params = _clean_donor_params(params)
         if donor_params:
             final_slots, hop_slots = _url_slot_metadata(final_url, hops, donor_params, url_slots)
@@ -2746,7 +2753,8 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
 def compile_one(code: str, final_url: str, answer: str, requests=None, params: dict | None = None,
                 wide: bool | None = None, url_slots: dict | None = None, *, allowed_hosts=None, auth_state=None,
                 effect_class=None, write_observed: bool = False, requests_truncated: bool = False,
-                site=None, audit: list | None = None) -> tuple[dict | None, str]:
+                site=None, audit: list | None = None,
+                allowed_hosts_auto_derived: bool = False) -> tuple[dict | None, str]:
     """Strict compilation entry point for all compiler arms.
 
     Unlike legacy ``build`` with absent evidence, this never treats an empty or missing run log as a
@@ -2755,18 +2763,19 @@ def compile_one(code: str, final_url: str, answer: str, requests=None, params: d
     return build(code, final_url, answer, requests=requests, params=params, wide=wide, url_slots=url_slots,
                  site=site, allowed_hosts=allowed_hosts, auth_state=auth_state, effect_class=effect_class,
                  write_observed=write_observed, requests_truncated=requests_truncated,
-                 require_navigation=True, audit=audit)
+                 require_navigation=True, audit=audit, allowed_hosts_auto_derived=allowed_hosts_auto_derived)
 
 
 def maybe_compile(code: str, final_url: str, answer: str, requests=None, params: dict | None = None,
                   wide: bool | None = None, url_slots: dict | None = None, *, allowed_hosts=None, auth_state=None,
                   effect_class=None, write_observed: bool = False, requests_truncated: bool = False,
-                  site=None, audit: list | None = None) -> tuple[dict | None, str]:
+                  site=None, audit: list | None = None,
+                  allowed_hosts_auto_derived: bool = False) -> tuple[dict | None, str]:
     """Alias for ``compile_one`` kept for compiler-arm callers that use the older name."""
     return compile_one(code, final_url, answer, requests=requests, params=params, wide=wide, url_slots=url_slots,
                        allowed_hosts=allowed_hosts, auth_state=auth_state, effect_class=effect_class,
                        write_observed=write_observed, requests_truncated=requests_truncated,
-                       site=site, audit=audit)
+                       site=site, audit=audit, allowed_hosts_auto_derived=allowed_hosts_auto_derived)
 
 
 def _context_template_has_slot(template: dict, slot: str) -> bool:
@@ -2884,7 +2893,8 @@ def prepare_replay_entry(entry: dict, params: dict | None = None) -> tuple[dict 
     return out, None
 
 
-def replay(entry: dict, params: dict | None = None, *, allowed_hosts=None, site: str | None = None) -> dict:
+def replay(entry: dict, params: dict | None = None, *, allowed_hosts=None, site: str | None = None,
+           allowed_hosts_auto_derived: bool | None = None) -> dict:
     """Same result shape as a browser run (answer, final_url, final_text, error, run_s)."""
     t0 = time.perf_counter()
     visited = []
@@ -2906,12 +2916,24 @@ def replay(entry: dict, params: dict | None = None, *, allowed_hosts=None, site:
                     **({"external_block": block} if block else {}),
                     run_s=round(time.perf_counter() - t0, 3), http=True)
 
-    policy_hosts = allowed_hosts if allowed_hosts is not None else entry.get("allowed_hosts")
+    if allowed_hosts_auto_derived is not None and not isinstance(allowed_hosts_auto_derived, bool):
+        return done(answer=None, error="allowed_hosts_auto_derived must be a bool or None", run_s=0.0)
+    caller_hosts = allowed_hosts is not None
+    policy_hosts = allowed_hosts if caller_hosts else entry.get("allowed_hosts")
     policy_site = site or entry.get("site") or entry.get("url")
+    if caller_hosts:
+        auto_derived = bool(allowed_hosts_auto_derived)
+    elif policy_hosts is not None:
+        # Compile metadata must explicitly mark a same-shaped envelope as automatically derived;
+        # absent/legacy metadata is exact (fail closed).  The shape check below also prevents a
+        # multi-host or wildcard entry from gaining an alias merely by carrying the flag.
+        auto_derived = entry.get("allowed_hosts_auto_derived") is True
+    else:
+        auto_derived = True  # no explicit envelope: the policy is derived from the verified site itself
+    auto_derived = auto_derived and _host_policy_is_auto_derived(policy_site, policy_hosts, entry.get("url"))
     token = _FETCH_POLICY.set({"site": policy_site,
                                "allowed_hosts": policy_hosts,
-                               "allow_www_alias": _host_policy_is_auto_derived(policy_site, policy_hosts,
-                                                                               entry.get("url"))})
+                               "allow_www_alias": auto_derived})
     try:
         try:
             for hop in entry.get("hops") or []:  # the search results must still link the final page

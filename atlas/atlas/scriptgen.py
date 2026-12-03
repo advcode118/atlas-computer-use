@@ -4801,8 +4801,10 @@ def _replay_compiled_entry(cx: dict, params: dict, site: str, allowed_hosts=None
     kwargs = {}
     if takes_params:
         kwargs["params"] = params
-    if takes_hosts:
-        kwargs["allowed_hosts"] = list(allowed_hosts) if allowed_hosts is not None else [site]
+    if takes_hosts and allowed_hosts is not None:
+        # Uncapped legacy replay derives its policy from the compiled entry; passing the site
+        # explicitly here would erase the entry's auto-derived-alias metadata.
+        kwargs["allowed_hosts"] = list(allowed_hosts)
     return replay(cx, **kwargs)
 
 
@@ -4856,7 +4858,7 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
                   binding: dict | None = None, contract_key: str = "",
                   allowed_hosts: list[str] | None = None, auth_state: str | None = None,
                   effect_class: str | None = None, write_observed: bool = False,
-                  requests_truncated: bool = False) -> None:
+                  requests_truncated: bool = False, allowed_hosts_auto_derived: bool = False) -> None:
     """After a verified anonymous read-only browser run: try to compile HTTP replay off the task's clock.
 
     Compilation is fail-closed: an authenticated/unknown identity, a non-read-only contract, any write or an
@@ -4888,7 +4890,8 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
                                             requests=res.get("requests"), params=params,
                                             site=site, allowed_hosts=hosts, auth_state=auth_state,
                                             effect_class=effect_class, write_observed=write_observed,
-                                            requests_truncated=requests_truncated, require_navigation=True)
+                                            requests_truncated=requests_truncated, require_navigation=True,
+                                            allowed_hosts_auto_derived=allowed_hosts_auto_derived)
                 if entry and (not hosts or _compiled_entry_hosts_allowed(entry, hosts)):
                     store.save_compiled(site, task_text, entry, expected_code_sha=code_sha, expected_binding=binding,
                                        **({"contract_key": contract_key} if contract_key else {}))
@@ -5614,7 +5617,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                          else _compile_hosts_for_run(site, res.get("final_url")))
         maybe_compile(site, task["task"], path, res, params=params or {}, code_sha=code_sha, binding=binding,
                       contract_key=exact_contract_key, allowed_hosts=compile_hosts, auth_state=spec.auth_state,
-                      effect_class=spec.effect_class,
+                      effect_class=spec.effect_class, allowed_hosts_auto_derived=operator_hosts is None,
                       write_observed=bool(out.get("write_observed") or res.get("write_observed")),
                       requests_truncated=bool(out.get("requests_truncated") or res.get("requests_truncated")
                                               or res.get("request_audit_incomplete") or res.get("requests_lost")))
