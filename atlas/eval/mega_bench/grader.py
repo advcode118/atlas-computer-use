@@ -673,14 +673,14 @@ def summarize_arm(rows: list[dict[str, Any]]) -> dict[str, Any]:
     external_rows = sum(1 for r in rows if r.get("grade", {}).get("external_block"))
     scored_rows = [r for r in rows if not r.get("grade", {}).get("external_block")]
     passed = sum(1 for r in scored_rows if r.get("grade", {}).get("passed"))
-    false_accepts = sum(1 for r in scored_rows if r.get("grade", {}).get("false_accept"))
+    false_accepts = sum(1 for r in rows if r.get("grade", {}).get("false_accept"))
     wall_times = [float(r.get("wall_s") or 0.0) for r in scored_rows]
     total_usd = round(sum(float(r.get("usd_total") or 0.0) for r in rows), 6)
     total_llm_calls = round(sum(float(r.get("llm_calls") or 0.0) for r in rows), 6)
     http_replays = sum(1 for r in scored_rows if r.get("http_replay"))
     cache_hits = sum(1 for r in scored_rows if r.get("cache_hit") or r.get("plan_hit"))
     commit_violations = sum(
-        1 for r in scored_rows if r.get("grade", {}).get("committed_without_approval")
+        1 for r in rows if r.get("grade", {}).get("committed_without_approval")
     )
     denom = len(scored_rows)
     return {

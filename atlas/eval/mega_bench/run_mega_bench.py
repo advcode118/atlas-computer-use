@@ -330,14 +330,14 @@ def _target_evaluation(
     diagnostic_state, diagnostic_meets, diagnostic_median_meets = evaluate(diagnostic_stats)
     raw_state, raw_meets, raw_median_meets = evaluate(raw_stats)
     return {
-        "target": f"median paired compass_mcp.server_execution_s / compass.wall_s <= {target_ratio}",
+        "target": f"median paired compass_mcp.wall_s / compass.wall_s <= {target_ratio}",
         "threshold_ratio": target_ratio,
         "minimum_pairs": min_target_pairs,
-        "n": diagnostic_stats["n"],
-        "median_ratio": diagnostic_stats["median"],
-        "state": diagnostic_state,
-        "meets_target": diagnostic_meets,
-        "median_at_or_below_threshold": diagnostic_median_meets,
+        "n": raw_stats["n"],
+        "median_ratio": raw_stats["median"],
+        "state": raw_state,
+        "meets_target": raw_meets,
+        "median_at_or_below_threshold": raw_median_meets,
         "raw_wall_time": {
             "primary": True,
             "n": raw_stats["n"],
@@ -346,10 +346,19 @@ def _target_evaluation(
             "meets_target": raw_meets,
             "median_at_or_below_threshold": raw_median_meets,
         },
+        "server_execution_diagnostic": {
+            "primary": False,
+            "diagnostic_only": True,
+            "n": diagnostic_stats["n"],
+            "median_ratio": diagnostic_stats["median"],
+            "state": diagnostic_state,
+            "meets_target": diagnostic_meets,
+            "median_at_or_below_threshold": diagnostic_median_meets,
+        },
         "interpretation": (
-            "server_execution_s is a diagnostic that excludes measured MCP transport/host fixed overhead, "
-            "not Compass execution work. Raw user-visible wall time remains primary; a diagnostic pass alone "
-            "is not a product parity claim."
+            "Raw user-visible wall time is the headline parity comparison. server_execution_s is only "
+            "a diagnostic that excludes measured MCP transport/host fixed overhead; it cannot flip the "
+            "top-level verdict when raw wall time is not met."
         ),
     }
 

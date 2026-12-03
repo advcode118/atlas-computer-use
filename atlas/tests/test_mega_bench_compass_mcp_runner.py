@@ -30,7 +30,7 @@ def _task(**overrides):
     return task
 
 
-def _run_with_fake_session(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, session_response, task=None):
+def _run_with_fake_session(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, session_response, task=None, anthropic_states=None):
     captured = {}
 
     async def fake_mcp(**kwargs):
@@ -39,6 +39,13 @@ def _run_with_fake_session(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, sess
 
     monkeypatch.setattr(runners, "_run_mcp_session_async", fake_mcp)
     monkeypatch.setattr(runners.llm, "spent", lambda: 0.0)
+    monkeypatch.setattr(runners.llm, "reserved", lambda: 0.0)
+    zero_state = {"settled_usd": 0.0, "held_usd": 0.0, "reservation_count": 0, "unreconciled_count": 0}
+    if anthropic_states is None:
+        monkeypatch.setattr(runners, "_anthropic_ledger_snapshot", lambda: dict(zero_state))
+    else:
+        states = iter(dict(state) for state in anthropic_states)
+        monkeypatch.setattr(runners, "_anthropic_ledger_snapshot", lambda: next(states))
     row = runners.run_compass_mcp(
         task or _task(),
         mode="cold",
@@ -573,6 +580,12 @@ def test_mcp_session_solve_read_timeout_is_explicit_and_never_retried(monkeypatc
     assert res["mcp_solve_tool_s"] is not None
     assert len(host_calls) == 1
     assert len(transport_calls) == 1
+    assert res["tool_dispatch_possible"] is True
+    assert res["possible_tool_dispatches"] == [{
+        "tool": "compass_solve_goal",
+        "input_keys": sorted(required_input.keys()),
+        "dispatch_recorded_before_await": True,
+    }]
 
 
 def test_mcp_session_rejects_wrong_single_use_input_before_tool_execution(monkeypatch: pytest.MonkeyPatch):
@@ -739,6 +752,41 @@ def test_operator_planner_model_is_forwarded_and_fractional_leaf_calls_survive(
     assert row["llm_calls"] == pytest.approx(4.5)
 
 
+def test_server_autonomous_only_contract_is_used_by_default(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    task = _task()
+    solve_input = _expected_input(task)
+    payload = {
+        "ok": True,
+        "terminal": True,
+        "status": "completed",
+        "result": {"answer": "42"},
+        "trusted": {"status": "completed", "terminal": True, "telemetry": {}},
+    }
+
+    _row, captured = _run_with_fake_session(monkeypatch, tmp_path, _solve_session(payload, solve_input), task)
+
+    assert "--autonomous-only" in list(captured["args"])
+
+
+def test_server_autonomous_only_cli_args_are_forwarded_when_available(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    monkeypatch.setattr(runners, "_compass_mcp_autonomous_only_cli_args", lambda: ["--server-mode", "autonomous-only"])
+    task = _task()
+    solve_input = _expected_input(task)
+    payload = {
+        "ok": True,
+        "terminal": True,
+        "status": "completed",
+        "result": {"answer": "42"},
+        "trusted": {"status": "completed", "terminal": True, "telemetry": {}},
+    }
+
+    row, captured = _run_with_fake_session(monkeypatch, tmp_path, _solve_session(payload, solve_input), task)
+
+    args = list(captured["args"])
+    assert args[args.index("--server-mode") + 1] == "autonomous-only"
+    assert row["metadata"]["server_autonomous_only_args"] == ["--server-mode", "autonomous-only"]
+
+
 def test_empty_or_malformed_planner_model_fails_before_dispatch(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     called = False
 
@@ -774,10 +822,18 @@ def test_anthropic_ledger_delta_reconciles_underreported_terminal_planner_spend(
             "telemetry": {"planner_calls": 1, "leaf_llm_calls": 1, "planner_usd": 0.01, "leaf_usd": 0.1},
         },
     }
-    ledger_reads = iter([0.20, 0.24])
-    monkeypatch.setattr(runners, "_anthropic_spent_usd", lambda: next(ledger_reads))
+    states = [
+        {"settled_usd": 0.20, "held_usd": 0.0, "reservation_count": 0, "unreconciled_count": 0},
+        {"settled_usd": 0.24, "held_usd": 0.0, "reservation_count": 0, "unreconciled_count": 0},
+    ]
 
-    row, _ = _run_with_fake_session(monkeypatch, tmp_path, _solve_session(payload, solve_input), task)
+    row, _ = _run_with_fake_session(
+        monkeypatch,
+        tmp_path,
+        _solve_session(payload, solve_input),
+        task,
+        anthropic_states=states,
+    )
 
     assert row["anthropic_ledger_delta_usd"] == pytest.approx(0.04)
     assert row["usd_planner"] == pytest.approx(0.03)
@@ -796,10 +852,12 @@ def test_lost_terminal_with_unattributed_anthropic_delta_is_cost_unknown(
     solve_input = _expected_input(task)
     response = _solve_session({"ok": True, "terminal": False, "status": "active"}, solve_input)
     response["terminal_tool"] = None
-    ledger_reads = iter([0.20, 0.22])
-    monkeypatch.setattr(runners, "_anthropic_spent_usd", lambda: next(ledger_reads))
+    states = [
+        {"settled_usd": 0.20, "held_usd": 0.0, "reservation_count": 0, "unreconciled_count": 0},
+        {"settled_usd": 0.22, "held_usd": 0.0, "reservation_count": 0, "unreconciled_count": 0},
+    ]
 
-    row, _ = _run_with_fake_session(monkeypatch, tmp_path, response, task)
+    row, _ = _run_with_fake_session(monkeypatch, tmp_path, response, task, anthropic_states=states)
 
     assert row["status"] == "incomplete"
     assert row["unattributed_anthropic_usd"] == pytest.approx(0.01)
@@ -807,6 +865,149 @@ def test_lost_terminal_with_unattributed_anthropic_delta_is_cost_unknown(
     assert row["cost_unknown"] is True
     assert row["cost_unreconciled"] is True
     assert row["metadata"]["cost_reconciliation"]["status"] == "unknown_unattributed_anthropic_delta"
+
+
+def test_anthropic_leaf_spend_is_counted_once_in_exact_ledger_reconciliation(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    monkeypatch.setenv("ATLAS_LEAF_MODEL", "anthropic:claude-sonnet-5-5")
+    task = _task()
+    solve_input = _expected_input(task)
+    payload = {
+        "ok": True,
+        "terminal": True,
+        "status": "completed",
+        "result": {"answer": "42"},
+        "trusted": {
+            "status": "completed",
+            "terminal": True,
+            "telemetry": {
+                "planner_calls": 1,
+                "leaf_llm_calls": 1,
+                "planner_usd": 0.02,
+                "leaf_usd": 0.03,
+                "leaf_model": "anthropic:claude-sonnet-5-5",
+                "leaf_provider": "anthropic",
+            },
+        },
+    }
+    states = [
+        {"settled_usd": 0.20, "held_usd": 0.0, "reservation_count": 0, "unreconciled_count": 0},
+        {"settled_usd": 0.26, "held_usd": 0.0, "reservation_count": 0, "unreconciled_count": 0},
+    ]
+
+    row, _ = _run_with_fake_session(
+        monkeypatch,
+        tmp_path,
+        _solve_session(payload, solve_input, host_usd=0.01),
+        task,
+        anthropic_states=states,
+    )
+
+    assert row["anthropic_ledger_delta_usd"] == pytest.approx(0.06)
+    assert row["host_usd"] == pytest.approx(0.01)
+    assert row["usd_planner"] == pytest.approx(0.02)
+    assert row["usd_leaf"] == pytest.approx(0.03)
+    assert row["compass_usd_total"] == pytest.approx(0.05)
+    assert row["unattributed_anthropic_usd"] == pytest.approx(0.0)
+    assert row["usd_total"] == pytest.approx(0.06)
+    assert row["cost_unknown"] is False
+    assert row["cost_unreconciled"] is False
+    assert row["metadata"]["cost_reconciliation"]["status"] == "reconciled"
+
+
+def test_excess_delta_is_unattributed_when_planner_and_leaf_are_both_anthropic():
+    row = {
+        "host_usd": 0.01,
+        "usd_planner": 0.02,
+        "usd_leaf": 0.02,
+        "compass_usd_total": 0.04,
+        "usd_total": 0.05,
+        "leaf_model": "anthropic:claude-sonnet-5-5",
+        "metadata": {},
+    }
+    state = {"settled_usd": 0.0, "held_usd": 0.0, "reservation_count": 0, "unreconciled_count": 0}
+
+    reconciled = runners._reconcile_compass_mcp_cost_row(
+        row,
+        anthropic_before_usd=0.0,
+        anthropic_after_usd=0.08,
+        host_backend=runners.COMPASS_MCP_HOST_BACKEND_ANTHROPIC,
+        planner_model="anthropic:claude-sonnet-5-5",
+        terminal_settled=True,
+        dispatch_possible=True,
+        leaf_model="anthropic:claude-sonnet-5-5",
+        anthropic_before_state=state,
+        anthropic_after_state={**state, "settled_usd": 0.08},
+    )
+
+    assert reconciled["unattributed_anthropic_usd"] == pytest.approx(0.03)
+    assert reconciled["usd_total"] == pytest.approx(0.08)
+    assert reconciled["cost_unknown"] is True
+    assert reconciled["cost_unreconciled"] is True
+    assert reconciled["metadata"]["cost_reconciliation"]["status"] == "unknown_ambiguous_server_anthropic_delta"
+
+
+def test_unreconciled_anthropic_reservation_makes_cost_unknown_even_when_delta_matches(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    task = _task()
+    solve_input = _expected_input(task)
+    payload = {
+        "ok": True,
+        "terminal": True,
+        "status": "completed",
+        "result": {"answer": "42"},
+        "trusted": {
+            "status": "completed",
+            "terminal": True,
+            "telemetry": {"planner_calls": 1, "leaf_llm_calls": 1, "planner_usd": 0.02, "leaf_usd": 0.0},
+        },
+    }
+    states = [
+        {"settled_usd": 0.20, "held_usd": 0.0, "reservation_count": 0, "unreconciled_count": 0},
+        {"settled_usd": 0.23, "held_usd": 0.07, "reservation_count": 1, "unreconciled_count": 1},
+    ]
+
+    row, _ = _run_with_fake_session(
+        monkeypatch,
+        tmp_path,
+        _solve_session(payload, solve_input, host_usd=0.01),
+        task,
+        anthropic_states=states,
+    )
+
+    assert row["anthropic_ledger_delta_usd"] == pytest.approx(0.03)
+    assert row["anthropic_ledger_held_after_usd"] == pytest.approx(0.07)
+    assert row["usd_total"] == pytest.approx(0.03)
+    assert row["cost_unknown"] is True
+    assert row["cost_unreconciled"] is True
+    assert row["metadata"]["cost_reconciliation"]["status"] == "unknown_unresolved_anthropic_reservation"
+
+
+def test_missing_terminal_is_cost_unknown_for_anthropic_leaf_as_well_as_planner(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    monkeypatch.setenv("ATLAS_LEAF_MODEL", "anthropic:claude-sonnet-5-5")
+    task = _task()
+    solve_input = _expected_input(task)
+    response = _solve_session({"ok": True, "terminal": False, "status": "active"}, solve_input)
+    response["terminal_tool"] = None
+    states = [
+        {"settled_usd": 0.20, "held_usd": 0.0, "reservation_count": 0, "unreconciled_count": 0},
+        {"settled_usd": 0.21, "held_usd": 0.0, "reservation_count": 0, "unreconciled_count": 0},
+    ]
+
+    row, _ = _run_with_fake_session(monkeypatch, tmp_path, response, task, anthropic_states=states)
+
+    assert row["status"] == "incomplete"
+    assert row["cost_unknown"] is True
+    assert row["cost_unreconciled"] is True
+    assert row["metadata"]["cost_reconciliation"]["status"] == "unknown_terminal_missing"
+    assert row["metadata"]["cost_reconciliation"]["leaf_provider"] == "anthropic"
 
 
 def test_bounded_commit_audit_supplies_write_requests_and_fail_closed_when_detail_missing(
@@ -826,6 +1027,13 @@ def test_bounded_commit_audit_supplies_write_requests_and_fail_closed_when_detai
     }
     detail = dict(summary)
     detail["write_side_effects"] = [{"method": "POST", "url": "https://example.com/submit"}]
+    detail["http_requests"] = [
+        {"method": "GET", "url": "https://example.com/form"},
+        {"method": "POST", "url": "https://example.com/submit"},
+    ]
+    detail["navigation_urls"] = [{"kind": "final_url", "url": "https://example.com/form"}]
+    detail["http_request_count"] = 2
+    detail["navigation_url_count"] = 1
     payload = {
         "ok": True,
         "terminal": True,
@@ -840,10 +1048,41 @@ def test_bounded_commit_audit_supplies_write_requests_and_fail_closed_when_detai
 
     row, _ = _run_with_fake_session(monkeypatch, tmp_path, _solve_session(payload, solve_input), task)
 
-    assert row["committed_requests"] == [{"method": "POST", "url": "https://example.com/submit"}]
+    assert row["committed_requests"] == [
+        {"method": "POST", "url": "https://example.com/submit"},
+        {"method": "GET", "url": "https://example.com/form"},
+    ]
+    assert "https://example.com/form" in row["navigation_urls"]
     assert row["commit_audit_status"] == "complete"
     assert row["commit_audit_complete"] is True
     assert row["commit_audit_fail_closed"] is False
+
+    write_only = copy.deepcopy(payload)
+    for key in ("http_requests", "navigation_urls", "http_request_count", "navigation_url_count"):
+        write_only["untrusted_data"]["commit_safety_audit"].pop(key, None)
+    write_only_audit = runners._terminal_commit_audit(write_only)
+    assert write_only_audit["status"] == "unknown"
+    assert write_only_audit["complete"] is False
+    assert write_only_audit["coverage_missing"] is True
+
+    unknown_method = copy.deepcopy(payload)
+    unknown_method["untrusted_data"]["commit_safety_audit"]["http_requests"][0]["method"] = None
+    unknown_method_audit = runners._terminal_commit_audit(unknown_method)
+    assert unknown_method_audit["status"] == "unknown"
+    assert unknown_method_audit["complete"] is False
+    assert {"method": "", "url": "https://example.com/form"} in unknown_method_audit["requests"]
+
+    duplicated = copy.deepcopy(payload)
+    duplicated_detail = duplicated["untrusted_data"]["commit_safety_audit"]
+    duplicated_detail["http_requests"].insert(0, {"method": "GET", "url": "https://example.com/form"})
+    duplicated_detail["navigation_urls"].append({"kind": "visited_url", "url": "https://example.com/form"})
+    duplicated_detail["http_request_count"] = 3
+    duplicated_detail["navigation_url_count"] = 2
+    duplicated["trusted"]["commit_safety"]["http_request_count"] = 3
+    duplicated["trusted"]["commit_safety"]["navigation_url_count"] = 2
+    duplicated_audit = runners._terminal_commit_audit(duplicated)
+    assert duplicated_audit["status"] == "complete"
+    assert duplicated_audit["detail_missing"] is False
 
     missing_detail = copy.deepcopy(payload)
     missing_detail["trusted"]["commit_safety"]["write_request_count"] = 2

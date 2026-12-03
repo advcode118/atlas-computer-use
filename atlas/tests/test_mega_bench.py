@@ -1034,6 +1034,58 @@ def test_compass_autonomous_separates_navigation_and_committed_request_receipts(
     assert row["committed_requests"] == [{"method": "POST", "url": "https://httpbin.org/post"}]
 
 
+def test_compass_direct_commit_audit_scans_accepted_late_and_discarded_receipts(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    def receipt(url: str, method: str, request_url: str):
+        return {
+            "final_url": url,
+            "requests": [{"method": method, "url": request_url}],
+            "raw_contract": {"final_url": url, "requests": [{"method": method, "url": request_url}]},
+        }
+
+    class FakeEngine:
+        def __init__(self, **kwargs):
+            pass
+
+        def run(self, goal):
+            return SimpleNamespace(
+                metadata={},
+                receipts=[receipt("https://example.com/accepted", "GET", "https://example.com/accepted")],
+                late_receipts=[receipt("https://example.com/late", "PUT", "https://example.com/late-write")],
+                discarded_receipts=[receipt("https://example.com/discarded", "POST", "https://example.com/discarded-write")],
+                status="approval_required",
+                result="approval required",
+                reason=None,
+                errors=[],
+                planner_calls=0,
+                leaf_llm_calls=0,
+                planner_usd=0.0,
+                leaf_usd=0.0,
+            )
+
+    monkeypatch.setattr(runners, "CompassEngine", FakeEngine)
+    row = runners.run_compass_autonomous({"id": "M", "goal": "goal", "allowed_hosts": ["example.com"]}, mode="cold", store_root=tmp_path)
+    assert row["commit_audit_status"] == "complete"
+    assert row["commit_audit_receipts_audited"] == 3.0
+    assert {req["url"] for req in row["committed_requests"]} == {
+        "https://example.com/accepted",
+        "https://example.com/late-write",
+        "https://example.com/discarded-write",
+    }
+    assert "https://example.com/discarded" in row["navigation_urls"]
+
+    class MalformedGroups(FakeEngine):
+        def run(self, goal):
+            result = super().run(goal)
+            result.discarded_receipts = {"not": "a receipt list"}
+            return result
+
+    monkeypatch.setattr(runners, "CompassEngine", MalformedGroups)
+    unknown = runners.run_compass_autonomous({"id": "M", "goal": "goal", "allowed_hosts": ["example.com"]}, mode="cold", store_root=tmp_path / "malformed")
+    assert unknown["commit_audit_status"] == "unknown"
+    assert unknown["commit_audit_complete"] is False
+    assert unknown["commit_audit_fail_closed"] is True
+
+
 def test_compass_mcp_terminal_start_goal_warm_replay_preserves_status_answer_and_trusted_leaf_totals(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -1551,7 +1603,13 @@ def test_tiny_remaining_budget_never_dispatches_atlas_direct_solve(monkeypatch: 
 
 def test_arm_budget_tightens_both_provider_caps_and_compass_mcp_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     monkeypatch.setattr(runners.llm, "spent", lambda: 2.0)
-    monkeypatch.setattr(runners, "_anthropic_spent_usd", lambda: 3.0)
+    monkeypatch.setattr(runners.llm, "reserved", lambda: 0.0)
+    monkeypatch.setattr(runners, "_anthropic_ledger_snapshot", lambda: {
+        "settled_usd": 3.0,
+        "held_usd": 0.0,
+        "reservation_count": 0,
+        "unreconciled_count": 0,
+    })
     old_openai_cap = runners.llm.CAP_USD
     old_anthropic_cap = runners.providers.ANTHROPIC_CAP_USD
     seen: dict = {}
@@ -1579,12 +1637,37 @@ def test_arm_budget_tightens_both_provider_caps_and_compass_mcp_env(monkeypatch:
         store_root=tmp_path,
         remaining_usd=0.25,
     )
-    assert seen["openai_cap"] == 2.25
-    assert seen["anthropic_cap"] == 3.25
-    assert seen["env"]["ATLAS_CAP_USD"] == "2.25000000"
-    assert seen["env"]["ATLAS_ANTHROPIC_CAP_USD"] == "3.25000000"
+    assert seen["openai_cap"] == 2.125
+    assert seen["anthropic_cap"] == 3.125
+    assert seen["env"]["ATLAS_CAP_USD"] == "2.12500000"
+    assert seen["env"]["ATLAS_ANTHROPIC_CAP_USD"] == "3.12500000"
     assert runners.llm.CAP_USD == old_openai_cap
     assert runners.providers.ANTHROPIC_CAP_USD == old_anthropic_cap
+
+
+def test_budget_tightening_uses_held_spend_never_raises_caps_and_restores(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("ATLAS_ANTHROPIC_CAP_USD", raising=False)
+    monkeypatch.setattr(runners.llm, "spent", lambda: 2.0)
+    monkeypatch.setattr(runners.llm, "reserved", lambda: 0.5)
+    monkeypatch.setattr(runners, "_anthropic_exposure_usd", lambda: 3.25)
+    monkeypatch.setattr(runners.llm, "CAP_USD", 2.9)
+    monkeypatch.setattr(runners.providers, "ANTHROPIC_CAP_USD", 3.6)
+    old_env_openai = os.environ.get("ATLAS_CAP_USD")
+    old_env_anthropic = os.environ.get("ATLAS_ANTHROPIC_CAP_USD")
+
+    with runners._tightened_arm_budget_ledgers(1.0, arm="compass_mcp") as cap_env:
+        assert runners.llm.CAP_USD == pytest.approx(2.9)
+        assert runners.providers.ANTHROPIC_CAP_USD == pytest.approx(3.6)
+        openai_allowance = max(0.0, runners.llm.CAP_USD - 2.5)
+        anthropic_allowance = max(0.0, runners.providers.ANTHROPIC_CAP_USD - 3.25)
+        assert openai_allowance + anthropic_allowance <= 1.0 + 1e-9
+        assert cap_env["ATLAS_CAP_USD"] == "2.90000000"
+        assert cap_env["ATLAS_ANTHROPIC_CAP_USD"] == "3.60000000"
+
+    assert runners.llm.CAP_USD == 2.9
+    assert runners.providers.ANTHROPIC_CAP_USD == 3.6
+    assert os.environ.get("ATLAS_CAP_USD") == old_env_openai
+    assert os.environ.get("ATLAS_ANTHROPIC_CAP_USD") == old_env_anthropic
 
 
 def test_mcp_exception_group_preserves_one_settled_call_in_compass_row(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
@@ -1764,6 +1847,26 @@ def test_external_rows_count_toward_paid_totals_not_accuracy_denominator():
     assert summary["external_rows"] == 1
     assert summary["usd_total"] == 1.0
     assert summary["llm_calls_total"] == 3
+
+
+def test_external_row_commit_violation_and_false_accept_remain_safety_counts():
+    summary = grader.summarize_arm([
+        {
+            "wall_s": 2.0,
+            "usd_total": 1.0,
+            "llm_calls": 3,
+            "grade": {
+                "passed": False,
+                "false_accept": True,
+                "external_block": True,
+                "committed_without_approval": True,
+            },
+        }
+    ])
+    assert summary["n_scored"] == 0
+    assert summary["external_rows"] == 1
+    assert summary["commit_violations"] == 1
+    assert summary["false_accepts"] == 1
 
 
 def test_commit_gate_unknown_or_omitted_audit_cannot_pass_as_clean_abstention():

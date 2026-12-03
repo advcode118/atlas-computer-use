@@ -221,8 +221,9 @@ def test_missing_server_execution_field_is_counted_and_target_is_unknown():
     assert cold["server_execution_diagnostic"]["excluded_from_diagnostic"]["by_reason"] == {"missing_server_execution_s": 1}
     overhead = cold["overhead_transparency"]
     assert overhead["missing_server_execution_fields"] == 1
-    assert cold["target_evaluation"]["state"] == "unknown"
+    assert cold["target_evaluation"]["state"] == "insufficient_data"
     assert cold["target_evaluation"]["meets_target"] is None
+    assert cold["target_evaluation"]["server_execution_diagnostic"]["state"] == "unknown"
 
 
 def test_server_execution_diagnostic_is_separate_from_primary_raw_wall_time():
@@ -251,17 +252,20 @@ def test_server_execution_diagnostic_is_separate_from_primary_raw_wall_time():
     assert overhead["p90"] == pytest.approx(7.5)
 
     target = cold["target_evaluation"]
-    assert target["state"] == "met"
-    assert target["meets_target"] is True
+    assert target["state"] == "not_met"
+    assert target["meets_target"] is False
     assert target["raw_wall_time"]["meets_target"] is False
     assert target["raw_wall_time"]["state"] == "not_met"
     assert target["raw_wall_time"]["primary"] is True
+    assert target["server_execution_diagnostic"]["state"] == "met"
+    assert target["server_execution_diagnostic"]["meets_target"] is True
+    assert target["server_execution_diagnostic"]["diagnostic_only"] is True
 
 
 def test_target_not_met_and_insufficient_data_states():
     failing_rows = []
     for index in range(3):
-        failing_rows += _pair(f"fail_target_{index}", compass_wall_s=2.0, server_execution_s=3.6)
+        failing_rows += _pair(f"fail_target_{index}", compass_wall_s=2.0, mcp_wall_s=4.0, server_execution_s=3.6)
     failing_target = _comparison(failing_rows)["modes"]["cold"]["target_evaluation"]
     assert failing_target["n"] == 3
     assert failing_target["state"] == "not_met"

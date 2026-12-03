@@ -210,9 +210,16 @@ def _factory_capturing(captured, stdout_for_input, *, timeout_first=False, retur
     return factory
 
 
-def _run_subscription(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, popen_factory, task=None, **kwargs):
+def _run_subscription(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, popen_factory, task=None, anthropic_settled=0.0, **kwargs):
     monkeypatch.setenv(runners.COMPASS_MCP_HOST_BACKEND_ENV, runners.COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION)
     monkeypatch.setattr(runners.llm, "spent", lambda: 0.0)
+    monkeypatch.setattr(runners.llm, "reserved", lambda: 0.0)
+    monkeypatch.setattr(runners, "_anthropic_ledger_snapshot", lambda: {
+        "settled_usd": anthropic_settled,
+        "held_usd": 0.0,
+        "reservation_count": 0,
+        "unreconciled_count": 0,
+    })
     return runners.run_compass_mcp(
         task or _task(),
         mode="cold",
@@ -403,7 +410,6 @@ def test_subscription_command_config_env_prompt_audit_and_row_telemetry(monkeypa
 
 
 def test_subscription_remaining_budget_is_a_conservative_comparison_allowance(monkeypatch, tmp_path):
-    monkeypatch.setattr(runners, "_anthropic_spent_usd", lambda: 3.0)
     captured = {}
 
     def stdout_for_input(solve_input):
@@ -416,19 +422,39 @@ def test_subscription_remaining_budget_is_a_conservative_comparison_allowance(mo
         timeout_s=150.0,
         host_usd_cap=0.75,
         remaining_usd=0.2,
+        anthropic_settled=3.0,
     )
 
     argv = captured["argv"]
     assert argv[argv.index("--max-budget-usd") + 1] == "0.2"
     server_env = captured["config"]["mcpServers"][host.COMPASS_SERVER_NAME]["env"]
-    assert server_env["ATLAS_CAP_USD"] == "0.20000000"
-    assert server_env["ATLAS_ANTHROPIC_CAP_USD"] == "3.20000000"
+    assert server_env["ATLAS_CAP_USD"] == "0.10000000"
+    assert server_env["ATLAS_ANTHROPIC_CAP_USD"] == "3.10000000"
     assert row["status"] == "completed"
     assert row["host_usd"] == 0.0
     assert row["host_api_equivalent_usd"] == pytest.approx(0.00537)
     assert row["usd_total"] == pytest.approx(0.11)
     assert row["usd_total_api_equivalent"] == pytest.approx(0.11537)
     assert row["metadata"]["subscription_cost_contract"]["remaining_budget_is_conservative_comparison_allowance"] is True
+
+
+def test_subscription_server_config_includes_autonomous_only_args_when_available(monkeypatch, tmp_path):
+    monkeypatch.setattr(runners, "_compass_mcp_autonomous_only_cli_args", lambda: ["--autonomous-only"])
+    captured = {}
+
+    def stdout_for_input(solve_input):
+        return _solve_stream(solve_input, _terminal_payload())
+
+    row = _run_subscription(
+        monkeypatch,
+        tmp_path,
+        _factory_capturing(captured, stdout_for_input),
+        timeout_s=150.0,
+    )
+
+    server_args = captured["config"]["mcpServers"][host.COMPASS_SERVER_NAME]["args"]
+    assert "--autonomous-only" in server_args
+    assert row["metadata"]["server_autonomous_only_args"] == ["--autonomous-only"]
 
 
 def test_subscription_tiny_remaining_budget_blocks_before_cli_invocation(monkeypatch, tmp_path):
