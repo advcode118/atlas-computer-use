@@ -1,0 +1,260 @@
+{
+  "suite_id": "mega_bench_webvoyager_v1",
+  "version": "1.0.0",
+  "created_at": "2026-12-03",
+  "description": "WebArena / Mind2Web / WebVoyager-style interactive live benchmark testing stateful login+sort+cart+checkout SPA workflows, JS-only SPA pagination, multi-page e-commerce pagination, interactive sortable tables, live search boxes, and cross-site arithmetic.",
+  "protocol": {
+    "track1_arms": {
+      "atlas_direct": ["cold", "warm", "mapped_new", "shape"],
+      "playwright_mcp": ["cold"],
+      "browser_use": ["cold"]
+    },
+    "track2_arms": {
+      "compass": ["cold", "warm"],
+      "playwright_mcp": ["cold"],
+      "browser_use": ["cold"]
+    },
+    "models": {
+      "atlas_leaf": "anthropic:claude-sonnet-5-5",
+      "compass_planner": "anthropic:claude-sonnet-5-5@low",
+      "playwright_mcp_host": "claude-sonnet-5-5",
+      "browser_use_agent": "claude-sonnet-5-5"
+    }
+  },
+  "track1_tasks": [
+    {
+      "id": "WV1_saucedemo_checkout_hilo",
+      "track": 1,
+      "category": "interactive_spa_ecommerce_workflow",
+      "site": "www.saucedemo.com",
+      "start_url": "https://www.saucedemo.com/",
+      "allowed_hosts": ["www.saucedemo.com"],
+      "task": "On https://www.saucedemo.com/, sign in with username 'standard_user' and password 'secret_sauce', sort the products by 'Price (high to low)', add the 2 most expensive items to the cart, open the cart, click Checkout, enter First Name 'Alex', Last Name 'Smith', Postal Code '10001', click Continue, and on the Checkout Overview page (do NOT click Finish) return the two item names, the Item total, Tax, and Total.",
+      "expected_status": "verified",
+      "checks": [
+        {
+          "kind": "any_regex",
+          "label": "item_1",
+          "patterns": ["Sauce\\s+Labs\\s+Fleece\\s+Jacket"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "item_2",
+          "patterns": ["Sauce\\s+Labs\\s+Backpack"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "subtotal",
+          "patterns": ["79\\.98"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "tax",
+          "patterns": ["6\\.40"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "total",
+          "patterns": ["86\\.38"]
+        }
+      ],
+      "shape_variant": {
+        "id": "WV1_saucedemo_checkout_lohi_shape",
+        "site": "www.saucedemo.com",
+        "start_url": "https://www.saucedemo.com/",
+        "allowed_hosts": ["www.saucedemo.com"],
+        "task": "On https://www.saucedemo.com/, sign in with username 'standard_user' and password 'secret_sauce', sort the products by 'Price (low to high)', add the 2 cheapest items to the cart, open the cart, click Checkout, enter First Name 'Alex', Last Name 'Smith', Postal Code '10001', click Continue, and on the Checkout Overview page (do NOT click Finish) return the two item names, the Item total, Tax, and Total.",
+        "expected_status": "verified",
+        "shape_type": "spa_sort_order_swap",
+        "checks": [
+          {
+            "kind": "any_regex",
+            "label": "item_1",
+            "patterns": ["Sauce\\s+Labs\\s+Onesie"]
+          },
+          {
+            "kind": "any_regex",
+            "label": "item_2",
+            "patterns": ["Sauce\\s+Labs\\s+Bike\\s+Light"]
+          },
+          {
+            "kind": "any_regex",
+            "label": "subtotal",
+            "patterns": ["17\\.98"]
+          },
+          {
+            "kind": "any_regex",
+            "label": "tax",
+            "patterns": ["1\\.44"]
+          },
+          {
+            "kind": "any_regex",
+            "label": "total",
+            "patterns": ["19\\.42"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "WV2_quotes_js_spa_page2",
+      "track": 1,
+      "category": "js_only_spa_pagination",
+      "site": "quotes.toscrape.com",
+      "start_url": "https://quotes.toscrape.com/js/",
+      "allowed_hosts": ["quotes.toscrape.com"],
+      "task": "On https://quotes.toscrape.com/js/, wait for the JavaScript-rendered quotes to load, click Next to go to page 2, and return the author and opening sentence of the first quote on page 2.",
+      "expected_status": "verified",
+      "checks": [
+        {
+          "kind": "any_regex",
+          "label": "author",
+          "patterns": ["Marilyn\\s+Monroe"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "quote_start",
+          "patterns": ["This\\s+life\\s+is\\s+what\\s+you\\s+make\\s+it"]
+        }
+      ]
+    },
+    {
+      "id": "WV3_webscraper_paginated_laptops_p3",
+      "track": 1,
+      "category": "ecommerce_pagination",
+      "site": "webscraper.io",
+      "start_url": "https://webscraper.io/test-sites/e-commerce/static/computers/laptops",
+      "allowed_hosts": ["webscraper.io"],
+      "task": "Starting from https://webscraper.io/test-sites/e-commerce/static/computers/laptops, navigate to page 3 of the laptop catalog and return the full product title and price of the first laptop listed on page 3.",
+      "expected_status": "verified",
+      "checks": [
+        {
+          "kind": "any_regex",
+          "label": "title",
+          "patterns": ["ThinkPad\\s+Yoga"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "price",
+          "patterns": ["1,?223\\.99"]
+        }
+      ],
+      "shape_variant": {
+        "id": "WV3_webscraper_paginated_laptops_p4_shape",
+        "site": "webscraper.io",
+        "start_url": "https://webscraper.io/test-sites/e-commerce/static/computers/laptops",
+        "allowed_hosts": ["webscraper.io"],
+        "task": "Starting from https://webscraper.io/test-sites/e-commerce/static/computers/laptops, navigate to page 4 of the laptop catalog and return the full product title and price of the first laptop listed on page 4.",
+        "expected_status": "verified",
+        "shape_type": "pagination_page_swap",
+        "checks": [
+          {
+            "kind": "any_regex",
+            "label": "title",
+            "patterns": ["Dell\\s+Inspiron\\s+15"]
+          },
+          {
+            "kind": "any_regex",
+            "label": "price",
+            "patterns": ["\\b679(?:\\.00)?\\b"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "WV4_tables_sort_due_highest",
+      "track": 1,
+      "category": "interactive_sortable_table",
+      "site": "the-internet.herokuapp.com",
+      "start_url": "https://the-internet.herokuapp.com/tables",
+      "allowed_hosts": ["the-internet.herokuapp.com"],
+      "task": "On https://the-internet.herokuapp.com/tables, find the person with the highest Due amount in Example 1 (#table1) and return their full name, email address, and Due amount.",
+      "expected_status": "verified",
+      "checks": [
+        {
+          "kind": "any_regex",
+          "label": "name",
+          "patterns": ["Jason\\s+Doe", "Doe.*Jason"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "email",
+          "patterns": ["jdoe@hotmail\\.com"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "due",
+          "patterns": ["100\\.00"]
+        }
+      ]
+    },
+    {
+      "id": "WV5_metacpan_live_search_moose",
+      "track": 1,
+      "category": "live_search_box_interaction",
+      "site": "metacpan.org",
+      "start_url": "https://metacpan.org/",
+      "allowed_hosts": ["metacpan.org"],
+      "task": "Starting at https://metacpan.org/, use the search box to search for 'Moose' and return the exact tagline/abstract shown for the top 'Moose' module result.",
+      "expected_status": "verified",
+      "checks": [
+        {
+          "kind": "any_regex",
+          "label": "tagline",
+          "patterns": ["postmodern\\s+object\\s+system\\s+for\\s+Perl\\s*5"]
+        }
+      ]
+    }
+  ],
+  "track2_tasks": [
+    {
+      "id": "WVX1_webscraper_p3_plus_tables_due",
+      "track": 2,
+      "category": "interactive_cross_site_arithmetic",
+      "hosts": ["webscraper.io", "the-internet.herokuapp.com"],
+      "goal": "On https://webscraper.io/test-sites/e-commerce/static/computers/laptops, navigate to page 3 and get the price of the first laptop (ThinkPad Yoga). On https://the-internet.herokuapp.com/tables, find the highest Due amount in Example 1 (#table1). Return both prices and their exact sum.",
+      "expected_status": "verified",
+      "checks": [
+        {
+          "kind": "any_regex",
+          "label": "laptop_price",
+          "patterns": ["1,?223\\.99"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "max_due",
+          "patterns": ["100(?:\\.00)?"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "sum",
+          "patterns": ["1,?323\\.99"]
+        }
+      ]
+    },
+    {
+      "id": "WVX2_sqlite_vs_debian_days_retest",
+      "track": 2,
+      "category": "large_log_cross_site_math",
+      "hosts": ["www.sqlite.org", "www.debian.org"],
+      "goal": "Find the release date of SQLite 3.45.0 on https://www.sqlite.org/changes.html and the initial release date of Debian 12 (Bookworm) on https://www.debian.org/releases/bookworm/. Return both release dates and the exact number of days between them.",
+      "expected_status": "verified",
+      "checks": [
+        {
+          "kind": "any_regex",
+          "label": "sqlite_date",
+          "patterns": ["2024-01-15", "15\\s+Jan(?:uary)?\\s+2024", "Jan(?:uary)?\\s+15,?\\s+2024"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "debian12_date",
+          "patterns": ["June\\s+10(?:th)?,?\\s+2023", "10\\s+Jun(?:e)?\\s+2023", "2023-06-10"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "gap_219",
+          "patterns": ["\\b219\\b"]
+        }
+      ]
+    }
+  ]
+}
