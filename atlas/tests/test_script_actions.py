@@ -48,7 +48,7 @@ def _session_pair(server, first, second):
     with pw.sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         try:
-            ctx = browser.new_context()
+            ctx = rt._browser_context(browser, guard_workers=True)
             page = ctx.new_page()
             page.goto(server.url, wait_until="domcontentloaded")
             a = rt.run_in_browser(browser, first, session_ctx=ctx, session_page=page, keep_open=True)

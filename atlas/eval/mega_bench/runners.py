@@ -1277,7 +1277,7 @@ def _compass_server_telemetry(payload: Any) -> dict[str, Any]:
     for key in (
         "plan_hit", "plan_reuse", "plan_reuse_fallback_reason", "plan_save",
         "cache_hit", "http_replay", "reuse_tier", "reuse_tiers", "compass_model", "leaf_model",
-        "leaf_provider", "leaf_billing_mode",
+        "leaf_provider", "leaf_billing_mode", "spend_incomplete",
     ):
         for container in containers:
             if container.get(key) is not None:
@@ -1623,6 +1623,9 @@ def run_atlas_direct(
                 "observed_urls": [],
                 "navigation_urls": [],
                 "committed_requests": [],
+                # The solve had already been dispatched; exception-carried usage is only a partial hint.
+                "cost_unknown": True,
+                "cost_unreconciled": True,
             }
 
     wall_s = _elapsed_wall_s(t0)
@@ -1726,6 +1729,9 @@ def run_compass_autonomous(
                 "observed_urls": [],
                 "navigation_urls": [],
                 "committed_requests": [],
+                # The solve had already been dispatched; exception-carried usage is only a partial hint.
+                "cost_unknown": True,
+                "cost_unreconciled": True,
             }
 
     wall_s = _elapsed_wall_s(t0)
@@ -3765,7 +3771,7 @@ def run_compass_mcp(
         "planner_usd_held": telemetry.get("planner_usd_held"),
         "leaf_usd_held": telemetry.get("leaf_usd_held"),
         "usd_unknown_calls": telemetry.get("usd_unknown_calls"),
-        "cost_unknown": bool(res.get("cost_unknown") or telemetry.get("invalid_spend")),
+        "cost_unknown": bool(res.get("cost_unknown") or telemetry.get("invalid_spend") or telemetry.get("spend_incomplete")),
         "cost_unreconciled": bool(res.get("cost_unreconciled")),
         "usd_planner": planner_usd,
         "usd_leaf": round(float(leaf_usd or 0.0), 6),

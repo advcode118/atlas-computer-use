@@ -1654,8 +1654,13 @@ def _record_host_policy_block(context, url):
         sink.append(str(url or "")[:500])
 
 
-_CHROMIUM_NETWORK_ARGS = ["--disable-quic", "--dns-prefetch-disable",
+_CHROMIUM_NETWORK_ARGS = ["--disable-quic", "--dns-prefetch-disable", "--disable-shared-workers",
                           "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"]
+
+_WORKER_GUARD_JS = """(() => {
+  for (const name of ["Worker", "SharedWorker"])
+    Object.defineProperty(globalThis, name, {value: undefined, writable: false, configurable: false});
+})();"""
 
 
 def _chromium_direct_rules(entries):
@@ -1685,26 +1690,65 @@ def _chromium_direct_rules(entries):
     return ",".join(rules)
 
 
-def _browser_context(browser, entries=None, **options):
+def _browser_context(browser, entries=None, *, guard_workers=False, **options):
     options["service_workers"] = "block"
-    if entries is None:
-        return browser.new_context(**options)
     # A bound, non-listening local port refuses connections and cannot be taken by a
     # different proxy during the context lifetime. Only explicitly allowed URLs go DIRECT.
-    deny = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    ctx = deny = None
     try:
-        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
-            deny.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        deny.bind(("127.0.0.1", 0))
-        proxy_host, proxy_port = deny.getsockname()[:2]
-        ctx = browser.new_context(**options, proxy={"server": "http://" + str(proxy_host) + ":" + str(proxy_port),
-                                                    "bypass": _chromium_direct_rules(entries)})
-        ctx.on("close", lambda *_: deny.close())
-        ctx._atlas_transport_hosts = frozenset(entries)
+        if entries is not None:
+            deny = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                deny.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            deny.bind(("127.0.0.1", 0))
+            proxy_host, proxy_port = deny.getsockname()[:2]
+            options["proxy"] = {"server": "http://" + str(proxy_host) + ":" + str(proxy_port),
+                                "bypass": _chromium_direct_rules(entries)}
+        ctx = browser.new_context(**options)
+        if deny is not None:
+            ctx.on("close", lambda *_: deny.close())
+            ctx._atlas_transport_hosts = frozenset(entries)
+        if entries is not None or guard_workers:
+            # Context init scripts run in new pages and child frames before document scripts.
+            ctx.add_init_script(_WORKER_GUARD_JS)
+            ctx._atlas_worker_guard = True
         return ctx
     except BaseException:
-        deny.close()
+        if deny is not None:
+            deny.close()
+        if ctx is not None:
+            ctx.close()
         raise
+
+
+def _set_session_parked(ctx, parked):
+    # Chromium worker targets don't inherit Playwright's offline or request interception state.
+    # Never accept an existing dedicated worker as parked just because its owning page froze.
+    sessions = getattr(ctx, "_atlas_lifecycle_sessions", None)
+    if sessions is None:
+        sessions = ctx._atlas_lifecycle_sessions = {}
+
+        def new_page(_page):
+            if getattr(ctx, "_atlas_idle_offline", False):
+                ctx.close()  # a popup arriving after the freeze was never safely parked
+
+        ctx.on("page", new_page)
+    if parked:
+        ctx.set_offline(True)
+    pages = set(ctx.pages)
+    for closed in sessions.keys() - pages:
+        del sessions[closed]
+    for page in pages:
+        if page.workers:
+            raise RuntimeError("guarded session contains an unexpected dedicated worker")
+        if page not in sessions:
+            sessions[page] = ctx.new_cdp_session(page)
+        sessions[page].send("Page.setWebLifecycleState", {"state": "frozen" if parked else "active"})
+    if set(ctx.pages) - pages:
+        raise RuntimeError("guarded session opened a page during its lifecycle transition")
+    if not parked:
+        ctx.set_offline(False)
+    ctx._atlas_idle_offline = parked
 
 
 def _redirect_interceptor(page, blocked, *, documents_only=False):
@@ -2575,23 +2619,29 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
     out = {"answer": None, "error": None, "final_url": None}
     persistent = session_ctx is not None and session_page is not None
     page = session_page if persistent else None
+    if persistent and getattr(session_ctx, "_atlas_worker_guard", False) is not True:
+        raise RuntimeError("persistent context must install the worker guard before creating any page")
     if (str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold() == "external_commit"
             and env.get("ATLAS_COMMIT_APPROVED") != "1"):
         out["error"] = "COMMIT_BLOCKED: external_commit requires explicit approval"
+        if persistent and keep_open and not getattr(session_ctx, "_atlas_idle_offline", False):
+            _set_session_parked(session_ctx, True)
         out["session_alive"] = bool(persistent and keep_open and page is not None and not page.is_closed())
         return out
     host_entries, host_policy_strict = _allowed_host_policy()
     envelope = host_entries if host_policy_strict else None
+    write_allowance = _external_write_allowance(env)
+    guarded = host_policy_strict or persistent or write_allowance is not None or bool(env.get("ATLAS_EFFECT_CLASS"))
     if persistent:
         ctx = session_ctx
         if getattr(ctx, "_atlas_transport_hosts", None) != (frozenset(envelope) if envelope is not None else None):
             raise RuntimeError("persistent context host envelope changed; start a new session")
     else:
         ss = env.get("ATLAS_STORAGE_STATE")  # signed-in runs: cookies from a temp file
-        ctx = _browser_context(browser, envelope, user_agent=UA, **({"storage_state": ss} if ss else {}))
+        ctx = _browser_context(browser, envelope, guard_workers=guarded, user_agent=UA,
+                               **({"storage_state": ss} if ss else {}))
     blocked = []
     host_blocked = []
-    write_allowance = _external_write_allowance(env)
     write_budget = {"count": 0, "over": False, "limit": write_allowance}
     form_nav_events = []
     audit = _BrowserRequestAudit(out, env, form_nav_events)
@@ -2601,7 +2651,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         ctx._atlas_request_audit = audit
         ctx.on("request", audit.observe)
         ctx.on("response", audit.response)
-        if host_policy_strict or persistent or write_allowance is not None or env.get("ATLAS_EFFECT_CLASS"):
+        if guarded:
             if not getattr(ctx, "_atlas_websockets_blocked", False):
                 # Socket messages have no HTTP method or accountable per-message write budget.
                 ctx.route_web_socket("**/*", lambda ws: ws.close(code=1008, reason="Atlas operator policy"))
@@ -2859,8 +2909,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         if persistent or write_allowance is not None:
             ctx._atlas_write_budget_sink = write_budget
         if persistent and getattr(ctx, "_atlas_idle_offline", False):
-            ctx.set_offline(False)
-            ctx._atlas_idle_offline = False
+            _set_session_parked(ctx, False)
 
         network_entries = []
         network_pending = []
@@ -3360,11 +3409,8 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
     finally:
         if getattr(ctx, "_atlas_write_budget_sink", None) is write_budget:
             ctx._atlas_write_budget_sink = None
-        if persistent and keep_open and not page.is_closed():
-            # Also stop native redirect continuations, workers and unfinished loads while
-            # parked. A failure to park is fatal; worker._serve closes the context.
-            ctx.set_offline(True)
-            ctx._atlas_idle_offline = True
+        if persistent and keep_open:
+            _set_session_parked(ctx, True)  # failure propagates to worker._serve, which drops the session
         if nav_listener is not None:
             with __import__("contextlib").suppress(Exception):
                 page.remove_listener("framenavigated", nav_listener)

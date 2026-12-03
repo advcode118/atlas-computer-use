@@ -354,7 +354,7 @@ def run_on_open_page(url, run):
     with pw.sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         try:
-            ctx = browser.new_context()
+            ctx = rt._browser_context(browser, guard_workers=True)
             try:
                 page = ctx.new_page()
                 page.goto(url, wait_until="domcontentloaded")

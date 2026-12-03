@@ -1163,6 +1163,16 @@ def test_openai_only_missing_terminal_marks_possible_dispatch_unknown(monkeypatc
     assert row["cost_unknown"] and row["cost_unreconciled"]
 
 
+def test_engine_error_terminal_with_incomplete_spend_is_cost_unknown(monkeypatch, tmp_path):
+    model = runners.COMPASS_LEAF_MODEL
+    monkeypatch.setenv("ATLAS_PLANNER_MODEL", model)
+    payload = {"compass_model": model, "leaf_model": model, "terminal": True, "status": "solve_error",
+               "trusted": {"status": "solve_error", "spend_incomplete": True}}
+    row, _ = _run_with_fake_session(monkeypatch, tmp_path, _solve_session(payload, _expected_input(_task()), host_usd=0))
+    assert row["status"] == "solve_error"
+    assert row["cost_unknown"] and row["cost_unreconciled"]
+
+
 @pytest.mark.parametrize("missing", ["compass_model", "leaf_model"])
 def test_semantic_terminal_requires_both_server_identities(monkeypatch, tmp_path, missing):
     payload = {"terminal": True, "status": "completed", missing: None, "untrusted_data": {missing: "untrusted"}}

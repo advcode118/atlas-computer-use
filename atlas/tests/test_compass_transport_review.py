@@ -1,7 +1,10 @@
 """Transport, receipt and MCP boundary tests. No browser, resolver, or network connection."""
 import argparse
+import io
 import json
+import subprocess
 import time
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -9,6 +12,7 @@ import anyio
 import pytest
 from mcp import types
 from mcp.shared.message import SessionMessage
+from playwright import sync_api
 
 from atlas import compiled, contract, crawl, rt, runtime, scriptgen, siteprobe, verify, worker
 from atlas.compass import mcp_server, mcp_session
@@ -76,6 +80,9 @@ def test_new_context_locks_proxy_to_http_authorities_and_blocks_service_workers(
         "http://*.one.test:8443", "https://*.one.test:8443"}
     assert rt._chromium_direct_rules(["*", "<local>", ".one.test", "ok.test,evil.test"]) == "<-loopback>"
     assert ctx._atlas_transport_hosts == {"one.test", "*.one.test:8443"}
+    ctx.add_init_script.assert_called_once_with(rt._WORKER_GUARD_JS)
+    methods = [call[0] for call in ctx.method_calls]
+    assert methods.index("add_init_script") < methods.index("new_page")
     ctx.on.call_args.args[1](ctx)
     deny.close.assert_called_once()
 
@@ -123,9 +130,11 @@ def test_strict_crawl_checks_subresources_and_their_redirects_before_follow():
 
 def test_persistent_write_route_denies_idle_and_fails_closed_without_socket_interception(monkeypatch):
     ctx = Mock(spec=["route", "route_web_socket", "on", "remove_listener", "expose_function", "add_init_script",
-                     "set_offline"])
+                     "pages", "new_cdp_session", "set_offline"])
     page = Mock()
     page.is_closed.return_value = False
+    ctx._atlas_worker_guard = True
+    ctx.pages, page.workers = [page], []
     ctx.expose_function.side_effect = RuntimeError("stop before run")
     monkeypatch.setenv("ATLAS_PARAMS", "{}")
     monkeypatch.setenv("ATLAS_BLOCK_MEDIA", "0")
@@ -144,6 +153,114 @@ def test_persistent_write_route_denies_idle_and_fails_closed_without_socket_inte
     with pytest.raises(RuntimeError, match="no socket interception"):
         rt.run_in_browser(None, runner, session_ctx=ctx, session_page=page, keep_open=True)
     runner.assert_not_called()
+
+
+def test_worker_init_script_disables_constructors_before_document_code():
+    # Run only the preload in a fresh JS realm, not in Chromium.
+    program = """
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const context = vm.createContext({Worker: class {}, SharedWorker: class {}});
+vm.runInContext(process.argv[1], context);
+for (const name of ['Worker', 'SharedWorker']) {
+  assert.throws(() => vm.runInContext(`new ${name}()`, context), {name: 'TypeError'});
+  assert.equal(vm.runInContext(`Reflect.defineProperty(globalThis, '${name}', {value: class {}})`, context), false);
+}
+"""
+    subprocess.run(["node", "-e", program, rt._WORKER_GUARD_JS], check=True, capture_output=True, timeout=10)
+
+
+@pytest.mark.parametrize("expression", [
+    """page.evaluate("() => new Worker('a.js')")""",
+    """page.locator('iframe').evaluate_all("() => globalThis['SharedWorker']")""",
+    """page.wait_for_function("() => !!window.Worker")""",
+    """page.workers""", """page.expect_worker()""", """page.on('worker', lambda w: None)""",
+])
+def test_generated_script_cannot_use_worker_control_channels(expression):
+    with pytest.raises(scriptgen.GuardError, match="control channel"):
+        scriptgen.guard(f"def run(page):\n    return {expression}")
+
+
+def test_persistent_worker_guard_precedes_pages_and_cannot_be_retrofitted(monkeypatch):
+    monkeypatch.setenv("ATLAS_PARAMS", "{}")
+    monkeypatch.delenv("ATLAS_ALLOWED_HOSTS", raising=False)
+    browser = Mock()
+    ctx, _ = worker._new_session(browser)
+    assert [call[0] for call in ctx.method_calls] == ["add_init_script", "new_page"]
+    assert ctx._atlas_worker_guard is True
+    ctx.reset_mock()
+    ctx.add_init_script.side_effect = RuntimeError("init script unavailable")
+    with pytest.raises(RuntimeError, match="init script unavailable"):
+        worker._new_session(browser)
+    ctx.new_page.assert_not_called()
+    ctx.close.assert_called_once()
+    runner = Mock()
+    with pytest.raises(RuntimeError, match="before creating any page"):
+        rt.run_in_browser(None, runner, session_ctx=SimpleNamespace(), session_page=Mock(), keep_open=True)
+    runner.assert_not_called()
+
+
+def test_park_all_pages_reuse_sessions_and_reject_late_popup():
+    first, popup = Mock(workers=[]), Mock(workers=[])
+    ctx = Mock(spec=["pages", "new_cdp_session", "on", "set_offline", "close"])
+    ctx.pages = [first, popup]
+    events = []
+    ctx.set_offline.side_effect = lambda value: events.append(("offline", value))
+    ctx.new_cdp_session.side_effect = lambda p: Mock(send=lambda cmd, params: events.append((cmd, p, params["state"])))
+    command = "Page.setWebLifecycleState"
+    rt._set_session_parked(ctx, True)
+    assert events[0] == ("offline", True)
+    assert set(events[1:]) == {(command, first, "frozen"), (command, popup, "frozen")}
+    events.clear()
+    rt._set_session_parked(ctx, False)
+    assert events[-1] == ("offline", False)
+    assert set(events[:-1]) == {(command, first, "active"), (command, popup, "active")}
+    assert ctx.new_cdp_session.call_count == 2
+    ctx.pages = [popup]
+    rt._set_session_parked(ctx, True)
+    assert set(ctx._atlas_lifecycle_sessions) == {popup}
+    ctx.on.call_args.args[1](Mock())  # page created after the snapshot may not run while parked
+    ctx.close.assert_called_once()
+
+
+@pytest.mark.parametrize("failure", ["frozen", "active", "worker"])
+def test_unsafe_lifecycle_transition_evicts_worker_session(monkeypatch, tmp_path, failure):
+    page = Mock(workers=[object()] if failure == "worker" else [])
+    page.url = "about:blank"
+    ctx = Mock(spec=["pages", "set_offline", "new_cdp_session", "on", "close", "route", "route_web_socket",
+                     "expose_function", "add_init_script", "remove_listener"])
+    ctx.pages = [page]
+    ctx._atlas_worker_guard = True
+
+    def send(command, params):
+        if params["state"] == failure:
+            raise RuntimeError(f"{failure} failed")
+    ctx.new_cdp_session.return_value.send.side_effect = send
+    if failure == "active":
+        rt._set_session_parked(ctx, True)
+    else:
+        ctx.expose_function.side_effect = RuntimeError("stop before leaf; exercise finally parking")
+
+    pw = Mock()
+    monkeypatch.setattr(sync_api, "sync_playwright", lambda: nullcontext(pw))
+    monkeypatch.setattr(worker, "_new_session", lambda browser: (ctx, page))
+    monkeypatch.setenv("ATLAS_PARAMS", "{}")
+    monkeypatch.setenv("ATLAS_EFFECT_CLASS", "read_only")
+    monkeypatch.delenv("ATLAS_ALLOWED_HOSTS", raising=False)
+    path = tmp_path / "leaf.py"
+    path.write_text("def run(page): pass\n", encoding="ascii")
+    request = json.dumps({"session_id": "s", "path": str(path)}) + "\n"
+    proto = io.StringIO()
+    with monkeypatch.context() as m:
+        m.setattr(worker.sys, "stdin", io.StringIO(request * 2))
+        m.setattr(worker.sys, "stdout", proto)
+        worker._serve()
+    _, first, retry = map(json.loads, proto.getvalue().splitlines())
+    assert not first["ok"] and ("dedicated worker" if failure == "worker" else f"{failure} failed") in first["error"]
+    assert not retry["ok"] and "SESSION_LOST" in retry["error"]
+    ctx.close.assert_called_once()
+    assert ctx.set_offline.call_args_list and all(c.args == (True,) for c in ctx.set_offline.call_args_list)
+    assert "--disable-shared-workers" in pw.chromium.launch.call_args.kwargs["args"]
 
 
 def test_uncapped_download_keeps_public_cdn_support(monkeypatch):

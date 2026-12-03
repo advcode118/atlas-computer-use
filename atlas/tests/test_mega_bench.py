@@ -1036,6 +1036,21 @@ def test_compass_autonomous_separates_navigation_and_committed_request_receipts(
     assert row["committed_requests"] == [{"method": "POST", "url": "https://httpbin.org/post"}]
 
 
+def test_compass_direct_engine_exception_marks_cost_incomplete(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    class BrokenEngine:
+        def __init__(self, **kwargs):
+            pass
+
+        def run(self, goal):
+            raise RuntimeError("planner state lost after dispatch")
+
+    monkeypatch.setattr(runners, "CompassEngine", BrokenEngine)
+    row = runners.run_compass_autonomous({"id": "M", "goal": "goal", "allowed_hosts": ["example.com"]}, mode="cold", store_root=tmp_path)
+    assert row["status"] == "error"
+    assert row["cost_unknown"] is True
+    assert row["cost_unreconciled"] is True
+
+
 def test_compass_direct_commit_audit_scans_accepted_late_and_discarded_receipts(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     def receipt(url: str, method: str, request_url: str):
         return {

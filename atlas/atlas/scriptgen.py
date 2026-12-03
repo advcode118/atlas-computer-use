@@ -187,10 +187,13 @@ ENTER = {"fill", "type", "press_sequentially", "insert_text", "press"}  # calls 
 # runtime global by that name exists in the script's module, and imports are limited to ALLOWED_IMPORTS.
 CONTROL_CHANNEL_ATTRS = {"request", "context", "unroute", "route_from_har", "browser", "browser_context",
                          "route_web_socket", "unroute_all", "expose_function", "expose_binding", "add_init_script",
-                         "set_extra_http_headers"}
-EVALUATE_CALLS = {"evaluate", "ev", "evaluate_handle", "eval_on_selector", "eval_on_selector_all"}
+                         "set_extra_http_headers", "workers", "expect_worker"}
+EVALUATE_CALLS = {"evaluate", "ev", "evaluate_handle", "evaluate_all", "eval_on_selector", "eval_on_selector_all",
+                  "wait_for_function"}
 CONTROL_CHANNEL_EVALUATE = tuple((name, re.compile(pattern, re.I)) for name, pattern in (
     ("WebSocket", r"\bWebSocket\s*\("),
+    ("Worker", r"\b(?-i:Worker)\b"),
+    ("SharedWorker", r"\b(?-i:SharedWorker)\b"),
     ("serviceWorker", r"\bserviceWorker\b"),
     ("sendBeacon", r"\bsendBeacon\b"),
 ))
@@ -212,6 +215,7 @@ FIND_CALLS = {"click", "dblclick", "tap", "get_by_role", "get_by_text", "get_by_
 # Runtime internals a script must not touch or redefine (download and evidence records are Atlas's grounding evidence).
 RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_public",
               "_browser_context", "_redirect_interceptor", "_chromium_direct_rules", "_CHROMIUM_NETWORK_ARGS",
+              "_WORKER_GUARD_JS", "_set_session_parked",
               "_BrowserRequestAudit", "_abort_route", "weakref", "uuid",
               "_HelperRequestAudit", "_AuditHTTP", "_AuditHTTPS",
               "_peer_check", "_CheckedHTTP", "_CheckedHTTPS", "_SafeRedirect", "_safe_name", "_sniff",
@@ -324,8 +328,8 @@ def guard(code: str, task_text: str = "") -> None:
         if isinstance(n, ast.Call):
             call = _call_name(n.func)
             if (call in {"on", "add_listener"} and n.args and isinstance(n.args[0], ast.Constant)
-                    and str(n.args[0].value).casefold() == "websocket"):
-                raise GuardError("unaudited network/browser-control channel not allowed: websocket event")
+                    and str(n.args[0].value).casefold() in {"websocket", "worker"}):
+                raise GuardError(f"unaudited network/browser-control channel not allowed: {n.args[0].value} event")
             if call in EVALUATE_CALLS:
                 constants = (c for c in ast.walk(n) if isinstance(c, ast.Constant) and isinstance(c.value, str))
                 for constant in constants:

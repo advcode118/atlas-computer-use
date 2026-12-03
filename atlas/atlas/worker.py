@@ -79,7 +79,7 @@ def _drop_session(sessions: dict[str, tuple[Any, Any, str]], closed_sessions: se
 def _new_session(browser) -> tuple[Any, Any]:
     ss = os.environ.get("ATLAS_STORAGE_STATE")
     hosts, strict = TRUSTED_RT._allowed_host_policy()
-    ctx = TRUSTED_RT._browser_context(browser, hosts if strict else None, user_agent=TRUSTED_RT.UA,
+    ctx = TRUSTED_RT._browser_context(browser, hosts if strict else None, guard_workers=True, user_agent=TRUSTED_RT.UA,
                                       **({"storage_state": ss} if ss else {}))
     try:
         return ctx, ctx.new_page()

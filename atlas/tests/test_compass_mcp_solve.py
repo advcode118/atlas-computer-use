@@ -637,6 +637,7 @@ def test_engine_exception_has_null_engine_latency(isolated_store):
     assert response["status"] == "solve_error"
     assert response["engine_latency_s"] is None
     assert response["trusted"]["telemetry"]["engine_latency_s"] is None
+    assert response["trusted"]["spend_incomplete"] is True
     assert response["server_execution_s"] >= 0
     manager.close_all()
 

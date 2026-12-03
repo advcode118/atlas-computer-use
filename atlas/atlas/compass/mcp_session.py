@@ -687,6 +687,18 @@ def _cap_mcp_control_response(response: dict[str, Any]) -> dict[str, Any]:
             "policy": {"omitted_for_size": True},
         },
     }
+    source_trusted = reduced.get("trusted") if isinstance(reduced.get("trusted"), dict) else {}
+    if source_trusted.get("spend_incomplete") is True:
+        minimal["trusted"]["spend_incomplete"] = True
+    source_spend = source_trusted.get("spend") if isinstance(source_trusted.get("spend"), dict) else {}
+    spend = {}
+    for key in ("planner_calls", "planner_usd", "planner_usd_held", "leaf_llm_calls", "leaf_usd",
+                "leaf_usd_held", "usd_unknown_calls", "usd_total"):
+        value = source_spend.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value)) and float(value) >= 0:
+            spend[key] = value
+    if spend:
+        minimal["trusted"]["spend"] = spend
     if reduced.get("session_id") is not None:
         minimal["session_id"] = _small_wire_text(reduced.get("session_id"), 128)
     untrusted = reduced.get("untrusted_data") if isinstance(reduced.get("untrusted_data"), dict) else {}
@@ -1992,6 +2004,7 @@ class CompassSessionManager:
             "plan_save": telemetry.get("plan_save"),
             "budgets": metadata.get("budgets"),
             "diagnostics": metadata.get("diagnostics"),
+            "spend_incomplete": False,
             "commit_safety": commit_safety,
             "external": bool(external_block),
             "blocked_host_count": len(metadata.get("blocked_hosts") or []) if external_block else 0,
@@ -2020,6 +2033,7 @@ class CompassSessionManager:
         *,
         started_perf: float,
         policy_snapshot: dict[str, Any] | None = None,
+        spend_incomplete: bool = False,
         **extra: Any,
     ) -> dict[str, Any]:
         server_execution_s = max(0.0, time.perf_counter() - started_perf)
@@ -2053,6 +2067,7 @@ class CompassSessionManager:
             "plan_save": None,
             "budgets": None,
             "diagnostics": None,
+            "spend_incomplete": bool(spend_incomplete),
         }
         if isinstance(payload.get("untrusted_data"), dict):
             payload["untrusted_data"]["reason"] = safe_message
@@ -2219,6 +2234,7 @@ class CompassSessionManager:
                 f"autonomous Compass solve failed closed: {type(e).__name__}: {_safe_error_text(e, max_chars=200)}",
                 started_perf=started_perf,
                 policy_snapshot=decision["policy_snapshot"],
+                spend_incomplete=True,
             )
         server_execution_s = max(0.0, time.perf_counter() - started_perf)
         return self._shape_solve_payload(
