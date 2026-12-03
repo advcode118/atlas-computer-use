@@ -71,7 +71,14 @@ def _drop_session(sessions: dict[str, tuple[Any, Any, str]], closed_sessions: se
                   closed_order: deque[str], session_id: str) -> bool:
     entry = sessions.pop(session_id, None)
     if entry:
-        _close_context(entry[0])
+        try:
+            entry[0].close()
+        except Exception:
+            # A close failure proves neither disposal nor containment. Kill the whole browser
+            # rather than forgetting a session whose page may still be live.
+            with contextlib.suppress(Exception):
+                entry[0].browser.close()
+            raise
     _remember_closed(closed_sessions, closed_order, session_id)
     return bool(entry)
 

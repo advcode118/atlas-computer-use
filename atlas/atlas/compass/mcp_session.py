@@ -266,7 +266,7 @@ def _json_safe(value: Any, *, key: str = "", depth: int = 0, exact: bool = False
         if _SECRET_VALUE_RE.search(value):
             return "[redacted]"
         value = _redact_secret_text(value)
-        return value if exact or len(value) <= 1200 else value[:1200] + f"…<{len(value) - 1200} chars>"
+        return value if exact or key in {"url", "final_url", "target", "source"} or len(value) <= 1200 else value[:1200] + f"…<{len(value) - 1200} chars>"
     if depth >= (64 if exact else 8):
         return "…"
     if isinstance(value, dict):
@@ -2004,7 +2004,7 @@ class CompassSessionManager:
             "plan_save": telemetry.get("plan_save"),
             "budgets": metadata.get("budgets"),
             "diagnostics": metadata.get("diagnostics"),
-            "spend_incomplete": False,
+            "spend_incomplete": bool(metadata.get("unjoined_workers")),
             "commit_safety": commit_safety,
             "external": bool(external_block),
             "blocked_host_count": len(metadata.get("blocked_hosts") or []) if external_block else 0,

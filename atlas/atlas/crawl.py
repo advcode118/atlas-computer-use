@@ -14,7 +14,7 @@ from urllib.robotparser import RobotFileParser
 from playwright.sync_api import sync_playwright
 
 from .auth import ctx_kwargs, logged_out
-from .rt import _CHROMIUM_NETWORK_ARGS, _browser_context, _browser_url_allowed_by_host_policy, _redirect_interceptor
+from .rt import _CHROMIUM_NETWORK_ARGS, _browser_context, _browser_url_allowed_by_host_policy, _redirect_interceptor, _READ_METHOD_NAMES
 from .siteprobe import host_allowed, normalize_allowed_hosts
 from .sites import is_plain_text_url, same_host, seed_denied, spa_url_key
 
@@ -328,6 +328,8 @@ class DocumentNavigationGuard:
             if self.envelope is not None and not _browser_url_allowed_by_host_policy(request.url, self.envelope):
                 self.check(request.url, "outbound_request", None)
                 blocked = True
+            elif self.envelope is not None and str(request.method or "").upper() not in _READ_METHOD_NAMES:
+                blocked = True
             elif request.is_navigation_request() and request.resource_type == "document":
                 try:
                     source = self.page.url
@@ -352,10 +354,14 @@ class DocumentNavigationGuard:
                 route.abort()
 
     def _redirect(self, target, source, event):
+        method = str((event.get("request") or {}).get("method") or "").upper()
+        status = int(event.get("responseStatusCode") or 0)
+        write_retransmit = (bool(method) and method not in _READ_METHOD_NAMES and status != 303
+                            and not (method == "POST" and status in (301, 302)))
         if event.get("resourceType") == "Document":
-            blocked = self.check(target, "redirect_hop", source)
+            blocked = self.check(target, "redirect_hop", source) or write_retransmit
         else:
-            blocked = self.envelope is not None and not _browser_url_allowed_by_host_policy(target, self.envelope)
+            blocked = self.envelope is not None and (write_retransmit or not _browser_url_allowed_by_host_policy(target, self.envelope))
             if blocked:
                 self.check(target, "outbound_redirect", source)
         if blocked:

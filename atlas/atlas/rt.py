@@ -2807,25 +2807,38 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 ctx.add_init_script(COMMIT_GUARD_JS)
                 ctx._atlas_commit_guard_installed = True
             ctx._atlas_blocked_sink = blocked
+        redirect_guard_needed = host_policy_strict or persistent or write_allowance is not None
+        ctx_ref = weakref.ref(ctx)
+
+        def redirect_blocked(target, source, event):
+            context = ctx_ref()
+            hosts = getattr(context, "_atlas_transport_hosts", None)
+            if hosts is not None and not _browser_url_allowed_by_host_policy(target, hosts):
+                _record_host_policy_block(context, target)
+                return True
+            method = event["request"]["method"].upper()
+            # Playwright does not reroute the next hop. Never let a previously authorized
+            # write retransmit its body without another write-budget decision.
+            return (method not in _READ_METHOD_NAMES and event["responseStatusCode"] != 303
+                    and not (method == "POST" and event["responseStatusCode"] in (301, 302)))
+
+        def install_redirect_guard(candidate):
+            if redirect_guard_needed and not getattr(candidate, "_atlas_redirects", None):
+                candidate._atlas_redirects = _redirect_interceptor(candidate, redirect_blocked)
+
+        def guard_popup(candidate):
+            try:
+                install_redirect_guard(candidate)
+            except Exception:
+                ctx.close()  # an unguarded popup cannot remain in a guarded context
+
+        if redirect_guard_needed:
+            for existing in list(ctx.pages):
+                install_redirect_guard(existing)
+            ctx.on("page", guard_popup)
         if page is None:
             page = ctx.new_page()
-        if ((host_policy_strict or persistent or write_allowance is not None)
-                and not getattr(page, "_atlas_redirects", None)):
-            ctx_ref = weakref.ref(ctx)
-
-            def redirect_blocked(target, source, event):
-                context = ctx_ref()
-                hosts = getattr(context, "_atlas_transport_hosts", None)
-                if hosts is not None and not _browser_url_allowed_by_host_policy(target, hosts):
-                    _record_host_policy_block(context, target)
-                    return True
-                method = event["request"]["method"].upper()
-                # Playwright does not reroute the next hop. Never let a previously authorized
-                # write retransmit its body without another write-budget decision.
-                return (method not in _READ_METHOD_NAMES and event["responseStatusCode"] != 303
-                        and not (method == "POST" and event["responseStatusCode"] in (301, 302)))
-
-            page._atlas_redirects = _redirect_interceptor(page, redirect_blocked)
+        install_redirect_guard(page)
         visit = {"value": 0}  # main-frame navigation count: occurrence budgets are per page visit
         visited_urls = []
         visited_seen = set()

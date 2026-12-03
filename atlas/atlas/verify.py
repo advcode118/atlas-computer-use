@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 from .auth import ctx_kwargs
 from .crawl import UA, _origin, install_block_media
 from .rt import (_CHROMIUM_NETWORK_ARGS, KV_JS, LINKS_JS, LIST_JS, READ_JS, _browser_context,
-                 _browser_url_allowed_by_host_policy, _redirect_interceptor)
+                 _browser_url_allowed_by_host_policy, _redirect_interceptor, _READ_METHOD_NAMES)
 from .siteprobe import normalize_allowed_hosts
 
 KEEP = 0.3      # below this share of instances an element is dropped
@@ -311,7 +311,9 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
             simulate.install(ctx)  # the demo's route.fetch is not Chromium-routed
         else:
             ctx.route_web_socket("**/*", lambda ws: ws.close(code=1008, reason="Atlas verifier policy"))
-            ctx.route("**/*", lambda r: r.fallback() if _browser_url_allowed_by_host_policy(r.request.url, envelope)
+            ctx.route("**/*", lambda r: r.fallback()
+                      if (_browser_url_allowed_by_host_policy(r.request.url, envelope)
+                          and str(r.request.method or "").upper() in _READ_METHOD_NAMES)
                       else r.abort())
         pages = []
         loaded_urls = []
@@ -356,8 +358,12 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
                 break
             p = ctx.new_page()
             if envelope is not None:
-                _redirect_interceptor(p, lambda target, source, event: not _browser_url_allowed_by_host_policy(
-                    target, envelope))
+                _redirect_interceptor(p, lambda target, source, event: (
+                    not _browser_url_allowed_by_host_policy(target, envelope)
+                    or (str((event.get("request") or {}).get("method") or "").upper() not in (_READ_METHOD_NAMES + ("",))
+                        and int(event.get("responseStatusCode") or 0) != 303
+                        and not (str((event.get("request") or {}).get("method") or "").upper() == "POST"
+                                 and int(event.get("responseStatusCode") or 0) in (301, 302)))))
             try:
                 p.goto(u, wait_until="domcontentloaded", timeout=max(1, load_timeout))
                 pages.append(p)

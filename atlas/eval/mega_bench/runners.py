@@ -937,7 +937,7 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
             _append_url(navigation_urls, url)
         return len(urls)
 
-    write_rows = side_effect_rows = 0
+    write_rows = side_effect_rows = sent_write_rows = 0
     malformed = False
     local_aborts = indeterminate = unknown_method_count = 0
     for entry in write_entries:
@@ -967,8 +967,11 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
         if disposition not in ("sent", "legacy"):
             indeterminate += 1
             continue
-        if not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,31}", str(entry.get("method") or "").upper()):
+        method = str(entry.get("method") or "").upper()
+        if not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,31}", method):
             unknown_method_count += 1
+        if method not in {"GET", "HEAD", "OPTIONS", "TRACE"}:
+            sent_write_rows += 1
         valid_rows = add_request_entry(entry)
         malformed |= valid_rows != 1
         http_projection_row_count += valid_rows
@@ -983,7 +986,7 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
 
     reported_unknown_methods = _nonnegative_finite_float(summary.get("unknown_method_request_count")) or 0.0
 
-    detail_missing = malformed or not isinstance(entries_value, list) or bool(indeterminate)
+    detail_missing = malformed or not isinstance(entries_value, list) or bool(indeterminate) or sent_write_rows != write_rows
     for keys, projected_rows in (
         (("request_count", "http_request_count", "all_request_count"), http_projection_row_count),
         (("navigation_url_count", "visited_url_count", "nav_url_count"), navigation_projection_row_count),
@@ -1253,7 +1256,8 @@ def _compass_server_telemetry(payload: Any) -> dict[str, Any]:
     telemetry: dict[str, Any] = {}
     spend = trusted.get("spend")
     if isinstance(spend, dict):
-        for key in ("planner_usd_held", "leaf_usd_held", "usd_unknown_calls"):
+        for key in ("planner_calls", "planner_usd", "planner_usd_held", "leaf_llm_calls", "leaf_usd",
+                    "leaf_usd_held", "usd_unknown_calls", "usd_total"):
             if key in spend:
                 value = _nonnegative_finite_float(spend[key])
                 telemetry[key] = value
@@ -1666,6 +1670,8 @@ def run_atlas_direct(
         "observed_urls": navigation_urls,
         "navigation_urls": navigation_urls,
         "committed_requests": [],
+        "cost_unknown": bool(float(out.get("usd_held") or 0.0) or int(out.get("usd_unknown_calls") or 0)),
+        "cost_unreconciled": bool(float(out.get("usd_held") or 0.0) or int(out.get("usd_unknown_calls") or 0)),
     }
 
 
@@ -1811,8 +1817,8 @@ def run_compass_autonomous(
         "committed_requests": audit["requests"],
         **_commit_audit_row_fields(audit),
         **pending_spend,
-        "cost_unknown": any(pending_spend.values()),
-        "cost_unreconciled": any(pending_spend.values()),
+        "cost_unknown": bool(any(pending_spend.values()) or meta.get("unjoined_workers")),
+        "cost_unreconciled": bool(any(pending_spend.values()) or meta.get("unjoined_workers")),
         "metadata": {
             **{
                 k: meta.get(k)
@@ -2838,9 +2844,18 @@ def _subscription_partial_result(stdout: str, **kwargs: Any) -> dict[str, Any]:
         # Preserve valid events preceding a malformed event, without treating any
         # partial stream as a verified host completion or proof of subscription billing.
         line = re.match(r"line (\d+):", str(exc))
-        if not line:
-            raise
-        observed = claude_mcp_host.parse_stream_json(stdout.splitlines()[:int(line[1]) - 1], partial=True, strict=False)
+        lines = stdout.splitlines()
+        if line:
+            observed = claude_mcp_host.parse_stream_json(lines[:int(line[1]) - 1], partial=True, strict=False)
+        else:
+            for end in range(len(lines) - 1, 0, -1):
+                try:
+                    observed = claude_mcp_host.parse_stream_json(lines[:end], partial=True, strict=False)
+                    break
+                except claude_mcp_host.StreamFormatError:
+                    continue
+            else:
+                raise
     return _subscription_host_result_to_mcp_res(observed, **kwargs)
 
 
@@ -3456,7 +3471,7 @@ def run_compass_mcp(
             partial_telemetry = _compass_server_telemetry(partial_response)
             for key in ("planner_usd_held", "leaf_usd_held", "usd_unknown_calls"):
                 row[key] = partial_telemetry.get(key)
-            row["cost_unknown"] = bool(partial.get("cost_unknown") or partial_telemetry.get("invalid_spend"))
+            row["cost_unknown"] = bool(partial.get("cost_unknown") or partial_telemetry.get("invalid_spend") or partial_telemetry.get("spend_incomplete"))
             row["cost_unreconciled"] = bool(partial.get("cost_unreconciled"))
             dispatch_possible = bool(
                 partial.get("tool_dispatch_possible")
