@@ -1337,7 +1337,7 @@ BLOCK_TYPES = {"image", "media", "font"}  # never needed to read a page; CSS sta
 EXTERNAL_BLOCK_STATUSES = frozenset({401, 403, 429, 451})
 DOCUMENT_RESPONSE_LIMIT = 50
 _CHALLENGE_TITLE_RE = re.compile(
-    r"^\s*(just a moment|attention required!|security check|verify you are human)\b", re.I)
+    r"^\s*(just a moment|attention required!|security check|verify you are human|client challenge)\b", re.I)
 _CHALLENGE_TITLE_WORD_RE = re.compile(r"\b(?:cloudflare|captcha)\b", re.I)
 _CHALLENGE_TECHNICAL_RE = re.compile(
     r"cf-(?:chl|challenge|ray|browser-verification)|challenge-platform|g-recaptcha|grecaptcha|hcaptcha", re.I)

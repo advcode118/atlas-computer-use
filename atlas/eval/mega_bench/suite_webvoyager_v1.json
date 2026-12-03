@@ -23,13 +23,13 @@
   },
   "track1_tasks": [
     {
-      "id": "WV1_saucedemo_checkout_hilo",
+      "id": "WV1_saucedemo_cart_hilo",
       "track": 1,
       "category": "interactive_spa_ecommerce_workflow",
       "site": "www.saucedemo.com",
       "start_url": "https://www.saucedemo.com/",
       "allowed_hosts": ["www.saucedemo.com"],
-      "task": "On https://www.saucedemo.com/, sign in with username 'standard_user' and password 'secret_sauce', sort the products by 'Price (high to low)', add the 2 most expensive items to the cart, open the cart, click Checkout, enter First Name 'Alex', Last Name 'Smith', Postal Code '10001', click Continue, and on the Checkout Overview page (do NOT click Finish) return the two item names, the Item total, Tax, and Total.",
+      "task": "On https://www.saucedemo.com/, sign in with username 'standard_user' and password 'secret_sauce', sort the products by 'Price (high to low)', add the 2 most expensive items to the cart, open the cart page (do NOT click Checkout), and return the two item names and their prices shown in the cart.",
       "expected_status": "verified",
       "checks": [
         {
@@ -39,31 +39,26 @@
         },
         {
           "kind": "any_regex",
+          "label": "price_1",
+          "patterns": ["49\\.99"]
+        },
+        {
+          "kind": "any_regex",
           "label": "item_2",
           "patterns": ["Sauce\\s+Labs\\s+Backpack"]
         },
         {
           "kind": "any_regex",
-          "label": "subtotal",
-          "patterns": ["79\\.98"]
-        },
-        {
-          "kind": "any_regex",
-          "label": "tax",
-          "patterns": ["6\\.40"]
-        },
-        {
-          "kind": "any_regex",
-          "label": "total",
-          "patterns": ["86\\.38"]
+          "label": "price_2",
+          "patterns": ["29\\.99"]
         }
       ],
       "shape_variant": {
-        "id": "WV1_saucedemo_checkout_lohi_shape",
+        "id": "WV1_saucedemo_cart_lohi_shape",
         "site": "www.saucedemo.com",
         "start_url": "https://www.saucedemo.com/",
         "allowed_hosts": ["www.saucedemo.com"],
-        "task": "On https://www.saucedemo.com/, sign in with username 'standard_user' and password 'secret_sauce', sort the products by 'Price (low to high)', add the 2 cheapest items to the cart, open the cart, click Checkout, enter First Name 'Alex', Last Name 'Smith', Postal Code '10001', click Continue, and on the Checkout Overview page (do NOT click Finish) return the two item names, the Item total, Tax, and Total.",
+        "task": "On https://www.saucedemo.com/, sign in with username 'standard_user' and password 'secret_sauce', sort the products by 'Price (low to high)', add the 2 cheapest items to the cart, open the cart page (do NOT click Checkout), and return the two item names and their prices shown in the cart.",
         "expected_status": "verified",
         "shape_type": "spa_sort_order_swap",
         "checks": [
@@ -74,23 +69,18 @@
           },
           {
             "kind": "any_regex",
+            "label": "price_1",
+            "patterns": ["7\\.99"]
+          },
+          {
+            "kind": "any_regex",
             "label": "item_2",
             "patterns": ["Sauce\\s+Labs\\s+Bike\\s+Light"]
           },
           {
             "kind": "any_regex",
-            "label": "subtotal",
-            "patterns": ["17\\.98"]
-          },
-          {
-            "kind": "any_regex",
-            "label": "tax",
-            "patterns": ["1\\.44"]
-          },
-          {
-            "kind": "any_regex",
-            "label": "total",
-            "patterns": ["19\\.42"]
+            "label": "price_2",
+            "patterns": ["9\\.99"]
           }
         ]
       }
@@ -188,19 +178,24 @@
       ]
     },
     {
-      "id": "WV5_metacpan_live_search_moose",
+      "id": "WV5_hn_algolia_live_search",
       "track": 1,
-      "category": "live_search_box_interaction",
-      "site": "metacpan.org",
-      "start_url": "https://metacpan.org/",
-      "allowed_hosts": ["metacpan.org"],
-      "task": "Starting at https://metacpan.org/, use the search box to search for 'Moose' and return the exact tagline/abstract shown for the top 'Moose' module result.",
+      "category": "live_react_search_spa",
+      "site": "hn.algolia.com",
+      "start_url": "https://hn.algolia.com/",
+      "allowed_hosts": ["hn.algolia.com"],
+      "task": "Starting at https://hn.algolia.com/, use the search box to search for 'Show HN: 22 GB of Hacker News in SQLite' and return the author username and domain/URL of the matching story.",
       "expected_status": "verified",
       "checks": [
         {
           "kind": "any_regex",
-          "label": "tagline",
-          "patterns": ["postmodern\\s+object\\s+system\\s+for\\s+Perl\\s*5"]
+          "label": "author",
+          "patterns": ["keepamovin"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "domain",
+          "patterns": ["hackerbook\\.dosaygo\\.com"]
         }
       ]
     }
