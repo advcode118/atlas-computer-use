@@ -67,6 +67,7 @@ def _out_dir() -> Path:
     return Path(os.environ.get("ATLAS_GENERATED") or OUT)
 
 WRITER = """Write ONE Python function `run(page, params)` using Playwright (sync API) for a task on ONE mapped website.
+Top level must define ONLY `def run(page, params):` (put any helpers inside `run`; no top-level imports or globals).
 Use the site map and start-page structure below; do not explore.
 Return JSON {"reasoning": "", "shape": "...", "params": {"name": "value"}, "code": "def run(page, params):\\n ..."}.
 Leave "reasoning" empty ("") unless debugging a repair.
@@ -92,7 +93,8 @@ computed_answer(op, indices, unit="", precision=2) for "count"|"sum"|"avg"|"mean
 plus re, json, time, and Playwright `page` (get_by_role, get_by_text, locator, .click, .fill, wait_for_selector, page.url).
 
 Rules:
-- Start with goto(page, START_URL) unless a known mapped URL goes straight to the target.
+- Start with goto(page, "<exact start URL string>") using the quoted URL string literal from the prompt (never an
+  undefined variable name like START_URL) unless a known mapped URL goes straight to the target.
 - END ON THE PAGE SHOWING THE ANSWER (never navigate away after reading). A search-result URL is not that page: strip ?q=/?query=/?search= via goto() before reading.
 - Return the bare answer as str copied VERBATIM from that page (e.g. "1.8m", "v3.2.1"), never a composed/reformatted
   sentence. For "how many..." counts return the numeric digit/integer (e.g. "4", not only a spelled-out word like "four"),
@@ -691,7 +693,7 @@ def _live_start_page_digest(start_url: str, site: str | None = None, allowed_hos
 def map_context(m: dict, task_text: str, start_url: str, *, live_preview: bool = True,
                 auth_required: bool = False, allowed_hosts=None) -> str:
     """The map, with selectors, for a script writer (the DSL planner only sees names)."""
-    L = [f"Site {m['site']} (base {m['base_url']}). START_URL = {start_url}", "Page kinds (URL patterns plus examples; verification confidence is stated honestly):"]
+    L = [f"Site {m['site']} (base {m['base_url']}). Start URL: {start_url}", "Page kinds (URL patterns plus examples; verification confidence is stated honestly):"]
     hits, _ = lookup.search(m["site"], task_text, k=8)
     cat = {a["name"]: a for a in catalog(m)}
     hot = {cat[h["action"]].get("template") for h in hits if h["action"] in cat} | {(classify(m, start_url) or {}).get("id")}
@@ -1397,6 +1399,12 @@ def _compact_text(value) -> str:
     return re.sub(r"\s+", " ", str(value or "")).strip().casefold()
 
 
+_ABSENCE_FILLER_TOKENS = frozenset({
+    "version", "release", "branch", "series", "item", "entry", "record", "page", "status",
+    "code", "the", "a", "an", "for", "of", "in", "on", "section", "package", "product",
+})
+
+
 def _absence_target_matches(query: str, task: dict) -> bool:
     q = _compact_text(query)
     if len(q) < 2:
@@ -1405,7 +1413,21 @@ def _absence_target_matches(query: str, task: dict) -> bool:
     for source in (task.get("params"), task.get("forced_params")):
         if isinstance(source, dict):
             haystacks += [_compact_text(v) for v in source.values()]
-    return any(q and (q in h or (len(h) >= 2 and h in q)) for h in haystacks if h)
+    if any(q and (q in h or (len(h) >= 2 and h in q)) for h in haystacks if h):
+        return True
+    # Tolerate filler words inserted by the verifier (e.g. "PHP branch 99.9" for task "PHP 99.9") while
+    # requiring EVERY non-generic and numeric/version token from the query to occur in the same haystack.
+    q_tokens = re.findall(r"[a-z0-9]+(?:[._-][a-z0-9]+)*", q)
+    sig_tokens = [tok for tok in q_tokens if tok not in _ABSENCE_FILLER_TOKENS]
+    if not sig_tokens:
+        return False
+    for h in haystacks:
+        if not h:
+            continue
+        h_tokens = set(re.findall(r"[a-z0-9]+(?:[._-][a-z0-9]+)*", h))
+        if all(tok in h_tokens for tok in sig_tokens):
+            return True
+    return False
 
 
 def _absence_observed_text(value) -> str:
@@ -5848,7 +5870,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                                                            "allowed_hosts": [site]})
                 context = map_context(m, task["task"], start, **mc_kwargs)
             else:
-                context = f"Site {site}. START_URL = {start}. No active map."
+                context = f"Site {site}. Start URL: {start}. No active map."
                 if live_ok and not auth_required:
                     digest = _live_start_page_digest(start, site=site, allowed_hosts=[site])
                     structure = _start_page_structure_block(digest, task["task"]) if digest else ""

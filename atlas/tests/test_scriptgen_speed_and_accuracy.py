@@ -396,3 +396,12 @@ def test_observe_text_compacts_links_and_text_under_tight_limit():
     assert "Link 5" in tight and "Link 10" not in tight
     assert "target_val" in tight
     assert len(tight) < len(wide)
+
+
+def test_absence_target_matches_tolerates_filler_nouns_but_rejects_wrong_entity_or_version():
+    task = {"task": "On the PHP supported versions page, check whether PHP 99.9 is listed."}
+    assert sg._absence_target_matches("PHP 99.9", task)
+    assert sg._absence_target_matches("PHP branch 99.9", task)
+    assert sg._absence_target_matches("PHP version 99.9", task)
+    assert not sg._absence_target_matches("PHP 8.3", task)
+    assert not sg._absence_target_matches("Python 99.9", task)
