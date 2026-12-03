@@ -5432,6 +5432,13 @@ class CompassEngine:
             reason = f"finish result reference could not be resolved: {e}"
             return self._finish_refusal(action, reason, "resolution_error", has_ok_leaf=bool(ok_leaf),
                                        allow_repair=allow_finish_repair)
+        if result is None or (isinstance(result, (dict, list, str)) and len(result) == 0):
+            reason = (
+                "finish refused: resolved result is empty or null; "
+                "ensure every referenced step/compute output is non-null before calling finish"
+            )
+            return self._finish_refusal(action, reason, "empty_result", has_ok_leaf=bool(ok_leaf),
+                                        allow_repair=allow_finish_repair)
         if not ok_leaf:
             reason = "finish refused: no successful verified leaf receipt grounds the answer"
             return self._finish_refusal(action, reason, "no_ok_leaf", has_ok_leaf=False,
