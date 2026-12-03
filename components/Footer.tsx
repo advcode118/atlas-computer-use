@@ -13,6 +13,7 @@ export function Footer({ stats }: { stats: AtlasStats }) {
           <p className="font-data text-xs text-faint">Stats schema · {stats.schema}</p>
         </div>
         <nav aria-label="Project pages" className="mt-4 flex gap-4 text-sm text-stone">
+          <a className="underline hover:text-warm-ink" href="/benchmarks">Live Benchmarks</a>
           <a className="underline hover:text-warm-ink" href="/clock">Clock</a>
           <a className="underline hover:text-warm-ink" href="/runs">Measured Runs</a>
         </nav>
