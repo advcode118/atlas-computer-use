@@ -357,8 +357,8 @@ def test_server_owned_planner_model_is_enforced_and_caller_has_no_model_input(is
 def test_mcp_plan_trust_domain_is_canonical_stable_and_policy_fingerprinted(isolated_store):
     _state1, factory1 = make_harness()
     _state2, factory2 = make_harness()
-    base = manager_for(factory1)
-    same = manager_for(factory1)
+    base = manager_for(factory1, CompassMCPPolicy(allowed_hosts=("one.test", "two.test"), allowed_auth_states=("member",)))
+    same = manager_for(factory1, CompassMCPPolicy(allowed_hosts=("two.test", "one.test"), allowed_auth_states=("member",)))
     different = manager_for(factory2, CompassMCPPolicy(allowed_hosts=("one.test",)))
 
     domain = base._solve_plan_trust_domain()
@@ -367,6 +367,16 @@ def test_mcp_plan_trust_domain_is_canonical_stable_and_policy_fingerprinted(isol
     assert len(domain) <= 64
     assert same._solve_plan_trust_domain() == domain
     assert different._solve_plan_trust_domain() != domain
+    for policy in (
+        CompassMCPPolicy(allowed_hosts=("two.test", "one.test"), allowed_auth_states=("member",), allow_commit_approval=True),
+        CompassMCPPolicy(allowed_hosts=("two.test", "one.test"), allowed_auth_states=("member",), plan_reuse_allowed=False),
+        CompassMCPPolicy(allowed_hosts=("two.test", "one.test"), allowed_auth_states=("member",), leaf_model="openai:gpt-6-luna"),
+        CompassMCPPolicy(allowed_hosts=("two.test", "one.test"), allowed_auth_states=("member",), planner_model="anthropic:other-planner"),
+        CompassMCPPolicy(allowed_hosts=("two.test", "one.test"), allowed_auth_states=("other",)),
+    ):
+        changed = manager_for(factory1, policy)
+        assert changed._solve_plan_trust_domain() != domain
+        changed.close_all()
     base.close_all()
     same.close_all()
     different.close_all()

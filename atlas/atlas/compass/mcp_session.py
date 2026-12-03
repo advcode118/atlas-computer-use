@@ -606,8 +606,8 @@ class CompassSessionManager:
     def _solve_plan_trust_domain(self) -> str:
         """Isolated MCP-autonomous cache domain fingerprinted by server security policy."""
         fingerprint_material = {
-            "operator_allowed_hosts": list(self.policy.allowed_hosts) if self.policy.allowed_hosts is not None else None,
-            "allowed_auth_states": list(self.policy.allowed_auth_states),
+            "operator_allowed_hosts": sorted(self.policy.allowed_hosts) if self.policy.allowed_hosts is not None else None,
+            "allowed_auth_states": sorted(self.policy.allowed_auth_states),
             "allow_commit_approval": self.policy.allow_commit_approval,
             "plan_reuse_allowed": self.policy.plan_reuse_allowed,
             "leaf_model": str(self.policy.leaf_model),
