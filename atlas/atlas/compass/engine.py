@@ -1211,7 +1211,7 @@ class CompassEngine:
 
     # ------------------------------------------------------------------ public
 
-    def run(self, goal: GoalSpec | str) -> CompassResult:
+    def run(self, goal: GoalSpec | str, *, plan_trust_domain: str = plan_cache.AUTONOMOUS_TRUST_DOMAIN) -> CompassResult:
         """Run one goal to a terminal result.
 
         Guarantee relied on by the runner: ``run`` returns only when no worker thread it started
@@ -1229,7 +1229,8 @@ class CompassEngine:
             spec = goal
         else:
             spec = GoalSpec(str(goal), commit_approved=self._default_commit_approved)
-        tracker, started = self._begin_goal_execution(spec)
+        trust_domain = plan_cache.canonical_trust_domain(plan_trust_domain)
+        tracker, started = self._begin_goal_execution(spec, trust_domain=trust_domain)
         result: CompassResult | None = None
         try:
             result = self._initial_terminal_result(spec, tracker, started, replay_cached_plan=True)

@@ -25,11 +25,14 @@ INTERACTIVE_MCP_TRUST_DOMAIN = "interactive_mcp"
 _TRUST_DOMAIN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 
 
-def _canonical_trust_domain(trust_domain: str | None) -> str:
+def canonical_trust_domain(trust_domain: str | None) -> str:
     domain = AUTONOMOUS_TRUST_DOMAIN if trust_domain in (None, "") else str(trust_domain)
     if not _TRUST_DOMAIN_RE.fullmatch(domain):
         raise ValueError(f"invalid plan-cache trust domain {trust_domain!r}")
     return domain
+
+
+_canonical_trust_domain = canonical_trust_domain
 
 
 def _root_for_domain(root: Path | None, trust_domain: str | None) -> Path:

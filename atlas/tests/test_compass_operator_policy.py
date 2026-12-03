@@ -365,3 +365,46 @@ def test_interactive_session_allowed_hosts_still_apply_without_constructor_cap()
     assert allowed["action"]["status"] == "ok"
     assert calls == ["read"]
     engine.close_interactive()
+
+
+def test_autonomous_run_rejects_invalid_plan_trust_domain_before_planning(isolated_store):
+    complete = planner([read_plan("one.test")])
+    engine = make_engine_with_complete(complete, lambda spec, model, **kwargs: receipt(spec))
+
+    with pytest.raises(ValueError, match="invalid plan-cache trust domain"):
+        engine.run(GoalSpec("read answer"), plan_trust_domain="../bad")
+
+    assert complete.state["calls"] == 0
+
+
+def test_custom_autonomous_plan_trust_domain_is_isolated_from_default_cache(isolated_store):
+    goal = GoalSpec("read answer in the isolated mcp domain")
+
+    def solve(spec, model, **kwargs):
+        return receipt(spec)
+
+    first_engine = make_engine([read_plan("one.test")], solve)
+    first = first_engine.run(goal, plan_trust_domain="mcp_autonomous_test")
+    assert first.status == "completed"
+    assert first.metadata["plan_reuse"] == "miss"
+
+    domain_file = isolated_store / "compass-plan-cache" / "mcp_autonomous_test"
+    assert domain_file.is_dir()
+    assert list(domain_file.glob("*.json"))
+    assert not list((isolated_store / "compass-plan-cache").glob("*.json"))
+
+    def forbidden_planner(*args, **kwargs):
+        raise AssertionError("planner must not be called on a custom-domain plan hit")
+
+    second_engine = make_engine_with_complete(forbidden_planner, solve)
+    second = second_engine.run(goal, plan_trust_domain="mcp_autonomous_test")
+    assert second.status == "completed"
+    assert second.planner_calls == 0
+    assert second.metadata["plan_reuse"] == "hit"
+
+    default_complete = planner([read_plan("one.test")])
+    default_engine = make_engine_with_complete(default_complete, solve)
+    default = default_engine.run(goal)
+    assert default.status == "completed"
+    assert default.metadata["plan_reuse"] == "miss"
+    assert default_complete.state["calls"] == 1
