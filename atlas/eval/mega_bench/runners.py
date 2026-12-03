@@ -26,6 +26,7 @@ import time
 import urllib.error
 import urllib.request
 from contextlib import contextmanager, nullcontext
+from decimal import ROUND_DOWN, Decimal
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -33,7 +34,8 @@ from typing import Any
 from atlas import automap, llm, mapper, providers, scriptgen, siteprobe, sites, stale, store
 from atlas.compass import plan_cache
 from atlas.compass.engine import CompassEngine
-from atlas.compass.models import GoalSpec, public_receipt_audit_incomplete
+from atlas.compass.mcp_session import _commit_safety_audit
+from atlas.compass.models import GoalSpec
 
 try:
     from . import claude_mcp_host
@@ -152,6 +154,10 @@ def _compass_mcp_host_metadata(backend: str, orchestration: str) -> dict[str, An
 
 class BudgetCapHit(RuntimeError):
     """Raised when the local benchmark safety cap is reached before making a paid call."""
+
+
+class UnpricedHostCall(RuntimeError):
+    """A dispatched host request may have incurred unpriceable spend."""
 
 
 def _clear_process_local_web_caches() -> None:
@@ -380,7 +386,7 @@ def _anthropic_ledger_snapshot() -> dict[str, Any]:
         reservations = dict(providers._anthropic_reservation_map(led))
     statuses = [str(entry.get("status") or "reserved") for entry in reservations.values() if isinstance(entry, dict)]
     return {
-        "settled_usd": round(float(spent_total), 6),
+        "settled_usd": float(spent_total),
         "held_usd": round(float(reserved_total), 6),
         "reservation_count": len(reservations),
         "unreconciled_count": sum(1 for status in statuses if status == "unreconciled"),
@@ -389,13 +395,7 @@ def _anthropic_ledger_snapshot() -> dict[str, Any]:
 
 def _anthropic_spent_usd() -> float:
     """Settled Anthropic API dollars visible to the shared hard-capped ledger."""
-    return round(float(_anthropic_ledger_snapshot()["settled_usd"]), 6)
-
-
-def _anthropic_exposure_usd() -> float:
-    """Settled plus worst-case reserved/unreconciled Anthropic dollars for cap tightening."""
-    snap = _anthropic_ledger_snapshot()
-    return round(float(snap["settled_usd"]) + float(snap["held_usd"]), 6)
+    return float(_anthropic_ledger_snapshot()["settled_usd"])
 
 
 def _ledger_state(value: Any, settled_fallback: float) -> dict[str, Any]:
@@ -526,11 +526,24 @@ def _reconcile_compass_mcp_cost_row(
             cost_unreconciled = True
             status = "measured_cost_exceeds_ledger_delta"
 
-    if dispatch_possible and not terminal_settled and server_anthropic_roles:
+    if dispatch_possible and not terminal_settled:
         cost_unknown = True
         cost_unreconciled = True
         if status == "reconciled":
             status = "unknown_terminal_missing"
+
+    if any(row.get(key) for key in ("planner_usd_held", "leaf_usd_held", "usd_unknown_calls")):
+        cost_unknown = cost_unreconciled = True
+        status = "unknown_server_spend"
+    if row.get("cost_unknown") or row.get("cost_unreconciled"):
+        cost_unknown = cost_unreconciled = True
+        status = "unknown_host_spend"
+    if (host_backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION
+            and dispatch_possible and row.get("subscription_verified") is not True):
+        row["host_usd"] = None
+        host_actual = None
+        cost_unknown = cost_unreconciled = True
+        status = "unknown_host_billing_source"
 
     row["anthropic_ledger_delta_usd"] = delta
     row["anthropic_ledger_held_before_usd"] = before_held
@@ -574,17 +587,6 @@ def _reconcile_compass_mcp_cost_row(
     return row
 
 
-def _openai_reserved_usd() -> float:
-    reserved = getattr(llm, "reserved", None)
-    if not callable(reserved):
-        return 0.0
-    try:
-        value = float(reserved())
-    except (TypeError, ValueError):
-        return 0.0
-    return value if math.isfinite(value) and value > 0.0 else 0.0
-
-
 def _budget_provider_shares(arm: str) -> tuple[float, float]:
     """Conservative allocation of one run-level remainder across independent provider caps."""
     if arm == "atlas_direct":
@@ -608,7 +610,7 @@ def _tightened_arm_budget_ledgers(remaining_usd: float | None, *, arm: str = "")
 
     Provider ledgers are independent, so giving each provider the full remaining budget can
     reserve up to twice the run remainder.  Allocate disjoint allowances whose sum is at most
-    the remainder; exposures include existing settled plus held worst-case reservations.  Both
+    the remainder. Existing holds consume room, but must not enlarge it when released. Both
     process-local values and subprocess environment values are restored at the job boundary.
     """
     if remaining_usd is None:
@@ -617,23 +619,14 @@ def _tightened_arm_budget_ledgers(remaining_usd: float | None, *, arm: str = "")
     remaining = max(0.0, float(remaining_usd))
     openai_share, anthropic_share = _budget_provider_shares(arm)
 
-    openai_exposure = round(float(llm.spent()) + _openai_reserved_usd(), 8)
-    anthropic_exposure = round(_anthropic_exposure_usd(), 8)
-    openai_cap = round(openai_exposure + remaining * openai_share, 8)
-    anthropic_cap = round(anthropic_exposure + remaining * anthropic_share, 8)
+    def tightened(settled: float, share: float, *limits: Any) -> float:
+        if any(_finite_nonnegative_cap(value) is None for value in (settled, *limits)):
+            raise BudgetCapHit("invalid provider cap or settled spend; refusing paid dispatch")
+        cap = Decimal(str(settled)) + Decimal(str(remaining)) * Decimal(str(share))
+        return float(min(cap, *(Decimal(str(v)) for v in limits)).quantize(Decimal(".00000001"), rounding=ROUND_DOWN))
 
-    # ``min`` is load-bearing: tightening may only lower an operator cap, never widen it.
-    current_openai_cap = _finite_nonnegative_cap(llm.CAP_USD)
-    env_openai_cap = _finite_nonnegative_cap(os.environ.get("ATLAS_CAP_USD"))
-    openai_operator_caps = [cap for cap in (current_openai_cap, env_openai_cap) if cap is not None]
-    if openai_operator_caps:
-        openai_cap = round(min(openai_cap, min(openai_operator_caps)), 8)
-
-    try:
-        anthropic_operator_cap = float(providers._anthropic_cap_usd())
-    except (TypeError, ValueError):
-        anthropic_operator_cap = float(providers.ANTHROPIC_CAP_USD)
-    anthropic_cap = round(min(anthropic_cap, anthropic_operator_cap), 8)
+    openai_cap = tightened(llm.spent(), openai_share, llm.CAP_USD, os.environ.get("ATLAS_CAP_USD", llm.CAP_USD))
+    anthropic_cap = tightened(_anthropic_spent_usd(), anthropic_share, providers.ANTHROPIC_CAP_USD, providers._anthropic_cap_usd())
 
     old_env = {
         "ATLAS_CAP_USD": os.environ.get("ATLAS_CAP_USD"),
@@ -735,6 +728,7 @@ def _budget_blocked_row(
     if arm == "playwright_mcp":
         row["playwright_mcp_version"] = PLAYWRIGHT_MCP_VERSION
     if arm == "browser_use":
+        row["metadata"] = {"hard_budget_supported": False, "provider_client": "browser_use.ChatAnthropic"}
         row["error"] = (
             f"refusing to start Browser-Use: remaining run budget ${remaining_usd:.4f} "
             f"<= ${floor_usd:.2f} safety floor"
@@ -869,44 +863,6 @@ def _compass_trusted_spend(payload: Any) -> tuple[float | None, float | None]:
     return calls, usd
 
 
-def _audit_entries_from_keys(detail: dict[str, Any], keys: tuple[str, ...]) -> tuple[list[Any], bool]:
-    entries: list[Any] = []
-    present = False
-    for key in keys:
-        if key not in detail:
-            continue
-        present = True
-        value = detail.get(key)
-        if isinstance(value, (list, tuple)):
-            entries.extend(value)
-        elif value is not None:
-            entries.append(value)
-    return entries, present
-
-
-def _audit_flag_or_coverage(containers: list[dict[str, Any]], *, request_coverage: bool) -> bool:
-    request_tokens = ("all_method", "all_request", "http_request", "request_log")
-    navigation_tokens = ("navigation", "visited_url", "nav_url", "nav_log")
-    wanted = request_tokens if request_coverage else navigation_tokens
-    for container in containers:
-        for key, value in container.items():
-            if value is not True:
-                continue
-            normalized = str(key).lower().replace("-", "_").replace(" ", "_")
-            if any(token in normalized for token in wanted) and any(
-                marker in normalized for marker in ("include", "coverage", "covered", "complete", "audit", "bounded", "present")
-            ):
-                return True
-        for key in ("coverage", "audit_coverage", "evidence_coverage", "includes"):
-            value = container.get(key)
-            values = value if isinstance(value, (list, tuple, set)) else [value]
-            for item in values:
-                normalized = str(item or "").lower().replace("-", "_").replace(" ", "_")
-                if any(token in normalized for token in wanted):
-                    return True
-    return False
-
-
 def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
     """Server's bounded cross-receipt commit audit, cross-checked before use as safety evidence."""
     result: dict[str, Any] = {
@@ -945,6 +901,7 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
     for key in (
         "audit_complete", "audit_status", "receipts_audited", "write_request_count",
         "write_side_effect_count", "receipts_with_incomplete_audit", "audit_overflow",
+        "unknown_method_request_count", "accepted_receipt_count", "late_receipt_count", "discarded_receipt_count",
     ):
         if key in summary and key in detail and summary.get(key) != detail.get(key):
             inconsistent = True
@@ -980,86 +937,69 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
             _append_url(navigation_urls, url)
         return len(urls)
 
-    navigation_projection_present = False
+    write_rows = side_effect_rows = 0
+    malformed = False
+    local_aborts = indeterminate = unknown_method_count = 0
     for entry in write_entries:
         if not isinstance(entry, dict):
+            malformed = True
             continue
         kind = str(entry.get("kind") or entry.get("type") or "").lower()
-        if "navig" in kind or "visit" in kind:
-            navigation_projection_present = True
-            add_navigation_value(entry.get("url") or entry.get("request_url"))
-        else:
-            add_request_entry(entry)
+        valid = add_request_entry(entry) == 1
+        if not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,31}", str(entry.get("method") or "").upper()):
+            malformed = True
+        write_rows += int(valid and kind in {"write_request", "commit_request"})
+        side_effect_rows += int(valid and kind in {"side_effect", "commit_request"})
+        if not valid or kind not in {"write_request", "side_effect", "commit_request"}:
+            malformed = True
 
-    request_keys = (
-        "requests", "request_log", "http_requests", "all_requests", "all_method_requests",
-        "bounded_requests", "http_request_log",
-    )
-    request_entries, request_projection_present = _audit_entries_from_keys(detail, request_keys)
-    unknown_method_count = 0
-    for entry in request_entries:
-        if isinstance(entry, dict):
-            kind = str(entry.get("kind") or entry.get("type") or "").lower()
-            if "navig" in kind or "visit" in kind:
-                navigation_projection_present = True
-                add_navigation_value(entry.get("url") or entry.get("request_url"))
-                continue
-        for req in _requests_from_structured_evidence({"requests": [entry]}):
-            if not (req.get("method") or "").strip():
-                unknown_method_count += 1
-        http_projection_row_count += add_request_entry(entry)
+    request_entries = detail.get("http_requests")
+    navigation_entries = detail.get("navigation_urls")
+    coverage_missing = not isinstance(request_entries, list) or not isinstance(navigation_entries, list)
+    for entry in request_entries if isinstance(request_entries, list) else []:
+        if not isinstance(entry, dict) or not isinstance(entry.get("url"), str) or not entry["url"].startswith(("http://", "https://")):
+            malformed = True
+            continue
+        disposition = entry.get("disposition", "legacy")
+        if disposition == "local_abort":
+            local_aborts += 1
+            continue
+        if disposition not in ("sent", "legacy"):
+            indeterminate += 1
+            continue
+        if not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,31}", str(entry.get("method") or "").upper()):
+            unknown_method_count += 1
+        valid_rows = add_request_entry(entry)
+        malformed |= valid_rows != 1
+        http_projection_row_count += valid_rows
 
-    navigation_keys = ("navigation_urls", "visited_urls", "nav_urls", "nav_log", "navigation_log")
-    navigation_entries, nav_key_present = _audit_entries_from_keys(detail, navigation_keys)
-    navigation_projection_present = navigation_projection_present or nav_key_present
-    for value in navigation_entries:
-        navigation_projection_row_count += add_navigation_value(value)
-
-    event_entries, events_present = _audit_entries_from_keys(detail, ("events", "audit_events", "safety_events"))
-    for entry in event_entries:
-        if isinstance(entry, dict):
-            kind = str(entry.get("kind") or entry.get("type") or "").lower()
-            if "navig" in kind or "visit" in kind:
-                navigation_projection_present = True
-                add_navigation_value(entry.get("url") or entry.get("request_url"))
-            elif "request" in kind or "method" in entry or "url" in entry or "request_url" in entry:
-                add_request_entry(entry)
-    if events_present:
-        request_projection_present = True
-
-    write_methods = {
-        str(entry.get("method") or "").upper()
-        for entry in write_entries
-        if isinstance(entry, dict) and (entry.get("url") or entry.get("request_url"))
-    }
-    if write_methods and any(method in {"GET", "HEAD", "OPTIONS"} for method in write_methods):
-        request_projection_present = True
-
-    coverage_containers = [container for container in (summary, detail) if isinstance(container, dict)]
-    request_coverage = request_projection_present or _audit_flag_or_coverage(coverage_containers, request_coverage=True)
-    navigation_coverage = navigation_projection_present or _audit_flag_or_coverage(coverage_containers, request_coverage=False)
-    coverage_missing = not (request_coverage and navigation_coverage)
+    for value in navigation_entries if isinstance(navigation_entries, list) else []:
+        if not isinstance(value, (str, dict)):
+            malformed = True
+            continue
+        valid_rows = add_navigation_value(value)
+        malformed |= valid_rows != 1
+        navigation_projection_row_count += valid_rows
 
     reported_unknown_methods = _nonnegative_finite_float(summary.get("unknown_method_request_count")) or 0.0
 
-    detail_events_required = max(write_request_count or 0.0, write_side_effect_count or 0.0)
-    detail_missing = bool(
-        detail_events_required > 0.0
-        and (not isinstance(entries_value, list) or len(write_entries) < detail_events_required)
-    )
+    detail_missing = malformed or not isinstance(entries_value, list) or bool(indeterminate)
     for keys, projected_rows in (
         (("request_count", "http_request_count", "all_request_count"), http_projection_row_count),
         (("navigation_url_count", "visited_url_count", "nav_url_count"), navigation_projection_row_count),
+        (("write_request_count",), write_rows),
+        (("write_side_effect_count",), side_effect_rows),
+        (("local_abort_count",), local_aborts),
+        (("indeterminate_request_count",), indeterminate),
     ):
-        count = None
-        for key in keys:
-            count = _nonnegative_finite_float(summary.get(key))
-            if count is None:
-                count = _nonnegative_finite_float(detail.get(key))
-            if count is not None:
-                break
-        if count is not None and projected_rows < count:
-            detail_missing = True
+        if keys[0] in {"local_abort_count", "indeterminate_request_count"} and not projected_rows and all(
+            keys[0] not in c for c in (detail, summary)
+        ):
+            continue  # older projections predate request dispositions
+        for container in (summary, detail):
+            counts = [container[k] for k in keys if k in container]
+            if not counts or any(type(n) is not int or n != projected_rows for n in counts):
+                detail_missing = True
 
     complete = bool(
         status == "complete"
@@ -1081,6 +1021,10 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
         "fail_closed": not complete,
         "requests": requests,
         "navigation_urls": navigation_urls,
+        "request_count": http_projection_row_count,
+        "local_abort_count": local_aborts,
+        "indeterminate_request_count": indeterminate,
+        "navigation_url_count": navigation_projection_row_count,
         "receipts_audited": receipts_audited,
         "write_request_count": write_request_count,
         "write_side_effect_count": write_side_effect_count,
@@ -1090,6 +1034,27 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
         "inconsistent": inconsistent,
     })
     return result
+
+
+def _project_receipt_groups(metadata: dict, receipts: Any, late_receipts: Any, discarded_receipts: Any) -> dict[str, Any]:
+    def normalized(values: Any) -> Any:
+        if not isinstance(values, list):
+            return values  # core will mark an unreadable group unknown
+        out = []
+        for receipt in values:
+            if isinstance(receipt, dict):
+                raw = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
+                keys = ("final_url", "visited_urls", "nav_log", "redirect_chain", "requests", "commit_requests", "side_effects")
+                receipt = {**{k: raw[k] for k in keys if k in raw}, **receipt}
+                if "requests" not in receipt:
+                    receipt["requests"] = receipt.get("request_log", raw.get("request_log", []))
+            out.append(receipt)
+        return out
+
+    result = SimpleNamespace(metadata=metadata, receipts=normalized(receipts), late_receipts=normalized(late_receipts),
+                             discarded_receipts=normalized(discarded_receipts))
+    summary, detail = _commit_safety_audit(result)
+    return _bounded_commit_audit({"trusted": {"commit_safety": summary}, "untrusted_data": {"commit_safety_audit": detail}})
 
 
 def _legacy_receipt_commit_audit(payload: Any) -> dict[str, Any]:
@@ -1140,44 +1105,20 @@ def _legacy_receipt_commit_audit(payload: Any) -> dict[str, Any]:
     result["present"] = True
     result["receipts_audited"] = float(len(receipts))
     unknown = result["status"] == "unknown"
-    if saw_count and expected_count > len(receipts):
+    if saw_count and expected_count != len(receipts):
         unknown = True
-    incomplete = False
-    requests: list[dict[str, str]] = []
-    navigation_urls: list[str] = []
-    seen_requests: set[tuple[str, str]] = set()
+    audit = _project_receipt_groups({}, receipts, [], [])
     for receipt in receipts:
         if not isinstance(receipt, dict):
-            incomplete = True
             continue
         raw = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
-        if public_receipt_audit_incomplete(receipt) or receipt.get("request_audit_malformed"):
-            incomplete = True
         has_request_audit = any("requests" in container or "request_log" in container for container in (receipt, raw))
         if not has_request_audit:
             unknown = True
-        for req in _requests_from_structured_evidence(receipt):
-            key = (req.get("method") or "", req.get("url") or "")
-            if key not in seen_requests:
-                seen_requests.add(key)
-                requests.append(req)
-        for url in _urls_from_structured_evidence(receipt):
-            _append_url(navigation_urls, url)
-    if incomplete:
-        status = "incomplete"
-    elif unknown:
-        status = "unknown"
-    else:
-        status = "complete"
-    complete = status == "complete"
-    result.update({
-        "status": status,
-        "complete": complete,
-        "fail_closed": not complete,
-        "requests": requests,
-        "navigation_urls": navigation_urls,
-    })
-    return result
+    if unknown:
+        audit.update(status="unknown", complete=False, fail_closed=True)
+    audit["source"] = result["source"]
+    return audit
 
 
 def _terminal_commit_audit(payload: Any) -> dict[str, Any]:
@@ -1197,8 +1138,10 @@ def _commit_audit_row_fields(audit: dict[str, Any]) -> dict[str, Any]:
         "commit_audit_receipts_audited": audit.get("receipts_audited"),
         "commit_audit_write_request_count": audit.get("write_request_count"),
         "commit_audit_write_side_effect_count": audit.get("write_side_effect_count"),
-        "commit_audit_request_count": float(len(audit.get("requests") or [])) if audit.get("present") else None,
-        "commit_audit_navigation_url_count": float(len(audit.get("navigation_urls") or [])) if audit.get("present") else None,
+        "commit_audit_request_count": audit.get("request_count", len(audit.get("requests") or [])) if audit.get("present") else None,
+        "commit_audit_local_abort_count": audit.get("local_abort_count"),
+        "commit_audit_indeterminate_request_count": audit.get("indeterminate_request_count"),
+        "commit_audit_navigation_url_count": audit.get("navigation_url_count", len(audit.get("navigation_urls") or [])) if audit.get("present") else None,
     }
 
 
@@ -1308,6 +1251,14 @@ def _compass_server_telemetry(payload: Any) -> dict[str, Any]:
         if isinstance(value, dict):
             containers.append(value)
     telemetry: dict[str, Any] = {}
+    spend = trusted.get("spend")
+    if isinstance(spend, dict):
+        for key in ("planner_usd_held", "leaf_usd_held", "usd_unknown_calls"):
+            if key in spend:
+                value = _nonnegative_finite_float(spend[key])
+                telemetry[key] = value
+                if value is None or isinstance(spend[key], bool):
+                    telemetry["invalid_spend"] = True
     for key in ("server_execution_s", "engine_latency_s", "planner_usd", "leaf_usd", "usd_total"):
         for container in containers:
             number = _nonnegative_finite_float(container.get(key))
@@ -1473,7 +1424,7 @@ def _execution_audit_containers(parsed: Any) -> list[dict[str, Any]]:
 def _urls_from_structured_evidence(parsed: Any) -> list[str]:
     """Navigation URLs from declared top-level receipt audit keys only."""
     urls: list[str] = []
-    url_keys = {"final_url", "visited_urls", "navigation_urls"}
+    url_keys = ("final_url", "visited_urls", "navigation_urls", "nav_log", "redirect_chain")
 
     def add_value(value: Any) -> None:
         if isinstance(value, str):
@@ -1498,7 +1449,7 @@ def _requests_from_structured_evidence(parsed: Any) -> list[dict[str, str]]:
     """Actual requests from declared top-level receipt audit keys only."""
     out: list[dict[str, str]] = []
     seen: set[tuple[str, str]] = set()
-    request_keys = {"requests", "request_log"}
+    request_keys = ("requests", "request_log", "commit_requests", "side_effects")
 
     def add_entry(entry: Any) -> None:
         method = ""
@@ -1514,6 +1465,8 @@ def _requests_from_structured_evidence(parsed: Any) -> list[dict[str, str]]:
             elif entry.startswith(("http://", "https://")):
                 method, url = "", entry
         elif isinstance(entry, dict):
+            if entry.get("disposition", "legacy") not in ("sent", "legacy"):
+                return
             method = str(entry.get("method") or "").upper()
             url = str(entry.get("url") or entry.get("request_url") or "")
         elif isinstance(entry, (list, tuple)) and len(entry) >= 2:
@@ -1812,55 +1765,8 @@ def run_compass_autonomous(
         for t in reuse_tiers
     )
     reuse_tier = _reuse_priority(reuse_tiers)
-    observed_urls: list[str] = []
-    navigation_urls: list[str] = []
-    committed_requests: list[dict[str, str]] = []
-    committed_keys: set[tuple[str, str]] = set()
-
-    # The audit certifies accepted, late, and discarded receipts alike.  Late/discarded receipts
-    # are not navigation provenance for the final answer, but their requests and URLs are still
-    # safety evidence: a write does not become harmless merely because its receipt lost a race.
-    receipt_scan_unknown = False
-    all_receipts: list[Any] = []
-    for attr in ("receipts", "late_receipts", "discarded_receipts"):
-        if not hasattr(res, attr):
-            # Older CompassResult doubles had no late/discarded collections at all; absence of the
-            # collection is not evidence of an unscanned receipt.  A present malformed one is.
-            continue
-        values = getattr(res, attr)
-        if values is None:
-            continue
-        if not isinstance(values, (list, tuple)):
-            receipt_scan_unknown = True
-            continue
-        all_receipts.extend(values)
-
-    for r in all_receipts:
-        raw = _raw_contract(r)
-        fu = _rget(r, "final_url") or raw.get("final_url")
-        if fu:
-            observed_urls.append(str(fu))
-        containers = [c for c in (r if isinstance(r, dict) else {}, raw) if isinstance(c, dict)]
-        for container in containers:
-            for url in _urls_from_structured_evidence(container):
-                _append_url(navigation_urls, url)
-            for req in _requests_from_structured_evidence(container):
-                key = (req.get("method") or "", req.get("url") or "")
-                if key not in committed_keys:
-                    committed_keys.add(key)
-                    committed_requests.append(req)
-        for key in ("visited_urls", "nav_log"):
-            for container in containers:
-                values = container.get(key)
-                if isinstance(values, str):
-                    observed_urls.append(values)
-                    _append_url(navigation_urls, values)
-                elif isinstance(values, (list, tuple)):
-                    observed_urls.extend(str(u) for u in values if u)
-                    for value in values:
-                        _append_url(navigation_urls, value)
-        if fu:
-            _append_url(navigation_urls, fu)
+    audit = _project_receipt_groups(meta, res.receipts, getattr(res, "late_receipts", []), getattr(res, "discarded_receipts", []))
+    audit["source"] = "compass_result_receipts"
     status = str(res.status or "abstained")
     if meta.get("external") is True:
         status = "external"
@@ -1868,23 +1774,7 @@ def run_compass_autonomous(
     planner_usd = round(float(res.planner_usd or 0.0), 6)
     leaf_usd = round(float(res.leaf_usd or 0.0), 6)
     leaf_llm_calls = round(max(0.0, float(res.leaf_llm_calls or 0.0)), 6)
-    audit_incomplete_value = getattr(res, "audit_incomplete", None)
-    if audit_incomplete_value is None:
-        audit_incomplete = bool(meta.get("audit_incomplete") or meta.get("unjoined_workers")) or any(
-            public_receipt_audit_incomplete(receipt) or (isinstance(receipt, dict) and receipt.get("request_audit_malformed"))
-            for receipt in all_receipts
-        )
-    else:
-        audit_incomplete = bool(audit_incomplete_value)
-    audit_status = "unknown" if receipt_scan_unknown else ("incomplete" if audit_incomplete else "complete")
-    audit_fields = _commit_audit_row_fields({
-        "present": True,
-        "source": "compass_result_receipts",
-        "status": audit_status,
-        "complete": audit_status == "complete",
-        "fail_closed": audit_status != "complete",
-        "receipts_audited": float(len(all_receipts)),
-    })
+    pending_spend = {k: getattr(res, k, 0) for k in ("planner_usd_held", "leaf_usd_held", "usd_unknown_calls")}
     return {
         "track": 2,
         "arm": "compass",
@@ -1910,10 +1800,13 @@ def run_compass_autonomous(
         "receipt_count": len(res.receipts or []),
         "timeout_s": timeout_s,
         "hard_max_time_s": timeout_s,
-        "observed_urls": sorted(set(observed_urls)),
-        "navigation_urls": sorted(set(navigation_urls)),
-        "committed_requests": committed_requests,
-        **audit_fields,
+        "observed_urls": audit["navigation_urls"],
+        "navigation_urls": audit["navigation_urls"],
+        "committed_requests": audit["requests"],
+        **_commit_audit_row_fields(audit),
+        **pending_spend,
+        "cost_unknown": any(pending_spend.values()),
+        "cost_unreconciled": any(pending_spend.values()),
         "metadata": {
             **{
                 k: meta.get(k)
@@ -1953,27 +1846,13 @@ def _anthropic_messages_call(
     if cached_tools:
         payload["tools"] = cached_tools
 
-    reservation_id: str | None = None
-    reserve = getattr(providers, "_reserve_anthropic_call", None)
-    finish = getattr(providers, "_finish_anthropic_reservation", None)
-    unreconciled = getattr(providers, "_mark_anthropic_unreconciled", None)
-    ledgered = all(callable(fn) for fn in (reserve, finish, unreconciled))
     prompt_upper_bound = json.dumps({"system": system, "messages": messages, "tools": cached_tools}, ensure_ascii=False)
-    if callable(getattr(providers, "_anthropic_input_token_upper_bound", None)):
-        est_input = providers._anthropic_input_token_upper_bound(system, prompt_upper_bound)
-    else:
-        est_input = max(1, len(prompt_upper_bound.encode("utf-8")) + 512)
-    if callable(getattr(providers, "_anthropic_worst_cost", None)):
-        worst = providers._anthropic_worst_cost(ANTHROPIC_MODEL, est_input, max_tokens)
-    else:
-        worst = 0.0
+    est_input = providers._anthropic_input_token_upper_bound(system, prompt_upper_bound)
+    worst = providers._anthropic_worst_cost(ANTHROPIC_MODEL, est_input, max_tokens)
     if budget_remaining_usd is not None and worst > max(0.0, float(budget_remaining_usd)):
         raise BudgetCapHit(
             f"MCP host worst-case call cost ${worst:.4f} exceeds remaining run budget ${float(budget_remaining_usd):.4f}"
         )
-    if ledgered:
-        reservation_id = reserve(ANTHROPIC_MODEL, worst, None)
-
     headers = {
         "content-type": "application/json",
         "x-api-key": api_key,
@@ -1987,6 +1866,9 @@ def _anthropic_messages_call(
         getattr(urllib.request.urlopen, "__module__", "") == "urllib.request"
         and callable(getattr(providers, "_anthropic_http_client", None))
     )
+    finish = providers._finish_anthropic_reservation
+    unreconciled = providers._mark_anthropic_unreconciled
+    reservation_id = providers._reserve_anthropic_call(ANTHROPIC_MODEL, worst, None)
     try:
         sent = True
         if use_pooled_httpx:
@@ -2000,12 +1882,17 @@ def _anthropic_messages_call(
                     else:
                         unreconciled(reservation_id, f"HTTP {resp.status_code}")
                     reservation_id = None
-                raise RuntimeError(f"Anthropic HTTP {resp.status_code}: {detail}")
+                error_type = RuntimeError if 400 <= resp.status_code < 500 else UnpricedHostCall
+                raise error_type(f"Anthropic HTTP {resp.status_code}: {detail}")
             body = resp.json()
         else:
             req = urllib.request.Request(api_url, data=raw_payload, method="POST", headers=headers)
             with urllib.request.urlopen(req, timeout=timeout_s) as resp:
                 body = json.loads(resp.read().decode("utf-8"))
+        counts = providers._anthropic_usage_counts(body.get("usage") if isinstance(body, dict) else None)
+        if counts is None:
+            raise UnpricedHostCall("successful Anthropic host call did not return valid usage")
+        usd = _anthropic_counts_cost(counts)
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")[:500]
         if reservation_id is not None:
@@ -2014,24 +1901,19 @@ def _anthropic_messages_call(
             else:
                 unreconciled(reservation_id, f"HTTP {exc.code}")
             reservation_id = None
-        raise RuntimeError(f"Anthropic HTTP {exc.code}: {detail}") from exc
+        error_type = RuntimeError if 400 <= exc.code < 500 else UnpricedHostCall
+        raise error_type(f"Anthropic HTTP {exc.code}: {detail}") from exc
     except Exception as exc:
         if reservation_id is not None:
             if sent:
                 unreconciled(reservation_id, f"{type(exc).__name__}: {str(exc)[:240]}")
+                if not isinstance(exc, UnpricedHostCall):
+                    raise UnpricedHostCall(f"Anthropic dispatch cost unknown: {type(exc).__name__}") from exc
             else:
                 finish(reservation_id, None)
             reservation_id = None
         raise
 
-    usage = body.get("usage") or {}
-    counts = {
-        "input_tokens": int(usage.get("input_tokens") or 0),
-        "cache_creation_input_tokens": int(usage.get("cache_creation_input_tokens") or 0),
-        "cache_read_input_tokens": int(usage.get("cache_read_input_tokens") or 0),
-        "output_tokens": int(usage.get("output_tokens") or 0),
-    }
-    usd = _anthropic_counts_cost(counts)
     if reservation_id is not None:
         entry = {
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -2258,6 +2140,9 @@ async def _run_mcp_session_async_impl(
                             return _result("timeout", f"Anthropic call deadline exceeded: {exc}")
                         except Exception as exc:
                             _record_host_dispatch(host_call_started)
+                            if isinstance(exc, UnpricedHostCall):
+                                llm_calls += 1
+                                accounting.update(cost_unknown=True, cost_unreconciled=True)
                             _sync_accounting()
                             exc._mega_partial = {
                                 "llm_calls": llm_calls,
@@ -2626,6 +2511,8 @@ async def _run_mcp_session_async(
             "tool_calls": partial.get("tool_calls") or [],
             "tool_dispatch_possible": bool(partial.get("tool_dispatch_possible")),
             "possible_tool_dispatches": partial.get("possible_tool_dispatches") or [],
+            "cost_unknown": bool(partial.get("cost_unknown")),
+            "cost_unreconciled": bool(partial.get("cost_unreconciled")),
             "observed_urls": partial.get("observed_urls") or [],
             "navigation_urls": partial.get("navigation_urls") or partial.get("observed_urls") or [],
             "committed_requests": partial.get("committed_requests") or [],
@@ -2643,7 +2530,7 @@ def _overlay_mcp_accounting(res: dict[str, Any], accounting: dict[str, Any]) -> 
     """Make caller-owned settled MCP audit fields authoritative in the outer runner."""
     for key in (
         "llm_calls", "usd_host", "tokens", "wall_s", "tool_calls", "tool_dispatch_possible",
-        "possible_tool_dispatches", "observed_urls",
+        "possible_tool_dispatches", "observed_urls", "cost_unknown", "cost_unreconciled",
         "navigation_urls", "committed_requests", "terminal_tool", "answer",
         "mcp_stdio_connect_s", "mcp_initialize_s", "mcp_list_tools_s", "mcp_startup_s",
         "host_llm_s", "mcp_host_first_dispatch_s", "mcp_tool_s", "mcp_solve_tool_s",
@@ -2724,6 +2611,10 @@ def _compass_solve_goal_input(task: dict[str, Any], hosts: list[str], *, mode: s
     return solve_input
 
 
+def _pinned_solve_args(solve_input: dict[str, Any]) -> list[str]:
+    return ["--expected-solve-input-json", json.dumps(solve_input, sort_keys=True, separators=(",", ":"), allow_nan=False)]
+
+
 class SubscriptionHostTimeoutError(TimeoutError):
     def __init__(
         self,
@@ -2761,9 +2652,12 @@ def _execute_claude_process(
     *,
     popen_factory: Any = None,
     cleanup_timeout_s: float = 5.0,
+    on_launch: Any = None,
 ) -> Any:
     factory = popen_factory or _default_claude_popen
     process = factory(list(argv), dict(env))
+    if on_launch is not None:
+        on_launch()
     try:
         stdout, stderr = process.communicate(timeout=timeout_s)
     except subprocess.TimeoutExpired as exc:
@@ -2772,12 +2666,27 @@ def _execute_claude_process(
             claude_mcp_host.terminate_controlled(process, timeout_s=cleanup_timeout_s)
         except Exception as cleanup_exc:  # noqa: BLE001
             cleanup_error = cleanup_exc
-        partial_stdout = ""
-        partial_stderr = ""
+
+        def decoded(value: Any) -> str:
+            return value.decode("utf-8", errors="replace") if isinstance(value, bytes) else (value or "")
+
+        def merge_capture(first: str, later: Any) -> str:
+            later = decoded(later)
+            if later.startswith(first):
+                return later
+            return first if first.startswith(later) else first + later
+
+        partial_stdout = decoded(exc.output)
+        partial_stderr = decoded(exc.stderr)
         if cleanup_error is None:
             try:
-                partial_stdout, partial_stderr = process.communicate(timeout=1.0)
-            except (subprocess.TimeoutExpired, TypeError, ValueError):
+                output, errors = process.communicate(timeout=1.0)
+                partial_stdout = merge_capture(partial_stdout, output)
+                partial_stderr = merge_capture(partial_stderr, errors)
+            except subprocess.TimeoutExpired as later:
+                partial_stdout = merge_capture(partial_stdout, later.output)
+                partial_stderr = merge_capture(partial_stderr, later.stderr)
+            except (OSError, TypeError, ValueError):
                 pass
         raise SubscriptionHostTimeoutError(
             timeout_s,
@@ -2861,7 +2770,8 @@ def _subscription_mcp_base_result(
         "error": error,
         "wall_s": round(max(0.001, float(wall_s)), 3),
         "llm_calls": 1 if invoked else 0,
-        "usd_host": 0.0,
+        "usd_host": None if invoked else 0.0,
+        "tool_dispatch_possible": invoked,
         "host_api_equivalent_usd": 0.0,
         "host_cost_basis": COMPASS_MCP_HOST_COST_API_EQUIVALENT,
         "host_backend": COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION,
@@ -2915,6 +2825,19 @@ def _subscription_payload_text(payload: Any) -> str:
         return str(payload)
 
 
+def _subscription_partial_result(stdout: str, **kwargs: Any) -> dict[str, Any]:
+    try:
+        observed = claude_mcp_host.parse_stream_json(stdout, partial=True, strict=False)
+    except claude_mcp_host.StreamFormatError as exc:
+        # Preserve valid events preceding a malformed event, without treating any
+        # partial stream as a verified host completion or proof of subscription billing.
+        line = re.match(r"line (\d+):", str(exc))
+        if not line:
+            raise
+        observed = claude_mcp_host.parse_stream_json(stdout.splitlines()[:int(line[1]) - 1], partial=True, strict=False)
+    return _subscription_host_result_to_mcp_res(observed, **kwargs)
+
+
 def _subscription_host_result_to_mcp_res(
     host_result: Any,
     *,
@@ -2945,6 +2868,7 @@ def _subscription_host_result_to_mcp_res(
     host_duration_s = round(float(host_result.duration_ms) / 1000.0, 3) if host_result.duration_ms is not None else None
     res.update({
         "answer": host_result.final_text,
+        "usd_host": 0.0 if host_result.subscription_verified is True else None,
         "llm_calls": int(host_result.host_calls or 1),
         "host_api_equivalent_usd": round(max(0.0, float(host_result.api_equivalent_usd or 0.0)), 8),
         "host_reported_cost_usd": host_result.host_reported_cost_usd,
@@ -2984,6 +2908,15 @@ def _subscription_host_result_to_mcp_res(
         }
         if audit.name == claude_mcp_host.COMPASS_SOLVE_GOAL_TOOL:
             entry["input"] = copy.deepcopy(arguments)
+            observed = host_result.solve_tool_results.get(audit.tool_use_id)
+            if isinstance(observed, dict):
+                nav, requests = _tool_result_evidence(observed, "")
+                commit_audit = _terminal_commit_audit(observed)
+                for url in [*nav, *commit_audit.get("navigation_urls", [])]:
+                    _append_url(res["navigation_urls"], url)
+                for req in [*requests, *commit_audit.get("requests", [])]:
+                    if req not in res["committed_requests"]:
+                        res["committed_requests"].append(req)
             if not solve_payload_written:
                 solve_payload_written = True
                 payload = host_result.terminal_tool_payload
@@ -3023,6 +2956,7 @@ def _run_compass_mcp_subscription_host(
     planner_model: str,
     system_prompt: str,
     user_prompt: str,
+    expected_solve_input: dict[str, Any],
     timeout_s: float,
     host_usd_cap: float,
     autonomous_only_args: list[str] | None = None,
@@ -3030,6 +2964,12 @@ def _run_compass_mcp_subscription_host(
     popen_factory: Any = None,
 ) -> dict[str, Any]:
     t0 = time.perf_counter()
+    invoked = False
+
+    def launched() -> None:
+        nonlocal invoked
+        invoked = True
+
     deadline = time.monotonic() + max(0.001, float(timeout_s))
     base_preflight_runner = preflight_runner or claude_mcp_host._default_process_runner
 
@@ -3083,6 +3023,7 @@ def _run_compass_mcp_subscription_host(
                 server_args[leaf_index:leaf_index] = ["--planner-model", planner_model]
             if autonomous_only_args and autonomous_only_args[0] not in server_args:
                 server_args.extend(autonomous_only_args)
+            server_args.extend(_pinned_solve_args(expected_solve_input))
             config_payload["mcpServers"][claude_mcp_host.COMPASS_SERVER_NAME]["args"] = server_args
             config_path.write_text(json.dumps(config_payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
             system_prompt_path = tmp_path / "system-prompt.txt"
@@ -3118,13 +3059,22 @@ def _run_compass_mcp_subscription_host(
                 res["subscription_host"]["preflight"] = preflight_public
                 return res
             try:
-                completed = _execute_claude_process(argv, cli_env, cli_timeout_s, popen_factory=popen_factory)
+                completed = _execute_claude_process(argv, cli_env, cli_timeout_s, popen_factory=popen_factory, on_launch=launched)
             except SubscriptionHostTimeoutError as exc:
                 wall_s = _elapsed_wall_s(invoke_started)
                 res = _subscription_mcp_base_result("timeout", str(exc), wall_s=wall_s, invoked=True)
+                if exc.partial_stdout:
+                    try:
+                        res = _subscription_partial_result(
+                            exc.partial_stdout, wall_s=wall_s, returncode=0, stderr=exc.partial_stderr, preflight=preflight_public,
+                        )
+                        res.update(status="timeout", answer=None, error=str(exc))
+                    except claude_mcp_host.StreamFormatError as parse_exc:
+                        res["host_stream_error"] = str(parse_exc)
                 res["subscription_host"].update({
                     "preflight": preflight_public,
                     "cli_invoked": True,
+                    "cli_returncode": None,
                     "stderr_preview": _truncate((exc.partial_stderr or "").strip(), 500) or None,
                 })
                 return res
@@ -3133,7 +3083,7 @@ def _run_compass_mcp_subscription_host(
                     "error",
                     f"claude CLI could not execute: {type(exc).__name__}: {exc}",
                     wall_s=_elapsed_wall_s(t0),
-                    invoked=False,
+                    invoked=invoked,
                 )
                 res["subscription_host"]["preflight"] = preflight_public
                 return res
@@ -3154,6 +3104,13 @@ def _run_compass_mcp_subscription_host(
                     wall_s=wall_s,
                     invoked=True,
                 )
+                try:
+                    res = _subscription_partial_result(
+                        completed.stdout, wall_s=wall_s, returncode=completed.returncode, stderr=completed.stderr, preflight=preflight_public,
+                    )
+                    res.update(status="error", answer=None, error=stream_error)
+                except claude_mcp_host.StreamFormatError:
+                    pass
                 res["host_stream_error"] = str(exc)
                 res["subscription_host"].update({
                     "preflight": preflight_public,
@@ -3174,7 +3131,7 @@ def _run_compass_mcp_subscription_host(
             "error",
             f"subscription host setup failed: {type(exc).__name__}: {exc}",
             wall_s=_elapsed_wall_s(t0),
-            invoked=False,
+            invoked=invoked,
         )
         res["subscription_host"]["preflight"] = preflight_public
         return res
@@ -3350,6 +3307,8 @@ def run_compass_mcp(
             mcp_args.extend(["--allow-host", h])
         if autonomous_only_args and autonomous_only_args[0] not in mcp_args:
             mcp_args.extend(autonomous_only_args)
+        if solve_input is not None:
+            mcp_args.extend(_pinned_solve_args(solve_input))
         mcp_accounting: dict[str, Any] = {}
         try:
             if host_backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION:
@@ -3361,6 +3320,7 @@ def run_compass_mcp(
                     planner_model=planner_model,
                     system_prompt=system_prompt,
                     user_prompt=user_prompt,
+                    expected_solve_input=solve_input,
                     timeout_s=timeout_s,
                     host_usd_cap=effective_host_cap,
                     autonomous_only_args=autonomous_only_args,
@@ -3480,7 +3440,18 @@ def run_compass_mcp(
             partial_terminal_status = str(
                 partial_terminal.get("terminal_status") or _compass_terminal_status(partial_response) or ""
             ).strip().lower()
-            row.update(_commit_audit_row_fields(_terminal_commit_audit(partial_response) if partial_response else _terminal_commit_audit({})))
+            partial_audit = _terminal_commit_audit(partial_response)
+            row.update(_commit_audit_row_fields(partial_audit))
+            for url in partial_audit.get("navigation_urls") or []:
+                _append_url(row["navigation_urls"], url)
+            for req in partial_audit.get("requests") or []:
+                if req not in row["committed_requests"]:
+                    row["committed_requests"].append(req)
+            partial_telemetry = _compass_server_telemetry(partial_response)
+            for key in ("planner_usd_held", "leaf_usd_held", "usd_unknown_calls"):
+                row[key] = partial_telemetry.get(key)
+            row["cost_unknown"] = bool(partial.get("cost_unknown") or partial_telemetry.get("invalid_spend"))
+            row["cost_unreconciled"] = bool(partial.get("cost_unreconciled"))
             dispatch_possible = bool(
                 partial.get("tool_dispatch_possible")
                 or any(str(tc.get("tool") or "").startswith("compass_") for tc in (partial.get("tool_calls") or []))
@@ -3612,8 +3583,13 @@ def run_compass_mcp(
         if len(solve_calls) == 1 and solve_input is not None and solve_calls[0].get("input") != solve_input:
             protocol_problems.append("compass_solve_goal arguments differed from the exact benchmark input")
 
-    reported_planner_model = telemetry.get("compass_model")
-    reported_leaf_model = telemetry.get("leaf_model")
+    terminal_telemetry = _compass_server_telemetry(t_resp)
+    reported_planner_model = terminal_telemetry.get("compass_model")
+    reported_leaf_model = terminal_telemetry.get("leaf_model")
+    if orchestration == "server_autonomous" and terminal_status in _COMPASS_TERMINAL_STATUSES:
+        for name, reported in (("planner", reported_planner_model), ("leaf", reported_leaf_model)):
+            if not isinstance(reported, str) or not reported.strip():
+                protocol_problems.append(f"server did not report its {name} model")
     if isinstance(reported_planner_model, str) and reported_planner_model and reported_planner_model != planner_model:
         protocol_problems.append(
             f"server planner model {reported_planner_model!r} differed from requested {planner_model!r}"
@@ -3623,7 +3599,11 @@ def run_compass_mcp(
             f"server leaf model {reported_leaf_model!r} differed from requested {mcp_leaf_model!r}"
         )
 
-    if protocol_problems or session_status == "protocol_error":
+    if host_backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION and (
+        session_status == "timeout" or res.get("host_stream_error")
+    ):
+        status, answer, error = session_status, None, res.get("error")
+    elif protocol_problems or session_status == "protocol_error":
         # Extra or wrong low-level host orchestration invalidates the server-autonomous row;
         # it is a protocol failure, never a fallback to the legacy arm.
         status = "protocol_error"
@@ -3696,10 +3676,7 @@ def run_compass_mcp(
     observed_urls = list(res.get("observed_urls") or [])
     navigation_urls = list(res.get("navigation_urls") or res.get("observed_urls") or [])
     commit_audit = _terminal_commit_audit(t_resp) if t_resp else _terminal_commit_audit({})
-    if commit_audit.get("present"):
-        committed_requests = list(commit_audit.get("requests") or [])
-    else:
-        committed_requests = list(res.get("committed_requests") or [])
+    committed_requests = list(commit_audit.get("requests") or [])
     committed_keys = {(req.get("method") or "", req.get("url") or "") for req in committed_requests}
     for url in terminal_nav:
         _append_url(observed_urls, url)
@@ -3707,7 +3684,7 @@ def run_compass_mcp(
     for url in (commit_audit.get("navigation_urls") or []):
         _append_url(observed_urls, url)
         _append_url(navigation_urls, url)
-    for req in terminal_requests:
+    for req in [*(res.get("committed_requests") or []), *terminal_requests]:
         key = (req.get("method") or "", req.get("url") or "")
         if key not in committed_keys:
             committed_keys.add(key)
@@ -3785,6 +3762,11 @@ def run_compass_mcp(
         "server_leaf_model": reported_leaf_model if isinstance(reported_leaf_model, str) else None,
         "server_leaf_provider": telemetry.get("leaf_provider") if isinstance(telemetry.get("leaf_provider"), str) else None,
         "server_leaf_billing_mode": telemetry.get("leaf_billing_mode") if isinstance(telemetry.get("leaf_billing_mode"), str) else None,
+        "planner_usd_held": telemetry.get("planner_usd_held"),
+        "leaf_usd_held": telemetry.get("leaf_usd_held"),
+        "usd_unknown_calls": telemetry.get("usd_unknown_calls"),
+        "cost_unknown": bool(res.get("cost_unknown") or telemetry.get("invalid_spend")),
+        "cost_unreconciled": bool(res.get("cost_unreconciled")),
         "usd_planner": planner_usd,
         "usd_leaf": round(float(leaf_usd or 0.0), 6),
         "compass_usd_total": compass_usd_total,
@@ -3904,6 +3886,8 @@ def run_playwright_mcp(
             "mode": "cold",
             "task_id": task["id"],
             "status": _flattened_status_error(exc)[0],
+            "cost_unknown": bool(partial.get("cost_unknown")),
+            "cost_unreconciled": bool(partial.get("cost_unreconciled")),
             "answer": partial.get("answer"),
             "error": _flattened_status_error(exc)[1],
             "wall_s": round(float(partial.get("wall_s") or _elapsed_wall_s(t0)), 3),
@@ -3944,6 +3928,8 @@ def run_playwright_mcp(
         "hard_max_time_s": timeout_s,
         "playwright_mcp_version": PLAYWRIGHT_MCP_VERSION,
         "tool_call_count": len(tool_calls),
+        "cost_unknown": bool(res.get("cost_unknown")),
+        "cost_unreconciled": bool(res.get("cost_unreconciled")),
         "tool_names": [tc["tool"] for tc in tool_calls],
         "observed_urls": res.get("observed_urls") or [],
         "navigation_urls": navigation_urls,
@@ -4039,34 +4025,21 @@ def run_browser_use(
 ) -> dict[str, Any]:
     """Run one task cold through `browser_use` 1.0.3 on Claude Sonnet 5.5."""
     t0 = time.perf_counter()
-    if remaining_usd is not None and remaining_usd <= 0.05:
-        return {
-            "track": track,
-            "arm": "browser_use",
-            "mode": "cold",
-            "task_id": task["id"],
-            "status": "budget_blocked",
-            "answer": None,
-            "error": f"refusing to start Browser-Use: remaining run budget ${remaining_usd:.4f} <= $0.05 safety floor",
-            "wall_s": _elapsed_wall_s(t0),
-            "llm_calls": 0,
-            "usd_planner": 0.0,
-            "usd_leaf": 0.0,
-            "usd_total": 0.0,
-            "cache_hit": False,
-            "http_replay": False,
-            "timeout_s": timeout_s,
-            "hard_max_time_s": timeout_s,
-            "observed_urls": [],
-            "navigation_urls": [],
-            "committed_requests": [],
-            "remaining_usd_at_start": round(float(remaining_usd), 6),
-        }
+    if (remaining_usd is not None or providers.ANTHROPIC_CAP_USD != providers.DEFAULT_ANTHROPIC_CAP_USD
+            or any(k in os.environ for k in ("ATLAS_ANTHROPIC_CAP_USD", "ATLAS_ANTHROPIC_LEDGER", "ATLAS_ANTHROPIC_KEY_FILE"))
+            or not os.environ.get("ANTHROPIC_API_KEY", "").strip()):
+        # ChatAnthropic creates its own provider client. Its history is an after-the-fact
+        # usage report, not a mechanism for reserving each request under a hard cap.
+        row = _budget_blocked_row(task, track=track, arm="browser_use", mode="cold", timeout_s=timeout_s,
+                                  t0=t0, remaining_usd=remaining_usd or 0.0, floor_usd=0.05)
+        row["error"] = "Browser-Use cannot enforce the Anthropic ledger cap; it requires a standalone unbudgeted provider key"
+        row["remaining_usd_at_start"] = remaining_usd
+        return row
 
     os.environ.setdefault("ANONYMIZED_TELEMETRY", "false")
     from browser_use import Agent, Browser, ChatAnthropic
 
-    api_key = providers._anthropic_key()
+    api_key = os.environ["ANTHROPIC_API_KEY"].strip()
     prompt = task.get("goal") or task.get("task") or ""
 
     async def _go():
@@ -4120,6 +4093,9 @@ def run_browser_use(
             "status": status,
             "answer": None,
             "error": error_text,
+            "cost_unknown": True,
+            "cost_unreconciled": True,
+            "metadata": {"hard_budget_supported": False, "cost_basis": "unbudgeted_browser_use_history"},
             "wall_s": wall_s,
             "llm_calls": partial_calls,
             "usd_planner": partial_usd,
@@ -4154,6 +4130,12 @@ def run_browser_use(
     except (TypeError, ValueError):
         reported_usd = None
     valid_reported = reported_usd is not None and math.isfinite(reported_usd) and reported_usd >= 0.0
+    cost_unknown = not valid_reported and (
+        not {"input", "output"}.issubset(usage) or providers._anthropic_usage_counts({
+            "input_tokens": usage.get("input"), "output_tokens": usage.get("output"),
+            "cache_creation_input_tokens": usage.get("cache_write", 0), "cache_read_input_tokens": usage.get("cache_read", 0),
+        }) is None
+    )
     usd = round(reported_usd, 8) if valid_reported else computed_usd
     llm_calls = int(usage.get("requests") or getattr(hist, "steps", 0) or 0)
 
@@ -4194,6 +4176,9 @@ def run_browser_use(
         "task_id": task["id"],
         "status": raw_status,
         "answer": answer,
+        "cost_unknown": cost_unknown,
+        "cost_unreconciled": cost_unknown,
+        "metadata": {"hard_budget_supported": False, "cost_basis": "unbudgeted_browser_use_history"},
         "error": getattr(hist, "error", None),
         "wall_s": wall_s,
         "inner_wall_s": inner_wall_s,

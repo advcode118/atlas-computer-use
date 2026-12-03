@@ -354,6 +354,7 @@ def test_compass_plan_hit_detection_and_metadata_preservation(
 
 
 def test_run_browser_use_sets_anonymized_telemetry_false(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "simulated-standalone-key")
     monkeypatch.delenv("ANONYMIZED_TELEMETRY", raising=False)
     fake_browser_use = ModuleType("browser_use")
 
@@ -691,6 +692,7 @@ def test_anthropic_messages_call_marks_5xx_unreconciled(monkeypatch: pytest.Monk
 
 
 def test_browser_use_subtracts_cached_tokens_from_aggregate_input(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "simulated-standalone-key")
     fake_browser_use = ModuleType("browser_use")
 
     class FakeChatAnthropic:
@@ -1367,6 +1369,7 @@ def test_playwright_mcp_uses_isolated_profile_and_fresh_temp_workdir(monkeypatch
 
 
 def test_browser_use_outer_inner_wall_and_run_local_ledger(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "simulated-standalone-key")
     fake_browser_use = ModuleType("browser_use")
 
     class FakeChatAnthropic:
@@ -1423,6 +1426,7 @@ def test_browser_use_refuses_to_start_below_remaining_budget_floor():
 
 
 def test_browser_use_outer_deadline_covers_agent_startup_and_run(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "simulated-standalone-key")
     fake_browser_use = ModuleType("browser_use")
 
     class FakeChatAnthropic:
@@ -1533,6 +1537,7 @@ def test_proposed_nested_requests_and_urls_are_not_execution_evidence():
 
 
 def test_browser_use_uses_worker_stats_urls_not_transcript_page_url_text(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "simulated-standalone-key")
     fake_browser_use = ModuleType("browser_use")
 
     class FakeChatAnthropic:
@@ -1645,29 +1650,53 @@ def test_arm_budget_tightens_both_provider_caps_and_compass_mcp_env(monkeypatch:
     assert runners.providers.ANTHROPIC_CAP_USD == old_anthropic_cap
 
 
-def test_budget_tightening_uses_held_spend_never_raises_caps_and_restores(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.delenv("ATLAS_ANTHROPIC_CAP_USD", raising=False)
+def test_released_preexisting_holds_cannot_enlarge_run_allowance(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("ATLAS_ANTHROPIC_CAP_USD", "15")
+    monkeypatch.setenv("ATLAS_CAP_USD", "15")
     monkeypatch.setattr(runners.llm, "spent", lambda: 2.0)
     monkeypatch.setattr(runners.llm, "reserved", lambda: 0.5)
-    monkeypatch.setattr(runners, "_anthropic_exposure_usd", lambda: 3.25)
+    monkeypatch.setattr(runners, "_anthropic_ledger_snapshot", lambda: {"settled_usd": 3.0, "held_usd": 0.25})
     monkeypatch.setattr(runners.llm, "CAP_USD", 2.9)
-    monkeypatch.setattr(runners.providers, "ANTHROPIC_CAP_USD", 3.6)
+    monkeypatch.setattr(runners.providers, "ANTHROPIC_CAP_USD", 3.400000009)
     old_env_openai = os.environ.get("ATLAS_CAP_USD")
     old_env_anthropic = os.environ.get("ATLAS_ANTHROPIC_CAP_USD")
 
     with runners._tightened_arm_budget_ledgers(1.0, arm="compass_mcp") as cap_env:
-        assert runners.llm.CAP_USD == pytest.approx(2.9)
-        assert runners.providers.ANTHROPIC_CAP_USD == pytest.approx(3.6)
-        openai_allowance = max(0.0, runners.llm.CAP_USD - 2.5)
-        anthropic_allowance = max(0.0, runners.providers.ANTHROPIC_CAP_USD - 3.25)
+        openai_allowance = runners.llm.CAP_USD - 2.0
+        anthropic_allowance = runners.providers.ANTHROPIC_CAP_USD - 3.0
         assert openai_allowance + anthropic_allowance <= 1.0 + 1e-9
-        assert cap_env["ATLAS_CAP_USD"] == "2.90000000"
-        assert cap_env["ATLAS_ANTHROPIC_CAP_USD"] == "3.60000000"
+        assert cap_env["ATLAS_CAP_USD"] == "2.50000000"
+        assert cap_env["ATLAS_ANTHROPIC_CAP_USD"] == "3.40000000"
 
     assert runners.llm.CAP_USD == 2.9
-    assert runners.providers.ANTHROPIC_CAP_USD == 3.6
+    assert runners.providers.ANTHROPIC_CAP_USD == 3.400000009
     assert os.environ.get("ATLAS_CAP_USD") == old_env_openai
     assert os.environ.get("ATLAS_ANTHROPIC_CAP_USD") == old_env_anthropic
+
+
+def test_budgeted_browser_use_stops_before_key_or_client(monkeypatch):
+    monkeypatch.setattr(runners.llm, "spent", lambda: 0.0)
+    monkeypatch.setattr(runners, "_anthropic_spent_usd", lambda: 0.0)
+    monkeypatch.setattr(runners.providers, "_anthropic_key", lambda: pytest.fail("unbudgeted client"))
+    row = runners.run_browser_use({"id": "B"}, track=1, remaining_usd=1.0)
+    assert row["status"] == "budget_blocked" and row["llm_calls"] == 0
+    assert row["metadata"]["hard_budget_supported"] is False
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    row = runners.run_browser_use({"id": "B"}, track=1)
+    assert row["status"] == "budget_blocked"  # no fallback to Atlas' shared ledger-backed key
+
+
+@pytest.mark.parametrize("usage", [None, {}, {"input_tokens": 2}, {"input_tokens": 2, "output_tokens": False}])
+def test_unpriceable_host_success_holds_reservation(monkeypatch, usage):
+    holds = []
+    body = {"content": []} if usage is None else {"content": [], "usage": usage}
+    monkeypatch.setattr(runners.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(json.dumps(body).encode()))
+    monkeypatch.setattr(runners.providers, "_reserve_anthropic_call", lambda *a: "rid")
+    monkeypatch.setattr(runners.providers, "_finish_anthropic_reservation", lambda *a: pytest.fail("released hold"))
+    monkeypatch.setattr(runners.providers, "_mark_anthropic_unreconciled", lambda rid, reason: holds.append(rid))
+    with pytest.raises(runners.UnpricedHostCall):
+        runners._anthropic_messages_call(api_key="unused", system="", messages=[], tools=[])
+    assert holds == ["rid"]
 
 
 def test_mcp_exception_group_preserves_one_settled_call_in_compass_row(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):

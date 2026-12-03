@@ -355,6 +355,21 @@ def test_full_map_keeps_the_legacy_verify_call_signature(isolated, monkeypatch):
     assert len(calls) == 2
 
 
+def test_full_map_passes_mandatory_host_envelope_to_held_out_verify(isolated, monkeypatch):
+    site = "scoped-verify.test"
+    monkeypatch.setitem(sites.SITES, site, sites.auto_config(f"https://{site}/"))
+    seen = []
+
+    def capture(*args, allowed_hosts, **kwargs):
+        seen.append(allowed_hosts)
+        return {"fields": [], "lists": [], "kv": [], "connectors": [], "notes": [], "verified_on": 0, "held_out": 0}
+
+    monkeypatch.setattr(verify, "verify_template", capture)
+    mapper.map_site(site, crawl_data=_crawl_data(site), labeller=_labeller, actions=_actions, log=QUIET,
+                    fast=False, crawl_cfg={"allowed_hosts": [site]})
+    assert seen == [(site,), (site,)]
+
+
 def test_fast_map_accepts_a_legacy_fixed_signature_verify_double_without_launching(isolated, monkeypatch):
     site = "legacy-verify.test"
     monkeypatch.setitem(sites.SITES, site, sites.auto_config(f"https://{site}/"))

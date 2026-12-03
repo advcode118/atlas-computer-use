@@ -9,7 +9,9 @@ from playwright.sync_api import sync_playwright
 
 from .auth import ctx_kwargs
 from .crawl import UA, _origin, install_block_media
-from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS
+from .rt import (_CHROMIUM_NETWORK_ARGS, KV_JS, LINKS_JS, LIST_JS, READ_JS, _browser_context,
+                 _browser_url_allowed_by_host_policy, _redirect_interceptor)
+from .siteprobe import normalize_allowed_hosts
 
 KEEP = 0.3      # below this share of instances an element is dropped
 SOLID = 0.8     # below this it is kept but marked optional/uncertain
@@ -223,11 +225,14 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
                     delays_by_origin: dict[str, float] | None = None,
                     next_allowed_by_origin: dict[str, float] | None = None,
                     deadline_lock=None, deadline: float | None = None, fast: bool = False,
-                    pages_by_url: dict | None = None) -> dict:
+                    pages_by_url: dict | None = None, allowed_hosts=None) -> dict:
     """Returns the final template entry (fields/lists/kv with selectors and stability) + notes."""
     if delay_s > 2.0:
         max_pages = min(max_pages, 1)
     all_examples = list(t["examples"])
+    envelope = normalize_allowed_hosts(allowed_hosts)
+    if envelope is not None and any(not _browser_url_allowed_by_host_policy(u, envelope) for u in all_examples):
+        raise ValueError("template example outside operator allowed hosts")
     urls = all_examples[:max_pages]
     if fast:
         unseen = [u for u in all_examples if u not in shown]
@@ -284,7 +289,8 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
     res = {"fields": [], "lists": [], "kv": [], "connectors": []}
     if browser is None:
         with sync_playwright() as pw:
-            owned_browser = pw.chromium.launch(headless=True)
+            owned_browser = pw.chromium.launch(headless=True, **({"args": _CHROMIUM_NETWORK_ARGS}
+                                                               if envelope is not None else {}))
             try:
                 return verify_template(t, label, connectors, shown, log=log, anonymous=anonymous,
                                        browser=owned_browser, max_pages=max_pages, settle_ms=settle_ms,
@@ -292,16 +298,21 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
                                        delays_by_origin=delays_by_origin,
                                        next_allowed_by_origin=next_allowed_by_origin,
                                        deadline_lock=deadline_lock, deadline=deadline, fast=fast,
-                                       pages_by_url=pages_by_url)
+                                       pages_by_url=pages_by_url, allowed_hosts=envelope)
             finally:
                 owned_browser.close()
     budget_stop = False
-    ctx = browser.new_context(user_agent=UA, **ctx_kwargs(anonymous=anonymous))
+    ctx = _browser_context(browser, envelope, user_agent=UA, **ctx_kwargs(anonymous=anonymous))
     try:
         if block_media:
             install_block_media(ctx)
         from . import simulate
-        simulate.install(ctx)  # no-op unless ATLAS_SIMULATE is set (redesign demos)
+        if envelope is None:
+            simulate.install(ctx)  # the demo's route.fetch is not Chromium-routed
+        else:
+            ctx.route_web_socket("**/*", lambda ws: ws.close(code=1008, reason="Atlas verifier policy"))
+            ctx.route("**/*", lambda r: r.fallback() if _browser_url_allowed_by_host_policy(r.request.url, envelope)
+                      else r.abort())
         pages = []
         loaded_urls = []
         shared_deadlines = next_allowed_by_origin if next_allowed_by_origin is not None else {}
@@ -344,6 +355,9 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
                 notes.append("verification truncated: end-to-end mapping budget exhausted before a page load")
                 break
             p = ctx.new_page()
+            if envelope is not None:
+                _redirect_interceptor(p, lambda target, source, event: not _browser_url_allowed_by_host_policy(
+                    target, envelope))
             try:
                 p.goto(u, wait_until="domcontentloaded", timeout=max(1, load_timeout))
                 pages.append(p)

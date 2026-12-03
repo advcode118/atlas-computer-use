@@ -324,7 +324,7 @@ class CompassResult:
                     add_unique(network_urls, url)
             for item in rec.get("requests") or []:
                 if isinstance(item, (str, dict)):
-                    add_unique(requests, item)
+                    requests.append(item)
             for url in rec.get("redirect_chain") or []:
                 if isinstance(url, str):
                     add_unique(redirect_chain, url)
@@ -391,7 +391,8 @@ def _request_entries(value: Any) -> list[Any]:
         if isinstance(item, str) and item:
             entry: Any = item
         elif isinstance(item, dict) and isinstance(item.get("url"), str):
-            entry = {k: item[k] for k in ("method", "url", "kind", "sends_slot", "slot", "carries_slot")
+            entry = {k: item[k] for k in ("method", "url", "kind", "sends_slot", "slot", "carries_slot",
+                                           "navigation", "occurrence_id", "disposition")
                      if item.get(k) is not None}
         elif isinstance(item, (list, tuple)) and len(item) >= 2 and isinstance(item[1], str) and item[1]:
             # Browser capture rows: [method, url, navigation, sends_slot, kind].
@@ -402,8 +403,7 @@ def _request_entries(value: Any) -> list[Any]:
                 entry["kind"] = item[4]
         else:
             continue
-        if entry not in out:
-            out.append(entry)
+        out.append(entry)
     return out
 
 
@@ -523,7 +523,8 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
     request_audit_malformed = "requests" in evidence and not _request_entries_audit_complete(evidence.get("requests"))
     redirects = _url_entries(evidence.get("redirect_chain"))
     network: list[str] = []
-    for url in _url_entries(evidence.get("network_urls")) + _url_entries(requests) + redirects:
+    contacts = [r for r in requests if not isinstance(r, dict) or r.get("disposition") != "local_abort"]
+    for url in _url_entries(evidence.get("network_urls")) + _url_entries(contacts) + redirects:
         if url not in network:
             network.append(url)
     page_evidence = _page_evidence(evidence)

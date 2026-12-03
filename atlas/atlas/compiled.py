@@ -1265,6 +1265,8 @@ def write_refusal(requests, final_url: str) -> str | None:
     del final_url  # host heuristics are intentionally no longer part of the zero-write proof
     for row in requests or []:
         if isinstance(row, dict):
+            if row.get("disposition") == "local_abort":
+                continue
             method = str(row.get("method") or "").upper()
             url = str(row.get("url") or "")
         else:
@@ -2406,7 +2408,7 @@ def _request_row_parts(row):
     return str(method).upper(), str(url), bool(nav), status
 
 
-def _successful_get_navigation(requests, site=None, final_url=None) -> bool:
+def _successful_get_navigation(requests, site=None, final_url=None, allowed_hosts=None) -> bool:
     """Whether the run log contains an observed main-frame GET navigation to the configured site."""
     if not isinstance(requests, (list, tuple)) or not requests:
         return False
@@ -2415,11 +2417,16 @@ def _successful_get_navigation(requests, site=None, final_url=None) -> bool:
     except ValueError:
         return False
     for row in requests:
+        if isinstance(row, dict) and row.get("disposition", "sent") != "sent":
+            continue
         method, url, nav, status = _request_row_parts(row)
         if method != "GET" or not nav or not url:
             continue
         try:
-            same_host = _host_matches_pattern(canonical_host_key(url), wanted, allow_www_alias=True)
+            key = canonical_host_key(url)
+            same_host = (_host_matches_pattern(key, wanted, allow_www_alias=True)
+                         and (allowed_hosts is None or any(_host_matches_pattern(key, p)
+                              for p in _allowed_host_patterns(allowed_hosts=allowed_hosts))))
         except ValueError:
             same_host = False
         ok_status = status is None or (isinstance(status, int) and 200 <= status < 400)
@@ -2618,8 +2625,11 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
                                        write_observed, requests_truncated, requests)
     if why:
         return None, why
-    navigation_proven = _successful_get_navigation(requests, site=site, final_url=final_url)
+    navigation_proven = _successful_get_navigation(requests, site=site, final_url=final_url,
+                                                   allowed_hosts=None if allowed_hosts_auto_derived else allowed_hosts)
     if (require_navigation or requests is not None) and not navigation_proven:
+        if allowed_hosts is not None and _successful_get_navigation(requests, site=site, final_url=final_url):
+            return None, "observed navigation is outside the allowed site host set"
         return None, "no observed successful GET navigation to the site in the run request log"
     try:
         allowed_patterns = ([_canonical_allow_pattern(x) for x in
@@ -2665,29 +2675,21 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
                 hops = [hop]
         try:
             html, url, status = "", final_url, 0
+            probe_audit = None
             # Inside compile build (never replay), reuse a fresh preflight probe body when fetch is unmocked,
             # saving a redundant network round-trip on the cold save critical path.
-            if getattr(fetch, "__module__", "") == "atlas.compiled" and not hops:
-                try:
-                    from . import siteprobe  # noqa: PLC0415
-                    now_ts = time.time()
-                    final_norm = str(final_url or "").rstrip("/")
-                    with siteprobe._LOCK:
-                        for cache_key, (ts, val) in list(siteprobe._CACHE.items()):
-                            c_url = cache_key[0] if isinstance(cache_key, tuple) else cache_key
-                            c_norm = str(c_url or "").rstrip("/")
-                            f_norm = str(val.get("final_url") or "").rstrip("/")
-                            if (c_norm == final_norm or f_norm == final_norm) and now_ts - ts < siteprobe.TTL_S:
-                                body = val.get("body_text") or ""
-                                if body and val.get("status") == 200 and not val.get("policy_blocked"):
-                                    ctype = str(val.get("content_type") or "").lower()
-                                    if "text/plain" in ctype:
-                                        body = _wrap_plain_text_as_html(body)
-                                    html, url, status = body, str(val.get("final_url") or final_url), 200
-                                    compile_requests.append(["GET", url, True, False])
-                                    break
-                except Exception:  # noqa: BLE001
-                    html, url, status = "", final_url, 0
+            if getattr(fetch, "__module__", "") == __name__ and not hops:
+                from . import siteprobe  # noqa: PLC0415
+                probe = siteprobe.cached_compile_probe(
+                    final_url, None if auto_derived else allowed_hosts,
+                    lambda u: validate_outbound_url(u, site=policy_site, allowed_hosts=allowed_hosts,
+                                                    allow_www_alias=auto_derived))
+                if probe:
+                    html, url, status = probe["body_text"], probe["final_url"], probe["status"]
+                    if probe.get("content_type") == "text/plain":
+                        html = "<!doctype html><html><body><pre>" + html_escape(html) + "</pre></body></html>"
+                    probe_audit = {"source": "probe_cache", "url": final_url, "final_url": url,
+                                   "redirect_chain": list(probe.get("redirect_chain", []))}
             if not html:
                 html, url, status = _logged_fetch(final_url, compile_requests)
         except Exception as e:  # noqa: BLE001
@@ -2706,6 +2708,8 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
         base = {"url": final_url, "final_url": url, "answer": answer, **({"hops": hops} if hops else {}),
                 "compile_requests": list(compile_requests),
                 "compile_request_audit": structured_request_audit(compile_requests)}
+        if probe_audit:
+            base["compile_probe_audit"] = probe_audit
         if navigation_proven:
             base["browser_visibility_verified"] = True
         if site_key:
@@ -3009,4 +3013,3 @@ def same_answer(a, b) -> bool:
 
 def dumps(entry: dict) -> str:
     return json.dumps(entry, ensure_ascii=False)
-

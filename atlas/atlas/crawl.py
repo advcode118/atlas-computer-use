@@ -14,6 +14,7 @@ from urllib.robotparser import RobotFileParser
 from playwright.sync_api import sync_playwright
 
 from .auth import ctx_kwargs, logged_out
+from .rt import _CHROMIUM_NETWORK_ARGS, _browser_context, _browser_url_allowed_by_host_policy, _redirect_interceptor
 from .siteprobe import host_allowed, normalize_allowed_hosts
 from .sites import is_plain_text_url, same_host, seed_denied, spa_url_key
 
@@ -296,26 +297,24 @@ class DocumentNavigationGuard:
     installed together; either may independently fail without weakening the other.
     """
 
-    def __init__(self, page, check, strict: bool = False):
+    def __init__(self, page, check, strict: bool = False, envelope=None):
         self.page = page
         self.check = check
+        self.envelope = envelope
         self.blocked_targets = []
         self.route_enabled = False
         self.cdp_enabled = False
         self._cdp_session = None
         errors = []
         try:
-            page.route("**/*", self._route)
+            (page.context if envelope is not None else page).route("**/*", self._route)
+            if envelope is not None:
+                page.context.route_web_socket("**/*", lambda ws: ws.close(code=1008, reason="Atlas crawl policy"))
             self.route_enabled = True
         except Exception as e:  # noqa: BLE001 - strict mode turns installation failure into fail-closed refusal
             errors.append(f"document route interception: {type(e).__name__}: {str(e)[:120]}")
         try:
-            session = page.context.new_cdp_session(page)
-            session.on("Fetch.requestPaused", self._request_paused)
-            session.send("Fetch.enable", {"patterns": [
-                {"urlPattern": "*", "resourceType": "Document", "requestStage": "Response"},
-            ]})
-            self._cdp_session = session
+            self._cdp_session = _redirect_interceptor(page, self._redirect, documents_only=envelope is None)
             self.cdp_enabled = True
         except Exception as e:  # noqa: BLE001 - non-strict fake/non-Chromium pages keep the fallback-only arm
             errors.append(f"redirect response interception: {type(e).__name__}: {str(e)[:120]}")
@@ -326,17 +325,17 @@ class DocumentNavigationGuard:
         request = route.request
         blocked = False
         try:
-            if request.is_navigation_request() and request.resource_type == "document":
+            if self.envelope is not None and not _browser_url_allowed_by_host_policy(request.url, self.envelope):
+                self.check(request.url, "outbound_request", None)
+                blocked = True
+            elif request.is_navigation_request() and request.resource_type == "document":
                 try:
                     source = self.page.url
                 except Exception:
                     source = None
                 blocked = bool(self.check(request.url, "document_navigation", source))
         except Exception:
-            try:
-                blocked = request.is_navigation_request() and request.resource_type == "document"
-            except Exception:
-                blocked = True
+            blocked = True
         if blocked:
             self.blocked_targets.append(request.url)
             try:
@@ -347,43 +346,21 @@ class DocumentNavigationGuard:
         try:
             route.fallback()
         except Exception:
-            try:
+            if self.envelope is None:
                 route.continue_()
-            except Exception:
-                pass
-
-    @staticmethod
-    def _paused_location(headers) -> str:
-        for header in headers or []:
-            if str(header.get("name", "")).lower() == "location":
-                return str(header.get("value", "")).strip()
-        return ""
-
-    def _request_paused(self, params):
-        request_id = params.get("requestId")
-        if not request_id:
-            return
-        fail = False
-        try:
-            status = params.get("responseStatusCode")
-            if isinstance(status, int) and 300 <= status < 400:
-                location = self._paused_location(params.get("responseHeaders"))
-                if location:
-                    source = (params.get("request") or {}).get("url") or ""
-                    target = urljoin(source, location)
-                    fail = bool(self.check(target, "redirect_hop", source))
-                    if fail:
-                        self.blocked_targets.append(target)
-        except Exception:
-            fail = True  # a policy checker failure must not become a silent crawl-policy bypass
-        try:
-            if fail:
-                self._cdp_session.send("Fetch.failRequest",
-                                       {"requestId": request_id, "errorReason": "BlockedByClient"})
             else:
-                self._cdp_session.send("Fetch.continueRequest", {"requestId": request_id})
-        except Exception:
-            pass
+                route.abort()
+
+    def _redirect(self, target, source, event):
+        if event.get("resourceType") == "Document":
+            blocked = self.check(target, "redirect_hop", source)
+        else:
+            blocked = self.envelope is not None and not _browser_url_allowed_by_host_policy(target, self.envelope)
+            if blocked:
+                self.check(target, "outbound_redirect", source)
+        if blocked:
+            self.blocked_targets.append(target)
+        return blocked
 
 
 def response_redirect_chain(resp) -> list[str]:
@@ -935,6 +912,9 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
     explicit_navigation_targets = set()
 
     def _guard_navigation(target: str, stage: str, source: str | None = None) -> bool:
+        if stage in ("outbound_request", "outbound_redirect"):
+            _record_block("outside_operator_host_scope", target, stage, "request outside operator host scope")
+            return True
         # Queued crawl URLs define their scope through allow/deny and robots; in-page navigations and
         # redirect hops additionally may not leave the host they navigated from. The explicit first
         # seed keeps the established direct-task robots exception, while later navigations are checked.
@@ -1052,17 +1032,17 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
 
     def _navigation_guard(page):
         if strict_envelope:
-            return DocumentNavigationGuard(page, _guard_navigation, strict=True)
+            return DocumentNavigationGuard(page, _guard_navigation, strict=True, envelope=envelope)
         return DocumentNavigationGuard(page, _guard_navigation)
 
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
+        browser = pw.chromium.launch(headless=True, args=_CHROMIUM_NETWORK_ARGS)
         ctx = page = None
         navigation_guards = []
 
         def new_context():
-            c = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900},
-                                    **ctx_kwargs(anonymous=anonymous))
+            c = _browser_context(browser, envelope, user_agent=UA, viewport={"width": 1280, "height": 900},
+                                 **ctx_kwargs(anonymous=anonymous))
             if block_media:
                 install_block_media(c)
             return c

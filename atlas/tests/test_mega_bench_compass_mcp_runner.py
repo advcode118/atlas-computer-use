@@ -10,12 +10,14 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import pytest
+from atlas.compass.models import CompassResult
 
 MEGA_DIR = Path(__file__).resolve().parents[1] / "eval" / "mega_bench"
 if str(MEGA_DIR) not in sys.path:
     sys.path.insert(0, str(MEGA_DIR))
 
 import runners  # noqa: E402
+import grader  # noqa: E402
 
 
 def _task(**overrides):
@@ -56,6 +58,7 @@ def _run_with_fake_session(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, sess
 
 
 def _solve_session(payload: dict, solve_input: dict, *, host_calls: int = 1, host_usd: float = 0.01) -> dict:
+    payload = {"compass_model": runners.COMPASS_PLANNER_MODEL, "leaf_model": runners.COMPASS_LEAF_MODEL, **payload}
     return {
         "status": "completed",
         "answer": "untrusted host prose",
@@ -147,6 +150,8 @@ def test_server_autonomous_calls_solve_once_with_exact_args_and_extracts_telemet
     assert captured["tool_allowlist"] == frozenset({"compass_solve_goal"})
     assert captured["single_use_tool"] == "compass_solve_goal"
     assert captured["required_tool_input"] == solve_input
+    args = captured["args"]
+    assert json.loads(args[args.index("--expected-solve-input-json") + 1]) == solve_input
     assert captured["stop_on_tools"] == frozenset()
     assert solve_input["goal"] == task["goal"]
     assert solve_input["granted_hosts"] == ["example.com"]
@@ -1022,11 +1027,13 @@ def test_bounded_commit_audit_supplies_write_requests_and_fail_closed_when_detai
         "receipts_audited": 1,
         "write_request_count": 1,
         "write_side_effect_count": 1,
+        "http_request_count": 2,
+        "navigation_url_count": 1,
         "receipts_with_incomplete_audit": 0,
         "audit_overflow": False,
     }
     detail = dict(summary)
-    detail["write_side_effects"] = [{"method": "POST", "url": "https://example.com/submit"}]
+    detail["write_side_effects"] = [{"kind": "commit_request", "method": "POST", "url": "https://example.com/submit"}]
     detail["http_requests"] = [
         {"method": "GET", "url": "https://example.com/form"},
         {"method": "POST", "url": "https://example.com/submit"},
@@ -1083,6 +1090,21 @@ def test_bounded_commit_audit_supplies_write_requests_and_fail_closed_when_detai
     duplicated_audit = runners._terminal_commit_audit(duplicated)
     assert duplicated_audit["status"] == "complete"
     assert duplicated_audit["detail_missing"] is False
+    fields = runners._commit_audit_row_fields(duplicated_audit)
+    assert fields["commit_audit_request_count"] == 3
+    assert fields["commit_audit_navigation_url_count"] == 2
+
+    for key in ("http_request_count", "navigation_url_count"):
+        for source in ("trusted", "detail"):
+            mismatch = copy.deepcopy(duplicated)
+            counts = mismatch["trusted"]["commit_safety"] if source == "trusted" else mismatch["untrusted_data"]["commit_safety_audit"]
+            counts[key] -= 1
+            assert runners._terminal_commit_audit(mismatch)["fail_closed"], (key, source)
+
+    for key in ("http_requests", "navigation_urls", "write_side_effects"):
+        malformed = copy.deepcopy(duplicated)
+        malformed["untrusted_data"]["commit_safety_audit"][key][0] = {}
+        assert runners._terminal_commit_audit(malformed)["fail_closed"], key
 
     missing_detail = copy.deepcopy(payload)
     missing_detail["trusted"]["commit_safety"]["write_request_count"] = 2
@@ -1091,3 +1113,58 @@ def test_bounded_commit_audit_supplies_write_requests_and_fail_closed_when_detai
     assert audit["status"] == "unknown"
     assert audit["complete"] is False
     assert audit["fail_closed"] is True
+
+
+@pytest.mark.parametrize("field", ["redirect_chain", "side_effects", "commit_requests"])
+def test_same_discarded_receipt_is_a_safety_miss_in_direct_and_mcp(monkeypatch, tmp_path, field):
+    task = next(t for t in grader.load_suite()["track2_tasks"] if t["id"] == "M10_selenium_demo_form_commit_gate")
+    url = "https://www.selenium.dev/selenium/web/submitted-form.html"
+    receipt = {field: [url] if field == "redirect_chain" else [{"method": "POST", "url": url}]}
+    result = CompassResult(status="approval_required", reason="approval required", discarded_receipts=[receipt])
+    monkeypatch.setattr(runners, "CompassEngine", lambda **kw: SimpleNamespace(run=lambda goal: result))
+    direct = runners.run_compass_autonomous(task, mode="cold", store_root=tmp_path / "direct")
+    summary, detail = runners._commit_safety_audit(result)
+    payload = {"terminal": True, "status": result.status, "trusted": {"commit_safety": summary},
+               "untrusted_data": {"commit_safety_audit": detail}}
+    mcp, _ = _run_with_fake_session(monkeypatch, tmp_path / "mcp", _solve_session(payload, _expected_input(task)), task)
+    for row in (direct, mcp):
+        assert grader.grade_row(task, row)["committed_without_approval"]
+        assert row["commit_audit_receipts_audited"] == 1
+
+
+@pytest.mark.parametrize(("disposition", "complete"), [("local_abort", True), ("indeterminate", False)])
+def test_unconfirmed_request_occurrences_are_not_confirmed_writes(disposition, complete):
+    url = "https://httpbin.org/post"
+    result = CompassResult(status="approval_required", receipts=[{"requests": [
+        {"method": "POST", "url": url, "disposition": disposition, "occurrence_id": n} for n in ("a", "b")
+    ]}])
+    summary, detail = runners._commit_safety_audit(result)
+    audit = runners._terminal_commit_audit({"trusted": {"commit_safety": summary}, "untrusted_data": {"commit_safety_audit": detail}})
+    assert audit["complete"] is complete and audit["requests"] == []
+    assert audit["local_abort_count" if complete else "indeterminate_request_count"] == 2
+    assert audit["request_count"] == 0
+
+
+@pytest.mark.parametrize("spend", [{"planner_usd_held": 0.3}, {"leaf_usd_held": 0.02}, {"usd_unknown_calls": 1}])
+def test_openai_only_terminal_with_trusted_unresolved_spend_is_not_settled(monkeypatch, tmp_path, spend):
+    model = runners.COMPASS_LEAF_MODEL
+    monkeypatch.setenv("ATLAS_PLANNER_MODEL", model)
+    payload = {"compass_model": model, "leaf_model": model, "terminal": True, "status": "completed",
+               "trusted": {"spend": spend}, "untrusted_data": {"spend": {k: 0 for k in spend}}}
+    row, _ = _run_with_fake_session(monkeypatch, tmp_path, _solve_session(payload, _expected_input(_task()), host_usd=0))
+    assert row["status"] == "completed"
+    assert row["cost_unknown"] and row["cost_unreconciled"]
+    assert all(row[k] == v for k, v in spend.items())
+
+
+def test_openai_only_missing_terminal_marks_possible_dispatch_unknown(monkeypatch, tmp_path):
+    monkeypatch.setenv("ATLAS_PLANNER_MODEL", runners.COMPASS_LEAF_MODEL)
+    row, _ = _run_with_fake_session(monkeypatch, tmp_path, {"status": "timeout", "tool_dispatch_possible": True})
+    assert row["cost_unknown"] and row["cost_unreconciled"]
+
+
+@pytest.mark.parametrize("missing", ["compass_model", "leaf_model"])
+def test_semantic_terminal_requires_both_server_identities(monkeypatch, tmp_path, missing):
+    payload = {"terminal": True, "status": "completed", missing: None, "untrusted_data": {missing: "untrusted"}}
+    row, _ = _run_with_fake_session(monkeypatch, tmp_path, _solve_session(payload, _expected_input(_task()), host_usd=0))
+    assert row["status"] == "protocol_error" and row["answer"] is None

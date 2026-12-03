@@ -186,7 +186,8 @@ ENTER = {"fill", "type", "press_sequentially", "insert_text", "press"}  # calls 
 # frame.page.context, page.browser, x.unroute(...), ...). A bare local name such as `browser` is ordinary data: no
 # runtime global by that name exists in the script's module, and imports are limited to ALLOWED_IMPORTS.
 CONTROL_CHANNEL_ATTRS = {"request", "context", "unroute", "route_from_har", "browser", "browser_context",
-                         "expose_function", "expose_binding", "add_init_script", "set_extra_http_headers"}
+                         "route_web_socket", "unroute_all", "expose_function", "expose_binding", "add_init_script",
+                         "set_extra_http_headers"}
 EVALUATE_CALLS = {"evaluate", "ev", "evaluate_handle", "eval_on_selector", "eval_on_selector_all"}
 CONTROL_CHANNEL_EVALUATE = tuple((name, re.compile(pattern, re.I)) for name, pattern in (
     ("WebSocket", r"\bWebSocket\s*\("),
@@ -210,6 +211,9 @@ FIND_CALLS = {"click", "dblclick", "tap", "get_by_role", "get_by_text", "get_by_
               "eval_on_selector_all", "type_and_pick", "download_file", "press", "focus", "hover"}
 # Runtime internals a script must not touch or redefine (download and evidence records are Atlas's grounding evidence).
 RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_public",
+              "_browser_context", "_redirect_interceptor", "_chromium_direct_rules", "_CHROMIUM_NETWORK_ARGS",
+              "_BrowserRequestAudit", "_abort_route", "weakref", "uuid",
+              "_HelperRequestAudit", "_AuditHTTP", "_AuditHTTPS",
               "_peer_check", "_CheckedHTTP", "_CheckedHTTPS", "_SafeRedirect", "_safe_name", "_sniff",
               "DOWNLOAD_MAX_BYTES", "DOWNLOAD_TIMEOUT_S", "DOWNLOAD_MAX_REDIRECTS", "DOWNLOAD_MAX_FILES",
               "_fold_text", "_netloc_of", "_host_key", "_allowed_host", "_url_on_allowed_host", "_login_page",
@@ -1461,6 +1465,9 @@ def _absence_observed_text(value) -> str:
 
 
 def _absence_request_url(req) -> str:
+    if isinstance(req, dict) and "disposition" in req:
+        if req["disposition"] != "sent" or not req.get("navigation"):
+            return ""
     parts = contract._raw_request_parts(req)
     return parts[1] if parts is not None else ""
 
@@ -4751,6 +4758,8 @@ def _compile_run_is_read_only(res: dict) -> bool:
         if not isinstance(log, (list, tuple)):
             return False  # no complete audit means the zero-write precondition cannot be established
         for req in log:
+            if isinstance(req, dict) and req.get("disposition") == "local_abort":
+                continue
             parts = contract._raw_request_parts(req)
             if parts is None or parts[0] not in contract._READ_METHODS:
                 return False
@@ -4783,6 +4792,15 @@ def _compiled_entry_within_operator_hosts(entry: dict, allowed_hosts) -> bool:
         return False
     urls = [str(url) for url in [entry.get("url"), entry.get("final_url"), *(entry.get("hops") or [])]
             if str(url or "").strip()]
+    audit = entry.get("compile_probe_audit") or {}
+    if audit:
+        if not isinstance(audit, dict) or not isinstance(audit.get("redirect_chain"), list):
+            return False
+        urls.extend([audit.get("url"), audit.get("final_url"), *audit["redirect_chain"]])
+    rows = entry.get("compile_request_audit", [])
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        return False
+    urls.extend(row.get("url") for row in rows)
     return bool(urls) and all(siteprobe.host_allowed(url, allowed_hosts) for url in urls)
 
 
@@ -4869,8 +4887,10 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
             or write_observed or requests_truncated or _compile_write_observed(res) or res.get("requests_truncated")
             or res.get("request_audit_incomplete") or res.get("requests_lost") or not _compile_run_is_read_only(res)):
         return
-    hosts = list(allowed_hosts or [site])
-    if hosts and not _url_allowed_for_compile(res.get("final_url"), hosts):
+    hosts = list(allowed_hosts) if allowed_hosts is not None else [site]
+    explicit = allowed_hosts is not None and not allowed_hosts_auto_derived
+    check_url = siteprobe.host_allowed if explicit else _url_allowed_for_compile
+    if not hosts or not check_url(res.get("final_url"), hosts):
         return
     if store.compiled_for(site, task_text, **({"contract_key": contract_key} if contract_key else {})) or not _compileable_answer_value(res.get("answer")) or res.get("downloads")             or res.get("evidence") or res.get("computation") or _answer_has_exact_json_provenance(res, res.get("answer")):
         return  # HTTP replay cannot reproduce multi-page evidence capture or deterministic recomputation
@@ -4892,7 +4912,8 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
                                             effect_class=effect_class, write_observed=write_observed,
                                             requests_truncated=requests_truncated, require_navigation=True,
                                             allowed_hosts_auto_derived=allowed_hosts_auto_derived)
-                if entry and (not hosts or _compiled_entry_hosts_allowed(entry, hosts)):
+                check_entry = _compiled_entry_within_operator_hosts if explicit else _compiled_entry_hosts_allowed
+                if entry and check_entry(entry, hosts):
                     store.save_compiled(site, task_text, entry, expected_code_sha=code_sha, expected_binding=binding,
                                        **({"contract_key": contract_key} if contract_key else {}))
         except Exception:  # noqa: BLE001 - compiling is an optimisation; a failure leaves the browser path

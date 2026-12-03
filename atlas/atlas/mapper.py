@@ -16,6 +16,8 @@ from playwright.sync_api import sync_playwright
 
 from . import auth, agents, cluster, store
 from .crawl import _origin, crawl, html_content_type, substitute_probe_term
+from .rt import _CHROMIUM_NETWORK_ARGS
+from .siteprobe import normalize_allowed_hosts
 from .sites import SITES, safe_site_filename, same_host, spa_url_key
 from .verify import verify_template as _REAL_VERIFY_TEMPLATE
 
@@ -407,6 +409,7 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
     labeller, actions = labeller or agents.label_templates, actions or agents.site_actions
     cfg = SITES[site]
     effective_crawl_cfg = crawl_cfg if crawl_cfg is not None else cfg
+    envelope = normalize_allowed_hosts(effective_crawl_cfg.get("allowed_hosts"))
     t_start = time.perf_counter()
     budget_s = mapping_budget_s
     if budget_s is None:
@@ -425,7 +428,7 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
         crawl_run_cfg["deadline"] = end_deadline
     cpath = DATA / f"crawl_{safe_site_filename(site)}.json"
     if crawl_data is None:
-        if recrawl or not cpath.exists():
+        if recrawl or envelope is not None or not cpath.exists():
             log(f"crawl {site} …")
             crawl_data = crawl(site, crawl_run_cfg, log=log, anonymous=anonymous)
             cpath.write_text(json.dumps(crawl_data), encoding="utf-8")
@@ -512,6 +515,8 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
             if browser is not None:
                 extra["browser"] = browser
         kwargs = _accepted_kwargs(verify_template, extra)
+        if envelope is not None:
+            kwargs["allowed_hosts"] = envelope  # mandatory, not a discardable compatibility kwarg
         return t["id"], verify_template(t, labels[t["id"]]["label"], connectors, _shown(t, pages_by_url), log=log,
                                         anonymous=anonymous, **kwargs)
 
@@ -555,7 +560,8 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
                 verified = verify_all()  # deadline exhausted or every template can reuse crawl evidence: no Chromium
             elif accepts_browser:
                 with sync_playwright() as pw:
-                    browser = pw.chromium.launch(headless=True)
+                    browser = pw.chromium.launch(headless=True, **({"args": _CHROMIUM_NETWORK_ARGS}
+                                                                    if envelope is not None else {}))
                     try:
                         verified = verify_all(browser=browser)
                     finally:

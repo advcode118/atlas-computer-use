@@ -609,6 +609,7 @@ class HostRunResult:
     error: str | None
     compliance_error: str | None
     rate_limit_events: tuple[Mapping[str, Any], ...] = ()
+    solve_tool_results: Mapping[str, Any] = field(default_factory=dict, repr=False)
 
     def public_dict(self) -> dict[str, Any]:
         return {
@@ -784,6 +785,7 @@ def _text_from_assistant_message(message: Mapping[str, Any]) -> str:
 def parse_stream_json(
     stream: str | Iterable[str],
     *,
+    partial: bool = False,
     strict: bool = True,
     strict_api_key_source: bool = True,
     require_exactly_one_solve_goal: bool = True,
@@ -823,6 +825,8 @@ def parse_stream_json(
         try:
             decoded = json.loads(line)
         except json.JSONDecodeError as exc:
+            if partial and line_number == len(lines):
+                break  # the last event may have been cut in the middle of a write
             raise StreamFormatError(f"line {line_number}: invalid JSON") from exc
         event = _expect_mapping(decoded, f"line {line_number}")
         event_type = event.get("type")
@@ -945,19 +949,25 @@ def parse_stream_json(
         elif strict:
             raise StreamFormatError(f"line {line_number}: unknown event type {event_type!r}")
 
-    if strict and not saw_init:
+    if strict and not saw_init and not partial:
         raise StreamFormatError("missing required system init event")
     if not saw_result or result_event is None:
-        raise StreamFormatError("missing required result event")
+        if not partial:
+            raise StreamFormatError("missing required result event")
+        result_event = {}
+    if partial:
+        compliance_errors.append("incomplete CLI stream; observed events are audit evidence only")
     unmatched_tool_results = sorted(set(tool_results) - tool_use_ids)
-    if unmatched_tool_results:
+    if unmatched_tool_results and not partial:
         raise StreamFormatError(f"tool_result without matching tool_use: {unmatched_tool_results[0]!r}")
 
-    if api_key_source_seen and api_key_source != "none":
-        compliance_errors.append(f"apiKeySource is {api_key_source!r}, not 'none'")
+    if "conflicting apiKeySource values in stream" in compliance_errors:
         subscription_verified: bool | None = False
+    elif api_key_source_seen and api_key_source != "none":
+        compliance_errors.append(f"apiKeySource is {api_key_source!r}, not 'none'")
+        subscription_verified = False
     elif api_key_source_seen:
-        subscription_verified = True
+        subscription_verified = None if partial else True
     else:
         subscription_verified = None
         if strict_api_key_source:
@@ -1023,6 +1033,8 @@ def parse_stream_json(
         error=final_text if result_is_error else None,
         compliance_error=compliance_error,
         rate_limit_events=tuple(rate_limits),
+        solve_tool_results={entry.tool_use_id: tool_results[entry.tool_use_id]
+                            for entry in solve_uses if entry.tool_use_id in tool_results},
     )
 
 

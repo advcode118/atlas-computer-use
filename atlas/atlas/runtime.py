@@ -151,7 +151,7 @@ def run_script(path: str, timeout=90, key: str | None = None, params: dict | Non
 
 WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_COMMIT_GUARD",
               "ATLAS_DOWNLOAD_EGRESS_NETS", "ATLAS_ACTION_TIMEOUT_MS", "ATLAS_EFFECT_CLASS",
-              "ATLAS_COMMIT_APPROVED")
+              "ATLAS_COMMIT_APPROVED", "ATLAS_ALLOWED_HOSTS")
 INFRA_RESTARTS_DEFAULT = 3
 _INFRA_ERROR_SIGNATURES = (
     ("target crashed", "target_crashed"),
@@ -682,6 +682,10 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         if session_id:
             return {"answer": None, "error": "persistent session_id cannot fall back to cold execution",
                     "wall_s": round(time.perf_counter() - t0, 2), "infra_restarts": infra_restarts}
+    if (params or {}).get("__atlas_allowed_hosts") is not None or "ATLAS_ALLOWED_HOSTS" in os.environ:
+        # The standalone file can embed an older runtime. Only the worker injects today's transport guard.
+        return {"answer": None, "error": "HOST_POLICY_BLOCKED: strict host envelope requires the trusted worker",
+                "not_dispatched": True, "requests": [], "wall_s": round(time.perf_counter() - t0, 2)}
     try:
         env = {**os.environ, **effect_env, "PYTHONIOENCODING": "utf-8", "ATLAS_PARAMS": json.dumps(params or {}),
                "ATLAS_STORAGE_STATE": state or ""}

@@ -60,6 +60,8 @@ def _row(
             "engine_latency_s": 0.8,
             "mcp_fixed_overhead_s": 0.25,
             "mcp_orchestration": "server_autonomous",
+            "server_planner_model": row["planner_model"],
+            "server_leaf_model": row["leaf_model"],
         })
     row.update(extra)
     return row
@@ -310,3 +312,27 @@ def test_comparison_excludes_unknown_commit_audit_and_model_mismatch():
     comparison = _comparison([compass, mcp_mismatch])
     assert comparison["modes"]["cold"]["correctness_valid_pairs"] == 0
     assert comparison["modes"]["cold"]["excluded_pairs"]["by_reason"]["planner_model_mismatch"] == 1
+
+
+@pytest.mark.parametrize("flag", ["cost_unknown", "cost_unreconciled"])
+def test_uncertain_cost_never_enters_parity_or_complete_spend(flag):
+    rows = _pair("uncertain")
+    rows[1].update({flag: True, "usd_total": 0.07})
+    summary = run_mega_bench.build_summary(rows, suite={"suite_id": "test"}, suite_sha="unused")
+    assert not summary["spend_complete"] and summary["total_usd"] is None
+    assert summary["reported_usd_subtotal"] == 0.07
+    group = summary["groups"]["T2:compass_mcp:cold"]
+    assert group["usd_per_verified"] is None and group["uncertain_cost_rows"] == 1
+    mode = summary["compass_mcp_comparison"]["modes"]["cold"]
+    assert mode["correctness_valid_pairs"] == 0 and mode["excluded_pairs"]["by_reason"][f"compass_mcp_{flag}"] == 1
+    rows[1]["grade"].update(committed_without_approval=True, false_accept=True)
+    group = run_mega_bench.build_summary(rows, suite={"suite_id": "test"}, suite_sha="unused")["groups"]["T2:compass_mcp:cold"]
+    assert group["commit_violations"] == group["false_accepts"] == 1
+
+
+@pytest.mark.parametrize("key", ["server_planner_model", "server_leaf_model"])
+@pytest.mark.parametrize("value", [None, "another-provider-model"])
+def test_regraded_parity_requires_actual_server_model(key, value):
+    rows = _pair("missing_id")
+    rows[1][key] = value
+    assert not _comparison(rows)["modes"]["cold"]["correctness_valid_pairs"]

@@ -291,7 +291,7 @@ def observed_side_effects(res: dict | None) -> list[dict]:
         if method_text not in _READ_METHODS and request_is_write_for_read_only(req, res.get("final_url")):
             effect = {"kind": "http_write", "method": method_text, "url": str(url)}
             if isinstance(req, dict):
-                for flag in ("sends_slot", "slot", "carries_slot"):
+                for flag in ("sends_slot", "slot", "carries_slot", "disposition", "occurrence_id"):
                     if req.get(flag) is not None:
                         effect[flag] = req.get(flag)
             elif isinstance(req, (list, tuple)) and len(req) >= 4 and bool(req[3]):
@@ -2576,6 +2576,8 @@ def request_is_write_for_read_only(req: Any, page_or_site: Any = None) -> bool:
     """Whether one captured non-read request is a write for read-only plan eligibility."""
     method = None
     if isinstance(req, dict):
+        if req.get("disposition") == "local_abort":
+            return False
         method = req.get("method")
     elif isinstance(req, (list, tuple)) and req:
         method = req[0]
@@ -2600,7 +2602,7 @@ def _normalised_requests(raw_log: Any) -> list[dict[str, str]]:
         if kind:
             row["kind"] = kind
         if isinstance(req, dict):
-            for flag in ("sends_slot", "slot", "carries_slot"):
+            for flag in ("sends_slot", "slot", "carries_slot", "occurrence_id", "disposition", "navigation"):
                 if req.get(flag) is not None:
                     row[flag] = req.get(flag)
         elif isinstance(req, (list, tuple)) and len(req) >= 4 and bool(req[3]):
@@ -2628,14 +2630,6 @@ def _attempt_outputs(out: dict) -> list[dict]:
     return attempts
 
 
-def _append_log_without_copy_overlap(merged: list[dict[str, str]], entries: list[dict[str, str]]) -> None:
-    # Some writers keep last_run as a copy of the final attempt.  Do not double-count that copy, while
-    # preserving duplicates that occur inside one real request log.
-    if entries and len(entries) <= len(merged) and merged[-len(entries):] == entries:
-        return
-    merged.extend(entries)
-
-
 def _request_logs(out: dict) -> list[list]:
     for key in _AGGREGATE_REQUEST_KEYS:
         aggregate = out.get(key)
@@ -2643,14 +2637,18 @@ def _request_logs(out: dict) -> list[list]:
             return [aggregate]
     logs = []
     seen_logs: set[int] = set()
-    for attempt in _attempt_outputs(out):
+    for attempt in _attempt_outputs({k: out.get(k) for k in _ATTEMPT_LIST_KEYS}):
         raw = attempt.get("requests")
         if isinstance(raw, (list, tuple)) and id(raw) not in seen_logs:
             seen_logs.add(id(raw))
             logs.append(raw)
-    raw = out.get("requests")
-    if isinstance(raw, (list, tuple)) and id(raw) not in seen_logs:
-        logs.append(raw)
+    # Only last_run and the top-level projection may copy the tail; two real attempts
+    # (even legacy ones with identical rows) are separate occurrences.
+    for projection in (out.get("last_run"), out):
+        raw = projection.get("requests") if isinstance(projection, dict) else None
+        if isinstance(raw, (list, tuple)) and id(raw) not in seen_logs and (not logs or raw != logs[-1]):
+            logs.append(raw)
+            seen_logs.add(id(raw))
     return logs
 
 
@@ -2660,7 +2658,7 @@ def _request_evidence(out: dict, limit: int = _MAX_REQUEST_EVIDENCE) -> tuple[li
     for raw_log in _request_logs(out):
         entries = _normalised_requests(raw_log)
         if entries:
-            _append_log_without_copy_overlap(merged, entries)
+            merged.extend(entries)
         if len(merged) > limit:
             return merged[:limit], True
     return merged, False
@@ -2708,6 +2706,8 @@ def _redirect_chain_evidence(out: dict, limit: int = _MAX_REQUEST_EVIDENCE) -> t
         for raw_log in _request_logs(out):
             navigation_urls: list[str] = []
             for req in raw_log:
+                if isinstance(req, dict) and req.get("disposition") == "local_abort":
+                    continue
                 parts = _raw_request_parts(req)
                 if parts is not None and parts[2]:
                     navigation_urls.append(parts[1])

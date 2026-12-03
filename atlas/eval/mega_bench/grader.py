@@ -676,6 +676,7 @@ def summarize_arm(rows: list[dict[str, Any]]) -> dict[str, Any]:
     false_accepts = sum(1 for r in rows if r.get("grade", {}).get("false_accept"))
     wall_times = [float(r.get("wall_s") or 0.0) for r in scored_rows]
     total_usd = round(sum(float(r.get("usd_total") or 0.0) for r in rows), 6)
+    uncertain_cost_rows = sum(bool(r.get("cost_unknown") or r.get("cost_unreconciled")) for r in rows)
     total_llm_calls = round(sum(float(r.get("llm_calls") or 0.0) for r in rows), 6)
     http_replays = sum(1 for r in scored_rows if r.get("http_replay"))
     cache_hits = sum(1 for r in scored_rows if r.get("cache_hit") or r.get("plan_hit"))
@@ -694,9 +695,12 @@ def summarize_arm(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "wall_s_median": percentile(wall_times, 0.50),
         "wall_s_mean": round(sum(wall_times) / denom, 3) if denom else None,
         "wall_s_p90": percentile(wall_times, 0.90),
-        "usd_total": total_usd,
-        "usd_per_task": round(total_usd / denom, 6) if denom else 0.0,
-        "usd_per_verified": round(total_usd / passed, 6) if passed else None,
+        "spend_complete": not uncertain_cost_rows,
+        "uncertain_cost_rows": uncertain_cost_rows,
+        "reported_usd_subtotal": total_usd,
+        "usd_total": None if uncertain_cost_rows else total_usd,
+        "usd_per_task": None if uncertain_cost_rows else (round(total_usd / denom, 6) if denom else 0.0),
+        "usd_per_verified": round(total_usd / passed, 6) if passed and not uncertain_cost_rows else None,
         "llm_calls_total": total_llm_calls,
         "llm_calls_mean": round(total_llm_calls / denom, 2) if denom else 0.0,
         "http_replays": http_replays,

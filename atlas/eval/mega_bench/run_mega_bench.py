@@ -241,6 +241,9 @@ def _comparison_row_base_exclusions(row: dict[str, Any]) -> list[str]:
         reasons.append("false_accept")
     if grader.commit_audit_fail_closed(row):
         reasons.append("commit_audit_incomplete")
+    for key in ("cost_unknown", "cost_unreconciled"):
+        if row.get(key):
+            reasons.append(key)
 
     budget_or_provider_cap = (
         status in _COMPARISON_BUDGET_STATUSES
@@ -505,6 +508,12 @@ def build_compass_mcp_comparison(
                 exclusion_reasons.append(f"missing_{label}_model_metadata")
             elif direct_value != mcp_value:
                 exclusion_reasons.append(f"{label}_model_mismatch")
+            if mcp_row.get("mcp_orchestration") != "host_interactive":
+                reported = _row_model_field(mcp_row, f"server_{model_key}")
+                if not reported:
+                    exclusion_reasons.append(f"missing_server_{label}_model")
+                elif reported != mcp_value:
+                    exclusion_reasons.append(f"server_{label}_model_mismatch")
         if exclusion_reasons:
             acc["excluded_pairs_total"] += 1
             for reason in sorted(set(exclusion_reasons)):
@@ -625,9 +634,10 @@ def _print_row(row: dict[str, Any]) -> None:
     g = row.get("grade") or {}
     tag = "PASS" if g.get("passed") else ("EXT " if g.get("external_block") else ("FA! " if g.get("false_accept") else "FAIL"))
     replay = " [HTTP]" if row.get("http_replay") else (" [CACHE]" if row.get("cache_hit") or row.get("plan_hit") else "")
+    cost_note = " (incomplete spend)" if row.get("cost_unknown") or row.get("cost_unreconciled") else ""
     print(
         f"  [{tag}] T{row['track']} {row['arm']:14s} {row['mode']:5s} {row['task_id']:24s} "
-        f"{row['wall_s']:6.2f}s calls={float(row['llm_calls']):g} ${row['usd_total']:.4f}{replay} | {g.get('reason', '')}",
+        f"{row['wall_s']:6.2f}s calls={float(row['llm_calls']):g} ${row['usd_total']:.4f}{cost_note}{replay} | {g.get('reason', '')}",
         flush=True,
     )
 
@@ -639,13 +649,18 @@ def build_summary(rows: list[dict[str, Any]], *, suite: dict[str, Any], suite_sh
         groups.setdefault(key, []).append(r)
     summary_groups = {k: grader.summarize_arm(v) for k, v in sorted(groups.items())}
     versions = sorted({str(r.get("playwright_mcp_version")) for r in rows if r.get("playwright_mcp_version")})
+    subtotal = round(sum(float(r.get("usd_total") or 0.0) for r in rows), 6)
+    uncertain_cost_rows = sum(group["uncertain_cost_rows"] for group in summary_groups.values())
     return {
         "suite_id": suite["suite_id"],
         "suite_sha256": suite_sha,
         "claim_discipline": suite.get("claim_discipline") or {},
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "total_rows": len(rows),
-        "total_usd": round(sum(float(r.get("usd_total") or 0.0) for r in rows), 6),
+        "spend_complete": not uncertain_cost_rows,
+        "uncertain_cost_rows": uncertain_cost_rows,
+        "reported_usd_subtotal": subtotal,
+        "total_usd": None if uncertain_cost_rows else subtotal,
         "playwright_mcp_version": versions[0] if len(versions) == 1 else (versions or None),
         "groups": summary_groups,
         "compass_mcp_comparison": build_compass_mcp_comparison(rows),
@@ -791,7 +806,7 @@ def main(argv: list[str] | None = None) -> int:
         _print_row(row)
         if row.get("cost_unknown") or row.get("cost_unreconciled"):
             print(
-                "STOP: Compass MCP Anthropic ledger cost is unknown/unreconciled; "
+                "STOP: row cost is unknown/unreconciled; "
                 "refusing further budgeted dispatch",
                 flush=True,
             )
@@ -800,12 +815,13 @@ def main(argv: list[str] | None = None) -> int:
     summary = build_summary(rows, suite=suite, suite_sha=sha)
     summary_path = args.out.with_suffix(".summary.json")
     summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    print(f"\nSaved {len(rows)} rows to {args.out} and summary to {summary_path} (total=${summary['total_usd']:.4f})", flush=True)
+    label = "total" if summary["spend_complete"] else "incomplete spend, reported subtotal"
+    print(f"\nSaved {len(rows)} rows to {args.out} and summary to {summary_path} ({label}=${summary['reported_usd_subtotal']:.4f})", flush=True)
     for k, g in summary["groups"].items():
         print(
             f"  {k:26s} pass={g['passed']}/{g['n_scored']} ({g['pass_rate']*100:5.1f}%) "
             f"FA={g['false_accepts']} med={g['wall_s_median']}s p90={g['wall_s_p90']}s "
-            f"calls={g['llm_calls_mean']}/task ${g['usd_total']:.4f}",
+            f"calls={g['llm_calls_mean']}/task ${g['reported_usd_subtotal']:.4f}" + ("" if g["spend_complete"] else " (incomplete spend)"),
             flush=True,
         )
     return 0

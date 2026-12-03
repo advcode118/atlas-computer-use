@@ -2,13 +2,20 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
+import os
 import sys
 from typing import Annotated, Any, Literal
 
+from anyio.abc import ObjectReceiveStream, ObjectSendStream
+from mcp import types as mcp_types
+from mcp.server.stdio import stdio_server
+from mcp.shared.message import SessionMessage
 from pydantic import Field
 
-from .mcp_session import CompassMCPPolicy, CompassSessionManager, add_policy_arguments, policy_from_args
+from .mcp_session import (MAX_MCP_RESPONSE_BYTES, CompassMCPPolicy, CompassSessionManager, _canonical_solve_input,
+                          add_policy_arguments, policy_from_args)
 
 try:  # MCP 2.x
     from mcp.server.mcpserver import MCPServer as _ServerClass
@@ -22,6 +29,66 @@ AuthState = Annotated[str | None, Field(description="Optional allowed named Atla
 BrowserSession = Annotated[str | None, Field(description="Optional reusable browser-session label for stateful steps.")]
 TaskKind = Annotated[Literal["extract_value", "extract_records", "navigate", "mutate"], Field(description="extract_value|extract_records|navigate|mutate")]
 EffectClass = Annotated[Literal["read_only", "session_write", "external_commit"], Field(description="read_only|session_write|external_commit")]
+
+
+def _rpc_error(request_id, code, message):
+    if len(json.dumps(request_id).encode("ascii")) > 128:
+        request_id = None
+    error = mcp_types.JSONRPCError(jsonrpc="2.0", id=request_id,
+                                   error=mcp_types.ErrorData(code=code, message=message))
+    return SessionMessage(error)
+
+
+class _FrameWriter(ObjectSendStream):
+    def __init__(self, stream):
+        self.stream = stream
+
+    async def send(self, value):
+        message = value.message
+        frame = message.model_dump_json(by_alias=True, exclude_unset=True)
+        if len((frame + os.linesep).encode("utf-8")) > MAX_MCP_RESPONSE_BYTES:
+            request_id = getattr(getattr(message, "root", message), "id", None)
+            value = _rpc_error(request_id, -32000, "MCP response exceeds 64 KiB")
+        await self.stream.send(value)
+
+    async def aclose(self):
+        await self.stream.aclose()
+
+
+class _FrameReader(ObjectReceiveStream):
+    def __init__(self, stream, writer):
+        self.stream, self.writer = stream, writer
+
+    async def receive(self):
+        while True:
+            value = await self.stream.receive()
+            if isinstance(value, SessionMessage):
+                message = getattr(value.message, "root", value.message)
+                if isinstance(message, mcp_types.JSONRPCRequest):
+                    if len(json.dumps(message.id).encode("ascii")) > 128:
+                        # Echoing an inadmissible id could exceed the entire frame budget.
+                        await self.writer.send(_rpc_error(None, -32600, "JSON-RPC id exceeds 128 encoded bytes"))
+                        continue
+            return value
+
+    async def aclose(self):
+        await self.stream.aclose()
+
+
+class _CompassServer(_ServerClass):
+    expected_solve_input_json = None
+
+    async def call_tool(self, name, arguments, *args, **kwargs):
+        if self.expected_solve_input_json is not None:
+            if name != "compass_solve_goal" or _canonical_solve_input(arguments) != self.expected_solve_input_json:
+                raise ValueError("solve_input_mismatch: arguments differ from operator input")
+        return await super().call_tool(name, arguments, *args, **kwargs)
+
+    async def run_stdio_async(self):
+        async with stdio_server() as (read, write):
+            server = getattr(self, "_lowlevel_server", None) or self._mcp_server
+            writer = _FrameWriter(write)
+            await server.run(_FrameReader(read, writer), writer, server.create_initialization_options())
 
 
 def _add_tool(server: Any, fn: Any, *, name: str, description: str) -> None:
@@ -52,11 +119,17 @@ def create_mcp_server(
     tool arguments to widen server scope, select another leaf model, or enable commit approval.
     In autonomous-only mode only ``compass_solve_goal`` is exposed; the default surface is unchanged.
     """
-    manager = manager or CompassSessionManager(policy or CompassMCPPolicy())
-    if autonomous_only is None:
-        manager_policy = getattr(manager, "policy", None)
-        autonomous_only = bool(getattr(manager_policy, "autonomous_only", False))
-    server = _ServerClass(name=name)
+    if manager is None:
+        manager = CompassSessionManager(policy or CompassMCPPolicy(autonomous_only=autonomous_only or False))
+    manager_policy = getattr(manager, "policy", None)
+    if policy is not None and policy != manager_policy:
+        raise ValueError("server policy conflicts with manager policy")
+    effective = bool(getattr(manager_policy, "autonomous_only", False))
+    if autonomous_only is not None and autonomous_only is not effective:
+        raise ValueError("autonomous_only conflicts with manager policy")
+    autonomous_only = effective
+    server = _CompassServer(name=name)
+    server.expected_solve_input_json = getattr(manager_policy, "expected_solve_input_json", None)
 
     def compass_start_goal(
         goal: Annotated[str, Field(description="User's complete web-evidence goal.")],

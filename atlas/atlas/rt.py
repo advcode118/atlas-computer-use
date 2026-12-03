@@ -1,10 +1,13 @@
 # --- Atlas runtime helpers (inlined verbatim into generated scripts; no Atlas import needed) ---
 import json
 import re
+import socket
 import sys  # noqa: F401
 import time
 import urllib.parse
 import urllib.request
+import uuid
+import weakref
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"  # browser tier = plain Chrome UA, same as the CU harness
 
@@ -434,8 +437,12 @@ def http_json(url, items_path=None, fields=None):
     # Non-browser requests identify themselves honestly (no browser UA); add contact info via ATLAS_CONTACT.
     contact = __import__("os").environ.get("ATLAS_CONTACT", "")
     bot_ua = "atlas-prototype/0.1 (research" + (f"; contact: {contact}" if contact else "") + ")"
+    _check_url(url)
     req = urllib.request.Request(url, headers={"User-Agent": bot_ua, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=20) as r:
+    _, strict = _allowed_host_policy()
+    handlers = [urllib.request.ProxyHandler({})] if strict else []
+    opener = urllib.request.build_opener(*handlers, _SafeRedirect(), _AuditHTTP(), _AuditHTTPS())
+    with opener.open(req, timeout=20) as r:
         data = json.loads(r.read())
     items = data.get(items_path, []) if items_path else data
     if fields:
@@ -848,13 +855,31 @@ def _peer_check(conn_cls):
     return Checked
 
 
-class _CheckedHTTP(urllib.request.HTTPHandler):
+class _HelperRequestAudit:
+    def do_open(self, connection, req, **kwargs):
+        audit = getattr(_EFFECT, "request_audit", None)
+        row = audit.helper_get(req.full_url) if audit else None
+        response = super().do_open(connection, req, **kwargs)
+        if row is not None:
+            row["disposition"] = "sent"
+        return response
+
+
+class _AuditHTTP(_HelperRequestAudit, urllib.request.HTTPHandler):
+    pass
+
+
+class _AuditHTTPS(_HelperRequestAudit, urllib.request.HTTPSHandler):
+    pass
+
+
+class _CheckedHTTP(_AuditHTTP):
     def http_open(self, req):
         import http.client
         return self.do_open(_peer_check(http.client.HTTPConnection), req)
 
 
-class _CheckedHTTPS(urllib.request.HTTPSHandler):
+class _CheckedHTTPS(_AuditHTTPS):
     def https_open(self, req):
         import http.client
         return self.do_open(_peer_check(http.client.HTTPSConnection), req, context=self._context)
@@ -871,9 +896,10 @@ def _check_url(url):
     entries, strict = _allowed_host_policy()
     if strict:
         if not entries or not _strict_url_host_allowed(url, entries):
+            audit = getattr(_EFFECT, "request_audit", None)
+            if audit:
+                audit.helper_get(url, "local_abort")
             raise RuntimeError("DOWNLOAD_BLOCKED: host is outside the operator allowed host scope")
-    elif entries and _host_key(p.netloc) != _host_key(entries[0]):
-        raise RuntimeError("DOWNLOAD_BLOCKED: host is outside the allowed host scope")
     return p
 
 
@@ -1549,6 +1575,8 @@ def _canonical_strict_host_entry(value):
     if parts is None:
         return None
     host, port = parts
+    if ":" in host:
+        host = f"[{host}]"
     return ("*." if wildcard else "") + host + (f":{port}" if port is not None else "")
 
 
@@ -1558,14 +1586,13 @@ def _allowed_host_policy():
     params = _params_env()
     raw = params.get("__atlas_allowed_hosts")
     strict = raw is not None
-    if raw is None and env.get("ATLAS_ALLOWED_HOSTS"):
+    if raw is None and "ATLAS_ALLOWED_HOSTS" in env:
         try:
             decoded = json.loads(env.get("ATLAS_ALLOWED_HOSTS") or "null")
         except Exception:
             decoded = None
-        if isinstance(decoded, list):
-            raw = decoded
-            strict = True
+        raw = decoded if isinstance(decoded, list) else []
+        strict = True
     if strict:
         values = raw if isinstance(raw, (list, tuple)) else [raw]
         entries = []
@@ -1607,8 +1634,7 @@ def _strict_url_host_allowed(url, entries):
 def _browser_url_allowed_by_host_policy(url, entries):
     """Whether one browser request may be sent under the strict operator host envelope.
 
-    Only http(s) can contact a network host here; data:, blob:, about: and other browser-internal
-    schemes keep their existing behavior.  Malformed or hostless http(s) URLs fail closed.
+    Only known browser-local schemes can bypass the network host check.
     """
     text = str(url or "")
     if not text:
@@ -1618,14 +1644,153 @@ def _browser_url_allowed_by_host_policy(url, entries):
     except (TypeError, ValueError):
         return False
     if parts.scheme.lower() not in ("http", "https"):
-        return True
+        return parts.scheme.lower() in ("about", "blob", "data")
     return _strict_url_host_allowed(text, entries)
 
 
 def _record_host_policy_block(context, url):
     sink = getattr(context, "_atlas_host_blocked_sink", None) if context is not None else None
-    if isinstance(sink, list):
+    if isinstance(sink, list) and len(sink) < 8:
         sink.append(str(url or "")[:500])
+
+
+_CHROMIUM_NETWORK_ARGS = ["--disable-quic", "--dns-prefetch-disable",
+                          "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"]
+
+
+def _chromium_direct_rules(entries):
+    # Chromium evaluates bypass rules for the actual URL, including redirects that skip
+    # Playwright routing. Never interpolate a grant as proxy-rule syntax.
+    # Chromium's <-loopback> subtracts the implicit DIRECT exception (net/docs/proxy.md).
+    # Keep it first: a later explicit host:port grant can then allow just that loopback endpoint.
+    rules = ["<-loopback>"]
+    for entry in entries:
+        wildcard = entry.startswith("*.")
+        parts = _strict_host_parts(entry[2:] if wildcard else entry)
+        if parts is None:
+            continue
+        host, port = parts
+        if ":" in host and not wildcard:
+            if "%" in host:  # a scope id is not part of an IPv6 address literal for these proxy rules
+                continue
+            try:
+                host = "[" + str(__import__("ipaddress").IPv6Address(host)) + "]"
+            except ValueError:
+                continue
+        elif not re.fullmatch(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*", host):
+            continue
+        for scheme, default in (("http", 80), ("https", 443)):
+            if port != default:  # an explicit port grant denotes a *non-default* URL port
+                rules.append(f"{scheme}://{'*.' if wildcard else ''}{host}:{port or default}")
+    return ",".join(rules)
+
+
+def _browser_context(browser, entries=None, **options):
+    options["service_workers"] = "block"
+    if entries is None:
+        return browser.new_context(**options)
+    # A bound, non-listening local port refuses connections and cannot be taken by a
+    # different proxy during the context lifetime. Only explicitly allowed URLs go DIRECT.
+    deny = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            deny.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        deny.bind(("127.0.0.1", 0))
+        proxy_host, proxy_port = deny.getsockname()[:2]
+        ctx = browser.new_context(**options, proxy={"server": "http://" + str(proxy_host) + ":" + str(proxy_port),
+                                                    "bypass": _chromium_direct_rules(entries)})
+        ctx.on("close", lambda *_: deny.close())
+        ctx._atlas_transport_hosts = frozenset(entries)
+        return ctx
+    except BaseException:
+        deny.close()
+        raise
+
+
+def _redirect_interceptor(page, blocked, *, documents_only=False):
+    session = page.context.new_cdp_session(page)
+
+    def paused(event):
+        request_id = event["requestId"]
+        fail = True
+        try:
+            headers = event.get("responseHeaders") or []
+            location = next((h["value"] for h in headers if h["name"].lower() == "location"), "")
+            source = event["request"]["url"]
+            fail = bool(location and event.get("responseStatusCode") in (301, 302, 303, 307, 308)
+                        and blocked(urllib.parse.urljoin(source, location), source, event))
+        finally:
+            if fail:
+                session.send("Fetch.failRequest", {"requestId": request_id, "errorReason": "BlockedByClient"})
+            else:
+                session.send("Fetch.continueRequest", {"requestId": request_id})
+
+    session.on("Fetch.requestPaused", paused)
+    pattern = {"urlPattern": "*", "requestStage": "Response"}
+    if documents_only:
+        pattern["resourceType"] = "Document"
+    session.send("Fetch.enable", {"patterns": [pattern]})
+    return session
+
+
+class _BrowserRequestAudit:
+    def __init__(self, out, env, form_events):
+        self.out, self.env, self.form_events = out, env, form_events
+        self.rows = out["requests"] = []
+        self.by_request = {}
+        self.run_id = uuid.uuid4().hex
+        self.slots = _write_slot_values(env)
+
+    def helper_get(self, url, disposition="indeterminate"):
+        if len(self.rows) >= 300:
+            self.out["requests_truncated"] = True
+            return None
+        row = {"method": "GET", "url": url, "navigation": False, "disposition": disposition,
+               "occurrence_id": f"{self.run_id}:{len(self.rows)}"}
+        self.rows.append(row)
+        return row
+
+    def observe(self, request, disposition=None):
+        try:
+            url = request.url
+            if not url.startswith(("http://", "https://")):
+                return
+            row = self.by_request.get(request)
+            if row is None:
+                if len(self.rows) >= 300:
+                    self.out["requests_truncated"] = True
+                    return
+                method = request.method.upper()
+                try:
+                    nav = request.is_navigation_request() and request.frame.parent_frame is None
+                except Exception:  # a popup navigation can precede its frame
+                    nav = False
+                row = {"method": method, "url": url, "navigation": nav,
+                       "occurrence_id": f"{self.run_id}:{len(self.rows)}", "disposition": "indeterminate"}
+                self.by_request[request] = row
+                self.rows.append(row)
+                if method not in _READ_METHOD_NAMES:
+                    payload = urllib.parse.unquote_plus(url + " " + _request_post_text(request)).casefold()
+                    row["sends_slot"] = any(v in payload for v in self.slots)
+                    kind = _write_request_class(request, self.env, self.form_events)
+                    if kind in ("telemetry", "form_navigation"):
+                        row["kind"] = kind
+            if disposition:
+                row["disposition"] = disposition
+        except Exception:
+            self.out["requests_truncated"] = True
+
+    def response(self, response):
+        # A persistent context may finish a previous step's request after the next step started.
+        if response.request in self.by_request:
+            self.observe(response.request, "sent")
+
+
+def _abort_route(context, route):
+    audit = getattr(context, "_atlas_request_audit", None)
+    route.abort()
+    if audit:
+        audit.observe(route.request, "local_abort")
 
 
 def _dict_answer_context_values(answer, limit=8):
@@ -2320,7 +2485,7 @@ def main(run):
     from playwright.sync_api import sync_playwright
     t0 = time.perf_counter()
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
+        browser = pw.chromium.launch(headless=True, args=_CHROMIUM_NETWORK_ARGS)
         out = run_in_browser(browser, run)
         browser.close()
     out["run_s"] = round(time.perf_counter() - t0, 2)
@@ -2415,16 +2580,32 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         out["error"] = "COMMIT_BLOCKED: external_commit requires explicit approval"
         out["session_alive"] = bool(persistent and keep_open and page is not None and not page.is_closed())
         return out
+    host_entries, host_policy_strict = _allowed_host_policy()
+    envelope = host_entries if host_policy_strict else None
     if persistent:
         ctx = session_ctx
+        if getattr(ctx, "_atlas_transport_hosts", None) != (frozenset(envelope) if envelope is not None else None):
+            raise RuntimeError("persistent context host envelope changed; start a new session")
     else:
         ss = env.get("ATLAS_STORAGE_STATE")  # signed-in runs: cookies from a temp file
-        ctx = browser.new_context(user_agent=UA, **({"storage_state": ss} if ss else {}))
+        ctx = _browser_context(browser, envelope, user_agent=UA, **({"storage_state": ss} if ss else {}))
     blocked = []
+    host_blocked = []
+    write_allowance = _external_write_allowance(env)
+    write_budget = {"count": 0, "over": False, "limit": write_allowance}
     form_nav_events = []
-    nav_listener = req_listener = network_listener = response_listener = None
+    audit = _BrowserRequestAudit(out, env, form_nav_events)
+    nav_listener = network_listener = response_listener = None
     snapshot_listeners = []
     try:
+        ctx._atlas_request_audit = audit
+        ctx.on("request", audit.observe)
+        ctx.on("response", audit.response)
+        if host_policy_strict or persistent or write_allowance is not None or env.get("ATLAS_EFFECT_CLASS"):
+            if not getattr(ctx, "_atlas_websockets_blocked", False):
+                # Socket messages have no HTTP method or accountable per-message write budget.
+                ctx.route_web_socket("**/*", lambda ws: ws.close(code=1008, reason="Atlas operator policy"))
+                ctx._atlas_websockets_blocked = True
         ctx._atlas_block_media = env.get("ATLAS_BLOCK_MEDIA", "1") == "1"
         if ctx._atlas_block_media and not getattr(ctx, "_atlas_media_route_installed", False):
             media_context_ref = __import__("weakref").ref(ctx)
@@ -2433,12 +2614,13 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 context = media_context_ref()
                 block = getattr(context, "_atlas_block_media", True) if context is not None else True
                 if block and route.request.resource_type in BLOCK_TYPES:
-                    return route.abort()
+                    return _abort_route(context, route)
                 return route.fallback()
             ctx.route("**/*", _media)  # on: replay_bench 20 Nov, 74/74 same answers
             ctx._atlas_media_route_installed = True
         sim = [tuple(x.split("=", 1)) for x in env.get("ATLAS_SIMULATE", "").split(";") if "=" in x]
-        ctx._atlas_simulate = sim
+        # route.fetch follows redirects independently of Chromium's native network controls.
+        ctx._atlas_simulate = [] if host_policy_strict or persistent or write_allowance is not None else sim
         if sim and not getattr(ctx, "_atlas_simulate_route_installed", False):
             sim_context_ref = __import__("weakref").ref(ctx)
 
@@ -2448,15 +2630,13 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 sim_now = getattr(context, "_atlas_simulate", []) if context is not None else []
                 if not sim_now or route.request.resource_type != "document":
                     return route.fallback()
-                resp = route.fetch()
+                resp = route.fetch(max_redirects=0)
                 body = resp.text()
                 for a, b in sim_now:
                     body = re.sub(r"(?<=[\s\"'.#-])" + re.escape(a) + r"(?=[\s\"'])", b, body)
                 route.fulfill(response=resp, body=body)
             ctx.route("**/*", _h)
             ctx._atlas_simulate_route_installed = True
-        host_entries, host_policy_strict = _allowed_host_policy()
-        host_blocked = []
         ctx._atlas_host_policy_state = {"active": host_policy_strict, "entries": host_entries}
         ctx._atlas_host_blocked_sink = host_blocked
         if not getattr(ctx, "_atlas_host_policy_route_installed", False):
@@ -2471,12 +2651,10 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 if _browser_url_allowed_by_host_policy(url, tuple(state.get("entries") or ())):
                     return route.fallback()
                 _record_host_policy_block(context, url)
-                return route.abort()
+                return _abort_route(context, route)
             ctx.route("**/*", _host_policy)
             ctx._atlas_host_policy_route_installed = True
-        write_allowance = _external_write_allowance(env)
-        write_budget = {"count": 0, "over": False, "limit": write_allowance}
-        if write_allowance is not None:
+        if write_allowance is not None or persistent:
             if not getattr(ctx, "_atlas_write_budget_route_installed", False):
                 write_context_ref = __import__("weakref").ref(ctx)
 
@@ -2484,19 +2662,21 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                     context = write_context_ref()
                     sink = getattr(context, "_atlas_write_budget_sink", None) if context is not None else None
                     request = route.request
-                    method = str(getattr(request, "method", "GET") or "GET").upper()
+                    method = str(getattr(request, "method", "") or "").upper()
                     write = method not in ("GET", "HEAD", "OPTIONS")
                     url = str(getattr(request, "url", "") or "")
+                    if sink is None and write:
+                        return _abort_route(context, route)  # persistent page between steps
                     host_state = getattr(context, "_atlas_host_policy_state", None) if context is not None else None
                     if (host_state and host_state.get("active")
                             and not _browser_url_allowed_by_host_policy(url, tuple(host_state.get("entries") or ()))):
                         _record_host_policy_block(context, url)
-                        return route.abort()  # the write budget must never relay an off-envelope write
+                        return _abort_route(context, route)
                     same_site = _url_on_allowed_host(url)
                     # Without an allowed host every non-GET HTTP(S) write is treated conservatively as in scope.
                     if not same_site and not _allowed_host():
                         same_site = urllib.parse.urlsplit(url).scheme in ("http", "https")
-                    if not write or not same_site or sink is None:
+                    if not write or not same_site or sink.get("limit") is None:
                         return route.fallback()
                     guard_env = getattr(context, "_atlas_write_budget_env", env) if context is not None else env
                     write_class = _write_request_class(request, guard_env, form_events=getattr(context, "_atlas_form_nav_sink", None))
@@ -2505,13 +2685,12 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                         return route.fallback()  # passive telemetry and reversible session state are not external commits
                     if sink["count"] >= int(sink.get("limit") or 0):
                         sink["over"] = True
-                        return route.abort()
+                        return _abort_route(context, route)
                     sink["count"] += 1
                     return route.fallback()
                 ctx.route("**/*", _write_budget)
                 ctx._atlas_write_budget_route_installed = True
-            ctx._atlas_write_budget_sink = write_budget
-            ctx._atlas_write_budget_env = env
+            ctx._atlas_write_budget_env = {k: env.get(k) for k in ("ATLAS_PARAMS", "ATLAS_EFFECT_CLASS")}
         try:
             from .contract import url_is_third_party_tracker as _url_is_third_party_tracker  # noqa: PLC0415
         except ImportError:  # generated scripts inline this file as a top-level module
@@ -2539,7 +2718,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                     return route.fallback()
                 url = str(getattr(request, "url", "") or "")
                 if _url_is_third_party_tracker(url, state.get("site")):
-                    return route.abort()
+                    return _abort_route(context, route)
                 return route.fallback()
 
             ctx.route("**/*", _block_readonly_third_party_trackers)
@@ -2580,6 +2759,23 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             ctx._atlas_blocked_sink = blocked
         if page is None:
             page = ctx.new_page()
+        if ((host_policy_strict or persistent or write_allowance is not None)
+                and not getattr(page, "_atlas_redirects", None)):
+            ctx_ref = weakref.ref(ctx)
+
+            def redirect_blocked(target, source, event):
+                context = ctx_ref()
+                hosts = getattr(context, "_atlas_transport_hosts", None)
+                if hosts is not None and not _browser_url_allowed_by_host_policy(target, hosts):
+                    _record_host_policy_block(context, target)
+                    return True
+                method = event["request"]["method"].upper()
+                # Playwright does not reroute the next hop. Never let a previously authorized
+                # write retransmit its body without another write-budget decision.
+                return (method not in _READ_METHOD_NAMES and event["responseStatusCode"] != 303
+                        and not (method == "POST" and event["responseStatusCode"] in (301, 302)))
+
+            page._atlas_redirects = _redirect_interceptor(page, redirect_blocked)
         visit = {"value": 0}  # main-frame navigation count: occurrence budgets are per page visit
         visited_urls = []
         visited_seen = set()
@@ -2660,36 +2856,11 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         if act_ms > 0:
             page.set_default_timeout(act_ms)
             page.set_default_navigation_timeout(15000)
-        # [method, url, main-frame navigation, sends a slot value]: read-only evidence for HTTP replay (compiled.py)
-        reqs = out["requests"] = []
-        vals = _write_slot_values(env)
-
-        def _req(r):
-            try:
-                nav = r.is_navigation_request() and r.frame.parent_frame is None
-                write = r.method not in ("GET", "HEAD", "OPTIONS")
-                if tracker_guard_active and write and _url_is_third_party_tracker(r.url, tracker_site):
-                    return
-                if (nav or write) and len(reqs) >= 300:
-                    out["requests_truncated"] = True  # the audit is incomplete; downstream treats it as unverifiable
-                elif nav or write:
-                    try:
-                        body = (r.post_data or "") if write else ""
-                    except Exception:  # noqa: BLE001 - binary body: count it as sending the value
-                        body = "\0".join(vals)
-                    sent = urllib.parse.unquote_plus(r.url + " " + body).casefold() if write else ""
-                    carries_slot = any(v in sent for v in vals)
-                    if write:
-                        write_class = _write_request_class(r, env, form_events=form_nav_events)
-                        if write_class in ("telemetry", "form_navigation"):
-                            reqs.append({"method": r.method, "url": r.url, "navigation": nav,
-                                         "sends_slot": carries_slot, "kind": write_class})
-                            return
-                    reqs.append([r.method, r.url, nav, carries_slot])
-            except Exception:  # noqa: BLE001
-                pass
-        ctx.on("request", _req)
-        req_listener = _req
+        if persistent or write_allowance is not None:
+            ctx._atlas_write_budget_sink = write_budget
+        if persistent and getattr(ctx, "_atlas_idle_offline", False):
+            ctx.set_offline(False)
+            ctx._atlas_idle_offline = False
 
         network_entries = []
         network_pending = []
@@ -2977,6 +3148,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         page.on("domcontentloaded", _capture_page_baseline)
         _install_call_recorder()
         script_calls = _EFFECT.rec = []
+        _EFFECT.request_audit = audit
         old_capture = getattr(_EFFECT, "snapshot_capture", missing)
         _EFFECT.snapshot_capture = lambda: _capture_page_snapshot()
         try:
@@ -2984,6 +3156,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         except Exception as e:  # noqa: BLE001
             out["error"] = f"{type(e).__name__}: {str(e)[:400]}"
         finally:
+            _EFFECT.request_audit = None
             _EFFECT.rec = None
             if old_capture is missing:
                 with __import__("contextlib").suppress(Exception):
@@ -3185,6 +3358,13 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             out["error"] = (f"COMMIT_BLOCKED: Atlas never confirms, books, pays or checks out; the click on "
                             f"{blocked[0]!r} was cancelled. Stop on the availability / cart / review page.")
     finally:
+        if getattr(ctx, "_atlas_write_budget_sink", None) is write_budget:
+            ctx._atlas_write_budget_sink = None
+        if persistent and keep_open and not page.is_closed():
+            # Also stop native redirect continuations, workers and unfinished loads while
+            # parked. A failure to park is fatal; worker._serve closes the context.
+            ctx.set_offline(True)
+            ctx._atlas_idle_offline = True
         if nav_listener is not None:
             with __import__("contextlib").suppress(Exception):
                 page.remove_listener("framenavigated", nav_listener)
@@ -3193,9 +3373,10 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 page.remove_listener(event_name, listener)
         with __import__("contextlib").suppress(Exception):
             delattr(page, "_atlas_capture_snapshot")
-        if req_listener is not None:
+        for name, listener in (("request", audit.observe), ("response", audit.response)):
             with __import__("contextlib").suppress(Exception):
-                ctx.remove_listener("request", req_listener)
+                ctx.remove_listener(name, listener)
+        ctx._atlas_request_audit = None
         if response_listener is not None:
             with __import__("contextlib").suppress(Exception):
                 page.remove_listener("response", response_listener)
@@ -3208,8 +3389,6 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             ctx._atlas_host_blocked_sink = None
         if getattr(ctx, "_atlas_blocked_sink", None) is blocked:
             ctx._atlas_blocked_sink = None
-        if getattr(ctx, "_atlas_write_budget_sink", None) is write_budget:
-            ctx._atlas_write_budget_sink = None
         if getattr(ctx, "_atlas_form_nav_sink", None) is form_nav_events:
             ctx._atlas_form_nav_sink = None
         if not persistent or not keep_open:

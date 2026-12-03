@@ -22,7 +22,7 @@ TECHNICAL_CHALLENGE_MARKUP = re.compile(
 CHALLENGE_CORROBORATION = re.compile(
     r"(?i)captcha|cloudflare|ddos protection|checking your browser|verify you are human|are you a robot|"
     r"robot challenge|request blocked|cf-challenge|challenges\.cloudflare\.com|g-recaptcha|h-captcha|turnstile")
-_CACHE: dict[str, tuple[float, dict]] = {}
+_CACHE: dict[str | tuple[str, tuple[str, ...]], tuple[float, dict]] = {}
 _LOCK = threading.Lock()
 TTL_S = 120.0
 BODY_LIMIT = 20000
@@ -143,6 +143,8 @@ def normalize_allowed_hosts(allowed_hosts) -> tuple[str, ...] | None:
         if parts is None:
             continue
         host, port = parts
+        if ":" in host:
+            host = f"[{host}]"
         canonical.add(("*." if wildcard else "") + host + (f":{port}" if port is not None else ""))
     return tuple(sorted(canonical))
 
@@ -184,6 +186,25 @@ def redirect_target_allowed(source_url: str, target_url: str, allowed_hosts: tup
 def _cache_key(url: str, allowed_hosts: tuple[str, ...] | None):
     envelope = normalize_allowed_hosts(allowed_hosts)
     return url if envelope is None else (url, envelope)
+
+
+def cached_compile_probe(url, allowed_hosts, validate):
+    """Only the exact probe URL/policy is a candidate. Reauthorize all its observed hops."""
+    key = _cache_key(url, allowed_hosts)
+    with _LOCK:
+        hit = _CACHE.get(key)
+        if not hit or not 0 <= time.time() - hit[0] < TTL_S:
+            return None
+        value = dict(hit[1])
+    hops = value.get("redirect_chain", [])
+    if (value.get("url") != url or value.get("status") != 200 or value.get("verdict") != "ok"
+            or value.get("error") or value.get("policy_blocked") or not value.get("body_text")
+            or not isinstance(hops, list) or len(hops) > 5
+            or (hops[-1] if hops else url) != value.get("final_url")):
+        return None
+    for hop in [url, *hops]:
+        validate(hop)
+    return value
 
 
 def probe(url: str, timeout: float = 10.0, fetch=None, allowed_hosts: tuple[str, ...] | None = None,

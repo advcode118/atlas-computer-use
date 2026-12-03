@@ -78,7 +78,9 @@ def _drop_session(sessions: dict[str, tuple[Any, Any, str]], closed_sessions: se
 
 def _new_session(browser) -> tuple[Any, Any]:
     ss = os.environ.get("ATLAS_STORAGE_STATE")
-    ctx = browser.new_context(user_agent=TRUSTED_RT.UA, **({"storage_state": ss} if ss else {}))
+    hosts, strict = TRUSTED_RT._allowed_host_policy()
+    ctx = TRUSTED_RT._browser_context(browser, hosts if strict else None, user_agent=TRUSTED_RT.UA,
+                                      **({"storage_state": ss} if ss else {}))
     try:
         return ctx, ctx.new_page()
     except Exception:
@@ -91,7 +93,7 @@ def _serve() -> None:
     proto = sys.stdout
     sys.stdout = sys.stderr  # nothing but replies goes to the protocol stream
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
+        browser = pw.chromium.launch(headless=True, args=TRUSTED_RT._CHROMIUM_NETWORK_ARGS)
         sessions: dict[str, tuple[Any, Any, str]] = {}
         closed_sessions: set[str] = set()
         closed_order: deque[str] = deque()
@@ -194,6 +196,8 @@ def _serve() -> None:
                             o = json.loads(obs[len("ATLAS_OBS "):])
                             reply["result"]["final_links"], reply["result"]["final_controls"] = o.get("links"), o.get("controls")
                 except Exception as e:  # noqa: BLE001
+                    if session_id in sessions:
+                        _drop_session(sessions, closed_sessions, closed_order, session_id)
                     reply = {"ok": False, "error": f"{type(e).__name__}: {str(e)[:300]}"}
                 finally:
                     for k, v in saved.items():

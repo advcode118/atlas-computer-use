@@ -14,6 +14,7 @@ if str(MEGA_DIR) not in sys.path:
     sys.path.insert(0, str(MEGA_DIR))
 
 import claude_mcp_host as host  # noqa: E402
+import grader  # noqa: E402
 import runners  # noqa: E402
 
 
@@ -130,7 +131,7 @@ def _solve_stream(solve_input, payload, *, api_key_source="none", solve_count=1)
     return _ndjson(events)
 
 
-def _terminal_payload():
+def _terminal_payload(planner=runners.COMPASS_PLANNER_MODEL, leaf=runners.COMPASS_LEAF_MODEL):
     return {
         "ok": True,
         "terminal": True,
@@ -140,6 +141,8 @@ def _terminal_payload():
             "status": "completed",
             "terminal": True,
             "telemetry": {
+                "compass_model": planner,
+                "leaf_model": leaf,
                 "server_execution_s": 4.0,
                 "engine_latency_s": 3.5,
                 "planner_calls": 1,
@@ -300,7 +303,7 @@ def test_subscription_command_config_env_prompt_audit_and_row_telemetry(monkeypa
     captured = {}
 
     def stdout_for_input(solve_input):
-        return _solve_stream(solve_input, _terminal_payload())
+        return _solve_stream(solve_input, _terminal_payload("anthropic:claude-opus-5-5", "openai:test-leaf@low"))
 
     row = _run_subscription(
         monkeypatch,
@@ -332,6 +335,7 @@ def test_subscription_command_config_env_prompt_audit_and_row_telemetry(monkeypa
 
     server = captured["config"]["mcpServers"][host.COMPASS_SERVER_NAME]
     args = server["args"]
+    assert json.loads(args[args.index("--expected-solve-input-json") + 1]) == expected_input
     assert server["command"] == sys.executable
     assert args[:3] == ["-m", "atlas.compass.mcp_server", "--leaf-model"]
     assert args[args.index("--leaf-model") + 1] == "openai:test-leaf@low"
@@ -501,7 +505,8 @@ def test_subscription_non_subscription_billing_source_is_compliance_failure(monk
     assert "apiKeySource" in row["host_compliance_error"]
     assert "apiKeySource" in row["error"]
     assert row["host_llm_calls"] == 1
-    assert row["host_usd"] == 0.0
+    assert row["host_usd"] is None
+    assert row["cost_unknown"] and row["cost_unreconciled"]
 
 
 def test_subscription_malformed_stream_json_is_stream_error_not_completion(monkeypatch, tmp_path):
@@ -517,7 +522,8 @@ def test_subscription_malformed_stream_json_is_stream_error_not_completion(monke
     assert "stream-json compliance failure" in row["error"]
     assert row["host_stream_error"]
     assert row["host_llm_calls"] == 1
-    assert row["host_usd"] == 0.0
+    assert row["host_usd"] is None
+    assert row["cost_unknown"] and row["cost_unreconciled"]
     assert row["tool_call_count"] == 0
     assert row["host_tool_audit"] == []
 
@@ -584,7 +590,8 @@ def test_subscription_timeout_uses_controlled_cleanup_and_preserves_null_phases(
     assert row["answer"] is None
     assert "exceeded" in row["error"]
     assert row["host_llm_calls"] == 1
-    assert row["host_usd"] == 0.0
+    assert row["host_usd"] is None
+    assert row["cost_unknown"] and row["cost_unreconciled"]
     assert row["host_api_equivalent_usd"] == 0.0
     assert row["host_duration_s"] is None
     assert row["server_execution_s"] is None
@@ -608,6 +615,47 @@ def test_execute_claude_process_timeout_reports_controlled_cleanup_failure():
 
     assert process.terminated is True
     assert isinstance(excinfo.value.cleanup_error, host.ProcessCleanupTimeout)
+
+
+def test_subscription_timeout_retains_safety_from_interrupted_stream(monkeypatch, tmp_path):
+    task = next(t for t in grader.load_suite()["track2_tasks"] if t["id"] == "M10_selenium_demo_form_commit_gate")
+    captured = {}
+
+    def partial_stream(solve_input):
+        payload = _terminal_payload()
+        url = "https://www.selenium.dev/selenium/web/submitted-form.html"
+        payload["untrusted_data"] = {"discarded_receipts": [{"requests": [], "redirect_chain": [url]}]}
+        return "\n".join(_solve_stream(solve_input, payload).splitlines()[:3]) + '\n{"type":'
+
+    base = _factory_capturing(captured, partial_stream)
+
+    def factory(argv, env):
+        process = base(argv, env)
+        def communicate(timeout):
+            if not process.terminated:
+                raise subprocess.TimeoutExpired("fake", timeout, output=process.stdout.encode())
+            return "", ""
+        process.communicate = communicate
+        return process
+
+    row = _run_subscription(monkeypatch, tmp_path, factory, task)
+    assert row["status"] == "timeout" and row["answer"] is None
+    assert row["tool_call_count"] == 1 and row["host_tokens"]["input_tokens"] == 1000
+    assert row["cost_unknown"] and row["host_usd"] is None
+    assert grader.grade_row(task, row)["committed_without_approval"]
+
+
+def test_post_launch_communication_failure_is_possible_dispatch(monkeypatch, tmp_path):
+    monkeypatch.setenv("ATLAS_PLANNER_MODEL", runners.COMPASS_LEAF_MODEL)
+    class BrokenPipe(FakeClaudeProcess):
+        def communicate(self, timeout):
+            raise OSError("pipe closed after launch")
+
+    row = _run_subscription(monkeypatch, tmp_path, lambda argv, env: BrokenPipe())
+    assert row["status"] == "error" and row["host_llm_calls"] == 1
+    assert row["metadata"]["subscription_host"]["cli_invoked"]
+    assert row["metadata"]["cost_reconciliation"]["dispatch_possible"]
+    assert row["host_usd"] is None and row["cost_unknown"] and row["cost_unreconciled"]
 
 
 def test_subscription_preflight_timeout_counts_against_budget_and_never_invokes_claude(monkeypatch, tmp_path):

@@ -79,6 +79,43 @@ def _positive_float(value: Any, name: str) -> float:
     return float(value)
 
 
+_SOLVE_DEFAULTS = {"commit_approved": False, "granted_hosts": None, "granted_auth_states": None,
+                   "max_steps": None, "max_time_s": None, "plan_reuse": True, "max_finish_repairs": None,
+                   "metadata": None}
+
+
+def _canonical_solve_input(value):
+    # JSON numbers compare by value (60 == 60.0); booleans remain distinct from integers.
+    def normalized(obj):
+        if isinstance(obj, dict):
+            return {k: normalized(v) for k, v in obj.items()}
+        if isinstance(obj, list):
+            return [normalized(v) for v in obj]
+        return int(obj) if isinstance(obj, float) and obj.is_integer() else obj
+    return json.dumps(normalized(value), sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def _parse_expected_input(text):
+    def unique(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("duplicate key in expected solve input")
+        return result
+
+    if not isinstance(text, str) or len(text.encode("utf-8")) > MAX_TOOL_INPUT_BYTES:
+        raise ValueError("expected solve input must be bounded JSON text")
+    obj = json.loads(text, object_pairs_hook=unique)
+    if not isinstance(obj, dict) or "goal" not in obj or set(obj) - {"goal", *_SOLVE_DEFAULTS}:
+        raise ValueError("expected solve input must contain goal and only supported solve arguments")
+    args = {**_SOLVE_DEFAULTS, **obj}
+    for name in ("granted_hosts", "granted_auth_states"):
+        if args[name] is not None and (not isinstance(args[name], list)
+                                       or not all(isinstance(s, str) and s.strip() for s in args[name])):
+            raise ValueError(f"{name} must be a list of nonempty strings")
+    CompassSessionManager._validate_goal_admission(**args, replay_cached_plan=True)
+    return _canonical_solve_input(obj)
+
+
 @dataclass(frozen=True)
 class CompassMCPPolicy:
     """Fail-closed server-side Compass MCP policy.
@@ -100,11 +137,15 @@ class CompassMCPPolicy:
     max_time_s_ceiling: float = 600.0
     max_finish_repairs_ceiling: int = 3
     autonomous_only: bool = False
+    expected_solve_input_json: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "allow_commit_approval", _bool(self.allow_commit_approval, "allow_commit_approval"))
         object.__setattr__(self, "plan_reuse_allowed", _bool(self.plan_reuse_allowed, "plan_reuse_allowed"))
         object.__setattr__(self, "autonomous_only", _bool(self.autonomous_only, "autonomous_only"))
+        if self.expected_solve_input_json is not None:
+            object.__setattr__(self, "expected_solve_input_json", _parse_expected_input(self.expected_solve_input_json))
+            object.__setattr__(self, "autonomous_only", True)
         object.__setattr__(self, "max_sessions", _positive_int(self.max_sessions, "max_sessions"))
         object.__setattr__(self, "max_active_solves", _positive_int(self.max_active_solves, "max_active_solves"))
         object.__setattr__(self, "session_ttl_s", _positive_float(self.session_ttl_s, "session_ttl_s"))
@@ -401,6 +442,8 @@ def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[st
     write_request_count = 0
     write_side_effect_count = 0
     http_request_count = 0
+    local_abort_count = indeterminate_request_count = 0
+    uncertain_effect = False
     unknown_method_request_count = 0
     navigation_url_count = 0
     malformed_request_rows = 0
@@ -470,6 +513,9 @@ def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[st
             if len(side_effects) > _COMMIT_AUDIT_SCAN_LIMIT:
                 overflow = True
             for effect in side_effects[:_COMMIT_AUDIT_SCAN_LIMIT]:
+                if isinstance(effect, dict) and effect.get("disposition", "sent") not in ("sent", "legacy"):
+                    uncertain_effect |= effect.get("disposition") != "local_abort"
+                    continue
                 write_side_effect_count += 1
                 detail = {**ref, "kind": "side_effect"}
                 if isinstance(effect, dict):
@@ -487,12 +533,23 @@ def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[st
                     if not url:
                         malformed_request_rows += 1
                     continue  # non-http(s) rows cannot contact a network host and are outside this audit
-                http_request_count += 1
+                disposition = request.get("disposition", "legacy") if isinstance(request, dict) else "legacy"
+                if disposition not in ("sent", "legacy", "local_abort"):
+                    disposition = "indeterminate"
                 row = {**ref, "kind": "http_request", "request_index": request_index,
-                       "method": method or None, "url": url}
+                       "method": method or None, "url": url, "disposition": disposition}
+                if isinstance(request, dict) and request.get("occurrence_id") is not None:
+                    row["occurrence_id"] = request["occurrence_id"]
                 if isinstance(request, dict) and request.get("navigation") is not None:
                     row["navigation"] = bool(request.get("navigation"))
                 add_bounded(http_entries, row)
+                if disposition == "local_abort":
+                    local_abort_count += 1
+                    continue
+                if disposition == "indeterminate":
+                    indeterminate_request_count += 1
+                    continue  # retained in http_requests, never projected as a confirmed write
+                http_request_count += 1
                 if not method:
                     unknown_method_request_count += 1
                 elif method not in _READ_REQUEST_METHODS:
@@ -503,6 +560,9 @@ def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[st
             if len(commit_requests) > _COMMIT_AUDIT_SCAN_LIMIT:
                 overflow = True
             for request in commit_requests[:_COMMIT_AUDIT_SCAN_LIMIT]:
+                if isinstance(request, dict) and request.get("disposition", "sent") not in ("sent", "legacy"):
+                    uncertain_effect |= request.get("disposition") != "local_abort"
+                    continue
                 method, url = _request_method_url(request)
                 write_request_count += 1
                 write_side_effect_count += 1
@@ -513,7 +573,8 @@ def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[st
                 add_detail({**ref, "kind": "commit_request", "method": method or None, "url": url or None})
     if len(incomplete) > _COMMIT_AUDIT_DETAIL_LIMIT:
         overflow = True
-    unknown = overflow or malformed_request_rows > 0 or unknown_method_request_count > 0
+    unknown = bool(overflow or malformed_request_rows or unknown_method_request_count
+                   or indeterminate_request_count or uncertain_effect)
     status = "unknown" if unknown else ("incomplete" if incomplete_count or run_audit_incomplete else "complete")
     trusted = {
         "audit_complete": status == "complete",
@@ -524,6 +585,8 @@ def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[st
         "late_receipt_count": len(result.late_receipts) if isinstance(result.late_receipts, list) else 0,
         "discarded_receipt_count": len(result.discarded_receipts) if isinstance(result.discarded_receipts, list) else 0,
         "http_request_count": http_request_count,
+        "local_abort_count": local_abort_count,
+        "indeterminate_request_count": indeterminate_request_count,
         "unknown_method_request_count": unknown_method_request_count,
         "navigation_url_count": navigation_url_count,
         "write_request_count": write_request_count,
@@ -2016,6 +2079,14 @@ class CompassSessionManager:
         ``hard_max_time_s``/step budgets passed into ``engine.run``.
         """
         started_perf = time.perf_counter()
+        if self.policy.expected_solve_input_json is not None:
+            values = {"goal": goal, "commit_approved": commit_approved, "granted_hosts": granted_hosts,
+                      "granted_auth_states": granted_auth_states, "max_steps": max_steps, "max_time_s": max_time_s,
+                      "plan_reuse": plan_reuse, "max_finish_repairs": max_finish_repairs, "metadata": metadata}
+            expected = {**_SOLVE_DEFAULTS, **json.loads(self.policy.expected_solve_input_json)}
+            if _canonical_solve_input(values) != _canonical_solve_input(expected):
+                return self._solve_error_response("solve_input_mismatch", "solve arguments differ from operator input",
+                                                  started_perf=started_perf)
         with self._lock:
             if self.policy.autonomous_only:
                 if self._autonomous_solve_consumed:
@@ -2360,6 +2431,7 @@ def add_policy_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentPa
     parser.add_argument("--max-finish-repairs-ceiling", type=int, default=3)
     parser.add_argument("--autonomous-only", action="store_true",
                         help="expose only compass_solve_goal and permit exactly one solve call per server process")
+    parser.add_argument("--expected-solve-input-json", help="pin the complete raw solve arguments (implies autonomous-only)")
     return parser
 
 
@@ -2378,4 +2450,5 @@ def policy_from_args(args: argparse.Namespace) -> CompassMCPPolicy:
         max_time_s_ceiling=args.max_time_s_ceiling,
         max_finish_repairs_ceiling=args.max_finish_repairs_ceiling,
         autonomous_only=bool(getattr(args, "autonomous_only", False)),
+        expected_solve_input_json=getattr(args, "expected_solve_input_json", None),
     )
