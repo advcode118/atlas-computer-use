@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import time
@@ -25,12 +26,18 @@ import urllib.error
 import urllib.request
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from atlas import automap, llm, mapper, providers, scriptgen, siteprobe, sites, stale, store
 from atlas.compass import plan_cache
 from atlas.compass.engine import CompassEngine
 from atlas.compass.models import GoalSpec
+
+try:
+    from . import claude_mcp_host
+except ImportError:  # pragma: no cover
+    import claude_mcp_host  # type: ignore[no-redef]
 
 ANTHROPIC_MODEL = "claude-sonnet-5-5"
 PLAYWRIGHT_MCP_VERSION = "0.0.86"
@@ -41,6 +48,15 @@ COMPASS_LEAF_MODEL = "openai:gpt-6.1-sol@medium"
 
 SKILL_MD_PATH = Path(__file__).resolve().parents[2] / "skills" / "compass-mcp" / "SKILL.md"
 COMPASS_MCP_HOST_INTERACTIVE_ENV = "ATLAS_COMPASS_MCP_HOST_INTERACTIVE"
+COMPASS_MCP_HOST_BACKEND_ENV = "ATLAS_COMPASS_MCP_HOST_BACKEND"
+COMPASS_MCP_HOST_BACKEND_ANTHROPIC = "anthropic"
+COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION = "claude_cli_subscription"
+COMPASS_MCP_HOST_BACKENDS = frozenset({
+    COMPASS_MCP_HOST_BACKEND_ANTHROPIC,
+    COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION,
+})
+COMPASS_MCP_HOST_COST_ACTUAL = "anthropic_api_actual_usd"
+COMPASS_MCP_HOST_COST_API_EQUIVALENT = "subscription_api_equivalent_allowance_not_actual_api_spend"
 # Leave a small reporting/teardown margin inside the outer benchmark deadline.  MCP client
 # cancellation does not kill the autonomous Compass server worker, so the selected solve read
 # timeout is explicit row telemetry rather than an implicit low-level 90s cap.
@@ -54,6 +70,49 @@ def _compass_mcp_host_interactive_enabled() -> bool:
 
 def _compass_mcp_orchestration_mode() -> str:
     return "host_interactive" if _compass_mcp_host_interactive_enabled() else "server_autonomous"
+
+
+def _compass_mcp_host_backend() -> str:
+    raw = os.environ.get(COMPASS_MCP_HOST_BACKEND_ENV, COMPASS_MCP_HOST_BACKEND_ANTHROPIC).strip().lower()
+    backend = raw
+    if backend not in COMPASS_MCP_HOST_BACKENDS:
+        allowed = ", ".join(sorted(COMPASS_MCP_HOST_BACKENDS))
+        raise ValueError(f"{COMPASS_MCP_HOST_BACKEND_ENV} must be one of: {allowed}; got {raw!r}")
+    return backend
+
+
+def _compass_mcp_host_backend_or_invalid() -> str:
+    try:
+        return _compass_mcp_host_backend()
+    except ValueError:
+        return "invalid"
+
+
+def _compass_mcp_host_cost_basis(backend: str) -> str:
+    if backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION:
+        return COMPASS_MCP_HOST_COST_API_EQUIVALENT
+    if backend == COMPASS_MCP_HOST_BACKEND_ANTHROPIC:
+        return COMPASS_MCP_HOST_COST_ACTUAL
+    return "invalid_no_host_dispatch"
+
+
+def _compass_mcp_host_metadata(backend: str, orchestration: str) -> dict[str, Any]:
+    subscription = backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION
+    return {
+        "host_backend": backend,
+        "mcp_orchestration": orchestration,
+        "host_cost_basis": _compass_mcp_host_cost_basis(backend),
+        "host_llm_call_basis": (
+            "logical_official_claude_cli_host_invocations"
+            if subscription
+            else "anthropic_messages_api_calls"
+        ),
+        "subscription_cost_contract": {
+            "api_equivalent_is_allowance_not_actual_api_spend": True,
+            "writes_paid_provider_ledgers": False,
+            "remaining_budget_is_conservative_comparison_allowance": True,
+        } if subscription else None,
+    }
 
 
 class BudgetCapHit(RuntimeError):
@@ -200,6 +259,71 @@ def _elapsed_wall_s(t0: float) -> float:
     """Elapsed wall time for failure telemetry; never erase a failure as exactly zero."""
     return max(0.001, round(time.perf_counter() - t0, 3))
 
+
+def _compass_mcp_config_error_row(
+    task: dict[str, Any],
+    *,
+    mode: str,
+    timeout_s: float,
+    t0: float,
+    error: str,
+    backend: str,
+    orchestration: str,
+) -> dict[str, Any]:
+    metadata = _compass_mcp_timing_contract_metadata()
+    metadata.update(_compass_mcp_host_metadata(backend, orchestration))
+    row = {
+        "track": 2,
+        "arm": "compass_mcp",
+        "mode": mode,
+        "task_id": task["id"],
+        "status": "error",
+        "answer": None,
+        "error": error,
+        "wall_s": _elapsed_wall_s(t0),
+        "inner_wall_s": None,
+        "llm_calls": 0,
+        "host_llm_calls": 0,
+        "host_usd": 0.0,
+        "host_api_equivalent_usd": 0.0 if backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION else None,
+        "host_cost_basis": _compass_mcp_host_cost_basis(backend),
+        "host_backend": backend,
+        "host_reported_cost_usd": None,
+        "host_duration_s": None,
+        "host_api_duration_s": None,
+        "host_num_turns": None,
+        "host_adapter_status": None,
+        "host_stop_reason": None,
+        "host_model": None,
+        "host_rate_limit_events": [],
+        "subscription_verified": None,
+        "host_api_key_source": None,
+        "host_compliance_error": None,
+        "host_stream_error": None,
+        "host_tool_audit": [],
+        "usd_planner": 0.0,
+        "usd_leaf": 0.0,
+        "usd_total": 0.0,
+        "usd_total_api_equivalent": 0.0 if backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION else None,
+        "cache_hit": False,
+        "http_replay": False,
+        "reuse_tier": None,
+        "reuse_tiers": [],
+        "timeout_s": timeout_s,
+        "hard_max_time_s": timeout_s,
+        "tool_call_count": 0,
+        "tool_names": [],
+        "observed_urls": [],
+        "navigation_urls": [],
+        "committed_requests": [],
+        "host_tokens": {},
+        "error_code": "host_backend_config",
+        "metadata": metadata,
+    }
+    row.update(_compass_mcp_null_server_fields(orchestration))
+    return row
+
+
 def _usage_from_exception(exc: BaseException) -> tuple[int, float]:
     """Best-effort settled usage already attached by Atlas/provider accounting."""
     try:
@@ -299,9 +423,18 @@ def _budget_blocked_row(
     if arm == "compass":
         row.update({"planner_calls": 0, "leaf_llm_calls": 0, "plan_hit": False})
     if arm == "compass_mcp":
+        backend = _compass_mcp_host_backend_or_invalid()
+        orchestration = _compass_mcp_orchestration_mode()
+        metadata = _compass_mcp_timing_contract_metadata()
+        metadata.update(_compass_mcp_host_metadata(backend, orchestration))
         row.update({
+            "metadata": metadata,
             "host_llm_calls": 0,
             "host_usd": 0.0,
+            "host_api_equivalent_usd": 0.0 if backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION else None,
+            "host_cost_basis": _compass_mcp_host_cost_basis(backend),
+            "host_backend": backend,
+            "usd_total_api_equivalent": 0.0 if backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION else None,
             "planner_calls": 0,
             "leaf_llm_calls": 0,
             "plan_hit": False,
@@ -1890,6 +2023,447 @@ def _compass_solve_goal_input(task: dict[str, Any], hosts: list[str], *, mode: s
     return solve_input
 
 
+class SubscriptionHostTimeoutError(TimeoutError):
+    def __init__(
+        self,
+        timeout_s: float,
+        *,
+        partial_stdout: str = "",
+        partial_stderr: str = "",
+        cleanup_error: BaseException | None = None,
+    ):
+        message = f"claude CLI subscription host exceeded {timeout_s:.3f}s"
+        if cleanup_error is not None:
+            message += f"; controlled cleanup failed: {type(cleanup_error).__name__}: {cleanup_error}"
+        super().__init__(message)
+        self.partial_stdout = partial_stdout
+        self.partial_stderr = partial_stderr
+        self.cleanup_error = cleanup_error
+
+
+def _default_claude_popen(argv: list[str], env: dict[str, str]) -> subprocess.Popen[str]:
+    return subprocess.Popen(
+        argv,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+
+
+def _execute_claude_process(
+    argv: list[str],
+    env: dict[str, str],
+    timeout_s: float,
+    *,
+    popen_factory: Any = None,
+    cleanup_timeout_s: float = 5.0,
+) -> Any:
+    factory = popen_factory or _default_claude_popen
+    process = factory(list(argv), dict(env))
+    try:
+        stdout, stderr = process.communicate(timeout=timeout_s)
+    except subprocess.TimeoutExpired as exc:
+        cleanup_error: BaseException | None = None
+        try:
+            claude_mcp_host.terminate_controlled(process, timeout_s=cleanup_timeout_s)
+        except Exception as cleanup_exc:  # noqa: BLE001
+            cleanup_error = cleanup_exc
+        partial_stdout = ""
+        partial_stderr = ""
+        if cleanup_error is None:
+            try:
+                partial_stdout, partial_stderr = process.communicate(timeout=1.0)
+            except (subprocess.TimeoutExpired, TypeError, ValueError):
+                pass
+        raise SubscriptionHostTimeoutError(
+            timeout_s,
+            partial_stdout=partial_stdout or "",
+            partial_stderr=partial_stderr or "",
+            cleanup_error=cleanup_error,
+        ) from exc
+    except Exception:
+        try:
+            claude_mcp_host.terminate_controlled(process, timeout_s=cleanup_timeout_s)
+        except Exception:  # noqa: BLE001
+            pass
+        raise
+    returncode = getattr(process, "returncode", 0)
+    return SimpleNamespace(
+        stdout=stdout or "",
+        stderr=stderr or "",
+        returncode=0 if returncode is None else int(returncode),
+    )
+
+
+_INHERITED_SECRET_ENV_KEY_RE = re.compile(
+    r"(?:^|_)(?:api_)?(?:key|token|secret|password|passwd|credential|cookie|bearer|oauth)(?:_value)?$",
+    re.I,
+)
+
+
+def _safe_inherited_subscription_env(key: str, value: str) -> bool:
+    normalized_key = key.replace("-", "_")
+    if _INHERITED_SECRET_ENV_KEY_RE.search(normalized_key):
+        return False
+    return not claude_mcp_host._contains_secret_material({key: value})
+
+
+def _subscription_base_env() -> dict[str, str]:
+    return {
+        key: value
+        for key, value in claude_mcp_host.scrub_environment(os.environ).items()
+        if _safe_inherited_subscription_env(key, value)
+    }
+
+
+def _compass_mcp_subscription_server_env(store_env: dict[str, str], leaf_model: str) -> dict[str, str]:
+    env = _subscription_base_env()
+    for key, value in os.environ.items():
+        if key.startswith("ATLAS_") and _safe_inherited_subscription_env(key, value):
+            env[key] = value
+    env.update({str(key): str(value) for key, value in store_env.items()})
+    env["PYTHONUTF8"] = "1"
+    atlas_pkg_root = str(Path(__file__).resolve().parents[2])
+    existing_pp = os.environ.get("PYTHONPATH", "")
+    include_existing_pp = bool(existing_pp) and _safe_inherited_subscription_env("PYTHONPATH", existing_pp)
+    env["PYTHONPATH"] = f"{atlas_pkg_root}{os.pathsep}{existing_pp}" if include_existing_pp else atlas_pkg_root
+    env["ATLAS_COMPASS_LEAF_MODEL"] = leaf_model
+    return env
+
+
+def _subscription_preflight_public(report: Any) -> dict[str, Any]:
+    evidence = report.evidence
+    return {
+        "ok": report.ok,
+        "errors": list(report.errors),
+        "logged_in": evidence.logged_in,
+        "provider": evidence.provider,
+        "auth_method": evidence.auth_method,
+        "cli_version": evidence.cli_version,
+        "api_key_source": evidence.api_key_source,
+    }
+
+
+def _subscription_mcp_base_result(
+    status: str,
+    error: str | None,
+    *,
+    wall_s: float,
+    invoked: bool,
+) -> dict[str, Any]:
+    return {
+        "status": status,
+        "answer": None,
+        "error": error,
+        "wall_s": round(max(0.001, float(wall_s)), 3),
+        "llm_calls": 1 if invoked else 0,
+        "usd_host": 0.0,
+        "host_api_equivalent_usd": 0.0,
+        "host_cost_basis": COMPASS_MCP_HOST_COST_API_EQUIVALENT,
+        "host_backend": COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION,
+        "host_reported_cost_usd": None,
+        "host_duration_s": None,
+        "host_api_duration_s": None,
+        "host_num_turns": None,
+        "host_adapter_status": None,
+        "host_stop_reason": None,
+        "host_model": None,
+        "host_rate_limit_events": [],
+        "subscription_verified": None,
+        "host_api_key_source": None,
+        "host_compliance_error": None,
+        "host_stream_error": None,
+        "host_tool_audit": [],
+        "tokens": {},
+        "tool_calls": [],
+        "observed_urls": [],
+        "navigation_urls": [],
+        "committed_requests": [],
+        "terminal_tool": None,
+        "mcp_stdio_connect_s": None,
+        "mcp_initialize_s": None,
+        "mcp_list_tools_s": None,
+        "mcp_startup_s": None,
+        "host_llm_s": None,
+        "mcp_host_first_dispatch_s": None,
+        "mcp_tool_s": None,
+        "mcp_solve_tool_s": None,
+        "mcp_solve_read_timeout_s": None,
+        "subscription_host": {
+            "preflight": None,
+            "cli_invoked": invoked,
+            "cli_returncode": None,
+            "stderr_preview": None,
+        },
+    }
+
+
+def _subscription_tool_name(name: str) -> str:
+    if name.startswith(claude_mcp_host.COMPASS_TOOL_PREFIX):
+        return name[len(claude_mcp_host.COMPASS_TOOL_PREFIX):]
+    return name
+
+
+def _subscription_payload_text(payload: Any) -> str:
+    try:
+        return json.dumps(payload, ensure_ascii=False, sort_keys=True)
+    except (TypeError, ValueError):
+        return str(payload)
+
+
+def _subscription_host_result_to_mcp_res(
+    host_result: Any,
+    *,
+    wall_s: float,
+    returncode: int,
+    stderr: str,
+    preflight: dict[str, Any] | None,
+) -> dict[str, Any]:
+    if host_result.status == "compliance_error":
+        status = "protocol_error"
+        error = host_result.compliance_error or "Claude CLI host compliance failure"
+        if returncode != 0:
+            error += f"; claude CLI also exited {returncode}"
+    elif returncode != 0:
+        stderr_preview = _truncate((stderr or "").strip(), 500)
+        status = "error"
+        error = f"claude CLI exited {returncode}: {stderr_preview or 'no stderr'}"
+    elif host_result.status == "error":
+        status = "error"
+        error = host_result.error or host_result.final_text or "claude CLI host reported an error"
+    else:
+        status = "completed"
+        error = None
+
+    res = _subscription_mcp_base_result(status, error, wall_s=wall_s, invoked=True)
+    usage = dict(host_result.usage or {})
+    host_api_s = round(float(host_result.duration_api_ms) / 1000.0, 3) if host_result.duration_api_ms is not None else None
+    host_duration_s = round(float(host_result.duration_ms) / 1000.0, 3) if host_result.duration_ms is not None else None
+    res.update({
+        "answer": host_result.final_text,
+        "llm_calls": int(host_result.host_calls or 1),
+        "host_api_equivalent_usd": round(max(0.0, float(host_result.api_equivalent_usd or 0.0)), 8),
+        "host_reported_cost_usd": host_result.host_reported_cost_usd,
+        "host_duration_s": host_duration_s,
+        "host_api_duration_s": host_api_s,
+        "host_num_turns": host_result.num_turns,
+        "host_adapter_status": host_result.status,
+        "host_stop_reason": host_result.stop_reason,
+        "host_model": host_result.model,
+        "host_rate_limit_events": [dict(event) for event in host_result.rate_limit_events],
+        "subscription_verified": host_result.subscription_verified,
+        "host_api_key_source": host_result.api_key_source,
+        "host_compliance_error": host_result.compliance_error,
+        "tokens": usage,
+        "host_llm_s": host_api_s,
+        "host_tool_audit": [entry.public_dict() for entry in host_result.tool_audit],
+    })
+    res["subscription_host"].update({
+        "preflight": preflight,
+        "cli_invoked": True,
+        "cli_returncode": returncode,
+        "stderr_preview": _truncate((stderr or "").strip(), 500) or None,
+    })
+
+    tool_calls: list[dict[str, Any]] = []
+    terminal_tool: dict[str, Any] | None = None
+    solve_payload_written = False
+    for audit in host_result.tool_audit:
+        public_name = _subscription_tool_name(audit.name)
+        arguments = dict(audit.arguments or {})
+        entry: dict[str, Any] = {
+            "tool": public_name,
+            "input_keys": sorted(arguments.keys()),
+            "is_error": False,
+            "host_tool_use_id": audit.tool_use_id,
+            "host_tool_name": audit.name,
+        }
+        if audit.name == claude_mcp_host.COMPASS_SOLVE_GOAL_TOOL:
+            entry["input"] = copy.deepcopy(arguments)
+            if not solve_payload_written:
+                solve_payload_written = True
+                payload = host_result.terminal_tool_payload
+                raw_out = _subscription_payload_text(payload)
+                entry["output_preview"] = raw_out[:300]
+                if isinstance(payload, dict):
+                    if len(raw_out) <= 8000:
+                        entry["output_json"] = copy.deepcopy(payload)
+                    structured = _compass_reuse_telemetry(payload, False)
+                    if structured:
+                        entry["structured"] = structured
+                    leaf_calls, leaf_usd = _compass_trusted_spend(payload)
+                    trusted_spend = {}
+                    if leaf_calls is not None:
+                        trusted_spend["leaf_llm_calls"] = leaf_calls
+                    if leaf_usd is not None:
+                        trusted_spend["leaf_usd"] = leaf_usd
+                    if trusted_spend:
+                        entry["trusted_spend"] = trusted_spend
+                    terminal_tool = {"tool": "compass_solve_goal", "response": copy.deepcopy(payload)}
+                    terminal_status = _compass_terminal_status(payload)
+                    if terminal_status:
+                        terminal_tool["terminal_status"] = terminal_status
+                else:
+                    terminal_tool = {"tool": "compass_solve_goal", "response": {}}
+        tool_calls.append(entry)
+    res["tool_calls"] = tool_calls
+    res["terminal_tool"] = terminal_tool
+    return res
+
+
+def _run_compass_mcp_subscription_host(
+    *,
+    server_env: dict[str, str],
+    hosts: list[str],
+    leaf_model: str,
+    system_prompt: str,
+    user_prompt: str,
+    timeout_s: float,
+    host_usd_cap: float,
+    preflight_runner: Any = None,
+    popen_factory: Any = None,
+) -> dict[str, Any]:
+    t0 = time.perf_counter()
+    deadline = time.monotonic() + max(0.001, float(timeout_s))
+    base_preflight_runner = preflight_runner or claude_mcp_host._default_process_runner
+
+    def deadline_preflight_runner(argv: Any, env: Any, probe_timeout_s: float) -> Any:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired(argv, probe_timeout_s)
+        return base_preflight_runner(argv, env, min(float(probe_timeout_s), remaining))
+
+    preflight_report = claude_mcp_host.SubscriptionHostPreflight(
+        env=_subscription_base_env(),
+        timeout_s=min(10.0, max(0.001, float(timeout_s))),
+    ).check(run_process=deadline_preflight_runner)
+    preflight_public = _subscription_preflight_public(preflight_report)
+    if not preflight_report.ok:
+        preflight_timed_out = any("TimeoutExpired" in error for error in preflight_report.errors)
+        res = _subscription_mcp_base_result(
+            "timeout" if preflight_timed_out else "error",
+            "claude CLI subscription preflight failed: " + "; ".join(preflight_report.errors),
+            wall_s=_elapsed_wall_s(t0),
+            invoked=False,
+        )
+        res["subscription_verified"] = None if preflight_timed_out else False
+        res["subscription_host"]["preflight"] = preflight_public
+        return res
+
+    try:
+        server_spec = claude_mcp_host.CompassMCPServerSpec(
+            leaf_model=leaf_model,
+            allow_hosts=tuple(hosts),
+            max_time_s_ceiling=max(1, int(timeout_s)),
+            plan_reuse=True,
+            allow_commit_approval=False,
+            env=server_env,
+        )
+        with tempfile.TemporaryDirectory(prefix="atlas-compass-subscription-") as tmp:
+            tmp_path = Path(tmp)
+            config_path = claude_mcp_host.write_compass_mcp_config(
+                tmp_path / "compass-mcp.json",
+                server_spec,
+                python_executable=sys.executable,
+            )
+            system_prompt_path = tmp_path / "system-prompt.txt"
+            system_prompt_path.write_text(system_prompt, encoding="utf-8")
+            argv = claude_mcp_host.build_claude_headless_command(claude_mcp_host.HeadlessCommandSpec(
+                prompt=user_prompt,
+                mcp_config_path=config_path,
+                system_prompt_path=system_prompt_path,
+                max_turns=3,
+                max_budget_usd=host_usd_cap,
+            ))
+            contract_errors = claude_mcp_host.validate_headless_command_contract(argv)
+            if contract_errors:
+                res = _subscription_mcp_base_result(
+                    "error",
+                    "claude CLI headless command contract failed: " + "; ".join(contract_errors),
+                    wall_s=_elapsed_wall_s(t0),
+                    invoked=False,
+                )
+                res["subscription_host"]["preflight"] = preflight_public
+                return res
+
+            cli_env = _subscription_base_env()
+            invoke_started = time.perf_counter()
+            cli_timeout_s = deadline - time.monotonic()
+            if cli_timeout_s <= 0:
+                res = _subscription_mcp_base_result(
+                    "timeout",
+                    f"claude CLI subscription host exceeded {float(timeout_s):.3f}s before invocation",
+                    wall_s=_elapsed_wall_s(t0),
+                    invoked=False,
+                )
+                res["subscription_host"]["preflight"] = preflight_public
+                return res
+            try:
+                completed = _execute_claude_process(argv, cli_env, cli_timeout_s, popen_factory=popen_factory)
+            except SubscriptionHostTimeoutError as exc:
+                wall_s = _elapsed_wall_s(invoke_started)
+                res = _subscription_mcp_base_result("timeout", str(exc), wall_s=wall_s, invoked=True)
+                res["subscription_host"].update({
+                    "preflight": preflight_public,
+                    "cli_invoked": True,
+                    "stderr_preview": _truncate((exc.partial_stderr or "").strip(), 500) or None,
+                })
+                return res
+            except Exception as exc:  # noqa: BLE001
+                res = _subscription_mcp_base_result(
+                    "error",
+                    f"claude CLI could not execute: {type(exc).__name__}: {exc}",
+                    wall_s=_elapsed_wall_s(t0),
+                    invoked=False,
+                )
+                res["subscription_host"]["preflight"] = preflight_public
+                return res
+
+            wall_s = _elapsed_wall_s(invoke_started)
+            try:
+                host_result = claude_mcp_host.parse_stream_json(completed.stdout)
+            except claude_mcp_host.StreamFormatError as exc:
+                stream_error = f"claude CLI stream-json compliance failure: {exc}"
+                if completed.returncode != 0:
+                    stderr_preview = _truncate((completed.stderr or "").strip(), 500)
+                    stream_error = (
+                        f"claude CLI exited {completed.returncode}: {stderr_preview or 'no stderr'}; {stream_error}"
+                    )
+                res = _subscription_mcp_base_result(
+                    "error",
+                    stream_error,
+                    wall_s=wall_s,
+                    invoked=True,
+                )
+                res["host_stream_error"] = str(exc)
+                res["subscription_host"].update({
+                    "preflight": preflight_public,
+                    "cli_invoked": True,
+                    "cli_returncode": completed.returncode,
+                    "stderr_preview": _truncate((completed.stderr or "").strip(), 500) or None,
+                })
+                return res
+            return _subscription_host_result_to_mcp_res(
+                host_result,
+                wall_s=wall_s,
+                returncode=completed.returncode,
+                stderr=completed.stderr,
+                preflight=preflight_public,
+            )
+    except Exception as exc:  # noqa: BLE001
+        res = _subscription_mcp_base_result(
+            "error",
+            f"subscription host setup failed: {type(exc).__name__}: {exc}",
+            wall_s=_elapsed_wall_s(t0),
+            invoked=False,
+        )
+        res["subscription_host"]["preflight"] = preflight_public
+        return res
+
+
 def _compass_mcp_null_server_fields(orchestration: str) -> dict[str, Any]:
     return {
         "server_execution_s": None,
@@ -1949,17 +2523,50 @@ def run_compass_mcp(
     timeout_s: float = 150.0,
     host_usd_cap: float = 1.50,
     remaining_usd: float | None = None,
+    subscription_preflight_runner: Any = None,
+    subscription_popen_factory: Any = None,
 ) -> dict[str, Any]:
     """Run one Track 2 task over real `atlas.compass.mcp_server` stdio MCP.
 
     The default arm is a thin host around one autonomous ``compass_solve_goal`` call.  The
     legacy low-level interactive host loop remains available only through the explicit
     ATLAS_COMPASS_MCP_HOST_INTERACTIVE=1 escape hatch for regression/interoperability runs.
+
+    ATLAS_COMPASS_MCP_HOST_BACKEND selects ``anthropic`` (the default) or the explicit
+    ``claude_cli_subscription`` host.  The subscription backend is valid only in
+    server_autonomous mode.  Its ``host_api_equivalent_usd`` is a comparison allowance bounded
+    by ``host_usd_cap``/``remaining_usd``; it is not Anthropic API spend, is not written to a
+    paid-provider ledger, and is therefore excluded from actual-spend ``host_usd``/``usd_total``.
     """
     t0 = time.perf_counter()
+    orchestration = _compass_mcp_orchestration_mode()
+    try:
+        host_backend = _compass_mcp_host_backend()
+    except ValueError as exc:
+        return _compass_mcp_config_error_row(
+            task,
+            mode=mode,
+            timeout_s=timeout_s,
+            t0=t0,
+            error=str(exc),
+            backend="invalid",
+            orchestration=orchestration,
+        )
+    if host_backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION and orchestration != "server_autonomous":
+        return _compass_mcp_config_error_row(
+            task,
+            mode=mode,
+            timeout_s=timeout_s,
+            t0=t0,
+            error=(
+                f"{COMPASS_MCP_HOST_BACKEND_ENV}=claude_cli_subscription requires server_autonomous mode; "
+                f"unset {COMPASS_MCP_HOST_INTERACTIVE_ENV} or use the anthropic host backend"
+            ),
+            backend=host_backend,
+            orchestration=orchestration,
+        )
     openai_before = llm.spent()
     effective_host_cap = min(host_usd_cap, max(0.0, remaining_usd)) if remaining_usd is not None else host_usd_cap
-    orchestration = _compass_mcp_orchestration_mode()
     solve_input: dict[str, Any] | None = None
     with isolated_atlas_store(store_root) as store_env:
         env = dict(os.environ)
@@ -2006,24 +2613,38 @@ def run_compass_mcp(
             mcp_args.extend(["--allow-host", h])
         mcp_accounting: dict[str, Any] = {}
         try:
-            res = asyncio.run(
-                _run_mcp_session_async(
-                    command=sys.executable,
-                    args=mcp_args,
-                    env=env,
+            if host_backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION:
+                subscription_server_env = _compass_mcp_subscription_server_env(store_env, mcp_leaf_model)
+                res = _run_compass_mcp_subscription_host(
+                    server_env=subscription_server_env,
+                    hosts=hosts,
+                    leaf_model=mcp_leaf_model,
                     system_prompt=system_prompt,
                     user_prompt=user_prompt,
-                    max_turns=max_turns,
                     timeout_s=timeout_s,
                     host_usd_cap=effective_host_cap,
-                    stop_on_tools=stop_on_tools,
-                    accounting=mcp_accounting,
-                    tool_allowlist=tool_allowlist,
-                    single_use_tool=single_use_tool,
-                    required_tool_input=solve_input,
+                    preflight_runner=subscription_preflight_runner,
+                    popen_factory=subscription_popen_factory,
                 )
-            )
-            _overlay_mcp_accounting(res, mcp_accounting)
+            else:
+                res = asyncio.run(
+                    _run_mcp_session_async(
+                        command=sys.executable,
+                        args=mcp_args,
+                        env=env,
+                        system_prompt=system_prompt,
+                        user_prompt=user_prompt,
+                        max_turns=max_turns,
+                        timeout_s=timeout_s,
+                        host_usd_cap=effective_host_cap,
+                        stop_on_tools=stop_on_tools,
+                        accounting=mcp_accounting,
+                        tool_allowlist=tool_allowlist,
+                        single_use_tool=single_use_tool,
+                        required_tool_input=solve_input,
+                    )
+                )
+                _overlay_mcp_accounting(res, mcp_accounting)
         except Exception as exc:
             openai_after = llm.spent()
             leaf_usd = max(0.0, round(openai_after - openai_before, 6))
@@ -2033,6 +2654,13 @@ def run_compass_mcp(
             host_calls_partial = int(partial.get("llm_calls") or 0)
             wall_s = round(float(partial.get("wall_s") or _elapsed_wall_s(t0)), 3)
             status, error = _flattened_status_error(exc)
+            host_api_equivalent_partial = (
+                round(max(0.0, float(partial.get("host_api_equivalent_usd") or 0.0)), 8)
+                if host_backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION
+                else None
+            )
+            metadata = _compass_mcp_timing_contract_metadata()
+            metadata.update(_compass_mcp_host_metadata(host_backend, orchestration))
             row = {
                 "track": 2,
                 "arm": "compass_mcp",
@@ -2047,6 +2675,11 @@ def run_compass_mcp(
                 "usd_planner": 0.0,
                 "usd_leaf": leaf_usd,
                 "usd_total": round(host_partial + leaf_usd, 6),
+                "usd_total_api_equivalent": (
+                    round(float(host_api_equivalent_partial or 0.0) + leaf_usd, 6)
+                    if host_backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION
+                    else None
+                ),
                 "cache_hit": False,
                 "http_replay": False,
                 "reuse_tier": None,
@@ -2060,12 +2693,28 @@ def run_compass_mcp(
                 "committed_requests": partial.get("committed_requests") or [],
                 "host_tokens": partial.get("tokens") or {},
                 "error_code": None,
-                "metadata": _compass_mcp_timing_contract_metadata(),
+                "metadata": metadata,
             }
             row.update(_compass_mcp_null_server_fields(orchestration))
             row.update({
                 "host_llm_calls": host_calls_partial,
                 "host_usd": host_partial,
+                "host_api_equivalent_usd": host_api_equivalent_partial,
+                "host_cost_basis": _compass_mcp_host_cost_basis(host_backend),
+                "host_backend": host_backend,
+                "host_reported_cost_usd": partial.get("host_reported_cost_usd"),
+                "host_duration_s": partial.get("host_duration_s"),
+                "host_api_duration_s": partial.get("host_api_duration_s"),
+                "host_num_turns": partial.get("host_num_turns"),
+                "host_adapter_status": partial.get("host_adapter_status"),
+                "host_stop_reason": partial.get("host_stop_reason"),
+                "host_model": partial.get("host_model"),
+                "host_rate_limit_events": partial.get("host_rate_limit_events") or [],
+                "subscription_verified": partial.get("subscription_verified"),
+                "host_api_key_source": partial.get("host_api_key_source"),
+                "host_compliance_error": partial.get("host_compliance_error"),
+                "host_stream_error": partial.get("host_stream_error"),
+                "host_tool_audit": partial.get("host_tool_audit") or [],
                 "usd_leaf": leaf_usd,
                 "compass_usd_total": leaf_usd,
                 "mcp_stdio_connect_s": partial.get("mcp_stdio_connect_s"),
@@ -2084,6 +2733,12 @@ def run_compass_mcp(
     ledger_leaf_usd = max(0.0, round(openai_after - openai_before, 6))
     host_usd = round(float(res.get("usd_host") or 0.0), 6)
     host_llm_calls = int(res.get("llm_calls") or 0)
+    host_api_equivalent_usd = (
+        round(max(0.0, float(res.get("host_api_equivalent_usd") or 0.0)), 8)
+        if host_backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION
+        else None
+    )
+    host_cost_basis = str(res.get("host_cost_basis") or _compass_mcp_host_cost_basis(host_backend))
 
     term = res.get("terminal_tool") or {}
     t_name = term.get("tool")
@@ -2174,7 +2829,10 @@ def run_compass_mcp(
     if orchestration == "server_autonomous":
         solve_calls = [tc for tc in tool_calls if tc.get("tool") == "compass_solve_goal"]
         other_calls = [tc for tc in tool_calls if tc.get("tool") != "compass_solve_goal"]
-        if len(solve_calls) != 1:
+        if len(solve_calls) != 1 and (
+            host_backend != COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION
+            or session_status not in {"timeout", "error", "budget_blocked"}
+        ):
             protocol_problems.append(f"expected exactly one compass_solve_goal call, got {len(solve_calls)}")
         if other_calls:
             names = ",".join(str(tc.get("tool") or "?") for tc in other_calls[:5])
@@ -2188,6 +2846,14 @@ def run_compass_mcp(
         status = "protocol_error"
         answer = None
         error = res.get("error") or "; ".join(protocol_problems)
+    elif (
+        host_backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION
+        and session_status == "error"
+        and int((res.get("subscription_host") or {}).get("cli_returncode") or 0) != 0
+    ):
+        status = "error"
+        answer = None
+        error = res.get("error") or "claude CLI exited non-zero"
     elif terminal_status == "completed" and (t_resp.get("ok") is False or terminal_control.get("ok") is False):
         # In the autonomous contract ok=False accompanies every non-completed terminal verdict;
         # it is not by itself transport failure.  The one impossible contradiction is a claimed
@@ -2266,6 +2932,15 @@ def run_compass_mcp(
         else None
     )
     accepted_receipts = _accepted_execution_receipts(t_resp, False) if t_resp else []
+    usd_total_api_equivalent = (
+        round(float(host_api_equivalent_usd or 0.0) + compass_usd_total, 6)
+        if host_backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION
+        else None
+    )
+    metadata = _compass_mcp_timing_contract_metadata()
+    metadata.update(_compass_mcp_host_metadata(host_backend, orchestration))
+    if host_backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION:
+        metadata["subscription_host"] = copy.deepcopy(res.get("subscription_host") or {})
 
     return {
         "track": 2,
@@ -2294,6 +2969,22 @@ def run_compass_mcp(
         "llm_calls": host_llm_calls + planner_calls + leaf_llm_calls,
         "host_llm_calls": host_llm_calls,
         "host_usd": host_usd,
+        "host_api_equivalent_usd": host_api_equivalent_usd,
+        "host_cost_basis": host_cost_basis,
+        "host_backend": host_backend,
+        "host_reported_cost_usd": res.get("host_reported_cost_usd"),
+        "host_duration_s": res.get("host_duration_s"),
+        "host_api_duration_s": res.get("host_api_duration_s"),
+        "host_num_turns": res.get("host_num_turns"),
+        "host_adapter_status": res.get("host_adapter_status"),
+        "host_stop_reason": res.get("host_stop_reason"),
+        "host_model": res.get("host_model"),
+        "host_rate_limit_events": res.get("host_rate_limit_events") or [],
+        "subscription_verified": res.get("subscription_verified"),
+        "host_api_key_source": res.get("host_api_key_source"),
+        "host_compliance_error": res.get("host_compliance_error"),
+        "host_stream_error": res.get("host_stream_error"),
+        "host_tool_audit": res.get("host_tool_audit") or [],
         "host_tokens": res.get("tokens") or {},
         "planner_calls": planner_calls,
         "leaf_llm_calls": leaf_llm_calls,
@@ -2301,6 +2992,7 @@ def run_compass_mcp(
         "usd_leaf": round(float(leaf_usd or 0.0), 6),
         "compass_usd_total": compass_usd_total,
         "usd_total": round(host_usd + compass_usd_total, 6),
+        "usd_total_api_equivalent": usd_total_api_equivalent,
         "cache_hit": bool(
             plan_hit
             or accepted_receipt_cache_hit
@@ -2322,7 +3014,7 @@ def run_compass_mcp(
         "observed_urls": observed_urls,
         "navigation_urls": navigation_urls,
         "committed_requests": committed_requests,
-        "metadata": _compass_mcp_timing_contract_metadata(),
+        "metadata": metadata,
     }
 
 # ---------------------------------------------------------------------------
