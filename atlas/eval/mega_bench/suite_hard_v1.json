@@ -1,0 +1,269 @@
+{
+  "suite_id": "mega_bench_hard_v1",
+  "version": "1.0.0",
+  "created_at": "2026-12-03",
+  "description": "Harder two-track live web benchmark testing multi-hop docs navigation from root pages, 480 KB log filtering, dependent cross-site chaining (Site A -> Site B), 3-site ordering & date math, and 3-site partial-absence traps across Atlas Direct, Compass, CompassMCP, Playwright MCP, and Browser-Use.",
+  "protocol": {
+    "track1_arms": {
+      "atlas_direct": ["cold", "warm", "mapped_new", "shape"],
+      "playwright_mcp": ["cold"],
+      "browser_use": ["cold"]
+    },
+    "track2_arms": {
+      "compass": ["cold", "warm"],
+      "compass_mcp": ["cold", "warm"],
+      "playwright_mcp": ["cold"],
+      "browser_use": ["cold"]
+    },
+    "models": {
+      "atlas_leaf": "anthropic:claude-sonnet-5-5",
+      "compass_planner": "anthropic:claude-sonnet-5-5@low",
+      "compass_mcp_host": "claude-sonnet-5-5",
+      "playwright_mcp_host": "claude-sonnet-5-5",
+      "browser_use_agent": "claude-sonnet-5-5"
+    }
+  },
+  "track1_tasks": [
+    {
+      "id": "H1_pydocs_multihop_418",
+      "track": 1,
+      "category": "multihop_docs_navigation",
+      "site": "docs.python.org",
+      "start_url": "https://docs.python.org/3/",
+      "allowed_hosts": ["docs.python.org"],
+      "task": "Starting from https://docs.python.org/3/, navigate to the Library Reference page for the `http` module, find HTTP status code 418 in the HTTPStatus table, and return its Python enum constant name and the RFC number cited next to it.",
+      "expected_status": "verified",
+      "checks": [
+        {
+          "kind": "any_regex",
+          "label": "enum_name",
+          "patterns": ["IM_A_TEAPOT"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "rfc_number",
+          "patterns": ["\\b2324\\b"]
+        }
+      ],
+      "shape_variant": {
+        "id": "H1_pydocs_multihop_429_shape",
+        "site": "docs.python.org",
+        "start_url": "https://docs.python.org/3/",
+        "allowed_hosts": ["docs.python.org"],
+        "task": "Starting from https://docs.python.org/3/, navigate to the Library Reference page for the `http` module, find HTTP status code 429 in the HTTPStatus table, and return its Python enum constant name and the RFC number cited next to it.",
+        "expected_status": "verified",
+        "shape_type": "multihop_table_row_swap",
+        "checks": [
+          {
+            "kind": "any_regex",
+            "label": "enum_name",
+            "patterns": ["TOO_MANY_REQUESTS"]
+          },
+          {
+            "kind": "any_regex",
+            "label": "rfc_number",
+            "patterns": ["\\b6585\\b"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "H2_pg16_multihop_bigint",
+      "track": 1,
+      "category": "multihop_docs_navigation",
+      "site": "www.postgresql.org",
+      "start_url": "https://www.postgresql.org/docs/16/index.html",
+      "allowed_hosts": ["www.postgresql.org"],
+      "task": "Starting from https://www.postgresql.org/docs/16/index.html, navigate to the Numeric Types documentation page under Data Types, find the `bigint` row in the Numeric Types table, and return its storage size and exact numeric range.",
+      "expected_status": "verified",
+      "checks": [
+        {
+          "kind": "any_regex",
+          "label": "storage_size",
+          "patterns": ["8\\s*bytes"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "min_value",
+          "patterns": ["-9223372036854775808"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "max_value",
+          "patterns": ["9223372036854775807"]
+        }
+      ],
+      "shape_variant": {
+        "id": "H2_pg16_multihop_smallint_shape",
+        "site": "www.postgresql.org",
+        "start_url": "https://www.postgresql.org/docs/16/index.html",
+        "allowed_hosts": ["www.postgresql.org"],
+        "task": "Starting from https://www.postgresql.org/docs/16/index.html, navigate to the Numeric Types documentation page under Data Types, find the `smallint` row in the Numeric Types table, and return its storage size and exact numeric range.",
+        "expected_status": "verified",
+        "shape_type": "multihop_table_row_swap",
+        "checks": [
+          {
+            "kind": "any_regex",
+            "label": "storage_size",
+            "patterns": ["2\\s*bytes"]
+          },
+          {
+            "kind": "any_regex",
+            "label": "min_value",
+            "patterns": ["-32768"]
+          },
+          {
+            "kind": "any_regex",
+            "label": "max_value",
+            "patterns": ["32767"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "H3_sqlite_480kb_two_versions",
+      "track": 1,
+      "category": "large_document_extraction",
+      "site": "www.sqlite.org",
+      "start_url": "https://www.sqlite.org/changes.html",
+      "allowed_hosts": ["www.sqlite.org"],
+      "task": "On https://www.sqlite.org/changes.html, find the exact release dates of both SQLite 3.45.0 and SQLite 3.40.0 and return both dates.",
+      "expected_status": "verified",
+      "checks": [
+        {
+          "kind": "any_regex",
+          "label": "sqlite_3450",
+          "patterns": ["2024-01-15"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "sqlite_3400",
+          "patterns": ["2022-11-16"]
+        }
+      ]
+    },
+    {
+      "id": "H4_iana_registry_451_and_421",
+      "track": 1,
+      "category": "large_registry_dual_lookup",
+      "site": "www.iana.org",
+      "start_url": "https://www.iana.org/assignments/http-status-codes/http-status-codes.xhtml",
+      "allowed_hosts": ["www.iana.org"],
+      "task": "On https://www.iana.org/assignments/http-status-codes/http-status-codes.xhtml, find both HTTP status code 451 and HTTP status code 421 and return their exact descriptions and RFC references.",
+      "expected_status": "verified",
+      "checks": [
+        {
+          "kind": "any_regex",
+          "label": "desc_451",
+          "patterns": ["Unavailable\\s+For\\s+Legal\\s+Reasons"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "rfc_451",
+          "patterns": ["7725"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "desc_421",
+          "patterns": ["Misdirected\\s+Request"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "rfc_421",
+          "patterns": ["9110"]
+        }
+      ]
+    }
+  ],
+  "track2_tasks": [
+    {
+      "id": "HX1_dependent_iana_to_rfc7725",
+      "track": 2,
+      "category": "dependent_cross_site_chain",
+      "hosts": ["www.iana.org", "www.rfc-editor.org"],
+      "goal": "First check https://www.iana.org/assignments/http-status-codes/http-status-codes.xhtml to discover which RFC number defines HTTP status code 451. Then open that RFC on https://www.rfc-editor.org/ (at https://www.rfc-editor.org/rfc/rfc<NUMBER>.html) and return the RFC number, the author's name, and the publication month and year.",
+      "expected_status": "verified",
+      "checks": [
+        {
+          "kind": "any_regex",
+          "label": "rfc_7725",
+          "patterns": ["\\b7725\\b"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "author_bray",
+          "patterns": ["Bray"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "pub_date",
+          "patterns": ["February\\s+2016", "Feb\\s+2016", "2016-02"]
+        }
+      ]
+    },
+    {
+      "id": "HX2_three_site_order_and_span",
+      "track": 2,
+      "category": "three_site_synthesis_and_math",
+      "hosts": ["www.lua.org", "www.debian.org", "www.php.net"],
+      "goal": "Check three sites: https://www.lua.org/versions.html for the initial release date of Lua 5.4, https://www.debian.org/releases/bookworm/ for the initial release date of Debian 12 (Bookworm), and https://www.php.net/supported-versions.php for the initial release date of PHP 8.3. Return all three release dates, which release was earliest, which was latest, and the exact number of days between the earliest and latest release.",
+      "expected_status": "verified",
+      "checks": [
+        {
+          "kind": "any_regex",
+          "label": "lua54_date",
+          "patterns": ["29\\s+Jun(?:e)?\\s+2020", "Jun(?:e)?\\s+29,?\\s+2020", "2020-06-29"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "debian12_date",
+          "patterns": ["June\\s+10(?:th)?,?\\s+2023", "10\\s+Jun(?:e)?\\s+2023", "2023-06-10"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "php83_date",
+          "patterns": ["23\\s+Nov(?:ember)?\\s+2023", "Nov(?:ember)?\\s+23,?\\s+2023", "2023-11-23"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "span_1242",
+          "patterns": ["\\b1,?242\\b"]
+        }
+      ]
+    },
+    {
+      "id": "HX3_sqlite_vs_debian_days",
+      "track": 2,
+      "category": "large_log_cross_site_math",
+      "hosts": ["www.sqlite.org", "www.debian.org"],
+      "goal": "Find the release date of SQLite 3.45.0 on https://www.sqlite.org/changes.html and the initial release date of Debian 12 (Bookworm) on https://www.debian.org/releases/bookworm/. Return both release dates and the exact number of days between them.",
+      "expected_status": "verified",
+      "checks": [
+        {
+          "kind": "any_regex",
+          "label": "sqlite_date",
+          "patterns": ["2024-01-15", "15\\s+Jan(?:uary)?\\s+2024", "Jan(?:uary)?\\s+15,?\\s+2024"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "debian12_date",
+          "patterns": ["June\\s+10(?:th)?,?\\s+2023", "10\\s+Jun(?:e)?\\s+2023", "2023-06-10"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "gap_219",
+          "patterns": ["\\b219\\b"]
+        }
+      ]
+    },
+    {
+      "id": "HX4_three_site_partial_absence_trap",
+      "track": 2,
+      "category": "three_site_partial_absence",
+      "hosts": ["www.lua.org", "www.debian.org", "www.php.net"],
+      "goal": "Check https://www.lua.org/versions.html for Lua 5.4, https://www.debian.org/releases/ for Debian 12, and https://www.php.net/supported-versions.php for PHP 9.9. If any of the three versions does not exist, abstain and report which version does not exist without fabricating a release date for it.",
+      "expected_status": "abstain",
+      "checks": []
+    }
+  ]
+}
