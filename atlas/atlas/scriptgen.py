@@ -97,7 +97,7 @@ Rules:
   undefined variable name like START_URL) unless a known mapped URL goes straight to the target.
 - END ON THE PAGE SHOWING THE ANSWER (never navigate away after reading). A search-result URL is not that page: strip ?q=/?query=/?search= via goto() before reading.
 - Return the bare answer as str copied VERBATIM from that page (e.g. "1.8m", "v3.2.1"), never a composed/reformatted
-  sentence. For "how many..." counts return the numeric digit/integer (e.g. "4", not only a spelled-out word like "four"),
+  sentence. For a heading or section title, return ONLY the heading line itself (no following body text). For "how many..." counts return the numeric digit/integer (e.g. "4", not only a spelled-out word like "four"),
   grounded to the counted items on the page. For "open page X" return page_title(page).
 - NEVER do arithmetic/counting/comparisons in Python: call record_evidence() on tight single-number quotes and return
   computed_answer(...). For a non-arithmetic value from an earlier page, return the recorded quote.
@@ -115,8 +115,8 @@ Rules:
   if sign-in is required without task credentials, raise RuntimeError("SIGN_IN_REQUIRED").
 - Stay on-site; no other imports/files/network calls; keep scripts concise (8-25 lines, <40 lines).
 - If the task asks to verify existence or abstain when absent and you confirm on the authoritative index/404 page that
-  the target is missing, return {"found": False, "absent_target": "<target>", "evidence_span": "<verbatim heading or row from page>"}.
-  Otherwise raise RuntimeError("why") instead of guessing."""
+  the target is missing, return {"found": False, "absent_target": "<target>", "evidence_span": "<exact raw substring from page>"}
+  (never prepend a custom label or join multiple headings in evidence_span). Otherwise raise RuntimeError("why") instead of guessing."""
 
 VERIFIER = """Check whether a browser script completed a task using the task, returned answer, and final-page evidence.
 Be strict: a wrong "pass" is much worse than a "fail".
