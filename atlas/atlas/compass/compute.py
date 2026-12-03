@@ -1599,14 +1599,8 @@ class ProvenanceEvaluator:
     def _flip_direction(direction: str) -> str:
         return "min" if direction == "max" else "max"
 
-    def _requested_order_direction(self) -> str | None:
-        """The extremum requested by the goal, or ``unresolved`` for an unknown comparison.
-
-        Inverse-cost and temporal words carry their own polarity (``more affordable`` is a minimum,
-        while ``more expensive`` is a maximum).  Other ``more``/``less`` phrases select a maximum or
-        minimum of their stated metric.  Judgment words such as ``better`` do not state which metric
-        or ordering to use, so label evidence fails closed rather than guessing.
-        """
+    def _requested_order_directions(self) -> tuple[set[str], bool, bool]:
+        """Return ``(directions, explicit, unresolved)`` extracted from the goal text."""
         goal = self.goal_text.casefold()
         directions: set[str] = set()
         explicit = False
@@ -1650,6 +1644,17 @@ class ProvenanceEvaluator:
             directions.add("max" if match.group(0).casefold() in {"more", "most"} else "min")
             blank(match)
 
+        return directions, explicit, unresolved
+
+    def _requested_order_direction(self) -> str | None:
+        """The extremum requested by the goal, or ``unresolved`` for an unknown comparison.
+
+        Inverse-cost and temporal words carry their own polarity (``more affordable`` is a minimum,
+        while ``more expensive`` is a maximum).  Other ``more``/``less`` phrases select a maximum or
+        minimum of their stated metric.  Judgment words such as ``better`` do not state which metric
+        or ordering to use, so label evidence fails closed rather than guessing.
+        """
+        directions, explicit, unresolved = self._requested_order_directions()
         if unresolved or len(directions) > 1:
             return "unresolved" if explicit else None
         if len(directions) == 1:
@@ -1719,7 +1724,8 @@ class ProvenanceEvaluator:
         contestants = frozenset(label for labels in labels_by_element for label in labels)
         if not contestants:
             return True
-        if name not in ("min", "max") or self._requested_order_direction() != name:
+        directions, _explicit, unresolved = self._requested_order_directions()
+        if name not in ("min", "max") or unresolved or name not in directions:
             return False
         if self.label_binding is None or len(seq_value) < 2 or len(contestants) < 2:
             return False

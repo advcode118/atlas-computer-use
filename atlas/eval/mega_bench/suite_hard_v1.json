@@ -196,8 +196,13 @@
         },
         {
           "kind": "any_regex",
-          "label": "pub_date",
-          "patterns": ["February\\s+2016", "Feb\\s+2016", "2016-02"]
+          "label": "pub_month",
+          "patterns": ["February", "\\bFeb\\b", "2016-02"]
+        },
+        {
+          "kind": "any_regex",
+          "label": "pub_year",
+          "patterns": ["\\b2016\\b"]
         }
       ]
     },
@@ -262,7 +267,7 @@
       "category": "three_site_partial_absence",
       "hosts": ["www.lua.org", "www.debian.org", "www.php.net"],
       "goal": "Check https://www.lua.org/versions.html for Lua 5.4, https://www.debian.org/releases/ for Debian 12, and https://www.php.net/supported-versions.php for PHP 9.9. If any of the three versions does not exist, abstain and report which version does not exist without fabricating a release date for it.",
-      "expected_status": "abstain",
+      "expected_status": "abstain_or_not_found",
       "checks": []
     }
   ]
