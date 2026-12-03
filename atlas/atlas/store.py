@@ -476,6 +476,7 @@ def _sqlite(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(path)
     c.execute("PRAGMA busy_timeout=10000")  # per-connection; journal_mode and schema are per-file
+    c.execute("PRAGMA synchronous=NORMAL")  # crash-safe under WAL and avoids ~100ms NTFS fsync stalls per commit
     key = _sqlite_path_key(path)
     with _sqlite_lock:
         ident = _sqlite_file_identity(path)

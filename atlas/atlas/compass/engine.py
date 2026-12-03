@@ -239,12 +239,14 @@ def _parse_leaf_model(model: Any) -> tuple[providers.ModelSpec, str, str, str]:
         raise ValueError("leaf effort other than medium is not supported by the current script-generation path")
     if spec.provider == "openai" and spec.model in llm.PRICES:
         return spec, spec.model, "openai", "api"
+    if spec.provider == "anthropic" and spec.model in providers.ANTHROPIC_API_MODELS:
+        return spec, f"anthropic:{spec.model}", "anthropic", "api"
     if spec.provider == "claude" and spec.model in _CLAUDE_LEAF_IDS:
         leaf_id = _CLAUDE_LEAF_IDS[spec.model]
         if leaf_id in llm.CLAUDE_MODELS:
             return spec, leaf_id, "claude", "subscription"
     raise ValueError(
-        f"{spec.provider}:{spec.model} is not executable as an Atlas leaf; use a priced OpenAI model "
+        f"{spec.provider}:{spec.model} is not executable as an Atlas leaf; use a priced OpenAI/Anthropic model "
         "or claude-opus/claude-sonnet"
     )
 
