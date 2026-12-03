@@ -1066,6 +1066,7 @@ class CompassEngine:
         planner_timeout_s: float = 180.0,
         late_join_grace_s: float = _DEFAULT_LATE_JOIN_GRACE_S,
         triager_model: Any = None,
+        operator_allowed_hosts: tuple[str, ...] | list[str] | frozenset[str] | set[str] | None = None,
     ):
         if not isinstance(commit_approved, bool):
             raise TypeError("commit_approved must be a bool")
@@ -1085,6 +1086,17 @@ class CompassEngine:
         self.max_writes = max(1, int(max_writes))
         self.planner_timeout_s = float(planner_timeout_s)
         self.late_join_grace_s = max(0.0, float(late_join_grace_s))
+        if operator_allowed_hosts is None:
+            self._operator_allowed_hosts = None
+        else:
+            if isinstance(operator_allowed_hosts, str) or not isinstance(operator_allowed_hosts, (tuple, list, frozenset, set)):
+                raise TypeError("operator_allowed_hosts must be an iterable of host strings or None")
+            hosts: list[str] = []
+            for host in operator_allowed_hosts:
+                canonical = canonical_operator_host_pattern(str(host))
+                if canonical not in hosts:
+                    hosts.append(canonical)
+            self._operator_allowed_hosts = tuple(hosts)
         self._reset_run_state(commit_approved=False)
 
     def _reset_run_state(self, *, commit_approved: bool, approved_commit_count: int = 1) -> None:
@@ -1550,6 +1562,8 @@ class CompassEngine:
         return payload
 
     def _active_operator_hosts(self) -> tuple[str, ...] | None:
+        if self._operator_allowed_hosts is not None:
+            return self._operator_allowed_hosts
         state = self._interactive_state
         if not isinstance(state, dict):
             return None
@@ -2485,6 +2499,9 @@ class CompassEngine:
         self._plan_reuse_attempted = True
         evidence_snapshot = self._replay_evidence_snapshot()
         try:
+            if action_policy is None and self._active_operator_hosts() is not None:
+                operator_hosts = self._active_operator_hosts()
+                action_policy = lambda action: self._interactive_host_policy_error(action, operator_hosts)
             terminal = self._execute_replayed_plan(record, tracker, action_policy=action_policy)
         except DeadlineExceeded:
             self._discard_replay_evidence(evidence_snapshot)
