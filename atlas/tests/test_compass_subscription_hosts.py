@@ -45,8 +45,11 @@ def solve_tool_use(tool_use_id="toolu_solve", name=host.COMPASS_SOLVE_GOAL_TOOL)
     }
 
 
-def tool_result(tool_use_id="toolu_solve", payload=None):
-    payload = {"status": "completed", "result": {"price": 5}} if payload is None else payload
+_DEFAULT_TOOL_PAYLOAD = object()
+
+
+def tool_result(tool_use_id="toolu_solve", payload=_DEFAULT_TOOL_PAYLOAD):
+    payload = {"status": "completed", "result": {"price": 5}} if payload is _DEFAULT_TOOL_PAYLOAD else payload
     return {
         "type": "user",
         "message": {
@@ -330,6 +333,7 @@ def test_parse_detects_exactly_one_solve_goal_and_repeats_are_compliance_errors(
 
     no_solve = valid_events()
     no_solve[1]["message"]["content"] = [{"type": "text", "text": "no tools"}]
+    del no_solve[2]
     zero = host.parse_stream_json(ndjson(no_solve))
     assert zero.solve_goal_calls == 0
     assert zero.exactly_one_solve_goal is False
@@ -482,3 +486,34 @@ def test_parse_sums_assistant_usage_when_result_usage_is_absent():
 
     assert result.usage["input_tokens"] == 1010
     assert result.usage["output_tokens"] == 105
+
+
+def test_parse_duplicate_result_and_orphan_tool_result_fail_closed():
+    duplicate = valid_events() + [valid_events()[-1]]
+    with pytest.raises(host.StreamFormatError, match="duplicate result"):
+        host.parse_stream_json(ndjson(duplicate))
+
+    orphan = valid_events()
+    orphan[2] = tool_result("toolu_missing")
+    with pytest.raises(host.StreamFormatError, match="without matching tool_use"):
+        host.parse_stream_json(ndjson(orphan))
+
+
+def test_parse_null_terminal_payload_is_present_not_missing():
+    events = valid_events()
+    events[2] = tool_result(payload=None)
+    result = host.parse_stream_json(ndjson(events))
+
+    assert result.status == "completed"
+    assert result.terminal_tool_payload is None
+    assert "missing tool_result" not in (result.compliance_error or "")
+
+
+def test_headless_budget_format_preserves_small_allowances(tmp_path):
+    argv = host.build_claude_headless_command(host.HeadlessCommandSpec(
+        prompt="goal",
+        mcp_config_path=tmp_path / "mcp.json",
+        system_prompt_path=tmp_path / "system.txt",
+        max_budget_usd=0.00125,
+    ))
+    assert argv[argv.index("--max-budget-usd") + 1] == "0.00125"

@@ -515,7 +515,7 @@ def build_claude_headless_command(spec: HeadlessCommandSpec) -> list[str]:
         "--max-turns",
         str(spec.max_turns),
         "--max-budget-usd",
-        f"{float(spec.max_budget_usd):.2f}",
+        f"{float(spec.max_budget_usd):.8f}".rstrip("0").rstrip("."),
         "--system-prompt-file",
         str(spec.system_prompt_path),
     ]
@@ -807,11 +807,13 @@ def parse_stream_json(
     api_key_source: str | None = None
     api_key_source_seen = False
     tool_uses: list[ToolUseAuditEntry] = []
+    tool_use_ids: set[str] = set()
     tool_results: dict[str, Any] = {}
     usage: dict[str, Any] = {}
     assistant_usage: dict[str, Any] = {}
     assistant_text_parts: list[str] = []
     rate_limits: list[Mapping[str, Any]] = []
+    assistant_stop_reason: str | None = None
     compliance_errors: list[str] = []
 
     for line_number, raw_line in enumerate(lines, start=1):
@@ -839,6 +841,8 @@ def parse_stream_json(
             if not isinstance(subtype, str):
                 raise StreamFormatError(f"line {line_number}: system subtype must be a string")
             if subtype == "init":
+                if saw_init:
+                    raise StreamFormatError(f"line {line_number}: duplicate system init event")
                 saw_init = True
                 if "session_id" in event:
                     if not isinstance(event["session_id"], str):
@@ -857,6 +861,11 @@ def parse_stream_json(
             content = _expect_list(message.get("content"), f"line {line_number}: assistant.message.content")
             if isinstance(message.get("model"), str):
                 model_seen = message["model"]
+            if "stop_reason" in message:
+                if message["stop_reason"] is not None and not isinstance(message["stop_reason"], str):
+                    raise StreamFormatError(f"line {line_number}: assistant stop_reason must be a string or null")
+                if isinstance(message["stop_reason"], str):
+                    assistant_stop_reason = message["stop_reason"]
             if "usage" in message:
                 assistant_usage = _accumulate_usage(
                     assistant_usage,
@@ -880,6 +889,9 @@ def parse_stream_json(
                     raise StreamFormatError(f"line {line_number}: tool_use name must be a non-empty string")
                 if not isinstance(arguments, Mapping):
                     raise StreamFormatError(f"line {line_number}: tool_use input must be an object")
+                if tool_use_id in tool_use_ids:
+                    raise StreamFormatError(f"line {line_number}: duplicate tool_use id {tool_use_id!r}")
+                tool_use_ids.add(tool_use_id)
                 entry = ToolUseAuditEntry(
                     ordinal=len(tool_uses) + 1,
                     tool_use_id=tool_use_id,
@@ -907,10 +919,16 @@ def parse_stream_json(
                     raise StreamFormatError(f"line {line_number}: tool_result content is required")
                 tool_results[tool_use_id] = _extract_tool_payload(block["content"])
         elif event_type in {"rate_limit_event", "rate_limit", "rate-limit"}:
-            if "rate_limit_info" in event:
+            if event_type == "rate_limit_event":
+                info = _expect_mapping(event.get("rate_limit_info"), f"line {line_number}: rate_limit_info")
+                if "status" in info and not isinstance(info["status"], str):
+                    raise StreamFormatError(f"line {line_number}: rate_limit_info.status must be a string")
+            elif "rate_limit_info" in event:
                 _expect_mapping(event.get("rate_limit_info"), f"line {line_number}: rate_limit_info")
             rate_limits.append(dict(event))
         elif event_type == "result":
+            if saw_result:
+                raise StreamFormatError(f"line {line_number}: duplicate result event")
             subtype = event.get("subtype")
             if not isinstance(subtype, str) or not subtype:
                 raise StreamFormatError(f"line {line_number}: result subtype must be a non-empty string")
@@ -931,6 +949,9 @@ def parse_stream_json(
         raise StreamFormatError("missing required system init event")
     if not saw_result or result_event is None:
         raise StreamFormatError("missing required result event")
+    unmatched_tool_results = sorted(set(tool_results) - tool_use_ids)
+    if unmatched_tool_results:
+        raise StreamFormatError(f"tool_result without matching tool_use: {unmatched_tool_results[0]!r}")
 
     if api_key_source_seen and api_key_source != "none":
         compliance_errors.append(f"apiKeySource is {api_key_source!r}, not 'none'")
@@ -949,8 +970,9 @@ def parse_stream_json(
 
     terminal_tool_payload = None
     if solve_uses:
-        terminal_tool_payload = tool_results.get(solve_uses[0].tool_use_id)
-        if terminal_tool_payload is None:
+        if solve_uses[0].tool_use_id in tool_results:
+            terminal_tool_payload = tool_results[solve_uses[0].tool_use_id]
+        else:
             compliance_errors.append(f"missing tool_result for {solve_tool}")
     elif require_exactly_one_solve_goal:
         compliance_errors.append(f"no terminal payload for {solve_tool}")
@@ -965,7 +987,7 @@ def parse_stream_json(
     duration_api_ms = _optional_number(result_event.get("duration_api_ms"), "result.duration_api_ms")
     num_turns = _optional_int(result_event.get("num_turns"), "result.num_turns")
     host_cost = _optional_number(result_event.get("total_cost_usd"), "result.total_cost_usd")
-    stop_reason = result_event.get("stop_reason", result_event.get("stopReason"))
+    stop_reason = result_event.get("stop_reason", result_event.get("stopReason", assistant_stop_reason))
     if stop_reason is not None and not isinstance(stop_reason, str):
         raise StreamFormatError("result stop reason must be a string when present")
 
