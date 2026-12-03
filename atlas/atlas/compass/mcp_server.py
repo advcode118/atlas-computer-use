@@ -78,6 +78,32 @@ def create_mcp_server(
             metadata=metadata,
         )
 
+    def compass_solve_goal(
+        goal: Annotated[str, Field(description="User's complete web-evidence goal to solve autonomously.")],
+        commit_approved: Annotated[bool, Field(description="True only if user explicitly approved external commits.")] = False,
+        granted_hosts: Annotated[list[str] | None, Field(description="Allowed hosts (can narrow, never widen server cap).")] = None,
+        granted_auth_states: Annotated[list[str] | None, Field(description="Optional allowed named auth states.")] = None,
+        max_steps: Annotated[int | None, Field(description="Optional step cap.")] = None,
+        max_time_s: Annotated[float | None, Field(description="Optional wall-time cap (s).")] = None,
+        plan_reuse: Annotated[bool, Field(description="Allow verified autonomous read-only plan reuse.")] = True,
+        max_finish_repairs: Annotated[int | None, Field(description="Optional finish-repair cap.")] = None,
+        metadata: Annotated[dict[str, Any] | None, Field(description="Optional non-secret metadata.")] = None,
+    ) -> dict[str, Any]:
+        # MCP 2.x runs synchronous tool functions on worker threads (FuncMetadata.call_fn uses
+        # anyio.to_thread.run_sync), so no manual executor is needed here.  A client timeout cannot
+        # hard-kill that worker; enforcement comes from Compass's server-side hard time/step budgets.
+        return manager.solve_goal(
+            goal=goal,
+            commit_approved=commit_approved,
+            granted_hosts=granted_hosts,
+            granted_auth_states=granted_auth_states,
+            max_steps=max_steps,
+            max_time_s=max_time_s,
+            plan_reuse=plan_reuse,
+            max_finish_repairs=max_finish_repairs,
+            metadata=metadata,
+        )
+
     def compass_inspect_site(
         session_id: SessionId,
         host: Annotated[str, Field(description="Canonical host (e.g. example.com).")],
@@ -197,6 +223,8 @@ def create_mcp_server(
     tools = [
         (compass_start_goal, "compass_start_goal",
          "Start a Compass goal session (checks commit gates & plan cache; returns callable_actions)."),
+        (compass_solve_goal, "compass_solve_goal",
+         "Autonomously solve a complete Compass goal; one terminal trust-separated response, no interactive session."),
         (compass_inspect_site, "compass_inspect_site",
          "Read local capability inventory for one host (0 LLM calls)."),
         (compass_ensure_map, "compass_ensure_map",

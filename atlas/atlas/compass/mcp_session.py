@@ -7,6 +7,8 @@ unless the server explicitly permits commit approval.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import inspect
 import json
 import math
 import re
@@ -18,10 +20,10 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from . import actions_api
+from . import actions_api, plan_cache
 from .engine import (CompassEngine, DeadlineExceeded, _parse_leaf_model, canonical_auth_state,
                      canonical_operator_host_pattern, canonical_site, goal_hosts, operator_host_allowed)
-from .models import CompassAction, GoalSpec
+from .models import CompassAction, CompassResult, GoalSpec
 
 MAX_PAYLOAD_BYTES = 64 * 1024
 MAX_GOAL_CHARS = 8 * 1024
@@ -32,6 +34,13 @@ MAX_CALLABLE_ACTION_CARDS = 32
 MAX_BATCH_ACTIONS = 16
 READONLY_BATCH_WINDOW_S = 0.01
 READONLY_BATCH_TYPES = frozenset({"run_step", "call_action", "ensure_map"})
+SOLVE_ERROR_STATUSES = frozenset({
+    "approval_required", "blocked_commit", "refused_unsafe_commit", "failed", "external", "timeout",
+})
+SOLVE_TELEMETRY_FIELDS = (
+    "server_execution_s", "engine_latency_s", "planner_calls", "leaf_llm_calls",
+    "planner_usd", "leaf_usd", "usd_total",
+)
 ACTIVE_SESSION_ACTION_HINT = (
     "Check untrusted_data.callable_actions first; when a verified callable action fits, "
     "prefer compass_call_action with its action_id before compass_create_action or compass_run_step."
@@ -79,8 +88,10 @@ class CompassMCPPolicy:
     allowed_auth_states: tuple[str, ...] = ()
     allow_commit_approval: bool = False
     leaf_model: str = "openai:gpt-6.1-sol@medium"
+    planner_model: str = "anthropic:claude-sonnet-5-5"
     plan_reuse_allowed: bool = True
     max_sessions: int = 16
+    max_active_solves: int = 2
     session_ttl_s: float = 1800.0
     max_steps_ceiling: int = 64
     max_time_s_ceiling: float = 600.0
@@ -90,6 +101,7 @@ class CompassMCPPolicy:
         object.__setattr__(self, "allow_commit_approval", _bool(self.allow_commit_approval, "allow_commit_approval"))
         object.__setattr__(self, "plan_reuse_allowed", _bool(self.plan_reuse_allowed, "plan_reuse_allowed"))
         object.__setattr__(self, "max_sessions", _positive_int(self.max_sessions, "max_sessions"))
+        object.__setattr__(self, "max_active_solves", _positive_int(self.max_active_solves, "max_active_solves"))
         object.__setattr__(self, "session_ttl_s", _positive_float(self.session_ttl_s, "session_ttl_s"))
         object.__setattr__(self, "max_steps_ceiling", _positive_int(self.max_steps_ceiling, "max_steps_ceiling"))
         object.__setattr__(self, "max_time_s_ceiling", _positive_float(self.max_time_s_ceiling, "max_time_s_ceiling"))
@@ -101,7 +113,9 @@ class CompassMCPPolicy:
                 raise TypeError("allowed_hosts must be a tuple of host strings or None")
             hosts = []
             for host in self.allowed_hosts:
-                canonical = canonical_operator_host_pattern(str(host))
+                if not isinstance(host, str):
+                    raise TypeError("allowed_hosts entries must be host strings")
+                canonical = canonical_operator_host_pattern(host)
                 if canonical not in hosts:
                     hosts.append(canonical)
             object.__setattr__(self, "allowed_hosts", tuple(hosts))
@@ -109,12 +123,16 @@ class CompassMCPPolicy:
             raise TypeError("allowed_auth_states must be a tuple of state names")
         states = []
         for raw in self.allowed_auth_states:
-            state = canonical_auth_state(str(raw))
+            if not isinstance(raw, str):
+                raise TypeError("allowed_auth_states entries must be state-name strings")
+            state = canonical_auth_state(raw)
             if state is not None and state not in states:
                 states.append(state)
         object.__setattr__(self, "allowed_auth_states", tuple(states))
         # Validate the leaf spec at server startup; this is local parsing/pricing metadata only.
         _parse_leaf_model(self.leaf_model)
+        if not isinstance(self.planner_model, str) or not self.planner_model.strip():
+            raise ValueError("planner_model must be a non-empty string")
 
     def public_dict(self) -> dict[str, Any]:
         return {
@@ -122,8 +140,10 @@ class CompassMCPPolicy:
             "allowed_auth_states": list(self.allowed_auth_states),
             "allow_commit_approval": self.allow_commit_approval,
             "leaf_model": self.leaf_model,
+            "planner_model": self.planner_model,
             "plan_reuse_allowed": self.plan_reuse_allowed,
             "max_sessions": self.max_sessions,
+            "max_active_solves": self.max_active_solves,
             "session_ttl_s": self.session_ttl_s,
             "max_steps_ceiling": self.max_steps_ceiling,
             "max_time_s_ceiling": self.max_time_s_ceiling,
@@ -315,8 +335,21 @@ def _install_created_action_projection(untrusted: dict[str, Any], step_id: Any) 
         untrusted["created_action"] = card
 
 
+def _copy_solve_control_fields(source: dict[str, Any], target: dict[str, Any]) -> None:
+    """Preserve autonomous-solve control telemetry when a response must be reduced for size."""
+    if isinstance(source.get("trusted"), dict):
+        trusted = dict(source["trusted"])
+        trusted["status"] = target.get("status")
+        trusted["terminal"] = bool(target.get("terminal"))
+        trusted["error_code"] = target.get("error_code")
+        target["trusted"] = trusted
+    for key in (*SOLVE_TELEMETRY_FIELDS, "plan_reuse", "plan_reuse_fallback_reason", "plan_save"):
+        if key in source:
+            target[key] = source[key]
+
+
 def _response_too_large(payload: dict[str, Any], result_size: int) -> dict[str, Any]:
-    return {
+    response = {
         "ok": False,
         "terminal": bool(payload.get("terminal", True)),
         "closed": bool(payload.get("closed")),
@@ -326,6 +359,7 @@ def _response_too_large(payload: dict[str, Any], result_size: int) -> dict[str, 
         "error": "verified result exceeds the MCP response byte limit; answer withheld rather than truncated",
         "error_code": "result_exceeds_response_limit",
         "result": None,
+        "reason": payload.get("reason"),
         "result_trust": "untrusted_page_derived",
         "payload_truncated": False,
         "untrusted_data": {
@@ -335,6 +369,8 @@ def _response_too_large(payload: dict[str, Any], result_size: int) -> dict[str, 
             "result_withheld": True,
         },
     }
+    _copy_solve_control_fields(payload, response)
+    return response
 
 
 def _bounded_payload(payload: dict[str, Any]) -> dict[str, Any]:
@@ -360,18 +396,23 @@ def _bounded_payload(payload: dict[str, Any]) -> dict[str, Any]:
     if _payload_bytes(reduced) <= MAX_PAYLOAD_BYTES:
         return reduced
     result_value = untrusted.get("verified_result")
+    if result_value is None and reduced.get("result_trust") == "untrusted_page_derived":
+        result_value = reduced.get("result")
     if result_value is not None:
         return _response_too_large(reduced, _payload_bytes(result_value))
-    return {
+    response = {
         "ok": bool(reduced.get("ok")),
         "terminal": bool(reduced.get("terminal")),
         "status": str(reduced.get("status") or "unknown"),
         "session_id": reduced.get("session_id"),
         "error": reduced.get("error"),
         "error_code": reduced.get("error_code"),
+        "reason": reduced.get("reason"),
         "payload_truncated": True,
         "untrusted_data": {"data_trust": "untrusted_page_derived", "omitted_for_size": True},
     }
+    _copy_solve_control_fields(reduced, response)
+    return response
 
 
 def _host_within(host: str, allowed: tuple[str, ...]) -> bool:
@@ -415,21 +456,75 @@ class _ReadonlyRequest:
         self.response: dict[str, Any] | None = None
 
 
+def _compact_evidence(items: Any, keys: tuple[str, ...], *, limit: int = 8) -> tuple[list[dict[str, Any]], int, int]:
+    """Return small metadata-only evidence summaries; outputs, excerpts and provider details stay out."""
+    if not isinstance(items, list):
+        return [], 0, 0
+    compact: list[dict[str, Any]] = []
+    for item in items[:limit]:
+        if not isinstance(item, dict):
+            compact.append({"summary": str(item)[:120]})
+            continue
+        summary = {key: item.get(key) for key in keys if item.get(key) is not None}
+        evidence = item.get("evidence")
+        if isinstance(evidence, dict) and isinstance(evidence.get("requests"), list):
+            summary["request_count"] = len(evidence["requests"])
+        if isinstance(item.get("errors"), list):
+            summary["error_count"] = len(item["errors"])
+        compact.append(summary)
+    return compact, len(items), max(0, len(items) - len(compact))
+
+
+class _AdmissionError(ValueError):
+    """Goal-admission failure carrying the stable MCP error code used at the outer boundary."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
 class CompassSessionManager:
-    """Thread-safe lifecycle and policy boundary for interactive Compass sessions."""
+    """Thread-safe lifecycle and policy boundary for interactive and one-shot Compass execution."""
+
+    @staticmethod
+    def _default_engine_factory(
+        leaf_model: str, *, operator_allowed_hosts: tuple[str, ...] | None = None, compass_model: str | None = None,
+    ) -> CompassEngine:
+        try:
+            parameters = list(inspect.signature(CompassEngine).parameters.values())
+        except (TypeError, ValueError):
+            parameters = []
+
+        def accepts(name: str) -> bool:
+            return any(
+                parameter.kind == inspect.Parameter.VAR_KEYWORD
+                or (parameter.name == name
+                    and parameter.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY))
+                for parameter in parameters
+            )
+
+        kwargs: dict[str, Any] = {}
+        if accepts("operator_allowed_hosts"):
+            kwargs["operator_allowed_hosts"] = operator_allowed_hosts
+        if accepts("compass_model"):
+            kwargs["compass_model"] = compass_model
+        # Test harnesses and downstream embedders may substitute an older engine constructor.
+        # The manager's post-construction pins still enforce the server cap and planner model.
+        return CompassEngine(leaf_model=leaf_model, **kwargs)
 
     def __init__(
         self,
         policy: CompassMCPPolicy | None = None,
         *,
-        engine_factory: Callable[[str], CompassEngine] | None = None,
+        engine_factory: Callable[..., CompassEngine] | None = None,
         now: Callable[[], float] | None = None,
     ):
         self.policy = policy or CompassMCPPolicy()
-        self._engine_factory = engine_factory or (lambda leaf_model: CompassEngine(leaf_model=leaf_model))
+        self._engine_factory = engine_factory or self._default_engine_factory
         self._now = now or time.monotonic
         self._lock = threading.RLock()
         self._sessions: dict[str, _ManagedSession] = {}
+        self._active_solves = 0
         self._shutting_down = False
         self._sweep_stop = threading.Event()
         sweep_interval = min(60.0, max(0.05, self.policy.session_ttl_s / 4.0))
@@ -468,6 +563,101 @@ class CompassSessionManager:
         }
         payload.update(extra)
         return _bounded_payload(payload)
+
+    @staticmethod
+    def _factory_accepts_operator_hosts(factory: Callable[..., CompassEngine]) -> bool:
+        try:
+            parameters = inspect.signature(factory).parameters.values()
+        except (TypeError, ValueError):
+            return False
+        return any(
+            parameter.kind == inspect.Parameter.VAR_KEYWORD
+            or (parameter.name == "operator_allowed_hosts"
+                and parameter.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY))
+            for parameter in parameters
+        )
+
+    @staticmethod
+    def _factory_accepts_parameter(factory: Callable[..., CompassEngine], name: str) -> bool:
+        try:
+            parameters = inspect.signature(factory).parameters.values()
+        except (TypeError, ValueError):
+            return False
+        return any(
+            parameter.kind == inspect.Parameter.VAR_KEYWORD
+            or (parameter.name == name
+                and parameter.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY))
+            for parameter in parameters
+        )
+
+    @staticmethod
+    def _canonical_operator_cap(value: Any) -> tuple[str, ...] | None:
+        if value is None:
+            return None
+        if isinstance(value, str) or not isinstance(value, (tuple, list, frozenset, set)):
+            raise TypeError("operator host cap must be an iterable of host strings or None")
+        hosts: list[str] = []
+        for host in value:
+            canonical = canonical_operator_host_pattern(str(host))
+            if canonical not in hosts:
+                hosts.append(canonical)
+        return tuple(hosts)
+
+    def _solve_plan_trust_domain(self) -> str:
+        """Isolated MCP-autonomous cache domain fingerprinted by server security policy."""
+        fingerprint_material = {
+            "operator_allowed_hosts": list(self.policy.allowed_hosts) if self.policy.allowed_hosts is not None else None,
+            "allowed_auth_states": list(self.policy.allowed_auth_states),
+            "allow_commit_approval": self.policy.allow_commit_approval,
+            "plan_reuse_allowed": self.policy.plan_reuse_allowed,
+            "leaf_model": str(self.policy.leaf_model),
+            "planner_model": str(self.policy.planner_model),
+        }
+        encoded = json.dumps(fingerprint_material, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        digest = hashlib.sha256(encoded).hexdigest()[:32]
+        return plan_cache.canonical_trust_domain(f"mcp_autonomous_{digest}")
+
+    def _construct_policy_engine(self) -> CompassEngine:
+        """Construct one fresh engine and pin the server operator cap before any execution.
+
+        Factories that declare ``operator_allowed_hosts`` receive it through CompassEngine's
+        first-class constructor path.  Older one-argument factories are still supported; in that
+        case the private field is installed immediately after construction, before ``run`` or
+        ``start_interactive`` can dispatch anything.  The post-construction equality check is the
+        security invariant in both paths: a factory may narrow caller scope through the GoalSpec,
+        but it can never replace or widen the server operator envelope.
+        """
+        expected = None if self.policy.allowed_hosts is None else tuple(self.policy.allowed_hosts)
+        kwargs: dict[str, Any] = {}
+        if self._factory_accepts_operator_hosts(self._engine_factory):
+            kwargs["operator_allowed_hosts"] = expected
+        if self._factory_accepts_parameter(self._engine_factory, "compass_model"):
+            kwargs["compass_model"] = self.policy.planner_model
+        engine = self._engine_factory(self.policy.leaf_model, **kwargs)
+        if getattr(engine, "compass_model", self.policy.planner_model) != self.policy.planner_model:
+            try:
+                setattr(engine, "compass_model", self.policy.planner_model)
+            except (AttributeError, TypeError) as e:
+                raise TypeError("engine factory returned an engine whose planner model cannot be constrained to server policy") from e
+
+        mismatch = object()
+        try:
+            actual = self._canonical_operator_cap(getattr(engine, "_operator_allowed_hosts", None))
+        except (TypeError, ValueError):
+            actual = mismatch
+        if actual != expected:
+            try:
+                setattr(engine, "_operator_allowed_hosts", expected)
+                verified = self._canonical_operator_cap(getattr(engine, "_operator_allowed_hosts", mismatch))
+            except (TypeError, ValueError, AttributeError) as e:
+                raise TypeError(
+                    "engine factory returned an engine whose operator host cap cannot be constrained to server policy"
+                ) from e
+            if verified != expected:
+                raise TypeError(
+                    "engine factory returned an engine whose operator host cap cannot be constrained to server policy"
+                )
+        return engine
 
     def _collect_prune_candidates_locked(self, *, for_capacity: bool = False) -> list[_ManagedSession]:
         """Select eviction candidates without ever waiting on a session lock under the manager lock."""
@@ -982,6 +1172,122 @@ class CompassSessionManager:
         shaped.setdefault("ok", not bool(shaped.get("error")))
         return _bounded_payload(shaped)
 
+    @staticmethod
+    def _validate_goal_admission(
+        *,
+        goal: str,
+        commit_approved: bool,
+        granted_hosts: list[str] | None,
+        granted_auth_states: list[str] | None,
+        max_steps: int | None,
+        max_time_s: float | None,
+        plan_reuse: bool,
+        replay_cached_plan: bool | None,
+        max_finish_repairs: int | None,
+        metadata: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        """Validate one goal envelope exactly once for both interactive and autonomous admission."""
+        try:
+            if not isinstance(goal, str) or not goal.strip():
+                raise ValueError("goal must be a non-empty string")
+            goal = goal.strip()
+            if len(goal) > MAX_GOAL_CHARS:
+                raise ValueError(f"goal exceeds {MAX_GOAL_CHARS} characters")
+            if len(goal_hosts(goal)) > MAX_GOAL_HOSTS:
+                raise ValueError(f"goal names more than {MAX_GOAL_HOSTS} hosts")
+            admission_payload = {
+                "goal": goal, "metadata": metadata, "max_steps": max_steps, "max_time_s": max_time_s,
+                "granted_hosts": granted_hosts, "granted_auth_states": granted_auth_states,
+            }
+            if _payload_bytes(admission_payload) > MAX_TOOL_INPUT_BYTES:
+                raise ValueError(f"tool input exceeds {MAX_TOOL_INPUT_BYTES} bytes")
+            if metadata is not None and _payload_bytes(metadata) > MAX_METADATA_BYTES:
+                raise ValueError(f"metadata exceeds {MAX_METADATA_BYTES} bytes")
+            commit_requested = _bool(commit_approved, "commit_approved")
+            plan_requested = _bool(plan_reuse, "plan_reuse")
+            replay_requested = _bool(replay_cached_plan, "replay_cached_plan")
+            if metadata is not None and not isinstance(metadata, dict):
+                raise TypeError("metadata must be an object or null")
+            if max_steps is not None:
+                max_steps = _positive_int(max_steps, "max_steps")
+            if max_time_s is not None:
+                max_time_s = _positive_float(max_time_s, "max_time_s")
+            if max_finish_repairs is not None:
+                if isinstance(max_finish_repairs, bool) or not isinstance(max_finish_repairs, int) or max_finish_repairs < 0:
+                    raise ValueError("max_finish_repairs must be a non-negative integer")
+        except (TypeError, ValueError) as e:
+            raise _AdmissionError("invalid_request", str(e)) from e
+        return {
+            "goal": goal,
+            "commit_requested": commit_requested,
+            "plan_requested": plan_requested,
+            "replay_requested": replay_requested,
+            "max_steps": max_steps,
+            "max_time_s": max_time_s,
+            "max_finish_repairs": max_finish_repairs,
+        }
+
+    def _policy_decision(
+        self,
+        *,
+        goal: str,
+        commit_requested: bool,
+        plan_requested: bool,
+        granted_hosts: list[str] | None,
+        granted_auth_states: list[str] | None,
+        max_steps: int | None,
+        max_time_s: float | None,
+        max_finish_repairs: int | None,
+    ) -> dict[str, Any]:
+        """Intersect caller narrowing with immutable server policy and compute effective budgets."""
+        effective_hosts, dropped_hosts, host_error = self._normalize_hosts(granted_hosts)
+        if host_error:
+            raise _AdmissionError("policy_violation", host_error)
+        effective_auth, auth_error = self._normalize_auth_states(granted_auth_states)
+        if auth_error:
+            raise _AdmissionError("policy_violation", auth_error)
+        if self.policy.allowed_hosts is not None:
+            outside_goal_hosts = sorted(host for host in goal_hosts(goal) if not _host_within(host, self.policy.allowed_hosts))
+            if outside_goal_hosts:
+                raise _AdmissionError(
+                    "policy_violation",
+                    "goal names host(s) outside the server allowed host scope: " + ", ".join(outside_goal_hosts),
+                )
+
+        effective_commit = bool(commit_requested and self.policy.allow_commit_approval)
+        effective_plan_reuse = bool(plan_requested and self.policy.plan_reuse_allowed)
+        steps = min(max_steps if max_steps is not None else self.policy.max_steps_ceiling, self.policy.max_steps_ceiling)
+        wall = min(max_time_s if max_time_s is not None else self.policy.max_time_s_ceiling, self.policy.max_time_s_ceiling)
+        repairs = min(
+            max_finish_repairs if max_finish_repairs is not None else 2,
+            self.policy.max_finish_repairs_ceiling,
+        )
+        policy_snapshot = self.policy.public_dict()
+        policy_snapshot.update({
+            "effective_granted_hosts": effective_hosts,
+            "dropped_granted_hosts": dropped_hosts,
+            "effective_granted_auth_states": effective_auth,
+            "caller_commit_approved": commit_requested,
+            "effective_commit_approved": effective_commit,
+            "commit_approval_forced_off": bool(commit_requested and not effective_commit),
+            "caller_plan_reuse": plan_requested,
+            "effective_plan_reuse": effective_plan_reuse,
+            "effective_max_steps": steps,
+            "effective_max_time_s": wall,
+            "effective_max_finish_repairs": repairs,
+            "autonomous_budget_note": "max_steps is applied to both Compass turn and action budgets; this is stricter than direct Compass independent ceilings",
+        })
+        return {
+            "effective_hosts": effective_hosts,
+            "effective_auth": effective_auth,
+            "effective_commit": effective_commit,
+            "effective_plan_reuse": effective_plan_reuse,
+            "steps": steps,
+            "wall": wall,
+            "repairs": repairs,
+            "policy_snapshot": policy_snapshot,
+        }
+
     def _normalize_hosts(self, granted_hosts: Any) -> tuple[list[str] | None, list[str], str | None]:
         if granted_hosts is not None:
             if isinstance(granted_hosts, str) or not isinstance(granted_hosts, (list, tuple)):
@@ -1046,78 +1352,55 @@ class CompassSessionManager:
         metadata: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         try:
-            if not isinstance(goal, str) or not goal.strip():
-                raise ValueError("goal must be a non-empty string")
-            goal = goal.strip()
-            if len(goal) > MAX_GOAL_CHARS:
-                raise ValueError(f"goal exceeds {MAX_GOAL_CHARS} characters")
-            if len(goal_hosts(goal)) > MAX_GOAL_HOSTS:
-                raise ValueError(f"goal names more than {MAX_GOAL_HOSTS} hosts")
-            admission_payload = {
-                "goal": goal, "metadata": metadata, "max_steps": max_steps, "max_time_s": max_time_s,
-                "granted_hosts": granted_hosts, "granted_auth_states": granted_auth_states,
-            }
-            if _payload_bytes(admission_payload) > MAX_TOOL_INPUT_BYTES:
-                raise ValueError(f"tool input exceeds {MAX_TOOL_INPUT_BYTES} bytes")
-            if metadata is not None and _payload_bytes(metadata) > MAX_METADATA_BYTES:
-                raise ValueError(f"metadata exceeds {MAX_METADATA_BYTES} bytes")
-            commit_requested = _bool(commit_approved, "commit_approved")
-            plan_requested = _bool(plan_reuse, "plan_reuse")
-            replay_requested = _bool(replay_cached_plan, "replay_cached_plan")
-            if metadata is not None and not isinstance(metadata, dict):
-                raise TypeError("metadata must be an object or null")
-            if max_steps is not None:
-                max_steps = _positive_int(max_steps, "max_steps")
-            if max_time_s is not None:
-                max_time_s = _positive_float(max_time_s, "max_time_s")
-            if max_finish_repairs is not None:
-                if isinstance(max_finish_repairs, bool) or not isinstance(max_finish_repairs, int) or max_finish_repairs < 0:
-                    raise ValueError("max_finish_repairs must be a non-negative integer")
-        except (TypeError, ValueError) as e:
-            return self._error("invalid_request", str(e))
+            validated = self._validate_goal_admission(
+                goal=goal,
+                commit_approved=commit_approved,
+                granted_hosts=granted_hosts,
+                granted_auth_states=granted_auth_states,
+                max_steps=max_steps,
+                max_time_s=max_time_s,
+                plan_reuse=plan_reuse,
+                replay_cached_plan=replay_cached_plan,
+                max_finish_repairs=max_finish_repairs,
+                metadata=metadata,
+            )
+        except _AdmissionError as e:
+            return self._error(e.code, str(e))
+        goal = validated["goal"]
+        commit_requested = validated["commit_requested"]
+        plan_requested = validated["plan_requested"]
+        replay_requested = validated["replay_requested"]
+        max_steps = validated["max_steps"]
+        max_time_s = validated["max_time_s"]
+        max_finish_repairs = validated["max_finish_repairs"]
 
         with self._lock:
             if self._shutting_down:
                 return self._error("manager_shutting_down", "session manager is shutting down")
-        effective_hosts, dropped_hosts, host_error = self._normalize_hosts(granted_hosts)
-        if host_error:
-            return self._error("policy_violation", host_error)
-        effective_auth, auth_error = self._normalize_auth_states(granted_auth_states)
-        if auth_error:
-            return self._error("policy_violation", auth_error)
-        if self.policy.allowed_hosts is not None:
-            outside_goal_hosts = sorted(host for host in goal_hosts(goal) if not _host_within(host, self.policy.allowed_hosts))
-            if outside_goal_hosts:
-                return self._error(
-                    "policy_violation",
-                    "goal names host(s) outside the server allowed host scope: " + ", ".join(outside_goal_hosts),
-                )
-
-        effective_commit = bool(commit_requested and self.policy.allow_commit_approval)
-        effective_plan_reuse = bool(plan_requested and self.policy.plan_reuse_allowed)
-        steps = min(max_steps if max_steps is not None else self.policy.max_steps_ceiling, self.policy.max_steps_ceiling)
-        wall = min(max_time_s if max_time_s is not None else self.policy.max_time_s_ceiling, self.policy.max_time_s_ceiling)
-        repairs = min(
-            max_finish_repairs if max_finish_repairs is not None else 2,
-            self.policy.max_finish_repairs_ceiling,
-        )
-        policy_snapshot = self.policy.public_dict()
-        policy_snapshot.update({
-            "effective_granted_hosts": effective_hosts,
-            "dropped_granted_hosts": dropped_hosts,
-            "effective_granted_auth_states": effective_auth,
-            "caller_commit_approved": commit_requested,
-            "effective_commit_approved": effective_commit,
-            "commit_approval_forced_off": bool(commit_requested and not effective_commit),
-            "caller_plan_reuse": plan_requested,
-            "effective_plan_reuse": effective_plan_reuse,
-            "effective_max_steps": steps,
-            "effective_max_time_s": wall,
-            "effective_max_finish_repairs": repairs,
-        })
+        try:
+            decision = self._policy_decision(
+                goal=goal,
+                commit_requested=commit_requested,
+                plan_requested=plan_requested,
+                granted_hosts=granted_hosts,
+                granted_auth_states=granted_auth_states,
+                max_steps=max_steps,
+                max_time_s=max_time_s,
+                max_finish_repairs=max_finish_repairs,
+            )
+        except _AdmissionError as e:
+            return self._error(e.code, str(e))
+        effective_hosts = decision["effective_hosts"]
+        effective_auth = decision["effective_auth"]
+        effective_commit = decision["effective_commit"]
+        effective_plan_reuse = decision["effective_plan_reuse"]
+        steps = decision["steps"]
+        wall = decision["wall"]
+        repairs = decision["repairs"]
+        policy_snapshot = decision["policy_snapshot"]
 
         try:
-            engine = self._engine_factory(self.policy.leaf_model)
+            engine = self._construct_policy_engine()
         except Exception as e:  # noqa: BLE001 - construction is local but may validate dependencies
             return self._error("server_error", f"could not construct Compass engine: {type(e).__name__}: {_safe_error_text(e, max_chars=200)}")
 
@@ -1202,6 +1485,320 @@ class CompassSessionManager:
         if not payload.get("terminal"):
             extra["hint"] = ACTIVE_SESSION_ACTION_HINT
         return self._shape_payload(payload, sess, extra=extra)
+
+    @staticmethod
+    def _finite_number(value: Any) -> float:
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return 0.0
+        return number if math.isfinite(number) else 0.0
+
+    @classmethod
+    def _solve_telemetry(cls, result: CompassResult | None, server_execution_s: float) -> dict[str, Any]:
+        metadata = getattr(result, "metadata", None) if result is not None else None
+        if not isinstance(metadata, dict):
+            metadata = {}
+        planner_usd = cls._finite_number(getattr(result, "planner_usd", 0.0) if result is not None else 0.0)
+        leaf_usd = cls._finite_number(getattr(result, "leaf_usd", 0.0) if result is not None else 0.0)
+        try:
+            planner_calls = int(getattr(result, "planner_calls", 0) if result is not None else 0)
+        except (TypeError, ValueError):
+            planner_calls = 0
+        return {
+            "server_execution_s": max(0.0, cls._finite_number(server_execution_s)),
+            "engine_latency_s": max(0.0, cls._finite_number(getattr(result, "latency_s", 0.0) if result is not None else 0.0)),
+            "planner_calls": max(0, planner_calls),
+            "leaf_llm_calls": max(0.0, cls._finite_number(getattr(result, "leaf_llm_calls", 0.0) if result is not None else 0.0)),
+            "planner_usd": round(planner_usd, 6),
+            "leaf_usd": round(leaf_usd, 6),
+            "usd_total": round(planner_usd + leaf_usd, 6),
+            "plan_reuse": metadata.get("plan_reuse"),
+            "plan_reuse_fallback_reason": metadata.get("plan_reuse_fallback_reason"),
+            "plan_save": metadata.get("plan_save"),
+        }
+
+    @classmethod
+    def _shape_solve_payload(
+        cls,
+        result: CompassResult,
+        *,
+        policy_snapshot: dict[str, Any],
+        server_execution_s: float,
+    ) -> dict[str, Any]:
+        """Shape one autonomous terminal result with explicit control/data trust separation."""
+        metadata = result.metadata if isinstance(result.metadata, dict) else {}
+        status = str(result.status or "unknown")
+        telemetry = cls._solve_telemetry(result, server_execution_s)
+        error_code = None if status in {"completed", "not_found"} else status
+        error = result.reason if status in SOLVE_ERROR_STATUSES else None
+        errors = list(result.errors or [])
+        receipt_keys = (
+            "task_id", "status", "verified", "site", "task_kind", "effect_class", "output_type",
+            "final_url", "cache_hit", "reuse_tier", "llm_calls", "usd",
+        )
+        trace_keys = ("action_id", "action_type", "status", "latency_s", "host", "automatic", "turn_index", "error")
+        receipts, receipt_count, receipts_omitted = _compact_evidence(result.receipts, receipt_keys)
+        late_receipts, late_count, late_omitted = _compact_evidence(result.late_receipts, receipt_keys)
+        discarded, discarded_count, discarded_omitted = _compact_evidence(result.discarded_receipts, receipt_keys)
+        traces, trace_count, traces_omitted = _compact_evidence(result.traces, trace_keys)
+        untrusted: dict[str, Any] = {
+            "data_trust": "untrusted_page_derived",
+            "result_projection": "top_level_result",
+            "receipts": receipts,
+            "receipt_count": receipt_count,
+            "receipts_omitted": receipts_omitted,
+            "late_receipts": late_receipts,
+            "late_receipt_count": late_count,
+            "late_receipts_omitted": late_omitted,
+            "discarded_receipts": discarded,
+            "discarded_receipt_count": discarded_count,
+            "discarded_receipts_omitted": discarded_omitted,
+            "traces": traces,
+            "trace_count": trace_count,
+            "traces_omitted": traces_omitted,
+            "evidence_detail": "compact_metadata_only",
+            "raw_error": errors,
+            "reason": result.reason,
+        }
+        spend = {
+            "planner_calls": telemetry["planner_calls"],
+            "planner_usd": telemetry["planner_usd"],
+            "planner_usd_held": round(cls._finite_number(result.planner_usd_held), 6),
+            "leaf_llm_calls": telemetry["leaf_llm_calls"],
+            "leaf_usd": telemetry["leaf_usd"],
+            "leaf_usd_held": round(cls._finite_number(result.leaf_usd_held), 6),
+            "usd_unknown_calls": int(result.usd_unknown_calls or 0),
+            "usd_total": telemetry["usd_total"],
+        }
+        trusted = {
+            "trust_domain": "server_control_plane",
+            "status": status,
+            "terminal": True,
+            "error_code": error_code,
+            "policy": policy_snapshot,
+            "telemetry": telemetry,
+            "spend": spend,
+            "plan_reuse": telemetry.get("plan_reuse"),
+            "plan_reuse_fallback_reason": telemetry.get("plan_reuse_fallback_reason"),
+            "plan_save": telemetry.get("plan_save"),
+            "budgets": metadata.get("budgets"),
+            "diagnostics": metadata.get("diagnostics"),
+            "compass_model": str(result.compass_model),
+            "leaf_model": str(result.leaf_model),
+        }
+        payload: dict[str, Any] = {
+            "ok": status == "completed",
+            "terminal": True,
+            "status": status,
+            "result": result.result,
+            "reason": result.reason,
+            "error": error,
+            "error_code": error_code,
+            "result_trust": "untrusted_page_derived",
+            **telemetry,
+            "trusted": trusted,
+            "untrusted_data": untrusted,
+        }
+        return _bounded_payload(payload)
+
+    def _solve_error_response(
+        self,
+        code: str,
+        message: str,
+        *,
+        started_perf: float,
+        policy_snapshot: dict[str, Any] | None = None,
+        **extra: Any,
+    ) -> dict[str, Any]:
+        server_execution_s = max(0.0, time.perf_counter() - started_perf)
+        payload = self._error(code, message, **extra)
+        # The autonomous terminal surface is compact by default; unlike legacy interactive
+        # responses it does not duplicate the same untrusted object under a second alias.
+        payload.pop("untrusted_observation", None)
+        telemetry = self._solve_telemetry(None, server_execution_s)
+        safe_message = payload.get("error")
+        payload["reason"] = safe_message
+        payload.update(telemetry)
+        payload["trusted"] = {
+            "trust_domain": "server_control_plane",
+            "status": code,
+            "terminal": True,
+            "error_code": code,
+            "policy": policy_snapshot or self.policy.public_dict(),
+            "telemetry": telemetry,
+            "spend": {
+                "planner_calls": 0,
+                "planner_usd": 0.0,
+                "planner_usd_held": 0.0,
+                "leaf_llm_calls": 0.0,
+                "leaf_usd": 0.0,
+                "leaf_usd_held": 0.0,
+                "usd_unknown_calls": 0,
+                "usd_total": 0.0,
+            },
+            "plan_reuse": None,
+            "plan_reuse_fallback_reason": None,
+            "plan_save": None,
+            "budgets": None,
+            "diagnostics": None,
+        }
+        if isinstance(payload.get("untrusted_data"), dict):
+            payload["untrusted_data"]["reason"] = safe_message
+        return _bounded_payload(payload)
+
+    def solve_goal(
+        self,
+        *,
+        goal: str,
+        commit_approved: bool = False,
+        granted_hosts: list[str] | None = None,
+        granted_auth_states: list[str] | None = None,
+        max_steps: int | None = None,
+        max_time_s: float | None = None,
+        plan_reuse: bool = True,
+        max_finish_repairs: int | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Admit and run one autonomous solve without consuming interactive-session capacity.
+
+        Active solves have their own small fail-fast ceiling because each one may hold browser and
+        model worker resources.  ``close_all`` blocks new admissions immediately.  A client timeout
+        or shutdown cannot hard-kill an admitted thread; execution remains bounded by the enforced
+        ``hard_max_time_s``/step budgets passed into ``engine.run``.
+        """
+        started_perf = time.perf_counter()
+        with self._lock:
+            if self._shutting_down:
+                return self._solve_error_response(
+                    "manager_shutting_down", "session manager is shutting down", started_perf=started_perf)
+            if self._active_solves >= self.policy.max_active_solves:
+                return self._solve_error_response(
+                    "solve_capacity_exceeded",
+                    f"active autonomous solve limit reached ({self.policy.max_active_solves})",
+                    started_perf=started_perf,
+                )
+            self._active_solves += 1
+        try:
+            return self._solve_goal_admitted(
+                goal=goal,
+                commit_approved=commit_approved,
+                granted_hosts=granted_hosts,
+                granted_auth_states=granted_auth_states,
+                max_steps=max_steps,
+                max_time_s=max_time_s,
+                plan_reuse=plan_reuse,
+                max_finish_repairs=max_finish_repairs,
+                metadata=metadata,
+                started_perf=started_perf,
+            )
+        finally:
+            with self._lock:
+                self._active_solves -= 1
+
+    def _solve_goal_admitted(
+        self,
+        *,
+        goal: str,
+        commit_approved: bool = False,
+        granted_hosts: list[str] | None = None,
+        granted_auth_states: list[str] | None = None,
+        max_steps: int | None = None,
+        max_time_s: float | None = None,
+        plan_reuse: bool = True,
+        max_finish_repairs: int | None = None,
+        metadata: dict[str, Any] | None = None,
+        started_perf: float,
+    ) -> dict[str, Any]:
+        """Run one admitted goal through Compass's autonomous ``engine.run`` trust domain.
+
+        This method is synchronous and is normally invoked by the MCP layer in a worker thread.
+        It deliberately does not register an interactive session or consume ``max_sessions``.
+        ``close_all`` prevents new solves, but Python cannot hard-cancel a solve thread that is
+        already inside ``engine.run``; shutdown and cancellation therefore rely on Compass's
+        time/action budgets and on ``engine.run`` joining its workers before returning.
+        """
+        try:
+            validated = self._validate_goal_admission(
+                goal=goal,
+                commit_approved=commit_approved,
+                granted_hosts=granted_hosts,
+                granted_auth_states=granted_auth_states,
+                max_steps=max_steps,
+                max_time_s=max_time_s,
+                plan_reuse=plan_reuse,
+                replay_cached_plan=True,
+                max_finish_repairs=max_finish_repairs,
+                metadata=metadata,
+            )
+        except _AdmissionError as e:
+            return self._solve_error_response(e.code, str(e), started_perf=started_perf)
+
+        with self._lock:
+            if self._shutting_down:
+                return self._solve_error_response(
+                    "manager_shutting_down", "session manager is shutting down", started_perf=started_perf)
+        try:
+            decision = self._policy_decision(
+                goal=validated["goal"],
+                commit_requested=validated["commit_requested"],
+                plan_requested=validated["plan_requested"],
+                granted_hosts=granted_hosts,
+                granted_auth_states=granted_auth_states,
+                max_steps=validated["max_steps"],
+                max_time_s=validated["max_time_s"],
+                max_finish_repairs=validated["max_finish_repairs"],
+            )
+        except _AdmissionError as e:
+            return self._solve_error_response(e.code, str(e), started_perf=started_perf)
+
+        try:
+            engine = self._construct_policy_engine()
+        except Exception as e:  # noqa: BLE001 - construction is local but may validate dependencies
+            return self._solve_error_response(
+                "server_error",
+                f"could not construct Compass engine: {type(e).__name__}: {_safe_error_text(e, max_chars=200)}",
+                started_perf=started_perf,
+                policy_snapshot=decision["policy_snapshot"],
+            )
+
+        if decision["effective_hosts"] is None:
+            # Autonomous MCP callers do not receive direct-Compass's hostless unrestricted-read
+            # default.  An absent grant is an empty grant; hosts named by the goal still enter
+            # through Compass's normal goal scope.
+            decision["effective_hosts"] = []
+            decision["policy_snapshot"]["effective_granted_hosts"] = []
+
+        spec = GoalSpec(
+            validated["goal"],
+            commit_approved=decision["effective_commit"],
+            max_time_s=decision["wall"],
+            hard_max_time_s=decision["wall"],
+            metadata=dict(metadata or {}),
+            granted_hosts=decision["effective_hosts"],
+            granted_auth_states=decision["effective_auth"],
+            sanity_max_turns=decision["steps"],
+            sanity_max_actions=decision["steps"],
+            plan_reuse=decision["effective_plan_reuse"],
+            max_finish_repairs=decision["repairs"],
+        )
+        try:
+            result = engine.run(spec, plan_trust_domain=self._solve_plan_trust_domain())
+            if not isinstance(result, CompassResult):
+                raise TypeError(f"engine.run returned {type(result).__name__}, not CompassResult")
+        except Exception as e:  # noqa: BLE001 - the MCP boundary must fail closed and structured
+            return self._solve_error_response(
+                "solve_error",
+                f"autonomous Compass solve failed closed: {type(e).__name__}: {_safe_error_text(e, max_chars=200)}",
+                started_perf=started_perf,
+                policy_snapshot=decision["policy_snapshot"],
+            )
+        server_execution_s = max(0.0, time.perf_counter() - started_perf)
+        return self._shape_solve_payload(
+            result,
+            policy_snapshot=decision["policy_snapshot"],
+            server_execution_s=server_execution_s,
+        )
 
     def execute_action(self, session_id: Any, action: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(action, dict):
@@ -1363,6 +1960,11 @@ class CompassSessionManager:
         with self._lock:
             return len(self._sessions)
 
+    def active_solve_count(self) -> int:
+        """Currently admitted autonomous solves, accounted separately from interactive sessions."""
+        with self._lock:
+            return self._active_solves
+
     def close_all(self) -> None:
         self._sweep_stop.set()
         with self._lock:
@@ -1390,10 +1992,12 @@ def add_policy_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentPa
     parser.add_argument("--allow-auth-state", action="append", default=None,
                         help="auth state callers may grant; repeatable (default: none)")
     parser.add_argument("--leaf-model", default="openai:gpt-6.1-sol@medium")
+    parser.add_argument("--planner-model", default="anthropic:claude-sonnet-5-5")
     parser.add_argument("--no-plan-reuse", action="store_true", help="disable verified plan-cache reuse")
     parser.add_argument("--allow-commit-approval", action="store_true",
                         help="allow callers to request commit approval (off by default)")
     parser.add_argument("--max-sessions", type=int, default=16)
+    parser.add_argument("--max-active-solves", type=int, default=2)
     parser.add_argument("--session-ttl-s", type=float, default=1800.0)
     parser.add_argument("--max-steps-ceiling", type=int, default=64)
     parser.add_argument("--max-time-s-ceiling", type=float, default=600.0)
@@ -1407,8 +2011,10 @@ def policy_from_args(args: argparse.Namespace) -> CompassMCPPolicy:
         allowed_auth_states=tuple(args.allow_auth_state or ()),
         allow_commit_approval=bool(args.allow_commit_approval),
         leaf_model=args.leaf_model,
+        planner_model=args.planner_model,
         plan_reuse_allowed=not args.no_plan_reuse,
         max_sessions=args.max_sessions,
+        max_active_solves=args.max_active_solves,
         session_ttl_s=args.session_ttl_s,
         max_steps_ceiling=args.max_steps_ceiling,
         max_time_s_ceiling=args.max_time_s_ceiling,

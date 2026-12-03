@@ -428,7 +428,7 @@ def test_mcp_server_registers_all_tools_and_calls_end_to_end(isolated_store):
         tools = await server.list_tools()
         names = {tool.name for tool in tools}
         expected = {
-            "compass_start_goal", "compass_inspect_site", "compass_ensure_map",
+            "compass_start_goal", "compass_solve_goal", "compass_inspect_site", "compass_ensure_map",
             "compass_call_action", "compass_create_action", "compass_run_step",
             "compass_run_batch", "compass_compute", "compass_finish", "compass_abstain",
             "compass_status", "compass_close_session",
@@ -703,7 +703,7 @@ def test_stdio_subprocess_json_rpc_framing_and_commit_gate(isolated_store):
         stderr = proc.stderr.read()
     assert proc.returncode in (0, 2), stderr.decode(errors="replace")[-500:]
     by_id = {message.get("id"): message for message in responses if "id" in message}
-    assert len(by_id[2]["result"]["tools"]) == 12
+    assert len(by_id[2]["result"]["tools"]) == 13
     content = by_id[3]["result"]["structuredContent"]
     assert content["status"] == "approval_required"
     assert content["error_code"] == "approval_required"
@@ -884,8 +884,11 @@ def _offline_action_sitecustomize() -> str:
 
         REGISTRY = OfflineRegistry()
 
-        def make_engine(leaf_model):
-            return RealCompassEngine(leaf_model=leaf_model, solve_step=solve, registry=REGISTRY)
+        def make_engine(leaf_model, *, operator_allowed_hosts=None):
+            return RealCompassEngine(
+                leaf_model=leaf_model, solve_step=solve, registry=REGISTRY,
+                operator_allowed_hosts=operator_allowed_hosts,
+            )
 
         mcp_session.CompassEngine = make_engine
     ''')
@@ -925,7 +928,7 @@ def test_stdio_json_rpc_cold_create_compute_finish_then_warm_action_reuse(tmp_pa
         tools = listed["result"]["tools"]
         by_name = {tool["name"]: tool for tool in tools}
         assert set(by_name) == {
-            "compass_start_goal", "compass_inspect_site", "compass_ensure_map",
+            "compass_start_goal", "compass_solve_goal", "compass_inspect_site", "compass_ensure_map",
             "compass_call_action", "compass_create_action", "compass_run_step",
             "compass_run_batch", "compass_compute", "compass_finish", "compass_abstain",
             "compass_status", "compass_close_session",
