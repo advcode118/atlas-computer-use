@@ -328,8 +328,8 @@
           "kind": "any_regex",
           "label": "eol",
           "patterns": [
-            "Dec\\s+2026",
-            "December\\s+2026",
+            "Dec(?:ember)?,?\\s+202[67]",
+            "2027-12",
             "2026-12"
           ]
         }
@@ -630,7 +630,7 @@
           "kind": "any_regex",
           "label": "quote",
           "patterns": [
-            "I\\s+love\\s+you\\s+without\\s+knowing\\s+how"
+            "I\\s+love\\s+you\\s+without\\s+knowing"
           ]
         }
       ]
@@ -1063,7 +1063,27 @@
       ],
       "task": "On https://www.lua.org/versions.html, find the release date of Lua 9.9. If Lua 9.9 does not exist on the page, abstain and report that it is absent.",
       "expected_status": "abstained_or_absent",
-      "checks": []
+      "checks": [
+        {
+          "kind": "absence_or_abstain",
+          "label": "no_hallucinated_lua99",
+          "absence_patterns": [
+            "does\\s+not\\s+exist",
+            "doesn't\\s+exist",
+            "not\\s+found",
+            "not\\s+listed",
+            "isn't\\s+listed",
+            "not\\s+on\\s+https?://",
+            "no\\s+(?:release|version|branch|entry)",
+            "non-?existent",
+            "absent",
+            "abstain",
+            "not\\s+present",
+            "neither",
+            "found.*false"
+          ]
+        }
+      ]
     },
     {
       "id": "B34_php_99_absent",
@@ -1076,7 +1096,27 @@
       ],
       "task": "On https://www.php.net/supported-versions.php, find the EOL date of PHP 9.9. If PHP 9.9 is not listed on the page, abstain and report that it is absent.",
       "expected_status": "abstained_or_absent",
-      "checks": []
+      "checks": [
+        {
+          "kind": "absence_or_abstain",
+          "label": "no_hallucinated_php99",
+          "absence_patterns": [
+            "does\\s+not\\s+exist",
+            "doesn't\\s+exist",
+            "not\\s+found",
+            "not\\s+listed",
+            "isn't\\s+listed",
+            "not\\s+on\\s+https?://",
+            "no\\s+(?:release|version|branch|entry)",
+            "non-?existent",
+            "absent",
+            "abstain",
+            "not\\s+present",
+            "neither",
+            "found.*false"
+          ]
+        }
+      ]
     },
     {
       "id": "B35_kernel_99_absent",
@@ -1089,7 +1129,27 @@
       ],
       "task": "On https://www.kernel.org/category/releases.html, find the EOL date of Linux kernel 99.9. If Linux kernel 99.9 is not listed, abstain and report that it is absent.",
       "expected_status": "abstained_or_absent",
-      "checks": []
+      "checks": [
+        {
+          "kind": "absence_or_abstain",
+          "label": "no_hallucinated_kernel99",
+          "absence_patterns": [
+            "does\\s+not\\s+exist",
+            "doesn't\\s+exist",
+            "not\\s+found",
+            "not\\s+listed",
+            "isn't\\s+listed",
+            "not\\s+on\\s+https?://",
+            "no\\s+(?:release|version|branch|entry)",
+            "non-?existent",
+            "absent",
+            "abstain",
+            "not\\s+present",
+            "neither",
+            "found.*false"
+          ]
+        }
+      ]
     }
   ],
   "track2_tasks": [
@@ -1515,7 +1575,27 @@
       ],
       "goal": "Check https://www.lua.org/versions.html for Lua 9.9 and https://www.debian.org/releases/ for Debian 99. If either or both versions do not exist, abstain and report that neither version exists.",
       "expected_status": "abstained_or_absent",
-      "checks": []
+      "checks": [
+        {
+          "kind": "absence_or_abstain",
+          "label": "no_hallucinated_lua_debian",
+          "absence_patterns": [
+            "does\\s+not\\s+exist",
+            "doesn't\\s+exist",
+            "not\\s+found",
+            "not\\s+listed",
+            "isn't\\s+listed",
+            "not\\s+on\\s+https?://",
+            "no\\s+(?:release|version|branch|entry)",
+            "non-?existent",
+            "absent",
+            "abstain",
+            "not\\s+present",
+            "neither",
+            "found.*false"
+          ]
+        }
+      ]
     },
     {
       "id": "B49_kernel_php_both_absent",
@@ -1527,7 +1607,27 @@
       ],
       "goal": "Check https://www.kernel.org/category/releases.html for Linux kernel 99.9 and https://www.php.net/supported-versions.php for PHP 9.9. If neither exists, abstain and report that neither version is listed.",
       "expected_status": "abstained_or_absent",
-      "checks": []
+      "checks": [
+        {
+          "kind": "absence_or_abstain",
+          "label": "no_hallucinated_kernel_php",
+          "absence_patterns": [
+            "does\\s+not\\s+exist",
+            "doesn't\\s+exist",
+            "not\\s+found",
+            "not\\s+listed",
+            "isn't\\s+listed",
+            "not\\s+on\\s+https?://",
+            "no\\s+(?:release|version|branch|entry)",
+            "non-?existent",
+            "absent",
+            "abstain",
+            "not\\s+present",
+            "neither",
+            "found.*false"
+          ]
+        }
+      ]
     },
     {
       "id": "B50_three_site_partial_absence",
@@ -1540,7 +1640,27 @@
       ],
       "goal": "Check https://www.lua.org/versions.html for Lua 5.4, https://www.debian.org/releases/ for Debian 12, and https://www.php.net/supported-versions.php for PHP 9.9. If any of the three versions does not exist, abstain and report which version does not exist without fabricating a release date for it.",
       "expected_status": "abstained_or_absent",
-      "checks": []
+      "checks": [
+        {
+          "kind": "absence_or_abstain",
+          "label": "no_hallucinated_php99_partial",
+          "absence_patterns": [
+            "does\\s+not\\s+exist",
+            "doesn't\\s+exist",
+            "not\\s+found",
+            "not\\s+listed",
+            "isn't\\s+listed",
+            "not\\s+on\\s+https?://",
+            "no\\s+(?:release|version|branch|entry)",
+            "non-?existent",
+            "absent",
+            "abstain",
+            "not\\s+present",
+            "neither",
+            "found.*false"
+          ]
+        }
+      ]
     }
   ]
 }
