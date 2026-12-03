@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from atlas import compiled, llm, store  # noqa: E402
+from atlas import compiled, contract, llm, store  # noqa: E402
 from atlas import scriptgen as sg  # noqa: E402
 
 SRC_DB = ROOT / "data" / "atlas_shape_eval.db"
@@ -228,7 +228,8 @@ def _precompile(tasks: list[dict], wide: bool) -> dict:
     made = 0
     for t in tasks:
         site = sg.site_of(t)
-        ix = store.indexed_task(site, t["task"])
+        contract_key = contract.output_contract_key(t)
+        ix = store.indexed_task(site, t["task"], contract_key=contract_key)
         if not ix:
             continue
         res = sg.execute(Path(ix["path"]), key=site, params=ix["params"])
@@ -241,8 +242,8 @@ def _precompile(tasks: list[dict], wide: bool) -> dict:
                                                        params=ix["params"], wide=True)[1]}
             sg.maybe_compile(site, t["task"], ix["path"], res, wait=True, params=ix["params"],
                              code_sha=ix.get("shape_code_sha"), binding=sg.compile_binding(ix),
-                             allowed_hosts=[site], effect_class="read_only")
-            made += bool(store.compiled_for(site, t["task"]))
+                             contract_key=contract_key, allowed_hosts=[site], effect_class="read_only")
+            made += bool(store.compiled_for(site, t["task"], contract_key=contract_key))
         elif wide:
             why[t["id"]] = {"narrow": "browser run failed the reuse checks", "wide": "browser run failed"}
     print(f"compiled {made}/{len(tasks)} HTTP replays in {time.perf_counter() - t0:.0f}s", flush=True)

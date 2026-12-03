@@ -54,14 +54,14 @@ def _unique(name: str, used: set) -> str:
     return n
 
 
-def label_template(t: dict, pages_by_url: dict, connectors: list[dict]) -> dict:
+def label_template(t: dict, pages_by_url: dict, connectors: list[dict], base_host: str = "") -> dict:
     """Same output shape as agents.validate_template, chosen by code. Uses agents.build_chunk for the candidate table
     (it also computes how many instances each candidate is seen on); the prompt text is discarded."""
     _, cands = agents.build_chunk(t, pages_by_url, connectors)
     inst = [pages_by_url[u] for u in t["examples"] if u in pages_by_url]
     titles = [p.get("title", "") for p in inst if p.get("title")]
     out = {"name": t["id"], "fields": [], "lists": [], "kv": [], "connectors": [],
-           "url_params": mapper.url_param_metadata(t), "uncertain": [],
+           "url_params": mapper.url_param_metadata(t, base_host), "uncertain": [],
            "purpose": f"{t['n_instances']} page(s) like " + " / ".join(f"'{x[:50]}'" for x in titles[:2])}
     used = set()
     leaves = sorted((c for c in cands.values() if c["kind"] == "leaf"), key=lambda c: -_frac(c["seen"]))
@@ -100,10 +100,10 @@ def label_template(t: dict, pages_by_url: dict, connectors: list[dict]) -> dict:
     return out
 
 
-def label_templates(templates, pages_by_url, connectors, model=MODEL_TAG, workers=8, log=print) -> dict:
+def label_templates(templates, pages_by_url, connectors, model=MODEL_TAG, workers=8, log=print, base_host: str = "") -> dict:
     out = {}
     for t in templates:
-        lab = label_template(t, pages_by_url, connectors)
+        lab = label_template(t, pages_by_url, connectors, base_host)
         out[t["id"]] = {"label": lab, "rejected": [], "usd": 0.0, "latency_s": 0.0}
         log(f"  code labeller {t['id']:<28} {len(lab['fields'])} fields, {len(lab['lists'])} lists, {len(lab['kv'])} kv, "
             f"{len(lab['connectors'])} connectors")

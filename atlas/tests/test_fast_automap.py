@@ -48,7 +48,7 @@ def test_fast_crawl_config_tightens_without_mutating_the_saved_config(monkeypatc
     assert fast["max_pages"] == 3 and fast["per_shape"] == 2 and fast["crawl_budget_s"] == 5.0
     assert fast["min_pages"] == 1 and fast["delay_s"] == 0.15 and fast["settle_ms"] == 800
     assert fast["block_media"] is True and fast["probe_terms"] == ["one"]
-    assert fast["probe_typing_wait_ms"] == 700 and fast["probe_submit_wait_ms"] == 400
+    assert fast["probe_typing_wait_ms"] == 100 and fast["probe_submit_wait_ms"] == 100
     assert fast["verify_max_pages"] == 1 and fast["verify_settle_ms"] == 900
     assert fast["verify_block_media"] is True and fast["custom"] == "kept"
     assert cfg == {"max_pages": 60, "per_shape": 10, "delay_s": 0.7,
@@ -226,8 +226,8 @@ def test_probe_forms_uses_the_configurable_fast_waits():
     form = {"method": "get", "sel": "form#search", "action": "/search",
             "inputs": [{"type": "search", "sel": "input#q", "name": "q", "visible": True}]}
     digest = {"url": "https://shop.test/", "forms": [form]}
-    probes = crawl.probe_forms(Page(), Rec(), digest, ["lamp"], typing_wait_ms=700, submit_wait_ms=400)
-    assert len(probes) == 1 and waits == [600, 700, 400]
+    probes = crawl.probe_forms(Page(), Rec(), digest, ["lamp"], typing_wait_ms=100, submit_wait_ms=100)
+    assert len(probes) == 1 and waits == [600, 100, 100]
 
 
 def test_install_block_media_aborts_only_heavyweight_resources():
@@ -459,17 +459,18 @@ def test_search_probe_and_landing_never_violate_robots_crawl_delay(monkeypatch):
     assert data["robot_delay_s"] == delay
     assert data["probes"] and len(data["probes"]) == 1
     assert sum(1 for p in data["pages"] if p.get("via_probe")) == 1
-    assert len(document_hits) >= 4  # root, probe reload, submit landing, probe-landing verification
+    assert [path for _, path in document_hits] == ["/", "/search?q=lamp", "/search?q=lamp"]
+    # root, submit landing, fresh-context probe-landing verification; the already-open source page is not reloaded
     gaps = [b[0] - a[0] for a, b in zip(document_hits, document_hits[1:])]
     assert all(gap >= delay - 0.03 for gap in gaps)
 
 
-def test_crawl_delay_five_skips_probe_submit_instead_of_breaking_the_fast_budget():
-    class FiveSecondDelay(SearchCrawlDelayHandler):
+def test_crawl_delay_exceeding_budget_skips_probe_submit_instead_of_breaking_the_fast_budget():
+    class EightSecondDelay(SearchCrawlDelayHandler):
         hits = []
-        robots_body = "User-agent: *\nCrawl-delay: 5\n"
+        robots_body = "User-agent: *\nCrawl-delay: 8\n"
 
-    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), FiveSecondDelay) as server:
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), EightSecondDelay) as server:
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         root = f"http://127.0.0.1:{server.server_port}/"
@@ -482,11 +483,10 @@ def test_crawl_delay_five_skips_probe_submit_instead_of_breaking_the_fast_budget
         finally:
             server.shutdown()
             worker.join()
-    hits = [(at, path) for at, path in FiveSecondDelay.hits if path != "/robots.txt"]
-    assert data["robot_delay_s"] == 5
-    assert data["probes"] == []  # the submit would have required another 5 s inside the fast crawl budget
-    assert [path for _, path in hits] == ["/", "/"]
-    assert hits[1][0] - hits[0][0] >= 4.9
+    hits = [(at, path) for at, path in EightSecondDelay.hits if path != "/robots.txt"]
+    assert data["robot_delay_s"] == 8
+    assert data["probes"] == []  # the submit would have required another 8 s inside the fast crawl budget
+    assert [path for _, path in hits] == ["/"]  # the already-open source page is not reloaded
     assert not any(path.startswith("/search") for _, path in hits)
 
 

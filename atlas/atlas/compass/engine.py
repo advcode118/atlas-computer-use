@@ -17,12 +17,24 @@ from urllib.parse import urlparse
 from .. import auth, llm, providers, runtime, scriptgen, store
 from ..compass_defaults import DEFAULT_COMPASS_MODEL
 from ..contract import ExecutionReceipt, StepSpec, output_contract_key, request_is_write_for_read_only
-from .compute import ComputeError, MAX_TOTAL_CELLS, evaluate, _path_parts, _path_value_or_default
+from .compute import (
+    ComputeError,
+    OriginEvaluator as _OriginEvaluator,
+    ProvenanceEvaluator as _ProvenanceEvaluator,
+    _label_core_spans,
+    _origin_shape_at,
+    _origin_shape_from_value,
+    _same_value,
+    _shape_at,
+    _shape_grounded,
+    _specific_label_matches,
+    evaluate,
+)
 from .models import (AUDIT_TRUNCATED_ERROR, TERMINAL_ACTIONS, GoalSpec, StepTrace, CompassAction, CompassResult,
                      receipt_public_dict, receipt_usd_held)
 from . import actions_api, diagnostics, plan_cache
 from .safety import (BudgetTracker, Budgets, commit_block_reason, default_start_url,
-                     effective_effect_class, external_commit_intent, normalize_host,
+                     effective_effect_class, external_commit_intent, host_matches, normalize_host,
                      parse_authority, validate_start_url)
 from .site_registry import SiteRegistry
 
@@ -63,7 +75,8 @@ Action types:
 6. {"type":"compute","id":"calc-1","expression":"<safe expression>","inputs":{"name":"@step-1.output"},
    "depends_on":["step-1"]} — deterministic arithmetic/comparison/sorting over verified values. Supported functions:
    len, sum, min, max, sorted, round, abs, int (including int(s, base) such as int(s, 16)), float, str, bool, list,
-   pluck, where, first, join, get, lower, upper, strip, split, any, all, zip, enumerate, date_iso, date_diff_days.
+   pluck, where, first, join, get, replace, lower, upper, strip, split, any, all, zip, enumerate, date_iso,
+   date_diff_days, parse_date, fromisoformat, strptime, days_between.
    For sorted/min/max/sum, key may be a field-path string; pluck(rows, "field") extracts a field list,
    where(rows, "field", "<", value) filters, and get(row, "field", None) reads an optional field cleanly.
    extract_records output is a top-level list: reference it as @step.output, then index or aggregate its records in compute.
@@ -94,9 +107,21 @@ Planning rules:
 - To name a winner or group label, prefer selecting a field of the winning verified record (for example,
   rowA["title"] if a > b else rowB["title"]); that form stays grounded through receipt origins. Quoted labels
   that appear verbatim in the goal are a fallback for a two-way comparison, never a substitute for evidence.
+- For comparative or multi-field answers, extract the underlying facts first, then use one compute action to
+  calculate the comparison and shape every requested output field. A release-gap answer, for example, should use
+  date_iso/date_diff_days over both receipt-derived dates and return one object containing the winner, the gap,
+  and both underlying release dates. Finish by referencing @calc.output (or its paths), never by retyping any of
+  those values as literals.
 - When a field is present only on some records, do not make it a required typed field on every record; extract the always-present fields and ask for the sparse marker as a separate list or an optional string field.
+- For an absent item on a reachable HTTP-200 index/listing, prefer one extract_records step for the complete raw
+  rows followed by compute membership/filtering (for example len(where(rows, "version", "==", target)) > 0).
+  Do not ask the leaf to guess existence in the target's wording, and do not include the target in the raw-row
+  extraction task unless it is needed to navigate. An empty filtered result over verified rows is evidence of
+  absence; finish or abstain from that evidence rather than rephrasing the same lookup.
 - After a leaf abstains or fails, never repeat the same request. Any retry on the same page must materially change
-  the request, for example fewer fields or raw records instead of an aggregate; otherwise choose another evidence path.
+  the request, for example fewer fields or raw records instead of an aggregate; otherwise choose another evidence
+  path. A verified not-found/empty extraction is terminal evidence for that target on that page, not a prompt to retry.
+  An abstained or unverified leaf is not proof of absence.
 - Do not emit more actions than needed. Replan after observing receipts only when the next action depends on what was found.
 - After a failed mutating step, never repeat it unchanged. Use the automatic/read-only observation in the transcript and
   decide whether a different, justified step is appropriate.
@@ -144,8 +169,8 @@ LEAF_ACTION_TYPES = frozenset({"run_step", "call_action", "create_action"})
 REPLAYABLE_ACTION_TYPES = frozenset({"inspect_site", "ensure_map", "run_step", "call_action", "compute"})
 _COMPUTE_INPUT_FUNCTIONS = {
     "len", "sum", "min", "max", "sorted", "round", "abs", "int", "float", "str", "bool", "list",
-    "pluck", "where", "first", "join", "get", "lower", "upper", "strip", "split", "any", "all",
-    "zip", "enumerate", "date_iso", "date_diff_days",
+    "pluck", "where", "first", "join", "get", "replace", "lower", "upper", "strip", "split", "any", "all",
+    "zip", "enumerate", "date_iso", "date_diff_days", "parse_date", "fromisoformat", "strptime", "days_between",
 }
 
 
@@ -398,52 +423,6 @@ def _subject_key_in_text(key: str, text: str) -> bool:
     return bool(needle and re.search(r"(?<![a-z0-9])" + re.escape(needle) + r"(?![a-z0-9])", haystack))
 
 
-def _normalized_alnum_token(token: str) -> str:
-    """Lowercase one alphanumeric token, ignoring leading zeroes in every digit run."""
-    return re.sub(r"\d+", lambda match: match.group(0).lstrip("0") or "0", token.casefold())
-
-
-def _normalized_alnum_tokens(text: str) -> list[str]:
-    return [_normalized_alnum_token(token) for token in re.findall(r"[a-z0-9]+", (text or "").casefold())]
-
-
-def _label_core_spans(label: str, text: str) -> list[tuple[int, int]]:
-    """Token spans whose normalized alphanumeric core equals ``label``'s core.
-
-    Comparing contiguous token spans rather than plain substrings keeps ``PEP 8`` from matching
-    ``pep-0080`` while still allowing spelling variants such as ``pep-0008`` and ``PEP-8``.
-    """
-    label_tokens = _normalized_alnum_tokens(label)
-    text_tokens = _normalized_alnum_tokens(text)
-    if not label_tokens or not text_tokens:
-        return []
-    label_core = "".join(label_tokens)
-    spans = []
-    for start in range(len(text_tokens)):
-        for end in range(start + 1, len(text_tokens) + 1):
-            if "".join(text_tokens[start:end]) == label_core:
-                spans.append((start, end))
-    return spans
-
-
-def _specific_label_matches(labels: set[str] | frozenset[str], text: str) -> set[str]:
-    """Labels identified in text, preferring a longer overlapping contestant phrase."""
-    matches: list[tuple[str, tuple[int, int]]] = []
-    for label in labels:
-        for span in _label_core_spans(label, text):
-            matches.append((label, span))
-    specific = set()
-    for label, span in matches:
-        contained = any(
-            other != label and other_span[0] <= span[0] and span[1] <= other_span[1]
-            and other_span != span
-            for other, other_span in matches
-        )
-        if not contained:
-            specific.add(label)
-    return specific
-
-
 def _url_path_text(url: str) -> str:
     try:
         parsed = urlparse(url)
@@ -588,1213 +567,145 @@ def goal_hosts(goal: str) -> frozenset[str]:
     return frozenset(found)
 
 
-# ---------------------------------------------------------------- compute provenance
-# A provenance shape mirrors a compute result: "G" (derived from grounded inputs), "C" (planner
-# constant only) or "U" (ungrounded/unknown) at a leaf; dict/list where the expression builds a
-# literal container, so each output path carries its own provenance.
-
-def _shape_leaves(shape: Any):
-    if isinstance(shape, dict):
-        for value in shape.values():
-            yield from _shape_leaves(value)
-    elif isinstance(shape, list):
-        for value in shape:
-            yield from _shape_leaves(value)
-    else:
-        yield shape
-
-
-def _shape_grounded(shape: Any) -> bool:
-    """Grounded as a whole only when every leaf value derives from grounded inputs."""
-    leaves = list(_shape_leaves(shape))
-    return bool(leaves) and all(leaf == "G" for leaf in leaves)
-
-
-def _shape_leaf_state(shape: Any) -> str:
-    leaves = list(_shape_leaves(shape))
-    if not leaves:
-        return "C"
-    if all(leaf == "G" for leaf in leaves):
-        return "G"
-    if all(leaf == "C" for leaf in leaves):
-        return "C"
-    return "U"
-
-
-def _derive(shapes: list[Any]) -> str:
-    """Arithmetic over operands: any ungrounded operand taints it; constants may be operands (``p * 100``)."""
-    leaves = [leaf for shape in shapes for leaf in _shape_leaves(shape)]
-    if any(leaf not in ("G", "C") for leaf in leaves):
-        return "U"
-    return "G" if "G" in leaves else "C"
-
-
-def _all_of(shapes: list[Any]) -> str:
-    """Selection/aggregation over candidates: grounded only when every candidate is grounded."""
-    leaves = [leaf for shape in shapes for leaf in _shape_leaves(shape)]
-    if leaves and all(leaf == "G" for leaf in leaves):
-        return "G"
-    if all(leaf == "C" for leaf in leaves):
-        return "C"
-    return "U"
-
-
-def _shape_has_goal_label(shape: Any) -> bool:
-    return any(leaf == "L" for leaf in _shape_leaves(shape))
-
-
-def _shape_replace_goal_labels(shape: Any, replacement: str) -> Any:
-    """Replace goal-label leaves, preserving container structure and all non-label provenance."""
-    if shape == "L":
-        return replacement
-    if isinstance(shape, dict):
-        return {key: _shape_replace_goal_labels(value, replacement) for key, value in shape.items()}
-    if isinstance(shape, list):
-        return [_shape_replace_goal_labels(value, replacement) for value in shape]
-    return shape
-
-
-def _shape_after_grounded_selection(shape: Any, selector_shape: Any) -> Any:
-    """A goal label becomes evidence only through a grounded selector; otherwise it fails closed."""
-    if not _shape_has_goal_label(shape):
-        return shape
-    return _shape_replace_goal_labels(shape, "G" if _shape_grounded(selector_shape) else "U")
-
-
-# An origin shape mirrors a value like a provenance shape does, but its leaves are sets of
-# receipt-origin paths. ``None`` means the origin cannot be established; an empty frozenset is a
-# planner constant with no receipt origin. Container keys/indices are structural, so a field in a
-# copied object never degenerates into the union of the whole object.
-def _flatten_origin_shape(shape: Any) -> set[str] | None:
-    if shape is None:
-        return None
-    if isinstance(shape, (set, frozenset)):
-        return set(shape)
-    if isinstance(shape, dict):
-        out: set[str] = set()
-        for child in shape.values():
-            flat = _flatten_origin_shape(child)
-            if flat is None:
-                return None
-            out.update(flat)
-        return out
-    if isinstance(shape, list):
-        out = set()
-        for child in shape:
-            flat = _flatten_origin_shape(child)
-            if flat is None:
-                return None
-            out.update(flat)
-        return out
-    return None
-
-
-def _merge_origin_shapes(shapes: list[Any]) -> frozenset[str] | None:
-    out: set[str] = set()
-    for shape in shapes:
-        flat = _flatten_origin_shape(shape)
-        if flat is None:
-            return None
-        out.update(flat)
-    return frozenset(out)
-
-
-def _origin_path(parts: list[Any]) -> str:
-    return ".".join(str(part) for part in parts)
-
-
-def _origin_shape_from_value(value: Any, parts: list[Any]) -> Any:
-    """Per-leaf receipt origins for a value rooted at *parts* in one receipt."""
-    if isinstance(value, dict):
-        return {str(key): _origin_shape_from_value(child, [*parts, str(key)]) for key, child in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_origin_shape_from_value(child, [*parts, index]) for index, child in enumerate(value)]
-    return frozenset({_origin_path(parts)})
-
-
-def _origin_shape_at(shape: Any, path: list[str]) -> Any:
-    """Select an origin sub-path; an opaque leaf is a conservative superset of its sub-paths."""
-    cur = shape
-    for part in path:
-        if isinstance(cur, dict):
-            if part not in cur:
-                return None
-            cur = cur[part]
-        elif isinstance(cur, list):
-            if not part.isdigit() or int(part) >= len(cur):
-                return None
-            cur = cur[int(part)]
-        elif isinstance(cur, (set, frozenset)):
-            return cur
-        else:
-            return None
-    return cur
-
-
-def _origin_elements(shape: Any, value: Any) -> list[Any]:
-    """Element origin shapes for a sequence, using the whole-sequence union only as a superset."""
-    if not isinstance(value, (list, tuple)):
-        return []
-    if isinstance(shape, list) and len(shape) == len(value):
-        return list(shape)
-    flat = _flatten_origin_shape(shape)
-    if flat is None:
-        return [None] * len(value)
-    return [frozenset(flat)] * len(value)
-
-
-def _origin_shape_state(shape: Any) -> str:
-    if isinstance(shape, (set, frozenset)):
-        return "G" if shape else "C"
-    if isinstance(shape, (dict, list)):
-        if not shape:
-            return "C"
-        children = shape.values() if isinstance(shape, dict) else shape
-        states = [_origin_shape_state(child) for child in children]
-        if all(state == "G" for state in states):
-            return "G"
-        if all(state == "C" for state in states):
-            return "C"
-    return "U"
-
-
-def _merge_grounded_origins(shapes: list[Any]) -> frozenset[str] | None:
-    out: set[str] = set()
-    for shape in shapes:
-        flat = _flatten_origin_shape(shape)
-        if flat is None:
-            return None
-        out.update(flat)
-    return frozenset(out)
-
-
-def _matched_element_origin(shape: Any, values: Any, item: Any) -> frozenset[str] | None:
-    """Attribute one selected sequence item, merging only genuinely indistinguishable duplicates."""
-    elements = _origin_elements(shape, values)
-    if not elements:
-        return None
-    if isinstance(item, (dict, list, tuple)):
-        indexes = [i for i, value in enumerate(values) if value is item]
-        if not indexes:
-            indexes = [i for i, value in enumerate(values) if _same_value(value, item)]
-    else:
-        indexes = [i for i, value in enumerate(values) if _same_value(value, item)]
-    if not indexes:
-        return None
-    return _merge_origin_shapes([elements[i] for i in indexes])
-
-
-class _OriginEvaluator:
-    """Value-aware per-path origin interpretation of a compute expression.
-
-    Helper parameters such as filter literals and key paths are addressing/selection parameters:
-    they do not become origins of the selected record. When selection cannot be attributed, the
-    whole input union is used only when it is a proven superset; otherwise the result is unknown.
-    """
-
-    def __init__(self, input_origins: dict[str, Any], inputs: dict[str, Any]):
-        self.input_origins = input_origins
-        self.inputs = inputs
-
-    def _value(self, node: ast.AST) -> Any:
-        return evaluate(ast.unparse(node), self.inputs)
-
-    def shape(self, node: ast.AST) -> Any:
-        if isinstance(node, ast.Expression):
-            return self.shape(node.body)
-        if isinstance(node, ast.Constant):
-            return frozenset()
-        if isinstance(node, ast.Name):
-            return self.input_origins.get(node.id)
-        if isinstance(node, (ast.List, ast.Tuple)):
-            return [self.shape(child) for child in node.elts]
-        if isinstance(node, ast.Dict):
-            out: dict[str, Any] = {}
-            for key, child in zip(node.keys, node.values):
-                if not isinstance(key, ast.Constant):
-                    return None
-                out[str(key.value)] = self.shape(child)
-            return out
-        if isinstance(node, ast.IfExp):
-            test_shape = self.shape(node.test)
-            try:
-                branch = node.body if self._value(node.test) else node.orelse
-                branch_value = self._value(branch)
-            except Exception:  # noqa: BLE001 - unknown branch: use the conservative union
-                return _merge_origin_shapes([self.shape(node.body), self.shape(node.orelse)])
-            if branch_value is None and _origin_shape_state(test_shape) == "G":
-                return _merge_origin_shapes([test_shape])
-            return self.shape(branch)
-        if isinstance(node, ast.BoolOp):
-            try:
-                for index, value_node in enumerate(node.values):
-                    truthy = bool(self._value(value_node))
-                    last = index == len(node.values) - 1
-                    if (last or (isinstance(node.op, ast.And) and not truthy)
-                            or (isinstance(node.op, ast.Or) and truthy)):
-                        return self.shape(value_node)
-            except Exception:  # noqa: BLE001
-                pass
-            return _merge_origin_shapes([self.shape(value) for value in node.values])
-        if isinstance(node, ast.Subscript):
-            base = self.shape(node.value)
-            try:
-                index = self._value(node.slice)
-            except Exception:  # noqa: BLE001
-                return None
-            if isinstance(index, bool) or not isinstance(index, (str, int, float)):
-                return None
-            if isinstance(base, dict):
-                return base.get(str(index))
-            if isinstance(base, list):
-                if not isinstance(index, int) or isinstance(index, bool):
-                    return None
-                try:
-                    return base[index]
-                except IndexError:
-                    return None
-            return base if isinstance(base, (set, frozenset)) else None
-        if isinstance(node, ast.Attribute):
-            base = self.shape(node.value)
-            if isinstance(base, dict):
-                return base.get(node.attr)
-            return base if isinstance(base, (set, frozenset)) else None
-        if isinstance(node, ast.Call):
-            return self._call_shape(node)
-        if isinstance(node, ast.BinOp):
-            left, right = self.shape(node.left), self.shape(node.right)
-            try:
-                left_value, right_value = self._value(node.left), self._value(node.right)
-            except Exception:  # noqa: BLE001
-                return _merge_origin_shapes([left, right])
-            sequences = (list, tuple)
-            if (isinstance(node.op, ast.Add) and isinstance(left_value, sequences)
-                    and isinstance(right_value, sequences)):
-                return _origin_elements(left, left_value) + _origin_elements(right, right_value)
-            return _merge_origin_shapes([left, right])
-        shapes = [self.shape(child) for child in ast.iter_child_nodes(node) if isinstance(child, ast.expr)]
-        return _merge_origin_shapes(shapes)
-
-    def _call_name(self, node: ast.Call) -> tuple[str, list[Any]]:
-        if isinstance(node.func, ast.Name):
-            return node.func.id, []
-        if isinstance(node.func, ast.Attribute) and node.func.attr == "join":
-            return "join", [self.shape(node.func.value)]
-        return "", [self.shape(node.func)]
-
-    def _call_shape(self, node: ast.Call) -> Any:
-        name, func_inputs = self._call_name(node)
-        args = list(node.args)
-        if name in ("first", "last") and args:
-            return self._index_selection_shape(node, name, args)
-        if name in ("min", "max", "sorted") and args:
-            return self._selection_shape(node, args)
-        if name == "where" and args:
-            return self._where_shape(node, args)
-        if name == "pluck" and len(args) >= 2:
-            return self._pluck_shape(node, args)
-        if name == "get" and args:
-            return self._get_shape(node, args)
-        if name in ("any", "all") and args:
-            return self._any_all_shape(node, args)
-        if name == "zip":
-            return self._zip_shape(node)
-        if name == "enumerate" and args:
-            return self._enumerate_shape(node, args)
-        if name == "list" and args:
-            shape = self.shape(args[0])
-            try:
-                value = self._value(args[0])
-            except Exception:  # noqa: BLE001
-                value = None
-            if isinstance(shape, list) and isinstance(value, (list, tuple)) and len(shape) == len(value):
-                return list(shape)
-        shapes = [self.shape(arg) for arg in args]
-        shapes.extend(self.shape(keyword.value) for keyword in node.keywords)
-        shapes.extend(func_inputs)
-        return _merge_origin_shapes(shapes)
-
-    def _index_selection_shape(self, node: ast.Call, name: str, args: list[ast.expr]) -> Any:
-        seq_shape = self.shape(args[0])
-        try:
-            seq_value = self._value(args[0])
-            result = self._value(node)
-        except Exception:  # noqa: BLE001
-            return None
-        if not isinstance(seq_value, (list, tuple)):
-            return None
-        if seq_value:
-            elements = _origin_elements(seq_shape, seq_value)
-            index = 0 if name == "first" else len(seq_value) - 1
-            return elements[index] if index < len(elements) else None
-        if len(args) > 1:
-            return self.shape(args[1])
-        return frozenset() if result is None else None
-
-    def _selection_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
-        seq_shape = self.shape(args[0])
-        try:
-            seq_value = self._value(args[0])
-            result = self._value(node)
-        except Exception:  # noqa: BLE001
-            return None
-        if not isinstance(seq_value, (list, tuple)):
-            return None
-        if isinstance(result, list):
-            return [_matched_element_origin(seq_shape, seq_value, item) for item in result]
-        return _matched_element_origin(seq_shape, seq_value, result)
-
-    def _where_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
-        seq_shape = self.shape(args[0])
-        try:
-            seq_value = self._value(args[0])
-            result = self._value(node)
-        except Exception:  # noqa: BLE001
-            return None
-        if not isinstance(seq_value, (list, tuple)) or not isinstance(result, list):
-            return None
-        return [_matched_element_origin(seq_shape, seq_value, item) for item in result]
-
-    def _pluck_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
-        seq_shape = self.shape(args[0])
-        try:
-            seq_value = self._value(args[0])
-            key_path = self._value(args[1])
-            result = self._value(node)
-        except Exception:  # noqa: BLE001
-            return None
-        if not isinstance(seq_value, (list, tuple)) or not isinstance(result, list) or not isinstance(key_path, str):
-            return None
-        parts = key_path.split(".")
-        elements = _origin_elements(seq_shape, seq_value)
-        return [_origin_shape_at(element, parts) for element in elements]
-
-
-    @staticmethod
-    def _keyword_node(node: ast.Call, name: str) -> ast.expr | None:
-        for keyword in node.keywords:
-            if keyword.arg == name:
-                return keyword.value
-        return None
-
-    def _get_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
-        if len(args) < 2 or len(args) > 3:
-            return None
-        default_node = args[2] if len(args) > 2 else self._keyword_node(node, "default")
-        if len(args) > 2 and self._keyword_node(node, "default") is not None:
-            return None
-        obj_shape = self.shape(args[0])
-        try:
-            obj_value = self._value(args[0])
-            path = self._value(args[1])
-            if obj_value is None:
-                found = False
-                parts = []
-            else:
-                _value, found = _path_value_or_default(obj_value, path, None)
-                parts = _path_parts(obj_value, path) if found else []
-            default_value = self._value(default_node) if default_node is not None else None
-        except Exception:  # noqa: BLE001 - unknown path/existence: origin fails closed
-            return None
-        if found:
-            return _origin_shape_at(obj_shape, parts)
-        if default_value is None and _origin_shape_state(obj_shape) == "G":
-            return _merge_origin_shapes([obj_shape])
-        if default_node is None:
-            return frozenset()
-        return self.shape(default_node)
-
-    def _any_all_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
-        if len(args) != 1 or node.keywords:
-            return None
-        try:
-            values = self._value(args[0])
-            result = self._value(node)
-        except Exception:  # noqa: BLE001
-            return None
-        if not isinstance(values, (list, tuple)) or not isinstance(result, bool):
-            return None
-        elements = _origin_elements(self.shape(args[0]), values)
-        if len(elements) != len(values):
-            return None
-        if not values:
-            return frozenset()
-        states = [_origin_shape_state(shape) for shape in elements]
-        truthy = [bool(value) for value in values]
-        name = node.func.id if isinstance(node.func, ast.Name) else ""
-        witnesses = [index for index, yes in enumerate(truthy) if yes] if result else [
-            index for index, yes in enumerate(truthy) if not yes]
-        if (name == "any" and result) or (name == "all" and not result):
-            grounded = [elements[index] for index in witnesses if states[index] == "G"]
-            if grounded:
-                return _merge_grounded_origins(grounded)
-            return frozenset() if all(state == "C" for state in states) else None
-        if all(state == "G" for state in states):
-            return _merge_grounded_origins(elements)
-        return frozenset() if all(state == "C" for state in states) else None
-
-    def _zip_inputs(self, node: ast.Call) -> list[tuple[Any, Any]] | None:
-        inputs: list[tuple[Any, Any]] = []
-        for arg in node.args:
-            if isinstance(arg, ast.Starred):
-                try:
-                    expanded = self._value(arg.value)
-                except Exception:  # noqa: BLE001
-                    return None
-                if not isinstance(expanded, (list, tuple)):
-                    return None
-                shape = self.shape(arg.value)
-                shapes = _origin_elements(shape, expanded)
-                if len(shapes) != len(expanded):
-                    return None
-                for value, item_shape in zip(expanded, shapes):
-                    inputs.append((value, item_shape))
-            else:
-                try:
-                    value = self._value(arg)
-                except Exception:  # noqa: BLE001
-                    return None
-                inputs.append((value, self.shape(arg)))
-        return inputs
-
-    def _zip_shape(self, node: ast.Call) -> Any:
-        inputs = self._zip_inputs(node)
-        if inputs is None:
-            return None
-        if not inputs:
-            return []
-        sequences = []
-        for value, shape in inputs:
-            if not isinstance(value, (list, tuple)):
-                return None
-            sequences.append((value, _origin_elements(shape, value)))
-        width = min(len(value) for value, _shapes in sequences)
-        if len(sequences) * width > MAX_TOTAL_CELLS:
-            return None
-        out = []
-        for index in range(width):
-            row = []
-            for value, shapes in sequences:
-                row.append(shapes[index] if index < len(shapes) else None)
-            out.append(row)
-        return out
-
-    def _enumerate_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
-        if not args:
-            return None
-        start_node = args[1] if len(args) > 1 else self._keyword_node(node, "start")
-        if len(args) > 1 and self._keyword_node(node, "start") is not None:
-            return None
-        try:
-            values = self._value(args[0])
-            if start_node is not None:
-                self._value(start_node)
-            result = self._value(node)
-        except Exception:  # noqa: BLE001
-            return None
-        if not isinstance(values, (list, tuple)) or not isinstance(result, list):
-            return None
-        index_shape = self.shape(start_node) if start_node is not None else frozenset()
-        elements = _origin_elements(self.shape(args[0]), values)
-        if len(elements) != len(result) or len(result) * 2 > MAX_TOTAL_CELLS:
-            return None
-        out = []
-        for element in elements:
-            out.append([index_shape, element])
-        return out
-
-
-# Helpers whose result is one (or a reordering) of their input elements, and helpers whose result
-# aggregates or converts their first (data) argument. Other arguments are parameters (key, default,
-# ndigits, path, comparison value) and may be planner constants, but never ungrounded values.
-_SELECTOR_HELPERS = {"first", "min", "max", "sorted"}
-_AGGREGATE_HELPERS = {"sum", "len", "round", "abs", "int", "float", "str", "bool", "list", "join", "pluck", "where"}
-_TRANSFORM_HELPERS = {"lower", "upper", "strip", "split", "any", "all", "date_iso", "date_diff_days"}
-
-# Comparative language is domain-independent ordering evidence.  Output keys such as max_tablet do
-# not match these word-boundary patterns because '_' is a word character.  Bare more/most/less/least
-# are deliberately absent from the generic patterns: their object determines the metric, so they are
-# resolved separately and unresolved uses fail closed.
-_MAX_ORDER_RE = re.compile(
-    r"\b(?:max|maximum|maximal|greatest|highest|largest|biggest|higher|greater|larger|"
-    r"bigger|longer|longest)\b",
+_TARGET_WORD = r"[A-Za-z][\w+.#-]*"
+_TARGET_ENTITY_PATTERN = (
+    r"(?!(?:major|minor|patch)\b)" + _TARGET_WORD +
+    r"(?:\s+(?!(?:major|minor|patch)\b)" + _TARGET_WORD + r"){0,4}?"
+)
+_TARGET_VERSION_PATTERN = r"v?\d+(?:\.\d+)*(?:[-+][\w.-]*)?"
+_TARGET_VERSIONED_RE = re.compile(
+    r"\b(?P<entity>" + _TARGET_ENTITY_PATTERN + r")\s+"
+    r"(?:(?P<qualifier>major|minor|patch)\s+)?(?:version|release)\s+"
+    r"(?P<version>" + _TARGET_VERSION_PATTERN + r")\b",
     re.I,
 )
-_MIN_ORDER_RE = re.compile(
-    r"\b(?:min|minimum|minimal|lowest|smallest|fewest|lower|smaller|fewer|shorter|shortest)\b",
+# Adjacent entity/version forms ("curl 99.0.0", "PostgreSQL 99") are the same target.  The
+# inverse is deliberately not true: a bare number is never an identity by itself.
+_TARGET_BARE_VERSION_RE = re.compile(
+    r"\b(?P<entity>" + _TARGET_ENTITY_PATTERN + r")\s+"
+    r"(?P<version>" + _TARGET_VERSION_PATTERN + r")\b",
     re.I,
 )
-_MODIFIER_RE = r"(?:(more|most|less|least)\s+)?"
-_COST_MIN_ORDER_RE = re.compile(
-    r"\b" + _MODIFIER_RE +
-    r"(?:affordable|cheap|cheaper|cheapest|inexpensive|low(?:er|est)?(?:\s+|-)cost|"
-    r"low(?:\s+|-)priced|budget(?:\s+|-)friendly)\b",
-    re.I,
-)
-_COST_MAX_ORDER_RE = re.compile(
-    r"\b" + _MODIFIER_RE +
-    r"(?:expensive|costly|costlier|costliest|pricey|pricier|priciest|"
-    r"high(?:er|est)?(?:\s+|-)cost|high(?:\s+|-)priced)\b",
-    re.I,
-)
-_TIME_MIN_ORDER_RE = re.compile(
-    r"\b" + _MODIFIER_RE + r"(?:earlier|earliest|older|oldest|first|sooner|soonest)\b",
-    re.I,
-)
-_TIME_MAX_ORDER_RE = re.compile(
-    r"\b" + _MODIFIER_RE + r"(?:later|latest|newer|newest|last)\b",
-    re.I,
-)
-_UNRESOLVED_ORDER_RE = re.compile(
-    r"\b(?:better|best|worse|worst|preferable|preferred|superior|inferior)\b",
-    re.I,
-)
-_MORE_ORDER_RE = re.compile(r"\b(?:more|most|less|least)\b", re.I)
+_TARGET_LEADING_STOPWORDS = {
+    "a", "an", "and", "are", "as", "ascertain", "at", "be", "by", "calculate", "check", "checking", "compare", "confirm", "do", "does",
+    "again", "date", "dates", "determine", "evaluate", "fetch", "find", "for", "from", "get", "give", "identify", "if", "in", "inspect", "investigate", "is", "it", "listed", "look", "lookup", "neither", "of", "on",
+    "open", "or", "please", "provide", "release", "releases", "report", "return", "search", "see", "show", "state", "tell", "the", "their", "then", "to", "up", "verify",
+    "version", "versions", "what", "when", "whether", "which", "with",
+}
+_TARGET_TRAILING_STOPWORDS = {"major", "minor", "patch", "release", "releases", "version", "versions"}
 
 
-class _ProvenanceEvaluator:
-    """Conservative abstract interpretation of a compute expression over input provenance."""
+def _normalized_alnum_phrase(value: Any) -> str:
+    return "-".join(re.findall(r"[a-z0-9]+", str(value or "").casefold()))
 
-    def __init__(self, names: dict[str, str], inputs: dict[str, Any], goal_text: str = "",
-                 input_origins: dict[str, Any] | None = None,
-                 label_binding: Any = None, origin_canonicalizer: Any = None):
-        self.names = names
-        self.inputs = inputs
-        self.goal_text = goal_text or ""
-        self.input_origins = input_origins or {}
-        self.label_binding = label_binding
-        self.origin_canonicalizer = origin_canonicalizer
 
-    def _value(self, node: ast.AST) -> Any:
-        return evaluate(ast.unparse(node), self.inputs)
+def _normalized_target_version(value: Any) -> str:
+    text = str(value or "").strip().casefold()
+    if text.startswith("v") and len(text) > 1 and text[1].isdigit():
+        text = text[1:]
+    if not re.fullmatch(_TARGET_VERSION_PATTERN, text, re.I):
+        return ""
+    return text
 
-    def shape(self, node: ast.AST) -> Any:
-        if isinstance(node, ast.Expression):
-            return self.shape(node.body)
-        if isinstance(node, ast.Constant):
-            if (isinstance(node.value, str) and node.value.strip() and
-                    re.search(r"(?<!\w)" + re.escape(node.value) + r"(?!\w)", self.goal_text)):
-                return "L"
-            return "C"
-        if isinstance(node, ast.Name):
-            return self.names.get(node.id, "U")
-        if isinstance(node, (ast.List, ast.Tuple)):
-            return [self.shape(e) for e in node.elts]
-        if isinstance(node, ast.Dict):
-            out: dict[str, Any] = {}
-            for key, value in zip(node.keys, node.values):
-                if not isinstance(key, ast.Constant):
-                    return "U"
-                out[str(key.value)] = self.shape(value)
-            return out
-        if isinstance(node, ast.IfExp):
-            test_shape = self.shape(node.test)
-            try:
-                branch = node.body if self._value(node.test) else node.orelse
-                branch_value = self._value(branch)
-            except Exception:  # noqa: BLE001 - unknown branch: grounded only if both branches are
-                body = self._label_selection_shape(node, node.body, test_shape)
-                orelse = self._label_selection_shape(node, node.orelse, test_shape)
-                return "G" if _shape_grounded(body) and _shape_grounded(orelse) else "U"
-            if branch_value is None and _shape_grounded(test_shape):
-                return _derive([test_shape])
-            return self._label_selection_shape(node, branch, test_shape)
-        if isinstance(node, ast.BoolOp):
-            try:
-                for i, value_node in enumerate(node.values):
-                    truthy = bool(self._value(value_node))
-                    last = i == len(node.values) - 1
-                    if (last or (isinstance(node.op, ast.And) and not truthy)
-                            or (isinstance(node.op, ast.Or) and truthy)):
-                        return self.shape(value_node)
-            except Exception:  # noqa: BLE001 - unknown operand: grounded only if all operands are
-                pass
-            shapes = [self.shape(v) for v in node.values]
-            return "G" if all(_shape_grounded(s) for s in shapes) else "U"
-        if isinstance(node, ast.Subscript):
-            base = self.shape(node.value)
-            index_node = node.slice
-            constant_index = isinstance(index_node, ast.Constant) and isinstance(index_node.value, (str, int))
-            index_shape = "C" if constant_index else self.shape(index_node)
-            if isinstance(base, (dict, list)):
-                try:
-                    index = self._value(index_node)
-                except Exception:  # noqa: BLE001
-                    index = None
-                if isinstance(base, dict) and isinstance(index, (str, int, float, bool)):
-                    return base.get(str(index), "U")
-                if isinstance(base, list) and isinstance(index, int) and not isinstance(index, bool):
-                    try:
-                        return base[index]
-                    except IndexError:
-                        return "U"
-                return "G" if _shape_grounded(base) and _derive([index_shape]) != "U" else "U"
-            # A constant dict/list key is addressing syntax, not answer evidence; the selected
-            # element carries its container's provenance.
-            return "U" if _derive([index_shape]) == "U" else base
-        if isinstance(node, ast.Attribute):
-            base = self.shape(node.value)
-            if isinstance(base, dict):
-                return base.get(node.attr, "U")
-            if isinstance(base, list):
-                return "U"
-            return base
-        if isinstance(node, ast.Call):
-            return self._call_shape(node)
-        if isinstance(node, ast.BinOp):
-            return self._binop_shape(node)
-        children: list[Any] = []
-        for child in ast.iter_child_nodes(node):
-            if isinstance(child, ast.expr):
-                children.append(self.shape(child))
-        return _derive(children)
 
-    def _label_selection_shape(self, if_node: ast.IfExp, branch: ast.AST, test_shape: Any) -> Any:
-        """A goal label is evidence only for a valid candidate choice and comparison."""
-        shape = self.shape(branch)
-        if not _shape_has_goal_label(shape):
-            return shape
-        ok = self._valid_goal_label_if(if_node) and _shape_grounded(test_shape)
-        return _shape_replace_goal_labels(shape, "G" if ok else "U")
-
-    @staticmethod
-    def _whole_label_matches(label: str, text: str) -> list[re.Match[str]]:
-        return list(re.finditer(r"(?<!\w)" + re.escape(label) + r"(?!\w)", text))
-
-    def _label_has_standalone_goal_occurrence(self, label: str) -> bool:
-        """Whether ``label`` occurs as its own contestant phrase, not only inside a longer one.
-
-        Word-boundary matching alone cannot distinguish candidate ``Alpha`` from the longer candidate
-        ``Alpha Prime``.  An occurrence adjacent to a capitalized/numeric non-function word is part of
-        that longer phrase.  A separate unembedded occurrence is still valid, which is what makes a
-        genuine ``Tea`` / ``Black Tea`` comparison legitimate.
-        """
-        stopwords = {
-            "a", "an", "and", "are", "as", "between", "both", "by", "choose", "compare",
-            "determine", "each", "find", "for", "from", "in", "inspect", "is", "of", "on",
-            "open", "or", "pick", "select", "the", "then", "to", "which", "with",
-        }
-        exact_quote_spans: list[tuple[int, int]] = []
-        for quoted in re.finditer(r"(['\"])(.*?)\1", self.goal_text, flags=re.S):
-            inner = quoted.group(2)
-            if " ".join(inner.split()) == label:
-                exact_quote_spans.append((quoted.start(2), quoted.end(2)))
-        for match in self._whole_label_matches(label, self.goal_text):
-            if any(start <= match.start() and match.end() <= end for start, end in exact_quote_spans):
-                return True
-            before = self.goal_text[:match.start()]
-            after = self.goal_text[match.end():]
-            embedded = False
-            previous = re.search(r"([A-Z0-9][\w-]*)\s$", before)
-            if previous and previous.group(1).casefold() not in stopwords:
-                embedded = True
-            following = re.match(r"\s+([A-Z0-9][\w-]*)(?:\W|$)", after)
-            if following and following.group(1).casefold() not in stopwords:
-                embedded = True
-            if not embedded:
-                return True
+def _target_version_value_matches(target: dict[str, Any], value: Any) -> bool:
+    """Whether evidence text names the target version, with major qualifiers admitting their minor lines."""
+    version_key = str(target.get("version_key") or "")
+    if not version_key:
         return False
+    normalized = _normalized_target_version(value)
+    if normalized == version_key:
+        return True
+    return bool(
+        str(target.get("qualifier") or "").casefold() == "major"
+        and re.fullmatch(r"\d+", version_key)
+        and re.match(re.escape(version_key) + r"[.+-]", normalized)
+    )
 
-    def _valid_goal_label_if(self, node: ast.IfExp) -> bool:
-        branches = [node.body, node.orelse]
-        labels: list[str] = []
-        for branch in branches:
-            if not isinstance(branch, ast.Constant) or not isinstance(branch.value, str) or not branch.value.strip():
-                return False
-            labels.append(branch.value.strip())
-        if len(set(labels)) != len(labels):
-            return False
-        for label in labels:
-            # Labels must occur as whole phrases with the same spelling/case as the goal.  Binding to
-            # the compared records below is what excludes partial candidates such as "Tea" for "Black Tea"
-            # when "Tea" itself is not a contestant, while still permitting a legitimate Tea/Black Tea pair.
-            if not self._label_has_standalone_goal_occurrence(label):
-                return False
-        return self._valid_label_comparison(node.test, labels)
 
-    def _source_paths(self, node: ast.AST) -> set[str] | None:
-        """Flatten canonical value-aware per-path origins of one expression."""
-        shape = _OriginEvaluator(self.input_origins, self.inputs).shape(node)
-        paths = _flatten_origin_shape(shape)
-        if paths is None or self.origin_canonicalizer is None:
-            return paths
-        return {self.origin_canonicalizer(path) for path in paths}
-
-    @staticmethod
-    def _paths_overlap(left: set[str], right: set[str]) -> bool:
-        for a in left:
-            for b in right:
-                if a == b or a.startswith(b + ".") or b.startswith(a + "."):
-                    return True
+def _target_version_in_text(target: dict[str, Any], text: Any) -> bool:
+    """Whether a version token inside free text is exactly/compatibly the target version."""
+    if not isinstance(text, str) or not text:
         return False
+    return any(
+        _target_version_value_matches(target, match.group(0))
+        for match in re.finditer(r"(?<![\w])" + _TARGET_VERSION_PATTERN + r"(?![\w])", text, re.I)
+    )
 
-    def _operand_binds_label(self, operand: ast.AST, label: str, peer_operand: ast.AST | None = None,
-                             contestant_labels: frozenset[str] | None = None) -> bool:
-        if self.label_binding is None:
-            return False
-        paths = self._source_paths(operand)
-        if paths is None or not paths:
-            return False
-        peer_paths = self._source_paths(peer_operand) if peer_operand is not None else None
-        if peer_operand is not None and (peer_paths is None or not peer_paths):
-            return False
-        try:
-            return bool(self.label_binding(
-                frozenset(paths), label,
-                frozenset(peer_paths) if peer_paths is not None else None,
-                contestant_labels,
-            ))
-        except Exception:  # noqa: BLE001 - label evidence fails closed
-            return False
 
-    @staticmethod
-    def _flip_direction(direction: str) -> str:
-        return "min" if direction == "max" else "max"
+def _clean_target_entity(value: str, *, allow_single_stopword: bool = False) -> str:
+    words = [word.strip() for word in str(value or "").strip().split() if word.strip()]
+    preserve_single = allow_single_stopword and len(words) == 1
+    # Regex extraction starts at the earliest compatible word, so a nearby bare domain can be
+    # captured as context before the real entity. Domains are locations, never entity names.
+    words = [
+        word for word in words
+        if not (
+            word.strip(".;:,()[]").islower()
+            and re.fullmatch(r"(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+", word.strip(".;:,()[]"))
+        )
+    ]
+    while not preserve_single and words and words[0].casefold() in _TARGET_LEADING_STOPWORDS:
+        words.pop(0)
+    while words and words[-1].casefold() in _TARGET_TRAILING_STOPWORDS:
+        words.pop()
+    # The capture is bounded so nearby request wording cannot become part of a long purported
+    # entity.  When it did capture context anyway, the immediately adjacent trailing words are the
+    # most plausible entity phrase.
+    if len(words) > 4:
+        words = words[-4:]
+    entity = " ".join(words).strip()
+    if not entity or (not preserve_single and entity.casefold() in _TARGET_LEADING_STOPWORDS) or entity.casefold() in _TARGET_TRAILING_STOPWORDS:
+        return ""
+    # A multi-word proper entity normally carries capitalization somewhere.  Rejecting an
+    # all-lowercase run such as "bare shared" keeps a shared number from inventing an identity,
+    # while one-word lowercase project names ("curl", "django") remain valid.
+    if len(words) > 1 and all(word.islower() for word in words):
+        return ""
+    return entity
 
-    def _requested_order_direction(self) -> str | None:
-        """The extremum requested by the goal, or ``unresolved`` for an unknown comparison.
 
-        Inverse-cost and temporal words carry their own polarity (``more affordable`` is a minimum,
-        while ``more expensive`` is a maximum).  Other ``more``/``less`` phrases select a maximum or
-        minimum of their stated metric.  Judgment words such as ``better`` do not state which metric
-        or ordering to use, so label evidence fails closed rather than guessing.
-        """
-        goal = self.goal_text.casefold()
-        directions: set[str] = set()
-        explicit = False
-        unresolved = False
-        masked = goal
-
-        def blank(match: re.Match[str]) -> None:
-            nonlocal masked
-            masked = masked[:match.start()] + " " * (match.end() - match.start()) + masked[match.end():]
-
-        def add_specific(pattern: re.Pattern[str], base_direction: str) -> None:
-            nonlocal explicit
-            for match in pattern.finditer(goal):
-                explicit = True
-                direction = base_direction
-                modifier = (match.group(1) or "").casefold()
-                if modifier in {"less", "least"}:
-                    direction = self._flip_direction(direction)
-                directions.add(direction)
-                blank(match)
-
-        # Specific inverse/direct meanings win over the bare modifier: "more affordable" means the
-        # minimum price, while "more expensive" means the maximum.
-        add_specific(_COST_MIN_ORDER_RE, "min")
-        add_specific(_COST_MAX_ORDER_RE, "max")
-        add_specific(_TIME_MIN_ORDER_RE, "min")
-        add_specific(_TIME_MAX_ORDER_RE, "max")
-
-        if _UNRESOLVED_ORDER_RE.search(masked):
-            explicit = True
-            unresolved = True
-
-        for pattern, direction in ((_MAX_ORDER_RE, "max"), (_MIN_ORDER_RE, "min")):
-            for match in pattern.finditer(masked):
-                explicit = True
-                directions.add(direction)
-                blank(match)
-
-        for match in _MORE_ORDER_RE.finditer(masked):
-            explicit = True
-            directions.add("max" if match.group(0).casefold() in {"more", "most"} else "min")
-            blank(match)
-
-        if unresolved or len(directions) > 1:
-            return "unresolved" if explicit else None
-        if len(directions) == 1:
-            return next(iter(directions))
+def _target_spec(entity: str, version: str | None = None, *, span: tuple[int, int] | None = None,
+                 qualifier: str | None = None, allow_single_stopword: bool = False) -> dict[str, Any] | None:
+    entity = _clean_target_entity(entity, allow_single_stopword=allow_single_stopword)
+    if not entity:
         return None
-
-    def _valid_label_comparison(self, node: ast.AST, labels: list[str]) -> bool:
-        if not isinstance(node, ast.Compare) or len(node.ops) != 1 or len(node.comparators) != 1:
-            return False
-        if not isinstance(node.ops[0], (ast.Lt, ast.LtE, ast.Gt, ast.GtE)):
-            return False
-        left_node = node.left
-        right_node = node.comparators[0]
-        try:
-            if ast.unparse(left_node) == ast.unparse(right_node):
-                return False
-            left_value = self._value(left_node)
-            right_value = self._value(right_node)
-        except Exception:  # noqa: BLE001
-            return False
-        # Equality does not select a winner for either branch, even under <=/>=.
-        try:
-            if left_value == right_value:
-                return False
-        except Exception:  # noqa: BLE001
-            return False
-        left_shape = self.shape(left_node)
-        right_shape = self.shape(right_node)
-        if not (_shape_grounded(left_shape) and _shape_grounded(right_shape)):
-            return False
-        left_paths = self._source_paths(left_node)
-        right_paths = self._source_paths(right_node)
-        if left_paths is None or right_paths is None or not left_paths or not right_paths:
-            return False
-        if self._paths_overlap(left_paths, right_paths):
-            return False
-        # Branch position alone does not identify the winner.  When the goal asks for a maximum,
-        # ``"B" if a < b else "A"`` selects the right operand in the true branch; when it asks for
-        # a minimum, the same operator selects the left operand directly.  If the goal states no
-        # extremum, retain the conservative direct reading used for neutral "which wins" comparisons.
-        direction = self._requested_order_direction()
-        if direction == "unresolved":
-            return False
-        less_than = isinstance(node.ops[0], (ast.Lt, ast.LtE))
-        inverted = ((direction == "max" and less_than)
-                    or (direction == "min" and not less_than))
-        body_operand = right_node if inverted else left_node
-        orelse_operand = left_node if inverted else right_node
-        contestants = frozenset(labels)
-        return (self._operand_binds_label(body_operand, labels[0], orelse_operand, contestants)
-                and self._operand_binds_label(orelse_operand, labels[1], body_operand, contestants))
-
-    def _binop_shape(self, node: ast.BinOp) -> Any:
-        """Arithmetic derives; sequence concatenation keeps each element's own provenance.
-
-        ``grounded_rows + [literal]`` is a list whose last element is a planner constant, so a later
-        selection that lands on it is not grounded. Any other sequence operator (repetition, or an
-        operand whose value cannot be evaluated) is grounded only when every element is.
-        """
-        left, right = self.shape(node.left), self.shape(node.right)
-        try:
-            left_value, right_value = self._value(node.left), self._value(node.right)
-        except Exception:  # noqa: BLE001 - unknown operand values: fail closed for any container
-            return _all_of([left, right])
-        sequences = (list, tuple)
-        if not isinstance(left_value, sequences) and not isinstance(right_value, sequences):
-            return _derive([left, right])
-        if isinstance(node.op, ast.Add) and isinstance(left_value, sequences) and isinstance(right_value, sequences):
-            return _element_shapes(left, left_value) + _element_shapes(right, right_value)
-        return _all_of([left, right])
-
-    def _parameter_shape(self, node: ast.AST) -> Any:
-        shape = self.shape(node)
-        return "C" if shape == "L" else shape
-
-    def _call_shape(self, node: ast.Call) -> Any:
-        """Per-helper provenance: a selection is its selected element's; an aggregate needs grounded data."""
-        if isinstance(node.func, ast.Name):
-            name = node.func.id
-            func_inputs: list[Any] = []
-        elif isinstance(node.func, ast.Attribute) and node.func.attr == "join":
-            name = "join"  # "sep".join(values): the separator is a parameter
-            func_inputs = [self.shape(node.func.value)]
-        else:
-            name = ""
-            func_inputs = [self.shape(node.func)]
-        args = list(node.args)
-        keyword_nodes = [(kw.arg, kw.value) for kw in node.keywords]
-        keywords = [value for _name, value in keyword_nodes]
-        if name == "get" and args:
-            return self._get_shape(node, args)
-        if name in ("any", "all") and args:
-            return self._any_all_shape(node, args)
-        if name == "zip":
-            return self._zip_shape(node)
-        if name == "enumerate" and args:
-            return self._enumerate_shape(node, args)
-        if name in _TRANSFORM_HELPERS and args:
-            return self._transform_shape(node, name, args, keywords, func_inputs)
-        if name in _SELECTOR_HELPERS and args:
-            # first(values, default): the default is a candidate result, not a parameter.
-            n_candidates = 2 if name == "first" else 1
-            params = [self._parameter_shape(a) for a in args[n_candidates:] + keywords] + func_inputs
-            if any(_derive([p]) == "U" for p in params):
-                return "U"
-            return self._selection_shape(node, name, args[:n_candidates])
-        if name in _AGGREGATE_HELPERS and args:
-            if name == "sum":
-                return self._sum_shape(args, keyword_nodes, func_inputs)
-            params = [self._parameter_shape(a) for a in args[1:] + keywords] + func_inputs
-            if any(_derive([p]) == "U" for p in params):
-                return "U"
-            return _all_of([self.shape(args[0])])
-        # Unknown helper (or no arguments): grounded only if every input is.
-        return _all_of([self.shape(a) for a in args + keywords] + func_inputs)
-
-    @staticmethod
-    def _keyword_node(node: ast.Call, name: str) -> ast.expr | None:
-        for keyword in node.keywords:
-            if keyword.arg == name:
-                return keyword.value
+    entity_key = _normalized_alnum_phrase(entity)
+    if not entity_key or re.fullmatch(r"v?(?:\d+(?:-\d+)*)", entity_key):
         return None
-
-    def _get_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
-        if len(args) < 2 or len(args) > 3:
-            return "U"
-        if _derive([self._parameter_shape(args[1])]) == "U":
-            return "U"
-        default_node = args[2] if len(args) > 2 else self._keyword_node(node, "default")
-        if len(args) > 2 and self._keyword_node(node, "default") is not None:
-            return "U"
-        obj_shape = self.shape(args[0])
-        try:
-            obj_value = self._value(args[0])
-            path = self._value(args[1])
-            if obj_value is None:
-                found = False
-                parts = []
-            else:
-                _value, found = _path_value_or_default(obj_value, path, None)
-                parts = _path_parts(obj_value, path) if found else []
-            default_value = self._value(default_node) if default_node is not None else None
-        except Exception:  # noqa: BLE001 - unknown path/existence: provenance fails closed
-            return "U"
-        if found:
-            return _shape_at(obj_shape, parts)
-        if default_value is None and _shape_grounded(obj_shape):
-            return _derive([obj_shape])
-        if default_node is None:
-            return "C"
-        return self.shape(default_node)
-
-    def _any_all_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
-        if len(args) != 1 or node.keywords:
-            return "U"
-        try:
-            values = self._value(args[0])
-            result = self._value(node)
-        except Exception:  # noqa: BLE001
-            return "U"
-        if not isinstance(values, (list, tuple)) or not isinstance(result, bool):
-            return "U"
-        elements = _element_shapes(self.shape(args[0]), values)
-        if len(elements) != len(values):
-            return "U"
-        if not values:
-            return "C"
-        states = [_shape_leaf_state(shape) for shape in elements]
-        truthy = [bool(value) for value in values]
-        name = node.func.id if isinstance(node.func, ast.Name) else ""
-        witnesses = [index for index, yes in enumerate(truthy) if yes] if result else [
-            index for index, yes in enumerate(truthy) if not yes]
-        if (name == "any" and result) or (name == "all" and not result):
-            if any(states[index] == "G" for index in witnesses):
-                return "G"
-            return "C" if all(state == "C" for state in states) else "U"
-        if all(state == "G" for state in states):
-            return "G"
-        return "C" if all(state == "C" for state in states) else "U"
-
-    def _zip_inputs(self, node: ast.Call) -> list[tuple[Any, Any]] | None:
-        inputs: list[tuple[Any, Any]] = []
-        for arg in node.args:
-            if isinstance(arg, ast.Starred):
-                try:
-                    expanded = self._value(arg.value)
-                except Exception:  # noqa: BLE001
-                    return None
-                if not isinstance(expanded, (list, tuple)):
-                    return None
-                shape = self.shape(arg.value)
-                shapes = _element_shapes(shape, expanded) if isinstance(expanded, (list, tuple)) else []
-                if len(shapes) != len(expanded):
-                    return None
-                for value, item_shape in zip(expanded, shapes):
-                    inputs.append((value, item_shape))
-            else:
-                try:
-                    value = self._value(arg)
-                except Exception:  # noqa: BLE001
-                    return None
-                inputs.append((value, self.shape(arg)))
-        return inputs
-
-    def _zip_shape(self, node: ast.Call) -> Any:
-        inputs = self._zip_inputs(node)
-        if inputs is None:
-            return "U"
-        if not inputs:
-            return []
-        sequences = []
-        for value, shape in inputs:
-            if not isinstance(value, (list, tuple)):
-                return "U"
-            sequences.append((value, _element_shapes(shape, value)))
-        width = min(len(value) for value, _shapes in sequences)
-        if len(sequences) * width > MAX_TOTAL_CELLS:
-            return "U"
-        out = []
-        for index in range(width):
-            row = []
-            for value, shapes in sequences:
-                row.append(shapes[index] if index < len(shapes) else "U")
-            out.append(row)
-        return out
-
-    def _enumerate_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
-        if not args:
-            return "U"
-        start_node = args[1] if len(args) > 1 else self._keyword_node(node, "start")
-        if len(args) > 1 and self._keyword_node(node, "start") is not None:
-            return "U"
-        start_shape = self._parameter_shape(start_node) if start_node is not None else "C"
-        if _derive([start_shape]) == "U":
-            return "U"
-        try:
-            values = self._value(args[0])
-            result = self._value(node)
-        except Exception:  # noqa: BLE001
-            return "U"
-        if not isinstance(values, (list, tuple)) or not isinstance(result, list):
-            return "U"
-        elements = _element_shapes(self.shape(args[0]), values)
-        if len(elements) != len(result) or len(result) * 2 > MAX_TOTAL_CELLS:
-            return "U"
-        index_shape = _derive([start_shape])
-        out = []
-        for element in elements:
-            out.append([index_shape, element])
-        return out
-
-    def _transform_shape(self, node: ast.Call, name: str, args: list[ast.expr],
-                         keywords: list[ast.expr], func_inputs: list[Any]) -> Any:
-        data_count = 2 if name == "date_diff_days" else 1
-        if len(args) < data_count:
-            return "U"
-        params = [self._parameter_shape(a) for a in args[data_count:] + keywords] + func_inputs
-        if any(_derive([p]) == "U" for p in params):
-            return "U"
-        data_shape = _derive([self.shape(a) for a in args[:data_count]])
-        if name != "split":
-            return data_shape
-        try:
-            result = self._value(node)
-        except Exception:  # noqa: BLE001
-            return "U"
-        if not isinstance(result, list):
-            return "U"
-        return [data_shape] * len(result)
-
-    def _sum_shape(self, args: list[ast.expr], keyword_nodes: list[tuple[str | None, ast.expr]],
-                   func_inputs: list[Any]) -> Any:
-        """Provenance of sum(values, start=0, key=...).
-
-        A zero start is the additive identity: it is a parameter and does not contribute provenance.
-        A non-zero start is itself an addend wherever it appears, so it must be grounded just like every
-        element.  On a verified-empty collection a zero start therefore stays grounded (the zero records
-        the verified emptiness); on a planner-literal empty list it is only constant, never page evidence.
-        """
-        data_shape = self.shape(args[0])
-        start_node = args[1] if len(args) > 1 else None
-        parameter_nodes = list(args[2:] if len(args) > 1 else args[1:])
-        for keyword, value in keyword_nodes:
-            if keyword == "start":
-                if start_node is not None:
-                    return "U"  # duplicate start: evaluation will fail, so provenance fails closed
-                start_node = value
-            else:
-                parameter_nodes.append(value)
-        params = [self._parameter_shape(a) for a in parameter_nodes] + func_inputs
-        if any(_derive([p]) == "U" for p in params):
-            return "U"
-        contributors = [data_shape]
-        if start_node is not None:
-            start_shape = self.shape(start_node)
-            try:
-                start_value = self._value(start_node)
-                nonzero = bool(start_value != 0)
-            except Exception:  # noqa: BLE001 - cannot prove identity: treat the initializer as contributing
-                nonzero = True
-            if nonzero:
-                contributors.append(start_shape)
-        return _all_of(contributors)
-
-    def _selection_key_path(self, node: ast.Call, name: str) -> str | None:
-        key_node = node.args[1] if name in ("min", "max", "sorted") and len(node.args) > 1 else None
-        for keyword in node.keywords:
-            if keyword.arg == "key":
-                key_node = keyword.value
-        if key_node is None:
-            return None
-        try:
-            value = self._value(key_node)
-        except Exception:  # noqa: BLE001
-            return None
-        return value if isinstance(value, str) and value else None
-
-    def _selection_shape(self, node: ast.Call, name: str, candidate_nodes: list[ast.expr]) -> Any:
-        seq_shape = self.shape(candidate_nodes[0])
-        default_shape = self.shape(candidate_nodes[1]) if len(candidate_nodes) > 1 else "C"
-        try:
-            seq_value = self._value(candidate_nodes[0])
-            result = self._value(node)
-        except Exception:  # noqa: BLE001 - selection not attributable: every candidate must be grounded
-            return _all_of([seq_shape, default_shape] if name == "first" else [seq_shape])
-        if not isinstance(seq_shape, list):
-            if name == "first" and not seq_value:
-                return default_shape
-            return _all_of([seq_shape])
-        if not isinstance(seq_value, (list, tuple)) or len(seq_value) != len(seq_shape):
-            return _all_of([seq_shape, default_shape] if name == "first" else [seq_shape])
-
-        key_path = self._selection_key_path(node, name)
-        key_parts = key_path.split(".") if key_path else []
-
-        def key_grounded(item_shape: Any) -> bool:
-            return bool(key_parts) and _shape_grounded(_shape_at(item_shape, key_parts))
-
-        # A winning label is comparison provenance only when every candidate's comparison key
-        # is grounded; otherwise an unmeasured candidate could have won.
-        all_keys_grounded = bool(key_parts) and all(key_grounded(item_shape) for item_shape in seq_shape)
-
-        def candidate_shape(index: int) -> Any:
-            shape = seq_shape[index]
-            if all_keys_grounded and key_grounded(shape):
-                return _shape_replace_goal_labels(shape, "G")
-            return shape
-
-        def attribute(item: Any) -> Any:
-            matches = [candidate_shape(i) for i, value in enumerate(seq_value) if _same_value(value, item)]
-            if len(matches) == 1:
-                return matches[0]
-            return _all_of(matches) if matches else "U"
-
-        if name == "first":
-            return seq_shape[0] if seq_value else default_shape
-        if name == "sorted":
-            return [attribute(item) for item in result] if isinstance(result, list) else "U"
-        return attribute(result)
+    version_key = _normalized_target_version(version) if version is not None else ""
+    key = entity_key + ("-" + version_key if version_key else "")
+    label = entity + ((" " + str(version).strip()) if version is not None and str(version).strip() else "")
+    return {
+        "key": key,
+        "label": label,
+        "entity": entity,
+        "entity_key": entity_key,
+        "version": str(version).strip() if version is not None else None,
+        "version_key": version_key or None,
+        "qualifier": str(qualifier).casefold() if qualifier else None,
+        "span": span,
+        "hosts": set(),
+    }
 
 
-def _element_shapes(shape: Any, value: list | tuple) -> list[Any]:
-    """Per-element provenance of a sequence value; a whole-sequence leaf covers each element."""
-    if isinstance(shape, list) and len(shape) == len(value):
-        return list(shape)
-    if isinstance(shape, list):
-        return [_all_of([shape])] * len(value)
-    if isinstance(shape, dict):
-        return ["U"] * len(value)
-    return [shape] * len(value)
-
-
-def _same_value(a: Any, b: Any) -> bool:
-    try:
-        return type(a) is type(b) and a == b
-    except Exception:  # noqa: BLE001
-        return False
-
-
-def _shape_at(shape: Any, path: list[str]) -> Any:
-    cur = shape
-    for part in path:
-        if isinstance(cur, dict):
-            if part not in cur:
-                return "U"
-            cur = cur[part]
-        elif isinstance(cur, list):
-            if not part.isdigit() or int(part) >= len(cur):
-                return "U"
-            cur = cur[int(part)]
-        else:
-            return cur  # a leaf's provenance covers every sub-path of its value
-    return cur
+def _extract_versioned_target_specs(text: str) -> list[dict[str, Any]]:
+    """Entity-plus-version targets, never the version number or ``major`` alone."""
+    found: dict[str, dict[str, Any]] = {}
+    # URLs are locations, not entity wording. Blank them without moving offsets so neither their
+    # host labels nor path words can be captured, while target spans still align with the goal text.
+    search_text = _GOAL_URL_RE.sub(lambda match: " " * len(match.group(0)), text or "")
+    matches = list(_TARGET_VERSIONED_RE.finditer(search_text)) + list(_TARGET_BARE_VERSION_RE.finditer(search_text))
+    for match in sorted(matches, key=lambda m: (m.start(), 0 if "qualifier" in m.re.groupindex else 1)):
+        spec = _target_spec(match.group("entity"), match.group("version"), span=match.span(),
+                            qualifier=match.groupdict().get("qualifier"))
+        if spec is not None:
+            raw_entity = match.group("entity") or ""
+            entity_offset = raw_entity.casefold().rfind(str(spec["entity"]).casefold())
+            if entity_offset >= 0:
+                spec["span"] = (match.start("entity") + entity_offset, match.end())
+            found.setdefault(spec["key"], spec)
+    return list(found.values())
 
 
 def _expression_input_names(expression: str) -> set[str]:
@@ -1808,7 +719,9 @@ def _expression_input_names(expression: str) -> set[str]:
             self.names.add(node.id)
 
         def visit_Call(self, node: ast.Call) -> None:  # noqa: N802 - ast visitor API
-            # The function position is the allowlisted function itself, not a data input.
+            # A direct function position is allowlisted syntax, but a method receiver is data.
+            if isinstance(node.func, ast.Attribute):
+                self.visit(node.func.value)
             for arg in node.args:
                 self.visit(arg)
             for keyword in node.keywords:
@@ -1821,6 +734,139 @@ def _expression_input_names(expression: str) -> set[str]:
     visitor = Visitor()
     visitor.visit(tree)
     return visitor.names - _COMPUTE_INPUT_FUNCTIONS
+
+
+def _exact_target_version_value_matches(target: dict[str, Any], value: Any) -> bool:
+    """Whether a scalar is exactly the requested version token, with no major-line prefix widening."""
+    version_key = str(target.get("version_key") or "")
+    return bool(version_key) and _normalized_target_version(value) == version_key
+
+
+def _exact_target_version_in_text(target: dict[str, Any], text: Any) -> bool:
+    if not isinstance(text, str) or not text:
+        return False
+    return any(
+        _exact_target_version_value_matches(target, match.group(0))
+        for match in re.finditer(r"(?<![\w])" + _TARGET_VERSION_PATTERN + r"(?![\w])", text, re.I)
+    )
+
+
+def _ast_pattern_names(node: ast.AST) -> set[str]:
+    if isinstance(node, ast.Name):
+        return {node.id}
+    if isinstance(node, ast.Starred):
+        return _ast_pattern_names(node.value)
+    if isinstance(node, (ast.Tuple, ast.List)):
+        return {name for child in node.elts for name in _ast_pattern_names(child)}
+    return set()
+
+
+_TARGET_IDENTITY_FIELD_WORDS = frozenset({
+    "code", "ean", "id", "isbn", "item", "key", "label", "name", "number", "package",
+    "pkg", "product", "release", "revision", "serial", "sku", "slug", "status", "tag",
+    "title", "upc", "uuid", "version",
+})
+_TARGET_NONIDENTITY_FIELD_WORDS = frozenset({
+    "amount", "author", "body", "comment", "content", "count", "created", "date", "day",
+    "description", "license", "month", "position", "price", "quantity", "rank", "rating",
+    "size", "summary", "text", "time", "timestamp", "total", "updated", "url", "year",
+})
+
+
+def _field_path_tokens(value: Any) -> list[str]:
+    return [part for part in re.split(r"[^a-z0-9]+", str(value or "").casefold()) if part]
+
+
+def _target_identity_field_plausible(field: Any, target: dict[str, Any]) -> bool:
+    """Whether a row field can plausibly carry the target identity being filtered."""
+    tokens = _field_path_tokens(field)
+    if not tokens:
+        return False
+    if any(token in _TARGET_NONIDENTITY_FIELD_WORDS for token in tokens):
+        return False
+    if tokens[-1] in _TARGET_IDENTITY_FIELD_WORDS:
+        return True
+    explicit = target.get("identity_fields") or target.get("target_attributes") or ()
+    if isinstance(explicit, str):
+        explicit = (explicit,)
+    normalized = _normalized_field_key(field)
+    for attribute in explicit:
+        attribute_tokens = _field_path_tokens(attribute)
+        if attribute_tokens and (tokens[-1] == attribute_tokens[-1] or normalized == _normalized_field_key(attribute)):
+            return True
+    return False
+
+
+def _ast_string_constant(node: ast.AST) -> str | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    return None
+
+
+def _ast_row_field_accesses(node: ast.AST, row_names: set[str]) -> list[str]:
+    """Direct row-field paths accessed in a comprehension predicate."""
+    parents = {child: parent for parent in ast.walk(node) for child in ast.iter_child_nodes(parent)}
+    fields: list[str] = []
+
+    def add(field: str | None) -> None:
+        if field and field not in fields:
+            fields.append(field)
+
+    for child in ast.walk(node):
+        if isinstance(child, ast.Subscript) and isinstance(child.value, ast.Name) and child.value.id in row_names:
+            parent = parents.get(child)
+            if not (isinstance(parent, ast.Subscript) and parent.value is child):
+                add(_ast_string_constant(child.slice))
+        elif (isinstance(child, ast.Attribute) and isinstance(child.value, ast.Name)
+              and child.value.id in row_names and child.attr != "get"):
+            add(child.attr)
+        elif isinstance(child, ast.Call):
+            if (isinstance(child.func, ast.Name) and child.func.id == "get" and len(child.args) >= 2
+                    and isinstance(child.args[0], ast.Name) and child.args[0].id in row_names):
+                add(_ast_string_constant(child.args[1]))
+            elif (isinstance(child.func, ast.Attribute) and child.func.attr == "get"
+                  and isinstance(child.func.value, ast.Name) and child.func.value.id in row_names
+                  and child.args):
+                add(_ast_string_constant(child.args[0]))
+    return fields
+
+
+def _target_row_field_is_plausible(row_node: ast.AST, row_names: set[str], target: dict[str, Any]) -> bool:
+    fields = _ast_row_field_accesses(row_node, row_names)
+    if fields:
+        return len(fields) == 1 and _target_identity_field_plausible(fields[0], target)
+    return isinstance(row_node, ast.Name) and row_node.id in row_names
+
+
+def _ast_input_names(node: ast.AST) -> set[str]:
+    """Input names used by one AST, excluding allowlisted functions and comprehension-local variables."""
+    names = {child.id for child in ast.walk(node) if isinstance(child, ast.Name)}
+    local_names: set[str] = set()
+    for child in ast.walk(node):
+        if isinstance(child, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
+            for generator in child.generators:
+                local_names.update(_ast_pattern_names(generator.target))
+    return names - local_names - _COMPUTE_INPUT_FUNCTIONS
+
+
+def _ast_output_node_at_path(node: ast.AST, path: tuple[str, ...]) -> ast.AST | None:
+    """The explicit literal-construction node for one compute output path."""
+    cur = node
+    for part in path:
+        if isinstance(cur, ast.Dict):
+            matched = False
+            for key_node, value_node in zip(cur.keys, cur.values):
+                if isinstance(key_node, ast.Constant) and key_node.value == part:
+                    cur = value_node
+                    matched = True
+                    break
+            if not matched:
+                return None
+        elif isinstance(cur, (ast.List, ast.Tuple)) and part.isdigit() and int(part) < len(cur.elts):
+            cur = cur.elts[int(part)]
+        else:
+            return None
+    return cur
 
 
 class _NoneMissingGetRewrite(ast.NodeTransformer):
@@ -2050,6 +1096,8 @@ class CompassEngine:
         self._mutation_successes: dict[str, dict[str, Any]] = {}
         self._commit_approvals_remaining = int(approved_commit_count) if commit_approved else 0
         self._read_failure_fingerprints: set[str] = set()
+        self._read_target_failure_counts: dict[str, int] = {}
+        self._read_target_absent_keys: set[str] = set()
         self._read_receipt_cache: dict[str, dict[str, Any]] = {}
         self._write_locks: dict[str, dict[str, Any]] = {}
         self._approval_override: dict[str, Any] | None = None
@@ -2109,8 +1157,10 @@ class CompassEngine:
         self._finish_refusal_progress_mark = 0
         self._diagnostic_counts: dict[str, int] = {}
         self._unparameterisable_actions: set[tuple[str, str]] = set()
+        self._replay_contract_validation = False
         self._resolved_call_action_ids: dict[str, str] = {}
         self._call_action_resolved_params: dict[str, dict[str, Any]] = {}
+        self._call_action_contract_keys: dict[str, str] = {}
         self._leaf_attempt_audits: list[dict[str, Any]] = []
         self._leaf_attempt_audit_seq = 0
         self._readonly_retries_used = 0
@@ -3016,6 +2066,7 @@ class CompassEngine:
                     if isinstance(created_sig.get("param_aliases"), dict) and created_sig.get("param_aliases"):
                         converted["param_aliases"] = copy.deepcopy(created_sig["param_aliases"])
                         converted["fixed_params"] = copy.deepcopy(created_sig.get("fixed_params") or {})
+                    converted["contract_key"] = str(created_sig.get("contract_key") or "")
                     if parsed.auth_state:
                         # The auth-qualified action_id alone is not enough: call_action validates that
                         # its explicit auth_state agrees with that key before execution.
@@ -3041,6 +2092,16 @@ class CompassEngine:
                         self._plan_save_ineligibility = "receipt_write_or_audit_unsafe"
                         return False
                     payload["verified_output"] = copy.deepcopy(rec.get("output"))
+                    if parsed.type == "call_action":
+                        pinned_contract_key = self._call_action_contract_keys.get(parsed.id)
+                        if pinned_contract_key is None:
+                            # create_action conversions pin from the signature they created rather than
+                            # from call-action preparation state.
+                            if "contract_key" not in payload:
+                                self._plan_save_ineligibility = "call_action_contract_key_missing"
+                                return False
+                        else:
+                            payload["contract_key"] = pinned_contract_key
                     split = actions_api.split_action_id(parsed.action_id or "") if parsed.type == "call_action" else None
                     if split is not None:
                         payload["map_site_key"] = split[0]
@@ -3092,6 +2153,8 @@ class CompassEngine:
             if typ not in REPLAYABLE_ACTION_TYPES:
                 return None
             if typ in LEAF_ACTION_TYPES and (action.get("task_kind") == "mutate" or action.get("effect_class") != "read_only"):
+                return None
+            if typ == "call_action" and "contract_key" not in action:
                 return None
         if finish.get("type") != "finish" or not isinstance(finish.get("id"), str) or not finish.get("id"):
             return None
@@ -3186,60 +2249,65 @@ class CompassEngine:
         missing_output = object()
         pending = list(actions)
         prepared_specs: dict[str, StepSpec] = {}
-        while pending:
-            ready, blocked = self._ready_actions(pending)
-            if not ready:
-                detail = blocked[0][1] if blocked else "dependency cycle or unresolved dependency"
-                raise PlanReplayError(f"cached plan dependencies are not executable: {detail}")
-            if action_policy is not None:
+        self._replay_contract_validation = True
+        try:
+            while pending:
+                ready, blocked = self._ready_actions(pending)
+                if not ready:
+                    detail = blocked[0][1] if blocked else "dependency cycle or unresolved dependency"
+                    raise PlanReplayError(f"cached plan dependencies are not executable: {detail}")
+                if action_policy is not None:
+                    for action in ready:
+                        policy_error = action_policy(action)
+                        if policy_error:
+                            raise PlanReplayError(
+                                "cached plan action rejected by server policy: " + policy_error,
+                                cache_invalid=False,
+                            )
+                prepared_specs.update(self._execute_ready(ready, tracker, allow_same_host_parallel=True))
+                executed_ids = {action.id for action in ready}
                 for action in ready:
-                    policy_error = action_policy(action)
-                    if policy_error:
-                        raise PlanReplayError(
-                            "cached plan action rejected by server policy: " + policy_error,
-                            cache_invalid=False,
-                        )
-            prepared_specs.update(self._execute_ready(ready, tracker, allow_same_host_parallel=True))
-            executed_ids = {action.id for action in ready}
-            for action in ready:
-                spec = prepared_specs.get(action.id)
-                if action.type not in LEAF_ACTION_TYPES:
-                    continue
-                trace = next((t for t in reversed(self.traces) if t.action_id == action.id), None)
-                trace_error = str((trace.error if trace is not None else "") or "")
-                budget_skipped = "step budget exhausted before execution" in trace_error or "time budget exhausted" in trace_error
-                if budget_skipped and not self._replay_action_ok(action):
-                    # Never dispatched: there is no physical attempt to audit, and this is not cache corruption.
-                    continue
-                public = trace.receipt if trace is not None and isinstance(trace.receipt, dict) else {}
-                if self._receipt_replay_write_or_audit_unsafe(public):
-                    raise PlanReplayError(
-                        f"replayed read-only leaf {action.id} observed a write side effect or an incomplete request audit",
-                        action=action, spec=spec, receipt=public,
-                    )
-            for action in ready:
-                if not self._replay_action_ok(action):
-                    rec = self.values.get(action.id) or {}
+                    spec = prepared_specs.get(action.id)
+                    if action.type not in LEAF_ACTION_TYPES:
+                        continue
                     trace = next((t for t in reversed(self.traces) if t.action_id == action.id), None)
-                    trace_error = str((trace.error if trace is not None else rec.get("error")) or "")
-                    budget_skip = "step budget exhausted before execution" in trace_error or "time budget exhausted" in trace_error
-                    raise PlanReplayError(
-                        f"replayed {action.type} {action.id} was not verified/ok "
-                        f"(status {rec.get('status') or 'missing'})",
-                        cache_invalid=not budget_skip,
-                    )
-            for action in ready:
-                if action.type not in LEAF_ACTION_TYPES:
-                    continue
-                expected = action.raw.get("verified_output", missing_output)
-                got = (self.values.get(action.id) or {}).get("output")
-                if expected is missing_output:
-                    raise PlanReplayError(f"cached leaf {action.id} has no verified output fingerprint")
-                if not _same_value(got, expected):
-                    raise PlanReplayError(
-                        f"replayed leaf {action.id} output changed; later cached steps may embed literals derived from it"
-                    )
-            pending = [action for action in pending if action.id not in executed_ids]
+                    trace_error = str((trace.error if trace is not None else "") or "")
+                    budget_skipped = "step budget exhausted before execution" in trace_error or "time budget exhausted" in trace_error
+                    if budget_skipped and not self._replay_action_ok(action):
+                        # Never dispatched: there is no physical attempt to audit, and this is not cache corruption.
+                        continue
+                    public = trace.receipt if trace is not None and isinstance(trace.receipt, dict) else {}
+                    if (public or self._replay_action_ok(action)) and self._receipt_replay_write_or_audit_unsafe(public):
+                        raise PlanReplayError(
+                            f"replayed read-only leaf {action.id} observed a write side effect or an incomplete request audit",
+                            action=action, spec=spec, receipt=public,
+                        )
+                for action in ready:
+                    if not self._replay_action_ok(action):
+                        rec = self.values.get(action.id) or {}
+                        trace = next((t for t in reversed(self.traces) if t.action_id == action.id), None)
+                        trace_error = str((trace.error if trace is not None else rec.get("error")) or "")
+                        budget_skip = "step budget exhausted before execution" in trace_error or "time budget exhausted" in trace_error
+                        detail = "; " + trace_error[:240] if trace_error else ""
+                        raise PlanReplayError(
+                            f"replayed {action.type} {action.id} was not verified/ok "
+                            f"(status {rec.get('status') or 'missing'}){detail}",
+                            cache_invalid=not budget_skip,
+                        )
+                for action in ready:
+                    if action.type not in LEAF_ACTION_TYPES:
+                        continue
+                    expected = action.raw.get("verified_output", missing_output)
+                    got = (self.values.get(action.id) or {}).get("output")
+                    if expected is missing_output:
+                        raise PlanReplayError(f"cached leaf {action.id} has no verified output fingerprint")
+                    if not _same_value(got, expected):
+                        raise PlanReplayError(
+                            f"replayed leaf {action.id} output changed; later cached steps may embed literals derived from it"
+                        )
+                pending = [action for action in pending if action.id not in executed_ids]
+        finally:
+            self._replay_contract_validation = False
         state = self._dependency_state(finish)
         if state != "ready":
             raise PlanReplayError(f"cached finish dependencies are not satisfied: {state}")
@@ -3257,7 +2325,7 @@ class CompassEngine:
             "_progress_counters", "_read_failure_fingerprints", "_action_failure_counts",
             "_finish_repair_attempts", "_last_finish_refusal_reason", "_last_refused_finish_fp",
             "_finish_refusal_progress_mark", "_diagnostic_counts", "_unparameterisable_actions",
-            "_resolved_call_action_ids", "_call_action_resolved_params",
+            "_resolved_call_action_ids", "_call_action_resolved_params", "_call_action_contract_keys",
             "_forced_action_shapes", "_call_action_changed_params", "_created_action_signatures",
             "_create_action_ids", "_create_action_params", "_create_action_prior_ids",
             "_create_action_prior_bindings",
@@ -3376,6 +2444,8 @@ class CompassEngine:
             saved_calls = 0
         self._plan_reuse_planner_calls_saved = max(0, saved_calls - self.planner_calls)
         terminal.metadata["plan_reuse"] = self._plan_reuse_status
+        terminal.metadata["plan_hit"] = True
+        terminal.metadata["plan_replay_status"] = "completed"
         terminal.metadata["plan_reuse_enabled"] = bool(self._plan_reuse_enabled)
         terminal.metadata["plan_reuse_planner_calls_saved"] = int(self._plan_reuse_planner_calls_saved)
         terminal.metadata["planner_calls_saved"] = int(self._plan_reuse_planner_calls_saved)
@@ -4030,6 +3100,35 @@ class CompassEngine:
             })
 
         coverage = self._required_output_coverage()
+
+        def read_target_row(key: str) -> dict[str, Any] | None:
+            try:
+                site, start_url, task_kind, targets, _auth_state = json.loads(key)
+            except (TypeError, ValueError, json.JSONDecodeError):
+                return None
+            return {
+                "site": site,
+                "start_url": _clip_text(start_url, _PLANNER_FINAL_URL_MAX_CHARS),
+                "task_kind": task_kind,
+                "targets": targets,
+            }
+
+        repeated_read_targets = []
+        for key, count in sorted(self._read_target_failure_counts.items(), key=lambda item: (-item[1], item[0]))[:8]:
+            row = read_target_row(key)
+            if row is None:
+                continue
+            row["failure_or_abstain_count"] = count
+            row["guidance"] = ("do not rephrase this target lookup again; use verified rows/compute absence evidence, "
+                               "a materially different evidence path, or abstain")
+            repeated_read_targets.append(row)
+        verified_absent_targets = []
+        for key in sorted(self._read_target_absent_keys)[:8]:
+            row = read_target_row(key)
+            if row is None:
+                continue
+            row["guidance"] = "verified absence is terminal for this target; compute/finish or abstain from it"
+            verified_absent_targets.append(row)
         ctx = {
             "goal": spec.goal,
             "commit_approved": bool(spec.commit_approved),
@@ -4038,6 +3137,8 @@ class CompassEngine:
             "required_output_coverage": coverage,
             "all_required_output_fields_covered": bool(coverage) and all(row["covered"] for row in coverage),
             "already_verified_facts": verified_facts,
+            "repeated_read_target_failures": repeated_read_targets,
+            "verified_absent_read_targets": verified_absent_targets,
             "observations_newest_last": observations,
             "blocked_hosts": self._blocked_hosts_bounded(),
             "sessions": {label: sid for label, (_handle, sid) in list(self._sessions.items())[:20]},
@@ -4551,6 +3652,17 @@ class CompassEngine:
                     "unknown action_id " + wanted_id + " for " + site_key + "; valid callable actions: "
                     + json.dumps(valid_payload, ensure_ascii=False, sort_keys=True)
                 )
+            current_contract_key = str(signature.get("contract_key") or "")
+            if isinstance(action.raw, dict) and ("contract_key" in action.raw or self._replay_contract_validation):
+                # During warm replay a missing pin is an empty legacy pin, not a wildcard: keyed
+                # current contracts do not match it.  Cold planner actions carry no pin at all.
+                pinned_contract_key = str(action.raw.get("contract_key") or "")
+                if pinned_contract_key != current_contract_key:
+                    raise ResolutionError(
+                        f"call_action {wanted_id} contract changed: cached contract_key "
+                        f"{pinned_contract_key!r} does not match current contract_key {current_contract_key!r}"
+                    )
+            self._call_action_contract_keys[action.id] = current_contract_key
             raw_aliases = action.raw.get("param_aliases") if isinstance(action.raw, dict) else None
             if isinstance(raw_aliases, dict) and raw_aliases:
                 raw_fixed = action.raw.get("fixed_params") if isinstance(action.raw.get("fixed_params"), dict) else {}
@@ -4615,6 +3727,7 @@ class CompassEngine:
         except (ResolutionError, ValueError, TypeError) as e:
             self._forced_action_shapes.pop(action.id, None)
             self._call_action_changed_params.pop(action.id, None)
+            self._call_action_contract_keys.pop(action.id, None)
             return None, str(e)
 
     def _prepare_create_action_spec(self, action: CompassAction) -> tuple[StepSpec | None, str | None]:
@@ -4891,6 +4004,19 @@ class CompassEngine:
                     error="same read-only request already failed or abstained in this run; materially change it instead of repeating it",
                 )
                 return False
+
+        target_key = self._read_target_key(spec)
+        if target_key and (target_key in self._read_target_absent_keys
+                           or self._read_target_failure_counts.get(target_key, 0) >= 2):
+            absent = target_key in self._read_target_absent_keys
+            self._record_simple_trace(
+                action, "skipped", host=spec.site,
+                error=("verified absence already answers this read-only target on this page; use the empty rows/compute "
+                       "evidence or abstain instead of rephrasing it" if absent else
+                       "same read-only target already failed or abstained twice on this page; "
+                       "use verified rows/absence evidence or a different evidence path instead of rephrasing it"),
+            )
+            return False
 
         reason = commit_block_reason(spec, self._commit_approved)
         if reason:
@@ -5412,7 +4538,9 @@ class CompassEngine:
             public["readonly_audit"] = {"clean": audit_clean, "reason": audit_reason, "attempt": audit_record["attempt"]}
             public["operator_host_violation"] = operator_violation
             public["evidence_status"] = "discarded_not_evidence"
-        status = "ok" if receipt.ok else ("external" if receipt.status == "external" else "failed")
+        status = ("ok" if receipt.ok else
+                  "external" if receipt.status == "external" else
+                  "abstained" if receipt.status == "abstained" else "failed")
         error = self._receipt_reason(receipt)
         diagnostic_payload = None
         diagnostic_failure_class = None
@@ -5537,6 +4665,12 @@ class CompassEngine:
         if distinct_evidence and tracker is not None:
             tracker.add_progress_credit(pending_work=self._planner_pending_after(action))
             self._sync_deadline()
+        target_key = self._read_target_key(spec)
+        if (target_key and receipt.verified
+                and self._verified_absence_output(receipt.output, receipt.status, receipt.evidence)):
+            self._read_target_absent_keys.add(target_key)
+        if target_key and status in {"failed", "abstained"}:
+            self._read_target_failure_counts[target_key] = self._read_target_failure_counts.get(target_key, 0) + 1
         self._record_value_trace(action, status=status, output=leaf_output, host=receipt.site or spec.site,
                                  error=error, latency=latency, receipt=public, grounded=grounded,
                                  llm_calls=float(receipt.llm_calls or 0.0), usd=float(receipt.usd or 0.0),
@@ -5680,6 +4814,28 @@ class CompassEngine:
             spec.output_schema or None,
             spec.postcondition or None,
             spec.answer_format or None,
+            spec.auth_state or None,
+        ])
+
+    def _read_target_key(self, spec: StepSpec) -> str | None:
+        if spec.effect_class != "read_only" or spec.session_id or spec.task_kind == "mutate" or not spec.start_url:
+            return None
+        targets: set[str] = set()
+        for target in _extract_versioned_target_specs(spec.task or ""):
+            targets.add(str(target["key"]))
+        for _delimiter, quoted in re.findall(r"(['\"])(.*?)\1", spec.task or ""):
+            normalized = _normalized_alnum_phrase(quoted)
+            # Quoted non-version labels are still exact item identities. A bare number, however,
+            # is only evidence when attached to an entity by the versioned extraction above.
+            if len(normalized) >= 3 and not re.fullmatch(r"v?(?:\d+(?:-\d+)*)", normalized):
+                targets.add(normalized)
+        if not targets:
+            return None
+        return _canonical_json([
+            spec.site or normalize_host(spec.start_url) or "",
+            spec.start_url.strip(),
+            spec.task_kind,
+            sorted(targets),
             spec.auth_state or None,
         ])
 
@@ -5965,9 +5121,17 @@ class CompassEngine:
                 withhold_reason = None
 
             absence_sources = set(action.sources)
+            reason_text = reason.casefold()
             wants_not_found = (
-                "not found" in reason.casefold()
-                or (isinstance(result, dict) and result.get("found") is False)
+                bool(re.search(
+                    r"\b(?:not\s+found|no\s+such|does\s+not\s+exist|do\s+not\s+exist|"
+                    r"neither|absent|missing|not\s+listed|not\s+present)\b",
+                    reason_text,
+                ))
+                or self._contains_false_flag(
+                    result,
+                    explicit_absence_answer=self._explicit_absence_answer_context(reason),
+                )
             )
             if withhold_reason is None and result is not None:
                 provenance, bad_paths = self._provenance_detail(action.result, finish_sources=absence_sources)
@@ -6029,6 +5193,18 @@ class CompassEngine:
             reason = "finish sources are missing or unsuccessful: " + ", ".join(bad_sources)
             return self._finish_refusal(action, reason, "bad_sources", bad_sources=bad_sources,
                                         has_ok_leaf=bool(ok_leaf), allow_repair=allow_finish_repair)
+        explicit_absence_answer = self._explicit_absence_answer_context(action.reason)
+        if self._contains_false_flag(result, explicit_absence_answer=explicit_absence_answer):
+            finish_sources = set(action.sources)
+            has_absence = (
+                self._target_specific_absence_evidence(finish_sources)
+                if self._finish_target_specs()
+                else self._untargeted_absence_evidence(finish_sources)
+            )
+            if not has_absence:
+                reason = "finish refused: not_found requires verified target-specific absence evidence"
+                return self._finish_refusal(action, reason, "ungrounded_literal",
+                                            has_ok_leaf=bool(ok_leaf), allow_repair=allow_finish_repair)
         self._record_value_trace(action, status="ok", output=result, grounded=True)
         return self._make_result(status="completed", result=_jsonable(result), reason=action.reason)
 
@@ -6089,7 +5265,33 @@ class CompassEngine:
     def _false_flag_key(self, path: str) -> bool:
         final = path.rsplit(".", 1)[-1].split("[", 1)[0]
         tokens = {part for part in re.split(r"[^a-z0-9]+", final.casefold()) if part}
-        return bool(tokens & {"found", "exists", "present"})
+        return bool(tokens & {"available", "exists", "found", "listed", "present"})
+
+    def _explicit_absence_answer_context(self, extra_text: Any = "") -> bool:
+        text = f"{self._goal_text or ''} {extra_text or ''}".casefold()
+        patterns = (
+            r"\bexists?\b",
+            r"\b(?:is|are|was|were|be|being|been)\s+(?:still\s+)?(?:available|listed|present)\b",
+            r"\b(?:whether|if)\s+(?:it\s+)?(?:is\s+|are\s+|was\s+|were\s+)?(?:available|found|listed|present)\b",
+            r"\b(?:absent|missing|not\s+found|not\s+listed|not\s+present|unavailable)\b",
+        )
+        return any(re.search(pattern, text) for pattern in patterns)
+
+    def _contains_false_flag(self, value: Any, path: str = "$", *,
+                             explicit_absence_answer: bool = False) -> bool:
+        if value is False and (self._false_flag_key(path) or explicit_absence_answer):
+            return True
+        if isinstance(value, dict):
+            return any(
+                self._contains_false_flag(child, f"{path}.{key}", explicit_absence_answer=explicit_absence_answer)
+                for key, child in value.items()
+            )
+        if isinstance(value, (list, tuple)):
+            return any(
+                self._contains_false_flag(child, f"{path}.{index}", explicit_absence_answer=explicit_absence_answer)
+                for index, child in enumerate(value)
+            )
+        return False
 
     @staticmethod
     def _verified_absence_output(output: Any, status: str = "", evidence: dict[str, Any] | None = None) -> bool:
@@ -6164,62 +5366,751 @@ class CompassEngine:
         haystack = "-".join(re.findall(r"[a-z0-9]+", text.casefold()))
         return bool(needle and re.search(r"(?<![a-z0-9])" + re.escape(needle) + r"(?![a-z0-9])", haystack))
 
+    def _goal_host_mentions(self) -> list[tuple[int, int, str]]:
+        """Canonical hosts explicitly mentioned in the goal, with their text spans."""
+        mentions: list[tuple[int, int, str]] = []
+        seen: set[tuple[int, int]] = set()
+
+        def add(match: re.Match[str], offset: int = 0) -> None:
+            raw = match.group(0).rstrip(".,;:!?")
+            try:
+                host = canonical_site(raw)
+            except (TypeError, ValueError):
+                return
+            span = (offset + match.start(), offset + match.start() + len(raw))
+            if span not in seen:
+                seen.add(span)
+                mentions.append((span[0], span[1], host))
+
+        for match in _GOAL_URL_RE.finditer(self._goal_text):
+            add(match)
+        # Bare domains are a fallback for goals that name hosts without a URL. Positions can be
+        # slightly shifted when URLs are blanked, so they are used only as nearest-context hints.
+        rest = _GOAL_URL_RE.sub(lambda match: " " * len(match.group(0)), self._goal_text)
+        for match in _GOAL_DOMAIN_RE.finditer(rest):
+            add(match)
+        return mentions
+
+    @staticmethod
+    def _entity_matches_host(entity: str, host: str | None) -> bool:
+        """Conservative project-name/host correspondence used only when the goal gives no URL binding."""
+        if not entity or not host:
+            return False
+        try:
+            canonical = canonical_site(host)
+        except (TypeError, ValueError):
+            return False
+        bare = canonical.split(":", 1)[0]
+        labels = [part for part in re.split(r"[.-]+", bare.casefold()) if part and part != "www"]
+        entity_tokens = re.findall(r"[a-z0-9]+", entity.casefold())
+        compact_entity = "".join(entity_tokens)
+        if not compact_entity:
+            return False
+        if len(entity_tokens) == 1:
+            token = entity_tokens[0]
+            return token in labels
+        compact_labels = {"".join(labels), *labels}
+        return compact_entity in compact_labels
+
+    def _assign_target_hosts(self, targets: list[dict[str, Any]]) -> None:
+        mentions = self._goal_host_mentions()
+        explicit_hosts = {host for _start, _end, host in mentions}
+        for target in targets:
+            assigned: set[str] = set()
+            # A unique project/host correspondence is stronger evidence than nearest-text position:
+            # in "curl ... at curl.test and Unicode ... at unicode.test", the first host is textually
+            # close to the second target but semantically belongs to the first entity.
+            entity_matches = {host for host in explicit_hosts if self._entity_matches_host(target["entity"], host)}
+            if len(entity_matches) == 1:
+                assigned.update(entity_matches)
+            span = target.get("span")
+            if not assigned and isinstance(span, tuple) and mentions:
+                candidates: list[tuple[int, str]] = []
+                for start, end, host in mentions:
+                    if end <= span[0]:
+                        distance = span[0] - end
+                    elif start >= span[1]:
+                        distance = start - span[1]
+                    else:
+                        distance = 0
+                    if distance <= 180:
+                        candidates.append((distance, host))
+                if candidates:
+                    candidates.sort(key=lambda item: item[0])
+                    assigned.add(candidates[0][1])
+            if not assigned and len(explicit_hosts) == 1:
+                assigned.update(explicit_hosts)
+            target["hosts"] = assigned
+
+    def _finish_target_specs(self) -> list[dict[str, Any]]:
+        """Distinct entity targets requested by the goal, with version identity when present."""
+        targets = _extract_versioned_target_specs(self._goal_text)
+        leading_stopwords = {
+            "a", "an", "and", "are", "as", "at", "be", "by", "check", "does", "do", "find", "for", "from",
+            "in", "is", "it", "of", "on", "open", "or", "report", "return", "the", "to", "what", "which", "with",
+        }
+        phrases: list[tuple[str, tuple[int, int] | None]] = []
+        versioned_spans = [target.get("span") for target in targets]
+        for match in re.finditer(r"(['\"])(.*?)\1", self._goal_text):
+            quoted = match.group(2).strip()
+            if not quoted:
+                continue
+            span = match.span(2)
+            overlaps_version = any(
+                isinstance(version_span, tuple)
+                and span[0] < version_span[1]
+                and version_span[0] < span[1]
+                for version_span in versioned_spans
+            )
+            quoted_version_keys = {spec["key"] for spec in _extract_versioned_target_specs(quoted)}
+            existing_keys = {target["key"] for target in targets}
+            if not overlaps_version and not (quoted_version_keys & existing_keys):
+                phrases.append((quoted, span))
+        if not targets and not phrases:
+            for phrase in re.findall(r"\b[A-Z][\w-]*(?:\s+[A-Z][\w-]*)*\b", self._goal_text):
+                words = phrase.strip().split()
+                while words and words[0].casefold() in leading_stopwords:
+                    words.pop(0)
+                cleaned = " ".join(words).strip()
+                if cleaned and cleaned.casefold() not in {"json", "url"}:
+                    phrases.append((cleaned, None))
+        for phrase, span in phrases:
+            spec = _target_spec(phrase, allow_single_stopword=True, span=span)
+            if spec is not None:
+                targets.append(spec)
+        unique: dict[str, dict[str, Any]] = {}
+        for target in targets:
+            unique.setdefault(target["key"], target)
+        targets = list(unique.values())
+        self._assign_target_hosts(targets)
+        return targets
+
     def _finish_target_phrases(self) -> set[str]:
         """The target entity phrases requested by the goal itself.
 
         Receipt identities are deliberately not unioned in here: a positive receipt about B is not
         evidence that an empty search for B says anything about the different goal target A.
         """
-        targets: set[str] = set()
-        for _delimiter, quoted in re.findall(r"(['\"])(.*?)\1", self._goal_text):
-            if quoted.strip():
-                targets.add(quoted.strip())
-        if targets:
-            return targets
-        leading_stopwords = {
-            "a", "an", "and", "are", "as", "at", "be", "by", "does", "do", "find", "for", "from",
-            "in", "is", "it", "of", "on", "open", "or", "return", "the", "to", "what", "which", "with",
-        }
-        for phrase in re.findall(r"\b[A-Z][\w-]*(?:\s+[A-Z][\w-]*)*\b", self._goal_text):
-            words = phrase.strip().split()
-            while words and words[0].casefold() in leading_stopwords:
-                words.pop(0)
-            cleaned = " ".join(words).strip()
-            if cleaned and cleaned.casefold() not in {"json", "url"}:
-                targets.add(cleaned)
-        return targets
+        return {target["label"] for target in self._finish_target_specs()}
 
-    def _target_specific_absence_evidence(self, sources: frozenset[str] | set[str] | None) -> bool:
-        cited = self._cited_leaf_evidence(sources)
-        targets = set(self._finish_target_phrases())
-        stopwords = {
-            "a", "an", "and", "are", "as", "at", "be", "bool", "by", "does", "do", "exist", "exists",
-            "find", "for", "from", "in", "is", "it", "json", "keys", "of", "on", "or", "return", "the", "to",
-            "what", "which", "with",
-        }
-        if not targets:
-            # Single-word generic goals ("does the item exist?") have no explicit identity phrase.
-            # Use their tokens only as a fallback. Once a specific phrase such as "Product A" is
-            # known, a shared generic word ("product") must never make Product B absence evidence
-            # count as Product A absence evidence.
-            targets.update(token for token in re.findall(r"[a-z][a-z0-9-]+", self._goal_text.casefold())
-                           if token not in stopwords and len(token) >= 3)
-        if not targets:
+    @staticmethod
+    def _scalar_values(value: Any):
+        if isinstance(value, dict):
+            for child in value.values():
+                yield from CompassEngine._scalar_values(child)
+        elif isinstance(value, (list, tuple)):
+            for child in value:
+                yield from CompassEngine._scalar_values(child)
+        elif isinstance(value, (str, int, float)) and not isinstance(value, bool):
+            yield str(value)
+
+    @staticmethod
+    def _canonical_host_or_none(value: Any) -> str | None:
+        if not isinstance(value, str) or not value.strip():
+            return None
+        try:
+            return canonical_site(value)
+        except (TypeError, ValueError):
+            return None
+
+    def _receipt_hosts(self, receipt: dict[str, Any]) -> set[str]:
+        """Verified execution-location hosts on a receipt; planner task text is deliberately absent."""
+        final_host = self._canonical_host_or_none(receipt.get("final_url"))
+        if final_host:
+            # The verified final location is authoritative.  Do not let the planner-declared leaf
+            # site launder a receipt that actually finished on another host.
+            return {final_host}
+        visited = receipt.get("visited_urls")
+        if isinstance(visited, str):
+            visited = [visited]
+        if isinstance(visited, list) and visited:
+            visited_host = self._canonical_host_or_none(visited[-1])
+            if visited_host:
+                return {visited_host}
+        hosts: set[str] = set()
+        for key in ("site",):
+            host = self._canonical_host_or_none(receipt.get(key))
+            if host:
+                hosts.add(host)
+        return hosts
+
+    def _target_host_matches(self, target: dict[str, Any], host: str | None) -> bool:
+        canonical = self._canonical_host_or_none(host)
+        if not canonical:
             return False
-        def normalized_phrase(value: Any) -> str:
-            return "-".join(re.findall(r"[a-z0-9]+", str(value or "").casefold()))
+        bound_hosts = target.get("hosts") or set()
+        if bound_hosts:
+            return any(host_matches(canonical, str(bound)) for bound in bound_hosts)
+        return self._entity_matches_host(str(target.get("entity") or ""), canonical)
 
-        def scalar_values(value: Any):
-            if isinstance(value, dict):
-                for child in value.values():
-                    yield from scalar_values(child)
-            elif isinstance(value, (list, tuple)):
-                for child in value:
-                    yield from scalar_values(child)
-            elif isinstance(value, (str, int, float)) and not isinstance(value, bool):
-                yield str(value)
+    def _target_identity_in_text(self, target: dict[str, Any], text: Any) -> bool:
+        """Whether verified page/record text names the entity target itself."""
+        if not isinstance(text, str) or not text.strip():
+            return False
+        normalized_text = _normalized_alnum_phrase(text)
+        if not normalized_text:
+            return False
+        entity_key = str(target.get("entity_key") or "")
+        version_key = target.get("version_key")
+        if not version_key:
+            return self._target_text_matches(str(target.get("entity") or target.get("label") or ""), text)
+        entity_present = bool(entity_key) and bool(
+            re.search(r"(?<![a-z0-9])" + re.escape(entity_key) + r"(?![a-z0-9])", normalized_text)
+        )
+        version_present = bool(version_key) and _target_version_in_text(target, text)
+        return entity_present and version_present
 
-        for action, receipt in cited:
+    def _target_entity_in_text(self, target: dict[str, Any], text: Any) -> bool:
+        if not isinstance(text, str) or not text.strip():
+            return False
+        entity = str(target.get("entity") or "")
+        return bool(entity and self._target_text_matches(entity, text))
+
+    def _targeted_evidence_values(self, output: Any, evidence: dict[str, Any]) -> list[str]:
+        target_keys = ("query", "q", "target", "subject", "name", "title", "label", "item", "slug", "upc", "sku",
+                       "version", "release_version")
+        values: list[str] = []
+        if isinstance(output, dict):
+            for key in target_keys:
+                values.extend(self._scalar_values(output.get(key)))
+        for key in ("absence_target", "target_token", *target_keys):
+            values.extend(self._scalar_values(evidence.get(key)))
+        return values
+
+    def _target_version_in_values(self, target: dict[str, Any], values: list[str]) -> bool:
+        version_key = target.get("version_key")
+        if not version_key:
+            return False
+        return any(_target_version_value_matches(target, value) for value in values)
+
+    def _leaf_entity_bound(self, target: dict[str, Any], receipt: dict[str, Any]) -> bool:
+        """Bind a leaf to the target by verified location or page/record identity, never task text."""
+        host_bound = any(self._target_host_matches(target, host) for host in self._receipt_hosts(receipt))
+        if target.get("hosts"):
+            # An explicit goal URL/host is the source binding for that target. Page identity can
+            # corroborate a receipt on that host, but cannot rebind absence evidence to another host.
+            return host_bound
+        if host_bound:
+            return True
+        final_url = receipt.get("final_url")
+        if self._target_entity_in_text(target, final_url):
+            return True
+        for key in ("final_title", "verifier_quote", "page_excerpt", "page_text_excerpt"):
+            if self._target_entity_in_text(target, receipt.get(key)):
+                return True
+        evidence = receipt.get("evidence") if isinstance(receipt.get("evidence"), dict) else {}
+        for key in ("quote", "verifier_quote", "page_excerpt", "page_text_excerpt", "title"):
+            if self._target_entity_in_text(target, evidence.get(key)):
+                return True
+        output = receipt.get("output")
+        if isinstance(output, dict):
+            for key in ("name", "title", "label", "subject", "product", "project"):
+                if self._target_entity_in_text(target, output.get(key)):
+                    return True
+        return False
+
+    def _target_version_in_receipt_identity(self, target: dict[str, Any], receipt: dict[str, Any]) -> bool:
+        """Whether the verified location/page identity itself names the target version."""
+        if not target.get("version_key"):
+            return False
+        texts = [receipt.get("final_url"), receipt.get("final_title"), receipt.get("verifier_quote"),
+                 receipt.get("page_excerpt"), receipt.get("page_text_excerpt")]
+        evidence = receipt.get("evidence") if isinstance(receipt.get("evidence"), dict) else {}
+        texts.extend(evidence.get(key) for key in ("quote", "verifier_quote", "page_excerpt", "page_text_excerpt", "title"))
+        return any(_target_version_in_text(target, text) for text in texts)
+
+    def _target_metadata_contradicts(self, target: dict[str, Any], value: Any) -> bool:
+        """Explicit alphabetic target metadata naming a different subject, ignoring bare versions."""
+        if self._target_entity_in_text(target, value):
+            return False
+        text = str(value or "").strip()
+        normalized = _normalized_alnum_phrase(text)
+        if not normalized or not re.search(r"[a-z]", normalized):
+            return False
+        version = _TARGET_VERSION_PATTERN
+        if re.fullmatch(rf"(?:(?:major|minor|patch|version|release)\s+)?{version}", text, re.I):
+            return False
+        return True
+
+    def _direct_leaf_covers_target(self, target: dict[str, Any], receipt: dict[str, Any],
+                                   evidence: dict[str, Any], evidence_targets: list[str],
+                                   *, action: dict[str, Any] | None = None,
+                                   single_unbound_target: bool = False,
+                                   all_targets: list[dict[str, Any]] | None = None) -> bool:
+        """Whether one verified absence receipt is target-bound enough to count directly."""
+        if target.get("hosts") and not self._leaf_entity_bound(target, receipt):
+            # A target tied to a goal URL is covered only by evidence actually verified on that host.
+            # Even structured absence metadata cannot rebind a foreign-site receipt to this target.
+            return False
+        values = self._targeted_evidence_values(receipt.get("output"), evidence)
+        other_bound = any(
+            other.get("key") != target.get("key") and self._leaf_entity_bound(other, receipt)
+            for other in (all_targets or [])
+        )
+        if other_bound and not self._leaf_entity_bound(target, receipt):
+            # When the verified location/page identity belongs to another goal target, structured
+            # absence metadata cannot be rebound back to this target.
+            return False
+        if evidence.get("absence_verified") is True and evidence_targets:
+            high_intent_metadata: list[str] = []
+            for key in ("absence_target", "target_token", "target", "subject", "query", "q"):
+                high_intent_metadata.extend(self._scalar_values(evidence.get(key)))
+            if any(self._target_metadata_contradicts(target, value) for value in high_intent_metadata):
+                return False
+            if any(self._target_identity_in_text(target, value) for value in evidence_targets):
+                return True
+            entity_evidence = any(self._target_entity_in_text(target, value) for value in evidence_targets)
+            version_key = target.get("version_key")
+            version_evidence = not version_key or any(
+                _target_version_value_matches(target, value) for value in evidence_targets
+            )
+            if entity_evidence:
+                # Structured verifier metadata may split the entity and version across fields.
+                return bool(version_evidence)
+            other_entity = any(
+                other is not target and other.get("key") != target.get("key")
+                and self._target_entity_in_text(other, value)
+                for other in (all_targets or []) for value in evidence_targets
+            )
+            if other_entity:
+                return False
+        if any(self._target_identity_in_text(target, value) for value in values):
+            return True
+        # A host/page binding proves the entity; a structured query/target value in the verified
+        # output or absence metadata proves which version was tested. Planner-authored task text is
+        # never a substitute for either half.
+        if (self._leaf_entity_bound(target, receipt)
+                and (self._target_version_in_values(target, values)
+                     or self._target_version_in_receipt_identity(target, receipt))):
+            return True
+        # Legacy unscoped lookups name exactly one target and no host.  A verified empty extraction is
+        # the leaf's direct absence verdict only when the verified leaf request itself names that same
+        # sole subject.  Explicit target metadata still has to match when present, so contradictory
+        # metadata or an unrelated/category search never benefits from this compatibility fallback.
+        task_text = action.get("task") if isinstance(action, dict) else None
+        return bool(
+            single_unbound_target
+            and not values
+            and not evidence_targets
+            and self._target_identity_in_text(target, task_text)
+        )
+
+    def _input_has_reference(self, value: Any) -> bool:
+        if self._reference_token(value) is not None:
+            return True
+        if isinstance(value, dict):
+            return any(self._input_has_reference(child) for child in value.values())
+        if isinstance(value, (list, tuple)):
+            return any(self._input_has_reference(child) for child in value)
+        return False
+
+    def _input_is_planner_constant(self, raw_inputs: dict[str, Any], name: str) -> bool:
+        if name not in raw_inputs or self._input_has_reference(raw_inputs.get(name)):
+            return False
+        origin_paths = self._flatten_origin_shape(self._planner_input_origin_shape(raw_inputs.get(name)))
+        return origin_paths is not None and not origin_paths
+
+    def _target_operand_value_matches(self, target: dict[str, Any], value: Any) -> bool:
+        """Whether a resolved filter operand is exactly the requested target value."""
+        if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+            return False
+        text = str(value).strip()
+        if not text:
+            return False
+        if target.get("version_key"):
+            if _exact_target_version_value_matches(target, text):
+                return True
+            return bool(
+                self._target_entity_in_text(target, text)
+                and _exact_target_version_in_text(target, text)
+            )
+        normalized = _normalized_alnum_phrase(text)
+        expected = {
+            str(target.get("entity_key") or ""),
+            _normalized_alnum_phrase(target.get("label") or ""),
+        }
+        return bool(normalized) and normalized in expected
+
+    def _valid_target_operand(self, node: ast.AST, target: dict[str, Any], inputs: dict[str, Any],
+                              raw_inputs: dict[str, Any], collection_inputs: set[str]) -> bool:
+        """Evaluate an operand only when it is planner-constant and independent of the filtered rows."""
+        operand_inputs = _ast_input_names(node)
+        if operand_inputs & collection_inputs:
+            return False
+        for name in operand_inputs:
+            if name not in inputs or not self._input_is_planner_constant(raw_inputs, name):
+                return False
+        try:
+            value = evaluate(ast.unparse(node), inputs)
+        except Exception:  # noqa: BLE001 - an unprovable operand is simply not target evidence
+            return False
+        return self._target_operand_value_matches(target, value)
+
+    def _target_row_equality(self, node: ast.AST, target: dict[str, Any], inputs: dict[str, Any],
+                             raw_inputs: dict[str, Any], collection_inputs: set[str],
+                             row_names: set[str]) -> bool:
+        """Whether one comprehension condition is a row-field equality test against the target."""
+        if not isinstance(node, ast.Compare) or len(node.ops) != 1 or not isinstance(node.ops[0], ast.Eq):
+            return False
+        sides = ((node.left, node.comparators[0]), (node.comparators[0], node.left))
+        for target_node, row_node in sides:
+            row_is_local = any(
+                isinstance(child, ast.Name) and child.id in row_names
+                for child in ast.walk(row_node)
+            )
+            if (row_is_local
+                    and _target_row_field_is_plausible(row_node, row_names, target)
+                    and self._valid_target_operand(
+                        target_node, target, inputs, raw_inputs, collection_inputs)):
+                return True
+        return False
+
+    def _comprehension_filter_inputs(self, node: ast.AST, target: dict[str, Any], inputs: dict[str, Any],
+                                     raw_inputs: dict[str, Any]) -> set[str] | None:
+        """Collection inputs for ``[row for row in rows if row[field] == target]``-shaped filters."""
+        if not isinstance(node, (ast.ListComp, ast.SetComp)) or len(node.generators) != 1:
+            return None
+        generator = node.generators[0]
+        if generator.is_async:
+            return None
+        collection_inputs = _ast_input_names(generator.iter)
+        if not collection_inputs:
+            return None
+        row_names = _ast_pattern_names(generator.target)
+        if len(generator.ifs) != 1:
+            return None
+        if self._target_row_equality(
+                generator.ifs[0], target, inputs, raw_inputs, collection_inputs, row_names):
+            return collection_inputs
+        return None
+
+    def _where_filter_inputs(self, node: ast.AST, target: dict[str, Any], inputs: dict[str, Any],
+                             raw_inputs: dict[str, Any]) -> set[str] | None:
+        """Collection inputs for ``where(rows, field, '==', target)``."""
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name) or node.func.id != "where":
+            return None
+        if len(node.args) != 4 or node.keywords:
+            return None
+        field_node = node.args[1]
+        operator_node = node.args[2]
+        if not isinstance(operator_node, ast.Constant) or str(operator_node.value).casefold() != "==":
+            return None
+        field = _ast_string_constant(field_node)
+        if field is None or not _target_identity_field_plausible(field, target):
+            return None
+        collection_inputs = _ast_input_names(node.args[0])
+        if not collection_inputs:
+            return None
+        if self._valid_target_operand(node.args[3], target, inputs, raw_inputs, collection_inputs):
+            return collection_inputs
+        return None
+
+    def _target_filter_inputs(self, node: ast.AST, target: dict[str, Any], inputs: dict[str, Any],
+                              raw_inputs: dict[str, Any]) -> set[str] | None:
+        return (
+            self._where_filter_inputs(node, target, inputs, raw_inputs)
+            or self._comprehension_filter_inputs(node, target, inputs, raw_inputs)
+        )
+
+    def _collection_inputs(self, node: ast.AST, inputs: dict[str, Any]) -> set[str]:
+        """Input names for an expression that resolves to a list/tuple collection."""
+        names = _ast_input_names(node)
+        if not names:
+            return set()
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
+            return names
+        try:
+            value = evaluate(ast.unparse(node), inputs)
+        except Exception:  # noqa: BLE001 - unprovable expressions are not verified collections
+            return set()
+        return names if isinstance(value, (list, tuple)) else set()
+
+    def _first_filter_inputs(self, node: ast.AST, target: dict[str, Any], inputs: dict[str, Any],
+                             raw_inputs: dict[str, Any]) -> set[str] | None:
+        """Collection inputs when ``first(filter)`` yields None exactly because the filter is empty."""
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name) or node.func.id != "first":
+            return None
+        if not node.args:
+            return None
+        default_is_none = len(node.args) == 1
+        if len(node.args) == 2:
+            default_is_none = isinstance(node.args[1], ast.Constant) and node.args[1].value is None
+        if len(node.args) > 2:
+            return None
+        for keyword in node.keywords:
+            if keyword.arg != "default" or not isinstance(keyword.value, ast.Constant) or keyword.value.value is not None:
+                return None
+            default_is_none = True
+        if not default_is_none:
+            return None
+        return self._target_filter_inputs(node.args[0], target, inputs, raw_inputs)
+
+    def _generator_presence_inputs(self, node: ast.AST, target: dict[str, Any], inputs: dict[str, Any],
+                                   raw_inputs: dict[str, Any]) -> set[str] | None:
+        """Collection inputs for ``any(row[field] == target for row in rows)``."""
+        if not isinstance(node, ast.GeneratorExp) or len(node.generators) != 1:
+            return None
+        generator = node.generators[0]
+        if generator.is_async or generator.ifs:
+            return None
+        collection_inputs = _ast_input_names(generator.iter)
+        if not collection_inputs:
+            return None
+        row_names = _ast_pattern_names(generator.target)
+        if self._target_row_equality(
+                node.elt, target, inputs, raw_inputs, collection_inputs, row_names):
+            return collection_inputs
+        return None
+
+    @staticmethod
+    def _reverse_comparison(op: ast.cmpop) -> ast.cmpop:
+        if isinstance(op, ast.Lt):
+            return ast.Gt()
+        if isinstance(op, ast.LtE):
+            return ast.GtE()
+        if isinstance(op, ast.Gt):
+            return ast.Lt()
+        if isinstance(op, ast.GtE):
+            return ast.LtE()
+        return op
+
+    def _len_zero_polarity(self, op: ast.cmpop, count: Any) -> str | None:
+        if isinstance(count, bool) or not isinstance(count, int):
+            return None
+        if count == 0:
+            if isinstance(op, ast.Eq):
+                return "absence"
+            if isinstance(op, (ast.NotEq, ast.Gt)):
+                return "presence"
+            if isinstance(op, ast.LtE):
+                return "absence"
+        elif count == 1:
+            if isinstance(op, ast.GtE):
+                return "presence"
+            if isinstance(op, ast.Lt):
+                return "absence"
+        return None
+
+    def _membership_polarity(self, node: ast.AST, target: dict[str, Any], inputs: dict[str, Any],
+                             raw_inputs: dict[str, Any]) -> tuple[str, set[str]] | None:
+        """Polarity of an exact target-membership boolean, and the collection inputs it tests.
+
+        ``presence`` means the boolean is true when the target is present; ``absence`` means it is
+        true when the target is absent.  Only the former can certify absence when its value is false.
+        """
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+            inner = self._membership_polarity(node.operand, target, inputs, raw_inputs)
+            if inner is None:
+                return None
+            polarity, names = inner
+            return ("absence" if polarity == "presence" else "presence"), names
+
+        filter_inputs = self._target_filter_inputs(node, target, inputs, raw_inputs)
+        if filter_inputs:
+            return "presence", filter_inputs
+
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and len(node.args) == 1 and not node.keywords:
+            if node.func.id == "bool":
+                inner_inputs = self._target_filter_inputs(node.args[0], target, inputs, raw_inputs)
+                if inner_inputs:
+                    return "presence", inner_inputs
+            if node.func.id == "any":
+                inner_inputs = self._generator_presence_inputs(node.args[0], target, inputs, raw_inputs)
+                if inner_inputs:
+                    return "presence", inner_inputs
+
+        if not isinstance(node, ast.Compare) or len(node.ops) != 1 or len(node.comparators) != 1:
+            return None
+        op = node.ops[0]
+        left = node.left
+        right = node.comparators[0]
+
+        if isinstance(op, (ast.In, ast.NotIn)):
+            collection_inputs = self._collection_inputs(right, inputs)
+            if collection_inputs and self._valid_target_operand(
+                    left, target, inputs, raw_inputs, collection_inputs):
+                return ("presence" if isinstance(op, ast.In) else "absence"), collection_inputs
+            return None
+
+        none_on_left = isinstance(left, ast.Constant) and left.value is None
+        none_on_right = isinstance(right, ast.Constant) and right.value is None
+        if none_on_left != none_on_right:
+            first_node = right if none_on_left else left
+            first_inputs = self._first_filter_inputs(first_node, target, inputs, raw_inputs)
+            if first_inputs:
+                if isinstance(op, (ast.Is, ast.Eq)):
+                    return "absence", first_inputs
+                if isinstance(op, (ast.IsNot, ast.NotEq)):
+                    return "presence", first_inputs
+            return None
+
+        left_len = isinstance(left, ast.Call) and isinstance(left.func, ast.Name) and left.func.id == "len"
+        right_len = isinstance(right, ast.Call) and isinstance(right.func, ast.Name) and right.func.id == "len"
+        if left_len == right_len:
+            return None
+        len_node = left if left_len else right
+        count_node = right if left_len else left
+        if (not isinstance(len_node, ast.Call) or len(len_node.args) != 1 or len_node.keywords
+                or not isinstance(count_node, ast.Constant)):
+            return None
+        len_inputs = self._target_filter_inputs(len_node.args[0], target, inputs, raw_inputs)
+        if not len_inputs:
+            return None
+        effective_op = op if left_len else self._reverse_comparison(op)
+        polarity = self._len_zero_polarity(effective_op, count_node.value)
+        return (polarity, len_inputs) if polarity else None
+
+    def _none_if_absent_inputs(self, node: ast.AST, target: dict[str, Any], inputs: dict[str, Any],
+                               raw_inputs: dict[str, Any]) -> set[str] | None:
+        """Collection inputs when this exact output node is None only because target filtering is empty."""
+        return self._first_filter_inputs(node, target, inputs, raw_inputs)
+
+    def _compute_output_absence_inputs(self, target: dict[str, Any], action: dict[str, Any],
+                                       output_path: tuple[str, ...], output_value: Any) -> set[str] | None:
+        """Collection inputs when one exact false/None output node is a target-specific absence test.
+
+        The check is purely AST-based.  Expression comments and sibling output expressions have no
+        representation here and therefore cannot launder an unrelated row-count comparison.
+        """
+        expression = str(action.get("expression") or "")
+        try:
+            tree = ast.parse(expression, mode="eval")
+        except (SyntaxError, ValueError):
+            return None
+        output_node = _ast_output_node_at_path(tree.body, output_path)
+        if output_node is None:
+            return None
+        raw_inputs = action.get("inputs") if isinstance(action.get("inputs"), dict) else {}
+        try:
+            inputs = self._resolve_refs(raw_inputs)
+        except ResolutionError:
+            return None
+        if not isinstance(inputs, dict):
+            return None
+        if output_value is False:
+            proof = self._membership_polarity(output_node, target, inputs, raw_inputs)
+            if proof is not None and proof[0] == "presence":
+                return proof[1]
+            return None
+        if output_value is None:
+            return self._none_if_absent_inputs(output_node, target, inputs, raw_inputs)
+        return None
+
+    def _input_origin_roots(self, value: Any) -> set[str]:
+        """Receipt roots structurally referenced by one planner input value."""
+        roots: set[str] = set()
+        token = self._reference_token(value)
+        if token is not None:
+            parts = token.strip().lstrip("@").split(".")
+            if parts and parts[0]:
+                roots.add(parts[0])
+        if isinstance(value, dict):
+            for child in value.values():
+                roots.update(self._input_origin_roots(child))
+        elif isinstance(value, (list, tuple)):
+            for child in value:
+                roots.update(self._input_origin_roots(child))
+        origin_paths = self._flatten_origin_shape(self._planner_input_origin_shape(value))
+        for origin in origin_paths or ():
+            root = self._canonical_origin_path(origin).split(".", 1)[0]
+            if root:
+                roots.add(root)
+        return roots
+
+    def _filter_inputs_include_root(self, raw_inputs: dict[str, Any], input_names: set[str], root: str) -> bool:
+        for name in input_names:
+            if name in raw_inputs and root in self._input_origin_roots(raw_inputs.get(name)):
+                return True
+        return False
+
+    @staticmethod
+    def _false_flag_paths(value: Any, path: tuple[str, ...] = ()) -> list[tuple[str, ...]]:
+        if value is False:
+            key = path[-1] if path else "found"
+            tokens = {part for part in re.split(r"[^a-z0-9]+", str(key).casefold()) if part}
+            return [path] if not path or tokens & {"found", "exists", "present"} else []
+        if isinstance(value, dict):
+            out: list[tuple[str, ...]] = []
+            for key, child in value.items():
+                out.extend(CompassEngine._false_flag_paths(child, path + (str(key),)))
+            return out
+        if isinstance(value, (list, tuple)):
+            out = []
+            for index, child in enumerate(value):
+                out.extend(CompassEngine._false_flag_paths(child, path + (str(index),)))
+            return out
+        return []
+
+    @staticmethod
+    def _none_output_paths(value: Any, path: tuple[str, ...] = ()) -> list[tuple[str, ...]]:
+        if value is None:
+            return [path]
+        if isinstance(value, dict):
+            out: list[tuple[str, ...]] = []
+            for key, child in value.items():
+                out.extend(CompassEngine._none_output_paths(child, path + (str(key),)))
+            return out
+        if isinstance(value, (list, tuple)):
+            out = []
+            for index, child in enumerate(value):
+                out.extend(CompassEngine._none_output_paths(child, path + (str(index),)))
+            return out
+        return []
+
+    def _compute_absence_coverage(self, sources: frozenset[str] | set[str] | None,
+                                  targets: list[dict[str, Any]], covered: set[str]) -> None:
+        """Add target keys covered only by exact false/None membership-test output expressions."""
+        trace_by_id = {trace.action_id: trace for trace in self.traces}
+        for source in sources or ():
+            rec = self.values.get(str(source)) or {}
+            if rec.get("type") != "compute" or rec.get("status") != "ok" or rec.get("grounded") is not True:
+                continue
+            compute_trace = trace_by_id.get(str(source))
+            compute_action = compute_trace.action if compute_trace is not None and isinstance(compute_trace.action, dict) else {}
+            output = rec.get("output")
+            evidence_paths = [(path, False) for path in self._false_flag_paths(output)]
+            evidence_paths.extend((path, None) for path in self._none_output_paths(output))
+            if not evidence_paths:
+                continue
+            raw_inputs = compute_action.get("inputs") if isinstance(compute_action.get("inputs"), dict) else {}
+            for target in targets:
+                if target["key"] in covered:
+                    continue
+                for output_path, expected_value in evidence_paths:
+                    filter_inputs = self._compute_output_absence_inputs(
+                        target, compute_action, output_path, expected_value)
+                    if not filter_inputs:
+                        continue
+                    scoped_shape = _origin_shape_at(rec.get("origin_shape"), list(output_path))
+                    origin_paths = self._flatten_origin_shape(scoped_shape)
+                    if origin_paths is None and not output_path:
+                        origin_paths = self._flatten_origin_shape(rec.get("origin_shape"))
+                    if not origin_paths:
+                        continue
+                    for origin in origin_paths:
+                        root = self._canonical_origin_path(origin).split(".", 1)[0]
+                        if not self._filter_inputs_include_root(raw_inputs, filter_inputs, root):
+                            continue
+                        leaf_trace = trace_by_id.get(root)
+                        if leaf_trace is None or leaf_trace.action_type not in LEAF_ACTION_TYPES or leaf_trace.status != "ok":
+                            continue
+                        receipt = leaf_trace.receipt if isinstance(leaf_trace.receipt, dict) else {}
+                        if receipt.get("ok") is not True or receipt.get("verified") is not True:
+                            continue
+                        if self._leaf_entity_bound(target, receipt):
+                            covered.add(target["key"])
+                            break
+                    if target["key"] in covered:
+                        break
+
+    def _absence_target_coverage(self, sources: frozenset[str] | set[str] | None) -> tuple[list[dict[str, Any]], set[str]]:
+        """Verified absence coverage keyed independently for every distinct goal target."""
+        targets = self._finish_target_specs()
+        covered: set[str] = set()
+        if not targets:
+            return targets, covered
+        single_unbound = len(targets) == 1 and not targets[0].get("hosts") and not targets[0].get("version_key")
+        for action, receipt in self._cited_leaf_evidence(sources):
             output = receipt.get("output")
             evidence = dict(receipt.get("evidence") or {}) if isinstance(receipt.get("evidence"), dict) else {}
             raw_contract = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
@@ -6227,34 +6118,61 @@ class CompassEngine:
                 evidence.update(raw_contract["evidence"])
             if not self._verified_absence_output(output, str(receipt.get("status") or ""), evidence):
                 continue
-            structured = list(scalar_values(action.get("params") or {}))
-            target_keys = ("query", "q", "target", "subject", "name", "title", "label", "item", "slug", "upc", "sku")
-            if isinstance(output, dict):
-                for key in target_keys:
-                    structured.extend(scalar_values(output.get(key)))
-            evidence_targets = []
+            evidence_targets: list[str] = []
             if evidence.get("absence_verified") is True:
-                for key in ("absence_target", "target_token", *target_keys):
-                    evidence_targets.extend(scalar_values(evidence.get(key)))
-                structured.extend(evidence_targets)
-            if evidence.get("absence_verified") is True and evidence_targets:
-                # A structured absence verdict is target-specific. If it names a different target,
-                # task/URL context cannot launder it into absence evidence for this goal target.
-                if any(normalized_phrase(value) == normalized_phrase(target)
-                       for value in evidence_targets for target in targets):
-                    return True
+                for key in ("absence_target", "target_token", "query", "q", "target", "subject", "name",
+                            "title", "label", "item", "slug", "upc", "sku"):
+                    evidence_targets.extend(self._scalar_values(evidence.get(key)))
+            for target in targets:
+                if (target["key"] not in covered
+                        and self._direct_leaf_covers_target(target, receipt, evidence, evidence_targets,
+                                                            action=action,
+                                                            single_unbound_target=single_unbound,
+                                                            all_targets=targets)):
+                    covered.add(target["key"])
+        self._compute_absence_coverage(sources, targets, covered)
+        return targets, covered
+
+    def _target_specific_absence_evidence(self, sources: frozenset[str] | set[str] | None) -> bool:
+        targets, covered = self._absence_target_coverage(sources)
+        return bool(targets) and len(covered) == len({target["key"] for target in targets})
+
+    def _target_key_for_result_path(self, path: str, targets: list[dict[str, Any]]) -> str | None:
+        """The single target subject named by a result key, or the sole target when unambiguous."""
+        if len(targets) == 1:
+            return targets[0]["key"]
+        path_tokens = re.findall(r"[a-z0-9]+", path.casefold())
+        matches: list[str] = []
+        for target in targets:
+            entity_tokens = re.findall(r"[a-z0-9]+", str(target.get("entity") or "").casefold())
+            if not entity_tokens:
                 continue
-            exact_match = any(normalized_phrase(value) == normalized_phrase(target)
-                              for value in structured for target in targets)
-            if exact_match:
-                return True
-            context = " ".join(str(x or "") for x in (action.get("task"), action.get("start_url"), receipt.get("final_url")))
-            if any(self._target_text_matches(target, context) for target in targets):
+            width = len(entity_tokens)
+            if any(path_tokens[index:index + width] == entity_tokens for index in range(0, len(path_tokens) - width + 1)):
+                matches.append(target["key"])
+        return matches[0] if len(matches) == 1 else None
+
+    def _untargeted_absence_evidence(self, sources: frozenset[str] | set[str] | None) -> bool:
+        """Legacy verified-absence verdict when the goal exposes no parseable distinct target."""
+        for _action, receipt in self._cited_leaf_evidence(sources):
+            output = receipt.get("output")
+            evidence = dict(receipt.get("evidence") or {}) if isinstance(receipt.get("evidence"), dict) else {}
+            raw_contract = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
+            if isinstance(raw_contract.get("evidence"), dict):
+                evidence.update(raw_contract["evidence"])
+            if self._verified_absence_output(output, str(receipt.get("status") or ""), evidence):
                 return True
         return False
 
+    def _literal_absence_allowed(self, path: str, sources: frozenset[str] | set[str] | None = None) -> bool:
+        targets, covered = self._absence_target_coverage(sources)
+        if not targets:
+            return self._untargeted_absence_evidence(sources)
+        key = self._target_key_for_result_path(path, targets)
+        return bool(key and key in covered)
+
     def _literal_false_allowed(self, path: str, sources: frozenset[str] | set[str] | None = None) -> bool:
-        return self._false_flag_key(path) and self._target_specific_absence_evidence(sources)
+        return self._false_flag_key(path) and self._literal_absence_allowed(path, sources)
 
     @staticmethod
     def _reference_value_path_parts(token: str) -> list[str]:
@@ -6364,7 +6282,7 @@ class CompassEngine:
                 kinds.append(kind)
                 bad.extend(child_bad)
         else:
-            if value is None and allow_absence_literals and self._target_specific_absence_evidence(finish_sources):
+            if value is None and allow_absence_literals and self._literal_absence_allowed(path, finish_sources):
                 return "grounded", []
             if value is False and allow_absence_literals and self._literal_false_allowed(path, finish_sources):
                 return "grounded", []
@@ -6407,7 +6325,7 @@ class CompassEngine:
 
     def _reference_origin_paths(self, token: str) -> set[str] | None:
         """Flattened original receipt-origin paths for a reference, or None when unknown."""
-        return _flatten_origin_shape(self._reference_origin_shape(token))
+        return CompassEngine._flatten_origin_shape(self._reference_origin_shape(token))
 
     def _planner_input_origin_shape(self, value: Any) -> Any:
         """Origin shape of a planner-supplied compute input, preserving literal container structure."""
@@ -6460,7 +6378,7 @@ class CompassEngine:
         return out
 
     def _expression_origin_shape(self, node: ast.AST, origins: dict[str, Any], inputs: dict[str, Any]) -> Any:
-        return _OriginEvaluator(origins, inputs).shape(node)
+        return _OriginEvaluator(origins, inputs, inherit_grounded_constants=True).shape(node)
 
     def _canonical_origin_path(self, path: str) -> str:
         """Resolve negative list indices in one receipt-origin path to absolute positions."""

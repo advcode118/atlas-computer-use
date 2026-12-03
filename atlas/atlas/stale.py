@@ -6,6 +6,7 @@ only if it verifies; the old version stays for rollback."""
 from __future__ import annotations
 
 import json
+import os
 import time
 import urllib.request
 from pathlib import Path
@@ -19,10 +20,10 @@ from .codegen import classify
 from .crawl import DIGEST_JS, UA, json_shape, visit, Recorder
 from .nollm_map import read_only_eligible
 from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS
-from .sites import same_host
+from .sites import safe_site_filename, same_host
 from .verify import Settle
 
-DATA = Path(__file__).resolve().parent.parent / "data"
+DATA = Path(os.environ.get("ATLAS_DATA") or str(Path(__file__).resolve().parent.parent / "data"))
 
 
 def _fresh_urls(m, t, page, n=2):
@@ -142,13 +143,26 @@ def _outage_status(e: Exception) -> str:
     return "broken"  # answered but unparsable, etc: the endpoint itself drifted
 
 
-def _shape_keys(shape):
-    """Top-level keys of a json_shape: a dict's keys, or ("[]", item keys) for a list of objects."""
-    if isinstance(shape, dict):
-        return set(shape)
-    if isinstance(shape, list):
-        return ("[]", frozenset(shape[0]) if shape and isinstance(shape[0], dict) else None)
-    return None
+def _shape_matches(want, got) -> bool:
+    """Whether a current canonical ``json_shape`` still satisfies the stored endpoint shape.
+
+    Older maps used scalar placeholders (commonly ``1``) only to record key presence, so a
+    non-string scalar in the stored shape is a wildcard. Canonical type-name strings, dict key
+    sets and list item structure must match. An empty list establishes the array type but no
+    item shape, so it cannot contradict the stored item shape by itself.
+    """
+    if isinstance(want, dict):
+        return (isinstance(got, dict) and set(want) == set(got)
+                and all(_shape_matches(want[key], got[key]) for key in want))
+    if isinstance(want, list):
+        if not isinstance(got, list):
+            return False
+        if not want or not got:
+            return True
+        return len(want) == len(got) and all(_shape_matches(want_item, got_item) for want_item, got_item in zip(want, got))
+    if isinstance(want, str):
+        return want == got
+    return True  # legacy presence-only scalar in pre-canonical maps
 
 
 def _redacted_url(url: str) -> str:
@@ -200,8 +214,9 @@ def check_endpoints(m) -> list[dict]:
             opener = urllib.request.build_opener(CheckedRedirectHandler(root_url))
             req = urllib.request.Request(url, headers={"User-Agent": UA})
             body = json.loads(opener.open(req, timeout=15).read())
-            want = _shape_keys(a.get("endpoint_shape") or {})
-            same = isinstance(body, (dict, list)) and want is not None and _shape_keys(json_shape(body)) == want
+            want = a.get("endpoint_shape") or {}
+            same = (isinstance(body, (dict, list)) and isinstance(want, (dict, list))
+                    and _shape_matches(want, json_shape(body)))
             out.append({"action": a["name"], "status": "fresh" if same else "broken", "keys": list(body)[:8] if isinstance(body, dict) else None})
         except DisallowedRedirect as e:
             out.append({"action": a["name"], "status": "blocked",
@@ -265,7 +280,7 @@ def _heal(site: str, report: dict, model: str = "gpt-6.1-sol", log=print) -> dic
     if not broken:
         log("nothing broken: no re-map")
         return None
-    cached = json.loads((DATA / f"crawl_{site}.json").read_text(encoding="utf-8"))
+    cached = json.loads((DATA / f"crawl_{safe_site_filename(site)}.json").read_text(encoding="utf-8"))
     bt = [t for t in m["templates"] if t["id"] in broken]
     redo = {u for t in bt for u in t["examples"]}
     log(f"re-visiting {len(redo)} pages of {broken}")

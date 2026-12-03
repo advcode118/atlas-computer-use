@@ -13,6 +13,7 @@ from typing import Any
 from urllib.parse import quote, quote_plus, urlsplit, urlunsplit
 
 from .. import store
+from ..contract import output_contract_key
 
 MAX_ACTIONS_PER_HOST = 20
 _PARAM_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
@@ -74,6 +75,13 @@ def output_descriptor(answer_sig: dict[str, Any], step_contract: dict[str, Any] 
     if schema.get("fields"):
         fields = {str(name): str(declared_types.get(name) or "string") for name in schema.get("fields") or []}
         return {"type": "object", "fields": fields}
+    schema_type = schema.get("type")
+    if isinstance(schema_type, str):
+        aliases = {"str": "string", "int": "integer", "float": "number", "double": "number",
+                   "decimal": "number", "bool": "boolean"}
+        scalar = aliases.get(schema_type.strip().casefold(), schema_type.strip().casefold())
+        if scalar in {"string", "number", "integer", "boolean"}:
+            return {"type": scalar, "fields": {}}
     return {"type": _sig_leaf_type(sig), "fields": {}}
 
 
@@ -224,10 +232,38 @@ def _rank(shape: dict[str, Any]) -> tuple[float, float, int]:
     return rate, _verified_ts(shape.get("verified_at")), uses
 
 
-def _binding_for(shape: dict[str, Any], bindings: list[dict[str, Any]] | None) -> dict[str, Any]:
+def _step_contract_key(step_contract: dict[str, Any]) -> str:
+    """Fingerprint the reusable output contract carried by a shape row."""
+    try:
+        return output_contract_key({
+            "task": "action-contract",
+            "task_kind": step_contract.get("task_kind") or "extract_value",
+            "effect_class": step_contract.get("effect_class") or "read_only",
+            "output_schema": step_contract.get("output_schema"),
+            "postcondition": step_contract.get("postcondition"),
+            "answer_format": step_contract.get("answer_format"),
+        })
+    except Exception:  # noqa: BLE001 - catalog construction must remain best-effort
+        return ""
+
+
+def _binding_for(shape: dict[str, Any], bindings: list[dict[str, Any]] | None,
+                 contract_key: str | None = None) -> dict[str, Any]:
+    """Choose the donor binding for this shape, preferring the exact output contract.
+
+    Indexed bindings are newest-first and one shape may have been reused under more than one
+    contract.  Picking merely the newest row can pair the shape with the wrong contract key (and
+    the wrong persisted planner interface) on a warm repeat.  The donor example task remains the
+    preferred row within the matching-contract subset.
+    """
     rows = [b for b in bindings or [] if isinstance(b, dict) and b.get("shape_key") == shape.get("key")]
     if not rows:
         return {}
+    if contract_key is not None:
+        matching = [row for row in rows if str(row.get("contract_key") or "") == contract_key]
+        if not matching:
+            return {}
+        rows = matching
     example = str(shape.get("example_task") or "").strip()
     for row in rows:
         if str(row.get("task_key") or "").strip() == example:
@@ -536,7 +572,8 @@ def signature_from_shape(site_key: str, shape: dict[str, Any], *, bindings: list
         return None
     answer_sig = _json_obj(shape.get("answer_sig"))
     step_contract = _clean_contract(_json_obj(shape.get("step_contract")), answer_sig)
-    binding = _binding_for(shape, bindings)
+    step_contract_key = _step_contract_key(step_contract)
+    binding = _binding_for(shape, bindings, contract_key=step_contract_key)
     binding_sig = _json_obj(binding.get("answer_sig"))
     start_url = step_contract.get("start_url") or binding_sig.get("_start_url") or shape.get("start_url")
     if isinstance(start_url, str) and start_url.strip():
@@ -562,7 +599,7 @@ def signature_from_shape(site_key: str, shape: dict[str, Any], *, bindings: list
     example_params = {name: detail["example"] for name, detail in params.items()}
     output = output_descriptor(answer_sig, step_contract)
     output_contract = {k: v for k, v in step_contract.items() if k != "start_url"}
-    contract_key = str(binding.get("contract_key") or "")
+    contract_key = step_contract_key
     fixed_params = dict(sorted((fixed or {}).items()))
     canonical_params = dict(sorted(donor_params.items()))
     sig = {
@@ -578,6 +615,8 @@ def signature_from_shape(site_key: str, shape: dict[str, Any], *, bindings: list
         "param_names": sorted(params),
         "example_params": example_params,
         "canonical_params": canonical_params,
+        "canonical_example_params": dict(canonical_params),
+        "shape_example_params": dict(canonical_params),
         "fixed_params": fixed_params,
         "slot_bindings": _slot_bindings(donor_params, fixed_params, slot_locations),
         "when_to_use": _when_to_use(shape.get("shape"), step_contract["task_kind"], step_contract["effect_class"]),
@@ -712,7 +751,17 @@ def action_signatures(site_key: str, *, limit: int = MAX_ACTIONS_PER_HOST,
 
 
 def find_action(site_key: str, action_id: str, *, limit: int = MAX_ACTIONS_PER_HOST) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
-    signatures = action_signatures(site_key, limit=limit)
+    """Resolve one exact action id, independent of the bounded planner-facing top-N catalog.
+
+    ``limit`` bounds what the planner is shown, not what may be executed.  A warm plan stores the
+    precise immutable action id; evicting that id from the display catalog must not make replay
+    report it as unknown merely because newer or more successful shapes outranked it.
+    """
+    try:
+        shape_count = len(store.shapes_for(site_key) or [])
+    except Exception:  # noqa: BLE001 - fall back to the ordinary catalog size
+        shape_count = 0
+    signatures = action_signatures(site_key, limit=max(int(limit), shape_count, 1))
     return next((s for s in signatures if s.get("action_id") == action_id), None), signatures
 
 

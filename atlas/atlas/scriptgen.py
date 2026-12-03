@@ -27,6 +27,7 @@ from __future__ import annotations
 import ast
 import contextlib
 import contextvars
+import copy
 import hashlib
 import inspect
 import json
@@ -36,6 +37,7 @@ import threading
 import time
 import unicodedata
 import urllib.parse
+import warnings
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
@@ -55,16 +57,23 @@ from .tasktext import (
 
 ROOT = Path(__file__).resolve().parent.parent
 RT = (Path(__file__).parent / "rt.py").read_text(encoding="utf-8")
-OUT = ROOT / "generated"
+OUT = Path(os.environ.get("ATLAS_GENERATED") or ROOT / "generated")
+
+
+def _out_dir() -> Path:
+    """Generated-script root, overridable per isolated benchmark process without touching atlas/generated/."""
+    return Path(os.environ.get("ATLAS_GENERATED") or OUT)
 
 WRITER = """You write ONE Python function `run(page, params)` that completes a browser task on ONE website with
 Playwright (sync API). The site was mapped BEFOREHAND: page kinds, verified CSS selectors, real URLs, links and forms
 are listed below. Use them; do not explore. Return JSON {"reasoning": "<=3 short lines", "shape": "...",
 "params": {"name": "value"}, "code": "def run(page, params):\\n ..."}.
 The script is REUSED later for tasks of the same shape with other values, so:
-- params: every varying entity, title, code, command, status code, year, number, query, search term or form value,
-  each copied VERBATIM from the task. Never leave params={} when the task asks about a specific item or value;
-  {} only when nothing varies.
+- params: every varying concrete entity, title, code, command, status code, year, number, query, search term,
+  form value or target URL component, each copied VERBATIM from the task. Never parameterize descriptive prose
+  that only explains what to look for (for example a purpose phrase such as "the shipping policy
+  description"); those hint phrases are fixed instructions, not target identities. Never leave params={} when
+  the task asks about a specific item or value; {} only when nothing varies.
 - In the code read them as params["name"]; never hard-code those values.
 - shape: one line naming the question kind with the slots in braces, e.g. "price of the book {title} on its product
   page". It must not contain the slot values.
@@ -289,8 +298,17 @@ CREDENTIAL = re.compile(r"(?i)pass(word|wd|code)?\b|type=.?password|credential|s
 def guard(code: str, task_text: str = "") -> None:
     """Static checks on model code before it runs: one run(page), no file/process/network escape hatches."""
     try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", SyntaxWarning)
+            compile(code, "<script>", "exec")
         tree = ast.parse(code)
+    except SyntaxWarning as e:
+        raise GuardError(f"syntax warning line {e.lineno}: {e.msg}; use raw strings (r\"\"\"...\"\"\") "
+                         "or escape backslashes (\\s) in JavaScript/regex text")
     except SyntaxError as e:
+        if "invalid escape sequence" in str(e.msg) and ("raw string" in str(e.msg) or "escape" in str(e.msg)):
+            raise GuardError(f"syntax warning line {e.lineno}: {e.msg}; use raw strings (r\"\"\"...\"\"\") "
+                             "or escape backslashes (\\s) in JavaScript/regex text")
         raise GuardError(f"syntax error line {e.lineno}: {e.msg}")
     funcs = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
     # The script is appended to rt's module. Top level holds only imports, defs, classes, assignments and docstrings
@@ -917,7 +935,19 @@ def evidence_error(res: dict, site: str) -> str | None:
     return None
 
 
-def computation_error(res: dict, site: str) -> str | None:
+def _numeric_scalars_equivalent(a, b) -> bool:
+    """Exact numeric equality for clean JSON-like numeric scalars/renderings (no units or thousands separators)."""
+    if isinstance(a, bool) or isinstance(b, bool) or not isinstance(a, (int, float, str)) \
+            or not isinstance(b, (int, float, str)):
+        return False
+    from fractions import Fraction
+    try:
+        return Fraction(str(a).strip()) == Fraction(str(b).strip())
+    except (ValueError, ZeroDivisionError):
+        return False
+
+
+def computation_error(res: dict, site: str, schema: dict | None = None) -> str | None:
     """Independently recompute a runtime computation from its numbered evidence quotes. Any mismatch fails closed."""
     comp = res.get("computation")
     required = {"op", "evidence_indices", "computed_value", "formatted", "unit", "precision"}
@@ -947,7 +977,11 @@ def computation_error(res: dict, site: str) -> str | None:
     if comp.get("formatted") != formatted:
         return "computation formatted answer does not match the verified evidence quotes"
     if res.get("answer") != formatted:
-        return "answer does not match the deterministic computation"
+        scalar_kind = contract._output_schema_scalar_type(schema)
+        typed_numeric = (scalar_kind in {"integer", "number"}
+                         and _numeric_scalars_equivalent(res.get("answer"), formatted))
+        if not typed_numeric:
+            return "answer does not match the deterministic computation"
     return None
 
 
@@ -998,6 +1032,24 @@ def _restore_exact_json_scalar(res: dict) -> None:
 def _answer_has_exact_json_provenance(res: dict, value) -> bool:
     return any(isinstance(row, dict) and row.get("context") == "answer" and row.get("value") == value
                for row in (res.get("json_exact_matches") or []))
+
+
+def _coerce_scalar_schema_answer(res: dict, schema: dict | None) -> None:
+    coerced = contract.coerce_scalar_schema_value(res.get("answer"), schema)
+    if coerced is not res.get("answer") or coerced != res.get("answer"):
+        res["answer"] = coerced
+
+
+def _scalar_quote_replacement(current, quote: str, schema: dict | None):
+    """Typed form of a verifier scalar quote; an equivalent displayed numeric keeps the current typed scalar."""
+    coerced = contract.coerce_scalar_schema_value(quote, schema)
+    if contract.validate_output_contract(coerced, schema) is None:
+        return coerced, None
+    kind = contract._output_schema_scalar_type(schema)
+    if kind in {"integer", "number"} and _numeric_scalars_equivalent(current, quote):
+        return current, None
+    bad = contract.validate_output_contract(quote, schema) or "verifier quote does not satisfy the scalar schema"
+    return current, bad
 
 
 MAX_LIST_FIELD_ITEMS = 50
@@ -1252,6 +1304,8 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
     elif ans in (None, "", "None", "[]") or not str(ans).strip():
         return "empty answer"
     schema = spec.output_schema if spec else None
+    _coerce_scalar_schema_answer(res, schema)
+    ans = res.get("answer")
     key_bad = contract.validate_output_keys(ans, schema)
     if key_bad:
         return key_bad
@@ -1276,7 +1330,7 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
     if res.get("computation") is not None:
         if isinstance(ans, (dict, list)):
             return "a deterministic computation answers one value, not a structured object"
-        why = computation_error(res, site)
+        why = computation_error(res, site, schema=schema)
         if why:
             return why
         return postcondition_error()
@@ -1448,7 +1502,15 @@ def apply_quote(res: dict, vj: dict, schema: dict | None = None) -> str | None:
     span = span.strip() if isinstance(span, str) else ""
     page, dl = page_text(res), download_values(res)
     if span and _grounded(span, res, page, dl):
-        res["answer"] = span
+        if schema is not None:
+            replacement, schema_bad = _scalar_quote_replacement(ans, span, schema)
+            if schema_bad:
+                return f"verifier scalar replacement failed output schema: {schema_bad}"
+            res["answer"] = replacement
+        else:
+            res["answer"] = span
+    if schema is not None:
+        return contract.validate_output_contract(res.get("answer"), schema)
     return None
 
 
@@ -1485,6 +1547,21 @@ def _json_serializable(value) -> bool:
     return True
 
 
+def _descriptive_hint_slot_value(value) -> bool:
+    """Conservative detector for prose hints, never compact entities/queries: lowercase question/purpose
+    phrases such as "the shipping policy description" describe where to look; they are not
+    a reusable target entity, identifier, query or URL component."""
+    text = " ".join(str(value or "").split())
+    words = re.findall(r"[A-Za-z]+", text)
+    if len(words) < 4 or text != text.casefold():
+        return False
+    folded = text.casefold()
+    if re.match(r"^(?:how|what|when|where|why|whether)\b", folded) and re.search(
+            r"\b(?:to|is|are|was|were|do|does|can|could|should|would)\b", folded):
+        return True
+    return bool(re.search(r"\b(?:how long|how much|how many|indicating|indicates|meant to|used to)\b", folded))
+
+
 def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
     """Split the writer's slots into (kept, fixed). A slot is kept only if its value is verbatim in the task AND the
     code reads it by name (params["k"] / params.get("k")). Anything else is FIXED: the script still answers this
@@ -1513,7 +1590,8 @@ def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
                 and isinstance(n.args[0], ast.Constant)):
             read.add(n.args[0].value)
     kept = {k: v for k, v in clean.items()
-            if isinstance(v, str) and k in read and fold(v) in fold(task_text)}
+            if isinstance(v, str) and k in read and fold(v) in fold(task_text)
+            and not _descriptive_hint_slot_value(v)}
     return kept, {k: v for k, v in clean.items() if k not in kept}
 
 
@@ -2500,6 +2578,60 @@ def _url_slot_reflected(value, url, bindings: dict) -> bool:
     return bool(checks) and all(checks)
 
 
+def _scalar_answer_text(value) -> str:
+    if isinstance(value, (str, int, float)) and not isinstance(value, bool) and str(value).strip():
+        return str(value)
+    return ""
+
+
+def _dict_scalar_answer_values(answer) -> list[tuple[str, str]]:
+    if not isinstance(answer, dict):
+        return []
+    out, seen = [], set()
+    for key, value in answer.items():
+        text = _scalar_answer_text(value).strip()
+        if not text:
+            continue
+        marker = " ".join(text.split()).casefold()
+        if marker in seen:
+            continue
+        seen.add(marker)
+        out.append((str(key), text))
+    return out
+
+
+def _answer_capture_key(value):
+    if isinstance(value, (str, int, float)) and not isinstance(value, bool):
+        return ("scalar", str(value))
+    if isinstance(value, dict):
+        items = sorted(((str(k), _answer_capture_key(v)) for k, v in value.items()), key=repr)
+        return ("dict", tuple(items))
+    if isinstance(value, (list, tuple)):
+        return ("seq", tuple(_answer_capture_key(v) for v in value))
+    return (type(value).__name__, repr(value))
+
+
+def _captured_row_units(res: dict, include_blocks: bool = False) -> list[str]:
+    captured = res.get("final_row_texts")
+    if not isinstance(captured, list):
+        return []
+    units = [" ".join(str(row).split()) for row in captured if str(row).strip()]
+    if include_blocks:
+        return units
+    blocks = res.get("final_block_texts")
+    block_text = {" ".join(str(row).split()) for row in blocks if str(row).strip()} if isinstance(blocks, list) else set()
+    return [unit for unit in units if unit not in block_text]
+
+
+def _independent_dict_answer_values(value, answer) -> list[str]:
+    return [text for _field, text in _dict_scalar_answer_values(answer) if not _target_text_reflected(value, text)]
+
+
+def _dict_answer_cooccurs_in_unit(value, answer, unit: str) -> bool:
+    vals = _independent_dict_answer_values(value, answer)
+    return bool(vals) and all(_target_text_reflected(text, unit) for text in vals)
+
+
 def _target_reflected(value, res: dict, bindings: dict | None = None) -> bool:
     """The current slot value must be demonstrably bound to the target this run read.
 
@@ -2513,15 +2645,20 @@ def _target_reflected(value, res: dict, bindings: dict | None = None) -> bool:
     if _target_text_reflected(value, haystack):
         return True
     answer = res.get("answer")
-    if isinstance(answer, (str, int, float)) and not isinstance(answer, bool):
-        answer_text = str(answer)
+    answer_text = _scalar_answer_text(answer)
+    dict_answer = isinstance(answer, dict) and bool(_independent_dict_answer_values(value, answer))
+    if answer_text or dict_answer:
         text = str(res.get("full_text") or res.get("final_text") or "")
         units = [line.strip() for line in text.splitlines() if line.strip()]
         blocks = [block.strip() for block in re.split(r"\n\s*\n", text) if block.strip()]
         if len(blocks) > 1:
             units.extend(blocks)
         for unit in units:
-            if len(unit) <= 1000 and _target_text_reflected(answer_text, unit) and _target_text_reflected(value, unit):
+            if len(unit) > 1000 or not _target_text_reflected(value, unit):
+                continue
+            if answer_text and _target_text_reflected(answer_text, unit):
+                return True
+            if dict_answer and _dict_answer_cooccurs_in_unit(value, answer, unit):
                 return True
     return False
 
@@ -2546,38 +2683,112 @@ def _target_identity_path(value, res: dict, bindings: dict | None = None, *, key
     if _target_text_reflected(value, _main_target_text(res)):
         return "heading"
     answer = res.get("answer")
-    if isinstance(answer, (str, int, float)) and not isinstance(answer, bool):
-        answer_text = str(answer)
-        captured = res.get("final_row_texts")
-        units = ([" ".join(str(row).split()) for row in captured if str(row).strip()]
-                 if isinstance(captured, list) else [])
+    answer_text = _scalar_answer_text(answer)
+    dict_answer = isinstance(answer, dict) and bool(_independent_dict_answer_values(value, answer))
+    if answer_text or dict_answer:
+        units = _captured_row_units(res)
         # Captured element rows/cards only: text lines and blank-line blocks are not result rows. If the
         # browser did not capture the value and target in one row element, there is no zero-call row identity.
         for unit in units:
-            if len(unit) <= 1000 and _target_text_reflected(answer_text, unit) and _target_text_reflected(value, unit):
+            if len(unit) > 1000 or not _target_text_reflected(value, unit):
+                continue
+            if answer_text and _target_text_reflected(answer_text, unit):
+                return "row"
+            if dict_answer and _dict_answer_cooccurs_in_unit(value, answer, unit):
                 return "row"
     return None
 
 
 def _answer_contexts(res: dict) -> list[dict]:
     """Answer-local DOM contexts (rt.ANSWER_CONTEXT_JS / compiled.answer_contexts), only while they still describe
-    the scalar answer being checked: a context captured for another answer text is never evidence."""
+    the answer being checked: a context captured for another answer text is never evidence."""
     cap = res.get("final_answer_contexts")
     answer = res.get("answer")
-    if (not isinstance(cap, dict) or not isinstance(answer, (str, int, float)) or isinstance(answer, bool)
-            or not isinstance(cap.get("contexts"), list)):
-        return []
-    if " ".join(str(cap.get("answer") or "").split()).casefold() != " ".join(str(answer).split()).casefold():
-        return []
-    out = []
-    for ctx in cap["contexts"][:40]:
+    if not isinstance(cap, dict):
+        # compiled HTTP replay captures structured answer contexts under their own key, shaped
+        # {field: {"answer": value, "contexts": [...]}}. Never synthesize the persisted answer from the
+        # current (possibly verifier-mutated) answer: use an explicit snapshot when one exists, otherwise
+        # validate every field context against the current value of its own field below.
+        fc = res.get("final_answer_field_contexts")
+        if isinstance(fc, dict) and isinstance(answer, dict):
+            snapshot = (res.get("final_answer_field_contexts_answer") or fc.get("__answer__")
+                        or fc.get("_answer_snapshot"))
+            field_items = [(name, item) for name, item in fc.items()
+                           if isinstance(item, dict) and name not in {"__answer__", "_answer_snapshot"}]
+            if not isinstance(snapshot, dict) and answer and len(field_items) == len(answer):
+                complete = {str(name): (item or {}).get("answer") for name, item in field_items}
+                if all(name in answer for name in complete):
+                    snapshot = complete
+            fields = [{"field": name, "value": (item or {}).get("answer"), "contexts": (item or {}).get("contexts")}
+                      for name, item in field_items]
+            cap = {"fields": fields, "_compiled_field_contexts": True} if fields else None
+            if isinstance(cap, dict) and isinstance(snapshot, dict):
+                cap["answer"] = snapshot
+        if not isinstance(cap, dict):
+            return []
+
+    def clean_context(ctx, value=None, field=""):
         if not isinstance(ctx, dict):
-            continue
+            return None
         row = " ".join(str(ctx.get("row") or "").split())
         column = " ".join(str(ctx.get("column") or "").split())
         sections = ctx.get("sections") if isinstance(ctx.get("sections"), list) else []
-        out.append({"row": row if len(row) <= 1000 else "", "column": column[:200],
-                    "sections": [" ".join(str(s).split())[:200] for s in sections[:6] if str(s).strip()]})
+        out = {"row": row if len(row) <= 1000 else "", "column": column[:200],
+               "sections": [" ".join(str(s).split())[:200] for s in sections[:6] if str(s).strip()]}
+        if value is not None:
+            out["answer_value"] = str(value)
+            out["field"] = str(field or "")
+        return out
+
+    def clean_contexts(contexts, limit, value=None, field=""):
+        out = []
+        for ctx in (contexts[:limit] if isinstance(contexts, list) else []):
+            item = clean_context(ctx, value=value, field=field)
+            if item is not None:
+                out.append(item)
+        return out
+
+    scalar_answer = _scalar_answer_text(answer)
+    if scalar_answer:
+        if not isinstance(cap.get("contexts"), list):
+            return []
+        if " ".join(str(cap.get("answer") or "").split()).casefold() != " ".join(str(answer).split()).casefold():
+            return []
+        return clean_contexts(cap["contexts"], 40)
+
+    if not isinstance(answer, dict):
+        return []
+    if "answer" in cap:
+        if _answer_capture_key(clean_answer(cap.get("answer"))) != _answer_capture_key(clean_answer(answer)):
+            return []
+    elif not cap.get("_compiled_field_contexts"):
+        return []
+    current_values = {" ".join(text.split()).casefold() for _field, text in _dict_scalar_answer_values(answer)}
+    fields = cap.get("fields") if isinstance(cap.get("fields"), list) else cap.get("field_contexts")
+    out = []
+    for entry in (fields[:8] if isinstance(fields, list) else []):
+        if not isinstance(entry, dict):
+            continue
+        value = _scalar_answer_text(entry.get("value")).strip()
+        if not value:
+            continue
+        folded_value = " ".join(value.split()).casefold()
+        field = str(entry.get("field") or "")
+        if field in answer:
+            current_field = _scalar_answer_text(answer.get(field)).strip()
+            if not current_field or " ".join(current_field.split()).casefold() != folded_value:
+                continue
+        elif folded_value not in current_values:
+            continue
+        out.extend(clean_contexts(entry.get("contexts"), 12, value=value, field=entry.get("field")))
+    for ctx in (cap.get("contexts")[:40] if isinstance(cap.get("contexts"), list) else []):
+        if not isinstance(ctx, dict):
+            continue
+        value = _scalar_answer_text(ctx.get("answer_value", ctx.get("value"))).strip()
+        if value and " ".join(value.split()).casefold() in current_values:
+            item = clean_context(ctx, value=value, field=ctx.get("field"))
+            if item is not None:
+                out.append(item)
     return out
 
 
@@ -2605,14 +2816,100 @@ def _context_slot_path(value, ctx: dict, answer_text: str) -> str | None:
     return None
 
 
-def _answer_context_identity(values: list[tuple], res: dict) -> dict | None:
+def _context_row_identity(ctx: dict) -> tuple | None:
+    """Normalized captured row plus its outline sections; identical row text in another section is not the same record."""
+    row = " ".join(str(ctx.get("row") or "").split()).casefold()
+    if not row:
+        return None
+    sections = tuple(" ".join(str(section).split()).casefold() for section in (ctx.get("sections") or []))
+    return row, sections
+
+
+def _context_section_identity(ctx: dict) -> tuple | None:
+    sections = tuple(" ".join(str(section).split()).casefold() for section in (ctx.get("sections") or []))
+    return sections or None
+
+
+def _context_column_identity(ctx: dict) -> tuple | None:
+    """Normalized captured column header plus its outline sections; repeated headers in another section are distinct."""
+    column = " ".join(str(ctx.get("column") or "").split()).casefold()
+    if not column:
+        return None
+    sections = tuple(" ".join(str(section).split()).casefold() for section in (ctx.get("sections") or []))
+    return column, sections
+
+
+def _dict_answer_contexts_share_identity(seed: dict, answer: dict, target_values: list,
+                                         contexts: list[dict], scope: str) -> bool:
+    """Whether every independent dict field has a captured occurrence in the seed context's row/column/section.
+
+    A row/column/section match for one field is evidence for that field only.  Without this check, a dict
+    assembled from different records or columns can borrow the target identity from one field's capture.
+    """
+    independent, seen, unsupported = [], set(), False
+    for _field, value in answer.items():
+        if value is None or (isinstance(value, str) and not value.strip()):
+            continue
+        if isinstance(value, (list, tuple, dict, set)) and not value:
+            continue
+        text = _scalar_answer_text(value).strip()
+        if not text:
+            unsupported = True  # bools and nested values have no answer-context capture, so they cannot certify a row
+            continue
+        if any(_target_text_reflected(target, text) for target in target_values):
+            continue
+        marker = " ".join(text.split()).casefold()
+        if marker not in seen:
+            seen.add(marker)
+            independent.append(text)
+    if unsupported:
+        return False
+    if not independent:
+        return True
+    if scope == "row":
+        seed_identity = _context_row_identity(seed)
+    elif scope == "column":
+        seed_identity = _context_column_identity(seed)
+    else:
+        seed_identity = _context_section_identity(seed)
+    if seed_identity is None:
+        return False
+
+    def same(ctx: dict) -> bool:
+        if scope == "row":
+            identity = _context_row_identity(ctx)
+        elif scope == "column":
+            identity = _context_column_identity(ctx)
+        else:
+            identity = _context_section_identity(ctx)
+        return identity == seed_identity
+
+    for text in independent:
+        folded = " ".join(text.split()).casefold()
+        matches = [ctx for ctx in contexts
+                   if " ".join(str(ctx.get("answer_value") or "").split()).casefold() == folded]
+        if not matches or not any(same(ctx) for ctx in matches):
+            return False
+    return True
+
+
+def _answer_context_identity(values: list[tuple], res: dict, target_exclusions: list | None = None) -> dict | None:
     """{slot: path} when ONE occurrence of the answer on the final page has every given slot value in its own row,
     column header or section headings; None otherwise. Joint binding: a value read from another entity's row,
-    another column or another section carries that row's, column's or section's text, not the requested one."""
+    another column or another section carries that row's, column's or section's text, not the requested one.
+    For a dict answer, a row/column/section-bound slot also requires every independent sibling field to have a
+    captured occurrence in that same row/column/section."""
     if not values:
         return {}
-    answer_text = " ".join(str(res.get("answer")).split())
-    for ctx in _answer_contexts(res):
+    answer = res.get("answer")
+    answer_text = " ".join(str(answer).split())
+    dict_answer = isinstance(answer, dict)
+    contexts = _answer_contexts(res)
+    for ctx in contexts:
+        if dict_answer:
+            answer_text = " ".join(str(ctx.get("answer_value") or "").split())
+            if not answer_text:
+                continue
         paths = {}
         for key, value in values:
             path = _context_slot_path(value, ctx, answer_text)
@@ -2620,6 +2917,13 @@ def _answer_context_identity(values: list[tuple], res: dict) -> dict | None:
                 break
             paths[key] = path
         else:
+            if dict_answer:
+                scope = ("row" if "row" in paths.values()
+                         else "column" if "column" in paths.values()
+                         else "section" if "section" in paths.values() else "")
+                if scope and not _dict_answer_contexts_share_identity(
+                        ctx, answer, target_exclusions or [value for _key, value in values], contexts, scope):
+                    continue
             return paths
     return None
 
@@ -2635,7 +2939,7 @@ def _bind_unresolved_slots(res: dict, found: list[tuple]) -> tuple | None:
     unresolved = [(key, value) for key, value, path in found if not path]
     if unresolved:
         joint = [(key, value) for key, value, path in found if not path or path == "row"]
-        paths = _answer_context_identity(joint, res)
+        paths = _answer_context_identity(joint, res, target_exclusions=[value for _key, value, _path in found])
         if paths is None:
             for key, value, path in found:
                 if not path:
@@ -2964,7 +3268,7 @@ def write_file(site: str, task_text: str, code: str, shot: int) -> Path:
     h = hashlib.sha1(f"{site}|{task_text}|{shot}|{code}".encode()).hexdigest()[:8]
     slug = re.sub(r"[^a-z0-9]+", "_", task_text.lower())[:40].strip("_")
     safe_site = re.sub(r'[<>:"/\\|?*]+', "_", site)  # hosts with ports are valid sites but invalid Windows paths
-    d = OUT / safe_site / "model"
+    d = _out_dir() / safe_site / "model"
     d.mkdir(parents=True, exist_ok=True)
     hdr = _MODEL_HEADER + "%s). Task: %s\n" % (shot, " ".join(task_text[:200].split()))
     src = hdr + _MODEL_PREFIX + code.strip() + _MODEL_SUFFIX
@@ -3060,6 +3364,14 @@ def _contract_prompt(spec: contract.StepSpec, verifier: bool = False) -> str:
             "page.url first (`if not page.url or page.url == \"about:blank\": goto(page, START_URL)`); "
             "if it is already on the right page/app, do not reload or navigate away.")
     schema = json.dumps(spec.output_schema or {}, ensure_ascii=False, sort_keys=True)
+    scalar_kind = contract._output_schema_scalar_type(spec.output_schema)
+    if scalar_kind:
+        scalar_example = {"integer": "42", "number": "3.14", "boolean": "true"}.get(scalar_kind, '"text"')
+        lines.append(
+            (f"Contract scalar output schema type {scalar_kind}: the accepted answer must be that JSON scalar type.")
+            if verifier else
+            (f"Contract scalar output schema type {scalar_kind}: return the typed JSON scalar itself "
+             f"(for example {scalar_example}), not a string containing it."))
     if spec.task_kind == "extract_records":
         lines.append(
             ("Contract task kind extract_records: the answer must be a JSON list of objects matching schema "
@@ -3147,11 +3459,14 @@ def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> 
     return vj
 
 
-VERIFIER_BATCH = VERIFIER.replace(
-    'Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "next": "..."}.',
-    'You get SEVERAL finished runs, numbered; judge each one only on its own task and its own final page.\n'
+_BATCH_VERDICT_SCHEMA = (
+    'You get SEVERAL finished runs, numbered; judge each one only on its own task and its own final page. '
     'Return JSON {"runs": [{"run": <number>, "verdict": "pass"|"fail", "answer_span": "...", "reason": "...", '
     '"next": "..."}]}, one entry per run.')
+_VERIFIER_RETURN_SCHEMA = re.compile(r'Return JSON \{"verdict".*?\}\}\.', re.S)
+VERIFIER_BATCH, _VERIFIER_BATCH_REPLACED = _VERIFIER_RETURN_SCHEMA.subn(_BATCH_VERDICT_SCHEMA, VERIFIER, count=1)
+if _VERIFIER_BATCH_REPLACED != 1:  # never silently send the single-run schema to a batch call
+    VERIFIER_BATCH = _BATCH_VERDICT_SCHEMA + "\n\n" + VERIFIER
 
 
 def verify_batch(items: list[tuple[dict, dict]], model: str, spend=None, limit: int = 3000) -> list[dict]:
@@ -3274,10 +3589,82 @@ def _slot_spans(example: str, slots: dict) -> list[tuple[int, int, str]] | None:
     return solutions[0] if len(solutions) == 1 else None
 
 
+_URL_RE = re.compile(r"https?://[^\s)\]\"'<>]+")
+
+
+def _url_spans_of(text: str) -> list[tuple[int, int]]:
+    return [(m.start(), m.end()) for m in _URL_RE.finditer(text)]
+
+
+def _url_digit_space(text: str) -> str:
+    """Insert spaces around digit/version sequences inside embedded URLs, consistently for the example and the
+    candidate task, so a slot value glued inside a URL path still tokenizes as its own template position."""
+    def space_url(m):
+        return re.sub(r"(?<![\s\d])(\d[\d.]*)|(\d[\d.]*)(?![\s\d])", r" \1\2 ", m.group(0))
+    return _URL_RE.sub(space_url, text)
+
+
+def _url_aware_slot_spans(example: str, slots: dict, url_evidenced: set) -> list[tuple[int, int, str]] | None:
+    """Like _slot_spans, but one prose occurrence plus one embedded-URL occurrence is one logical slot
+    (extraction enforces identical text at both positions). Repetition inside the URL itself is genuinely
+    ambiguous - /v429/status/429 does not tell the template which 429 is the slot - so it is rejected.
+    ``url_evidenced`` names the slots with an occurrence inside a URL in the unspaced example."""
+    raw = normalize_number_signs(" ".join(example.split()))
+    ex = _url_digit_space(raw)
+    items = list((slots or {}).items())
+    if not items or not url_evidenced:
+        return None
+    raw_urls = _url_spans_of(raw)
+    prose_chars = list(raw)
+    for a, b in raw_urls:
+        prose_chars[a:b] = " " * (b - a)
+    prose_only = "".join(prose_chars)
+    spans = []
+    for k, v in items:
+        value = str(v)
+        pattern = value_match_pattern(value)
+        if not pattern:
+            return None
+        if k in url_evidenced:
+            needle = re.escape(value)
+            url_occurrences = sum(len(re.findall(needle, raw[a:b], re.I)) for a, b in raw_urls)
+            prose_occurrences = len(list(re.finditer(pattern, prose_only, re.I)))
+            if url_occurrences > 1 or prose_occurrences > 1:
+                return None
+        ms = [(m.start(1), m.end(1)) for m in re.finditer(rf"(?=({pattern}))", ex, re.I)]
+        if not ms:
+            return None
+        if len(ms) > 1 and k not in url_evidenced:
+            return None  # coincidental repeats without URL evidence stay ambiguous
+        for a, b in ms:
+            spans.append((a, b, k))
+    for i, (a, b, k) in enumerate(spans):
+        for a2, b2, k2 in spans[i + 1:]:
+            if not (b <= a2 or b2 <= a):
+                if k2 == k:
+                    continue  # nested/overlapping same-slot repeat matches are impossible in practice; be strict
+                return None
+    return sorted(spans) if spans else None
+
+
+
 def _example_pattern(example: str, slots: dict) -> list[tuple[str | None, str]] | None:
     """Token sequence of the example task with each slot replaced by a marker: (slot name | None, literal)."""
-    ex = " ".join(example.split())
+    raw = " ".join(example.split())
+    ex = _url_digit_space(raw)
     spans = _slot_spans(ex, slots)
+    if spans is None:
+        raw_urls = _url_spans_of(raw)
+        evidenced = set()
+        for k, v in (slots or {}).items():
+            needle = re.escape(str(v))
+            if not needle:
+                continue
+            # inside a URL path the value is often glued to letters (Unicode16.0.0), so word-boundary
+            # matching does not apply; plain case-insensitive substring evidence is enough here.
+            if any(re.search(needle, raw[s:e], re.I) for s, e in raw_urls):
+                evidenced.add(k)
+        spans = _url_aware_slot_spans(raw, slots, evidenced)
     if spans is None:
         return None
     tokens = _lex_tokens(ex)
@@ -3305,7 +3692,7 @@ def _template_extract_detail(pattern: list[tuple[str | None, str]], task_text: s
     """The unique full token-sequence parse, plus each slot's character span in the task."""
     if not pattern:
         return None, []
-    task_text = normalize_number_signs(task_text)
+    task_text = _url_digit_space(normalize_number_signs(task_text))
     tokens = _lex_tokens(task_text)
     if len(pattern) > MAX_TEMPLATE_TOKENS or len(tokens) > MAX_TEMPLATE_TOKENS:
         return None, []
@@ -3343,7 +3730,10 @@ def _template_extract_detail(pattern: list[tuple[str | None, str]], task_text: s
                 start_char, end_char = tokens[ti][1], tokens[end - 1][2]
                 if not slot_span_ok(task_text, start_char, end_char):
                     return None, []
-                params[owner] = task_text[start_char:end_char].strip()
+                value = task_text[start_char:end_char].strip()
+                if owner in params and params[owner] != value:
+                    return None, []  # repeated slot positions (URL + prose) must carry identical text
+                params[owner] = value
                 spans.append((start_char, end_char))
                 pi, ti, found = pi + 1, end, True
                 break
@@ -3399,8 +3789,14 @@ def template_fill(task_text: str, shapes: list[dict]) -> tuple[dict | None, dict
         if not s.get("slots"):
             continue
         example = " ".join((s["example_task"] or "").split())
-        example_spans = _slot_spans(example, s["slots"])
+        spaced_example = _url_digit_space(example)
+        example_spans = _slot_spans(spaced_example, s["slots"])
         pattern = _example_pattern(example, s["slots"])
+        if example_spans is None and pattern is not None:
+            raw_urls = _url_spans_of(example)
+            evidenced = {k for k, v in (s["slots"] or {}).items()
+                         if str(v) and any(re.search(re.escape(str(v)), example[a:b], re.I) for a, b in raw_urls)}
+            example_spans = _url_aware_slot_spans(example, s["slots"], evidenced)
         params, task_spans = _template_extract_detail(pattern, task_text, s["slots"]) if pattern else (None, [])
         if params is not None and example_spans is not None:
             cue_spans = [(a, b) for a, b, _ in example_spans]
@@ -3627,6 +4023,99 @@ def HTTP_ON() -> bool:
 
 
 COMPILE_THREADS: list[threading.Thread] = []
+COMPILE_THREADS_LOCK = threading.Lock()
+COMPILE_STORE_BIND_LOCK = threading.Lock()
+
+
+def _compile_store_snapshot() -> dict:
+    """Point-in-time store backend/paths that a background compile is allowed to write into."""
+    return {"db": store.DB, "db_url": store.DB_URL, "use_pg": store.use_pg(),
+            "script_cache": store.SCRIPT_CACHE, "export": store.EXPORT, "export_private": store.EXPORT_PRIVATE}
+
+
+def _install_compile_store_binding() -> None:
+    """Make store.conn thread-aware for compile workers without changing any other thread's store access.
+
+    Re-pointing store.DB globally inside a worker would race the benchmark's own restore.  The wrapper below
+    delegates to the original conn everywhere except a compile worker that explicitly activates its captured
+    snapshot; that worker then connects to the originating DB itself even if the process-global store paths have
+    since been restored.
+    """
+    with COMPILE_STORE_BIND_LOCK:
+        if (getattr(store, "_atlas_compile_conn_state", None) is not None
+                and getattr(store, "_atlas_compile_conn_original", None) is not None):
+            return
+        state = threading.local()
+        original = store.conn
+
+        def conn():
+            snapshot = getattr(state, "snapshot", None)
+            if snapshot is None:
+                return original()
+            target = snapshot["db_url"] if snapshot["use_pg"] else snapshot["db"]
+            return store.connect(target)
+
+        store._atlas_compile_conn_state = state
+        store._atlas_compile_conn_original = original
+        store.conn = conn
+
+
+@contextlib.contextmanager
+def _compile_store_bound(snapshot: dict):
+    """Bind only this thread's store connections to ``snapshot`` for one background compile."""
+    _install_compile_store_binding()
+    state = store._atlas_compile_conn_state
+    had_old = hasattr(state, "snapshot")
+    old = getattr(state, "snapshot", None)
+    state.snapshot = snapshot
+    try:
+        yield
+    finally:
+        if had_old:
+            state.snapshot = old
+        else:
+            try:
+                del state.snapshot
+            except AttributeError:
+                pass
+
+
+def _prune_compile_threads_locked() -> None:
+    COMPILE_THREADS[:] = [th for th in COMPILE_THREADS if th.is_alive()]
+
+
+def drain_compile_threads(timeout_s: float | None = 10.0) -> bool:
+    """Wait for tracked background compiles; return True only when every one has finished.
+
+    Benchmarks call this before closing or restoring an isolated store.  ``timeout_s=None`` waits until the
+    writers are finished.  With a finite timeout, live writers are left running (compilation is never cancelled),
+    but they remain bound to the store snapshot captured when they started.
+    """
+    if timeout_s is None:
+        deadline = None
+    else:
+        try:
+            timeout = max(0.0, float(timeout_s))
+        except (TypeError, ValueError):
+            timeout = 10.0
+        deadline = time.monotonic() + timeout
+    current = threading.current_thread()
+    while True:
+        with COMPILE_THREADS_LOCK:
+            _prune_compile_threads_locked()
+            active = [th for th in COMPILE_THREADS if th is not current]
+        if not active:
+            return True
+        if deadline is not None and time.monotonic() >= deadline:
+            return False
+        for th in active:
+            if deadline is None:
+                th.join()
+                continue
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            th.join(remaining)
 
 
 def compile_binding(entry: dict) -> dict:
@@ -3761,6 +4250,23 @@ def _replay_compiled_entry(cx: dict, params: dict, site: str) -> dict:
     return replay(cx, params=params)
 
 
+def _compileable_answer_value(ans) -> bool:
+    """Flat-dict or scalar answer compiled.py can HTTP-replay: str, or a dict of 1-12 non-empty
+    scalar fields (str/int/float only - no bools, no nested containers)."""
+    if isinstance(ans, str):
+        return True
+    if not isinstance(ans, dict) or not ans or len(ans) > 12:
+        return False
+    for k, v in ans.items():
+        if not isinstance(k, str) or not k.strip():
+            return False
+        if v is None or isinstance(v, bool) or not isinstance(v, (str, int, float)):
+            return False
+        if not str(v).strip():
+            return False
+    return True
+
+
 def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = False,
                   params: dict | None = None, code_sha: str | None = None,
                   binding: dict | None = None, contract_key: str = "",
@@ -3780,26 +4286,39 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
     hosts = list(allowed_hosts or [site])
     if hosts and not _url_allowed_for_compile(res.get("final_url"), hosts):
         return
-    if store.compiled_for(site, task_text, **({"contract_key": contract_key} if contract_key else {})) or not isinstance(res.get("answer"), str) or res.get("downloads")             or res.get("evidence") or res.get("computation") or _answer_has_exact_json_provenance(res, res.get("answer")):
+    if store.compiled_for(site, task_text, **({"contract_key": contract_key} if contract_key else {})) or not _compileable_answer_value(res.get("answer")) or res.get("downloads")             or res.get("evidence") or res.get("computation") or _answer_has_exact_json_provenance(res, res.get("answer")):
         return  # HTTP replay cannot reproduce multi-page evidence capture or deterministic recomputation
+
+    store_snapshot = _compile_store_snapshot()
 
     def work():
         try:
-            entry, why = compiled.build(_code_of(path), res.get("final_url") or "", str(res.get("answer") or ""),
-                                        requests=res.get("requests"), params=params,
-                                        site=site, allowed_hosts=hosts, auth_state=auth_state,
-                                        effect_class=effect_class, write_observed=write_observed,
-                                        requests_truncated=requests_truncated, require_navigation=True)
-            if entry and (not hosts or _compiled_entry_hosts_allowed(entry, hosts)):
-                store.save_compiled(site, task_text, entry, expected_code_sha=code_sha, expected_binding=binding,
-                                   **({"contract_key": contract_key} if contract_key else {}))
+            with _compile_store_bound(store_snapshot):
+                entry, why = compiled.build(_code_of(path), res.get("final_url") or "", res.get("answer"),
+                                            requests=res.get("requests"), params=params,
+                                            site=site, allowed_hosts=hosts, auth_state=auth_state,
+                                            effect_class=effect_class, write_observed=write_observed,
+                                            requests_truncated=requests_truncated, require_navigation=True)
+                if entry and (not hosts or _compiled_entry_hosts_allowed(entry, hosts)):
+                    store.save_compiled(site, task_text, entry, expected_code_sha=code_sha, expected_binding=binding,
+                                       **({"contract_key": contract_key} if contract_key else {}))
         except Exception:  # noqa: BLE001 - compiling is an optimisation; a failure leaves the browser path
             pass
     th = threading.Thread(target=work)
-    th.start()
-    COMPILE_THREADS.append(th)
+    try:
+        with COMPILE_THREADS_LOCK:
+            _prune_compile_threads_locked()
+            COMPILE_THREADS.append(th)
+            th.start()
+    except Exception:
+        with COMPILE_THREADS_LOCK:
+            if th in COMPILE_THREADS:
+                COMPILE_THREADS.remove(th)
+        raise
     if wait:
         th.join()
+        with COMPILE_THREADS_LOCK:
+            _prune_compile_threads_locked()
 
 def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = None, audit=None,
                  attempt_stop=None):
@@ -4006,8 +4525,11 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
         if attempt_stop is not None and attempt_stop(res2):
             errs.append("refusing redispatch after unsafe/incomplete patched-attempt audit")
         return None
-    bad = (apply_quote_then_enforce_absence(task, res2, vj, site, spec)
-           or verified_sig_check(entry, res2["answer"], exact=shared))
+    answer_before_quote = copy.deepcopy(res2.get("answer"))
+    bad = apply_quote_then_enforce_absence(task, res2, vj, site, spec)
+    if bad is None and answer_before_quote != res2.get("answer"):
+        bad = shape_target_refusal(task["task"], res2, entry, run_params, start_url=task.get("start_url"))
+    bad = bad or verified_sig_check(entry, res2["answer"], exact=shared)
     if bad is not None:
         errs.append(f"patched run: {bad}")
         if attempt_stop is not None and attempt_stop(res2):
@@ -4047,6 +4569,46 @@ def hardcoded_values(old_code: str, new_code: str, params: dict | None) -> list[
 DIVERSE = ("\n\nYou are one of two writers working on this task at the same time, independently. Where the task "
            "can be done two reasonable ways (a known URL straight to the page vs. following links or search; a map "
            "selector vs. visible text), take the way the other writer is LESS likely to pick.")
+
+
+def _shape_contract_compatible(donor: dict, want: dict) -> bool:
+    """A shape is reusable only for the same kind of step: task_kind, effect_class, canonical output schema,
+    postcondition and answer_format must all agree. The donor's start_url is NOT compared - different URLs on
+    the same template are exactly what shape reuse is for. Missing donor task/effect values are legacy defaults.
+    A wholly legacy donor has no stored schema/postcondition/answer-format; those answer-shape checks are then
+    enforced on the replayed answer itself rather than guessed from an empty contract."""
+    donor = donor if isinstance(donor, dict) else {}
+    want = want if isinstance(want, dict) else {}
+    legacy_donor = not donor
+    defaults = {"task_kind": "extract_value", "effect_class": "read_only"}
+    donor_kind = donor.get("task_kind")
+    want_kind = str(want.get("task_kind") or defaults["task_kind"])
+    if donor_kind:
+        if str(donor_kind) != want_kind:
+            return False
+    elif want_kind not in {"extract_value", "extract_records"}:
+        # Pre-contract shapes are anonymous-browser extraction scripts. Either extraction kind may reuse one,
+        # but a navigate/mutate step may not.
+        return False
+    if str(donor.get("effect_class") or defaults["effect_class"]) != str(want.get("effect_class") or defaults["effect_class"]):
+        return False
+
+    def canonical_json(value) -> str:
+        return json.dumps(contract._contract_json_value(value), sort_keys=True, separators=(",", ":"),
+                          ensure_ascii=False)
+
+    if not legacy_donor or donor.get("answer_format"):
+        if str(donor.get("answer_format") or "") != str(want.get("answer_format") or ""):
+            return False
+    donor_post = donor.get("postcondition")
+    if not legacy_donor or donor_post:
+        # Canonical JSON is deterministic for mappings and scalars alike; empty/missing postconditions normalize
+        # the same way contract.output_contract_key normalizes them.
+        if canonical_json(donor_post or None) != canonical_json(want.get("postcondition") or None):
+            return False
+    if legacy_donor and not donor.get("output_schema"):
+        return True
+    return canonical_json(donor.get("output_schema") or {}) == canonical_json(want.get("output_schema") or {})
 
 
 def _usage_number(value) -> float:
@@ -4543,6 +5105,16 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         patched_entry = {**entry, "shape_code_sha": _file_sha(path)}
         return accept(res2, "patched", patched_entry, {**entry.get("fixed", {}), **params})
 
+    def apply_quote_then_recheck_identity(res: dict, vj: dict, entry: dict, params: dict) -> str | None:
+        """Verifier quote replacement is part of the accepted answer, so replay identity is re-proven after it."""
+        before = copy.deepcopy(res.get("answer"))
+        why = apply_quote_then_enforce_absence(task, res, vj, site, spec)
+        if why is not None or before == res.get("answer"):
+            return why
+        if shape_id and forced_params is not None:
+            return forced_params_refusal(res, entry, params, forced_params, start_url=start)
+        return shape_target_refusal(task["task"], res, entry, params, start_url=start)
+
     def try_shape_http(hit, params):
         """Verified shape reuse over a shape-level compiled HTTP binding.
 
@@ -4576,7 +5148,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             vj = _verify(task, hres, verify_model or model, spend, out, "shape http")
             bad = None
             if vj.get("verdict") == "pass":
-                bad = (apply_quote_then_enforce_absence(task, hres, vj, site, spec)
+                bad = (apply_quote_then_recheck_identity(hres, vj, hit, params)
                        or verified_sig_check(hit, hres["answer"], exact=False))
             if vj.get("verdict") == "pass" and bad is None:
                 if (int(cx.get("uses") or 0) + 1) % compiled.CANARY_EVERY == 0:
@@ -4650,7 +5222,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             vj = _verify(task, res, verify_model or model, spend, out, f"intent {mode}")
             bad = None
             if vj.get("verdict") == "pass":
-                bad = (apply_quote_then_enforce_absence(task, res, vj, site, spec)
+                bad = ((apply_quote_then_recheck_identity(res, vj, entry, params) if mode != "host"
+                        else apply_quote_then_enforce_absence(task, res, vj, site, spec))
                        or verified_sig_check(entry, res["answer"], exact=(mode == "host")))
             if vj.get("verdict") == "pass" and bad is None:
                 gate_why = audit_refusal()
@@ -4660,6 +5233,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
                     sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(raw, res["answer"])}, res)
                     sig["_final_url"] = res.get("final_url") or ""
+                    sig["_start_url"] = start or ""
                     sig["_url_slot_map"] = ((entry.get("answer_sig") or {}).get("_url_slot_map")
                                             or infer_url_slot_map(new_code, entry.get("slots") or params, sig["_final_url"]))
                     reason = url_slot_map_reason(new_code, entry.get("slots") or params, sig["_final_url"],
@@ -4795,7 +5369,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     # As on a first write and a shape reuse: the verifier's verbatim quote is the answer. Without
                     # this an exact repeat returned the script's raw '1.8-metre' where the verified run gave '1.8m'.
                     # Quote replacement and schema coercion happen before the FINAL answer's absence gate.
-                    why = apply_quote_then_enforce_absence(task, res, vj, site, spec)
+                    why = apply_quote_then_recheck_identity(res, vj, ix, ix.get("params") or {})
                 if why is None:
                     why = verified_sig_check(ix, res["answer"], exact=True)
             if why is None and absence_candidate(res, spec) and not verify_this_run:
@@ -4855,6 +5429,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     return done()
         t = time.perf_counter()
         shapes = [s for s in store.shapes_for(site) if Path(s["path"]).exists()]
+        shapes = [s for s in shapes if _shape_contract_compatible(s.get("step_contract") or {}, shape_contract)]
         if shape_id:
             shapes = [s for s in shapes if s.get("key") == shape_id]
             out["forced_shape"] = shape_id
@@ -4937,7 +5512,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
                     bad = None
                     if vj.get("verdict") == "pass":
-                        bad = (apply_quote_then_enforce_absence(task, res, vj, site, spec)
+                        bad = (apply_quote_then_recheck_identity(res, vj, hit, params)
                                or verified_sig_check(hit, res["answer"], exact=False))
                     if vj.get("verdict") == "pass" and bad is None:
                         if shape_http_canary is not None:
@@ -5044,6 +5619,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
                     sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}, res)
                     sig["_final_url"] = res.get("final_url") or ""
+                    sig["_start_url"] = start or ""
                     sig["_url_slot_map"] = infer_url_slot_map(code, params, sig["_final_url"])
                     reason = url_slot_map_reason(code, params, sig["_final_url"], sig["_url_slot_map"])
                     if reason:

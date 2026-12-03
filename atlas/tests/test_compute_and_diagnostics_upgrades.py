@@ -188,6 +188,8 @@ def _compute_run(expression, output=None):
     ('get(row, "missing", None)', None),
     ('lower(row.text)', " hello,world "),
     ('strip(row.text)', "Hello,World"),
+    ('replace(row.text, ",", "")', " HelloWorld "),
+    ('row.text.replace(",", "")', " HelloWorld "),
     ('split(row.text, ",")[0]', " Hello"),
     ('date_diff_days(row.date, "2024-01-01")', 2),
     ('int(row.hex, 16)', 255),
@@ -209,6 +211,8 @@ def test_grounded_inputs_make_new_compute_helpers_finishable(expression, expecte
     'zip(row.items, [3, 4])[0][1]',
     'enumerate(row.items)[0][0]',
     'split("a,b", ",")[1]',
+    'replace(row.text, "Hello", "Hi")',
+    'row.text.replace("Hello", "Hi")',
 ])
 def test_constants_or_missing_get_defaults_do_not_become_page_evidence(expression):
     result = _compute_run(expression)
@@ -384,7 +388,7 @@ def test_absence_none_origin_follows_grounded_condition_and_container():
 
     false_fallback = ast.parse('matches[0]["file_name"] if len(matches) > 0 else False', mode="eval")
     invented_get = ast.parse('get(row, "file_name", "invented")', mode="eval")
-    assert _ProvenanceEvaluator(names, inputs).shape(false_fallback) == "C"
+    assert _ProvenanceEvaluator(names, inputs).shape(false_fallback) == "G"
     assert _ProvenanceEvaluator(names, inputs).shape(invented_get) == "C"
 
 
@@ -405,7 +409,8 @@ def test_compute_failure_diagnosis_is_guided_and_raw_error_is_untrusted_only():
     assert diag.auto_retry_readonly is False
     assert "get(row, \"price\", None)" in diag.repair_hint
     assert "fresh compute action ID" in diag.repair_hint
-    for helper in ("zip", "enumerate", "date_diff_days", "join", "int"):
+    for helper in ("zip", "enumerate", "date_diff_days", "join", "int", "replace", "parse_date",
+                   "fromisoformat", "strptime", "days_between"):
         assert helper in diag.repair_hint
     assert "untrusted boom marker" not in diag.summary
     assert "untrusted boom marker" not in diag.repair_hint
@@ -591,6 +596,44 @@ class FakeRegistry:
 
     def ensure_map(self, host, start_url=None, stale=False):
         return {"site": host, "version": 1}, {"mapped": True, "cached": True, "cost": 0.0, "error": None, "external": None}
+
+
+def test_compass_engine_end_to_end_release_comparison_labels_finish_grounded():
+    plan = {"actions": [
+        {"type": "run_step", "id": "go-release", "task": "read the go1.20 release date",
+         "site": "go.test", "start_url": "http://go.test/release", "task_kind": "extract_value"},
+        {"type": "run_step", "id": "curl-release", "task": "read the curl version 8.0.0 release date",
+         "site": "curl.test", "start_url": "http://curl.test/releases", "task_kind": "extract_value"},
+        {"type": "compute", "id": "calc",
+         "expression": (
+             '{"earlier_release": "go1.20" if go["date"] < curl["date"] else "curl 8.0.0", '
+             '"gap_days": days_between(curl["date"], go["date"])}'
+         ),
+         "inputs": {"go": "@go-release.output", "curl": "@curl-release.output"},
+         "depends_on": ["go-release", "curl-release"]},
+        {"type": "finish", "id": "done",
+         "result": {"earlier_release": "@calc.output.earlier_release", "gap_days": "@calc.output.gap_days"},
+         "depends_on": ["calc"], "sources": ["go-release", "curl-release", "calc"]},
+    ]}
+    outputs = {
+        "go-release": {"date": "2023-02-01"},
+        "curl-release": {"date": "2023-03-20"},
+    }
+
+    def solve(spec, model, **kw):
+        return receipt(spec, outputs[spec.id], evidence={"requests": [{"method": "GET", "url": spec.start_url}]})
+
+    goal = (
+        "Find the release date of curl version 8.0.0 on http://curl.test/releases and the release date of "
+        "go1.20 (the base 1.20 release, not 1.20.x) on http://go.test/release. Then compute the exact number "
+        "of calendar days between those two release dates and state which one was released earlier. "
+        "Return JSON with keys: earlier_release, gap_days."
+    )
+    engine = CompassEngine(complete=single_plan_complete(plan), solve_step=solve, registry=FakeRegistry())
+    result = engine.run(GoalSpec(goal))
+
+    assert result.status == "completed", result.reason
+    assert result.result == {"earlier_release": "go1.20", "gap_days": 47}
 
 
 def seed_created_shape(spec, tmp_path, slots):

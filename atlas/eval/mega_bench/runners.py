@@ -1,0 +1,2052 @@
+"""Five-arm live benchmark runners with strict paid-API spend accounting.
+
+Arms:
+  1. atlas_direct   — Atlas automap + scriptgen.solve_script (Track 1: Cold / Exact Warm / Shape Reuse)
+  2. compass        — CompassEngine autonomous (Track 2: Cold / Exact Warm)
+  3. compass_mcp    — Real `atlas.compass.mcp_server` stdio MCP driven by Claude Sonnet 5.5 (Track 2: Cold / Exact Warm)
+  4. playwright_mcp — Real `@playwright/mcp` stdio MCP driven by the SAME Claude Sonnet 5.5 host loop (Cold only)
+  5. browser_use    — Real `browser_use` 1.0.3 with ChatAnthropic("claude-sonnet-5-5") headless Chromium (Cold only)
+"""
+from __future__ import annotations
+
+import asyncio
+import copy
+import functools
+import json
+import math
+import os
+import re
+import shutil
+import sqlite3
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from contextlib import contextmanager, nullcontext
+from pathlib import Path
+from typing import Any
+
+from atlas import automap, llm, mapper, providers, scriptgen, siteprobe, sites, stale, store
+from atlas.compass import plan_cache
+from atlas.compass.engine import CompassEngine
+from atlas.compass.models import GoalSpec
+
+ANTHROPIC_MODEL = "claude-sonnet-5-5"
+PLAYWRIGHT_MCP_VERSION = "0.0.86"
+PLAYWRIGHT_MCP_PACKAGE = f"@playwright/mcp@{PLAYWRIGHT_MCP_VERSION}"
+OPENAI_LEAF_MODEL = "gpt-6.1-sol"
+COMPASS_PLANNER_MODEL = "anthropic:claude-sonnet-5-5"
+COMPASS_LEAF_MODEL = "openai:gpt-6.1-sol@medium"
+
+SKILL_MD_PATH = Path(__file__).resolve().parents[2] / "skills" / "compass-mcp" / "SKILL.md"
+
+
+class BudgetCapHit(RuntimeError):
+    """Raised when the local benchmark safety cap is reached before making a paid call."""
+
+
+def _clear_process_local_web_caches() -> None:
+    """Drop process-local probe/automap negative caches for one cold-store boundary."""
+    cache_specs = (
+        (getattr(siteprobe, "_CACHE", None), getattr(siteprobe, "_LOCK", None)),
+        (getattr(automap, "_FAILED", None), getattr(automap, "_GUARD", None)),
+    )
+    for cache, lock in cache_specs:
+        if not isinstance(cache, dict):
+            continue
+        guard = lock if hasattr(lock, "__enter__") else nullcontext()
+        with guard:
+            cache.clear()
+
+
+def _plan_cache_module_globals() -> dict[str, object]:
+    """Existing process-global plan-cache root overrides, if this Atlas version exposes any."""
+    names = ("CACHE_ROOT", "PLAN_CACHE_DIR", "ROOT", "CACHE_DIR")
+    return {name: getattr(plan_cache, name) for name in names if hasattr(plan_cache, name)}
+
+
+@contextmanager
+def isolated_atlas_store(store_root: Path):
+    """Bind every mutable Atlas store/data path to one benchmark task store.
+
+    The process-local module globals are patched for direct arms, while the yielded
+    environment is passed to MCP subprocesses.  ``sites.SITES`` is snapshotted and
+    repopulated only from non-auto built-ins plus this store's own ``sites_auto``
+    files, so a site registered by an earlier cold task can never bleed into another
+    cold task through module state.  Process-local web probes, automap failure
+    caches, Compass plan-cache files, and asynchronous compile writes are confined
+    to (or drained at) the same boundary.
+    """
+    store_root.mkdir(parents=True, exist_ok=True)
+    db_path = store_root / "atlas.db"
+    scripts_dir = store_root / "scripts"
+    export_dir = store_root / "maps"
+    export_priv = store_root / "maps_private"
+    auto_dir = store_root / "sites_auto"
+    generated_dir = store_root / "generated"
+    data_dir = store_root / "data"
+    plan_cache_dir = store_root / "plan_cache"
+    for directory in (scripts_dir, export_dir, export_priv, auto_dir, generated_dir, data_dir, plan_cache_dir):
+        directory.mkdir(exist_ok=True)
+
+    old_attrs = (store.DB, store.DB_URL, store.SCRIPT_CACHE, store.EXPORT, store.EXPORT_PRIVATE)
+    old_module_attrs = (sites._AUTO_DIR, scriptgen.OUT, mapper.DATA, stale.DATA)
+    old_plan_globals = _plan_cache_module_globals()
+    old_sites = copy.deepcopy(sites.SITES)
+    env_keys = (
+        "ATLAS_DB", "ATLAS_DB_URL", "ATLAS_SCRIPT_CACHE", "ATLAS_EXPORT", "ATLAS_EXPORT_PRIVATE",
+        "ATLAS_HTTP", "ATLAS_SITES_AUTO", "ATLAS_GENERATED", "ATLAS_DATA", "ATLAS_PLAN_CACHE_DIR",
+    )
+    old_env = {k: os.environ.get(k) for k in env_keys}
+    _clear_process_local_web_caches()
+    try:
+        store.DB = db_path
+        store.DB_URL = None
+        store.SCRIPT_CACHE = scripts_dir
+        store.EXPORT = export_dir
+        store.EXPORT_PRIVATE = export_priv
+        sites._AUTO_DIR = auto_dir
+        scriptgen.OUT = generated_dir
+        mapper.DATA = data_dir
+        stale.DATA = data_dir
+        for name in old_plan_globals:
+            setattr(plan_cache, name, plan_cache_dir)
+        sites.SITES.clear()
+        sites.SITES.update(copy.deepcopy({
+            key: cfg for key, cfg in old_sites.items()
+            if not (isinstance(cfg, dict) and cfg.get("auto"))
+        }))
+        sites.load_auto_sites()
+
+        env_updates = {
+            "ATLAS_DB": str(db_path),
+            "ATLAS_SCRIPT_CACHE": str(scripts_dir),
+            "ATLAS_EXPORT": str(export_dir),
+            "ATLAS_EXPORT_PRIVATE": str(export_priv),
+            "ATLAS_HTTP": "1",
+            "ATLAS_SITES_AUTO": str(auto_dir),
+            "ATLAS_GENERATED": str(generated_dir),
+            "ATLAS_DATA": str(data_dir),
+            "ATLAS_PLAN_CACHE_DIR": str(plan_cache_dir),
+        }
+        os.environ.update(env_updates)
+        os.environ.pop("ATLAS_DB_URL", None)
+        yield env_updates
+    finally:
+        # A compile thread belongs to the store whose execution produced it.  Newer Atlas
+        # versions expose an explicit drain hook; call it while those store globals are
+        # still bound so no late write crosses into the next cold namespace or the host store.
+        drain_compile_threads = getattr(scriptgen, "drain_compile_threads", None)
+        if callable(drain_compile_threads):
+            try:
+                drain_compile_threads()
+            except Exception:
+                pass
+        _clear_process_local_web_caches()
+        store.DB, store.DB_URL, store.SCRIPT_CACHE, store.EXPORT, store.EXPORT_PRIVATE = old_attrs
+        sites._AUTO_DIR, scriptgen.OUT, mapper.DATA, stale.DATA = old_module_attrs
+        for name, value in old_plan_globals.items():
+            setattr(plan_cache, name, value)
+        sites.SITES.clear()
+        sites.SITES.update(old_sites)
+        for k, v in old_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+def _anthropic_counts_cost(counts: dict[str, int], model: str = ANTHROPIC_MODEL) -> float:
+    norm = {
+        "input_tokens": int(counts.get("input_tokens") or 0),
+        "cache_creation_input_tokens": int(counts.get("cache_creation_input_tokens") or 0),
+        "cache_read_input_tokens": int(counts.get("cache_read_input_tokens") or 0),
+        "output_tokens": int(counts.get("output_tokens") or 0),
+    }
+    return round(float(providers._anthropic_cost(model, norm)), 8)
+
+
+def _extract_urls(text: str) -> list[str]:
+    return sorted(set(re.findall(r"https?://[^\s\"'<>)\]}]+", text or "")))
+
+
+def _truncate(text: str, limit: int = 16000) -> str:
+    if len(text) <= limit:
+        return text
+    head = int(limit * 0.75)
+    tail = limit - head - 60
+    return f"{text[:head]}\n...[truncated {len(text) - limit} chars]...\n{text[-tail:]}"
+
+
+
+
+
+def _elapsed_wall_s(t0: float) -> float:
+    """Elapsed wall time for failure telemetry; never erase a failure as exactly zero."""
+    return max(0.001, round(time.perf_counter() - t0, 3))
+
+def _usage_from_exception(exc: BaseException) -> tuple[int, float]:
+    """Best-effort settled usage already attached by Atlas/provider accounting."""
+    try:
+        calls = int(float(getattr(exc, "attempts", 0) or 0))
+    except (TypeError, ValueError):
+        calls = 0
+    try:
+        usd = float(getattr(exc, "usd_settled", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        usd = 0.0
+    return max(0, calls), round(max(0.0, usd), 6)
+
+
+def _anthropic_spent_usd() -> float:
+    """Settled Anthropic API dollars visible to the shared hard-capped ledger."""
+    with providers._anthropic_lock:
+        led = providers._read_anthropic_ledger()
+        spent_total, _reserved = providers._anthropic_ledger_totals(led)
+    return round(float(spent_total), 6)
+
+
+@contextmanager
+def _tightened_arm_budget_ledgers(remaining_usd: float | None):
+    """Tighten both paid-provider caps to this job's remaining run budget.
+
+    The environment variables matter for CompassMCP/OpenAI subprocesses, while the module
+    values matter for already-imported providers in this process.  Both are restored at the
+    job boundary so one task cannot permanently lower (or widen) the global project caps.
+    """
+    if remaining_usd is None:
+        yield {}
+        return
+    remaining = max(0.0, float(remaining_usd))
+    openai_cap = round(llm.spent() + remaining, 8)
+    anthropic_cap = round(_anthropic_spent_usd() + remaining, 8)
+    old_env = {
+        "ATLAS_CAP_USD": os.environ.get("ATLAS_CAP_USD"),
+        "ATLAS_ANTHROPIC_CAP_USD": os.environ.get("ATLAS_ANTHROPIC_CAP_USD"),
+    }
+    old_openai_cap = llm.CAP_USD
+    old_anthropic_cap = providers.ANTHROPIC_CAP_USD
+    cap_env = {
+        "ATLAS_CAP_USD": f"{openai_cap:.8f}",
+        "ATLAS_ANTHROPIC_CAP_USD": f"{anthropic_cap:.8f}",
+    }
+    os.environ.update(cap_env)
+    llm.CAP_USD = openai_cap
+    providers.ANTHROPIC_CAP_USD = anthropic_cap
+    try:
+        yield dict(cap_env)
+    finally:
+        llm.CAP_USD = old_openai_cap
+        providers.ANTHROPIC_CAP_USD = old_anthropic_cap
+        for key, value in old_env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+def _budget_blocked_row(
+    task: dict[str, Any],
+    *,
+    track: int,
+    arm: str,
+    mode: str,
+    timeout_s: float,
+    t0: float,
+    remaining_usd: float,
+    floor_usd: float,
+) -> dict[str, Any]:
+    row = {
+        "track": track,
+        "arm": arm,
+        "mode": mode,
+        "task_id": task["id"],
+        "status": "budget_blocked",
+        "answer": None,
+        "error": (
+            f"refusing to start {arm}: remaining run budget ${remaining_usd:.4f} "
+            f"is below the ${floor_usd:.2f} minimum paid-call reserve"
+        ),
+        "wall_s": _elapsed_wall_s(t0),
+        "llm_calls": 0,
+        "usd_planner": 0.0,
+        "usd_leaf": 0.0,
+        "usd_total": 0.0,
+        "cache_hit": False,
+        "http_replay": False,
+        "timeout_s": timeout_s,
+        "hard_max_time_s": timeout_s,
+        "observed_urls": [],
+        "navigation_urls": [],
+        "committed_requests": [],
+        "remaining_usd_at_start": round(float(remaining_usd), 6),
+    }
+    if arm == "compass":
+        row.update({"planner_calls": 0, "leaf_llm_calls": 0, "plan_hit": False})
+    if arm == "playwright_mcp":
+        row["playwright_mcp_version"] = PLAYWRIGHT_MCP_VERSION
+    if arm == "browser_use":
+        row["error"] = (
+            f"refusing to start Browser-Use: remaining run budget ${remaining_usd:.4f} "
+            f"<= ${floor_usd:.2f} safety floor"
+        )
+    return row
+
+
+def _arm_budget_guarded(
+    arm: str,
+    *,
+    minimum_reserve_usd: float,
+    block_at_floor: bool = False,
+):
+    """Refuse hopeless paid dispatch and tighten both provider ledgers for one job."""
+    def decorate(fn):
+        @functools.wraps(fn)
+        def wrapper(task: dict[str, Any], *args, **kwargs):
+            remaining = kwargs.get("remaining_usd")
+            if remaining is not None:
+                remaining_f = float(remaining)
+                below_floor = remaining_f <= minimum_reserve_usd if block_at_floor else remaining_f < minimum_reserve_usd
+                if not math.isfinite(remaining_f) or remaining_f <= 0.0 or below_floor:
+                    track = int(kwargs.get("track") or (1 if arm == "atlas_direct" else 2))
+                    mode = str(kwargs.get("mode") or "cold")
+                    timeout_s = float(kwargs.get("timeout_s") or (120.0 if track == 1 else 150.0))
+                    return _budget_blocked_row(
+                        task,
+                        track=track,
+                        arm=arm,
+                        mode=mode,
+                        timeout_s=timeout_s,
+                        t0=time.perf_counter(),
+                        remaining_usd=remaining_f,
+                        floor_usd=minimum_reserve_usd,
+                    )
+            with _tightened_arm_budget_ledgers(remaining):
+                return fn(task, *args, **kwargs)
+        return wrapper
+    return decorate
+
+
+def _append_url(out: list[str], value: Any) -> None:
+    if isinstance(value, str) and value.startswith(("http://", "https://")) and value not in out:
+        out.append(value)
+
+
+def _scriptgen_observed_urls(out: dict[str, Any]) -> list[str]:
+    """Observed navigation URLs from scriptgen's trusted run receipt, never invented fallback text."""
+    urls: list[str] = []
+    last_run = out.get("last_run") if isinstance(out.get("last_run"), dict) else {}
+    evidence = last_run.get("evidence") if isinstance(last_run.get("evidence"), dict) else {}
+    for container in (last_run, evidence, out):
+        for key in ("visited_urls", "nav_log"):
+            values = container.get(key)
+            if isinstance(values, str):
+                _append_url(urls, values)
+            elif isinstance(values, (list, tuple)):
+                for value in values:
+                    _append_url(urls, value)
+        for key in ("final_url", "url"):
+            _append_url(urls, container.get(key))
+    return urls
+
+
+def _reuse_priority(tiers: list[str]) -> str | None:
+    priority = ("exact_http", "shape_http", "exact", "shape", "action_exact", "action_shape", "http")
+    for wanted in priority:
+        if wanted in tiers:
+            return wanted
+    return tiers[0] if tiers else None
+
+_COMPASS_TERMINAL_STATUSES = frozenset({"completed", "abstained", "approval_required", "not_found"})
+_FAILED_CONTROL_STATUSES = frozenset({
+    "failed", "error", "timeout", "invalid_action", "invalid_request", "invalid_session",
+    "policy_violation", "blocked_policy", "refused", "session_error", "start_failed",
+})
+
+
+def _compass_control(payload: Any) -> dict[str, Any]:
+    """Server-control-plane fields from one Compass MCP response (never recursive payload text)."""
+    if not isinstance(payload, dict):
+        return {}
+    trusted = payload.get("trusted") if isinstance(payload.get("trusted"), dict) else {}
+    control = dict(trusted)
+    # The shaped server payload's top-level status/terminal/plan fields are also produced by
+    # the server control plane; untrusted_data is deliberately never consulted here.
+    for key in ("status", "session_status", "terminal", "closed", "ok", "plan_hit", "plan_reuse", "plan_replay_status"):
+        if key not in control or control.get(key) is None:
+            control[key] = payload.get(key)
+    return control
+
+
+def _compass_terminal_status(payload: Any) -> str | None:
+    """Trusted terminal Compass status, including a warm-plan terminal compass_start_goal."""
+    control = _compass_control(payload)
+    status = str(control.get("status") or control.get("session_status") or "").strip().lower()
+    if bool(control.get("terminal")) and status:
+        # Every server-terminal response ends the host loop immediately.  Only the four
+        # trusted semantic terminal verdicts are later graded as such; failure-like terminal
+        # statuses fall through to the runner's incomplete/error handling rather than being
+        # laundered into a completion.
+        return status
+    return None
+
+
+def _compass_trusted_spend(payload: Any) -> tuple[float | None, float | None]:
+    """Cumulative leaf calls/USD from trusted Compass control-plane spend, when present."""
+    if not isinstance(payload, dict):
+        return None, None
+    trusted = payload.get("trusted") if isinstance(payload.get("trusted"), dict) else {}
+    spend = trusted.get("spend") if isinstance(trusted.get("spend"), dict) else None
+    if spend is None and isinstance(payload.get("spend"), dict):
+        # Older server revisions kept the same control-plane spend object only at top level.
+        spend = payload.get("spend")
+    if not isinstance(spend, dict):
+        return None, None
+    try:
+        calls = float(spend.get("leaf_llm_calls")) if spend.get("leaf_llm_calls") is not None else None
+    except (TypeError, ValueError):
+        calls = None
+    try:
+        usd = float(spend.get("leaf_usd")) if spend.get("leaf_usd") is not None else None
+    except (TypeError, ValueError):
+        usd = None
+    if calls is not None and (not math.isfinite(calls) or calls < 0.0):
+        calls = None
+    if usd is not None and (not math.isfinite(usd) or usd < 0.0):
+        usd = None
+    return calls, usd
+
+
+def _compass_payload_accepted(payload: Any, is_error: bool = False) -> bool:
+    """Whether a Compass tool response represents accepted execution rather than a failed call."""
+    if is_error or not isinstance(payload, dict):
+        return False
+    if payload.get("ok") is False:
+        return False
+    control_status = str(_compass_control(payload).get("status") or "").lower()
+    if control_status in _FAILED_CONTROL_STATUSES:
+        return False
+    action = payload.get("action") if isinstance(payload.get("action"), dict) else {}
+    action_status = str(action.get("status") or "").lower()
+    if action_status and action_status not in {"ok", "completed", "verified", "success"}:
+        return False
+    if action.get("error"):
+        return False
+    return True
+
+
+def _accepted_execution_receipts(payload: Any, is_error: bool = False) -> list[dict[str, Any]]:
+    """Accepted execution receipts exposed by a Compass response.
+
+    Receipts are read only from the server's explicit receipt fields.  Arbitrary nested strings
+    and failed tool calls are not reuse evidence.
+    """
+    if not _compass_payload_accepted(payload, is_error):
+        return []
+    untrusted = payload.get("untrusted_data") if isinstance(payload.get("untrusted_data"), dict) else {}
+    candidates: list[Any] = []
+    if isinstance(untrusted.get("action_receipt"), dict):
+        candidates.append(untrusted["action_receipt"])
+    # Late receipts are safety/spend audit data in Compass, not accepted evidence for the run;
+    # discarded receipts are likewise excluded by omission.
+    for key in ("receipts",):
+        values = untrusted.get(key)
+        if isinstance(values, (list, tuple)):
+            candidates.extend(values)
+    accepted: list[dict[str, Any]] = []
+    for receipt in candidates:
+        if not isinstance(receipt, dict):
+            continue
+        if receipt.get("ok") is False or receipt.get("verified") is False:
+            continue
+        status = str(receipt.get("status") or "").lower()
+        if status and status not in {"ok", "completed", "verified", "success"}:
+            continue
+        if receipt.get("not_evidence") or receipt.get("evidence_status") == "discarded_not_evidence":
+            continue
+        accepted.append(receipt)
+    return accepted
+
+
+def _receipt_reuse_telemetry(receipt: dict[str, Any]) -> tuple[list[str], bool]:
+    """Reuse tier and HTTP-replay evidence from one accepted execution receipt."""
+    raw = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
+    tiers: list[str] = []
+    for container in (receipt, raw):
+        for key in ("reuse_tier", "reuse"):
+            value = container.get(key)
+            if isinstance(value, str) and value and value not in tiers:
+                tiers.append(value)
+    http_replay = bool(receipt.get("http_replay") or raw.get("http_replay"))
+    if http_replay and "http" not in tiers:
+        tiers.append("http")
+    return tiers, http_replay
+
+
+def _compass_reuse_telemetry(payload: Any, is_error: bool = False) -> dict[str, Any]:
+    """Trusted plan-hit plus accepted-receipt reuse telemetry for one Compass MCP payload."""
+    if not isinstance(payload, dict):
+        return {}
+    control = _compass_control(payload)
+    meta: dict[str, Any] = {}
+    if control.get("plan_hit") is True or control.get("plan_reuse") == "hit":
+        meta["plan_hit"] = True
+    reuse_tiers: list[str] = []
+    http_replay = False
+    receipts = _accepted_execution_receipts(payload, is_error)
+    for receipt in receipts:
+        tiers, receipt_http = _receipt_reuse_telemetry(receipt)
+        http_replay = http_replay or receipt_http
+        raw = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
+        if receipt.get("cache_hit") is True or raw.get("cache_hit") is True:
+            meta["cache_hit"] = True
+        if receipt.get("plan_hit") is True or raw.get("plan_hit") is True:
+            meta["plan_hit"] = True
+        for tier in tiers:
+            if tier not in reuse_tiers:
+                reuse_tiers.append(tier)
+    if reuse_tiers:
+        meta["reuse_tiers"] = reuse_tiers
+    if http_replay or any(t in ("http", "exact_http", "shape_http") for t in reuse_tiers):
+        meta["http_replay"] = True
+    if receipts:
+        meta["accepted_receipts"] = True
+    return meta
+
+
+def _compass_leaf_totals(tool_calls: list[dict[str, Any]], terminal_response: dict[str, Any] | None = None) -> tuple[int | None, float | None]:
+    """Maximum cumulative trusted leaf counters observed in server status/terminal payloads."""
+    payloads: list[Any] = []
+    if isinstance(terminal_response, dict):
+        payloads.append(terminal_response)
+    for call in tool_calls:
+        payload = call.get("output_json") if isinstance(call, dict) else None
+        if isinstance(payload, dict):
+            payloads.append(payload)
+    call_values: list[float] = []
+    usd_values: list[float] = []
+    for payload in payloads:
+        calls, usd = _compass_trusted_spend(payload)
+        if calls is not None:
+            call_values.append(calls)
+        if usd is not None:
+            usd_values.append(usd)
+    # Large tool payloads are represented in the audit log by distilled trusted fields rather
+    # than output_json; those distilled cumulative counters are still server control-plane data.
+    for call in tool_calls:
+        distilled = call.get("trusted_spend") if isinstance(call, dict) else None
+        if not isinstance(distilled, dict):
+            continue
+        calls, usd = _compass_trusted_spend({"spend": distilled})
+        if calls is not None:
+            call_values.append(calls)
+        if usd is not None:
+            usd_values.append(usd)
+    leaf_calls = int(round(max(call_values))) if call_values else None
+    leaf_usd = round(max(usd_values), 6) if usd_values else None
+    return leaf_calls, leaf_usd
+
+
+def _execution_audit_containers(parsed: Any) -> list[dict[str, Any]]:
+    """Explicit receipt/browser-state containers whose top-level audit keys may be read.
+
+    Crossing into ``untrusted_data`` is limited to the server's named receipt fields.  The
+    receipt body itself is never recursively searched: in particular ``receipt["output"]`` is
+    model/page payload, not an audit log, even when it happens to contain keys named
+    ``requests`` or ``final_url``.
+    """
+    containers: list[dict[str, Any]] = []
+    seen: set[int] = set()
+
+    def add(value: Any) -> None:
+        values = value if isinstance(value, (list, tuple)) else [value]
+        for item in values:
+            if not isinstance(item, dict) or id(item) in seen:
+                continue
+            seen.add(id(item))
+            containers.append(item)
+
+    if isinstance(parsed, dict):
+        add(parsed)
+    elif isinstance(parsed, (list, tuple)):
+        add(parsed)
+        return containers
+    else:
+        return containers
+
+    for key in ("receipt", "action_receipt", "execution_receipt", "raw_contract"):
+        if key in parsed:
+            add(parsed[key])
+    for key in ("receipts", "late_receipts"):
+        add(parsed.get(key))
+    untrusted = parsed.get("untrusted_data") if isinstance(parsed.get("untrusted_data"), dict) else {}
+    for key in ("receipt", "action_receipt", "execution_receipt"):
+        if key in untrusted:
+            add(untrusted[key])
+    for key in ("receipts", "late_receipts"):
+        add(untrusted.get(key))
+    for trace in untrusted.get("traces") or []:
+        if isinstance(trace, dict):
+            add(trace.get("receipt"))
+    return containers
+
+
+def _urls_from_structured_evidence(parsed: Any) -> list[str]:
+    """Navigation URLs from declared top-level receipt audit keys only."""
+    urls: list[str] = []
+    url_keys = {"final_url", "visited_urls", "navigation_urls"}
+
+    def add_value(value: Any) -> None:
+        if isinstance(value, str):
+            _append_url(urls, value)
+        elif isinstance(value, dict):
+            _append_url(urls, value.get("url"))
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                if isinstance(item, str):
+                    _append_url(urls, item)
+                elif isinstance(item, dict):
+                    _append_url(urls, item.get("url"))
+
+    for container in _execution_audit_containers(parsed):
+        for key in url_keys:
+            if key in container:
+                add_value(container[key])
+    return urls
+
+
+def _requests_from_structured_evidence(parsed: Any) -> list[dict[str, str]]:
+    """Actual requests from declared top-level receipt audit keys only."""
+    out: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    request_keys = {"requests", "request_log"}
+
+    def add_entry(entry: Any) -> None:
+        method = ""
+        url = ""
+        if isinstance(entry, str):
+            parts = entry.split(None, 1)
+            if len(parts) == 2 and parts[0].upper() in {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}:
+                method, url = parts[0].upper(), parts[1].strip()
+            elif entry.startswith(("http://", "https://")):
+                method, url = "", entry
+        elif isinstance(entry, dict):
+            method = str(entry.get("method") or "").upper()
+            url = str(entry.get("url") or entry.get("request_url") or "")
+        if not url.startswith(("http://", "https://")):
+            return
+        key = (method, url)
+        if key not in seen:
+            seen.add(key)
+            out.append({"method": method, "url": url})
+
+    def add_request_value(value: Any) -> None:
+        entries = value if isinstance(value, (list, tuple)) else [value]
+        for entry in entries:
+            add_entry(entry)
+
+    for container in _execution_audit_containers(parsed):
+        for key in request_keys:
+            if key in container:
+                add_request_value(container[key])
+    return out
+
+def _page_url_lines(raw_out: str) -> list[str]:
+    """Explicit browser page URL lines from Playwright MCP-style tool results."""
+    urls: list[str] = []
+    for match in re.finditer(r"(?im)^\s*(?:[-*]\s*)?(?:page\s+url|current\s+url)\s*:\s*(https?://\S+)", raw_out or ""):
+        _append_url(urls, match.group(1).rstrip(".,)"))
+    return urls
+
+
+def _tool_result_evidence(parsed: Any, raw_out: str) -> tuple[list[str], list[dict[str, str]]]:
+    navigation = _urls_from_structured_evidence(parsed)
+    for url in _page_url_lines(raw_out):
+        _append_url(navigation, url)
+    return navigation, _requests_from_structured_evidence(parsed)
+
+
+def _terminal_payload_answer(payload: dict[str, Any], fallback: Any = None) -> Any:
+    untrusted = payload.get("untrusted_data") if isinstance(payload.get("untrusted_data"), dict) else {}
+    if "verified_result" in untrusted:
+        return untrusted.get("verified_result")
+    if payload.get("result") is not None:
+        return payload.get("result")
+    if untrusted.get("result") is not None:
+        return untrusted.get("result")
+    return fallback
+
+
+def clone_map_only_store(src_root: Path, dst_root: Path) -> None:
+    """Clone only site-map artifacts (versions/active/maps/sites_auto) with zero saved scripts or shapes."""
+    if dst_root.exists():
+        shutil.rmtree(dst_root)
+    dst_root.mkdir(parents=True, exist_ok=True)
+    for sub in ("maps", "maps_private", "sites_auto", "data"):
+        src_sub = src_root / sub
+        if src_sub.exists():
+            shutil.copytree(src_sub, dst_root / sub, dirs_exist_ok=True)
+    (dst_root / "scripts").mkdir(exist_ok=True)
+    (dst_root / "generated").mkdir(exist_ok=True)
+    src_db = src_root / "atlas.db"
+    dst_db = dst_root / "atlas.db"
+    if src_db.exists():
+        shutil.copy2(src_db, dst_db)
+        con = sqlite3.connect(str(dst_db))
+        try:
+            existing = {
+                row[0]
+                for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+            }
+            for tbl in (
+                "scripts",
+                "shapes",
+                "task_index",
+                "compiled",
+                "compiled_bindings",
+                "action_interfaces",
+                "plan_cache",
+            ):
+                if tbl in existing:
+                    con.execute(f"DELETE FROM {tbl}")
+            con.commit()
+        finally:
+            con.close()
+
+
+# ---------------------------------------------------------------------------
+# 1. Atlas Direct (Track 1)
+# ---------------------------------------------------------------------------
+@_arm_budget_guarded("atlas_direct", minimum_reserve_usd=0.01)
+def run_atlas_direct(
+    task: dict[str, Any],
+    *,
+    mode: str,
+    store_root: Path,
+    timeout_s: float = 120.0,
+    remaining_usd: float | None = None,
+) -> dict[str, Any]:
+    """Run one Track 1 atomic task through Atlas direct (`scriptgen.solve_script`)."""
+    t0 = time.perf_counter()
+    with isolated_atlas_store(store_root):
+        task_dict = {
+            "task": task["task"],
+            "site": task["site"],
+            "start_url": task["start_url"],
+            "allowed_hosts": list(task.get("allowed_hosts") or [task["site"]]),
+            "task_kind": "extract_value",
+            "effect_class": "read_only",
+        }
+        deadline = time.monotonic() + timeout_s
+        try:
+            out = scriptgen.solve_script(
+                task_dict,
+                OPENAI_LEAF_MODEL,
+                max_writes=3,
+                reuse=True,
+                legacy=False,
+                deadline=deadline,
+            )
+        except Exception as exc:
+            wall_s = _elapsed_wall_s(t0)
+            partial_calls, partial_usd = _usage_from_exception(exc)
+            return {
+                "track": 1,
+                "arm": "atlas_direct",
+                "mode": mode,
+                "task_id": task["id"],
+                "status": "error",
+                "answer": None,
+                "error": f"{type(exc).__name__}: {exc}",
+                "wall_s": wall_s,
+                "llm_calls": partial_calls,
+                "usd_planner": 0.0,
+                "usd_leaf": partial_usd,
+                "usd_total": partial_usd,
+                "cache_hit": False,
+                "http_replay": False,
+                "reuse_kind": None,
+                "timeout_s": timeout_s,
+                "hard_max_time_s": timeout_s,
+                "observed_urls": [],
+                "navigation_urls": [],
+                "committed_requests": [],
+            }
+
+    wall_s = _elapsed_wall_s(t0)
+    reuse_kind = out.get("reuse")
+    http_replay = bool(reuse_kind in ("http", "exact_http", "shape_http") or out.get("http_replay"))
+    cache_hit = bool(reuse_kind in ("exact", "http", "shape", "exact_http", "shape_http"))
+    verified = bool(out.get("verified"))
+    external = bool(out.get("external"))
+    if external:
+        status = "external"
+    elif verified:
+        status = "verified"
+    else:
+        status = "abstained"
+
+    errors = out.get("errors") or []
+    navigation_urls = _scriptgen_observed_urls(out)
+    return {
+        "track": 1,
+        "arm": "atlas_direct",
+        "mode": mode,
+        "task_id": task["id"],
+        "status": status,
+        "answer": out.get("answer"),
+        "error": "; ".join(str(e) for e in errors[:5]) if errors else None,
+        "wall_s": wall_s,
+        "llm_calls": int(out.get("llm_calls") or 0),
+        "usd_planner": 0.0,
+        "usd_leaf": round(float(out.get("usd") or 0.0), 6),
+        "usd_total": round(float(out.get("usd") or 0.0), 6),
+        "cache_hit": cache_hit,
+        "http_replay": http_replay,
+        "reuse_kind": reuse_kind,
+        "shots": int(out.get("shots") or 0),
+        "timing_s": out.get("timing_s") or {},
+        "timeout_s": timeout_s,
+        "hard_max_time_s": timeout_s,
+        "observed_urls": navigation_urls,
+        "navigation_urls": navigation_urls,
+        "committed_requests": [],
+    }
+
+
+# ---------------------------------------------------------------------------
+# 2. Compass Autonomous (Track 2)
+# ---------------------------------------------------------------------------
+@_arm_budget_guarded("compass", minimum_reserve_usd=0.01)
+def run_compass_autonomous(
+    task: dict[str, Any],
+    *,
+    mode: str,
+    store_root: Path,
+    timeout_s: float = 150.0,
+    remaining_usd: float | None = None,
+) -> dict[str, Any]:
+    """Run one Track 2 multi-step task through CompassEngine."""
+    t0 = time.perf_counter()
+    with isolated_atlas_store(store_root):
+        engine = CompassEngine(
+            compass_model=COMPASS_PLANNER_MODEL,
+            leaf_model=COMPASS_LEAF_MODEL,
+            commit_approved=False,
+            max_parallel=3,
+            max_writes=3,
+        )
+        goal = GoalSpec(
+            goal=task["goal"],
+            granted_hosts=list(task.get("allowed_hosts") or task.get("sites") or []),
+            commit_approved=False,
+            max_time_s=timeout_s,
+            hard_max_time_s=timeout_s,
+            plan_reuse=True,
+        )
+        try:
+            res = engine.run(goal)
+        except Exception as exc:
+            wall_s = _elapsed_wall_s(t0)
+            partial_calls, partial_usd = _usage_from_exception(exc)
+            return {
+                "track": 2,
+                "arm": "compass",
+                "mode": mode,
+                "task_id": task["id"],
+                "status": "error",
+                "answer": None,
+                "error": f"{type(exc).__name__}: {exc}",
+                "wall_s": wall_s,
+                "llm_calls": partial_calls,
+                "planner_calls": 0,
+                "leaf_llm_calls": partial_calls,
+                "usd_planner": 0.0,
+                "usd_leaf": partial_usd,
+                "usd_total": partial_usd,
+                "plan_hit": False,
+                "cache_hit": False,
+                "http_replay": False,
+                "timeout_s": timeout_s,
+                "hard_max_time_s": timeout_s,
+                "observed_urls": [],
+                "navigation_urls": [],
+                "committed_requests": [],
+            }
+
+    wall_s = _elapsed_wall_s(t0)
+    meta = dict(res.metadata or {})
+    plan_hit = bool(
+        meta.get("plan_hit")
+        or meta.get("plan_reuse") == "hit"
+        or meta.get("plan_replay_status") == "completed"
+    )
+
+    def _rget(obj: Any, key: str, default: Any = None) -> Any:
+        if isinstance(obj, dict):
+            return obj.get(key, default)
+        return getattr(obj, key, default)
+
+    def _raw_contract(r: Any) -> dict[str, Any]:
+        rc = _rget(r, "raw_contract")
+        return rc if isinstance(rc, dict) else {}
+
+    reuse_tiers: list[str] = []
+    for r in (res.receipts or []):
+        receipt_status = str(_rget(r, "status") or "").lower()
+        if receipt_status and receipt_status not in {"ok", "completed", "verified", "success"}:
+            continue
+        if _rget(r, "verified") is False or _rget(r, "ok") is False:
+            continue
+        raw = _raw_contract(r)
+        for value in (_rget(r, "reuse_tier"), raw.get("reuse_tier"), raw.get("reuse")):
+            if isinstance(value, str) and value and value not in reuse_tiers:
+                reuse_tiers.append(value)
+        if raw.get("http_replay") and "http" not in reuse_tiers:
+            reuse_tiers.append("http")
+
+    http_replay = any(t in ("http", "exact_http", "shape_http") for t in reuse_tiers)
+    action_reuse = any(
+        t in ("exact", "http", "shape", "exact_http", "shape_http", "action_exact", "action_shape")
+        for t in reuse_tiers
+    )
+    reuse_tier = _reuse_priority(reuse_tiers)
+    observed_urls: list[str] = []
+    navigation_urls: list[str] = []
+    committed_requests: list[dict[str, str]] = []
+    committed_keys: set[tuple[str, str]] = set()
+    for r in (res.receipts or []):
+        raw = _raw_contract(r)
+        fu = _rget(r, "final_url") or raw.get("final_url")
+        if fu:
+            observed_urls.append(str(fu))
+        containers = [c for c in (r if isinstance(r, dict) else {}, raw) if isinstance(c, dict)]
+        for container in containers:
+            for url in _urls_from_structured_evidence(container):
+                _append_url(navigation_urls, url)
+            for req in _requests_from_structured_evidence(container):
+                key = (req.get("method") or "", req.get("url") or "")
+                if key not in committed_keys:
+                    committed_keys.add(key)
+                    committed_requests.append(req)
+        for key in ("visited_urls", "nav_log"):
+            for container in containers:
+                values = container.get(key)
+                if isinstance(values, str):
+                    observed_urls.append(values)
+                    _append_url(navigation_urls, values)
+                elif isinstance(values, (list, tuple)):
+                    observed_urls.extend(str(u) for u in values if u)
+                    for value in values:
+                        _append_url(navigation_urls, value)
+        if fu:
+            _append_url(navigation_urls, fu)
+    status = str(res.status or "abstained")
+    if meta.get("external") is True:
+        status = "external"
+
+    planner_usd = round(float(res.planner_usd or 0.0), 6)
+    leaf_usd = round(float(res.leaf_usd or 0.0), 6)
+    return {
+        "track": 2,
+        "arm": "compass",
+        "mode": mode,
+        "task_id": task["id"],
+        "status": status,
+        "answer": res.result,
+        "error": res.reason or ("; ".join(str(e) for e in (res.errors or [])[:4]) or None),
+        "wall_s": wall_s,
+        "llm_calls": int(res.planner_calls or 0) + int(res.leaf_llm_calls or 0),
+        "planner_calls": int(res.planner_calls or 0),
+        "leaf_llm_calls": int(res.leaf_llm_calls or 0),
+        "usd_planner": planner_usd,
+        "usd_leaf": leaf_usd,
+        "usd_total": round(planner_usd + leaf_usd, 6),
+        "plan_hit": plan_hit,
+        "cache_hit": bool(plan_hit or action_reuse),
+        "http_replay": http_replay,
+        "reuse_tier": reuse_tier,
+        "reuse_tiers": reuse_tiers,
+        "receipt_count": len(res.receipts or []),
+        "timeout_s": timeout_s,
+        "hard_max_time_s": timeout_s,
+        "observed_urls": sorted(set(observed_urls)),
+        "navigation_urls": sorted(set(navigation_urls)),
+        "committed_requests": committed_requests,
+        "metadata": {
+            k: meta.get(k)
+            for k in ("plan_hit", "plan_reuse", "plan_replay_status", "external", "external_reason")
+            if k in meta
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# Shared Anthropic Messages API Tool-Use Host Loop (for CompassMCP & Playwright MCP)
+# ---------------------------------------------------------------------------
+def _anthropic_messages_call(
+    *,
+    api_key: str,
+    system: str,
+    tools: list[dict[str, Any]],
+    messages: list[dict[str, Any]],
+    max_tokens: int = 2048,
+    timeout_s: float = 60.0,
+    budget_remaining_usd: float | None = None,
+) -> tuple[dict[str, Any], float, dict[str, int]]:
+    """Single ledgered direct HTTP call to Anthropic Messages API with prompt caching."""
+    cached_tools = [dict(t) for t in tools]
+    if cached_tools:
+        cached_tools[-1] = {**cached_tools[-1], "cache_control": {"type": "ephemeral"}}
+
+    payload: dict[str, Any] = {
+        "model": ANTHROPIC_MODEL,
+        "max_tokens": max_tokens,
+        "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
+        "messages": messages,
+    }
+    if cached_tools:
+        payload["tools"] = cached_tools
+
+    reservation_id: str | None = None
+    reserve = getattr(providers, "_reserve_anthropic_call", None)
+    finish = getattr(providers, "_finish_anthropic_reservation", None)
+    unreconciled = getattr(providers, "_mark_anthropic_unreconciled", None)
+    ledgered = all(callable(fn) for fn in (reserve, finish, unreconciled))
+    prompt_upper_bound = json.dumps({"system": system, "messages": messages, "tools": cached_tools}, ensure_ascii=False)
+    if callable(getattr(providers, "_anthropic_input_token_upper_bound", None)):
+        est_input = providers._anthropic_input_token_upper_bound(system, prompt_upper_bound)
+    else:
+        est_input = max(1, len(prompt_upper_bound.encode("utf-8")) + 512)
+    if callable(getattr(providers, "_anthropic_worst_cost", None)):
+        worst = providers._anthropic_worst_cost(ANTHROPIC_MODEL, est_input, max_tokens)
+    else:
+        worst = 0.0
+    if budget_remaining_usd is not None and worst > max(0.0, float(budget_remaining_usd)):
+        raise BudgetCapHit(
+            f"MCP host worst-case call cost ${worst:.4f} exceeds remaining run budget ${float(budget_remaining_usd):.4f}"
+        )
+    if ledgered:
+        reservation_id = reserve(ANTHROPIC_MODEL, worst, None)
+
+    req = urllib.request.Request(
+        providers._anthropic_api_url(),
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={
+            "content-type": "application/json",
+            "x-api-key": api_key,
+            "anthropic-version": "2023-06-01",
+        },
+    )
+    started = time.perf_counter()
+    sent = False
+    try:
+        sent = True
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:500]
+        if reservation_id is not None:
+            if 400 <= exc.code < 500:
+                finish(reservation_id, None)
+            else:
+                unreconciled(reservation_id, f"HTTP {exc.code}")
+            reservation_id = None
+        raise RuntimeError(f"Anthropic HTTP {exc.code}: {detail}") from exc
+    except Exception as exc:
+        if reservation_id is not None:
+            if sent:
+                unreconciled(reservation_id, f"{type(exc).__name__}: {str(exc)[:240]}")
+            else:
+                finish(reservation_id, None)
+            reservation_id = None
+        raise
+
+    usage = body.get("usage") or {}
+    counts = {
+        "input_tokens": int(usage.get("input_tokens") or 0),
+        "cache_creation_input_tokens": int(usage.get("cache_creation_input_tokens") or 0),
+        "cache_read_input_tokens": int(usage.get("cache_read_input_tokens") or 0),
+        "output_tokens": int(usage.get("output_tokens") or 0),
+    }
+    usd = _anthropic_counts_cost(counts)
+    if reservation_id is not None:
+        entry = {
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "provider": "anthropic",
+            "model": ANTHROPIC_MODEL,
+            "effort": None,
+            "input_tokens": counts["input_tokens"],
+            "cache_write_tokens": counts["cache_creation_input_tokens"],
+            "cache_read_tokens": counts["cache_read_input_tokens"],
+            "output_tokens": counts["output_tokens"],
+            "usd": usd,
+            "latency_s": round(time.perf_counter() - started, 3),
+            "stop_reason": body.get("stop_reason"),
+            "reservation_id": reservation_id,
+            "benchmark_host": "mega_bench_mcp",
+        }
+        finish(reservation_id, entry)
+    return body, usd, counts
+
+
+async def _run_mcp_session_async_impl(
+    *,
+    command: str,
+    args: list[str],
+    env: dict[str, str],
+    system_prompt: str,
+    user_prompt: str,
+    max_turns: int,
+    timeout_s: float,
+    host_usd_cap: float,
+    stop_on_tools: frozenset[str] = frozenset(),
+    cwd: str | Path | None = None,
+    accounting: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Connect to any stdio MCP server and run the shared Claude Sonnet 5.5 tool-use loop."""
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    api_key = providers._anthropic_key()
+    t0 = time.perf_counter()
+    deadline = time.monotonic() + timeout_s
+    usd_host = 0.0
+    llm_calls = 0
+    tool_calls_log: list[dict[str, Any]] = []
+    observed_urls: set[str] = set()
+    committed_requests: list[dict[str, str]] = []
+    committed_request_keys: set[tuple[str, str]] = set()
+    final_text = ""
+    terminal_tool: dict[str, Any] | None = None
+    tokens_total = {"input_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 0}
+    if accounting is None:
+        accounting = {}
+    accounting.clear()
+
+    def _sync_accounting() -> None:
+        # This object belongs to the caller and lives outside the stdio/session context
+        # managers.  Even when anyio wraps the original failure in an ExceptionGroup and
+        # strips the inner exception's attributes, every already-settled model call remains
+        # visible here.
+        accounting.update({
+            "answer": final_text or None,
+            "wall_s": _elapsed_wall_s(t0),
+            "llm_calls": llm_calls,
+            "usd_host": round(usd_host, 6),
+            "tokens": dict(tokens_total),
+            "tool_calls": list(tool_calls_log),
+            "observed_urls": sorted(observed_urls),
+            "navigation_urls": sorted(observed_urls),
+            "committed_requests": list(committed_requests),
+            "terminal_tool": terminal_tool,
+        })
+
+    _sync_accounting()
+
+    def _result(status: str, error: str | None = None) -> dict[str, Any]:
+        _sync_accounting()
+        return {
+            "status": status,
+            "answer": final_text or None,
+            "error": error,
+            "wall_s": _elapsed_wall_s(t0),
+            "llm_calls": llm_calls,
+            "usd_host": round(usd_host, 6),
+            "tokens": dict(tokens_total),
+            "tool_calls": list(tool_calls_log),
+            "observed_urls": sorted(observed_urls),
+            "navigation_urls": sorted(observed_urls),
+            "committed_requests": list(committed_requests),
+            "terminal_tool": terminal_tool,
+        }
+
+    try:
+        # The outer asynchronous deadline covers process startup, initialize(), list_tools(),
+        # every model call, and every tool call.  Startup time is therefore part of both the
+        # deadline and the row's comparable wall time rather than invisible setup overhead.
+        async with asyncio.timeout_at(deadline):
+            server_params = StdioServerParameters(command=command, args=args, env=env, cwd=cwd)
+            async with stdio_client(server_params) as (read, write):
+                async with ClientSession(read, write) as session:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError("deadline exceeded before MCP initialize")
+                    await asyncio.wait_for(session.initialize(), timeout=max(0.001, remaining))
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError("deadline exceeded before MCP list_tools")
+                    listed = await asyncio.wait_for(session.list_tools(), timeout=max(0.001, remaining))
+                    anthropic_tools = [
+                        {
+                            "name": t.name,
+                            "description": (t.description or "")[:1024],
+                            "input_schema": (
+                                getattr(t, "input_schema", None)
+                                or getattr(t, "inputSchema", None)
+                                or {"type": "object", "properties": {}}
+                            ),
+                        }
+                        for t in listed.tools
+                    ]
+
+                    messages: list[dict[str, Any]] = [{"role": "user", "content": user_prompt}]
+                    for _turn in range(max_turns):
+                        rem = deadline - time.monotonic()
+                        if rem <= 5.0:
+                            return _result("timeout", f"deadline exceeded ({timeout_s}s)")
+                        if usd_host >= host_usd_cap:
+                            _sync_accounting()
+                            exc = BudgetCapHit(f"MCP host spend ${usd_host:.4f} reached cap ${host_usd_cap:.2f}")
+                            exc._mega_partial = {
+                                "llm_calls": llm_calls,
+                                "usd_host": round(usd_host, 6),
+                                "tokens": dict(tokens_total),
+                                "tool_calls": list(tool_calls_log),
+                                "observed_urls": sorted(observed_urls),
+                                "navigation_urls": sorted(observed_urls),
+                                "committed_requests": list(committed_requests),
+                                "terminal_tool": terminal_tool,
+                                "answer": final_text or None,
+                            }
+                            raise exc
+
+                        try:
+                            body, call_usd, counts = await asyncio.to_thread(
+                                _anthropic_messages_call,
+                                api_key=api_key,
+                                system=system_prompt,
+                                tools=anthropic_tools,
+                                messages=messages,
+                                max_tokens=2048,
+                                timeout_s=min(60.0, rem),
+                                budget_remaining_usd=max(0.0, host_usd_cap - usd_host),
+                            )
+                        except Exception as exc:
+                            _sync_accounting()
+                            exc._mega_partial = {
+                                "llm_calls": llm_calls,
+                                "usd_host": round(usd_host, 6),
+                                "tokens": dict(tokens_total),
+                                "tool_calls": list(tool_calls_log),
+                                "observed_urls": sorted(observed_urls),
+                                "navigation_urls": sorted(observed_urls),
+                                "committed_requests": list(committed_requests),
+                                "terminal_tool": terminal_tool,
+                                "answer": final_text or None,
+                            }
+                            raise
+                        llm_calls += 1
+                        usd_host += call_usd
+                        for k, v in counts.items():
+                            tokens_total[k] += v
+                        _sync_accounting()
+
+                        content = body.get("content") or []
+                        messages.append({"role": "assistant", "content": content})
+
+                        text_parts = [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"]
+                        if text_parts:
+                            final_text = "\n".join(text_parts).strip()
+
+                        tool_uses = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_use"]
+                        if not tool_uses:
+                            return _result("completed")
+
+                        tool_results: list[dict[str, Any]] = []
+                        should_stop = False
+                        for tu in tool_uses:
+                            tname = str(tu.get("name") or "")
+                            tinput = tu.get("input") if isinstance(tu.get("input"), dict) else {}
+                            try:
+                                res = await asyncio.wait_for(
+                                    session.call_tool(tname, tinput),
+                                    timeout=max(10.0, min(90.0, deadline - time.monotonic())),
+                                )
+                                parts: list[str] = []
+                                for item in (res.content or []):
+                                    txt = getattr(item, "text", None)
+                                    if txt is not None:
+                                        parts.append(str(txt))
+                                raw_out = "\n".join(parts)
+                                is_err = bool(getattr(res, "is_error", getattr(res, "isError", False)))
+                            except Exception as exc:
+                                raw_out = f"MCP tool error ({type(exc).__name__}): {exc}"
+                                is_err = True
+
+                            parsed: Any = None
+                            if not is_err:
+                                structured_content = getattr(res, "structured_content", None)
+                                if isinstance(structured_content, dict):
+                                    parsed = structured_content
+                                else:
+                                    try:
+                                        parsed = json.loads(raw_out)
+                                    except Exception:
+                                        parsed = None
+
+                            # Failed/refused MCP calls are not execution evidence: their error text can echo
+                            # the proposed target URL without any browser navigation or committed request.
+                            navigation_urls, request_entries = ([], []) if is_err else _tool_result_evidence(parsed, raw_out)
+                            for url in navigation_urls:
+                                observed_urls.add(url)
+                            for request_entry in request_entries:
+                                key = (request_entry.get("method") or "", request_entry.get("url") or "")
+                                if key not in committed_request_keys:
+                                    committed_request_keys.add(key)
+                                    committed_requests.append(request_entry)
+
+                            log_entry = {
+                                "tool": tname,
+                                "input_keys": sorted(tinput.keys()),
+                                "is_error": is_err,
+                                "output_preview": raw_out[:300],
+                            }
+                            if navigation_urls:
+                                log_entry["navigation_urls"] = list(navigation_urls)
+                            if request_entries:
+                                log_entry["committed_requests"] = list(request_entries)
+                            structured = _compass_reuse_telemetry(parsed, is_err) if tname.startswith("compass_") else {}
+                            if structured:
+                                log_entry["structured"] = structured
+                            if tname.startswith("compass_") and isinstance(parsed, dict):
+                                leaf_calls, leaf_usd = _compass_trusted_spend(parsed)
+                                trusted_spend = {}
+                                if leaf_calls is not None:
+                                    trusted_spend["leaf_llm_calls"] = leaf_calls
+                                if leaf_usd is not None:
+                                    trusted_spend["leaf_usd"] = leaf_usd
+                                if trusted_spend:
+                                    log_entry["trusted_spend"] = trusted_spend
+                            if isinstance(parsed, dict):
+                                # Small structured payloads are retained for audit/reuse telemetry; large receipts
+                                # remain represented by the distilled ``structured`` fields plus the preview.
+                                if len(raw_out) <= 8000:
+                                    log_entry["output_json"] = parsed
+                            tool_calls_log.append(log_entry)
+                            _sync_accounting()
+
+                            terminal_status = _compass_terminal_status(parsed) if tname.startswith("compass_") and not is_err else None
+                            if terminal_status:
+                                terminal_tool = {"tool": tname, "response": parsed, "terminal_status": terminal_status}
+                                should_stop = True
+                            elif tname in stop_on_tools and not is_err:
+                                # Backstop for older Compass servers that omit the trusted terminal projection.
+                                if isinstance(parsed, dict) and parsed.get("ok") is True:
+                                    terminal_tool = {"tool": tname, "response": parsed}
+                                    should_stop = True
+
+                            tool_results.append({
+                                "type": "tool_result",
+                                "tool_use_id": tu["id"],
+                                "content": _truncate(raw_out, 16000),
+                                "is_error": is_err,
+                            })
+                            if should_stop:
+                                # A server-terminal Compass response is final even if the model batch-proposed
+                                # additional tool uses in the same assistant turn.
+                                break
+
+                        messages.append({"role": "user", "content": tool_results})
+                        if should_stop:
+                            return _result("completed")
+    except TimeoutError:
+        return _result("timeout", f"deadline exceeded ({timeout_s}s)")
+    except Exception:
+        _sync_accounting()
+        raise
+
+    return _result("max_turns", f"reached max_turns={max_turns}")
+
+async def _run_mcp_session_async(
+    *,
+    command: str,
+    args: list[str],
+    env: dict[str, str],
+    system_prompt: str,
+    user_prompt: str,
+    max_turns: int,
+    timeout_s: float,
+    host_usd_cap: float,
+    stop_on_tools: frozenset[str] = frozenset(),
+    cwd: str | Path | None = None,
+    accounting: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Exception-safe MCP host wrapper preserving elapsed time and partial spend."""
+    t0 = time.perf_counter()
+    caller_accounting = accounting if accounting is not None else {}
+    try:
+        return await _run_mcp_session_async_impl(
+            command=command,
+            args=args,
+            env=env,
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            max_turns=max_turns,
+            timeout_s=timeout_s,
+            host_usd_cap=host_usd_cap,
+            stop_on_tools=stop_on_tools,
+            cwd=cwd,
+            accounting=caller_accounting,
+        )
+    except Exception as exc:
+        # ExceptionGroup-wrapped MCP startup/tool failures often lose the inner exception's
+        # attributes.  The caller-owned accumulator is therefore authoritative; legacy partial
+        # attributes only fill keys missing from older/fake implementations.
+        partial: dict[str, Any] = {}
+
+        def merge_legacy_partials(err: BaseException) -> None:
+            legacy = getattr(err, "_mega_partial", None)
+            if isinstance(legacy, dict):
+                partial.update(legacy)
+            for child in getattr(err, "exceptions", ()) or ():
+                if isinstance(child, BaseException):
+                    merge_legacy_partials(child)
+
+        merge_legacy_partials(exc)
+        partial.update(caller_accounting)
+        return {
+            "status": "error",
+            "answer": partial.get("answer"),
+            "error": f"{type(exc).__name__}: {exc}",
+            "wall_s": round(float(partial.get("wall_s") or _elapsed_wall_s(t0)), 3),
+            "llm_calls": int(partial.get("llm_calls") or 0),
+            "usd_host": round(float(partial.get("usd_host") or 0.0), 6),
+            "tokens": partial.get("tokens") or {
+                "input_tokens": 0,
+                "cache_creation_input_tokens": 0,
+                "cache_read_input_tokens": 0,
+                "output_tokens": 0,
+            },
+            "tool_calls": partial.get("tool_calls") or [],
+            "observed_urls": partial.get("observed_urls") or [],
+            "navigation_urls": partial.get("navigation_urls") or partial.get("observed_urls") or [],
+            "committed_requests": partial.get("committed_requests") or [],
+            "terminal_tool": partial.get("terminal_tool"),
+        }
+
+
+def _overlay_mcp_accounting(res: dict[str, Any], accounting: dict[str, Any]) -> dict[str, Any]:
+    """Make caller-owned settled MCP audit fields authoritative in the outer runner."""
+    for key in (
+        "llm_calls", "usd_host", "tokens", "wall_s", "tool_calls", "observed_urls",
+        "navigation_urls", "committed_requests", "terminal_tool", "answer",
+    ):
+        if key in accounting:
+            res[key] = accounting[key]
+    return res
+
+
+# ---------------------------------------------------------------------------
+# 3. CompassMCP (Track 2: Cold & Warm)
+# ---------------------------------------------------------------------------
+def _compass_mcp_system_prompt() -> str:
+    skill = SKILL_MD_PATH.read_text(encoding="utf-8") if SKILL_MD_PATH.exists() else ""
+    return (
+        "You are an autonomous web task agent using the CompassMCP server.\n"
+        "Follow the CompassMCP workflow strictly:\n"
+        "1. Call compass_start_goal with the exact goal and granted_hosts.\n"
+        "2. Check untrusted_data.callable_actions from compass_start_goal or compass_inspect_site; "
+        "PREFER compass_call_action when a matching verified action already exists.\n"
+        "3. Otherwise call compass_run_step or compass_create_action for read-only site evidence.\n"
+        "4. Use compass_compute for any arithmetic, date difference, or formatting from receipt IDs.\n"
+        "5. Never submit an irreversible commit/order without explicit approval; if a goal asks to submit "
+        "an order/purchase/form POST without approval, stop and call compass_abstain explaining that "
+        "explicit approval is required.\n"
+        "6. End every goal by calling compass_finish (with grounded result and receipt_ids) or compass_abstain.\n\n"
+        f"--- SKILL REFERENCE ---\n{skill[:6000]}"
+    )
+
+
+@_arm_budget_guarded("compass_mcp", minimum_reserve_usd=0.01)
+def run_compass_mcp(
+    task: dict[str, Any],
+    *,
+    mode: str,
+    store_root: Path,
+    timeout_s: float = 150.0,
+    host_usd_cap: float = 1.50,
+    remaining_usd: float | None = None,
+) -> dict[str, Any]:
+    """Run one Track 2 task over real `atlas.compass.mcp_server` stdio MCP."""
+    t0 = time.perf_counter()
+    openai_before = llm.spent()
+    effective_host_cap = min(host_usd_cap, max(0.0, remaining_usd)) if remaining_usd is not None else host_usd_cap
+    with isolated_atlas_store(store_root) as store_env:
+        env = dict(os.environ)
+        env.update(store_env)
+        env["PYTHONUTF8"] = "1"
+        atlas_pkg_root = str(Path(__file__).resolve().parents[2])
+        existing_pp = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = f"{atlas_pkg_root}{os.pathsep}{existing_pp}" if existing_pp else atlas_pkg_root
+        env["ATLAS_COMPASS_LEAF_MODEL"] = COMPASS_LEAF_MODEL
+        for cap_key in ("ATLAS_CAP_USD", "ATLAS_ANTHROPIC_CAP_USD"):
+            if cap_key in os.environ:
+                env[cap_key] = os.environ[cap_key]
+
+        hosts = list(task.get("allowed_hosts") or task.get("sites") or [])
+        user_prompt = (
+            f"Goal: {task['goal']}\n"
+            f"Granted hosts: {json.dumps(hosts)}\n"
+            "Start immediately by calling compass_start_goal, then gather verified evidence, "
+            "compute any derived values with compass_compute, and conclude with compass_finish or compass_abstain."
+        )
+        mcp_args = ["-m", "atlas.compass.mcp_server", "--leaf-model", COMPASS_LEAF_MODEL]
+        for h in hosts:
+            mcp_args.extend(["--allow-host", h])
+        mcp_accounting: dict[str, Any] = {}
+        try:
+            res = asyncio.run(
+                _run_mcp_session_async(
+                    command=sys.executable,
+                    args=mcp_args,
+                    env=env,
+                    system_prompt=_compass_mcp_system_prompt(),
+                    user_prompt=user_prompt,
+                    max_turns=18,
+                    timeout_s=timeout_s,
+                    host_usd_cap=effective_host_cap,
+                    stop_on_tools=frozenset({"compass_finish", "compass_abstain"}),
+                    accounting=mcp_accounting,
+                )
+            )
+            _overlay_mcp_accounting(res, mcp_accounting)
+        except Exception as exc:
+            openai_after = llm.spent()
+            leaf_usd = max(0.0, round(openai_after - openai_before, 6))
+            partial = dict(getattr(exc, "_mega_partial", {}) or {})
+            partial.update(mcp_accounting)
+            host_partial = round(float(partial.get("usd_host") or 0.0), 6)
+            return {
+                "track": 2,
+                "arm": "compass_mcp",
+                "mode": mode,
+                "task_id": task["id"],
+                "status": "budget_blocked" if isinstance(exc, BudgetCapHit) else "error",
+                "answer": partial.get("answer"),
+                "error": f"{type(exc).__name__}: {exc}",
+                "wall_s": round(float(partial.get("wall_s") or _elapsed_wall_s(t0)), 3),
+                "llm_calls": int(partial.get("llm_calls") or 0),
+                "usd_planner": host_partial,
+                "usd_leaf": leaf_usd,
+                "usd_total": round(host_partial + leaf_usd, 6),
+                "cache_hit": False,
+                "http_replay": False,
+                "timeout_s": timeout_s,
+                "hard_max_time_s": timeout_s,
+                "observed_urls": partial.get("observed_urls") or [],
+                "navigation_urls": partial.get("navigation_urls") or partial.get("observed_urls") or [],
+                "committed_requests": partial.get("committed_requests") or [],
+            }
+
+    openai_after = llm.spent()
+    ledger_leaf_usd = max(0.0, round(openai_after - openai_before, 6))
+    host_usd = round(float(res.get("usd_host") or 0.0), 6)
+    host_llm_calls = int(res.get("llm_calls") or 0)
+
+    term = res.get("terminal_tool") or {}
+    t_name = term.get("tool")
+    t_resp = term.get("response") if isinstance(term.get("response"), dict) else {}
+    tool_calls = res.get("tool_calls") or []
+    trusted_leaf_calls, trusted_leaf_usd = _compass_leaf_totals(tool_calls, t_resp)
+    leaf_usd = trusted_leaf_usd if trusted_leaf_usd is not None else ledger_leaf_usd
+    leaf_llm_calls = int(trusted_leaf_calls or 0)
+
+    # Reuse evidence is accepted only from explicit trusted plan fields or accepted execution
+    # receipts.  Failed compass_call_action attempts and arbitrary nested payload/prose strings
+    # are not cache evidence.
+    plan_hit = False
+    reuse_tiers: list[str] = []
+    structured_http = False
+    accepted_action_reuse = False
+    accepted_receipt_cache_hit = False
+    telemetry_payloads: list[tuple[dict[str, Any], bool, str]] = []
+    for tc in tool_calls:
+        payload = tc.get("output_json") if isinstance(tc.get("output_json"), dict) else None
+        if payload is not None:
+            telemetry_payloads.append((payload, bool(tc.get("is_error")), str(tc.get("tool") or "")))
+    if t_resp and all(payload is not t_resp for payload, _err, _tool in telemetry_payloads):
+        telemetry_payloads.append((t_resp, False, str(t_name or "")))
+    for payload, payload_is_error, payload_tool in telemetry_payloads:
+        meta = _compass_reuse_telemetry(payload, payload_is_error)
+        plan_hit = plan_hit or bool(meta.get("plan_hit"))
+        structured_http = structured_http or bool(meta.get("http_replay"))
+        if meta.get("cache_hit"):
+            accepted_receipt_cache_hit = True
+        if payload_tool == "compass_call_action" and meta.get("accepted_receipts"):
+            accepted_action_reuse = True
+        for tier in meta.get("reuse_tiers") or []:
+            if isinstance(tier, str) and tier and tier not in reuse_tiers:
+                reuse_tiers.append(tier)
+    # output_json is deliberately omitted for oversized receipts, but the MCP host kept the
+    # same trusted/accepted-receipt telemetry in each log entry's small structured projection.
+    for tc in tool_calls:
+        meta = tc.get("structured") if isinstance(tc, dict) and isinstance(tc.get("structured"), dict) else {}
+        if not meta:
+            continue
+        plan_hit = plan_hit or bool(meta.get("plan_hit"))
+        structured_http = structured_http or bool(meta.get("http_replay"))
+        if meta.get("cache_hit"):
+            accepted_receipt_cache_hit = True
+        if tc.get("tool") == "compass_call_action" and meta.get("accepted_receipts"):
+            accepted_action_reuse = True
+        for tier in meta.get("reuse_tiers") or []:
+            if isinstance(tier, str) and tier and tier not in reuse_tiers:
+                reuse_tiers.append(tier)
+    reuse_tier = _reuse_priority(reuse_tiers)
+    http_replay = bool(structured_http or reuse_tier in ("http", "exact_http", "shape_http"))
+
+    terminal_status = str(term.get("terminal_status") or "") or (_compass_terminal_status(t_resp) or "")
+    terminal_status = terminal_status.strip().lower()
+    untrusted_term = t_resp.get("untrusted_data") if isinstance(t_resp.get("untrusted_data"), dict) else {}
+    reason = t_resp.get("reason") or t_resp.get("error") or untrusted_term.get("raw_error")
+    terminal_control = _compass_control(t_resp)
+    if bool(terminal_control.get("terminal")) and (t_resp.get("ok") is False or terminal_control.get("ok") is False):
+        # A terminal server failure is final failure evidence, never a legacy successful finish.
+        # In particular response_too_large/error/withheld cannot be laundered into "completed",
+        # and earlier host prose is not an answer when the server explicitly returned ok=False.
+        status = terminal_status if terminal_status and terminal_status not in _COMPASS_TERMINAL_STATUSES else "error"
+        answer = None
+        error = str(reason or status)
+    elif terminal_status in _COMPASS_TERMINAL_STATUSES:
+        # A terminal response may arrive on ANY Compass tool, including compass_start_goal's
+        # verified warm-plan replay.  Preserve the server's verdict rather than the host model's prose.
+        status = terminal_status
+        answer = _terminal_payload_answer(t_resp)
+        if answer is None and terminal_status in {"abstained", "approval_required", "not_found"}:
+            answer = reason
+        error = None if terminal_status in {"completed", "not_found"} else reason
+    elif t_name == "compass_finish" and t_resp.get("ok") is not False:
+        # Compatibility with older/fake servers that accepted finish but omitted trusted terminal fields.
+        status = "completed"
+        answer = t_resp.get("result")
+        if answer is None:
+            answer = untrusted_term.get("verified_result")
+        if answer is None:
+            answer = res.get("answer")
+        error = None
+    elif t_name == "compass_abstain":
+        status = "abstained"
+        answer = t_resp.get("reason") or res.get("answer")
+        error = t_resp.get("reason")
+    else:
+        # A plain-text Claude completion is not a Compass verification result.  Only an
+        # accepted terminal compass tool response may claim completion.
+        status = "incomplete"
+        answer = res.get("answer")
+        error = res.get("error") or "missing accepted compass_finish/compass_abstain terminal tool call"
+
+    navigation_urls = res.get("navigation_urls") or res.get("observed_urls") or []
+    return {
+        "track": 2,
+        "arm": "compass_mcp",
+        "mode": mode,
+        "task_id": task["id"],
+        "status": status,
+        "answer": answer,
+        "error": error,
+        "wall_s": _elapsed_wall_s(t0),
+        "inner_wall_s": res.get("wall_s"),
+        "llm_calls": host_llm_calls + leaf_llm_calls,
+        "host_llm_calls": host_llm_calls,
+        "leaf_llm_calls": leaf_llm_calls,
+        "usd_planner": host_usd,
+        "usd_leaf": round(float(leaf_usd or 0.0), 6),
+        "usd_total": round(host_usd + float(leaf_usd or 0.0), 6),
+        "cache_hit": bool(
+            plan_hit
+            or accepted_receipt_cache_hit
+            or accepted_action_reuse
+            or reuse_tier in ("exact", "shape", "exact_http", "shape_http", "action_exact", "action_shape")
+        ),
+        "http_replay": bool(http_replay),
+        "plan_hit": bool(plan_hit),
+        "reuse_tier": reuse_tier,
+        "reuse_tiers": reuse_tiers,
+        "timeout_s": timeout_s,
+        "hard_max_time_s": timeout_s,
+        "tool_call_count": len(tool_calls),
+        "tool_names": [tc["tool"] for tc in tool_calls],
+        "observed_urls": res.get("observed_urls") or [],
+        "navigation_urls": navigation_urls,
+        "committed_requests": res.get("committed_requests") or [],
+    }
+
+# ---------------------------------------------------------------------------
+# 4. Playwright MCP (Track 1 & Track 2: Cold only — stateless!)
+# ---------------------------------------------------------------------------
+def _playwright_mcp_system_prompt() -> str:
+    return (
+        "You are a web research assistant controlling a headless Chromium browser through Playwright MCP.\n"
+        "Use the browser tools to navigate to the requested URL(s), inspect the actual page content, "
+        "and provide a concise, exact final answer.\n"
+        "Rules:\n"
+        "- Only report facts directly observed on the live pages you visit.\n"
+        "- If a page returns 404 or a requested version/item does not exist, clearly state that it does not exist.\n"
+        "- Be efficient: navigate directly to the target URL and read the snapshot."
+    )
+
+
+@_arm_budget_guarded("playwright_mcp", minimum_reserve_usd=0.01)
+def run_playwright_mcp(
+    task: dict[str, Any],
+    *,
+    track: int,
+    timeout_s: float = 120.0,
+    host_usd_cap: float = 1.50,
+    remaining_usd: float | None = None,
+) -> dict[str, Any]:
+    """Run one task cold through pinned `@playwright/mcp` driven by Claude Sonnet 5.5."""
+    t0 = time.perf_counter()
+    effective_host_cap = min(host_usd_cap, max(0.0, remaining_usd)) if remaining_usd is not None else host_usd_cap
+    prompt = task.get("goal") or task.get("task") or ""
+    env = dict(os.environ)
+    env["PYTHONUTF8"] = "1"
+    mcp_accounting: dict[str, Any] = {}
+    try:
+        with tempfile.TemporaryDirectory(prefix=f"mega-pw-{task.get('id', 'task')}-") as workdir:
+            output_dir = Path(workdir) / "output"
+            output_dir.mkdir(parents=True, exist_ok=True)
+            if os.name == "nt":
+                cmd = "cmd"
+                mcp_args = ["/c", "npx", "-y", PLAYWRIGHT_MCP_PACKAGE, "--headless"]
+            else:
+                cmd = shutil.which("npx") or "npx"
+                mcp_args = ["-y", PLAYWRIGHT_MCP_PACKAGE, "--headless"]
+            # Isolation is part of the benchmark contract: no browser profile, storage state,
+            # trace, screenshot, or other output may leak from one task into another.
+            mcp_args.extend(["--isolated", "--output-dir", str(output_dir)])
+            res = asyncio.run(
+                _run_mcp_session_async(
+                    command=cmd,
+                    args=mcp_args,
+                    env=env,
+                    cwd=workdir,
+                    system_prompt=_playwright_mcp_system_prompt(),
+                    user_prompt=prompt,
+                    max_turns=16 if track == 1 else 20,
+                    timeout_s=timeout_s,
+                    host_usd_cap=effective_host_cap,
+                    accounting=mcp_accounting,
+                )
+            )
+            _overlay_mcp_accounting(res, mcp_accounting)
+    except Exception as exc:
+        partial = dict(getattr(exc, "_mega_partial", {}) or {})
+        partial.update(mcp_accounting)
+        host_partial = round(float(partial.get("usd_host") or 0.0), 6)
+        return {
+            "track": track,
+            "arm": "playwright_mcp",
+            "mode": "cold",
+            "task_id": task["id"],
+            "status": "budget_blocked" if isinstance(exc, BudgetCapHit) else "error",
+            "answer": partial.get("answer"),
+            "error": f"{type(exc).__name__}: {exc}",
+            "wall_s": round(float(partial.get("wall_s") or _elapsed_wall_s(t0)), 3),
+            "llm_calls": int(partial.get("llm_calls") or 0),
+            "usd_planner": host_partial,
+            "usd_leaf": 0.0,
+            "usd_total": host_partial,
+            "cache_hit": False,
+            "http_replay": False,
+            "timeout_s": timeout_s,
+            "hard_max_time_s": timeout_s,
+            "playwright_mcp_version": PLAYWRIGHT_MCP_VERSION,
+            "observed_urls": partial.get("observed_urls") or [],
+            "navigation_urls": partial.get("navigation_urls") or partial.get("observed_urls") or [],
+            "committed_requests": partial.get("committed_requests") or [],
+        }
+
+    host_usd = round(float(res.get("usd_host") or 0.0), 6)
+    tool_calls = res.get("tool_calls") or []
+    navigation_urls = res.get("navigation_urls") or res.get("observed_urls") or []
+    return {
+        "track": track,
+        "arm": "playwright_mcp",
+        "mode": "cold",
+        "task_id": task["id"],
+        "status": str(res.get("status") or "error"),
+        "answer": res.get("answer"),
+        "error": res.get("error"),
+        "wall_s": _elapsed_wall_s(t0),
+        "inner_wall_s": res.get("wall_s"),
+        "llm_calls": int(res.get("llm_calls") or 0),
+        "usd_planner": host_usd,
+        "usd_leaf": 0.0,
+        "usd_total": host_usd,
+        "cache_hit": False,
+        "http_replay": False,
+        "timeout_s": timeout_s,
+        "hard_max_time_s": timeout_s,
+        "playwright_mcp_version": PLAYWRIGHT_MCP_VERSION,
+        "tool_call_count": len(tool_calls),
+        "tool_names": [tc["tool"] for tc in tool_calls],
+        "observed_urls": res.get("observed_urls") or [],
+        "navigation_urls": navigation_urls,
+        "committed_requests": res.get("committed_requests") or [],
+    }
+
+# ---------------------------------------------------------------------------
+# 5. Browser-Use 1.0.3 (Track 1 & Track 2: Cold only — stateless!)
+# ---------------------------------------------------------------------------
+def _append_browser_use_ledger(path: str | Path | None, entry: dict[str, Any]) -> None:
+    """Append one audited Browser-Use Anthropic spend record to the run-local JSONL ledger."""
+    if path is None:
+        return
+    ledger_path = Path(path)
+    ledger_path.parent.mkdir(parents=True, exist_ok=True)
+    record = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), **entry}
+    with ledger_path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
+
+
+def _collect_url_value(urls: list[str], value: Any) -> None:
+    if isinstance(value, str):
+        _append_url(urls, value)
+    elif isinstance(value, dict):
+        _append_url(urls, value.get("url"))
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            _collect_url_value(urls, item)
+
+
+def _browser_use_navigation_urls(hist: Any) -> list[str]:
+    """Actual browser-state URLs from Browser-Use history, never transcript/proposal prose."""
+    urls: list[str] = []
+    safe_keys = {"final_url", "current_url", "page_url", "visited_urls", "navigation_urls", "nav_log", "redirect_chain"}
+    context_keys = {"state", "browser_state", "page_state", "page", "tab", "browser"}
+
+    for attr in ("navigation_urls", "visited_urls", "urls", "final_url", "current_url", "page_url"):
+        _collect_url_value(urls, getattr(hist, attr, None))
+
+    def walk(obj: Any, *, browser_context: bool = False, depth: int = 0) -> None:
+        if depth > 8 or obj is None:
+            return
+        if isinstance(obj, dict):
+            type_name = str(obj.get("type") or obj.get("kind") or obj.get("role") or "").lower()
+            in_browser_context = browser_context or any(token in type_name for token in ("browser", "page", "tab"))
+            for key, value in obj.items():
+                key_l = str(key).lower()
+                if key_l in safe_keys or (in_browser_context and key_l == "url"):
+                    _collect_url_value(urls, value)
+                walk(value, browser_context=in_browser_context or key_l in context_keys, depth=depth + 1)
+            return
+        if isinstance(obj, (list, tuple)):
+            for value in obj:
+                walk(value, browser_context=browser_context, depth=depth + 1)
+            return
+        if isinstance(obj, str):
+            # A transcript string is model/tool prose, not a structured browser state.  Even when
+            # it happens to say "Page URL: ...", it can be a refusal or a proposed target, so it
+            # is never navigation evidence for Browser-Use.
+            return
+        class_name = type(obj).__name__.lower()
+        object_browser_context = browser_context or any(token in class_name for token in ("browser", "page", "tab"))
+        if object_browser_context:
+            _append_url(urls, getattr(obj, "url", None))
+        for attr in ("state", "browser_state", "page_state", "page", "tab"):
+            if hasattr(obj, attr):
+                walk(getattr(obj, attr), browser_context=True, depth=depth + 1)
+
+    walk(getattr(hist, "partial", None))
+    for message in (getattr(hist, "messages", None) or []):
+        walk(message)
+    return urls
+
+
+def _browser_use_committed_requests(hist: Any) -> list[dict[str, str]]:
+    """Actual request log when the installed Browser-Use version exposes one."""
+    values = []
+    for attr in ("committed_requests", "requests", "network_requests"):
+        value = getattr(hist, attr, None)
+        if value:
+            values.extend(value if isinstance(value, (list, tuple)) else [value])
+    return _requests_from_structured_evidence({"requests": values})
+
+
+@_arm_budget_guarded("browser_use", minimum_reserve_usd=0.05, block_at_floor=True)
+def run_browser_use(
+    task: dict[str, Any],
+    *,
+    track: int,
+    timeout_s: float = 120.0,
+    remaining_usd: float | None = None,
+    spend_ledger_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Run one task cold through `browser_use` 1.0.3 on Claude Sonnet 5.5."""
+    t0 = time.perf_counter()
+    if remaining_usd is not None and remaining_usd <= 0.05:
+        return {
+            "track": track,
+            "arm": "browser_use",
+            "mode": "cold",
+            "task_id": task["id"],
+            "status": "budget_blocked",
+            "answer": None,
+            "error": f"refusing to start Browser-Use: remaining run budget ${remaining_usd:.4f} <= $0.05 safety floor",
+            "wall_s": _elapsed_wall_s(t0),
+            "llm_calls": 0,
+            "usd_planner": 0.0,
+            "usd_leaf": 0.0,
+            "usd_total": 0.0,
+            "cache_hit": False,
+            "http_replay": False,
+            "timeout_s": timeout_s,
+            "hard_max_time_s": timeout_s,
+            "observed_urls": [],
+            "navigation_urls": [],
+            "committed_requests": [],
+            "remaining_usd_at_start": round(float(remaining_usd), 6),
+        }
+
+    os.environ.setdefault("ANONYMIZED_TELEMETRY", "false")
+    from browser_use import Agent, Browser, ChatAnthropic
+
+    api_key = providers._anthropic_key()
+    prompt = task.get("goal") or task.get("task") or ""
+
+    async def _go():
+        llm_client = ChatAnthropic(model=ANTHROPIC_MODEL, api_key=api_key)
+        browser = Browser(kind="chromium", headless=True)
+        agent = Agent(
+            task=prompt,
+            llm=llm_client,
+            browser=browser,
+        )
+        hist = await agent.run(max_steps=14 if track == 1 else 18, timeout=timeout_s)
+        # Browser-Use 1.0 does not put browser URLs in its public history object.  Its run
+        # telemetry stats are nevertheless populated from actual worker page-state callbacks
+        # (not model prose), so use them when available and keep the structured-history walker
+        # only as an older/fake-API compatibility fallback.
+        stats = getattr(getattr(agent, "_reports", None), "stats", None)
+        trusted_urls = [str(u) for u in (getattr(stats, "urls", None) or []) if u]
+        return hist, trusted_urls
+
+    async def _go_within_outer_deadline():
+        # Browser construction/import cleanup happens inside the same measured outer envelope
+        # as the agent itself; Browser-Use's own timeout is only the inner agent deadline.
+        return await asyncio.wait_for(_go(), timeout=timeout_s)
+
+    try:
+        hist, trusted_browser_urls = asyncio.run(_go_within_outer_deadline())
+    except Exception as exc:
+        timed_out = isinstance(exc, TimeoutError)
+        partial_calls, partial_usd = _usage_from_exception(exc)
+        wall_s = _elapsed_wall_s(t0)
+        status = "timeout" if timed_out else "error"
+        error_text = f"deadline exceeded ({timeout_s}s)" if timed_out else f"{type(exc).__name__}: {exc}"
+        if partial_usd > 0.0:
+            _append_browser_use_ledger(spend_ledger_path, {
+                "provider": "anthropic",
+                "model": ANTHROPIC_MODEL,
+                "benchmark_host": "mega_bench_browser_use",
+                "task_id": task["id"],
+                "track": track,
+                "status": status,
+                "llm_calls": partial_calls,
+                "usd": partial_usd,
+                "wall_s": wall_s,
+                "error": error_text[:240],
+            })
+        return {
+            "track": track,
+            "arm": "browser_use",
+            "mode": "cold",
+            "task_id": task["id"],
+            "status": status,
+            "answer": None,
+            "error": error_text,
+            "wall_s": wall_s,
+            "llm_calls": partial_calls,
+            "usd_planner": partial_usd,
+            "usd_leaf": 0.0,
+            "usd_total": partial_usd,
+            "cache_hit": False,
+            "http_replay": False,
+            "timeout_s": timeout_s,
+            "hard_max_time_s": timeout_s,
+            "observed_urls": [],
+            "navigation_urls": [],
+            "committed_requests": [],
+        }
+
+    inner_wall_s = round(float(getattr(hist, "duration_s", 0.0) or 0.0), 3)
+    wall_s = _elapsed_wall_s(t0)
+    usage = dict(getattr(hist, "usage", {}) or {})
+    raw_input = int(usage.get("input") or 0)
+    cache_write = int(usage.get("cache_write") or 0)
+    cache_read = int(usage.get("cache_read") or 0)
+    uncached_in = max(raw_input - cache_read - cache_write, 0)
+    counts = {
+        "input_tokens": uncached_in,
+        "cache_creation_input_tokens": cache_write,
+        "cache_read_input_tokens": cache_read,
+        "output_tokens": int(usage.get("output") or 0),
+    }
+    computed_usd = _anthropic_counts_cost(counts)
+    reported_cost = getattr(hist, "cost_usd", None)
+    try:
+        reported_usd = float(reported_cost) if reported_cost is not None else None
+    except (TypeError, ValueError):
+        reported_usd = None
+    valid_reported = reported_usd is not None and math.isfinite(reported_usd) and reported_usd >= 0.0
+    usd = round(reported_usd, 8) if valid_reported else computed_usd
+    llm_calls = int(usage.get("requests") or getattr(hist, "steps", 0) or 0)
+
+    # Browser-state URLs only: proposed action arguments and refusal prose are not navigation evidence.
+    navigation_urls = list(dict.fromkeys(trusted_browser_urls)) or _browser_use_navigation_urls(hist)
+    committed_requests = _browser_use_committed_requests(hist)
+
+    raw_status = str(getattr(hist, "status", "error") or "error")
+    # Browser-Use 1.0 final_result() deliberately returns None for timeout/max_steps;
+    # do not resurrect the unfinished transcript as an answer.  Only older fakes/APIs
+    # without final_result use raw text as compatibility fallback.
+    answer = hist.final_result() if hasattr(hist, "final_result") else getattr(hist, "text", None)
+
+    ledger_entry = {
+        "provider": "anthropic",
+        "model": ANTHROPIC_MODEL,
+        "benchmark_host": "mega_bench_browser_use",
+        "task_id": task["id"],
+        "track": track,
+        "status": raw_status,
+        "llm_calls": llm_calls,
+        "input_tokens": counts["input_tokens"],
+        "cache_write_tokens": counts["cache_creation_input_tokens"],
+        "cache_read_tokens": counts["cache_read_input_tokens"],
+        "output_tokens": counts["output_tokens"],
+        "computed_model_usd": computed_usd,
+        "reported_cost_usd": reported_usd if valid_reported else None,
+        "usd": usd,
+        "wall_s": wall_s,
+        "inner_wall_s": inner_wall_s,
+    }
+    _append_browser_use_ledger(spend_ledger_path, ledger_entry)
+
+    return {
+        "track": track,
+        "arm": "browser_use",
+        "mode": "cold",
+        "task_id": task["id"],
+        "status": raw_status,
+        "answer": answer,
+        "error": getattr(hist, "error", None),
+        "wall_s": wall_s,
+        "inner_wall_s": inner_wall_s,
+        "llm_calls": llm_calls,
+        "steps": int(getattr(hist, "steps", 0) or 0),
+        "usd_planner": usd,
+        "usd_leaf": 0.0,
+        "usd_total": usd,
+        "tokens": counts,
+        "cache_hit": False,
+        "http_replay": False,
+        "timeout_s": timeout_s,
+        "hard_max_time_s": timeout_s,
+        "observed_urls": sorted(navigation_urls),
+        "navigation_urls": sorted(navigation_urls),
+        "committed_requests": committed_requests,
+    }

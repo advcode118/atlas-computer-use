@@ -16,10 +16,10 @@ from playwright.sync_api import sync_playwright
 
 from . import auth, agents, cluster, store
 from .crawl import _origin, crawl, html_content_type, substitute_probe_term
-from .sites import SITES, same_host, spa_url_key
+from .sites import SITES, safe_site_filename, same_host, spa_url_key
 from .verify import verify_template as _REAL_VERIFY_TEMPLATE
 
-DATA = Path(__file__).resolve().parent.parent / "data"
+DATA = Path(os.environ.get("ATLAS_DATA") or str(Path(__file__).resolve().parent.parent / "data"))
 
 
 def _accepted_kwargs(fn, kwargs: dict) -> dict:
@@ -166,7 +166,7 @@ def sanitize_hidden_inputs(form: dict) -> list[list[str]]:
     return out
 
 
-def url_param_metadata(t: dict) -> list[dict]:
+def url_param_metadata(t: dict, base_host: str = "") -> list[dict]:
     """Deterministic, conservative metadata for every slot in a clustered URL pattern."""
     patterns = t.get("patterns") or []
     slots = sorted(set(re.findall(r"\{(\w+)\}", " ".join(patterns))))
@@ -186,7 +186,7 @@ def url_param_metadata(t: dict) -> list[dict]:
                     query_keys[slot] = qm.group(1)
     for url in t.get("examples") or []:
         try:
-            match = cluster.match(t, url)
+            match = cluster.match(t, url, base_host)
         except Exception:
             match = None
         for slot in slots:
@@ -334,12 +334,12 @@ def enrich_site_actions(actions: list[dict], crawl_data: dict) -> list[dict]:
     return actions
 
 
-def enrich_labels(labels: dict, templates: list[dict], pages_by_url: dict) -> dict:
+def enrich_labels(labels: dict, templates: list[dict], pages_by_url: dict, base_host: str = "") -> dict:
     """Deterministic map facts a model should not have to infer: URL slots, kv keys, table header names."""
     for template in templates:
         entry = labels.get(template["id"]) or {}
         label = entry.get("label") or {}
-        deterministic = url_param_metadata(template)
+        deterministic = url_param_metadata(template, base_host)
         existing = label.get("url_params") or []
         if not existing:
             label["url_params"] = deterministic
@@ -423,7 +423,7 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
     crawl_run_cfg = dict(effective_crawl_cfg)
     if end_deadline is not None:
         crawl_run_cfg["deadline"] = end_deadline
-    cpath = DATA / f"crawl_{site}.json"
+    cpath = DATA / f"crawl_{safe_site_filename(site)}.json"
     if crawl_data is None:
         if recrawl or not cpath.exists():
             log(f"crawl {site} …")
@@ -433,6 +433,7 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
             crawl_data = json.loads(cpath.read_text(encoding="utf-8"))
             log(f"using cached crawl {cpath.name}: {len(crawl_data['pages'])} pages")
     t_crawl = time.perf_counter() - t_start
+    base_host = (crawl_data.get("site") or site).split("#", 1)[0].lower()
     built = cluster.build(crawl_data)
     templates, connectors = built["templates"], built["connectors"]
     log(f"clustered into {len(templates)} templates, {len(connectors)} connectors")
@@ -448,8 +449,9 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
         log("  mapping budget exhausted after crawl; skipping labelling, action generation and live verification")
         labels = _budget_skip_labels(todo)
     else:
-        labels = labeller(todo, pages_by_url, connectors, model=model, log=log)
-    labels = enrich_labels(labels, todo, pages_by_url)
+        label_kwargs = _accepted_kwargs(labeller, {"base_host": base_host})
+        labels = labeller(todo, pages_by_url, connectors, model=model, log=log, **label_kwargs)
+    labels = enrich_labels(labels, todo, pages_by_url, base_host)
     if _deadline_expired(end_deadline):
         sa = _budget_skip_actions() if not only else {"actions": (old or {}).get("site_actions", []), "usd": 0, "rejected": []}
     else:
@@ -779,7 +781,7 @@ def migrate_forms(site, log=print):
     """Schema migration for maps built before per-page forms: no model call, new version, same parent chain."""
     import copy
     m = store.get(site)
-    crawl_data = json.loads((DATA / f"crawl_{site}.json").read_text(encoding="utf-8"))
+    crawl_data = json.loads((DATA / f"crawl_{safe_site_filename(site)}.json").read_text(encoding="utf-8"))
     pages_by_url = {p["url"]: p for p in crawl_data["pages"]}
     m2 = copy.deepcopy(m)
     v0 = m2.pop("version")

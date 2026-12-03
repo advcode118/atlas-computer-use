@@ -14,6 +14,7 @@ from urllib.robotparser import RobotFileParser
 from playwright.sync_api import sync_playwright
 
 from .auth import ctx_kwargs, logged_out
+from .siteprobe import host_allowed, normalize_allowed_hosts
 from .sites import same_host, spa_url_key
 
 DIGEST_JS = (Path(__file__).parent / "digest.js").read_text(encoding="utf-8")
@@ -25,6 +26,7 @@ LOCALE = re.compile(r"^[a-z]{2}(?:[-_][A-Za-z]{2,4})?$")
 CRAWL_BUDGET_S = float(os.environ.get("ATLAS_CRAWL_BUDGET_S", "60"))  # wall time, then map what we have
 CRAWL_MIN_PAGES = 6
 BLOCK_TYPES = {"image", "media", "font"}
+ROBOTS_REQUEST_MARGIN_S = 0.075
 TERMINAL_EXT = re.compile(
     r"\.(?:pdf|zip|tar|gz|tgz|bz2|xz|7z|rar|csv|tsv|xls|xlsx|doc|docx|ppt|pptx|mp3|mp4|avi|mov|iso|dmg|exe|msi)$",
     re.I,
@@ -158,6 +160,11 @@ def _deadline_exhausted(deadline: float | None) -> bool:
     return deadline is not None and time.monotonic() >= deadline
 
 
+def _notify_navigation_started(callback, url: str) -> None:
+    if callback is not None:
+        callback(url, time.monotonic())
+
+
 def choose_next_page(digest: dict) -> str | None:
     """At most one likely next-page href from a digest's generic pagination hints.
 
@@ -271,6 +278,124 @@ def _sample(obj, depth=0):
     return obj
 
 
+class DocumentNavigationGuard:
+    """Fail closed before a document navigation or server redirect hop leaves the crawl policy.
+
+    Playwright routing sees initial, JS and meta navigations, but not Chromium's server-side 3xx
+    hops. CDP Fetch response-stage interception does see those responses before Chromium follows
+    their Location header, so a forbidden redirect target is never requested. Both mechanisms are
+    installed together; either may independently fail without weakening the other.
+    """
+
+    def __init__(self, page, check, strict: bool = False):
+        self.page = page
+        self.check = check
+        self.blocked_targets = []
+        self.route_enabled = False
+        self.cdp_enabled = False
+        self._cdp_session = None
+        errors = []
+        try:
+            page.route("**/*", self._route)
+            self.route_enabled = True
+        except Exception as e:  # noqa: BLE001 - strict mode turns installation failure into fail-closed refusal
+            errors.append(f"document route interception: {type(e).__name__}: {str(e)[:120]}")
+        try:
+            session = page.context.new_cdp_session(page)
+            session.on("Fetch.requestPaused", self._request_paused)
+            session.send("Fetch.enable", {"patterns": [
+                {"urlPattern": "*", "resourceType": "Document", "requestStage": "Response"},
+            ]})
+            self._cdp_session = session
+            self.cdp_enabled = True
+        except Exception as e:  # noqa: BLE001 - non-strict fake/non-Chromium pages keep the fallback-only arm
+            errors.append(f"redirect response interception: {type(e).__name__}: {str(e)[:120]}")
+        if strict and errors:
+            raise RuntimeError("document navigation guard could not be installed fail-closed: " + "; ".join(errors))
+
+    def _route(self, route):
+        request = route.request
+        blocked = False
+        try:
+            if request.is_navigation_request() and request.resource_type == "document":
+                try:
+                    source = self.page.url
+                except Exception:
+                    source = None
+                blocked = bool(self.check(request.url, "document_navigation", source))
+        except Exception:
+            try:
+                blocked = request.is_navigation_request() and request.resource_type == "document"
+            except Exception:
+                blocked = True
+        if blocked:
+            self.blocked_targets.append(request.url)
+            try:
+                route.abort()
+            except Exception:
+                pass
+            return
+        try:
+            route.fallback()
+        except Exception:
+            try:
+                route.continue_()
+            except Exception:
+                pass
+
+    @staticmethod
+    def _paused_location(headers) -> str:
+        for header in headers or []:
+            if str(header.get("name", "")).lower() == "location":
+                return str(header.get("value", "")).strip()
+        return ""
+
+    def _request_paused(self, params):
+        request_id = params.get("requestId")
+        if not request_id:
+            return
+        fail = False
+        try:
+            status = params.get("responseStatusCode")
+            if isinstance(status, int) and 300 <= status < 400:
+                location = self._paused_location(params.get("responseHeaders"))
+                if location:
+                    source = (params.get("request") or {}).get("url") or ""
+                    target = urljoin(source, location)
+                    fail = bool(self.check(target, "redirect_hop", source))
+                    if fail:
+                        self.blocked_targets.append(target)
+        except Exception:
+            fail = True  # a policy checker failure must not become a silent crawl-policy bypass
+        try:
+            if fail:
+                self._cdp_session.send("Fetch.failRequest",
+                                       {"requestId": request_id, "errorReason": "BlockedByClient"})
+            else:
+                self._cdp_session.send("Fetch.continueRequest", {"requestId": request_id})
+        except Exception:
+            pass
+
+
+def response_redirect_chain(resp) -> list[str]:
+    """Document URLs in redirect order, oldest first, for defense-in-depth post-checks."""
+    if resp is None:
+        return []
+    chain = []
+    try:
+        request = resp.request
+    except Exception:
+        return []
+    while request is not None:
+        try:
+            chain.append(request.url)
+            request = request.redirected_from
+        except Exception:
+            break
+    chain.reverse()
+    return chain
+
+
 class Recorder:
     """Collects JSON/XHR responses for one page load."""
 
@@ -311,37 +436,49 @@ class Recorder:
         return out
 
 
-def _terminal_visit_result(rec: Recorder, requested_url: str, document: dict, started: float) -> dict:
+def _terminal_visit_result(rec: Recorder, requested_url: str, document: dict, started: float,
+                           redirect_chain: list[str] | None = None) -> dict:
     """Minimal crawl record for a document response that is a download/non-HTML artifact, not a page."""
     url = document.get("url") or requested_url
     headers = document.get("headers") or {}
     ctype = _header(headers, "content-type") or document.get("ctype", "")
-    return {"url": url, "title": "", "lang": "", "skeleton": [], "forms": [], "link_groups": [],
-            "headings": [], "item_groups": [], "kv_tables": [], "text_leaves": [], "buttons": [],
-            "terminal_artifacts": [], "status": document.get("status"), "requested_url": requested_url,
-            "load_s": round(time.perf_counter() - started, 2), "network": rec.drain(),
-            "shape": shape(url), "terminal_artifact": terminal_artifact_metadata(url, headers),
-            "content_type": ctype.split(";", 1)[0] if ctype else ""}
+    out = {"url": url, "title": "", "lang": "", "skeleton": [], "forms": [], "link_groups": [],
+           "headings": [], "item_groups": [], "kv_tables": [], "text_leaves": [], "buttons": [],
+           "terminal_artifacts": [], "status": document.get("status"), "requested_url": requested_url,
+           "load_s": round(time.perf_counter() - started, 2), "network": rec.drain(),
+           "shape": shape(url), "terminal_artifact": terminal_artifact_metadata(url, headers),
+           "content_type": ctype.split(";", 1)[0] if ctype else ""}
+    if redirect_chain:
+        out["_redirect_chain"] = redirect_chain
+    return out
 
 
-def visit(page, rec: Recorder, url: str, settle_ms: int = 4000, deadline: float | None = None) -> dict:
+def visit(page, rec: Recorder, url: str, settle_ms: int = 4000, deadline: float | None = None,
+          navigation_started=None) -> dict:
     t0 = time.perf_counter()
     if _deadline_exhausted(deadline):
         raise TimeoutError("mapping budget exhausted before page load")
     try:
+        _notify_navigation_started(navigation_started, url)
         resp = page.goto(url, wait_until="domcontentloaded", timeout=max(1, _timeout_ms(30000, deadline)))
     except Exception:
         # Chromium may raise "Download is starting" for a Content-Disposition navigation. The document response
         # has already been observed by Recorder; keep its metadata instead of treating the download as a page.
-        terminal = next((d for d in reversed(rec.drain_documents()) if response_is_terminal_artifact(d.get("headers"))), None)
+        documents = rec.drain_documents()
+        terminal = next((d for d in reversed(documents) if response_is_terminal_artifact(d.get("headers"))), None)
         if terminal is not None:
-            return _terminal_visit_result(rec, url, terminal, t0)
+            chain = []
+            for document in documents:
+                chain.append(document.get("url") or "")
+                if document is terminal:
+                    break
+            return _terminal_visit_result(rec, url, terminal, t0, chain)
         raise
     headers = dict(resp.headers) if resp else {}
     if resp and response_is_terminal_artifact(headers):
         document = {"method": resp.request.method, "url": resp.url, "status": resp.status, "headers": headers,
                     "ctype": _header(headers, "content-type").split(";", 1)[0]}
-        return _terminal_visit_result(rec, url, document, t0)
+        return _terminal_visit_result(rec, url, document, t0, response_redirect_chain(resp))
     try:
         page.wait_for_load_state("networkidle", timeout=max(1, _timeout_ms(settle_ms, deadline)))
     except Exception:
@@ -355,13 +492,15 @@ def visit(page, rec: Recorder, url: str, settle_ms: int = 4000, deadline: float 
     d["load_s"] = round(time.perf_counter() - t0, 2)
     d["network"] = rec.drain()
     d["shape"] = shape(d["url"])
+    d["_redirect_chain"] = response_redirect_chain(resp)
     return d
 
 
 def probe_forms(page, rec: Recorder, digest: dict, terms: list[str],
                 typing_wait_ms: int = 1800, submit_wait_ms: int = 800,
+                focus_wait_ms: int = 600, typing_delay_ms: int = 90,
                 before_navigate=None, after_navigate=None, deadline: float | None = None,
-                action_allowed=None, landing_allowed=None) -> list[dict]:
+                action_allowed=None, landing_allowed=None, navigation_started=None) -> list[dict]:
     """Type into GET search forms to see the requests fired under the page (autocomplete) and where submit lands.
     POST forms are never touched (mapping is read-only)."""
     probes = []
@@ -382,9 +521,10 @@ def probe_forms(page, rec: Recorder, digest: dict, terms: list[str],
                 break
             probe = _probe_one(page, rec, digest, form, inp, term,
                                typing_wait_ms=typing_wait_ms, submit_wait_ms=submit_wait_ms,
+                               focus_wait_ms=focus_wait_ms, typing_delay_ms=typing_delay_ms,
                                before_navigate=before_navigate, after_navigate=after_navigate,
                                deadline=deadline, action_allowed=action_allowed,
-                               landing_allowed=landing_allowed)
+                               landing_allowed=landing_allowed, navigation_started=navigation_started)
             if probe is None:
                 break
             probes.append(probe)
@@ -405,9 +545,49 @@ def _final_document(documents: list[dict], landed_url: str) -> dict:
     return documents[-1]
 
 
+def _open_page_url_key(url: str) -> str:
+    """Comparison key for deciding whether the already-open page is the digest's page."""
+    try:
+        p = urlparse(canonical_url(url))
+    except ValueError:
+        return canonical_url(url)
+    scheme = p.scheme.lower()
+    netloc = p.netloc.lower()
+    try:
+        port = p.port
+    except ValueError:
+        port = None
+    if port is not None and port == {"http": 80, "https": 443}.get(scheme):
+        suffix = f":{port}"
+        if netloc.endswith(suffix):
+            netloc = netloc[:-len(suffix)]
+    return p._replace(scheme=scheme, netloc=netloc, path=p.path or "/").geturl()
+
+
+def _digest_open_landing(page, landed_url: str, status, ctype: str, network: list[dict], submit_started: float):
+    """Digest the already-open same-host GET landing, reusing the evidence captured during submit."""
+    try:
+        d = page.evaluate(DIGEST_JS)
+    except Exception:
+        return None
+    if (not isinstance(d, dict) or not d.get("url")
+            or _open_page_url_key(d["url"]) != _open_page_url_key(landed_url)):
+        return None
+    d["status"] = status
+    if ctype:
+        d["content_type"] = ctype.split(";", 1)[0]
+    d["requested_url"] = landed_url
+    d["load_s"] = round(max(0.0, time.perf_counter() - submit_started), 2)
+    d["network"] = list(network or [])
+    d["shape"] = shape(d["url"])
+    return d
+
+
 def _probe_one(page, rec, digest, form, inp, term, typing_wait_ms: int = 1800,
-                submit_wait_ms: int = 800, before_navigate=None, after_navigate=None,
-                deadline: float | None = None, action_allowed=None, landing_allowed=None):
+                submit_wait_ms: int = 800, focus_wait_ms: int = 600, typing_delay_ms: int = 90,
+                before_navigate=None, after_navigate=None,
+                deadline: float | None = None, action_allowed=None, landing_allowed=None,
+                navigation_started=None):
     def allowed(url):
         return before_navigate(url) if before_navigate is not None else True
 
@@ -442,18 +622,25 @@ def _probe_one(page, rec, digest, form, inp, term, typing_wait_ms: int = 1800,
     if ((form.get("method") or "get").lower() != "get" or not same_host(submit_url, source_url)
             or (action_allowed is not None and not action_allowed(submit_url))):
         return None
-    if _deadline_exhausted(deadline) or not allowed(source_url):
+    try:
+        current_url = page.url
+    except Exception:
+        current_url = ""
+    reload_needed = _open_page_url_key(current_url) != _open_page_url_key(source_url)
+    if _deadline_exhausted(deadline) or (reload_needed and not allowed(source_url)):
         return None
     try:
-        try:
-            page.goto(digest["url"], wait_until="domcontentloaded", timeout=max(1, cap(30000)))
-        finally:
-            finish_navigation(source_url)
+        if reload_needed:
+            try:
+                _notify_navigation_started(navigation_started, source_url)
+                page.goto(digest["url"], wait_until="domcontentloaded", timeout=max(1, cap(30000)))
+            finally:
+                finish_navigation(source_url)
         rec.drain()
         rec.drain_documents()
         page.click(inp["sel"], timeout=max(1, cap(5000)))
-        wait(600)  # some sites swap the input for a widget on focus; type into whatever has focus
-        page.keyboard.type(term, delay=90)
+        wait(focus_wait_ms)  # some sites swap the input for a widget on focus; type into whatever has focus
+        page.keyboard.type(term, delay=max(0, typing_delay_ms))
         wait(typing_wait_ms)
         typing = rec.drain()
         typing_documents = rec.drain_documents()
@@ -465,10 +652,22 @@ def _probe_one(page, rec, digest, form, inp, term, typing_wait_ms: int = 1800,
         if not allowed(submit_url):
             return None
         try:
-            page.keyboard.press("Enter")
             load_timeout = cap(15000)
-            if load_timeout > 0:
-                page.wait_for_load_state("domcontentloaded", timeout=max(1, load_timeout))
+            if hasattr(page, "expect_navigation") and load_timeout > 0:
+                pressed = False
+                try:
+                    with page.expect_navigation(wait_until="domcontentloaded", timeout=max(1, load_timeout)):
+                        _notify_navigation_started(navigation_started, submit_url)
+                        page.keyboard.press("Enter")
+                        pressed = True
+                except Exception:
+                    if not pressed:
+                        raise
+            else:
+                _notify_navigation_started(navigation_started, submit_url)
+                page.keyboard.press("Enter")
+                if load_timeout > 0:
+                    page.wait_for_load_state("domcontentloaded", timeout=max(1, load_timeout))
             wait(submit_wait_ms)
         finally:
             finish_navigation(submit_url)
@@ -511,10 +710,11 @@ class Robots:
     """robots.txt per host: Disallow rules for appended seeds, discovered links and form probes, and Crawl-delay.
     The first seed (the task's own start URL) is always loaded; an unreadable robots.txt allows all."""
 
-    def __init__(self, log=print, deadline: float | None = None):
+    def __init__(self, log=print, deadline: float | None = None, allowed_hosts: tuple[str, ...] | None = None):
         self._by_host: dict[str, RobotFileParser | None] = {}
         self.log = log
         self.deadline = deadline
+        self.allowed_hosts = allowed_hosts
 
     def _get(self, url: str) -> RobotFileParser | None:
         p = urlparse(url)
@@ -527,8 +727,23 @@ class Robots:
                     raise TimeoutError("mapping budget exhausted before robots.txt fetch")
                 req = urllib.request.Request(host + "/robots.txt", headers={"User-Agent": UA})
                 timeout = max(0.1, min(10.0, (self.deadline - time.monotonic()) if self.deadline is not None else 10.0))
-                with urllib.request.urlopen(req, timeout=timeout) as r:
-                    rp.parse(r.read().decode("utf-8", "replace").splitlines())
+                if self.allowed_hosts is None:
+                    with urllib.request.urlopen(req, timeout=timeout) as r:
+                        rp.parse(r.read().decode("utf-8", "replace").splitlines())
+                else:
+                    allowed_hosts = self.allowed_hosts
+
+                    class EnvelopeRedirectHandler(urllib.request.HTTPRedirectHandler):
+                        def redirect_request(self, req, fp, code, msg, headers, newurl):
+                            if not host_allowed(newurl, allowed_hosts):
+                                raise ValueError("robots.txt redirect target is outside the operator allowed host scope")
+                            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+                        http_error_308 = urllib.request.HTTPRedirectHandler.http_error_302
+
+                    opener = urllib.request.build_opener(EnvelopeRedirectHandler())
+                    with opener.open(req, timeout=timeout) as r:
+                        rp.parse(r.read().decode("utf-8", "replace").splitlines())
             except Exception:
                 rp = None
             self._by_host[host] = rp
@@ -548,7 +763,8 @@ class Robots:
             return 0.0
 
 
-def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: float | None = None) -> dict:
+def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: float | None = None,
+          allowed_hosts: tuple[str, ...] | None = None) -> dict:
     allow, deny = re.compile(cfg["allow"]), re.compile(cfg["deny"])
     max_pages, per_shape = cfg["max_pages"], cfg["per_shape"]
     crawl_budget_s = float(cfg.get("crawl_budget_s", CRAWL_BUDGET_S))
@@ -557,6 +773,10 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
     block_media = bool(cfg.get("block_media", False))
     probe_typing_wait_ms = int(cfg.get("probe_typing_wait_ms", 1800))
     probe_submit_wait_ms = int(cfg.get("probe_submit_wait_ms", 800))
+    probe_focus_wait_ms = int(cfg.get("probe_focus_wait_ms", 600))
+    probe_typing_delay_ms = int(cfg.get("probe_typing_delay_ms", 90))
+    envelope = normalize_allowed_hosts(allowed_hosts if allowed_hosts is not None else cfg.get("allowed_hosts"))
+    strict_envelope = envelope is not None
     queue = [canonical_url(u) for u in cfg["seeds"]]
     root_seed = queue[0] if queue else None
     root_url = cfg.get("base_url") or root_seed or ""
@@ -568,12 +788,8 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
         if isinstance(value, (int, float)):
             supplied_deadline = float(value) if supplied_deadline is None else min(float(supplied_deadline), float(value))
     end_deadline = min(crawl_deadline, supplied_deadline) if supplied_deadline is not None else crawl_deadline
-    robots = Robots(log, deadline=end_deadline)
+    robots = Robots(log, deadline=end_deadline, allowed_hosts=envelope)
     configured_delay = float(cfg.get("delay_s", 1.0))
-    seed_robot_delay = max((robots.delay(u) for u in queue), default=0.0)
-    if seed_robot_delay > 2:  # honour Crawl-delay; keep the crawl to about 5 minutes by mapping fewer pages
-        max_pages = min(max_pages, max(min_pages, int(300 / seed_robot_delay)))
-        log(f"  crawl-delay {seed_robot_delay:.0f} s: max {max_pages} pages")
     seen_urls, shape_n = set(), Counter()
     errors: list[dict] = []  # pages that failed to load (kept so "no map" can say why)
     pages, probes = [], []
@@ -587,6 +803,7 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
     delays_by_origin: dict[str, float] = {}
     last_navigation_by_origin: dict[str, float] = {}
     last_navigation_at = None
+    current_navigation_start = None
 
     def _budget_left():
         return max(0.0, end_deadline - time.monotonic())
@@ -601,6 +818,24 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
             return
         block_keys.add(key)
         blocks.append({"kind": kind, "url": url, "stage": stage, "evidence": evidence})
+
+    def _outside_operator_envelope(url: str) -> bool:
+        return strict_envelope and not host_allowed(url, envelope)
+
+    if strict_envelope:
+        scoped_queue = []
+        for seed_url in queue:
+            if host_allowed(seed_url, envelope):
+                scoped_queue.append(seed_url)
+            else:
+                _record_block("outside_operator_host_scope", seed_url, "crawl_seed",
+                              "seed host is outside the operator allowed host scope")
+        queue[:] = scoped_queue
+
+    seed_robot_delay = max((robots.delay(u) for u in queue), default=0.0)
+    if seed_robot_delay > 2:  # honour Crawl-delay; keep the crawl to about 5 minutes by mapping fewer pages
+        max_pages = min(max_pages, max(min_pages, int(300 / seed_robot_delay)))
+        log(f"  crawl-delay {seed_robot_delay:.0f} s: max {max_pages} pages")
 
     def _record_artifact(artifact: dict, source: str | None = None) -> None:
         if not isinstance(artifact, dict) or not artifact.get("url"):
@@ -618,11 +853,20 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
         terminal_artifacts.append(item)
 
     def _in_crawl_scope(url: str) -> bool:
-        return bool(url and same_host(url, root_url or url) and allow.search(url) and not deny.search(url))
+        return bool(url and not _outside_operator_envelope(url) and same_host(url, root_url or url)
+                    and allow.search(url) and not deny.search(url))
 
     def _probe_action_allowed(action: str) -> bool:
+        if action and _outside_operator_envelope(action):
+            _record_block("outside_operator_host_scope", action, "form_probe",
+                          "form action host is outside the operator allowed host scope")
+            return False
         if not action or not same_host(action, root_url or action):
             _record_block("offsite_form_action", action, "form_probe", "form action is off the crawl site")
+            return False
+        if not allow.search(action) or deny.search(action):
+            _record_block("out_of_scope_form_action", action, "form_probe",
+                          "form action is outside the crawl allow/deny scope")
             return False
         if not robots.allowed(action):
             _record_block("robots_disallowed", action, "form_probe", "robots.txt disallow rule")
@@ -630,13 +874,80 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
         return True
 
     def _probe_landing_allowed(url: str) -> bool:
+        if url and _outside_operator_envelope(url):
+            _record_block("outside_operator_host_scope", url, "probe_landing",
+                          "probe landing host is outside the operator allowed host scope")
+            return False
         if not url or not same_host(url, root_url or url):
             _record_block("offsite_probe_landing", url, "probe_landing", "probe landing is off the crawl site")
+            return False
+        if not allow.search(url) or deny.search(url):
+            _record_block("out_of_scope_probe_landing", url, "probe_landing",
+                          "probe landing is outside the crawl allow/deny scope")
             return False
         if not robots.allowed(url):
             _record_block("robots_disallowed", url, "probe_landing", "robots.txt disallow rule")
             return False
         return True
+
+    def _navigation_policy_block(target: str, require_robots: bool = True,
+                                 require_host: bool = True,
+                                 host_reference: str | None = None) -> tuple[str, str] | None:
+        """Host, allow/deny and robots policy for one document navigation target or redirect hop."""
+        reference = host_reference or root_url or target
+        if target and _outside_operator_envelope(target):
+            return "outside_operator_host_scope", "target host is outside the operator allowed host scope"
+        if not target or (require_host and not same_host(target, reference)):
+            return "offsite_redirect", "redirect target is off the crawl site"
+        if not allow.search(target) or deny.search(target):
+            return "out_of_scope_redirect", "redirect target is outside the crawl allow/deny scope"
+        if require_robots and not robots.allowed(target):
+            return "robots_disallowed", "robots.txt disallow rule"
+        return None
+
+    def _recorded_navigation_block(target: str, stage: str, require_robots: bool = True,
+                                   require_host: bool = True,
+                                   host_reference: str | None = None) -> tuple[str, str] | None:
+        block = _navigation_policy_block(target, require_robots=require_robots, require_host=require_host,
+                                         host_reference=host_reference)
+        if block:
+            kind, evidence = block
+            _record_block(kind, target, stage, evidence)
+        return block
+
+    root_seed_key = canonical_url(root_seed or "")
+    explicit_navigation_targets = set()
+
+    def _guard_navigation(target: str, stage: str, source: str | None = None) -> bool:
+        # Queued crawl URLs define their scope through allow/deny and robots; in-page navigations and
+        # redirect hops additionally may not leave the host they navigated from. The explicit first
+        # seed keeps the established direct-task robots exception, while later navigations are checked.
+        target_key = canonical_url(target)
+        explicit = target_key in explicit_navigation_targets
+        initial_document = stage == "document_navigation" and (not source or source.startswith("about:"))
+        require_robots = stage == "redirect_hop" or not (initial_document and target_key == root_seed_key)
+        reference = source if source and not source.startswith("about:") else root_url
+        return _recorded_navigation_block(target, stage, require_robots=require_robots,
+                                          require_host=stage == "redirect_hop" or not explicit,
+                                          host_reference=reference) is not None
+
+    def _redirected_final_block(final: str, requested: str, hops: list[str] | None = None) -> tuple[str, str, str] | None:
+        """Post-load check of the final URL and every redirect hop, as defense in depth."""
+        seen_hops = set()
+        for hop in hops or []:
+            if not hop or hop == requested or hop in seen_hops:
+                continue
+            seen_hops.add(hop)
+            block = _navigation_policy_block(hop, require_robots=True, host_reference=requested)
+            if block and hop != final:
+                kind, evidence = block
+                return kind, hop, "intermediate redirect hop: " + evidence
+        block = _navigation_policy_block(final, require_robots=final != requested,
+                                         host_reference=requested)
+        if block:
+            kind, evidence = block
+            return kind, final, evidence
+        return None
 
     def _delay_for(url):
         origin = _origin(url)
@@ -651,21 +962,33 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
         wait_s = next_allowed_by_origin.get(origin, 0.0) - time.monotonic()
         if wait_s <= 0:
             return budget_left > 0
-        if wait_s > budget_left:
-            # Never shorten robots.txt or configured crawl-delay: skip the navigation instead.
+        while wait_s > 0:
+            if wait_s > budget_left:
+                # Never shorten robots.txt or configured crawl-delay: skip the navigation instead.
+                _mark_budget_cut()
+                return False
+            time.sleep(wait_s)
+            budget_left = _budget_left()
+            wait_s = next_allowed_by_origin.get(origin, 0.0) - time.monotonic()
+        if _budget_left() <= 0:
             _mark_budget_cut()
             return False
-        time.sleep(wait_s)
-        return _budget_left() > 0
+        return True
 
-    def _mark_navigation(url):
+    def _note_navigation_start(url, at):
+        nonlocal current_navigation_start
+        current_navigation_start = float(at)
+
+    def _mark_navigation(url, at: float | None = None):
         nonlocal last_navigation_at
-        origin, _, origin_delay = _delay_for(url)
-        at = time.monotonic()
+        origin, robot_delay, origin_delay = _delay_for(url)
+        if at is None:
+            at = current_navigation_start if current_navigation_start is not None else time.monotonic()
         last_navigation_at = at
         last_navigation_by_origin[origin] = at
         if origin_delay > 0:
-            next_allowed_by_origin[origin] = at + origin_delay
+            request_margin = ROBOTS_REQUEST_MARGIN_S if robot_delay > 0 else 0.0
+            next_allowed_by_origin[origin] = at + origin_delay + request_margin
 
     def before_navigate(url):
         if _budget_left() <= 0:
@@ -676,25 +999,50 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
     def visit_throttled(page, rec, url):
         if not before_navigate(url):
             return None
+        explicit_navigation_targets.add(canonical_url(url))
         d = None
+        navigation_starts = []
+        fallback_start = time.monotonic()
+
+        def note_start(started_url, at):
+            _note_navigation_start(started_url, at)
+            navigation_starts.append(float(at))
+
+        guard = navigation_guards[-1] if navigation_guards else None
+        if guard is not None:
+            guard.blocked_targets.clear()
         try:
             try:
-                d = visit(page, rec, url, **_accepted_kwargs(visit, {"settle_ms": settle_ms, "deadline": end_deadline}))
+                d = visit(page, rec, url, **_accepted_kwargs(visit, {"settle_ms": settle_ms, "deadline": end_deadline,
+                                                                      "navigation_started": note_start}))
+                if d is not None and guard is not None and guard.blocked_targets:
+                    d["_navigation_blocked"] = True
                 return d
             except TimeoutError as e:
                 if "budget" not in str(e).lower():
                     raise
                 _mark_budget_cut()
                 return None
+            except Exception:
+                if guard is not None and guard.blocked_targets:
+                    return {"url": url, "_navigation_blocked": True}
+                raise
         finally:
-            _mark_navigation(url)
+            started_at = navigation_starts[-1] if navigation_starts else fallback_start
+            _mark_navigation(url, at=started_at)
             final_url = (d or {}).get("url")
             if final_url and _origin(final_url) != _origin(url):
-                _mark_navigation(final_url)
+                _mark_navigation(final_url, at=started_at)
+
+    def _navigation_guard(page):
+        if strict_envelope:
+            return DocumentNavigationGuard(page, _guard_navigation, strict=True)
+        return DocumentNavigationGuard(page, _guard_navigation)
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
         ctx = page = None
+        navigation_guards = []
 
         def new_context():
             c = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900},
@@ -713,6 +1061,7 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
                 ctx.close()
             ctx = new_context()
             page = ctx.new_page()
+            navigation_guards.append(_navigation_guard(page))
             rec = Recorder(page)
             # Prefer the single next-page candidate, then the URL whose shape we've seen least.
             queue.sort(key=lambda u: (0 if priority_next and u == priority_next else 1, shape_n[shape(u)]))
@@ -738,7 +1087,15 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
                 else:
                     log(f"  crawl-delay {_delay_for(url)[2]:.0f} s would exceed the budget; skipped")
                 continue
+            if d.pop("_navigation_blocked", False):
+                continue
             final = canonical_url(d["url"])
+            redirect_hops = d.pop("_redirect_chain", [])
+            final_block = _redirected_final_block(final, url, redirect_hops)
+            if final_block:
+                kind, blocked_url, evidence = final_block
+                _record_block(kind, blocked_url, "redirected_final_url", evidence)
+                continue
             if cfg.get("signed_in") and logged_out(page, requested=url):
                 # Never map signed-out pages under a signed-in key: the sign-in expired or the link logs out.
                 raise RuntimeError(f"SIGNED_OUT during signed-in crawl at {final} (sign in again, then re-map)")
@@ -763,6 +1120,10 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
                     h = canonical_url(h)
                     if not allow.search(h) or deny.search(h):
                         continue
+                    if _outside_operator_envelope(h):
+                        _record_block("outside_operator_host_scope", h, "discovered_link",
+                                      "discovered link host is outside the operator allowed host scope")
+                        continue
                     if hi < len(downloads) and downloads[hi]:
                         continue  # an explicit <a download> is metadata, never a crawlable HTML page
                     if h in page_artifact_urls:
@@ -784,19 +1145,20 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
                 if not same_host(action, root_url or final):
                     _record_block("offsite_form_action", action, "form_probe", "form action is off the crawl site")
                     continue
-                if robots.allowed(action):
+                if _probe_action_allowed(action):
                     forms.append(f)
-                else:
-                    _record_block("robots_disallowed", action, "form_probe", "robots.txt disallow rule")
             probe_budget_open = _budget_left() > 0 and (time.perf_counter() - t0 < crawl_budget_s * 0.75 or min_pages > 1)
             if cfg.get("probe_terms") and not probes and forms and probe_budget_open:
                 probe_kwargs = _accepted_kwargs(probe_forms, {"typing_wait_ms": probe_typing_wait_ms,
                                                               "submit_wait_ms": probe_submit_wait_ms,
+                                                              "focus_wait_ms": probe_focus_wait_ms,
+                                                              "typing_delay_ms": probe_typing_delay_ms,
                                                               "before_navigate": before_navigate,
                                                               "after_navigate": _mark_navigation,
                                                               "deadline": end_deadline,
                                                               "action_allowed": _probe_action_allowed,
-                                                              "landing_allowed": _probe_landing_allowed})
+                                                              "landing_allowed": _probe_landing_allowed,
+                                                              "navigation_started": _note_navigation_start})
                 probes = probe_forms(page, rec, {**d, "forms": forms}, cfg["probe_terms"], **probe_kwargs)
                 for pr in probes:
                     if pr.get("landed_url") and not _in_crawl_scope(pr["landed_url"]):
@@ -822,59 +1184,90 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
                 _mark_budget_cut()
                 log(f"  crawl-delay would exceed the crawl budget; stopping after {len(pages)} page(s)")
                 break
-        # Where search lands is a page kind too (results page), even if the crawl's allow/deny rules exclude it.
+        # Where search lands is a page kind too (a results page). The session landing is only a hint:
+        # a fresh context must load the same URL before it can become a reusable direct GET template.
         for pr in probes:
+            pr.pop("_landing_digest", None)
+            pr.pop("result_url_template", None)
             u = canonical_url(pr.get("landed_url") or "")
-            if not u or u in seen_urls or not same_host(u, root_url):
+            if not u or not same_host(u, root_url):
+                continue
+            pr["landing_ok"] = False
+            if not _in_crawl_scope(u):
+                _record_block("out_of_scope_probe_landing", u, "probe_landing",
+                              "probe landing is outside the crawl allow/deny scope")
+                pr["landing_in_scope"] = False
                 continue
             if not robots.allowed(u):
                 _record_block("robots_disallowed", u, "probe_landing", "robots.txt disallow rule")
+                pr["landing_robots_allowed"] = False
                 continue
-            if _budget_left() <= 0:
+            existing = next((pg for pg in pages if canonical_url(pg.get("url") or "") == u), None)
+            if existing is None and u in seen_urls:
+                continue  # the earlier cold visit did not produce an in-scope page; never reuse session evidence
+            if existing is None and _budget_left() <= 0:
                 _mark_budget_cut()
                 log("  crawl budget reached before a probe landing; skipped")
                 break
-            if ctx:
-                ctx.close()
-            ctx = new_context()
-            page = ctx.new_page()
-            rec = Recorder(page)
             try:
-                d = visit_throttled(page, rec, u)
-                if d is None:
-                    log(f"  crawl delay {_delay_for(u)[2]:.0f} s would exceed the budget before a probe landing; skipped")
-                    break
-                seen_urls.add(u)
+                append_page = existing is None
+                if existing is not None:
+                    d = existing
+                else:
+                    if ctx:
+                        ctx.close()
+                    ctx = new_context()
+                    page = ctx.new_page()
+                    navigation_guards.append(_navigation_guard(page))
+                    rec = Recorder(page)
+                    d = visit_throttled(page, rec, u)
+                    if d is None:
+                        log(f"  crawl delay {_delay_for(u)[2]:.0f} s would exceed the budget before a probe landing; skipped")
+                        break
+                    if d.pop("_navigation_blocked", False):
+                        continue
+                    seen_urls.add(u)
+                final = canonical_url(d.get("url") or u)
+                redirect_hops = d.pop("_redirect_chain", [])
+                final_block = _redirected_final_block(final, u, redirect_hops)
+                if final_block:
+                    kind, blocked_url, evidence = final_block
+                    _record_block(kind, blocked_url, "probe_landing", evidence)
+                    pr["landing_in_scope"] = _in_crawl_scope(final)
+                    pr["landing_robots_allowed"] = False
+                    continue
                 if d.get("terminal_artifact"):
                     _record_artifact(d["terminal_artifact"], source=u)
-                    pr["landing_ok"] = False
                     pr["landing_html"] = False
-                    pr["landing_in_scope"] = _in_crawl_scope(d.get("url") or u)
+                    pr["landing_in_scope"] = _in_crawl_scope(final)
                     log(f"  [probe artifact] {d['status']} {u[:100]}")
                     continue
                 ctype = d.get("content_type") or ""
                 probe_html = bool(ctype and html_content_type(ctype))
-                probe_same_host = same_host(d.get("url") or u, root_url or u)
-                probe_in_scope = _in_crawl_scope(d.get("url") or u)
+                probe_same_host = same_host(final, root_url or u)
+                probe_in_scope = _in_crawl_scope(final)
+                probe_robots = robots.allowed(final)
                 status = d.get("status")
+                template, substituted = substitute_probe_term(final, pr.get("term", ""),
+                                                              input_name=pr.get("input_name") or None)
+                exact_landing = final == u
                 pr.update({
                     "landing_status": status, "landing_method": "GET",
                     "landing_content_type": ctype, "landing_same_host": probe_same_host,
                     "landing_in_scope": probe_in_scope, "landing_html": probe_html,
-                    "landing_robots_allowed": True,
+                    "landing_robots_allowed": probe_robots,
                     "landing_ok": bool(isinstance(status, int) and 200 <= status < 300
-                                       and probe_same_host and probe_in_scope and probe_html),
+                                       and probe_same_host and probe_in_scope and probe_html
+                                       and probe_robots and (exact_landing or substituted)),
                 })
                 d["via_probe"] = pr["term"]
-                if pr["landing_ok"]:
-                    template, substituted = substitute_probe_term(d.get("url") or u, pr.get("term", ""),
-                                                                  input_name=pr.get("input_name") or None)
-                    if substituted:
-                        d["result_url_template"] = template
-                        pr["result_url_template"] = template
+                if pr["landing_ok"] and substituted:
+                    d["result_url_template"] = template
+                    pr["result_url_template"] = template
                 for artifact in d.get("terminal_artifacts") or []:
                     _record_artifact(artifact, source=u)
-                pages.append(d)
+                if append_page:
+                    pages.append(d)
                 log(f"  [probe] {d['status']} {u[:100]}")
             except Exception as e:
                 log(f"  ! probe landing {u}: {str(e)[:80]}")

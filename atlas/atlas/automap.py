@@ -23,7 +23,7 @@ import time
 from urllib.parse import urlparse
 
 from . import auth, siteprobe, store
-from .sites import same_host, spa_url_key
+from .sites import safe_site_filename, same_host
 
 _LOCKS: dict[str, threading.Lock] = {}
 _GUARD = threading.RLock()
@@ -52,8 +52,10 @@ def fast_crawl_config(cfg: dict) -> dict:
         "settle_ms": 800,
         "block_media": True,
         "probe_terms": (cfg.get("probe_terms") or [])[:1],
-        "probe_typing_wait_ms": 700,
-        "probe_submit_wait_ms": 400,
+        "probe_focus_wait_ms": int(os.environ.get("ATLAS_FAST_PROBE_FOCUS_WAIT_MS", "25")),
+        "probe_typing_delay_ms": int(os.environ.get("ATLAS_FAST_PROBE_TYPING_DELAY_MS", "5")),
+        "probe_typing_wait_ms": int(os.environ.get("ATLAS_FAST_PROBE_TYPING_WAIT_MS", "100")),
+        "probe_submit_wait_ms": int(os.environ.get("ATLAS_FAST_PROBE_SUBMIT_WAIT_MS", "100")),
         "verify_max_pages": 1,
         "verify_settle_ms": 900,
         "verify_block_media": True,
@@ -83,8 +85,35 @@ def retry_s() -> float:
 
 
 def _seed_url(url: str) -> str:
-    """Seed identity: strip noise fragments, but keep hash-router locations (#/x and #!x), which are real SPA pages."""
-    return spa_url_key(url)
+    """Canonical seed identity: lowercase scheme/host, no default port, root path; noise fragments stripped,
+    while #/route and #!route remain distinct SPA locations."""
+    try:
+        p = urlparse(url)
+    except ValueError:
+        return url.split("#", 1)[0]
+    scheme = p.scheme.lower()
+    try:
+        port = p.port
+    except ValueError:
+        port = None
+    host = (p.hostname or "").lower()
+    if host:
+        if ":" in host and not host.startswith("["):
+            host = f"[{host}]"
+        userinfo = ""
+        if p.username:
+            userinfo = p.username
+            if p.password is not None:
+                userinfo += ":" + p.password
+            userinfo += "@"
+        netloc = userinfo + host
+        default_port = {"http": 80, "https": 443}.get(scheme)
+        if port is not None and port != default_port:
+            netloc += f":{port}"
+    else:
+        netloc = p.netloc.lower()
+    fragment = p.fragment if p.fragment.startswith(("/", "!")) else ""
+    return p._replace(scheme=scheme, netloc=netloc, path=p.path or "/", fragment=fragment).geturl()
 
 
 def _canonical_site_seed(site: str) -> str:
@@ -95,13 +124,15 @@ def _canonical_site_seed(site: str) -> str:
     except ValueError:
         name = host
     local = name in ("localhost", "127.0.0.1", "::1", "test") or name.endswith(".test")
-    return f"{'http' if local else 'https'}://{host}/"
+    return _seed_url(f"{'http' if local else 'https'}://{host}/")
 
 
-def _seed_in_scope(cfg: dict, url: str) -> bool:
+def _seed_in_scope(cfg: dict, url: str, allowed_hosts: tuple[str, ...] | None = None) -> bool:
     """A seed is in scope only on the config's own host (or its www./non-www. spelling). The broad auto-config
     allow regex intentionally covers subdomains for discovered links, but shared-hosting neighbours must never
     become seeds merely because that regex matches them."""
+    if allowed_hosts is not None and not siteprobe.host_allowed(url, allowed_hosts):
+        return False
     p = urlparse(url)
     if p.scheme not in ("http", "https") or not p.netloc or p.username or p.password:
         return False
@@ -111,15 +142,32 @@ def _seed_in_scope(cfg: dict, url: str) -> bool:
     return bool(re.search(cfg["allow"], url)) and not re.search(cfg["deny"], url)
 
 
-def with_seed(cfg: dict, url: str) -> tuple[dict, bool]:
+def with_seed(cfg: dict, url: str, allowed_hosts: tuple[str, ...] | None = None) -> tuple[dict, bool]:
     """(config, changed): an auto config with the task's start URL appended as a seed, when it is a same-host
     http(s) page the config does not have yet and there is room. Hand-written configs are never changed."""
     url = _seed_url(url)
-    seeds = list(cfg.get("seeds") or [])
-    if (not cfg.get("auto") or url in [_seed_url(s) for s in seeds] or len(seeds) >= MAX_SEEDS
-            or not _seed_in_scope(cfg, url)):
+    seeds = list(dict.fromkeys(_seed_url(s) for s in (cfg.get("seeds") or [])))
+    if (not cfg.get("auto") or url in seeds or len(seeds) >= MAX_SEEDS
+            or not _seed_in_scope(cfg, url, allowed_hosts)):
         return cfg, False
     return {**cfg, "seeds": seeds + [url]}, True
+
+
+def _operator_scoped_cfg(cfg: dict, allowed_hosts: tuple[str, ...] | None) -> tuple[dict, list[str]]:
+    """A copy of cfg whose explicit seeds are inside the exact operator envelope, plus the rejected seeds."""
+    if allowed_hosts is None:
+        return cfg, []
+    seeds, blocked = [], []
+    for raw in cfg.get("seeds") or []:
+        seed = _seed_url(raw)
+        if siteprobe.host_allowed(seed, allowed_hosts):
+            if seed not in seeds:
+                seeds.append(seed)
+        else:
+            blocked.append(str(raw))
+    if seeds == list(cfg.get("seeds") or []):
+        return cfg, blocked
+    return {**cfg, "seeds": seeds}, blocked
 
 
 def _prune_failed(now: float | None = None) -> None:
@@ -147,7 +195,7 @@ def _forget_site_failures(site: str) -> None:
 def _crawl_block(site: str) -> str | None:
     """External reason when every page the crawl kept is a challenge, a refusal or a server error."""
     from .mapper import DATA
-    p = DATA / f"crawl_{site}.json"
+    p = DATA / f"crawl_{safe_site_filename(site)}.json"
     if not p.exists():
         return None
     crawl = json.loads(p.read_text(encoding="utf-8"))
@@ -173,7 +221,7 @@ def _crawl_block(site: str) -> str | None:
 def _crawl_block_detail(site: str) -> dict | None:
     """Structured external detail for the crawl-block cases reported by _crawl_block."""
     from .mapper import DATA
-    p = DATA / f"crawl_{site}.json"
+    p = DATA / f"crawl_{safe_site_filename(site)}.json"
     if not p.exists():
         return None
     try:
@@ -201,7 +249,7 @@ def _crawl_block_detail(site: str) -> dict | None:
 
 def _crawl_blocks(site: str) -> list[dict]:
     from .mapper import DATA
-    p = DATA / f"crawl_{site}.json"
+    p = DATA / f"crawl_{safe_site_filename(site)}.json"
     if not p.exists():
         return []
     try:
@@ -212,14 +260,13 @@ def _crawl_blocks(site: str) -> list[dict]:
 
 
 def _match_url_key(url: str) -> str:
-    p = urlparse(spa_url_key(url))
-    return p._replace(scheme=p.scheme.lower(), netloc=p.netloc.lower(), path=p.path or "/").geturl()
+    return _seed_url(url)
 
 
 def _crawl_has_ok_page(site: str, start_url: str | None = None) -> bool:
     """True only when the crawl recorded a reachable HTTP-200 same-site page for the task's start URL."""
     from .mapper import DATA
-    p = DATA / f"crawl_{site}.json"
+    p = DATA / f"crawl_{safe_site_filename(site)}.json"
     if not p.exists():
         return False
     try:
@@ -242,13 +289,19 @@ def _crawl_has_ok_page(site: str, start_url: str | None = None) -> bool:
 
 
 def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: None,
-               allow_mutating_seed: bool = False, force: bool = False) -> tuple[dict | None, dict]:
+               allow_mutating_seed: bool = False, force: bool = False,
+               allowed_hosts: tuple[str, ...] | None = None) -> tuple[dict | None, dict]:
     """(active map or None, info). info: {"mapped": bool, "external": reason|None, "error": str|None, "cost": $}.
     start_url is probed and may be crawled before the task runs, so callers must pass only a URL they know is safe
     to load read-only. A mutation-bearing URL must not be passed merely because loading it is the task's action;
     allow_mutating_seed is an explicit escape hatch for callers that intentionally accept that side effect.
     force=True attempts a fresh map even when an active map exists; callers use it only with staleness evidence."""
     info = {"mapped": False, "external": None, "external_detail": None, "blocks": [], "error": None, "cost": 0.0}
+    envelope = siteprobe.normalize_allowed_hosts(allowed_hosts)
+    if envelope is not None and not siteprobe.host_allowed(site.split("#", 1)[0], envelope):
+        info["error"] = "host outside operator allowed host scope"
+        info["denied"] = True
+        return None, info
     m = store.get(site)
     if (m and not force) or not ON() or not start_url:
         if not m:
@@ -274,11 +327,21 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
         if first_contact:
             seed_url = _seed_url(start_url)
             canonical_cfg = auto_config(_canonical_site_seed(site))
-            cfg = auto_config(seed_url) if _seed_in_scope(canonical_cfg, seed_url) else canonical_cfg
+            cfg = auto_config(seed_url) if _seed_in_scope(canonical_cfg, seed_url, envelope) else canonical_cfg
             changed = True
         else:
-            cfg, changed = with_seed(cfg, start_url)
-        key = (site, tuple(sorted(cfg["seeds"])))
+            cfg, changed = with_seed(cfg, start_url, allowed_hosts=envelope)
+        if envelope is not None:
+            cfg, blocked_seeds = _operator_scoped_cfg(cfg, envelope)
+            if not siteprobe.host_allowed(start_url, envelope):
+                blocked_seeds = [start_url] + blocked_seeds
+            if blocked_seeds:
+                info["operator_blocked_seeds"] = blocked_seeds
+            if not cfg.get("seeds"):
+                info["error"] = "no seed URL inside operator allowed host scope"
+                info["denied"] = True
+                return None, info
+        key = (site, tuple(sorted(dict.fromkeys(_seed_url(s) for s in cfg["seeds"]))), envelope)
         now = time.time()
         _prune_failed(now)
         hit = _FAILED.get(key)
@@ -295,7 +358,14 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
                 cached.pop("no_usable_templates", None)
             return None, cached
         probe_url = (cfg.get("seeds") or [cfg.get("base_url")])[0]
-        pre = siteprobe.probe(probe_url)
+        probe_kwargs = {"allowed_hosts": envelope} if envelope is not None else {}
+        pre = siteprobe.probe(probe_url, **probe_kwargs)
+        if pre.get("policy_blocked"):
+            info["error"] = pre.get("error") or "pre-crawl probe blocked by the operator allowed host scope"
+            info["denied"] = True
+            if pre.get("blocked_redirect"):
+                info["blocked_redirect"] = pre["blocked_redirect"]
+            return None, info
         why = siteprobe.external_reason(pre)
         if why:  # down or challenged right now: do not crawl, do not cache a broken crawl
             info["external"] = why
@@ -310,12 +380,24 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
                 from . import mapper as _mapper
                 from .nollm_map import MODEL_TAG, label_templates, site_actions
                 fast_kwargs = {"fast": FAST_ON()}
+                crawl_cfg = None
                 if FAST_ON():
-                    fast_kwargs["crawl_cfg"] = fast_crawl_config(cfg)
-                elif os.environ.get("ATLAS_AUTOMAP_BUDGET_S"):
+                    crawl_cfg = fast_crawl_config(cfg)
+                elif envelope is not None:
+                    crawl_cfg = dict(cfg)
+                if crawl_cfg is not None:
+                    if envelope is not None:
+                        crawl_cfg["allowed_hosts"] = envelope
+                    fast_kwargs["crawl_cfg"] = crawl_cfg
+                if os.environ.get("ATLAS_AUTOMAP_BUDGET_S") and not FAST_ON():
                     fast_kwargs["mapping_budget_s"] = float(os.environ["ATLAS_AUTOMAP_BUDGET_S"])
+                map_kwargs = _accepted_kwargs(_mapper.map_site, fast_kwargs)
+                if envelope is not None and "crawl_cfg" not in map_kwargs:
+                    info["error"] = "mapping implementation cannot enforce the operator allowed host scope"
+                    info["denied"] = True
+                    return None, info
                 r = _mapper.map_site(site, model=MODEL_TAG, log=log, labeller=label_templates, actions=site_actions,
-                                     recrawl=True, anonymous=True, **_accepted_kwargs(_mapper.map_site, fast_kwargs))
+                                     recrawl=True, anonymous=True, **map_kwargs)
             else:
                 r = mapper(site)
             info["cost"] = r.get("cost", 0.0)

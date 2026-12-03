@@ -710,8 +710,9 @@ def diagnose_action_failure(
             repair_hint=(
                 "Use a fresh compute action ID; do not reference the failed compute output. Rewrite the "
                 "expression using only the supported functions len, sum, min, max, sorted, round, abs, int "
-                "(including int(s, base)), float, str, bool, list, pluck, where, first, join, get, lower, "
-                "upper, strip, split, any, all, zip, enumerate, date_iso, date_diff_days. For optional fields "
+                "(including int(s, base)), float, str, bool, list, pluck, where, first, join, get, replace, "
+                "lower, upper, strip, split, any, all, zip, enumerate, date_iso, date_diff_days, parse_date, "
+                "fromisoformat, strptime, days_between. For optional fields "
                 "write get(row, \"price\", None), not row.get(\"price\"); use field-path strings rather than "
                 "methods or comprehensions."
             ),

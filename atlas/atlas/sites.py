@@ -5,6 +5,7 @@ to start and gives a sample value. Everything else is discovered.
 """
 
 import json as _json
+import os as _os
 import re as _re
 from pathlib import Path as _Path
 from urllib.parse import urlparse as _urlparse
@@ -47,6 +48,59 @@ GENERIC_PROBE_TERMS = ["getting started", "install", "test"]  # neutral, NOT tak
 DEFAULT_DENY = (r"(?i)/(log-?in|log-?out|sign-?in|sign-?up|register|account|cart|checkout|admin|edit|delete|"
                 r"subscribe|unsubscribe|password)(/|$|\?)|[?&](action=edit|replytocom|share)=|"
                 r"\.(pdf|zip|gz|tgz|tar|exe|dmg|msi|deb|rpm|jpg|jpeg|png|gif|svg|webp|mp4|mp3|css|js|xml|json|txt)(\?|$)|^mailto:")
+
+
+# --- Windows-safe file names for site keys -------------------------------------------------------
+# A site key is a host[:port] plus an optional "#auth-state" qualifier. On Windows a ":" inside a
+# file name does not name a file at all: everything after it is an NTFS alternate data stream, so
+# "crawl_127.0.0.1:8080.json" would write a hidden stream of a file called "crawl_127.0.0.1".
+# Percent-encoding is injective (unlike replacing ":" with "_"), and escaping uppercase ASCII keeps
+# distinct keys distinct on a case-insensitive filesystem.
+_WINDOWS_FORBIDDEN = '<>"/\\|?*'
+_WIN_RESERVED = frozenset(x.upper() for x in {"con", "prn", "aux", "nul"} |
+                          {f"com{i}" for i in range(1, 10)} | {f"lpt{i}" for i in range(1, 10)})
+_HEX_DIGITS = set("0123456789abcdefABCDEF")
+
+
+def _percent_encode(ch: str) -> str:
+    return "".join(f"%{b:02x}" for b in ch.encode("utf-8"))
+
+
+def safe_site_filename(site: str) -> str:
+    """A Windows-safe, case-safe, reversible file-name stem for a site key.
+
+    Lowercase printable ASCII characters Windows accepts pass through unchanged (so ordinary
+    hostnames such as ``example.com`` are unchanged). ``%``, ``:``, Windows-forbidden characters,
+    control characters, uppercase ASCII, non-ASCII characters, and a trailing dot or space are
+    percent-encoded as UTF-8 bytes. Reserved device stems have their first character encoded.
+    """
+    out = []
+    trailing_start = len(site.rstrip(". "))
+    for i, ch in enumerate(site):
+        code = ord(ch)
+        trailing_dot_space = i >= trailing_start and ch in (".", " ")
+        unsafe = (ch in ("%", ":") or ch in _WINDOWS_FORBIDDEN or "A" <= ch <= "Z"
+                  or code < 32 or code == 127 or code > 126 or trailing_dot_space)
+        out.append(_percent_encode(ch) if unsafe else ch)
+    encoded = "".join(out)
+    if encoded.split(".", 1)[0].upper() in _WIN_RESERVED:
+        encoded = _percent_encode(encoded[0]) + encoded[1:]
+    return encoded
+
+
+def site_key_from_filename(name: str) -> str:
+    """The inverse of :func:`safe_site_filename`."""
+    data = bytearray()
+    i = 0
+    while i < len(name):
+        if (name[i] == "%" and i + 2 < len(name)
+                and name[i + 1] in _HEX_DIGITS and name[i + 2] in _HEX_DIGITS):
+            data.append(int(name[i + 1:i + 3], 16))
+            i += 3
+        else:
+            data.extend(name[i].encode("utf-8"))
+            i += 1
+    return bytes(data).decode("utf-8")
 
 
 def registrable(host: str) -> str:
@@ -119,10 +173,17 @@ def register(site: str, cfg: dict):
     """One file per site: parallel mappers must not race on a shared file."""
     SITES[site] = cfg
     _AUTO_DIR.mkdir(parents=True, exist_ok=True)
-    (_AUTO_DIR / f"{site}.json").write_text(_json.dumps(cfg, indent=1), encoding="utf-8")
+    (_AUTO_DIR / f"{safe_site_filename(site)}.json").write_text(_json.dumps(cfg, indent=1), encoding="utf-8")
 
 
-_AUTO_DIR = _AUTO.parent / "sites_auto"
-if _AUTO_DIR.exists():
-    for _f in _AUTO_DIR.glob("*.json"):
-        SITES.setdefault(_f.stem, _json.loads(_f.read_text(encoding="utf-8")))
+_AUTO_DIR = _Path(_os.environ.get("ATLAS_SITES_AUTO") or str(_AUTO.parent / "sites_auto"))
+
+
+def load_auto_sites():
+    """Register the persisted per-site configs under their original site keys."""
+    if _AUTO_DIR.exists():
+        for _f in _AUTO_DIR.glob("*.json"):
+            SITES.setdefault(site_key_from_filename(_f.stem), _json.loads(_f.read_text(encoding="utf-8")))
+
+
+load_auto_sites()

@@ -652,8 +652,8 @@ CAL_JS = r"""(inp, [y, m, d]) => {
   const cal = pick.c, head = pick.head;
   const cur = head.y * 12 + head.m, want = y * 12 + m;
   if (cur !== want) {
-    const isNext = (e) => /next|forward|→|›|>|»/i.test((e.getAttribute('aria-label') || '') + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + norm(e.innerText).slice(0, 3)) && !(e.innerText || '').match(/\d/);
-    const isPrev = (e) => /prev|back|←|‹|<|«/i.test((e.getAttribute('aria-label') || '') + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + norm(e.innerText).slice(0, 3)) && !(e.innerText || '').match(/\d/);
+    const isNext = (e) => /next|forward|\u2192|\u203a|>|»/i.test((e.getAttribute('aria-label') || '') + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + norm(e.innerText).slice(0, 3)) && !(e.innerText || '').match(/\d/);
+    const isPrev = (e) => /prev|back|\u2190|\u2039|<|«/i.test((e.getAttribute('aria-label') || '') + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + norm(e.innerText).slice(0, 3)) && !(e.innerText || '').match(/\d/);
     const dir = want > cur ? isNext : isPrev;
     // the control for this direction: in the grid's header box, else up to 3 levels out (2-month views)
     let ctl = [], nb = head.box;
@@ -935,8 +935,11 @@ ANSWER_CONTEXT_JS = r"""(ans) => {
   if (!root || !want || want.length > 600) return [];
   const esc = want.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const word = /[\p{L}\p{N}_]/u;
-  const rx = new RegExp((word.test(want[0]) ? "(?<![\\p{L}\\p{N}_])" : "") + esc
-    + (word.test(want[want.length - 1]) ? "(?![\\p{L}\\p{N}_])" : ""), "iu");
+  const numeric = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(want);
+  const rx = new RegExp((word.test(want[0]) ? "(?<![\\p{L}\\p{N}_])" : "")
+    + (numeric ? "(?<![\\d.,])" : "") + esc
+    + (word.test(want[want.length - 1]) ? "(?![\\p{L}\\p{N}_])" : "")
+    + (numeric ? "(?![.,]\\d)" : ""), "iu");
   const vis = (el) => {
     const r = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
@@ -958,7 +961,7 @@ ANSWER_CONTEXT_JS = r"""(ans) => {
   }
   const heads = [];
   for (const h of root.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
-    if (h.closest("nav, aside")) continue;
+    if (h.closest("footer, nav, aside") || !vis(h)) continue;
     const text = clean(h.innerText || h.textContent || "");
     if (text) heads.push([h, Number(h.tagName[1]), text.slice(0, 200)]);
   }
@@ -977,7 +980,7 @@ ANSWER_CONTEXT_JS = r"""(ans) => {
   };
   const rowOf = (el) => {
     const r = el.closest("tr, li, dt, dd");
-    if (!r || !root.contains(r)) return "";
+    if (!r || !root.contains(r) || r.closest("footer, nav, aside")) return "";
     let text = "";
     if (r.tagName === "DT" || r.tagName === "DD") {
       let s = r;
@@ -988,7 +991,7 @@ ANSWER_CONTEXT_JS = r"""(ans) => {
       for (let n = s; n && (n.tagName === "DT" || n.tagName === "DD"); n = n.nextElementSibling) {
         if (n.tagName === "DT" && seenDD) break;
         if (n.tagName === "DD") seenDD = true;
-        parts.push(clean(n.innerText || n.textContent || ""));
+        if (vis(n)) parts.push(clean(n.innerText || n.textContent || ""));
       }
       text = parts.join(" ");
     } else {
@@ -1000,7 +1003,7 @@ ANSWER_CONTEXT_JS = r"""(ans) => {
     const cell = el.closest("td, th");
     const table = cell && cell.closest("table");
     const tr = cell && cell.parentElement;
-    if (!table || !tr || tr.tagName !== "TR") return "";
+    if (!table || !tr || tr.tagName !== "TR" || table.closest("footer, nav, aside")) return "";
     let idx = 0;
     for (const c of tr.cells) {
       if (c === cell) break;
@@ -1148,11 +1151,32 @@ PAGE_TEXT_JS = r"""() => {
   };
   for (const el of document.querySelectorAll(rowSel)) {
     if (rowTexts.length >= 300) { captureTruncated = true; break; }
-    if (!vis(el) || !isRecordElement(el)) continue;
+    if (!vis(el) || !isRecordElement(el) || el.closest("footer, nav, aside")) continue;
     // Leaf-most record elements only: a whole results container must not merge distinct rows into one identity unit.
     if (Array.from(el.querySelectorAll(rowSel)).some((child) => isRecordElement(child) && clean(child.innerText || child.textContent || ""))) continue;
-    const text = clean(el.innerText || el.textContent || "").slice(0, 1000);
-    if (text && !rowTexts.includes(text)) rowTexts.push(text);
+    const text = clean(el.innerText || el.textContent || "");
+    if (!text || text.length > 1000) continue;
+    if (!rowTexts.includes(text)) rowTexts.push(text);
+  }
+  const dtddGroupText = (r) => {
+    let s = r;
+    while (s.tagName === "DD" && s.previousElementSibling && s.previousElementSibling.tagName === "DD") s = s.previousElementSibling;
+    while (s.previousElementSibling && s.previousElementSibling.tagName === "DT") s = s.previousElementSibling;
+    const parts = [];
+    let seenDD = false;
+    for (let n = s; n && (n.tagName === "DT" || n.tagName === "DD"); n = n.nextElementSibling) {
+      if (n.tagName === "DT" && seenDD) break;
+      if (n.tagName === "DD") seenDD = true;
+      if (vis(n)) parts.push(clean(n.innerText || n.textContent || ""));
+    }
+    return parts.join(" ");
+  };
+  const blockTexts = [];
+  for (const el of document.querySelectorAll("dt, dd")) {
+    if (rowTexts.length >= 300) { captureTruncated = true; break; }
+    if (!vis(el) || el.closest("footer, nav, aside")) continue;
+    const text = dtddGroupText(el);
+    if (text && text.length <= 1000 && !rowTexts.includes(text)) rowTexts.push(text);
   }
   let resultsText = "";
   const scope = document.querySelector("main") || document.body;
@@ -1186,6 +1210,7 @@ PAGE_TEXT_JS = r"""() => {
     attribute_details: attributeDetails,
     links,
     row_texts: rowTexts,
+    block_texts: blockTexts,
     results_text: resultsText,
     capture_truncated: captureTruncated
   };
@@ -1401,6 +1426,27 @@ def _allowed_host():
     except Exception:
         return ""
     return str(params.get("__atlas_allowed_host") or "").strip() if isinstance(params, dict) else ""
+
+
+def _dict_answer_context_values(answer, limit=8):
+    """Distinct scalar values of a dict answer that ANSWER_CONTEXT_JS can locate, bounded for capture cost/size."""
+    if not isinstance(answer, dict):
+        return []
+    out, seen = [], set()
+    for key, value in answer.items():
+        if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+            continue
+        text = str(value).strip()
+        if not text or len(text) > 600:
+            continue
+        marker = " ".join(text.split()).casefold()
+        if marker in seen:
+            continue
+        seen.add(marker)
+        out.append((str(key), text))
+        if len(out) >= limit:
+            break
+    return out
 
 
 def _external_write_allowance(env):
@@ -2822,6 +2868,8 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             out["final_primary_heading"] = " ".join(str(d.get("primary_heading") or "").split())
             if d.get("row_texts"):
                 out["final_row_texts"] = d["row_texts"][:300]
+            if d.get("block_texts"):
+                out["final_block_texts"] = d["block_texts"][:300]
             if d.get("results_text"):
                 out["final_results_text"] = str(d["results_text"])[:20000]
             if d.get("inputs"):
@@ -2878,6 +2926,19 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 contexts = page.evaluate(ANSWER_CONTEXT_JS, str(ans))
                 if isinstance(contexts, list) and contexts:
                     out["final_answer_contexts"] = {"answer": str(ans), "contexts": contexts[:40]}
+        elif isinstance(ans, dict):
+            field_contexts = []
+            for field, value in _dict_answer_context_values(ans):
+                with __import__("contextlib").suppress(Exception):
+                    contexts = page.evaluate(ANSWER_CONTEXT_JS, value)
+                    if isinstance(contexts, list) and contexts:
+                        field_contexts.append({"field": field, "value": value, "contexts": contexts[:12]})
+            if field_contexts:
+                with __import__("contextlib").suppress(Exception):
+                    out["final_answer_contexts"] = {
+                        "answer": __import__("copy").deepcopy(ans),
+                        "fields": field_contexts,
+                    }
         with __import__("contextlib").suppress(Exception):
             page.evaluate("() => 0")  # a round trip, so a pending __atlasCommitBlocked callback has been delivered
         if write_allowance is not None and write_budget.get("over"):

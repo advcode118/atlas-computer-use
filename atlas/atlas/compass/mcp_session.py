@@ -512,23 +512,39 @@ class CompassSessionManager:
         with self._lock:
             return self._sessions.get(session_id)
 
-    def _close_and_mark(self, sess: _ManagedSession) -> dict[str, Any]:
-        with sess.lock:
-            payload = sess.engine.close_interactive()
-            sess.closed = True
-            sess.terminal = True
-        return payload
-
-    def _expire_if_idle(self, sess: _ManagedSession) -> bool:
-        with sess.lock:
-            if self._now() - sess.last_used < self.policy.session_ttl_s:
-                return False
-            sess.closed = True
-            sess.engine.close_interactive()
+    def _remove_session(self, sess: _ManagedSession) -> None:
         with self._lock:
             if self._sessions.get(sess.session_id) is sess:
                 self._sessions.pop(sess.session_id, None)
-        return True
+
+    def _close_and_mark(self, sess: _ManagedSession) -> dict[str, Any]:
+        with sess.lock:
+            try:
+                return sess.engine.close_interactive()
+            finally:
+                sess.closed = True
+                sess.terminal = True
+
+    def _expire_if_idle(self, sess: _ManagedSession) -> dict[str, Any] | None:
+        close_error: Exception | None = None
+        with sess.lock:
+            if self._now() - sess.last_used < self.policy.session_ttl_s:
+                return None
+            sess.closed = True
+            sess.terminal = True
+            try:
+                sess.engine.close_interactive()
+            except Exception as e:  # noqa: BLE001 - expiry must return a structured payload, never raise
+                close_error = e
+        self._remove_session(sess)
+        if close_error is not None:
+            return self._error(
+                "session_error",
+                "interactive session expired after idle TTL; cleanup close failed: "
+                f"{type(close_error).__name__}: {_safe_error_text(close_error, max_chars=200)}",
+                session_id=sess.session_id,
+            )
+        return self._error("session_expired", "interactive session expired after idle TTL", session_id=sess.session_id)
 
     @staticmethod
     def _diagnostic_payload(value: Any) -> Any:
@@ -819,13 +835,21 @@ class CompassSessionManager:
                 sess.last_used = self._now()
                 sess.terminal = bool(payload.get("terminal"))
         except Exception as e:  # noqa: BLE001 - a failed start must not leave a live session behind
+            close_error: Exception | None = None
             try:
                 engine.close_interactive()
+            except Exception as cleanup_error:  # noqa: BLE001 - cleanup must not mask the start failure
+                close_error = cleanup_error
             finally:
-                with self._lock:
-                    if self._sessions.get(session_id) is sess:
-                        self._sessions.pop(session_id, None)
-            return self._error("start_failed", f"interactive session start failed: {type(e).__name__}: {_safe_error_text(e, max_chars=200)}")
+                with sess.lock:
+                    sess.closed = True
+                    sess.terminal = True
+                self._remove_session(sess)
+            message = f"interactive session start failed: {type(e).__name__}: {_safe_error_text(e, max_chars=200)}"
+            if close_error is not None:
+                message += ("; cleanup close failed: " + type(close_error).__name__ + ": "
+                            + _safe_error_text(close_error, max_chars=200))
+            return self._error("start_failed", message, session_id=session_id)
 
         inventory: dict[str, Any] = {}
         inventory_hosts = sorted(goal_hosts(goal))[:MAX_GOAL_HOSTS]
@@ -870,8 +894,9 @@ class CompassSessionManager:
         sess = self._get(session_id)
         if sess is None:
             return self._error("invalid_session", "unknown or expired session_id")
-        if self._expire_if_idle(sess):
-            return self._error("session_expired", "interactive session expired after idle TTL")
+        expired = self._expire_if_idle(sess)
+        if expired is not None:
+            return expired
         try:
             with sess.lock:
                 payload = sess.engine.execute_interactive_action(action)
@@ -897,8 +922,9 @@ class CompassSessionManager:
         sess = self._get(session_id)
         if sess is None:
             return self._error("invalid_session", "unknown or expired session_id")
-        if self._expire_if_idle(sess):
-            return self._error("session_expired", "interactive session expired after idle TTL")
+        expired = self._expire_if_idle(sess)
+        if expired is not None:
+            return expired
         try:
             with sess.lock:
                 payload = sess.engine.interactive_status()
@@ -925,6 +951,7 @@ class CompassSessionManager:
         try:
             payload = self._close_and_mark(sess)
         except Exception as e:  # noqa: BLE001 - close must report failure rather than claim release
+            self._remove_session(sess)
             return self._error(
                 "close_failed",
                 f"interactive session close failed: {type(e).__name__}: {_safe_error_text(e, max_chars=200)}",
@@ -946,6 +973,7 @@ class CompassSessionManager:
         for sess in sessions:
             with sess.lock:
                 sess.closed = True
+                sess.terminal = True
                 try:
                     sess.engine.close_interactive()
                 except Exception:  # noqa: BLE001 - shutdown must continue releasing the remaining sessions

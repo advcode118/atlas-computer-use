@@ -21,6 +21,7 @@ import pytest
 from playwright.sync_api import Page, sync_playwright
 
 from atlas import automap, cluster, crawl, llm, mapper, nollm_map, sites, siteprobe, stale, store, verify
+from atlas.crawl import json_shape
 
 FIXTURES = Path(__file__).parent / "fixtures" / "spa"
 CATALOG = json.loads((FIXTURES / "catalog.json").read_text(encoding="utf-8"))
@@ -213,8 +214,8 @@ def test_page_load_json_becomes_a_grounded_http_json_action(monkeypatch):
             "headings": [{"tag": "h1", "text": "Green Reading Lamp"}], "text_leaves": [{"text": "£18.00"}],
             "item_groups": [], "kv_tables": [],
             "network": [
-                {"method": "GET", "url": "https://shop.test/api/item/2", "status": 200, "shape": {k: "str" for k in item}, "sample": item},
-                {"method": "GET", "url": "https://shop.test/api/item/3", "status": 200, "shape": {k: "str" for k in item}, "sample": item},
+                {"method": "GET", "url": "https://shop.test/api/item/2", "status": 200, "shape": json_shape(item), "sample": item},
+                {"method": "GET", "url": "https://shop.test/api/item/3", "status": 200, "shape": json_shape(item), "sample": item},
                 {"method": "GET", "url": "https://shop.test/api/config", "status": 200, "shape": {"t": "str"}, "sample": {"title": "Green Reading Lamp"}},
                 {"method": "GET", "url": "https://cdn.other.test/api/item/2", "status": 200, "shape": {"t": "str"}, "sample": item},
                 {"method": "GET", "url": "https://shop.test/api/stock?api_key=abc", "status": 200, "shape": {"t": "str"}, "sample": item},

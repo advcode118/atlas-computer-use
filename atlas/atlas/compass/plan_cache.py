@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import store
+from .safety import normalize_host
 
 SCHEMA_VERSION = 1
 CACHE_DIRNAME = "compass-plan-cache"
@@ -57,6 +58,27 @@ def cache_root() -> Path:
     return base / CACHE_DIRNAME
 
 
+def _canonical_scope_host(value: Any) -> str:
+    """Canonical host[:port] spelling for scope matching, with invalid input preserved verbatim.
+
+    Engine-supplied scopes are already canonical.  Normalizing here as well closes the historical
+    hole where a cold run keyed by ``host`` and a warm run keyed by ``https://host/`` (or different
+    case/default-port spellings) produced different files for the same effective grant.  Invalid
+    authorities are not silently broadened: their exact stripped spelling remains part of the key.
+    """
+    text = str(value).strip()
+    # A state-qualified or whitespace-bearing authority is not a plain scope host.  Never strip
+    # those spellings into a broader host grant; keep their exact bytes in the key instead.
+    if not text or "#" in text or any(ch.isspace() for ch in text) or ("://" not in text and "/" in text):
+        return text
+    return normalize_host(text) or text
+
+
+def _canonical_goal_text(value: Any) -> str:
+    """Exact-goal spelling with surrounding whitespace removed and Unicode bytes preserved."""
+    return str(value).strip()
+
+
 def make_key(
     goal: str,
     *,
@@ -66,12 +88,12 @@ def make_key(
     reads_unrestricted: bool,
     approved_commit_count: int = 1,
 ) -> dict[str, Any]:
-    """The exact reuse key: goal text after stripping, effective scope, and commit approval."""
+    """The exact reuse key: normalized goal text, effective scope, and commit approval."""
     return {
-        "goal": str(goal).strip(),
+        "goal": _canonical_goal_text(goal),
         "scope": {
-            "hosts": sorted(str(host) for host in hosts),
-            "auth_states": sorted(str(state) for state in auth_states),
+            "hosts": sorted({_canonical_scope_host(host) for host in hosts}),
+            "auth_states": sorted({str(state).strip() for state in auth_states}),
             "commit_approved": bool(commit_approved),
             "approved_commit_count": int(approved_commit_count),
             "reads_unrestricted": bool(reads_unrestricted),

@@ -87,14 +87,18 @@ def test_legacy_normalized_rows_are_never_exact(db):
     assert [r["task_key"] for r in store.all_indexed()] == [legacy]
 
 
-def test_null_contract_key_never_matches_the_default_contract(db):
+def test_null_contract_key_is_rejected_by_not_null_schema(db):
+    import sqlite3
     key = _index(db)
     sha = store._code_sha(db.read_text(encoding="utf-8"))
     text = "null contract exact task"
     c = store.conn()
-    c.execute("INSERT INTO task_index(site, task_key, task_text, shape_key, params_json, map_version, answer_sig_json, "
-              "code_sha, contract_key) VALUES (?, ?, ?, ?, '{\"title\": \"A\"}', 3, '{}', ?, NULL)",
-              (SITE, text, text, key, sha))
-    c.commit()
+    with pytest.raises(sqlite3.IntegrityError):
+        c.execute(
+            "INSERT INTO task_index(site, task_key, task_text, shape_key, params_json, map_version, answer_sig_json, "
+            "code_sha, contract_key) VALUES (?, ?, ?, ?, '{\"title\": \"A\"}', 3, '{}', ?, NULL)",
+            (SITE, text, text, key, sha),
+        )
+    c.rollback()
     assert store.indexed_task(SITE, text) is None
     assert store.indexed_task(SITE, text, contract_key="") is None

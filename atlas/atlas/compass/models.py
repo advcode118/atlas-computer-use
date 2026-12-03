@@ -156,6 +156,10 @@ class CompassAction:
         ident = data.get("id") or data.get("name") or ""
         if ident is not None and not isinstance(ident, str):
             raise ValueError("action id must be a string")
+        task_kind = _optional_str(data.get("task_kind")) or "extract_value"
+        effect_class = _optional_str(data.get("effect_class"))
+        if effect_class is None:
+            effect_class = "session_write" if task_kind == "mutate" else "read_only"
         return cls(
             type=typ,
             id=ident or "",
@@ -165,8 +169,8 @@ class CompassAction:
             task=_optional_str(data.get("task")),
             action_id=_optional_str(data.get("action_id")),
             params=dict(params),
-            task_kind=_optional_str(data.get("task_kind")) or "extract_value",
-            effect_class=_optional_str(data.get("effect_class")) or "read_only",
+            task_kind=task_kind,
+            effect_class=effect_class,
             output_schema=data.get("output_schema") if isinstance(data.get("output_schema"), dict) else None,
             postcondition=data.get("postcondition") if isinstance(data.get("postcondition"), dict) else None,
             session=_optional_str(data.get("session") or data.get("session_label")),

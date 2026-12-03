@@ -51,20 +51,22 @@ CREATE TABLE IF NOT EXISTS shapes(site TEXT, shape_key TEXT, shape TEXT, templat
 -- HTTP replays compiled from a verified browser run of an indexed task (atlas/compiled.py).
 CREATE TABLE IF NOT EXISTS compiled(site TEXT, task_key TEXT, entry_json TEXT, map_version INTEGER, made_at TEXT,
   uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0, canary_fail INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0,
-  code_sha TEXT, shape_key TEXT, params_json TEXT, binding_sha TEXT, contract_key TEXT, PRIMARY KEY(site, task_key));
+  code_sha TEXT, shape_key TEXT, params_json TEXT, binding_sha TEXT, contract_key TEXT NOT NULL DEFAULT '', PRIMARY KEY(site, task_key, contract_key));
 -- Shape-level HTTP replay bindings: the canonical zero-call identity is independent of one exact task wording.
-CREATE TABLE IF NOT EXISTS compiled_bindings(site TEXT, shape_key TEXT, params_json TEXT, contract_key TEXT,
+CREATE TABLE IF NOT EXISTS compiled_bindings(site TEXT, shape_key TEXT, params_json TEXT, contract_key TEXT NOT NULL DEFAULT '',
   entry_json TEXT, map_version INTEGER, made_at TEXT, uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0,
   canary_fail INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0, code_sha TEXT, answer_sig_json TEXT, binding_sha TEXT,
   task_key TEXT, PRIMARY KEY(site, shape_key, params_json, contract_key));
 -- Planner-facing create_action interfaces (aliases and constants), keyed independently of process lifetime.
-CREATE TABLE IF NOT EXISTS action_interfaces(site TEXT, shape_key TEXT, contract_key TEXT, interface_json TEXT,
+CREATE TABLE IF NOT EXISTS action_interfaces(site TEXT, shape_key TEXT, contract_key TEXT NOT NULL DEFAULT '', interface_json TEXT,
   updated_at TEXT, PRIMARY KEY(site, shape_key, contract_key));
 CREATE TABLE IF NOT EXISTS task_index(site TEXT, task_key TEXT, shape_key TEXT, params_json TEXT, map_version INTEGER,
-  answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, task_text TEXT, contract_key TEXT, PRIMARY KEY(site, task_key));
+  answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, task_text TEXT, contract_key TEXT NOT NULL DEFAULT '', PRIMARY KEY(site, task_key, contract_key));
 -- Bench / eval result rows (one JSON row per task result), so runs can land in the shared DB, not only in JSONL.
 CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY AUTOINCREMENT, tag TEXT, ts TEXT, task_id TEXT, row_json TEXT);
 CREATE INDEX IF NOT EXISTS runs_tag ON runs(tag);
+-- Rows withheld during a schema rebuild because two legacy rows normalize to one key but disagree.
+CREATE TABLE IF NOT EXISTS migration_quarantine(table_name TEXT, migrated_at TEXT, reason TEXT, row_json TEXT);
 """
 
 # Postgres: the same tables and column order. The FTS5 tables become plain tables with a generated tsvector over doc
@@ -94,24 +96,24 @@ CREATE TABLE IF NOT EXISTS shapes(site TEXT, shape_key TEXT, shape TEXT, templat
   fails INTEGER DEFAULT 0, fixed_json TEXT, code TEXT, fingerprint_json TEXT, step_contract_json TEXT, PRIMARY KEY(site, shape_key));
 CREATE TABLE IF NOT EXISTS compiled(site TEXT, task_key TEXT, entry_json TEXT, map_version INTEGER, made_at TEXT,
   uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0, canary_fail INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0,
-  code_sha TEXT, shape_key TEXT, params_json TEXT, binding_sha TEXT, contract_key TEXT, PRIMARY KEY(site, task_key));
-CREATE TABLE IF NOT EXISTS compiled_bindings(site TEXT, shape_key TEXT, params_json TEXT, contract_key TEXT,
+  code_sha TEXT, shape_key TEXT, params_json TEXT, binding_sha TEXT, contract_key TEXT NOT NULL DEFAULT '', PRIMARY KEY(site, task_key, contract_key));
+CREATE TABLE IF NOT EXISTS compiled_bindings(site TEXT, shape_key TEXT, params_json TEXT, contract_key TEXT NOT NULL DEFAULT '',
   entry_json TEXT, map_version INTEGER, made_at TEXT, uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0,
   canary_fail INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0, code_sha TEXT, answer_sig_json TEXT, binding_sha TEXT,
   task_key TEXT, PRIMARY KEY(site, shape_key, params_json, contract_key));
-CREATE TABLE IF NOT EXISTS action_interfaces(site TEXT, shape_key TEXT, contract_key TEXT, interface_json TEXT,
+CREATE TABLE IF NOT EXISTS action_interfaces(site TEXT, shape_key TEXT, contract_key TEXT NOT NULL DEFAULT '', interface_json TEXT,
   updated_at TEXT, PRIMARY KEY(site, shape_key, contract_key));
 CREATE TABLE IF NOT EXISTS task_index(site TEXT, task_key TEXT, shape_key TEXT, params_json TEXT, map_version INTEGER,
-  answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, task_text TEXT, contract_key TEXT, PRIMARY KEY(site, task_key));
+  answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, task_text TEXT, contract_key TEXT NOT NULL DEFAULT '', PRIMARY KEY(site, task_key, contract_key));
 CREATE TABLE IF NOT EXISTS runs(id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tag TEXT, ts TEXT, task_id TEXT,
   row_json JSONB);
 CREATE INDEX IF NOT EXISTS runs_tag ON runs(tag);
 """
 # Primary keys and columns of the tables (upserts reset unlisted columns to their defaults, like INSERT OR REPLACE).
 KEYS = {"versions": ("site", "version"), "active": ("site",), "scripts": ("site", "task_key"),
-        "shapes": ("site", "shape_key"), "compiled": ("site", "task_key"),
+        "shapes": ("site", "shape_key"), "compiled": ("site", "task_key", "contract_key"),
         "compiled_bindings": ("site", "shape_key", "params_json", "contract_key"),
-        "action_interfaces": ("site", "shape_key", "contract_key"), "task_index": ("site", "task_key")}
+        "action_interfaces": ("site", "shape_key", "contract_key"), "task_index": ("site", "task_key", "contract_key")}
 COLS = {t: tuple(v.split()) for t, v in {
     "versions": "site version parent status created_at sha map_json notes_json diff_json cost_usd",
     "active": "site version changed_at reason", "events": "ts site version event detail",
@@ -169,6 +171,70 @@ def use_pg() -> bool:
     return bool(DB_URL) and DB == _CODE_DB
 
 
+def _pg_column_state(c: PG, table: str, column: str):
+    """(not-null, default expression) for one column in the current schema, or None when absent."""
+    return c.execute(
+        "SELECT a.attnotnull, pg_get_expr(d.adbin, d.adrelid) "
+        "FROM pg_attribute a "
+        "JOIN pg_class r ON r.oid=a.attrelid "
+        "JOIN pg_namespace n ON n.oid=r.relnamespace "
+        "LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum "
+        "WHERE r.relname=? AND n.nspname=current_schema() AND a.attname=? "
+        "AND a.attnum>0 AND NOT a.attisdropped",
+        (table, column)).fetchone()
+
+
+def _pg_add_column_if_missing(c: PG, table: str, definition: str) -> None:
+    """Add one migration column only when pg_attribute says it is absent (ALTER TABLE takes a table lock)."""
+    column = definition.split()[0]
+    if _pg_column_state(c, table, column) is None:
+        c.execute(f"ALTER TABLE {table} ADD COLUMN {definition}")
+
+
+def _pg_pk_constraint(c: PG, table: str) -> tuple[str | None, list[str]]:
+    """(constraint name, ordered columns) of the table's primary key, without touching the table."""
+    row = c.execute(
+        "SELECT con.conname, array_agg(a.attname ORDER BY k.ord) "
+        "FROM pg_constraint con "
+        "JOIN pg_class r ON r.oid=con.conrelid "
+        "JOIN pg_namespace n ON n.oid=r.relnamespace "
+        "JOIN unnest(con.conkey) WITH ORDINALITY AS k(attnum, ord) ON TRUE "
+        "JOIN pg_attribute a ON a.attrelid=r.oid AND a.attnum=k.attnum "
+        "WHERE con.contype='p' AND r.relname=? AND n.nspname=current_schema() "
+        "GROUP BY con.conname",
+        (table,)).fetchone()
+    return (row[0], list(row[1] or [])) if row else (None, [])
+
+
+def _pg_ident(name: str) -> str:
+    return '"' + str(name).replace('"', '""') + '"'
+
+
+def _pg_default_is_empty_text(default) -> bool:
+    return str(default or "").replace(" ", "") in ("''", "''::text")
+
+
+def _pg_migrate_contract_pk(c: PG, table: str, pk_cols: list[str]) -> None:
+    """Normalize contract_key and widen the PK only when the catalogs say either is actually needed."""
+    if _pg_column_state(c, table, "contract_key") is None:
+        c.execute(f"ALTER TABLE {table} ADD COLUMN contract_key TEXT NOT NULL DEFAULT ''")
+    state = _pg_column_state(c, table, "contract_key")
+    if state is None:
+        raise RuntimeError(f"atlas schema migration could not add {table}.contract_key")
+    not_null, default = bool(state[0]), state[1]
+    if not not_null:
+        c.execute(f"UPDATE {table} SET contract_key='' WHERE contract_key IS NULL")
+    if not _pg_default_is_empty_text(default):
+        c.execute(f"ALTER TABLE {table} ALTER COLUMN contract_key SET DEFAULT ''")
+    if not not_null:
+        c.execute(f"ALTER TABLE {table} ALTER COLUMN contract_key SET NOT NULL")
+    conname, cols = _pg_pk_constraint(c, table)
+    if cols != list(pk_cols):
+        if conname:
+            c.execute(f"ALTER TABLE {table} DROP CONSTRAINT {_pg_ident(conname)}")
+        c.execute(f"ALTER TABLE {table} ADD PRIMARY KEY({','.join(pk_cols)})")
+
+
 def _pg(url: str) -> PG:
     """One connection per thread per URL, reopened if the server dropped it; schema made once per process."""
     pool = _local.__dict__.setdefault("pg", {})
@@ -182,40 +248,242 @@ def _pg(url: str) -> PG:
                     for q in PG_SCHEMA.split(";"):
                         if q.strip():
                             c.execute(q)
-                    c.execute("ALTER TABLE task_index ADD COLUMN IF NOT EXISTS code_sha TEXT")
-                    c.execute("ALTER TABLE compiled ADD COLUMN IF NOT EXISTS code_sha TEXT")
-                    c.execute("ALTER TABLE compiled ADD COLUMN IF NOT EXISTS shape_key TEXT")
-                    c.execute("ALTER TABLE compiled ADD COLUMN IF NOT EXISTS params_json TEXT")
-                    c.execute("ALTER TABLE compiled ADD COLUMN IF NOT EXISTS binding_sha TEXT")
-                    c.execute("ALTER TABLE task_index ADD COLUMN IF NOT EXISTS task_text TEXT")
-                    c.execute("ALTER TABLE scripts ADD COLUMN IF NOT EXISTS task_text TEXT")
-                    c.execute("ALTER TABLE task_index ADD COLUMN IF NOT EXISTS contract_key TEXT")
-                    c.execute("ALTER TABLE compiled ADD COLUMN IF NOT EXISTS contract_key TEXT")
-                    c.execute("ALTER TABLE shapes ADD COLUMN IF NOT EXISTS step_contract_json TEXT")
+                    for table, definition in (
+                            ("task_index", "code_sha TEXT"), ("compiled", "code_sha TEXT"),
+                            ("compiled", "shape_key TEXT"), ("compiled", "params_json TEXT"),
+                            ("compiled", "binding_sha TEXT"), ("task_index", "task_text TEXT"),
+                            ("scripts", "task_text TEXT"), ("shapes", "step_contract_json TEXT")):
+                        _pg_add_column_if_missing(c, table, definition)
+                    for table, pk_cols in (
+                            ("task_index", ["site", "task_key", "contract_key"]),
+                            ("compiled", ["site", "task_key", "contract_key"]),
+                            ("compiled_bindings", ["site", "shape_key", "params_json", "contract_key"]),
+                            ("action_interfaces", ["site", "shape_key", "contract_key"])):
+                        _pg_migrate_contract_pk(c, table, pk_cols)
                 _pg_ready.add(url)
     return c
+
+
+def _create_table_sql(table: str) -> str:
+    """The CREATE statement for one current-schema table, without IF NOT EXISTS (used inside a rebuild)."""
+    marker = f"CREATE TABLE IF NOT EXISTS {table}("
+    start = SCHEMA.index(marker) + len(marker)
+    end = SCHEMA.index(");", start)
+    return f"CREATE TABLE {table}({SCHEMA[start:end]})"
+
+
+def _sqlite_pk_cols(c: sqlite3.Connection, table: str) -> list[str]:
+    rows = c.execute(f"PRAGMA table_info({table})").fetchall()
+    return [r[1] for r in sorted((r for r in rows if r[5]), key=lambda r: r[5])]
+
+
+_CONTRACT_PKS = {
+    "task_index": ["site", "task_key", "contract_key"],
+    "compiled": ["site", "task_key", "contract_key"],
+    "compiled_bindings": ["site", "shape_key", "params_json", "contract_key"],
+    "action_interfaces": ["site", "shape_key", "contract_key"],
+}
+
+
+def _sqlite_contract_schema_ok(rows: list[tuple], pk_cols: list[str]) -> bool:
+    """SQLite permits NULLs in a composite PRIMARY KEY unless the column itself is NOT NULL."""
+    by_name = {r[1]: r for r in rows}
+    contract = by_name.get("contract_key")
+    pk = [r[1] for r in sorted((r for r in rows if r[5]), key=lambda r: r[5])]
+    return bool(contract and contract[3] and contract[4] == "''" and pk == pk_cols)
+
+
+def _sqlite_row_identity(row: tuple) -> tuple:
+    """Type-aware row identity: SQL values that merely compare equal in Python do not collapse."""
+    out = []
+    for v in row:
+        if isinstance(v, bytes):
+            out.append(("bytes", v.hex()))
+        else:
+            out.append((type(v).__name__, repr(v)))
+    return tuple(out)
+
+
+def _sqlite_row_json(cols: list[str], row: tuple) -> str:
+    """Best-effort forensic JSON for one quarantined row, with blobs explicit rather than lossy."""
+    def value(v):
+        if isinstance(v, bytes):
+            return {"type": "blob", "hex": v.hex()}
+        if v is None or isinstance(v, (str, int, float, bool)):
+            return v
+        return {"type": type(v).__name__, "repr": repr(v)}
+    return json.dumps({k: value(v) for k, v in zip(cols, row)}, sort_keys=True, ensure_ascii=False)
+
+
+def _sqlite_normalized_pk(row: tuple, old_cols: list[str], pk_cols: list[str]) -> tuple:
+    key = []
+    for col in pk_cols:
+        v = row[old_cols.index(col)] if col in old_cols else None
+        key.append("" if col == "contract_key" and v is None else v)
+    return tuple(key)
+
+
+def _sqlite_contract_normalized_row(row: tuple, old_cols: list[str]) -> tuple:
+    """The row payload after the migration's COALESCE(contract_key, '') normalization."""
+    if "contract_key" not in old_cols:
+        return row
+    contract_idx = old_cols.index("contract_key")
+    return tuple("" if i == contract_idx and v is None else v for i, v in enumerate(row))
+
+
+def _sqlite_copy_rows_deduped(c: sqlite3.Connection, table: str, tmp: str,
+                              old_cols: list[str], new_cols: list[str], pk_cols: list[str]) -> None:
+    """Copy a rebuilt table, never letting a legacy NULL-key uniqueness hole become an IntegrityError.
+
+    Rows are grouped by their normalized new primary key (notably COALESCE(contract_key, '')).
+    Exactly identical rows in one group deduplicate to one survivor. If rows in a group disagree,
+    none is promoted to canonical: every disagreeing row is quarantined in the same transaction,
+    so migration never silently chooses one binding over another.
+    """
+    rows = c.execute(f"SELECT {','.join(old_cols)} FROM {tmp}").fetchall()
+    groups = {}
+    for row in rows:
+        groups.setdefault(_sqlite_normalized_pk(row, old_cols, pk_cols), []).append(row)
+
+    survivors, quarantined = [], []
+    for group in groups.values():
+        if len({_sqlite_row_identity(_sqlite_contract_normalized_row(row, old_cols)) for row in group}) == 1:
+            survivors.append(group[0])
+        else:
+            quarantined.extend(group)
+
+    if quarantined:
+        migrated_at = now()
+        reason = "conflicting duplicate rows for normalized primary key"
+        c.executemany("INSERT INTO migration_quarantine VALUES(?,?,?,?)",
+                      [(table, migrated_at, reason, _sqlite_row_json(old_cols, row)) for row in quarantined])
+
+    common = [x for x in new_cols if x in old_cols]
+    if not common or not survivors:
+        return
+    cols = ",".join(common)
+    marks = ",".join("?" * len(common))
+    values = []
+    for row in survivors:
+        values.append(tuple("" if x == "contract_key" and row[old_cols.index(x)] is None else row[old_cols.index(x)]
+                            for x in common))
+    c.executemany(f"INSERT INTO {table}({cols}) VALUES ({marks})", values)
+
+
+def _migrate_contract_pk(c: sqlite3.Connection, table: str,
+                         pk_cols: list[str] | None = None) -> None:
+    """Rebuild one pre-contract SQLite table so its composite contract primary key is real.
+
+    SQLite cannot alter a primary key or a column's NOT NULL constraint in place. The rename/copy/drop
+    runs as one transaction, so an interrupted migration rolls back to the old table and the next
+    connection simply tries again. Rows from before contract_key existed are default-contract rows,
+    hence the COALESCE to ''. Even a table whose key order already matches is rebuilt when the column
+    is still nullable or lacks the empty-string default; otherwise NULL would keep bypassing uniqueness.
+    """
+    pk_cols = list(pk_cols or _CONTRACT_PKS[table])
+    rows = c.execute(f"PRAGMA table_info({table})").fetchall()
+    old_cols = [r[1] for r in rows]
+    if not old_cols:
+        return
+    if _sqlite_contract_schema_ok(rows, pk_cols):
+        c.execute(f"UPDATE {table} SET contract_key='' WHERE contract_key IS NULL")
+        c.commit()
+        return
+    tmp = f"{table}_contract_pk_old"
+    try:
+        c.execute("BEGIN IMMEDIATE")
+        c.execute(f"ALTER TABLE {table} RENAME TO {tmp}")
+        c.execute(_create_table_sql(table))
+        new_cols = [r[1] for r in c.execute(f"PRAGMA table_info({table})").fetchall()]
+        _sqlite_copy_rows_deduped(c, table, tmp, old_cols, new_cols, pk_cols)
+        c.execute(f"DROP TABLE {tmp}")
+        c.execute(f"UPDATE {table} SET contract_key='' WHERE contract_key IS NULL")
+        c.commit()
+    except BaseException:
+        c.rollback()
+        raise
+
+
+def _add_sqlite_column(c: sqlite3.Connection, table: str, definition: str) -> None:
+    """Add a missing column. Only a duplicate-column race is benign; lock and other errors abort."""
+    column = definition.split()[0]
+    cols = {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
+    if column in cols:
+        return
+    try:
+        c.execute(f"ALTER TABLE {table} ADD COLUMN {definition}")
+    except sqlite3.OperationalError as e:
+        now_cols = {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
+        if "duplicate column name" not in str(e).lower() or column not in now_cols:
+            raise
+
+
+def _migrate_sqlite(c: sqlite3.Connection) -> None:
+    c.execute("PRAGMA journal_mode=WAL")
+    c.executescript(SCHEMA)
+    # 20 Nov: slots fixed to one value (not reusable) are stored with the shape; 21 Nov: script source in the DB
+    for table, definition in (
+            ("shapes", "fixed_json TEXT"), ("shapes", "code TEXT"),
+            ("scripts", "code TEXT"), ("shapes", "fingerprint_json TEXT"),
+            ("task_index", "code_sha TEXT"), ("compiled", "code_sha TEXT"),
+            ("compiled", "shape_key TEXT"), ("compiled", "params_json TEXT"),
+            ("compiled", "binding_sha TEXT"),
+            # 29 Nov: exact reuse keys on the original task text; legacy normalized-key rows have no task_text
+            ("task_index", "task_text TEXT"), ("scripts", "task_text TEXT"),
+            ("task_index", "contract_key TEXT NOT NULL DEFAULT ''"),
+            ("compiled", "contract_key TEXT NOT NULL DEFAULT ''"),
+            ("shapes", "step_contract_json TEXT")):
+        _add_sqlite_column(c, table, definition)
+    for table, pk_cols in _CONTRACT_PKS.items():
+        _migrate_contract_pk(c, table, pk_cols)
+    c.execute("PRAGMA user_version=2")
+
+
+_SQLITE_SCHEMA_VERSION = 2
+_sqlite_ready: dict[str, tuple] = {}
+_sqlite_lock = threading.Lock()
+
+
+def _sqlite_path_key(path: Path) -> str:
+    try:
+        resolved = path.resolve()
+    except OSError:
+        resolved = Path(os.path.abspath(path))
+    return os.path.normcase(str(resolved))
+
+
+def _sqlite_file_identity(path: Path) -> tuple | None:
+    """Identity of the DB file itself, not its contents: ordinary writes must not re-run the schema,
+    while delete/recreate or replacement at the same path must. st_ino is reliable on supported Unix and
+    Windows filesystems; the size/time fallback is only for filesystems that report no inode."""
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    if st.st_ino:
+        return ("ino", st.st_dev, st.st_ino)
+    return ("stat", st.st_dev, st.st_ino, st.st_ctime_ns, st.st_mtime_ns, st.st_size)
+
+
+def _sqlite_schema_state(c: sqlite3.Connection) -> tuple:
+    """Cheap per-connection validation: not the schema migration itself, just its durable cookie and journal mode."""
+    version = c.execute("PRAGMA user_version").fetchone()[0]
+    journal = str(c.execute("PRAGMA journal_mode").fetchone()[0]).lower()
+    return int(version or 0), journal
 
 
 def _sqlite(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(path)
-    c.execute("PRAGMA journal_mode=WAL")
-    c.execute("PRAGMA busy_timeout=10000")
-    c.executescript(SCHEMA)
-    # 20 Nov: slots fixed to one value (not reusable) are stored with the shape; 21 Nov: script source in the DB
-    for q in ("ALTER TABLE shapes ADD COLUMN fixed_json TEXT", "ALTER TABLE shapes ADD COLUMN code TEXT",
-              "ALTER TABLE scripts ADD COLUMN code TEXT", "ALTER TABLE shapes ADD COLUMN fingerprint_json TEXT",
-              "ALTER TABLE task_index ADD COLUMN code_sha TEXT", "ALTER TABLE compiled ADD COLUMN code_sha TEXT",
-              "ALTER TABLE compiled ADD COLUMN shape_key TEXT", "ALTER TABLE compiled ADD COLUMN params_json TEXT",
-              "ALTER TABLE compiled ADD COLUMN binding_sha TEXT",
-              # 29 Nov: exact reuse keys on the original task text; legacy normalized-key rows have no task_text
-              "ALTER TABLE task_index ADD COLUMN task_text TEXT", "ALTER TABLE scripts ADD COLUMN task_text TEXT",
-              "ALTER TABLE task_index ADD COLUMN contract_key TEXT", "ALTER TABLE compiled ADD COLUMN contract_key TEXT",
-              "ALTER TABLE shapes ADD COLUMN step_contract_json TEXT"):
-        try:
-            c.execute(q)
-        except sqlite3.OperationalError:
-            pass
+    c.execute("PRAGMA busy_timeout=10000")  # per-connection; journal_mode and schema are per-file
+    key = _sqlite_path_key(path)
+    with _sqlite_lock:
+        ident = _sqlite_file_identity(path)
+        state = (ident, *_sqlite_schema_state(c))
+        if _sqlite_ready.get(key) != state or state[1] != _SQLITE_SCHEMA_VERSION or state[2] != "wal":
+            _migrate_sqlite(c)
+            ident = _sqlite_file_identity(path)
+            _sqlite_ready[key] = (ident, *_sqlite_schema_state(c))
     return c
 
 
@@ -410,8 +678,8 @@ def template_diff(old: dict | None, new: dict) -> dict:
 
 def export_dir(site: str) -> Path:
     base = EXPORT_PRIVATE if "#" in site else EXPORT  # signed-in maps hold personal data: never in maps/
-    safe_site = site.replace(":", "_") if os.name == "nt" else site
-    return base.joinpath(safe_site)
+    from . import sites
+    return base.joinpath(sites.safe_site_filename(site))
 
 
 @_retry(unique=True)
@@ -504,7 +772,10 @@ def pending_map(site: str) -> dict | None:
 @_retry
 def activate(site: str, version: int, reason: str = "verified"):
     with tx() as c:
-        prev = active_version(site)
+        if not isinstance(c, PG):
+            c.execute("BEGIN IMMEDIATE")
+        row = c.execute("SELECT version FROM active WHERE site=?", (site,)).fetchone()
+        prev = row[0] if row else None
         if prev and prev != version:
             c.execute("UPDATE versions SET status='retired' WHERE site=? AND version=?", (site, prev))
         c.execute("UPDATE versions SET status='active' WHERE site=? AND version=?", (site, version))
@@ -516,7 +787,10 @@ def activate(site: str, version: int, reason: str = "verified"):
 @_retry
 def rollback(site: str, to_version: int, reason: str = "manual rollback"):
     with tx() as c:
-        prev = active_version(site)
+        if not isinstance(c, PG):
+            c.execute("BEGIN IMMEDIATE")
+        row = c.execute("SELECT version FROM active WHERE site=?", (site,)).fetchone()
+        prev = row[0] if row else None
         if prev:
             c.execute("UPDATE versions SET status='rolled_back' WHERE site=? AND version=?", (site, prev))
         c.execute("UPDATE versions SET status='active' WHERE site=? AND version=?", (site, to_version))
@@ -802,8 +1076,9 @@ def save_shape(site: str, shape: str, template: str | None, slots: dict, path: s
         else:
             upsert(c, "shapes", row)
         if old and (old[0] != code or old[1] != mv):
-            c.execute("DELETE FROM compiled WHERE site=? AND task_key IN "
-                      "(SELECT task_key FROM task_index WHERE site=? AND shape_key=?)", (site, site, k))
+            c.execute("DELETE FROM compiled WHERE site=? AND (task_key, contract_key) IN "
+                      "(SELECT task_key, contract_key FROM task_index WHERE site=? AND shape_key=?)",
+                      (site, site, k))
             c.execute("DELETE FROM compiled_bindings WHERE site=? AND shape_key=?", (site, k))
         if (answer_sig or {}).get("requires_evidence") or (answer_sig or {}).get("computation_op"):
             c.execute("UPDATE compiled SET disabled=1 WHERE site=? AND task_key=?", (site, _task_key(task_text)))
@@ -901,18 +1176,22 @@ def index_task(site: str, task_text: str, key: str, params: dict, answer_sig: di
             return False
         params_json = canonical_params_json(params)
         sig_json = canonical_sig_json(answer_sig)
-        old = c.execute("SELECT shape_key, params_json, map_version, answer_sig_json, code_sha FROM task_index "
-                        "WHERE site=? AND task_key=? AND task_text=task_key", (site, task_key)).fetchone()
+        old = c.execute("SELECT shape_key, params_json, map_version, answer_sig_json, code_sha, contract_key "
+                        "FROM task_index WHERE site=? AND task_key=? AND task_text=task_key AND contract_key=?",
+                        (site, task_key, contract_key)).fetchone()
         upsert(c, "task_index", {"site": site, "task_key": task_key, "task_text": task_key, "shape_key": key,
                                  "params_json": params_json, "map_version": mv,
                                  "answer_sig_json": sig_json, "verified_at": now(), "code_sha": sha,
                                  "contract_key": contract_key})
-        if old is None or tuple(old) != (key, params_json, mv, sig_json, sha):
-            c.execute("DELETE FROM compiled WHERE site=? AND task_key=?", (site, task_key))
+        if old is None or tuple(old) != (key, params_json, mv, sig_json, sha, contract_key):
+            c.execute("DELETE FROM compiled WHERE site=? AND task_key=? AND contract_key=?",
+                      (site, task_key, contract_key))
         if (answer_sig or {}).get("requires_evidence") or (answer_sig or {}).get("computation_op"):
             # A stale plain-HTTP entry can never reproduce live evidence capture or deterministic recomputation.
-            c.execute("UPDATE compiled SET disabled=1 WHERE site=? AND task_key=?", (site, task_key))
-            c.execute("DELETE FROM compiled_bindings WHERE site=? AND task_key=?", (site, task_key))
+            c.execute("UPDATE compiled SET disabled=1 WHERE site=? AND task_key=? AND contract_key=?",
+                      (site, task_key, contract_key))
+            c.execute("DELETE FROM compiled_bindings WHERE site=? AND task_key=? AND contract_key=?",
+                      (site, task_key, contract_key))
     return True
 
 
@@ -945,10 +1224,10 @@ def indexed_task(site: str, task_text: str, contract_key: str = "") -> dict | No
 
 def all_indexed() -> list[dict]:
     """Every indexed task on every site — the pool the cross-host intent lookup searches (drift.py)."""
-    rows = conn().execute("SELECT site, task_key, shape_key, params_json FROM task_index "
+    rows = conn().execute("SELECT site, task_key, shape_key, params_json, contract_key FROM task_index "
                           "WHERE task_text=task_key").fetchall()  # legacy normalized-key rows are not exact
-    return [{"site": r[0], "task_key": r[1], "shape_key": r[2], "params": json.loads(r[3] or "{}")}
-            for r in rows]
+    return [{"site": r[0], "task_key": r[1], "shape_key": r[2], "params": json.loads(r[3] or "{}"),
+             "contract_key": r[4] or ""} for r in rows]
 
 
 def shape_bindings(site: str) -> list[dict]:
@@ -1010,8 +1289,9 @@ def update_shape_script(site: str, key: str, path: str, expected_code_sha=_UNSET
         c.execute("UPDATE shapes SET path=?, code=?, verified_at=? WHERE site=? AND shape_key=?",
                   (path, code, now(), site, key))
         if old_code != code:
-            c.execute("DELETE FROM compiled WHERE site=? AND task_key IN "
-                      "(SELECT task_key FROM task_index WHERE site=? AND shape_key=?)", (site, site, key))
+            c.execute("DELETE FROM compiled WHERE site=? AND (task_key, contract_key) IN "
+                      "(SELECT task_key, contract_key FROM task_index WHERE site=? AND shape_key=?)",
+                      (site, site, key))
             c.execute("DELETE FROM compiled_bindings WHERE site=? AND shape_key=?", (site, key))
         _event(c, site, None, "script_patched", json.dumps({"shape": key, "path": path}))
     return True
@@ -1084,7 +1364,8 @@ def save_compiled(site: str, task_text: str, entry: dict, expected_code_sha: str
             stored_entry.setdefault("params", params)
         entry_json = json.dumps(stored_entry, ensure_ascii=False)
         prior_exact = c.execute("SELECT binding_sha, uses, canary_ok, canary_fail, disabled FROM compiled "
-                                "WHERE site=? AND task_key=?", (site, task_key)).fetchone()
+                                "WHERE site=? AND task_key=? AND contract_key=?",
+                                (site, task_key, contract_key)).fetchone()
         exact_counts = {"uses": 0, "canary_ok": 0, "canary_fail": 0, "disabled": 0}
         if prior_exact and prior_exact[0] == bound_sha:
             exact_counts = {"uses": int(prior_exact[1] or 0), "canary_ok": int(prior_exact[2] or 0),
@@ -1122,6 +1403,7 @@ def compiled_for(site: str, task_text: str, expected_binding_sha: str | None = N
                   "t.shape_key, t.params_json, t.code_sha, t.map_version, t.answer_sig_json, "
                   "s.code, s.map_version, a.version "
                   "FROM compiled x JOIN task_index t ON t.site=x.site AND t.task_key=x.task_key "
+                  "AND t.contract_key=x.contract_key "
                   "JOIN shapes s ON s.site=t.site AND s.shape_key=t.shape_key "
                   "LEFT JOIN active a ON a.site=t.site "
                   "WHERE x.site=? AND x.task_key=? AND t.task_text=? AND x.contract_key=? "

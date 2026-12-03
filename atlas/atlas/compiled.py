@@ -34,9 +34,12 @@ clean browser fallback, never a guessed answer.
 from __future__ import annotations
 
 import ast
+import codecs
 import contextvars
+import copy
 import ipaddress
 import json
+import math
 import os
 import re
 import socket
@@ -63,6 +66,173 @@ REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 MAX_REDIRECT_HOPS = 5
 CONTEXT_K = (12, 24, 48, 72)  # literal context tried on each side of the answer, shortest first
 
+# Inline CSS that makes text invisible or whose effect this static parser cannot disprove. Declarations are parsed
+# property-by-property so border-color/background-position and custom properties do not match them accidentally.
+_IMPORTANT_TAIL = re.compile(r"(?:\s*!\s*important\b)+\s*$", re.IGNORECASE)
+_CSS_NUMBER = re.compile(r"^([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)([a-z%]*)$", re.IGNORECASE)
+_TITLE_SKIPPED_ANCESTORS = {"svg", "math", "iframe", "template", "noscript"}
+
+
+def _style_declarations(style: str) -> list[str]:
+    """Split inline CSS on top-level semicolons, keeping function arguments and quoted text intact."""
+    declarations, current = [], []
+    quote = None
+    escaped = False
+    depth = 0
+    text = style or ""
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if escaped:
+            current.append(ch)
+            escaped = False
+        elif quote:
+            current.append(ch)
+            if ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+        elif ch == "\\":
+            current.append(ch)
+            escaped = True
+        elif ch == "/" and text[i + 1:i + 2] == "*":
+            end = text.find("*/", i + 2)
+            i = len(text) if end < 0 else end + 2
+            continue
+        elif ch in {"'", '"'}:
+            quote = ch
+            current.append(ch)
+        elif ch == "(":
+            depth += 1
+            current.append(ch)
+        elif ch == ")":
+            depth = max(0, depth - 1)
+            current.append(ch)
+        elif ch == ";" and depth == 0:
+            declarations.append("".join(current))
+            current = []
+        else:
+            current.append(ch)
+        i += 1
+    declarations.append("".join(current))
+    return declarations
+
+
+def _css_unescape(text: str) -> str:
+    def replacement(match):
+        digits, escaped_char = match.groups()
+        if digits:
+            try:
+                return chr(int(digits, 16))
+            except ValueError:
+                return "\ufffd"
+        return escaped_char
+
+    return re.sub(r"\\(?:([0-9a-fA-F]{1,6})\s?|(.))", replacement, text, flags=re.DOTALL)
+
+
+def _css_number_value(value: str) -> float | None:
+    match = _CSS_NUMBER.fullmatch(value.strip())
+    if not match:
+        return None
+    try:
+        return float(match.group(1))
+    except ValueError:
+        return None
+
+
+def _css_zero(value: str, *, negative_is_zero: bool = False) -> bool | None:
+    """Whether a simple numeric CSS value computes to zero; None means this parser cannot tell."""
+    number = _css_number_value(value)
+    if number is None:
+        return None
+    return number <= 0 if negative_is_zero else number == 0
+
+
+def _css_color_hidden(value: str) -> bool:
+    """Whether a color declaration is transparent/alpha-zero or too indirect for static disproof."""
+    if value == "transparent":
+        return True
+    if value in {"inherit", "initial", "unset", "revert", "revert-layer", "currentcolor"}:
+        return True
+    if "var(" in value or "env(" in value:
+        return True
+    if value.startswith("#"):
+        digits = value[1:]
+        if len(digits) not in {3, 4, 6, 8} or not re.fullmatch(r"[0-9a-f]+", digits):
+            return True
+        if len(digits) == 4:
+            return int(digits[-1], 16) == 0
+        if len(digits) == 8:
+            return int(digits[-2:], 16) == 0
+        return False
+    if re.match(r"^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(", value):
+        inside = value[value.find("(") + 1:value.rfind(")")] if value.endswith(")") else ""
+        if not inside:
+            return True
+        alpha = None
+        if "/" in inside:
+            alpha = inside.rsplit("/", 1)[1].strip()
+        else:
+            pieces = [piece.strip() for piece in inside.split(",")]
+            if len(pieces) >= 4:
+                alpha = pieces[-1]
+        if alpha is None:
+            return False
+        zero = _css_zero(alpha, negative_is_zero=True)
+        return zero is not False
+    return not bool(re.fullmatch(r"[a-z][a-z-]*", value))
+
+
+def _large_negative_position(value: str) -> bool:
+    if value == "auto":
+        return False
+    number = _css_number_value(value)
+    if number is None:
+        return True
+    return number <= -100
+
+
+def _visibility_declaration_hidden(prop: str, raw_value: str) -> bool:
+    """Fail closed on a visibility-affecting declaration whose computed effect cannot be disproved."""
+    value = _IMPORTANT_TAIL.sub("", _css_unescape(raw_value)).strip()
+    if not value or "!" in value:
+        return True
+    lowered = " ".join(value.lower().split())
+    if prop == "display":
+        if lowered == "none":
+            return True
+        return not bool(re.fullmatch(r"[a-z][a-z -]*", lowered))
+    if prop == "visibility":
+        return lowered in {"hidden", "collapse"} or lowered not in {"visible"}
+    if prop == "opacity":
+        zero = _css_zero(lowered, negative_is_zero=True)
+        return zero is not False
+    if prop in {"font-size", "height", "width"}:
+        zero = _css_zero(lowered)
+        return zero is not False
+    if prop == "color":
+        return _css_color_hidden(lowered)
+    if prop == "clip-path":
+        return lowered != "none"
+    if prop == "clip":
+        return lowered != "auto"
+    return _large_negative_position(lowered)
+
+
+def _inline_style_hidden(style: str) -> bool:
+    for declaration in _style_declarations(style):
+        prop, separator, value = declaration.partition(":")
+        prop = _css_unescape(prop).strip().lower()
+        if not separator or prop not in {
+            "display", "visibility", "opacity", "font-size", "color", "clip-path", "clip",
+            "height", "width", "text-indent", "left", "top",
+        }:
+            continue
+        if _visibility_declaration_hidden(prop, value):
+            return True
+    return False
+
 
 def WIDE_ON() -> bool:
     return os.environ.get("ATLAS_HTTP_WIDE", "1") != "0"  # safe rules are reusable across processes by default
@@ -73,11 +243,11 @@ class Node:
 
     def __init__(self, tag, attrs, parent):
         self.tag, self.attrs, self.kids, self.parent = tag, attrs, [], parent
-        style = (attrs.get("style") or "").replace(" ", "").lower()
+        style = attrs.get("style") or ""
         aria = (attrs.get("aria-hidden") or "").strip().lower()
         self.hidden = ("hidden" in attrs or aria in {"true", "1", "yes"}
                        or (tag in {"dialog", "details"} and "open" not in attrs)
-                       or "display:none" in style or "visibility:hidden" in style or "visibility:collapse" in style)
+                       or _inline_style_hidden(style))
 
     @property
     def classes(self):
@@ -181,6 +351,31 @@ def answer_around(full: str, ans, width: int = 3000) -> str:
     flat = " ".join(full.split())
     i = flat.casefold().find(" ".join(str(ans).split()).casefold())
     return "" if i < 0 else flat[max(0, i - width): i + len(str(ans)) + width]
+
+
+def _raw_text(n) -> str:
+    """textContent-like text independent of visibility (currently needed for <title>, which CSS cannot hide)."""
+    if isinstance(n, str):
+        return n
+    if not isinstance(n, Node):
+        return ""
+    return "".join(_raw_text(k) for k in n.kids)
+
+
+def _document_title_node(n: Node) -> bool:
+    """Whether a <title> is in the HTML document tree rather than embedded SVG/MathML or inert content."""
+    parent = n.parent
+    while isinstance(parent, Node):
+        if parent.tag in _TITLE_SKIPPED_ANCESTORS:
+            return False
+        parent = parent.parent
+    return True
+
+
+def page_title(root: Node) -> str:
+    """The first document HTML title, normalized like the browser's document.title evidence channel."""
+    n = next((x for x in walk(root) if x.tag == "title" and _document_title_node(x)), None)
+    return norm(_raw_text(n)) if n is not None else ""
 
 
 def page_full(root: Node) -> str:
@@ -748,7 +943,13 @@ def search_hop(code: str, requests, params: dict | None, final_url: str) -> tupl
     final_query = urllib.parse.unquote_plus(urllib.parse.urlsplit(final_url).query).casefold()
     if vals and any(v in final_query for v in vals):
         return final_url, "ok"  # the final GET is itself the search-results URL; no intermediate hop is required
-    navs = [u for m, u, nav, *_ in requests if nav and not _same_url(u, final_url)]
+    rows = []
+    for row in requests:
+        method, url, nav, _status = _request_row_parts(row)
+        if method is None:
+            return None, "run request log is malformed"
+        rows.append((method, url, nav))
+    navs = [u for method, u, nav in rows if method == "GET" and nav and not _same_url(u, final_url)]
     hits = [u for u in navs
             if any(v in urllib.parse.unquote_plus(urllib.parse.urlsplit(u).query).casefold() for v in vals)]
     if not hits:
@@ -982,6 +1183,62 @@ _FETCH_POLICY: contextvars.ContextVar[dict | None] = contextvars.ContextVar("atl
 _TRANSPORT: httpx.BaseTransport | None = None  # offline tests inject an httpx.MockTransport
 
 
+def _html_encoding(label) -> str | None:
+    """A browser-style text encoding label, rejecting Python codecs that are not HTML character encodings."""
+    text = str(label or "").strip().strip("\"'").lower()
+    if not text:
+        return None
+    try:
+        name = codecs.lookup(text).name
+    except (LookupError, ValueError):
+        return None
+    if name in {"utf-8", "utf-16", "utf-16-le", "utf-16-be", "shift_jis", "euc_jp", "gbk", "gb2312",
+                "big5", "koi8-r", "mac-roman"}:
+        return name
+    if re.fullmatch(r"cp125[0-8]", name) or re.fullmatch(r"iso8859-(?:[1-9]|1[0-6])", name):
+        return name
+    return None
+
+
+def _detect_html_encoding(content: bytes) -> str | None:
+    """BOM or first-4KB <meta> encoding detection, mirroring the browser evidence a raw httpx read misses."""
+    if content.startswith(codecs.BOM_UTF8):
+        return "utf-8"
+    if content.startswith(codecs.BOM_UTF16_LE) or content.startswith(codecs.BOM_UTF16_BE):
+        return "utf-16"
+    head = content[:4096].decode("ascii", errors="ignore")
+
+    def attrs(tag: str) -> dict:
+        out = {}
+        for m in re.finditer(r"([A-Za-z_:][\w:.-]*)\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", tag):
+            value = m.group(2)
+            if len(value) >= 2 and value[:1] == value[-1:] and value[:1] in "\"'":
+                value = value[1:-1]
+            out.setdefault(m.group(1).casefold(), value)
+        return out
+
+    for tag in re.findall(r"<meta\b[^>]*>", head, flags=re.I):
+        at = attrs(tag)
+        label = at.get("charset", "")
+        if not label and at.get("http-equiv", "").casefold() == "content-type":
+            m = re.search(r"\bcharset\s*=\s*([^\s;]+)", at.get("content", ""), flags=re.I)
+            label = m.group(1) if m else ""
+        enc = _html_encoding(label)
+        if enc:
+            return enc
+    return None
+
+
+def _html_response_text(response: httpx.Response) -> str:
+    """Decode HTML as closely as a browser does: header charset, BOM/meta detection, then UTF-8."""
+    content = response.content
+    enc = _html_encoding(getattr(response, "charset_encoding", None)) or _detect_html_encoding(content) or "utf-8"
+    try:
+        return content.decode(enc, errors="replace")
+    except (LookupError, UnicodeError):
+        return content.decode("utf-8", errors="replace")
+
+
 def fetch(url: str, timeout: float = 15.0, *, site=None, allowed_hosts=None) -> tuple[str, str, int]:
     """GET ``url`` with redirects handled manually, bounded, and authorized before every hop."""
     policy = _FETCH_POLICY.get() or {}
@@ -1018,7 +1275,7 @@ def fetch(url: str, timeout: float = 15.0, *, site=None, allowed_hosts=None) -> 
                 current = nxt
                 continue
             ctype = r.headers.get("content-type", "")
-            return (r.text if "html" in ctype else ""), str(r.url) or current, r.status_code
+            return (_html_response_text(r) if "html" in ctype else ""), str(r.url) or current, r.status_code
 
 
 def _logged_fetch(url: str, requests: list) -> tuple[str, str, int]:
@@ -1041,14 +1298,53 @@ def _shape(ans: str) -> str:
     return "".join(out)
 
 
-def extract(root: Node, entry: dict) -> tuple[str | None, int]:
-    """(answer, hits): the whole text of the one selected element, or the one match of the context regex."""
-    got = [n for n in select(root, entry["selector"]) if rendered(n)]
-    if not entry.get("context"):
+def _extract_single(root: Node, spec: dict) -> tuple[str | None, int]:
+    """(value, hits) for one scalar extraction spec: title, whole element text, or a context-regex piece."""
+    if spec.get("source") == "title":
+        title = page_title(root)
+        return (title or None), 1 if title else 0
+    got = [n for n in select(root, spec["selector"]) if rendered(n)]
+    if not spec.get("context"):
         return (norm(text_of(got[0])) if len(got) == 1 else None), len(got)
-    rx = re.compile(entry["context"])
+    rx = re.compile(spec["context"])
     hits = [m.group(1) for g in got for m in rx.finditer(norm(text_of(g)))]
     return (hits[0] if len(hits) == 1 else None), len(hits)
+
+
+def _structured_specs(entry: dict) -> dict:
+    fields = entry.get("fields")
+    if not isinstance(fields, dict) or not fields:
+        return {}
+    if any(not isinstance(name, str) or not isinstance(spec, dict) for name, spec in fields.items()):
+        return {"": {}}  # malformed entries fail closed rather than falling back to a scalar shape
+    return fields
+
+
+def extract(root: Node, entry: dict) -> tuple[object | None, int]:
+    """(answer, hits): one scalar extraction, or every field of a structured object extraction.
+
+    A structured extraction is all-or-nothing: if any field misses, the answer is a miss, never a partial object.
+    ``hits`` is the sum of per-field candidate hits and is diagnostic only.
+    """
+    fields = _structured_specs(entry)
+    if fields:
+        out, total = {}, 0
+        for name, spec in fields.items():
+            if not name or not isinstance(spec, dict):
+                return None, 0
+            try:
+                value, hits = _extract_single(root, spec)
+            except (KeyError, TypeError, re.error):
+                return None, total
+            total += hits
+            if value is None:
+                return None, total
+            out[name] = value
+        return out, total
+    try:
+        return _extract_single(root, entry)
+    except (KeyError, TypeError, re.error):
+        return None, 0
 
 
 def _closest(n, tags) -> Node | None:
@@ -1144,13 +1440,28 @@ def answer_contexts(root: Node, node: Node) -> list[dict]:
 
 
 def answer_node(root: Node, entry: dict) -> Node | None:
-    """The single rendered element ``extract`` read the answer from, else None."""
-    got = [n for n in select(root, entry["selector"]) if rendered(n)]
-    if not entry.get("context"):
-        return got[0] if len(got) == 1 else None
-    rx = re.compile(entry["context"])
+    """The single rendered element one scalar extraction spec read the answer from, else None."""
+    if entry.get("source") == "title" or _structured_specs(entry):
+        return None
+    try:
+        got = [n for n in select(root, entry["selector"]) if rendered(n)]
+        if not entry.get("context"):
+            return got[0] if len(got) == 1 else None
+        rx = re.compile(entry["context"])
+    except (KeyError, TypeError, re.error):
+        return None
     holders = [g for g in got for _m in rx.finditer(norm(text_of(g)))]
     return holders[0] if len(holders) == 1 else None
+
+
+def answer_field_nodes(root: Node, entry: dict) -> dict[str, Node]:
+    """The extraction node of every structured-answer field that has one (title extractions have none)."""
+    out = {}
+    for name, spec in _structured_specs(entry).items():
+        node = answer_node(root, spec)
+        if node is not None:
+            out[name] = node
+    return out
 
 
 class _ContextRule(tuple):
@@ -1400,13 +1711,74 @@ def _fetch_error(e: BaseException) -> str:
     return f"{type(e).__name__}: {text}" if text else type(e).__name__
 
 
-def _extractor_agrees(root: Node, entry: dict, want: str) -> bool:
-    """Static extraction must independently reproduce the verified browser answer exactly once."""
+def _compileable_answer(answer) -> tuple[object | None, str | None]:
+    """Normalize a compileable scalar/object answer, or explain why this answer kind cannot be HTTP-compiled."""
+    def scalar(value, what="answer"):
+        if value is None or isinstance(value, (bool, dict, list, tuple, set)):
+            return None, f"{what} is not a compileable scalar text value"
+        if isinstance(value, float) and not math.isfinite(value):
+            return None, f"{what} is not a finite number"
+        text = norm(str(value))
+        return (text, None) if text else (None, f"empty {what}")
+
+    if isinstance(answer, (list, tuple, set)):
+        return None, "record/list answers cannot be compiled to static HTTP replay"
+    if isinstance(answer, dict):
+        if not answer or len(answer) > 12:
+            return None, f"structured answer needs 1-12 fields, got {len(answer)}"
+        out = {}
+        for key, value in answer.items():
+            if not isinstance(key, str) or not key.strip():
+                return None, "a structured answer field has no name"
+            text, why = scalar(value, f"field {key!r}")
+            if why:
+                return None, why
+            out[key] = text
+        return out, None
+    return scalar(answer)
+
+
+def _extracted_equal(got, want) -> bool:
+    """Exact static reproduction of the normalized verified answer (case-sensitive, whitespace-normalized)."""
+    if isinstance(want, dict):
+        return (isinstance(got, dict) and set(got) == set(want)
+                and all(_extracted_equal(got.get(k), v) for k, v in want.items()))
+    return not isinstance(got, (dict, list)) and norm(str(got if got is not None else "")) == str(want)
+
+
+def _extractor_agrees(root: Node, entry: dict, want) -> bool:
+    """Static extraction must independently reproduce the verified browser answer exactly."""
     try:
         got, hits = extract(root, entry)
     except Exception:  # noqa: BLE001 - a malformed candidate is simply not compileable
         return False
-    return hits == 1 and norm(str(got or "")) == want
+    return bool(hits and got is not None and _extracted_equal(got, want))
+
+
+def _scalar_extraction_spec(root: Node, want: str, params: dict | None, wide: bool,
+                            allow_body: bool = True) -> dict | None:
+    """One independently verified static extraction spec for a scalar value."""
+    if allow_body:
+        hits = [n for n in walk(root) if rendered(n) and norm(text_of(n)) == want]
+        for n in sorted(hits, key=lambda n: -len(list(walk(n)))):  # outermost element with exactly this text
+            sel = selector_for(n)
+            got = select(root, sel)
+            if len(got) == 1 and norm(text_of(got[0])) == want:
+                spec = {"selector": sel}
+                if _extractor_agrees(root, spec, want):
+                    return spec
+        cx = context_rule(root, want, params) if wide else None
+        if cx:
+            meta = getattr(cx, "meta", {}) or {}
+            spec = {"selector": cx[0], "context": cx[1],
+                    **({"context_template": meta, "context_params": meta.get("keyed_params") or []} if meta else {})}
+            if _extractor_agrees(root, spec, want):
+                return spec
+    if page_title(root) == want:
+        spec = {"source": "title"}
+        if _extractor_agrees(root, spec, want):
+            return spec
+    return None
 
 
 def build(code: str, final_url: str, answer: str, requests=None, params: dict | None = None,
@@ -1438,6 +1810,10 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
     except ValueError:
         site_key = None  # legacy tests use relative stand-ins with a fake fetch; real fetch still fails closed
 
+    want, answer_why = _compileable_answer(answer)
+    if answer_why:
+        return None, answer_why
+
     compile_requests = audit if isinstance(audit, list) else []
     token = _FETCH_POLICY.set({"site": site if site is not None else final_url,
                                "allowed_hosts": allowed_hosts})
@@ -1459,8 +1835,6 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
                 if not html or not links_to(parse(html), url, final_url):
                     return None, f"GET search results ({status}) do not link the final page"
                 hops = [hop]
-        if not norm(answer):
-            return None, "empty answer"
         try:
             html, url, status = _logged_fetch(final_url, compile_requests)
         except Exception as e:  # noqa: BLE001
@@ -1470,10 +1844,11 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
         if not html:
             return None, "GET returned a 2xx response without HTML"
         root = parse(html)
-        if visibility_uncertain(root):
-            return None, "page visibility depends on CSS; use the browser path"
-        want = norm(answer)
-        if want.casefold() not in page_text(root).casefold():
+        uncertain = visibility_uncertain(root)
+        text = page_text(root)
+        title = page_title(root)
+        values = list(want.values()) if isinstance(want, dict) else [want]
+        if any(v.casefold() not in text.casefold() and title.casefold() != v.casefold() for v in values):
             return None, "answer not in the GET page text (needs JS or the browser)"
         base = {"url": final_url, "final_url": url, "answer": answer, **({"hops": hops} if hops else {}),
                 "compile_requests": list(compile_requests),
@@ -1492,21 +1867,27 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
                          "navigation_params": sorted(navigation_params(code, donor_params) | url_dependent)})
             if hops:
                 base["hop_url_slots"] = hop_slots
-        hits = [n for n in walk(root) if rendered(n) and norm(text_of(n)) == want]
-        for n in sorted(hits, key=lambda n: -len(list(walk(n)))):  # outermost element with exactly this text
-            sel = selector_for(n)
-            got = select(root, sel)
-            if len(got) == 1 and norm(text_of(got[0])) == want:
-                entry = {**base, "selector": sel}
-                if _extractor_agrees(root, entry, want):
-                    return entry, "ok"
-        cx = context_rule(root, want, params) if wide else None
-        if cx:
-            meta = getattr(cx, "meta", {}) or {}
-            entry = {**base, "selector": cx[0], "context": cx[1],
-                     **({"context_template": meta, "context_params": meta.get("keyed_params") or []} if meta else {})}
+        if isinstance(want, dict):
+            specs = {}
+            for field, value in want.items():
+                spec = _scalar_extraction_spec(root, value, params, wide, allow_body=not uncertain)
+                if spec is None:
+                    if uncertain:
+                        return None, "page visibility depends on CSS; use the browser path"
+                    return None, f"field {field!r} has no exact static extraction"
+                specs[field] = spec
+            entry = {**base, "fields": specs}
             if _extractor_agrees(root, entry, want):
                 return entry, "ok"
+            return None, "structured static extraction did not reproduce every answer field exactly"
+
+        spec = _scalar_extraction_spec(root, want, params, wide, allow_body=not uncertain)
+        if spec is not None:
+            entry = {**base, **spec}
+            if _extractor_agrees(root, entry, want):
+                return entry, "ok"
+        if uncertain:
+            return None, "page visibility depends on CSS; use the browser path"
         return None, "no element whose whole text is the answer, with a unique selector"
     finally:
         _FETCH_POLICY.reset(token)
@@ -1545,6 +1926,24 @@ def _context_template_has_slot(template: dict, slot: str) -> bool:
                for side in ("left_parts", "right_parts") for part in template.get(side) or [])
 
 
+def _all_extraction_specs(entry: dict) -> list[dict]:
+    fields = _structured_specs(entry)
+    return list(fields.values()) if fields else [entry]
+
+
+def _spec_context_keyed(spec: dict, slot: str) -> bool:
+    return (slot in set(spec.get("context_params") or [])
+            and _context_template_has_slot(spec.get("context_template"), slot))
+
+
+def _render_context_templates(entry: dict, params: dict) -> None:
+    if entry.get("context_template"):
+        entry["context"] = render_context_template(entry["context_template"], params)
+    for spec in _structured_specs(entry).values():
+        if spec.get("context_template"):
+            spec["context"] = render_context_template(spec["context_template"], params)
+
+
 def prepare_replay_entry(entry: dict, params: dict | None = None) -> tuple[dict | None, str | None]:
     """Render a compiled donor binding for target params only when target identity is strong.
 
@@ -1578,8 +1977,7 @@ def prepare_replay_entry(entry: dict, params: dict | None = None) -> tuple[dict 
         return None, "parameterized replay params must be an object"
     changed = {name for name, value in target.items() if str(value) != str(donor.get(name, ""))}
     if not donor or not changed:
-        if out.get("context_template"):
-            out["context"] = render_context_template(out["context_template"], target)
+        _render_context_templates(out, target)
         return out, None
 
     final_slots = out.get("url_slots") if isinstance(out.get("url_slots"), dict) else {}
@@ -1591,8 +1989,7 @@ def prepare_replay_entry(entry: dict, params: dict | None = None) -> tuple[dict 
         return any(_valid_url_locs((slots or {}).get(slot)) for slots in hop_slots if isinstance(slots, dict))
 
     def context_keyed(slot):
-        return (slot in set(out.get("context_params") or [])
-                and _context_template_has_slot(out.get("context_template"), slot))
+        return any(_spec_context_keyed(spec, slot) for spec in _all_extraction_specs(out))
 
     for slot in sorted(changed):
         if not has_position(slot) and not context_keyed(slot):
@@ -1604,6 +2001,18 @@ def prepare_replay_entry(entry: dict, params: dict | None = None) -> tuple[dict 
     for name, value in donor.items():
         if any(_slot_occurs_in_url(u, str(value)) for u in urls) or has_position(name):
             nav.add(name)
+
+    context_only = changed - nav
+    fields = _structured_specs(out)
+    if context_only and fields:
+        # On a navigation-invariant page the compiler cannot prove that independently keyed rows form one
+        # joint target identity. Fail closed unless every field is keyed by every context-bound changed slot.
+        for slot in sorted(context_only):
+            for field, spec in fields.items():
+                if not _spec_context_keyed(spec, slot):
+                    return None, (f"parameterized replay target identity is not strong: structured field {field!r} "
+                                  f"is not extraction-context keyed by changed slot {slot!r}")
+
     changed_nav = nav & changed
     if changed_nav:
         if not all(has_position(slot) for slot in changed_nav):
@@ -1620,8 +2029,7 @@ def prepare_replay_entry(entry: dict, params: dict | None = None) -> tuple[dict 
             return None, "parameterized final URL render failed: " + error
         out["hops"] = rendered_hops
         out["url"] = rendered_url
-    if out.get("context_template"):
-        out["context"] = render_context_template(out["context_template"], target)
+    _render_context_templates(out, target)
     out["params"] = target
     return out, None
 
@@ -1668,32 +2076,59 @@ def replay(entry: dict, params: dict | None = None, *, allowed_hosts=None, site:
         if not _status_ok(status):
             return status_result("final GET", status, url)
         root = parse(html) if html else None
-        if root and visibility_uncertain(root):
+        css_independent = bool(root) and all(spec.get("source") == "title" for spec in _all_extraction_specs(entry))
+        if root and visibility_uncertain(root) and not css_independent:
             return done(answer=None, final_url=url, final_text=page_text(root),
                         error="page visibility depends on CSS; use the browser path",
                         run_s=round(time.perf_counter() - t0, 3), http=True)
         ans, hits = extract(root, entry) if root else (None, 0)
-        title = next((norm("".join(k for k in n.kids if isinstance(k, str)))
-                      for n in walk(root) if n.tag == "title"), "") if root else ""
+        title = page_title(root) if root else ""
         text = page_text(root) if root else ""
         primary = primary_heading(root) if root else ""
-        around = answer_around(page_full(root), ans) if root and ans and len(text) >= 200000 else ""
-        holder = answer_node(root, entry) if root and ans else None
-        contexts = ({"final_answer_contexts": {"answer": ans, "contexts": answer_contexts(root, holder)}}
-                    if holder is not None else {})
+        scalar_ans = ans is not None and not isinstance(ans, (dict, list))
+        around = answer_around(page_full(root), ans) if root and scalar_ans and len(text) >= 200000 else ""
+        contexts = {}
+        if root and isinstance(ans, dict):
+            nodes = answer_field_nodes(root, entry)
+            field_contexts = {name: {"answer": ans.get(name), "contexts": answer_contexts(root, node)}
+                              for name, node in nodes.items() if name in ans}
+            if field_contexts:
+                contexts["final_answer_field_contexts"] = field_contexts
+                contexts["final_answer_contexts"] = {
+                    "answer": copy.deepcopy(ans),
+                    "fields": [{"field": name, "value": copy.deepcopy(ans.get(name)),
+                                "contexts": item["contexts"]}
+                               for name, item in field_contexts.items()],
+                }
+        elif root and scalar_ans:
+            holder = answer_node(root, entry)
+            if holder is not None:
+                contexts["final_answer_contexts"] = {"answer": ans, "contexts": answer_contexts(root, holder)}
+        if entry.get("fields"):
+            miss = f"structured selectors matched {hits} pieces (status {status})"
+        else:
+            miss = f"selector matched {hits} {'pieces' if entry.get('context') else 'elements'} (status {status})"
         return done(answer=ans, final_url=url, final_text=text, final_title=title,
                     final_primary_heading=primary,
                     **({"full_text": around} if around else {}),
                     **contexts,
-                    error=None if ans else f"selector matched {hits} {'pieces' if entry.get('context') else 'elements'} "
-                                          f"(status {status})",
+                    error=None if ans else miss,
                     run_s=round(time.perf_counter() - t0, 3), http=True)
     finally:
         _FETCH_POLICY.reset(token)
 
 
 def same_answer(a, b) -> bool:
-    return norm(str(a or "")).casefold() == norm(str(b or "")).casefold()
+    """Canary comparison for scalar and structured answers, independent of dict insertion order/repr spelling."""
+    if isinstance(a, dict) or isinstance(b, dict):
+        return (isinstance(a, dict) and isinstance(b, dict) and set(a) == set(b)
+                and all(same_answer(a[k], b[k]) for k in a))
+    if isinstance(a, (list, tuple)) or isinstance(b, (list, tuple)):
+        return (isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)) and len(a) == len(b)
+                and all(same_answer(x, y) for x, y in zip(a, b)))
+    left = norm("" if a is None else str(a)).casefold()
+    right = norm("" if b is None else str(b)).casefold()
+    return left == right
 
 
 def dumps(entry: dict) -> str:
