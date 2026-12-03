@@ -482,6 +482,32 @@ def _date_value(text: Any) -> date:
             return datetime.strptime(english, fmt).date()
         except ValueError:
             pass
+    # Fallback for decorated strings like "2024-01-15 (3.45.0)" or "released on June 10th, 2023":
+    # only accept when the text contains exactly one unambiguous ISO or English date substring.
+    iso_matches = re.findall(r"\b\d{4}-\d{2}-\d{2}\b", english)
+    eng_matches = re.findall(
+        r"\b(?:"
+        r"(?:January|February|March|April|May|June|July|August|September|October|November|December|"
+        r"Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\.?\s+\d{1,2},?\s+\d{4}"
+        r"|\d{1,2}\s+"
+        r"(?:January|February|March|April|May|June|July|August|September|October|November|December|"
+        r"Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\.?,?\s+\d{4}"
+        r")\b",
+        english,
+    )
+    candidates = iso_matches + [m for m in eng_matches if m not in iso_matches]
+    if len(candidates) == 1:
+        cand = candidates[0].replace(".", "")
+        try:
+            if len(cand) == 10 and cand[4] == "-" and cand[7] == "-":
+                return date.fromisoformat(cand)
+        except ValueError:
+            pass
+        for fmt in formats:
+            try:
+                return datetime.strptime(cand, fmt).date()
+            except ValueError:
+                pass
     raise ComputeError(f"date value {cleaned[:80]!r} is not a supported ISO/RFC/English date")
 
 
