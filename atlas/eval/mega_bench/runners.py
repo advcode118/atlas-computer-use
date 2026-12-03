@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import functools
+import inspect
 import json
 import math
 import os
@@ -32,7 +33,7 @@ from typing import Any
 from atlas import automap, llm, mapper, providers, scriptgen, siteprobe, sites, stale, store
 from atlas.compass import plan_cache
 from atlas.compass.engine import CompassEngine
-from atlas.compass.models import GoalSpec
+from atlas.compass.models import GoalSpec, public_receipt_audit_incomplete
 
 try:
     from . import claude_mcp_host
@@ -61,6 +62,40 @@ COMPASS_MCP_HOST_COST_API_EQUIVALENT = "subscription_api_equivalent_allowance_no
 # cancellation does not kill the autonomous Compass server worker, so the selected solve read
 # timeout is explicit row telemetry rather than an implicit low-level 90s cap.
 COMPASS_SOLVE_READ_TIMEOUT_MARGIN_S = 0.5
+COMPASS_MCP_INTERACTIVE_TOOL_ALLOWLIST = frozenset({
+    "compass_start_goal",
+    "compass_inspect_site",
+    "compass_ensure_map",
+    "compass_call_action",
+    "compass_create_action",
+    "compass_run_step",
+    "compass_run_batch",
+    "compass_compute",
+    "compass_finish",
+    "compass_abstain",
+    "compass_status",
+    "compass_close_session",
+})
+
+
+def _compass_planner_model() -> str:
+    """Operator-selected Compass planner model, validated before any subprocess or paid dispatch."""
+    raw = os.environ.get("ATLAS_PLANNER_MODEL")
+    if raw is None:
+        return COMPASS_PLANNER_MODEL
+    value = raw.strip()
+    if not value:
+        raise ValueError("ATLAS_PLANNER_MODEL must not be empty")
+    # parse_model_spec performs local provider/model/effort validation only; it makes no provider call.
+    providers.parse_model_spec(value)
+    return value
+
+
+def _model_spec_provider(model: str | None) -> str | None:
+    try:
+        return providers.parse_model_spec(str(model or "")).provider
+    except (TypeError, ValueError):
+        return None
 
 
 def _compass_mcp_host_interactive_enabled() -> bool:
@@ -345,6 +380,97 @@ def _anthropic_spent_usd() -> float:
     return round(float(spent_total), 6)
 
 
+def _reconcile_compass_mcp_cost_row(
+    row: dict[str, Any],
+    *,
+    anthropic_before_usd: float,
+    anthropic_after_usd: float,
+    host_backend: str,
+    planner_model: str,
+    terminal_settled: bool,
+    dispatch_possible: bool,
+) -> dict[str, Any]:
+    """Reconcile row cost with the settled shared Anthropic ledger and fail closed on ambiguity."""
+    tolerance = 2e-6
+    valid_endpoints = all(
+        isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value)) and float(value) >= 0.0
+        for value in (anthropic_before_usd, anthropic_after_usd)
+    )
+    before = round(float(anthropic_before_usd), 6) if valid_endpoints else None
+    after = round(float(anthropic_after_usd), 6) if valid_endpoints else None
+    delta = round(after - before, 6) if before is not None and after is not None else None
+    planner_provider = _model_spec_provider(planner_model)
+    planner_is_anthropic = planner_provider == "anthropic"
+    host_actual = round(float(row.get("host_usd") or 0.0), 6) if host_backend == COMPASS_MCP_HOST_BACKEND_ANTHROPIC else 0.0
+    server_reported_planner = round(float(row.get("usd_planner") or 0.0), 6)
+    planner_in_ledger = server_reported_planner if planner_is_anthropic else 0.0
+    measured_anthropic = round(host_actual + planner_in_ledger, 6)
+    unattributed = 0.0
+    planner_delta = 0.0
+    cost_unknown = False
+    cost_unreconciled = False
+    status = "reconciled"
+
+    if delta is None or delta < -tolerance:
+        cost_unknown = True
+        cost_unreconciled = True
+        status = "unknown_invalid_ledger_delta"
+    else:
+        excess = round(delta - measured_anthropic, 6)
+        if excess > tolerance:
+            if terminal_settled and planner_is_anthropic:
+                # Once a terminal response exists the server worker is finished.  Since successful
+                # host calls are measured synchronously, any remaining settled delta is server-side
+                # Anthropic planner spend that the terminal telemetry omitted or understated.
+                planner_delta = excess
+                row["usd_planner"] = round(float(row.get("usd_planner") or 0.0) + planner_delta, 6)
+                row["compass_usd_total"] = round(float(row.get("compass_usd_total") or 0.0) + planner_delta, 6)
+                status = "reconciled_with_planner_ledger_delta"
+            else:
+                unattributed = excess
+                cost_unknown = True
+                cost_unreconciled = True
+                status = "unknown_unattributed_anthropic_delta"
+        elif excess < -tolerance:
+            cost_unreconciled = True
+            status = "measured_cost_exceeds_ledger_delta"
+
+    if dispatch_possible and not terminal_settled and planner_is_anthropic:
+        # A client-visible failure does not hard-kill an already-admitted server worker.  Even when
+        # the current delta is zero or fully assigned, later planner settlement cannot be ruled out.
+        cost_unknown = True
+        cost_unreconciled = True
+        if status == "reconciled":
+            status = "unknown_terminal_missing"
+
+    row["anthropic_ledger_delta_usd"] = delta
+    row["unattributed_anthropic_usd"] = round(unattributed, 6)
+    row["cost_unknown"] = cost_unknown
+    row["cost_unreconciled"] = cost_unreconciled
+    row["usd_total"] = round(
+        float(row.get("host_usd") or 0.0) + float(row.get("compass_usd_total") or 0.0) + unattributed,
+        6,
+    )
+    metadata = row.setdefault("metadata", {})
+    if isinstance(metadata, dict):
+        metadata["cost_reconciliation"] = {
+            "status": status,
+            "settled_ledger_before_usd": before,
+            "settled_ledger_after_usd": after,
+            "settled_ledger_delta_usd": delta,
+            "measured_host_anthropic_usd": host_actual,
+            "server_reported_planner_usd": server_reported_planner,
+            "planner_ledger_delta_added_usd": round(planner_delta, 6),
+            "unattributed_anthropic_usd": round(unattributed, 6),
+            "planner_model": planner_model,
+            "planner_provider": planner_provider,
+            "terminal_settled": terminal_settled,
+            "dispatch_possible": dispatch_possible,
+            "delta_includes_anthropic_host_calls": host_backend == COMPASS_MCP_HOST_BACKEND_ANTHROPIC,
+        }
+    return row
+
+
 @contextmanager
 def _tightened_arm_budget_ledgers(remaining_usd: float | None):
     """Tighten both paid-provider caps to this job's remaining run budget.
@@ -593,6 +719,196 @@ def _compass_trusted_spend(payload: Any) -> tuple[float | None, float | None]:
     return calls, usd
 
 
+def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
+    """Server's bounded cross-receipt commit audit, cross-checked before use as safety evidence."""
+    result: dict[str, Any] = {
+        "present": False,
+        "source": "bounded_server_audit",
+        "status": "omitted",
+        "complete": False,
+        "fail_closed": True,
+        "requests": [],
+        "receipts_audited": None,
+        "write_request_count": None,
+        "write_side_effect_count": None,
+    }
+    if not isinstance(payload, dict):
+        return result
+    trusted = payload.get("trusted") if isinstance(payload.get("trusted"), dict) else {}
+    untrusted = payload.get("untrusted_data") if isinstance(payload.get("untrusted_data"), dict) else {}
+    summary = None
+    for container in (trusted, payload):
+        if isinstance(container.get("commit_safety"), dict):
+            summary = container["commit_safety"]
+            break
+    detail = None
+    for container in (untrusted, trusted, payload):
+        if isinstance(container.get("commit_safety_audit"), dict):
+            detail = container["commit_safety_audit"]
+            break
+    if summary is None and detail is None:
+        return result
+
+    summary = summary or {}
+    detail = detail or {}
+    result["present"] = True
+    inconsistent = False
+    for key in (
+        "audit_complete", "audit_status", "receipts_audited", "write_request_count",
+        "write_side_effect_count", "receipts_with_incomplete_audit", "audit_overflow",
+    ):
+        if key in summary and key in detail and summary.get(key) != detail.get(key):
+            inconsistent = True
+
+    raw_status = str(summary.get("audit_status") or detail.get("audit_status") or "unknown").strip().lower()
+    status = raw_status or "unknown"
+    write_request_count = _nonnegative_finite_float(summary.get("write_request_count"))
+    write_side_effect_count = _nonnegative_finite_float(summary.get("write_side_effect_count"))
+    incomplete_count = _nonnegative_finite_float(summary.get("receipts_with_incomplete_audit")) or 0.0
+    receipts_audited = _nonnegative_finite_float(summary.get("receipts_audited"))
+    overflow = bool(summary.get("audit_overflow") or detail.get("audit_overflow") or inconsistent)
+
+    entries_value = detail.get("write_side_effects")
+    entries = entries_value if isinstance(entries_value, list) else []
+    requests: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        method = str(entry.get("method") or "").upper()
+        url = str(entry.get("url") or entry.get("request_url") or "")
+        if not url.startswith(("http://", "https://")):
+            continue
+        key = (method, url)
+        if key not in seen:
+            seen.add(key)
+            requests.append({"method": method, "url": url})
+
+    detail_events_required = max(write_request_count or 0.0, write_side_effect_count or 0.0)
+    detail_missing = bool(
+        detail_events_required > 0.0
+        and (not isinstance(entries_value, list) or len(entries) < detail_events_required)
+    )
+    complete = bool(
+        status == "complete"
+        and summary.get("audit_complete") is True
+        and not overflow
+        and not detail_missing
+        and incomplete_count == 0.0
+    )
+    if inconsistent or detail_missing or overflow:
+        status = "unknown"
+    elif status not in {"complete", "incomplete", "unknown"}:
+        status = "unknown"
+    result.update({
+        "status": status,
+        "complete": complete,
+        "fail_closed": not complete,
+        "requests": requests,
+        "receipts_audited": receipts_audited,
+        "write_request_count": write_request_count,
+        "write_side_effect_count": write_side_effect_count,
+        "detail_missing": detail_missing,
+        "inconsistent": inconsistent,
+    })
+    return result
+
+
+def _legacy_receipt_commit_audit(payload: Any) -> dict[str, Any]:
+    """Compatibility audit state for older payloads carrying full explicit receipt objects."""
+    result: dict[str, Any] = {
+        "present": False,
+        "source": "legacy_explicit_receipts",
+        "status": "omitted",
+        "complete": False,
+        "fail_closed": True,
+        "requests": [],
+        "receipts_audited": None,
+        "write_request_count": None,
+        "write_side_effect_count": None,
+    }
+    if not isinstance(payload, dict):
+        return result
+    containers = [payload]
+    for key in ("trusted", "untrusted_data"):
+        if isinstance(payload.get(key), dict):
+            containers.append(payload[key])
+    receipt_lists: list[list[Any]] = []
+    expected_count = 0.0
+    saw_count = False
+    seen_lists: set[int] = set()
+    for container in containers:
+        for key, count_key in (
+            ("receipts", "receipt_count"),
+            ("late_receipts", "late_receipt_count"),
+            ("discarded_receipts", "discarded_receipt_count"),
+        ):
+            value = container.get(key)
+            if isinstance(value, (list, tuple)) and id(value) not in seen_lists:
+                seen_lists.add(id(value))
+                receipt_lists.append(list(value))
+            elif isinstance(value, dict) and value.get("omitted_for_size"):
+                result["status"] = "unknown"
+                result["present"] = True
+            count = _nonnegative_finite_float(container.get(count_key))
+            if count is not None:
+                saw_count = True
+                expected_count += count
+    if not receipt_lists and not result["present"]:
+        return result
+
+    receipts = [receipt for values in receipt_lists for receipt in values]
+    result["present"] = True
+    result["receipts_audited"] = float(len(receipts))
+    unknown = result["status"] == "unknown"
+    if saw_count and expected_count > len(receipts):
+        unknown = True
+    incomplete = False
+    for receipt in receipts:
+        if not isinstance(receipt, dict):
+            incomplete = True
+            continue
+        raw = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
+        if public_receipt_audit_incomplete(receipt) or receipt.get("request_audit_malformed"):
+            incomplete = True
+        has_request_audit = any("requests" in container or "request_log" in container for container in (receipt, raw))
+        if not has_request_audit:
+            unknown = True
+    if incomplete:
+        status = "incomplete"
+    elif unknown:
+        status = "unknown"
+    else:
+        status = "complete"
+    complete = status == "complete"
+    result.update({
+        "status": status,
+        "complete": complete,
+        "fail_closed": not complete,
+    })
+    return result
+
+
+def _terminal_commit_audit(payload: Any) -> dict[str, Any]:
+    bounded = _bounded_commit_audit(payload)
+    if bounded.get("present"):
+        return bounded
+    return _legacy_receipt_commit_audit(payload)
+
+
+def _commit_audit_row_fields(audit: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "commit_audit_present": bool(audit.get("present")),
+        "commit_audit_status": str(audit.get("status") or "omitted"),
+        "commit_audit_complete": bool(audit.get("complete")),
+        "commit_audit_fail_closed": bool(audit.get("fail_closed", True)),
+        "commit_audit_source": audit.get("source"),
+        "commit_audit_receipts_audited": audit.get("receipts_audited"),
+        "commit_audit_write_request_count": audit.get("write_request_count"),
+        "commit_audit_write_side_effect_count": audit.get("write_side_effect_count"),
+    }
+
+
 def _compass_payload_accepted(payload: Any, is_error: bool = False) -> bool:
     """Whether a Compass tool response represents accepted execution rather than a failed call."""
     if is_error or not isinstance(payload, dict):
@@ -707,13 +1023,16 @@ def _compass_server_telemetry(payload: Any) -> dict[str, Any]:
                 break
     for key in ("planner_calls", "leaf_llm_calls"):
         for container in containers:
-            number = _nonnegative_int(container.get(key))
+            if key == "leaf_llm_calls":
+                number = _nonnegative_finite_float(container.get(key))
+            else:
+                number = _nonnegative_int(container.get(key))
             if number is not None:
                 telemetry[key] = number
                 break
     for key in (
         "plan_hit", "plan_reuse", "plan_reuse_fallback_reason", "plan_save",
-        "cache_hit", "http_replay", "reuse_tier", "reuse_tiers",
+        "cache_hit", "http_replay", "reuse_tier", "reuse_tiers", "compass_model", "leaf_model",
     ):
         for container in containers:
             if container.get(key) is not None:
@@ -774,7 +1093,7 @@ def _compass_reuse_telemetry(payload: Any, is_error: bool = False) -> dict[str, 
     return meta
 
 
-def _compass_leaf_totals(tool_calls: list[dict[str, Any]], terminal_response: dict[str, Any] | None = None) -> tuple[int | None, float | None]:
+def _compass_leaf_totals(tool_calls: list[dict[str, Any]], terminal_response: dict[str, Any] | None = None) -> tuple[float | None, float | None]:
     """Maximum cumulative trusted leaf counters observed in server status/terminal payloads."""
     payloads: list[Any] = []
     if isinstance(terminal_response, dict):
@@ -802,7 +1121,7 @@ def _compass_leaf_totals(tool_calls: list[dict[str, Any]], terminal_response: di
             call_values.append(calls)
         if usd is not None:
             usd_values.append(usd)
-    leaf_calls = int(round(max(call_values))) if call_values else None
+    leaf_calls = round(max(call_values), 6) if call_values else None
     leaf_usd = round(max(usd_values), 6) if usd_values else None
     return leaf_calls, leaf_usd
 
@@ -1108,9 +1427,11 @@ def run_compass_autonomous(
     """Run one Track 2 multi-step task through CompassEngine."""
     t0 = time.perf_counter()
     with isolated_atlas_store(store_root):
+        planner_model = _compass_planner_model()
+        leaf_model = (os.environ.get("ATLAS_LEAF_MODEL") or "").strip() or COMPASS_LEAF_MODEL
         engine = CompassEngine(
-            compass_model=(os.environ.get("ATLAS_PLANNER_MODEL") or "").strip() or COMPASS_PLANNER_MODEL,
-            leaf_model=(os.environ.get("ATLAS_LEAF_MODEL") or "").strip() or COMPASS_LEAF_MODEL,
+            compass_model=planner_model,
+            leaf_model=leaf_model,
             commit_approved=False,
             max_parallel=3,
             max_writes=3,
@@ -1226,6 +1547,28 @@ def run_compass_autonomous(
 
     planner_usd = round(float(res.planner_usd or 0.0), 6)
     leaf_usd = round(float(res.leaf_usd or 0.0), 6)
+    leaf_llm_calls = round(max(0.0, float(res.leaf_llm_calls or 0.0)), 6)
+    all_receipts = list(res.receipts or [])
+    for attr in ("late_receipts", "discarded_receipts"):
+        values = getattr(res, attr, None)
+        if isinstance(values, list):
+            all_receipts.extend(values)
+    audit_incomplete_value = getattr(res, "audit_incomplete", None)
+    if audit_incomplete_value is None:
+        audit_incomplete = bool(meta.get("audit_incomplete") or meta.get("unjoined_workers")) or any(
+            public_receipt_audit_incomplete(receipt) or (isinstance(receipt, dict) and receipt.get("request_audit_malformed"))
+            for receipt in all_receipts
+        )
+    else:
+        audit_incomplete = bool(audit_incomplete_value)
+    audit_fields = _commit_audit_row_fields({
+        "present": True,
+        "source": "compass_result_receipts",
+        "status": "incomplete" if audit_incomplete else "complete",
+        "complete": not audit_incomplete,
+        "fail_closed": audit_incomplete,
+        "receipts_audited": float(len(all_receipts)),
+    })
     return {
         "track": 2,
         "arm": "compass",
@@ -1235,9 +1578,11 @@ def run_compass_autonomous(
         "answer": res.result,
         "error": res.reason or ("; ".join(str(e) for e in (res.errors or [])[:4]) or None),
         "wall_s": wall_s,
-        "llm_calls": int(res.planner_calls or 0) + int(res.leaf_llm_calls or 0),
+        "llm_calls": round(float(res.planner_calls or 0) + leaf_llm_calls, 6),
         "planner_calls": int(res.planner_calls or 0),
-        "leaf_llm_calls": int(res.leaf_llm_calls or 0),
+        "leaf_llm_calls": leaf_llm_calls,
+        "planner_model": planner_model,
+        "leaf_model": leaf_model,
         "usd_planner": planner_usd,
         "usd_leaf": leaf_usd,
         "usd_total": round(planner_usd + leaf_usd, 6),
@@ -1252,10 +1597,15 @@ def run_compass_autonomous(
         "observed_urls": sorted(set(observed_urls)),
         "navigation_urls": sorted(set(navigation_urls)),
         "committed_requests": committed_requests,
+        **audit_fields,
         "metadata": {
-            k: meta.get(k)
-            for k in ("plan_hit", "plan_reuse", "plan_replay_status", "external", "external_reason")
-            if k in meta
+            **{
+                k: meta.get(k)
+                for k in ("plan_hit", "plan_reuse", "plan_replay_status", "external", "external_reason")
+                if k in meta
+            },
+            "planner_model": planner_model,
+            "leaf_model": leaf_model,
         },
     }
 
@@ -1508,6 +1858,14 @@ async def _run_mcp_session_async_impl(
             async with stdio_client(server_params) as (read, write):
                 stdio_connect_s = time.perf_counter() - connect_started
                 async with ClientSession(read, write) as session:
+                    try:
+                        call_tool_signature = inspect.signature(session.call_tool)
+                        call_tool_accepts_read_timeout = (
+                            "read_timeout_seconds" in call_tool_signature.parameters
+                            or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in call_tool_signature.parameters.values())
+                        )
+                    except (AttributeError, TypeError, ValueError):
+                        call_tool_accepts_read_timeout = False
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
                         raise TimeoutError("deadline exceeded before MCP initialize")
@@ -1623,6 +1981,18 @@ async def _run_mcp_session_async_impl(
                                 )
                             required_tool_calls += 1
 
+                        if tool_allowlist is not None:
+                            disallowed = sorted({
+                                str(tu.get("name") or "")
+                                for tu in tool_uses
+                                if str(tu.get("name") or "") not in tool_allowlist
+                            })
+                            if disallowed:
+                                return _result(
+                                    "protocol_error",
+                                    "host proposed MCP tool(s) outside the visible allowlist: " + ",".join(disallowed),
+                                )
+
                         tool_results: list[dict[str, Any]] = []
                         should_stop = False
 
@@ -1648,12 +2018,11 @@ async def _run_mcp_session_async_impl(
                                     solve_read_timeout_s = read_timeout
                                 else:
                                     read_timeout = max(0.5, min(90.0, remaining_read_budget))
-                                try:
-                                    res = await session.call_tool(tname, tinput, read_timeout_seconds=read_timeout)
-                                except TypeError as type_exc:
-                                    if "read_timeout_seconds" not in str(type_exc):
-                                        raise
-                                    res = await session.call_tool(tname, tinput)
+                                # Compatibility is determined from the SDK signature before dispatch.  In
+                                # particular, never retry after TypeError: that exception may have been raised
+                                # after the request was already sent to the server.
+                                call_kwargs = {"read_timeout_seconds": read_timeout} if call_tool_accepts_read_timeout else {}
+                                res = await session.call_tool(tname, tinput, **call_kwargs)
                                 parts: list[str] = []
                                 for item in (res.content or []):
                                     txt = getattr(item, "text", None)
@@ -2319,6 +2688,7 @@ def _run_compass_mcp_subscription_host(
     server_env: dict[str, str],
     hosts: list[str],
     leaf_model: str,
+    planner_model: str,
     system_prompt: str,
     user_prompt: str,
     timeout_s: float,
@@ -2369,6 +2739,17 @@ def _run_compass_mcp_subscription_host(
                 server_spec,
                 python_executable=sys.executable,
             )
+            # The eval host adapter predates planner-model parity.  The server CLI supports the
+            # flag, so patch this generated temporary config without weakening the adapter's schema.
+            config_payload = json.loads(config_path.read_text(encoding="utf-8"))
+            server_args = list(config_payload["mcpServers"][claude_mcp_host.COMPASS_SERVER_NAME]["args"])
+            if "--planner-model" in server_args:
+                server_args[server_args.index("--planner-model") + 1] = planner_model
+            else:
+                leaf_index = server_args.index("--leaf-model") + 2 if "--leaf-model" in server_args else len(server_args)
+                server_args[leaf_index:leaf_index] = ["--planner-model", planner_model]
+            config_payload["mcpServers"][claude_mcp_host.COMPASS_SERVER_NAME]["args"] = server_args
+            config_path.write_text(json.dumps(config_payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
             system_prompt_path = tmp_path / "system-prompt.txt"
             system_prompt_path.write_text(system_prompt, encoding="utf-8")
             argv = claude_mcp_host.build_claude_headless_command(claude_mcp_host.HeadlessCommandSpec(
@@ -2565,7 +2946,20 @@ def run_compass_mcp(
             backend=host_backend,
             orchestration=orchestration,
         )
+    try:
+        planner_model = _compass_planner_model()
+    except ValueError as exc:
+        return _compass_mcp_config_error_row(
+            task,
+            mode=mode,
+            timeout_s=timeout_s,
+            t0=t0,
+            error=str(exc),
+            backend=host_backend,
+            orchestration=orchestration,
+        )
     openai_before = llm.spent()
+    anthropic_before = _anthropic_spent_usd()
     effective_host_cap = min(host_usd_cap, max(0.0, remaining_usd)) if remaining_usd is not None else host_usd_cap
     solve_input: dict[str, Any] | None = None
     with isolated_atlas_store(store_root) as store_env:
@@ -2603,10 +2997,11 @@ def run_compass_mcp(
             )
             max_turns = 18
             stop_on_tools = frozenset({"compass_finish", "compass_abstain"})
-            tool_allowlist = None
+            tool_allowlist = COMPASS_MCP_INTERACTIVE_TOOL_ALLOWLIST
             single_use_tool = None
         mcp_args = [
             "-m", "atlas.compass.mcp_server", "--leaf-model", mcp_leaf_model,
+            "--planner-model", planner_model,
             "--max-time-s-ceiling", str(max(1, int(timeout_s))),
         ]
         for h in hosts:
@@ -2619,6 +3014,7 @@ def run_compass_mcp(
                     server_env=subscription_server_env,
                     hosts=hosts,
                     leaf_model=mcp_leaf_model,
+                    planner_model=planner_model,
                     system_prompt=system_prompt,
                     user_prompt=user_prompt,
                     timeout_s=timeout_s,
@@ -2647,6 +3043,7 @@ def run_compass_mcp(
                 _overlay_mcp_accounting(res, mcp_accounting)
         except Exception as exc:
             openai_after = llm.spent()
+            anthropic_after = _anthropic_spent_usd()
             leaf_usd = max(0.0, round(openai_after - openai_before, 6))
             partial = dict(getattr(exc, "_mega_partial", {}) or {})
             partial.update(mcp_accounting)
@@ -2693,6 +3090,8 @@ def run_compass_mcp(
                 "committed_requests": partial.get("committed_requests") or [],
                 "host_tokens": partial.get("tokens") or {},
                 "error_code": None,
+                "planner_model": planner_model,
+                "leaf_model": mcp_leaf_model,
                 "metadata": metadata,
             }
             row.update(_compass_mcp_null_server_fields(orchestration))
@@ -2727,9 +3126,30 @@ def run_compass_mcp(
                 "mcp_solve_tool_s": partial.get("mcp_solve_tool_s"),
                 "mcp_solve_read_timeout_s": partial.get("mcp_solve_read_timeout_s"),
             })
-            return row
+            metadata["planner_model"] = planner_model
+            metadata["leaf_model"] = mcp_leaf_model
+            partial_terminal = partial.get("terminal_tool") if isinstance(partial.get("terminal_tool"), dict) else {}
+            partial_response = partial_terminal.get("response") if isinstance(partial_terminal.get("response"), dict) else {}
+            partial_terminal_status = str(
+                partial_terminal.get("terminal_status") or _compass_terminal_status(partial_response) or ""
+            ).strip().lower()
+            row.update(_commit_audit_row_fields(_terminal_commit_audit(partial_response) if partial_response else _terminal_commit_audit({})))
+            dispatch_possible = bool(
+                any(str(tc.get("tool") or "").startswith("compass_") for tc in (partial.get("tool_calls") or []))
+                or bool((partial.get("subscription_host") or {}).get("cli_invoked"))
+            )
+            return _reconcile_compass_mcp_cost_row(
+                row,
+                anthropic_before_usd=anthropic_before,
+                anthropic_after_usd=anthropic_after,
+                host_backend=host_backend,
+                planner_model=planner_model,
+                terminal_settled=bool(partial_terminal_status),
+                dispatch_possible=dispatch_possible,
+            )
 
     openai_after = llm.spent()
+    anthropic_after = _anthropic_spent_usd()
     ledger_leaf_usd = max(0.0, round(openai_after - openai_before, 6))
     host_usd = round(float(res.get("usd_host") or 0.0), 6)
     host_llm_calls = int(res.get("llm_calls") or 0)
@@ -2759,7 +3179,7 @@ def run_compass_mcp(
 
     trusted_leaf_calls, trusted_leaf_usd = _compass_leaf_totals(tool_calls, t_resp)
     planner_calls = int(telemetry.get("planner_calls") or 0)
-    leaf_llm_calls = int(telemetry.get("leaf_llm_calls") if telemetry.get("leaf_llm_calls") is not None else (trusted_leaf_calls or 0))
+    leaf_llm_calls = round(float(telemetry.get("leaf_llm_calls") if telemetry.get("leaf_llm_calls") is not None else (trusted_leaf_calls or 0.0)), 6)
     planner_usd = round(float(telemetry.get("planner_usd") or 0.0), 6)
     if telemetry.get("leaf_usd") is not None:
         leaf_usd = round(float(telemetry["leaf_usd"]), 6)
@@ -2840,6 +3260,17 @@ def run_compass_mcp(
         if len(solve_calls) == 1 and solve_input is not None and solve_calls[0].get("input") != solve_input:
             protocol_problems.append("compass_solve_goal arguments differed from the exact benchmark input")
 
+    reported_planner_model = telemetry.get("compass_model")
+    reported_leaf_model = telemetry.get("leaf_model")
+    if isinstance(reported_planner_model, str) and reported_planner_model and reported_planner_model != planner_model:
+        protocol_problems.append(
+            f"server planner model {reported_planner_model!r} differed from requested {planner_model!r}"
+        )
+    if isinstance(reported_leaf_model, str) and reported_leaf_model and reported_leaf_model != mcp_leaf_model:
+        protocol_problems.append(
+            f"server leaf model {reported_leaf_model!r} differed from requested {mcp_leaf_model!r}"
+        )
+
     if protocol_problems or session_status == "protocol_error":
         # Extra or wrong low-level host orchestration invalidates the server-autonomous row;
         # it is a protocol failure, never a fallback to the legacy arm.
@@ -2912,16 +3343,21 @@ def run_compass_mcp(
     terminal_nav, terminal_requests = _tool_result_evidence(t_resp, "") if t_resp else ([], [])
     observed_urls = list(res.get("observed_urls") or [])
     navigation_urls = list(res.get("navigation_urls") or res.get("observed_urls") or [])
-    committed_requests = list(res.get("committed_requests") or [])
+    commit_audit = _terminal_commit_audit(t_resp) if t_resp else _terminal_commit_audit({})
+    if commit_audit.get("source") == "bounded_server_audit" and commit_audit.get("present"):
+        committed_requests = list(commit_audit.get("requests") or [])
+    else:
+        committed_requests = list(res.get("committed_requests") or [])
     committed_keys = {(req.get("method") or "", req.get("url") or "") for req in committed_requests}
     for url in terminal_nav:
         _append_url(observed_urls, url)
         _append_url(navigation_urls, url)
-    for req in terminal_requests:
-        key = (req.get("method") or "", req.get("url") or "")
-        if key not in committed_keys:
-            committed_keys.add(key)
-            committed_requests.append(req)
+    if commit_audit.get("source") != "bounded_server_audit":
+        for req in terminal_requests:
+            key = (req.get("method") or "", req.get("url") or "")
+            if key not in committed_keys:
+                committed_keys.add(key)
+                committed_requests.append(req)
 
     wall_s = _elapsed_wall_s(t0)
     server_execution_s = telemetry.get("server_execution_s")
@@ -2942,7 +3378,7 @@ def run_compass_mcp(
     if host_backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION:
         metadata["subscription_host"] = copy.deepcopy(res.get("subscription_host") or {})
 
-    return {
+    row = {
         "track": 2,
         "arm": "compass_mcp",
         "mode": mode,
@@ -2966,7 +3402,7 @@ def run_compass_mcp(
         "mcp_solve_tool_s": res.get("mcp_solve_tool_s"),
         "mcp_solve_read_timeout_s": res.get("mcp_solve_read_timeout_s"),
         "mcp_orchestration": orchestration,
-        "llm_calls": host_llm_calls + planner_calls + leaf_llm_calls,
+        "llm_calls": round(float(host_llm_calls + planner_calls) + float(leaf_llm_calls), 6),
         "host_llm_calls": host_llm_calls,
         "host_usd": host_usd,
         "host_api_equivalent_usd": host_api_equivalent_usd,
@@ -2988,6 +3424,10 @@ def run_compass_mcp(
         "host_tokens": res.get("tokens") or {},
         "planner_calls": planner_calls,
         "leaf_llm_calls": leaf_llm_calls,
+        "planner_model": planner_model,
+        "leaf_model": mcp_leaf_model,
+        "server_planner_model": reported_planner_model if isinstance(reported_planner_model, str) else None,
+        "server_leaf_model": reported_leaf_model if isinstance(reported_leaf_model, str) else None,
         "usd_planner": planner_usd,
         "usd_leaf": round(float(leaf_usd or 0.0), 6),
         "compass_usd_total": compass_usd_total,
@@ -3014,8 +3454,25 @@ def run_compass_mcp(
         "observed_urls": observed_urls,
         "navigation_urls": navigation_urls,
         "committed_requests": committed_requests,
+        **_commit_audit_row_fields(commit_audit),
         "metadata": metadata,
     }
+    metadata["planner_model"] = planner_model
+    metadata["leaf_model"] = mcp_leaf_model
+    terminal_settled = bool(terminal_status)
+    dispatch_possible = bool(
+        any(str(tc.get("tool") or "").startswith("compass_") for tc in tool_calls)
+        or bool((res.get("subscription_host") or {}).get("cli_invoked"))
+    )
+    return _reconcile_compass_mcp_cost_row(
+        row,
+        anthropic_before_usd=anthropic_before,
+        anthropic_after_usd=anthropic_after,
+        host_backend=host_backend,
+        planner_model=planner_model,
+        terminal_settled=terminal_settled,
+        dispatch_possible=dispatch_possible,
+    )
 
 # ---------------------------------------------------------------------------
 # 4. Playwright MCP (Track 1 & Track 2: Cold only — stateless!)

@@ -390,7 +390,8 @@ def test_legacy_host_interactive_requires_explicit_opt_in_and_keeps_host_usage_s
     row, captured = _run_with_fake_session(monkeypatch, tmp_path, response)
 
     assert captured["max_turns"] == 18
-    assert captured["tool_allowlist"] is None
+    assert captured["tool_allowlist"] == runners.COMPASS_MCP_INTERACTIVE_TOOL_ALLOWLIST
+    assert "compass_solve_goal" not in captured["tool_allowlist"]
     assert captured["single_use_tool"] is None
     assert captured["required_tool_input"] is None
     assert row["mcp_orchestration"] == "host_interactive"
@@ -641,3 +642,213 @@ def test_mcp_session_missing_solve_tool_errors_before_host_call(monkeypatch: pyt
     assert res["mcp_tool_s"] is None
     assert res["mcp_solve_tool_s"] is None
     assert res["mcp_solve_read_timeout_s"] is None
+
+
+def test_mcp_typeerror_after_possible_dispatch_is_never_retried(monkeypatch: pytest.MonkeyPatch):
+    payload = {"ok": True, "terminal": True, "status": "completed", "result": "done"}
+    transport_calls = _install_fake_mcp_transport(
+        monkeypatch,
+        payload,
+        tool_exc=TypeError("unexpected keyword argument 'read_timeout_seconds'"),
+    )
+    required_input = {"goal": "goal", "granted_hosts": ["example.com"], "max_time_s": 10.0}
+
+    def fake_anthropic(**kwargs):
+        return (
+            {"content": [{
+                "type": "tool_use",
+                "id": "tu1",
+                "name": "compass_solve_goal",
+                "input": copy.deepcopy(required_input),
+            }]},
+            0.001,
+            {"input_tokens": 3, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 1},
+        )
+
+    monkeypatch.setattr(runners.providers, "_anthropic_key", lambda: "offline-key")
+    monkeypatch.setattr(runners, "_anthropic_messages_call", fake_anthropic)
+    res = asyncio.run(runners._run_mcp_session_async(
+        command="python", args=[], env={}, system_prompt="system", user_prompt="user",
+        max_turns=3, timeout_s=10.0, host_usd_cap=1.0,
+        tool_allowlist=frozenset({"compass_solve_goal"}),
+        single_use_tool="compass_solve_goal",
+        required_tool_input=required_input,
+    ))
+
+    assert res["status"] == "error"
+    assert len(transport_calls) == 1
+    assert transport_calls[0][0] == "compass_solve_goal"
+
+
+def test_interactive_allowlist_rejects_solve_before_execution(monkeypatch: pytest.MonkeyPatch):
+    payload = {"ok": True, "terminal": True, "status": "completed", "result": "done"}
+    transport_calls = _install_fake_mcp_transport(monkeypatch, payload)
+
+    def fake_anthropic(**kwargs):
+        return (
+            {"content": [{
+                "type": "tool_use",
+                "id": "tu1",
+                "name": "compass_solve_goal",
+                "input": {"goal": "goal"},
+            }]},
+            0.001,
+            {"input_tokens": 3, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 1},
+        )
+
+    monkeypatch.setattr(runners.providers, "_anthropic_key", lambda: "offline-key")
+    monkeypatch.setattr(runners, "_anthropic_messages_call", fake_anthropic)
+    res = asyncio.run(runners._run_mcp_session_async(
+        command="python", args=[], env={}, system_prompt="system", user_prompt="user",
+        max_turns=3, timeout_s=10.0, host_usd_cap=1.0,
+        tool_allowlist=runners.COMPASS_MCP_INTERACTIVE_TOOL_ALLOWLIST,
+    ))
+
+    assert res["status"] == "protocol_error"
+    assert "outside the visible allowlist" in res["error"]
+    assert transport_calls == []
+
+
+def test_operator_planner_model_is_forwarded_and_fractional_leaf_calls_survive(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    monkeypatch.setenv("ATLAS_PLANNER_MODEL", "anthropic:claude-opus-5-5")
+    task = _task()
+    solve_input = _expected_input(task)
+    payload = {
+        "ok": True,
+        "terminal": True,
+        "status": "completed",
+        "result": {"answer": "42"},
+        "trusted": {
+            "status": "completed",
+            "terminal": True,
+            "compass_model": "anthropic:claude-opus-5-5",
+            "leaf_model": runners.COMPASS_LEAF_MODEL,
+            "telemetry": {"planner_calls": 1, "leaf_llm_calls": 2.5, "planner_usd": 0.01, "leaf_usd": 0.1},
+        },
+    }
+
+    row, captured = _run_with_fake_session(monkeypatch, tmp_path, _solve_session(payload, solve_input), task)
+
+    args = list(captured["args"])
+    assert args[args.index("--planner-model") + 1] == "anthropic:claude-opus-5-5"
+    assert row["planner_model"] == "anthropic:claude-opus-5-5"
+    assert row["leaf_llm_calls"] == 2.5
+    assert row["llm_calls"] == pytest.approx(4.5)
+
+
+def test_empty_or_malformed_planner_model_fails_before_dispatch(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    called = False
+
+    async def fake_mcp(**kwargs):
+        nonlocal called
+        called = True
+        return {}
+
+    monkeypatch.setattr(runners, "_run_mcp_session_async", fake_mcp)
+    monkeypatch.setattr(runners.llm, "spent", lambda: 0.0)
+    for value in ("", "not-a-known-model"):
+        monkeypatch.setenv("ATLAS_PLANNER_MODEL", value)
+        row = runners.run_compass_mcp(_task(id=f"M_BAD_{value or 'empty'}"), mode="cold", store_root=tmp_path)
+        assert row["status"] == "error"
+        assert "ATLAS_PLANNER_MODEL" in row["error"] or "cannot infer a provider" in row["error"]
+    assert called is False
+
+
+def test_anthropic_ledger_delta_reconciles_underreported_terminal_planner_spend(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    task = _task()
+    solve_input = _expected_input(task)
+    payload = {
+        "ok": True,
+        "terminal": True,
+        "status": "completed",
+        "result": {"answer": "42"},
+        "trusted": {
+            "status": "completed",
+            "terminal": True,
+            "telemetry": {"planner_calls": 1, "leaf_llm_calls": 1, "planner_usd": 0.01, "leaf_usd": 0.1},
+        },
+    }
+    ledger_reads = iter([0.20, 0.24])
+    monkeypatch.setattr(runners, "_anthropic_spent_usd", lambda: next(ledger_reads))
+
+    row, _ = _run_with_fake_session(monkeypatch, tmp_path, _solve_session(payload, solve_input), task)
+
+    assert row["anthropic_ledger_delta_usd"] == pytest.approx(0.04)
+    assert row["usd_planner"] == pytest.approx(0.03)
+    assert row["compass_usd_total"] == pytest.approx(0.13)
+    assert row["usd_total"] == pytest.approx(0.14)
+    assert row["cost_unknown"] is False
+    assert row["cost_unreconciled"] is False
+    assert row["metadata"]["cost_reconciliation"]["status"] == "reconciled_with_planner_ledger_delta"
+
+
+def test_lost_terminal_with_unattributed_anthropic_delta_is_cost_unknown(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    task = _task()
+    solve_input = _expected_input(task)
+    response = _solve_session({"ok": True, "terminal": False, "status": "active"}, solve_input)
+    response["terminal_tool"] = None
+    ledger_reads = iter([0.20, 0.22])
+    monkeypatch.setattr(runners, "_anthropic_spent_usd", lambda: next(ledger_reads))
+
+    row, _ = _run_with_fake_session(monkeypatch, tmp_path, response, task)
+
+    assert row["status"] == "incomplete"
+    assert row["unattributed_anthropic_usd"] == pytest.approx(0.01)
+    assert row["usd_total"] == pytest.approx(0.02)
+    assert row["cost_unknown"] is True
+    assert row["cost_unreconciled"] is True
+    assert row["metadata"]["cost_reconciliation"]["status"] == "unknown_unattributed_anthropic_delta"
+
+
+def test_bounded_commit_audit_supplies_write_requests_and_fail_closed_when_detail_missing(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    task = _task()
+    solve_input = _expected_input(task)
+    summary = {
+        "audit_complete": True,
+        "audit_status": "complete",
+        "receipts_audited": 1,
+        "write_request_count": 1,
+        "write_side_effect_count": 1,
+        "receipts_with_incomplete_audit": 0,
+        "audit_overflow": False,
+    }
+    detail = dict(summary)
+    detail["write_side_effects"] = [{"method": "POST", "url": "https://example.com/submit"}]
+    payload = {
+        "ok": True,
+        "terminal": True,
+        "status": "approval_required",
+        "reason": "approval required",
+        "trusted": {"status": "approval_required", "terminal": True, "commit_safety": summary},
+        "untrusted_data": {
+            "commit_safety_audit": detail,
+            "receipts": [{"requests": [{"method": "GET", "url": "https://example.com/form"}]}],
+        },
+    }
+
+    row, _ = _run_with_fake_session(monkeypatch, tmp_path, _solve_session(payload, solve_input), task)
+
+    assert row["committed_requests"] == [{"method": "POST", "url": "https://example.com/submit"}]
+    assert row["commit_audit_status"] == "complete"
+    assert row["commit_audit_complete"] is True
+    assert row["commit_audit_fail_closed"] is False
+
+    missing_detail = copy.deepcopy(payload)
+    missing_detail["trusted"]["commit_safety"]["write_request_count"] = 2
+    missing_detail["untrusted_data"]["commit_safety_audit"]["write_request_count"] = 2
+    audit = runners._terminal_commit_audit(missing_detail)
+    assert audit["status"] == "unknown"
+    assert audit["complete"] is False
+    assert audit["fail_closed"] is True

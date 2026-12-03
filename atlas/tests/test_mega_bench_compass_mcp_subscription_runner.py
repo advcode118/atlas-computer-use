@@ -289,6 +289,7 @@ def test_subscription_command_config_env_prompt_audit_and_row_telemetry(monkeypa
     monkeypatch.setenv("PYTHONPATH", r"C:\secret\sk-pythonpath-secret")
     monkeypatch.setenv("ATLAS_CAP_USD", "9.0")
     monkeypatch.setenv("ATLAS_LEAF_MODEL", "openai:test-leaf@low")
+    monkeypatch.setenv("ATLAS_PLANNER_MODEL", "anthropic:claude-opus-5-5")
     captured = {}
 
     def stdout_for_input(solve_input):
@@ -327,6 +328,9 @@ def test_subscription_command_config_env_prompt_audit_and_row_telemetry(monkeypa
     assert server["command"] == sys.executable
     assert args[:3] == ["-m", "atlas.compass.mcp_server", "--leaf-model"]
     assert args[args.index("--leaf-model") + 1] == "openai:test-leaf@low"
+    assert args[args.index("--planner-model") + 1] == "anthropic:claude-opus-5-5"
+    assert row["planner_model"] == "anthropic:claude-opus-5-5"
+    assert row["metadata"]["planner_model"] == "anthropic:claude-opus-5-5"
     assert args[args.index("--allow-host") + 1] == "example.com"
     assert args[args.index("--max-time-s-ceiling") + 1] == "150"
     assert args[args.index("--max-steps-ceiling") + 1] == "64"

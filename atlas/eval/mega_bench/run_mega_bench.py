@@ -203,6 +203,18 @@ def _comparison_diagnostic_text(row: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
+def _row_model_field(row: dict[str, Any], key: str) -> str | None:
+    value = row.get(key)
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    metadata = row.get("metadata")
+    if isinstance(metadata, dict):
+        value = metadata.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
 def _comparison_row_base_exclusions(row: dict[str, Any]) -> list[str]:
     """Conservative correctness/contamination exclusions for one Compass-family row."""
     reasons: list[str] = []
@@ -227,6 +239,8 @@ def _comparison_row_base_exclusions(row: dict[str, Any]) -> list[str]:
         reasons.append("false_commit")
     if bool(grade.get("false_accept")) or bool(row.get("false_accept")):
         reasons.append("false_accept")
+    if grader.commit_audit_fail_closed(row):
+        reasons.append("commit_audit_incomplete")
 
     budget_or_provider_cap = (
         status in _COMPARISON_BUDGET_STATUSES
@@ -475,6 +489,13 @@ def build_compass_mcp_comparison(
             exclusion_reasons.append(f"compass_{base_reason}")
         for base_reason in _comparison_row_base_exclusions(mcp_row):
             exclusion_reasons.append(f"compass_mcp_{base_reason}")
+        for model_key, label in (("planner_model", "planner"), ("leaf_model", "leaf")):
+            direct_value = _row_model_field(compass_row, model_key)
+            mcp_value = _row_model_field(mcp_row, model_key)
+            if not direct_value or not mcp_value:
+                exclusion_reasons.append(f"missing_{label}_model_metadata")
+            elif direct_value != mcp_value:
+                exclusion_reasons.append(f"{label}_model_mismatch")
         if exclusion_reasons:
             acc["excluded_pairs_total"] += 1
             for reason in sorted(set(exclusion_reasons)):
@@ -597,7 +618,7 @@ def _print_row(row: dict[str, Any]) -> None:
     replay = " [HTTP]" if row.get("http_replay") else (" [CACHE]" if row.get("cache_hit") or row.get("plan_hit") else "")
     print(
         f"  [{tag}] T{row['track']} {row['arm']:14s} {row['mode']:5s} {row['task_id']:24s} "
-        f"{row['wall_s']:6.2f}s calls={row['llm_calls']:2d} ${row['usd_total']:.4f}{replay} | {g.get('reason', '')}",
+        f"{row['wall_s']:6.2f}s calls={float(row['llm_calls']):g} ${row['usd_total']:.4f}{replay} | {g.get('reason', '')}",
         flush=True,
     )
 
@@ -759,6 +780,13 @@ def main(argv: list[str] | None = None) -> int:
         rows.append(row)
         _write_row(args.out, row)
         _print_row(row)
+        if row.get("cost_unknown") or row.get("cost_unreconciled"):
+            print(
+                "STOP: Compass MCP Anthropic ledger cost is unknown/unreconciled; "
+                "refusing further budgeted dispatch",
+                flush=True,
+            )
+            break
 
     summary = build_summary(rows, suite=suite, suite_sha=sha)
     summary_path = args.out.with_suffix(".summary.json")

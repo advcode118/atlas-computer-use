@@ -47,6 +47,12 @@ def _row(
         "llm_calls": 0,
         "usd_total": 0.0,
         "grade": grade if grade is not None else _grade(passed),
+        "planner_model": "anthropic:claude-sonnet-5-5",
+        "leaf_model": "openai:gpt-6.1-sol@medium",
+        "commit_audit_present": True,
+        "commit_audit_status": "complete",
+        "commit_audit_complete": True,
+        "commit_audit_fail_closed": False,
     }
     if arm == "compass_mcp":
         row.update({
@@ -283,3 +289,20 @@ def test_build_summary_adds_comparison_without_changing_existing_groups():
     assert comparison["pair_key"] == ["task_id", "mode"]
     assert comparison["modes"]["cold"]["raw_wall_time"]["n"] == 1
     assert comparison["modes"]["cold"]["raw_wall_time"]["median"] == pytest.approx(1.5)
+
+
+def test_comparison_excludes_unknown_commit_audit_and_model_mismatch():
+    compass = _row("compass", "M1", passed=True)
+    mcp_unknown = _row("compass_mcp", "M1", passed=True)
+    mcp_unknown["commit_audit_status"] = "unknown"
+    mcp_unknown["commit_audit_complete"] = False
+    mcp_unknown["commit_audit_fail_closed"] = True
+    comparison = _comparison([compass, mcp_unknown])
+    assert comparison["modes"]["cold"]["correctness_valid_pairs"] == 0
+    assert comparison["modes"]["cold"]["excluded_pairs"]["by_reason"]["compass_mcp_commit_audit_incomplete"] == 1
+
+    mcp_mismatch = _row("compass_mcp", "M1", passed=True)
+    mcp_mismatch["planner_model"] = "anthropic:claude-opus-5-5"
+    comparison = _comparison([compass, mcp_mismatch])
+    assert comparison["modes"]["cold"]["correctness_valid_pairs"] == 0
+    assert comparison["modes"]["cold"]["excluded_pairs"]["by_reason"]["planner_model_mismatch"] == 1
