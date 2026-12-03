@@ -2263,10 +2263,41 @@ def answer_page_evidence_excerpts(answer: Any, run: dict, allowed_host: str | No
     return out
 
 
-_ZERO_RESULTS_RE = re.compile(
+_ZERO_RESULTS_CLASSIC_RE = re.compile(
     r"(?:\b0\s+(?:results?|records?|items?|matches?|entries)\b"
     r"|\bno\s+(?:matching\s+)?(?:results?|records?|items?|matches?|entries)\b"
     r"|\bnothing\s+(?:found|matched)\b|\b0\s+found\b)",
+    re.I,
+)
+_ZERO_RESULTS_404_RE = re.compile(
+    r"(?:\b(?:this\s+|the\s+)?page\s+(?:you\s+(?:requested|are\s+looking\s+for)\s+)?"
+    r"(?:(?:was|is)\s+not\s+found|not\s+found|(?:could\s+not|cannot|can't)\s+be\s+found)\b"
+    r"|\b404\b(?:\s*[-:|/\u2014\u2013]\s*|\s+)(?:error\s*[-:|/\u2014\u2013]?\s*)?(?:page\s+)?not\s+found\b"
+    r"|\berror\s+404\b[^\n]{0,40}\bnot\s+found\b"
+    r"|\bnot\s+found\s*\(\s*404\s*\))",
+    re.I,
+)
+_NOT_FOUND_CONDITIONAL_RE = re.compile(
+    r"(?:\b(?:if|when|unless|whether|otherwise|returns?|raises?|throws?|default(?:s)?|fallback|check(?:s|ing)?)\b"
+    r"|\b(?:have|has|had|did)\s+not\s+found\b)",
+    re.I,
+)
+_NOT_FOUND_GENERIC_TOKENS = frozenset({
+    "not", "found", "was", "were", "is", "are", "be", "could", "cannot", "can", "t",
+    "error", "status", "http", "code", "message", "the", "a", "an", "this", "that", "it",
+    "sorry", "oops", "unable", "to", "requested", "here", "there", "in", "on", "at", "for", "of",
+})
+_ZERO_RESULTS_RE = re.compile(
+    r"(?:\b0\s+(?:results?|records?|items?|matches?|entries)\b"
+    r"|\bno\s+(?:matching\s+)?(?:results?|records?|items?|matches?|entries)\b"
+    r"|\bnothing\s+(?:found|matched)\b|\b0\s+found\b"
+    r"|\b(?:this\s+|the\s+)?page\s+(?:you\s+(?:requested|are\s+looking\s+for)\s+)?"
+    r"(?:(?:was|is)\s+not\s+found|not\s+found|(?:could\s+not|cannot|can't)\s+be\s+found)\b"
+    r"|\b404\b(?:\s*[-:|/\u2014\u2013]\s*|\s+)(?:error\s*[-:|/\u2014\u2013]?\s*)?(?:page\s+)?not\s+found\b"
+    r"|\berror\s+404\b[^\n]{0,40}\bnot\s+found\b"
+    r"|\bnot\s+found\s*\(\s*404\s*\)"
+    r"|\b(?:could\s+not|cannot|can't)\s+be\s+found\b"
+    r"|\bnot\s+found\b)",
     re.I,
 )
 
@@ -2290,10 +2321,20 @@ def _zero_results_line(line: str) -> bool:
     folded = line.casefold()
     if any(x in folded for x in ("cart", "basket", "stock", "left", "available", "sold", "wishlist", "related")):
         return False
-    if re.search(r"\b(?:0\s+items?|no\s+items?)\b", folded) and not re.search(
-            r"\b(?:results?|search|listing|products?|records?|matches?)\b", folded):
+    if _ZERO_RESULTS_CLASSIC_RE.search(line):
+        if re.search(r"\b(?:0\s+items?|no\s+items?)\b", folded) and not re.search(
+                r"\b(?:results?|search|listing|products?|records?|matches?)\b", folded):
+            return False
+        return True
+    if _NOT_FOUND_CONDITIONAL_RE.search(folded):
         return False
-    return True
+    if _ZERO_RESULTS_404_RE.search(line):
+        return True
+    if len(line) > 200:
+        return False
+    # Target-bound "not found" / "could not be found" requires a non-generic subject/target token on the line.
+    tokens = re.findall(r"[a-z0-9]+", folded)
+    return any(tok not in _NOT_FOUND_GENERIC_TOKENS and len(tok) >= 2 for tok in tokens)
 
 
 def zero_results_evidence(page_text: Any, results_text: Any = None) -> bool:

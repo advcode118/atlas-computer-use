@@ -14,12 +14,14 @@ import secrets
 import threading
 import time
 import weakref
+from collections import deque
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from .engine import (CompassEngine, _parse_leaf_model, canonical_auth_state, canonical_operator_host_pattern,
-                     canonical_site, goal_hosts, operator_host_allowed)
-from .models import GoalSpec
+from . import actions_api
+from .engine import (CompassEngine, DeadlineExceeded, _parse_leaf_model, canonical_auth_state,
+                     canonical_operator_host_pattern, canonical_site, goal_hosts, operator_host_allowed)
+from .models import CompassAction, GoalSpec
 
 MAX_PAYLOAD_BYTES = 64 * 1024
 MAX_GOAL_CHARS = 8 * 1024
@@ -27,6 +29,9 @@ MAX_METADATA_BYTES = 8 * 1024
 MAX_TOOL_INPUT_BYTES = 32 * 1024
 MAX_GOAL_HOSTS = 16
 MAX_CALLABLE_ACTION_CARDS = 32
+MAX_BATCH_ACTIONS = 16
+READONLY_BATCH_WINDOW_S = 0.01
+READONLY_BATCH_TYPES = frozenset({"run_step", "call_action", "ensure_map"})
 ACTIVE_SESSION_ACTION_HINT = (
     "Check untrusted_data.callable_actions first; when a verified callable action fits, "
     "prefer compass_call_action with its action_id before compass_create_action or compass_run_step."
@@ -390,9 +395,24 @@ class _ManagedSession:
         self.created_at = now
         self.last_used = now
         self.lock = threading.Lock()
+        self.cond = threading.Condition(self.lock)
+        self.readonly_queue = deque()
+        self.readonly_runner_active = False
+        self.inflight_readonly = 0
+        self.write_waiting = 0
         self.terminal = False
         self.closed = False
         self.closing = False
+
+
+class _ReadonlyRequest:
+    """One validated read-only action waiting for its session batch result."""
+
+    def __init__(self, raw_action: dict[str, Any], engine_action: CompassAction):
+        self.raw_action = raw_action
+        self.engine_action = engine_action
+        self.event = threading.Event()
+        self.response: dict[str, Any] | None = None
 
 
 class CompassSessionManager:
@@ -455,12 +475,12 @@ class CompassSessionManager:
         candidates: list[_ManagedSession] = []
 
         def try_select(sess: _ManagedSession) -> bool:
-            if sess.closing:
+            if sess.closing or sess.inflight_readonly > 0:
                 return False
             if not sess.lock.acquire(blocking=False):
                 return False
             try:
-                if sess.closing:
+                if sess.closing or sess.inflight_readonly > 0:
                     return False
                 sess.closing = True
                 candidates.append(sess)
@@ -484,17 +504,21 @@ class CompassSessionManager:
         """Close selected sessions outside the manager lock, retaining capacity accounting while cleanup runs."""
         for sess in candidates:
             try:
-                with sess.lock:
+                with sess.cond:
+                    while sess.inflight_readonly > 0:
+                        sess.cond.wait()
                     if not sess.closed:
                         sess.engine.close_interactive()
                     sess.closed = True
                     sess.terminal = True
                     sess.closing = False
+                    sess.cond.notify_all()
             except Exception:  # noqa: BLE001 - eviction must fail closed and never kill the manager
-                with sess.lock:
+                with sess.cond:
                     sess.closed = True
                     sess.terminal = True
                     sess.closing = False
+                    sess.cond.notify_all()
             finally:
                 with self._lock:
                     if self._sessions.get(sess.session_id) is sess:
@@ -517,8 +541,305 @@ class CompassSessionManager:
             if self._sessions.get(sess.session_id) is sess:
                 self._sessions.pop(sess.session_id, None)
 
+    @staticmethod
+    def _normalize_action_wire(action: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
+        """Return a defensive action copy with the narrow legacy/id aliases canonicalized."""
+        action = dict(action)
+        if "step_id" in action:
+            step_id = action.pop("step_id")
+            if action.get("id") is None:
+                action["id"] = step_id
+            elif action.get("id") != step_id:
+                return action, "id and step_id disagree"
+        if action.get("type") == "call_action" and "stored_action_id" in action:
+            legacy = action.pop("stored_action_id")
+            if action.get("action_id") is None:
+                action["action_id"] = legacy
+            elif action.get("action_id") != legacy:
+                return action, "action_id and stored_action_id disagree"
+        return action, None
+
+    @staticmethod
+    def _call_action_is_readonly(action: dict[str, Any]) -> bool:
+        """Conservatively inspect a stored action contract before parallel admission."""
+        action_id = action.get("action_id")
+        if not isinstance(action_id, str) or not action_id.strip():
+            return False
+        try:
+            split = actions_api.split_action_id(action_id.strip())
+            if split is None:
+                return False
+            site_key, _shape_key = split
+            signature, _valid = actions_api.find_action(site_key, action_id.strip())
+            if not isinstance(signature, dict):
+                # An unknown action resolves to a pre-execution failure, so admitting it to a
+                # read-only batch cannot execute a write. It is still useful to batch the error.
+                return True
+            contract = signature.get("output_contract") if isinstance(signature.get("output_contract"), dict) else {}
+            effect = str(contract.get("effect_class") or signature.get("effect_class") or "read_only").strip().casefold()
+            kind = str(contract.get("task_kind") or signature.get("task_kind") or "extract_value").strip().casefold()
+            return effect == "read_only" and kind != "mutate"
+        except Exception:  # noqa: BLE001 - uncertainty is never parallelized as read-only
+            return False
+
+    @classmethod
+    def _readonly_candidate(cls, action: dict[str, Any]) -> bool:
+        """Whether an action is safe to submit to Compass's read-only batch pipeline.
+
+        This is an admission optimization, not a safety gate: Compass still re-classifies the
+        fully resolved leaf and applies scope, write, and commit checks before execution.
+        """
+        typ = action.get("type")
+        if typ not in READONLY_BATCH_TYPES or action.get("session"):
+            return False
+        if typ == "ensure_map":
+            return True
+        if typ == "run_step":
+            effect = str(action.get("effect_class") or "read_only").strip().casefold()
+            kind = str(action.get("task_kind") or "extract_value").strip().casefold()
+            return effect == "read_only" and kind != "mutate"
+        return cls._call_action_is_readonly(action)
+
+    def _session_rejection_payload(self, sess: _ManagedSession, status: str, error: str) -> dict[str, Any]:
+        # Admission failures happen before the action exists in engine state. Keep them lightweight
+        # and non-terminal rather than concurrently reading mutable interactive state for a receipt.
+        payload = self._error(status, error, session_id=sess.session_id)
+        payload["terminal"] = False
+        payload["closed"] = False
+        return payload
+
+    def _try_enqueue_readonly(
+        self,
+        sess: _ManagedSession,
+        raw_actions: list[dict[str, Any]],
+        *,
+        strict_batch: bool,
+    ) -> tuple[list[_ReadonlyRequest] | None, dict[str, Any] | None]:
+        """Validate and enqueue read-only work atomically for one session.
+
+        Validation, action-id allocation, policy checks, queue mutation, and write/close
+        exclusion are the short critical section. Blocking browser/mapping execution happens
+        only in the single per-session batch runner, which can use Compass's own parallel leaf
+        execution without concurrent mutation of engine control-plane state.
+        """
+        start_runner = False
+        with sess.cond:
+            if sess.closing or sess.closed or sess.terminal:
+                if len(raw_actions) == 1 and not strict_batch:
+                    return None, None  # the serialized path returns the normal closed/terminal rejection
+                return None, self._session_rejection_payload(sess, "closed", "interactive session is closed or terminal")
+            while sess.write_waiting and not sess.closing and not sess.closed and not sess.terminal:
+                sess.cond.wait()
+            if sess.closing or sess.closed or sess.terminal:
+                if len(raw_actions) == 1 and not strict_batch:
+                    return None, None
+                return None, self._session_rejection_payload(sess, "closed", "interactive session is closed or terminal")
+
+            state = sess.engine._interactive_state
+            allowed_hosts = state.get("allowed_hosts") if isinstance(state, dict) else None
+            validated: list[CompassAction] = []
+            queued = [request.engine_action for request in sess.readonly_queue]
+            try:
+                for raw in raw_actions:
+                    if strict_batch and not self._readonly_candidate(raw):
+                        return None, self._session_rejection_payload(
+                            sess, "invalid_action",
+                            "compass_run_batch accepts only independent read-only run_step, call_action, or ensure_map actions",
+                        )
+                    engine_action = sess.engine._validated_incoming_action(raw, batch_actions=[*queued, *validated])
+                    policy_error = sess.engine._interactive_host_policy_error(engine_action, allowed_hosts)
+                    if policy_error and engine_action.type == "call_action":
+                        policy_error = "private action catalog access denied by host/auth policy"
+                    if policy_error:
+                        return None, self._session_rejection_payload(sess, "blocked_policy", policy_error)
+                    validated.append(engine_action)
+            except (TypeError, ValueError) as e:
+                return None, self._session_rejection_payload(sess, "invalid_action", f"invalid interactive action: {e}")
+
+            requests = [_ReadonlyRequest(raw, engine_action) for raw, engine_action in zip(raw_actions, validated)]
+            sess.engine._used_action_ids.update(action.id for action in validated)
+            sess.readonly_queue.extend(requests)
+            sess.inflight_readonly += len(requests)
+            if not sess.readonly_runner_active:
+                sess.readonly_runner_active = True
+                start_runner = True
+            sess.cond.notify_all()
+
+        if start_runner:
+            try:
+                threading.Thread(
+                    target=self._readonly_batch_runner,
+                    args=(sess,),
+                    name=f"atlas-compass-readonly-batch-{sess.session_id[:8]}",
+                    daemon=True,
+                ).start()
+            except Exception as e:  # noqa: BLE001 - thread creation failure must fail closed, never strand callers
+                with sess.cond:
+                    for request in requests:
+                        if request in sess.readonly_queue:
+                            sess.readonly_queue.remove(request)
+                    sess.inflight_readonly = max(0, sess.inflight_readonly - len(requests))
+                    sess.readonly_runner_active = False
+                    sess.closed = True
+                    sess.terminal = True
+                    sess.cond.notify_all()
+                return None, self._error(
+                    "session_error",
+                    f"could not start read-only execution worker: {type(e).__name__}: {_safe_error_text(e, max_chars=200)}",
+                    session_id=sess.session_id,
+                )
+        return requests, None
+
+    def _finish_batch_terminal(self, sess: _ManagedSession, state: dict[str, Any], terminal: Any,
+                               actions: list[CompassAction]) -> list[dict[str, Any]]:
+        sess.engine._finish_interactive_terminal(state, terminal)
+        return [sess.engine._interactive_action_payload(action) for action in actions]
+
+    def _execute_validated_readonly_actions(self, sess: _ManagedSession,
+                                            actions: list[CompassAction]) -> list[dict[str, Any]]:
+        """Execute one validated read-only batch as the only writer to engine state.
+
+        The session manager keeps every close/write/status path excluded while this runs. The
+        method mirrors ``execute_interactive_action``'s budget, approval, and terminal handling,
+        but passes the complete batch to Compass so independent read-only leaves on distinct
+        hosts use Compass's verified parallel leaf execution.
+        """
+        engine = sess.engine
+        state = engine._interactive_state
+        if state is None or state.get("closed"):
+            rejection = engine._interactive_rejection("closed", "interactive session is closed", terminal=True)
+            return [rejection for _action in actions]
+        terminal_existing = state.get("terminal_result")
+        if terminal_existing is not None:
+            rejection = engine._interactive_rejection(
+                terminal_existing.status,
+                f"interactive session is already terminal ({terminal_existing.status})",
+                terminal=True,
+            )
+            return [rejection for _action in actions]
+
+        tracker = state["tracker"]
+        started = state["started"]
+        try:
+            engine._require_time("interactive read-only batch")
+        except DeadlineExceeded as e:
+            terminal = engine._interactive_terminal_budget_result(state, str(e), timeout=True)
+            return self._finish_batch_terminal(sess, state, terminal, actions)
+        exhausted = tracker.exhausted()
+        if exhausted:
+            terminal = engine._interactive_terminal_budget_result(state, exhausted, timeout="time budget" in exhausted)
+            return self._finish_batch_terminal(sess, state, terminal, actions)
+
+        tracker.start_turn()
+        engine._turn_index = tracker.turns
+        engine._unlock_writes_for_new_turn()
+        repeated = engine._repeated_failed_action(actions)
+        if repeated is not None:
+            engine._record_simple_trace(repeated, "skipped", error="identical action already failed twice; stopping for no progress")
+            terminal = engine._no_progress_result(started, state["spec"], repeated=repeated)
+            return self._finish_batch_terminal(sess, state, terminal, actions)
+
+        progress_before = engine._progress_total()
+        try:
+            terminal = engine._execute_batch(actions, tracker)
+            if engine._approval_violation is not None:
+                terminal = engine._make_result(
+                    status="failed", result=None,
+                    reason=str(engine._approval_violation.get("error") or "approval violation"),
+                    latency_s=time.perf_counter() - started,
+                )
+            elif engine._approval_override is not None:
+                over = engine._approval_override
+                terminal = engine._make_result(status="approval_required", result=None, reason=over["reason"],
+                                               latency_s=time.perf_counter() - started, metadata=over)
+            elif terminal is not None:
+                engine._require_time("terminal action")
+                terminal.latency_s = time.perf_counter() - started
+                if terminal.status == "completed":
+                    engine._maybe_save_plan_record()
+                    if engine._plan_save_reason:
+                        terminal.metadata["plan_save"] = engine._plan_save_reason
+            elif engine._note_turn_no_progress(progress_before, state["spec"].no_progress_turns):
+                terminal = engine._no_progress_result(started, state["spec"])
+        except DeadlineExceeded as e:
+            terminal = engine._interactive_terminal_budget_result(state, str(e), timeout=True)
+        except Exception as e:  # noqa: BLE001 - interactive execution is fail-closed at the session boundary
+            terminal = engine._make_result(status="failed", result=None,
+                                           reason=f"interactive action execution failed: {type(e).__name__}: {str(e)[:240]}",
+                                           latency_s=time.perf_counter() - started,
+                                           errors=[str(e)])
+
+        if terminal is not None:
+            return self._finish_batch_terminal(sess, state, terminal, actions)
+        return [engine._interactive_action_payload(action) for action in actions]
+
+    def _readonly_batch_runner(self, sess: _ManagedSession) -> None:
+        """Coalesce simultaneous read-only MCP calls into one safe Compass batch."""
+        while True:
+            time.sleep(READONLY_BATCH_WINDOW_S)
+            with sess.cond:
+                if not sess.readonly_queue:
+                    sess.readonly_runner_active = False
+                    sess.cond.notify_all()
+                    return
+                requests = []
+                while sess.readonly_queue:
+                    requests.append(sess.readonly_queue.popleft())
+
+            try:
+                raw_payloads = self._execute_validated_readonly_actions(
+                    sess, [request.engine_action for request in requests])
+                responses = [self._shape_payload(payload, sess) for payload in raw_payloads]
+                if len(responses) < len(requests):
+                    filler = responses[-1] if responses else self._error("session_error", "batch result missing")
+                    responses.extend([filler] * (len(requests) - len(responses)))
+                terminal = any(bool(response.get("terminal")) for response in responses)
+                closed = any(bool(response.get("closed")) for response in responses)
+            except Exception as e:  # noqa: BLE001 - callers must receive a structured terminal failure
+                responses = [self._error(
+                    "session_error",
+                    f"read-only batch failed closed: {type(e).__name__}: {_safe_error_text(e, max_chars=200)}",
+                    session_id=sess.session_id,
+                ) for _request in requests]
+                terminal = True
+                closed = True
+
+            with sess.cond:
+                sess.inflight_readonly = max(0, sess.inflight_readonly - len(requests))
+                sess.last_used = self._now()
+                sess.terminal = sess.terminal or terminal
+                sess.closed = sess.closed or closed
+                sess.cond.notify_all()
+            for request, response in zip(requests, responses):
+                request.response = response
+                request.event.set()
+
+    @staticmethod
+    def _restore_withheld_abstain_reason(action: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+        """Keep a clean abstention's caller reason visible when only its payload was withheld."""
+        if action.get("type") != "abstain" or action.get("result") is None:
+            return payload
+        reason = payload.get("reason")
+        if payload.get("status") not in {"abstained", "not_found"} or payload.get("result") is not None:
+            return payload
+        if not isinstance(reason, str) or not reason.startswith("abstain result withheld"):
+            return payload
+        original = action.get("reason")
+        if not isinstance(original, str) or not original.strip():
+            return payload
+        restored = dict(payload)
+        restored["withheld_reason"] = reason
+        restored["result_withheld"] = True
+        restored["caller_reason"] = original.strip()
+        restored["reason"] = f"{original.strip()} ({reason})"
+        if restored.get("error") == reason:
+            restored["error"] = None
+        return restored
+
     def _close_and_mark(self, sess: _ManagedSession) -> dict[str, Any]:
-        with sess.lock:
+        with sess.cond:
+            while sess.inflight_readonly > 0:
+                sess.cond.wait()
             try:
                 return sess.engine.close_interactive()
             finally:
@@ -527,7 +848,11 @@ class CompassSessionManager:
 
     def _expire_if_idle(self, sess: _ManagedSession) -> dict[str, Any] | None:
         close_error: Exception | None = None
-        with sess.lock:
+        with sess.cond:
+            if self._now() - sess.last_used < self.policy.session_ttl_s:
+                return None
+            while sess.inflight_readonly > 0:
+                sess.cond.wait()
             if self._now() - sess.last_used < self.policy.session_ttl_s:
                 return None
             sess.closed = True
@@ -881,14 +1206,9 @@ class CompassSessionManager:
     def execute_action(self, session_id: Any, action: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(action, dict):
             return self._error("invalid_request", "action must be a JSON object")
-        if action.get("type") == "call_action" and "stored_action_id" in action:
-            # ``action_id`` is canonical; keep the old wire spelling as a narrow compatibility alias.
-            action = dict(action)
-            legacy = action.pop("stored_action_id")
-            if action.get("action_id") is None:
-                action["action_id"] = legacy
-            elif action.get("action_id") != legacy:
-                return self._error("invalid_request", "action_id and stored_action_id disagree")
+        action, alias_error = self._normalize_action_wire(action)
+        if alias_error:
+            return self._error("invalid_request", alias_error)
         if _payload_bytes(action) > MAX_TOOL_INPUT_BYTES:
             return self._error("invalid_request", f"action input exceeds {MAX_TOOL_INPUT_BYTES} bytes")
         sess = self._get(session_id)
@@ -897,26 +1217,103 @@ class CompassSessionManager:
         expired = self._expire_if_idle(sess)
         if expired is not None:
             return expired
+
+        if self._readonly_candidate(action):
+            requests, rejection = self._try_enqueue_readonly(sess, [action], strict_batch=False)
+            if rejection is not None:
+                return rejection
+            if requests is not None:
+                request = requests[0]
+                request.event.wait()
+                return request.response or self._error("session_error", "read-only action worker stopped before responding")
+
         try:
-            with sess.lock:
+            with sess.cond:
+                sess.write_waiting += 1
+                while sess.inflight_readonly > 0 and not sess.closed and not sess.terminal:
+                    sess.cond.wait()
+                sess.write_waiting -= 1
+                sess.cond.notify_all()
                 payload = sess.engine.execute_interactive_action(action)
                 sess.last_used = self._now()
                 sess.terminal = bool(payload.get("terminal"))
                 sess.closed = bool(payload.get("closed")) or sess.closed
         except Exception as e:  # noqa: BLE001 - engine failure terminates the session fail-closed
-            with sess.lock:
+            with sess.cond:
+                sess.write_waiting = max(0, sess.write_waiting)
                 sess.closed = True
                 sess.terminal = True
                 try:
                     sess.engine.close_interactive()
                 except Exception:  # noqa: BLE001 - preserve the original execution error
                     pass
+                sess.cond.notify_all()
             return self._error(
                 "session_error",
                 f"interactive action failed closed: {type(e).__name__}: {_safe_error_text(e, max_chars=200)}",
                 session_id=sess.session_id,
             )
+        payload = self._restore_withheld_abstain_reason(action, payload)
         return self._shape_payload(payload, sess)
+
+    def execute_batch(self, session_id: Any, actions: Any) -> dict[str, Any]:
+        """Run one explicit batch of independently safe read-only actions."""
+        if not isinstance(actions, list) or not actions:
+            return self._error("invalid_request", "actions must be a non-empty JSON array")
+        if len(actions) > MAX_BATCH_ACTIONS:
+            return self._error("invalid_request", f"action batch exceeds {MAX_BATCH_ACTIONS} actions")
+        if _payload_bytes(actions) > MAX_TOOL_INPUT_BYTES:
+            return self._error("invalid_request", f"action batch input exceeds {MAX_TOOL_INPUT_BYTES} bytes")
+        normalized: list[dict[str, Any]] = []
+        for item in actions:
+            if not isinstance(item, dict):
+                return self._error("invalid_request", "every batch action must be a JSON object")
+            action, alias_error = self._normalize_action_wire(item)
+            if alias_error:
+                return self._error("invalid_request", alias_error)
+            normalized.append(action)
+        for action in normalized:
+            if not self._readonly_candidate(action):
+                return self._error(
+                    "invalid_action",
+                    "compass_run_batch accepts only independent read-only run_step, call_action, or ensure_map actions",
+                )
+        sess = self._get(session_id)
+        if sess is None:
+            return self._error("invalid_session", "unknown or expired session_id")
+        expired = self._expire_if_idle(sess)
+        if expired is not None:
+            return expired
+
+        requests, rejection = self._try_enqueue_readonly(sess, normalized, strict_batch=True)
+        if rejection is not None:
+            return rejection
+        if requests is None:
+            return self._error("session_error", "read-only batch could not be admitted")
+        responses = []
+        for request in requests:
+            request.event.wait()
+            responses.append(request.response or self._error("session_error", "read-only batch worker stopped before responding"))
+        base = dict(responses[-1]) if responses else self._error("session_error", "read-only batch returned no responses")
+        entries = []
+        for response in responses:
+            action_payload = response.get("action") if isinstance(response.get("action"), dict) else {}
+            untrusted = response.get("untrusted_data") if isinstance(response.get("untrusted_data"), dict) else {}
+            entries.append({
+                "id": action_payload.get("id") or response.get("action_id"),
+                "type": action_payload.get("type"),
+                "status": action_payload.get("status") or response.get("status"),
+                "output": untrusted.get("action_output"),
+                "error": action_payload.get("error"),
+                "diagnostic": response.get("diagnostic"),
+            })
+        if not base.get("terminal"):
+            first_bad = next((entry for entry in entries if entry.get("status") not in {"ok", "skipped"}), None)
+            base["ok"] = first_bad is None
+            base["status"] = "ok" if first_bad is None else first_bad.get("status") or "failed"
+        base["batch_size"] = len(entries)
+        base["batch"] = entries
+        return _bounded_payload(base)
 
     def session_status(self, session_id: Any) -> dict[str, Any]:
         sess = self._get(session_id)
@@ -926,11 +1323,13 @@ class CompassSessionManager:
         if expired is not None:
             return expired
         try:
-            with sess.lock:
+            with sess.cond:
+                while sess.inflight_readonly > 0 and not sess.closed and not sess.terminal:
+                    sess.cond.wait()
                 payload = sess.engine.interactive_status()
                 sess.last_used = self._now()
         except Exception as e:  # noqa: BLE001 - status construction is part of the trusted boundary
-            with sess.lock:
+            with sess.cond:
                 sess.closed = True
                 sess.terminal = True
                 try:
@@ -971,13 +1370,16 @@ class CompassSessionManager:
             sessions = list(self._sessions.values())
             self._sessions.clear()
         for sess in sessions:
-            with sess.lock:
+            with sess.cond:
+                while sess.inflight_readonly > 0:
+                    sess.cond.wait()
                 sess.closed = True
                 sess.terminal = True
                 try:
                     sess.engine.close_interactive()
                 except Exception:  # noqa: BLE001 - shutdown must continue releasing the remaining sessions
                     pass
+                sess.cond.notify_all()
         if threading.current_thread() is not self._sweeper:
             self._sweeper.join(timeout=1.0)
 

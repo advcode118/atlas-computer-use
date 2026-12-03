@@ -33,11 +33,20 @@ Use the most reusable verified capability that fits:
 
 Leaf actions should extract raw page data. Do not ask a leaf action to rank, sum, compare, filter, or do arithmetic.
 
-Independent reads may be batched only when they truly have no data or browser-state dependency. Never parallelise dependent session state, writes, or a commit-gated path.
+Independent reads may be batched only when they truly have no data or browser-state dependency. Prefer `compass_run_batch` for several independent read-only `run_step`, `call_action`, or `ensure_map` actions; independent single calls may also execute concurrently server-side. Never parallelise dependent session state, writes, terminal calls, compute, create/inspect actions, or a commit-gated path.
 
 ## 4. Always compute deterministically
 
-Use `compass_compute` for every arithmetic operation, ranking, sorting, comparison, aggregation, filtering, count, difference, ratio, date calculation, or selection among extracted records. Never do mental arithmetic or ranking in the host model, even for easy values. Prefer the safe helpers (`get`, `where`, `pluck`, `first`, `any`, `all`, `date_iso`, `date_diff_days`) when they express the derivation.
+Use `compass_compute` for every arithmetic operation, ranking, sorting, comparison, aggregation, filtering, count, difference, ratio, date calculation, or selection among extracted records. Never do mental arithmetic or ranking in the host model, even for easy values.
+
+The complete compute helper allowlist is: `len`, `sum`, `min`, `max`, `sorted`, `round`, `abs`, `int`, `float`, `str`, `bool`, `list`, `pluck`, `where`, `first`, `join`, `get`, `replace`, `lower`, `upper`, `strip`, `lstrip`, `rstrip`, `removeprefix`, `removesuffix`, `startswith`, `endswith`, `split`, `any`, `all`, `zip`, `enumerate`, `date_iso`, `date_diff_days`, `parse_date`, `fromisoformat`, `strptime`, and `days_between`.
+
+Compute syntax rules are strict:
+
+- Index rows and dictionaries directly or with the helper: `rows[0]["field"]` or `get(row, "field", None)`. Never use `row.get(...)`; method calls are not part of the compute surface.
+- Slicing is unsupported (`s[1:]`, `rows[:3]`, and similar forms are rejected).
+- Strip prefixes/symbols with helpers instead: `removeprefix(s, "v")`, `strip(s, "£")`, `lstrip(s)`, `rstrip(s)`, or `replace(s, old, "", 1)`.
+- Use `startswith`/`endswith` for prefix and suffix tests, and `split`/`join` for token rewriting.
 
 Inputs must come from verified references such as `@action_id.output...` or from earlier grounded compute outputs. Do not paste copied web values into compute as fresh literals when a reference exists.
 
@@ -68,6 +77,7 @@ Use `compass_status` when you need the current receipts, `available_finish_refs`
 Call `compass_finish` only when the answer is fully grounded:
 
 - Use compact JSON with exactly the keys the user requested.
+- When the goal asks for a numeric comparison, difference, ratio, ranking, or summary, use `compass_compute` over verified `@step` references to compute a concise grounded `summary` string as well as any structured numeric fields, then reference that computed string in the finish payload.
 - Every web-derived value must be a reference such as `@action_id.output...` or a reference to grounded compute output. Do not copy a verified value into a fresh literal.
 - For derived labels, winners, or branch names, compute them with a ternary expression in `compass_compute` over verified inputs (e.g., `row_a["name"] if a > b else row_b["name"]`, or `'label_a' if cond else 'label_b'` using verbatim goal labels) and reference `@calc.output` in `compass_finish`.
 - Include `sources` naming the successful action ids that ground the answer.
@@ -77,7 +87,7 @@ Call `compass_finish` only when the answer is fully grounded:
 
 ## 8. Abstain cleanly when evidence is absent or blocked
 
-Call `compass_abstain` when the requested fact/item is genuinely absent, external controls block every allowed path, authentication is unavailable, the evidence is unverified, or budgets are exhausted. Never fabricate a value, fill gaps from memory, or present an unverified guess as a result.
+Call `compass_abstain` when the requested fact/item is genuinely absent, external controls block every allowed path, authentication is unavailable, the evidence is unverified, or budgets are exhausted. Never fabricate a value, fill gaps from memory, or present an unverified guess as a result. Pass `result=None` unless every value in the partial payload is grounded in verified `@step.output` references or target-specific verified absence `sources`; ungrounded payloads are withheld, while the caller's evidence-based reason remains the abstention reason.
 
 ## 9. Session hygiene
 

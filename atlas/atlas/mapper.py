@@ -432,6 +432,11 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
         else:
             crawl_data = json.loads(cpath.read_text(encoding="utf-8"))
             log(f"using cached crawl {cpath.name}: {len(crawl_data['pages'])} pages")
+    elif recrawl:
+        # A caller-supplied fresh crawl (notably the zero-Chromium single-page bootstrap) is still the
+        # crawl of record: automap failure classification and block reporting read this same file.
+        cpath.parent.mkdir(parents=True, exist_ok=True)
+        cpath.write_text(json.dumps(crawl_data), encoding="utf-8")
     t_crawl = time.perf_counter() - t_start
     base_host = (crawl_data.get("site") or site).split("#", 1)[0].lower()
     built = cluster.build(crawl_data)
@@ -668,9 +673,131 @@ def terminal_artifact_index(crawl_data: dict) -> list[dict]:
     return out[:500]
 
 
+DIGEST_MAX_HEADINGS = 20
+DIGEST_HEADING_CHARS = 100
+DIGEST_MAX_LINKS = 25
+DIGEST_MAX_TABLES = 4
+DIGEST_TABLE_SAMPLE_ROWS = 3
+DIGEST_TEXT_PREVIEW_CHARS = 2800
+
+
+def _compact_page_digest(page: dict) -> dict:
+    """Bounded per-page digest persisted in m['pages'][i]['digest'] for Shot 1 visibility."""
+    title = str(page.get("title") or "").strip()[:120]
+    headings: list[str] = []
+    for h in page.get("headings") or []:
+        text = (h.get("text") if isinstance(h, dict) else str(h)) or ""
+        text = " ".join(str(text).split())[:DIGEST_HEADING_CHARS]
+        if text:
+            headings.append(text)
+            if len(headings) >= DIGEST_MAX_HEADINGS:
+                break
+
+    links: list[dict] = []
+    seen_hrefs: set[str] = set()
+
+    def _add_link(text: str, href: str) -> None:
+        href = str(href or "").strip()
+        if not href or href in seen_hrefs or len(links) >= DIGEST_MAX_LINKS:
+            return
+        seen_hrefs.add(href)
+        clean_text = " ".join(str(text or "").split())[:80]
+        links.append({"text": clean_text, "href": href[:240]})
+
+    for item in page.get("links") or []:
+        if isinstance(item, dict):
+            _add_link(item.get("text") or "", item.get("href") or item.get("url") or "")
+        if len(links) >= DIGEST_MAX_LINKS:
+            break
+    if len(links) < DIGEST_MAX_LINKS:
+        for group in page.get("link_groups") or []:
+            if not isinstance(group, dict):
+                continue
+            for href, text in zip(group.get("hrefs") or [], group.get("texts") or []):
+                if not str(text or "").strip():
+                    continue
+                _add_link(text, href)
+                if len(links) >= DIGEST_MAX_LINKS:
+                    break
+            if len(links) >= DIGEST_MAX_LINKS:
+                break
+    if len(links) < DIGEST_MAX_LINKS:
+        for group in page.get("link_groups") or []:
+            if not isinstance(group, dict):
+                continue
+            for href, text in zip(group.get("hrefs") or [], group.get("texts") or []):
+                _add_link(text, href)
+                if len(links) >= DIGEST_MAX_LINKS:
+                    break
+            if len(links) >= DIGEST_MAX_LINKS:
+                break
+
+    tables: list[dict] = []
+    for tbl in page.get("tables") or []:
+        if not isinstance(tbl, dict) or len(tables) >= DIGEST_MAX_TABLES:
+            continue
+        headers = [" ".join(str(c or "").split())[:60] for c in (tbl.get("headers") or [])[:12]]
+        sample_rows = []
+        for row in (tbl.get("sample_rows") or [])[:DIGEST_TABLE_SAMPLE_ROWS]:
+            if isinstance(row, (list, tuple)):
+                sample_rows.append([" ".join(str(c or "").split())[:80] for c in row[:12]])
+        if any(headers) or sample_rows:
+            tables.append({"headers": headers, "sample_rows": sample_rows})
+    if not tables:
+        for grp in page.get("item_groups") or []:
+            if not isinstance(grp, dict) or not grp.get("table_headers") or len(tables) >= DIGEST_MAX_TABLES:
+                continue
+            headers = [" ".join(str(c or "").split())[:60] for c in (grp.get("table_headers") or [])[:12]]
+            sample_rows = []
+            for sample_key in ("sample_text", "second_text"):
+                val = " ".join(str(grp.get(sample_key) or "").split())[:80]
+                if val:
+                    sample_rows.append([val])
+            tables.append({"headers": headers, "sample_rows": sample_rows[:DIGEST_TABLE_SAMPLE_ROWS]})
+    if len(tables) < DIGEST_MAX_TABLES:
+        for kv in page.get("kv_tables") or []:
+            if not isinstance(kv, dict) or len(tables) >= DIGEST_MAX_TABLES:
+                continue
+            rows = []
+            for row in (kv.get("rows") or [])[:DIGEST_TABLE_SAMPLE_ROWS]:
+                if isinstance(row, (list, tuple)) and len(row) >= 2:
+                    rows.append([" ".join(str(row[0] or "").split())[:80],
+                                 " ".join(str(row[1] or "").split())[:80]])
+            if rows:
+                tables.append({"headers": [], "sample_rows": rows})
+
+    raw_preview = str(page.get("text_preview") or "").strip()
+    if raw_preview:
+        text_preview = raw_preview[:DIGEST_TEXT_PREVIEW_CHARS]
+    else:
+        parts: list[str] = []
+        if title:
+            parts.append(title)
+        parts.extend(headings[:10])
+        for lf in (page.get("text_leaves") or [])[:20]:
+            if isinstance(lf, dict) and lf.get("text"):
+                parts.append(str(lf["text"]).strip())
+        for kv in (page.get("kv_tables") or [])[:2]:
+            for row in (kv.get("rows") or [])[:8]:
+                if isinstance(row, (list, tuple)) and len(row) >= 2:
+                    parts.append(f"{row[0]}: {row[1]}")
+        for grp in (page.get("item_groups") or [])[:3]:
+            if isinstance(grp, dict) and grp.get("sample_text"):
+                parts.append(str(grp["sample_text"]).strip())
+        text_preview = "\n".join(dict.fromkeys(p for p in parts if p))[:DIGEST_TEXT_PREVIEW_CHARS]
+
+    return {
+        "title": title,
+        "headings": headings,
+        "links": links,
+        "tables": tables,
+        "text_preview": text_preview,
+    }
+
+
 def page_index(crawl_data, cfg, templates):
-    """Instance-level index: every crawled page (title, h1, headings) and every in-site link seen (anchor texts),
-    even pages never visited. This is what lets a nav task open a deep page in one shot."""
+    """Instance-level index: every crawled page (title, h1, headings, compact digest) and every in-site link seen
+    (anchor texts), even pages never visited. This is what lets a nav task open a deep page in one shot."""
     import re as _re
     from .codegen import classify
     allow, deny = _re.compile(cfg["allow"]), _re.compile(cfg["deny"])
@@ -683,10 +810,13 @@ def page_index(crawl_data, cfg, templates):
         controls = [c for c in (p.get("buttons") or [])[:24] if isinstance(c, dict)]
         artifacts = [clean for a in (p.get("terminal_artifacts") or [])
                      if (clean := clean_terminal_artifact(a))]
+        digest = _compact_page_digest(p)
         pages.append({"url": p["url"], "title": p.get("title", "")[:120],
                       "h1": next((h["text"] for h in p.get("headings", []) if h["tag"] == "h1"), "")[:120],
-                      "headings": [h["text"][:60] for h in p.get("headings", [])[:10]],
+                      "headings": [h["text"][:DIGEST_HEADING_CHARS] for h in p.get("headings", [])[:DIGEST_MAX_HEADINGS]],
                       "template": t["id"] if t else None,
+                      "digest": digest,
+                      **({"content_type": p["content_type"]} if p.get("content_type") else {}),
                       **({"controls": controls} if controls else {}),
                       **({"terminal_artifacts": artifacts} if artifacts else {})})
         seen.add(p["url"])

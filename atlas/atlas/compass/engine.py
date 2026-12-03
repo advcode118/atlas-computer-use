@@ -41,6 +41,8 @@ from .site_registry import SiteRegistry
 from .safety import GrantedScope, check_scope, classify_effect
 
 
+_SITE_REGISTRY_ENSURE_MAP = SiteRegistry.ensure_map
+
 PLANNER_SYSTEM = """You are the planning and reasoning stage of Atlas Compass.
 Atlas executes browser leaf steps separately and returns verified execution receipts. You do not browse directly,
 do not write browser code, and never use parametric memory for facts that must come from the web.
@@ -56,8 +58,9 @@ Action types:
    "task_kind":"extract_value|extract_records|navigate|mutate",
    "effect_class":"read_only|session_write|external_commit",
    "output_schema":{},"postcondition":{},"session":"<optional label>","depends_on":["step-0"]}
-   For extract_records, output_schema may use {"fields":["name","amount"],"field_types":{"name":"string","amount":"number"},"min_items":1,"max_items":100,
-   "strict_fields":true}; declare field_types for every numeric or boolean field. postcondition may use url_contains, url_regex, text_contains, not_text_contains, min_items
+   For extract_records, output_schema may use {"fields":["name","amount"],"field_types":{"name":"string","amount":"number"},"min_items":1,
+   "strict_fields":true}; declare field_types for every numeric or boolean field. Omit max_items for exhaustive index/release tables so
+   a complete 150-300 row extraction neither truncates nor fails a guessed cap. postcondition may use url_contains, url_regex, text_contains, not_text_contains, min_items
    or max_items. Make each step atomic. Use extract_records for tables/lists. Use mutate only for in-session changes. Use
    external_commit only for irreversible outside-world submission/payment/deletion/sending. Reuse the same session
    label only when later browser state genuinely depends on an earlier step. The context lists active session labels/ids.
@@ -75,15 +78,18 @@ Action types:
 6. {"type":"compute","id":"calc-1","expression":"<safe expression>","inputs":{"name":"@step-1.output"},
    "depends_on":["step-1"]} — deterministic arithmetic/comparison/sorting over verified values. Supported functions:
    len, sum, min, max, sorted, round, abs, int (including int(s, base) such as int(s, 16)), float, str, bool, list,
-   pluck, where, first, join, get, replace, lower, upper, strip, split, any, all, zip, enumerate, date_iso,
+   pluck, where, first, join, get, replace, lower, upper, strip, lstrip, rstrip, removeprefix, removesuffix,
+   startswith, endswith, split, any, all, zip, enumerate, date_iso,
    date_diff_days, parse_date, fromisoformat, strptime, days_between.
    For sorted/min/max/sum, key may be a field-path string; pluck(rows, "field") extracts a field list,
-   where(rows, "field", "<", value) filters, and get(row, "field", None) reads an optional field cleanly.
+   where(rows, "field", "<", value) filters, and get(row, "field", None) reads an optional field cleanly. get also accepts
+   an integer list index, replace accepts an optional count, and strip/lstrip/rstrip accept optional chars.
    extract_records output is a top-level list: reference it as @step.output, then index or aggregate its records in compute.
 7. {"type":"finish","id":"finish","result":<final JSON result>,"sources":["step-1","calc-1"]} — only when every web
    fact in result is grounded in successful verified receipts or computes derived from them.
-8. {"type":"abstain","id":"abstain","result":{"found":false},"reason":"<why>"} — when evidence is missing, blocked,
-   external, or not found. Never invent a value.
+8. {"type":"abstain","id":"abstain","result":null,"reason":"<why>"} — when evidence is missing, blocked,
+   external, or not found. result must be null unless every field is grounded in verified @step.output references
+   (or verified target-specific absence evidence named in sources). Never invent a value.
 9. {"type":"request_approval","id":"approval","reason":"<what needs approval>"} — for an external commit when the
    caller has not explicitly approved commits.
 
@@ -127,6 +133,9 @@ Planning rules:
   decide whether a different, justified step is appropriate.
 - If a receipt is failed, abstained, external, blocked, or unverified, either choose a genuinely different evidence path
   or abstain. Do not fill gaps from memory.
+- When the goal asks for a comparison, difference, growth, or change without mandating a rigid key schema, include a
+  concise grounded "summary" string computed in the compute action (for example with an f-string over verified values),
+  alongside the underlying grounded fields.
 - Final results should be compact JSON using exactly the keys requested by the goal. Include no unsupported extra keys.
   Every final value must be an @reference to verified leaf output or to a compute derived from such output; never copy
   an answer as a fresh literal.
@@ -169,7 +178,8 @@ LEAF_ACTION_TYPES = frozenset({"run_step", "call_action", "create_action"})
 REPLAYABLE_ACTION_TYPES = frozenset({"inspect_site", "ensure_map", "run_step", "call_action", "compute"})
 _COMPUTE_INPUT_FUNCTIONS = {
     "len", "sum", "min", "max", "sorted", "round", "abs", "int", "float", "str", "bool", "list",
-    "pluck", "where", "first", "join", "get", "replace", "lower", "upper", "strip", "split", "any", "all",
+    "pluck", "where", "first", "join", "get", "replace", "lower", "upper", "strip", "lstrip", "rstrip",
+    "removeprefix", "removesuffix", "startswith", "endswith", "split", "any", "all",
     "zip", "enumerate", "date_iso", "date_diff_days", "parse_date", "fromisoformat", "strptime", "days_between",
 }
 
@@ -2229,6 +2239,70 @@ class CompassEngine:
             return False
         return True
 
+    @staticmethod
+    def _strict_output_reference(token: str, leaf_id: str) -> bool:
+        parts = token.strip().lstrip("@").split(".")
+        return len(parts) >= 2 and parts[0] == leaf_id and parts[1] in ("output", "result", "value")
+
+    @classmethod
+    def _reference_occurrences(cls, value: Any) -> list[tuple[str, bool]]:
+        occurrences: list[tuple[str, bool]] = []
+        if isinstance(value, dict):
+            if isinstance(value.get("$ref"), str):
+                occurrences.append((value["$ref"], set(value) == {"$ref"}))
+                if set(value) == {"$ref"}:
+                    return occurrences
+            for child in value.values():
+                occurrences.extend(cls._reference_occurrences(child))
+            return occurrences
+        if isinstance(value, list):
+            for child in value:
+                occurrences.extend(cls._reference_occurrences(child))
+            return occurrences
+        if isinstance(value, str):
+            exact = _REF_EXACT_RE.match(value.strip())
+            if exact:
+                occurrences.append((exact.group(1), True))
+            for match in _REF_TEMPLATE_RE.finditer(value):
+                occurrences.append((match.group(1), False))
+        return occurrences
+
+    @staticmethod
+    def _contains_literal_value(value: Any, expected: Any) -> bool:
+        if isinstance(value, dict):
+            if set(value) == {"$ref"}:
+                return False
+            return any(CompassEngine._contains_literal_value(k, expected) or
+                       CompassEngine._contains_literal_value(v, expected) for k, v in value.items())
+        if isinstance(value, (list, tuple)):
+            return any(CompassEngine._contains_literal_value(v, expected) for v in value)
+        if _same_value(value, expected):
+            return True
+        return isinstance(value, str) and isinstance(expected, str) and bool(expected.strip()) and expected in value
+
+    @staticmethod
+    def _replay_action_staleness_values(action: CompassAction) -> tuple[Any, ...]:
+        return (action.host, action.site, action.start_url, action.task, action.output_schema,
+                action.postcondition, action.inputs, action.params, action.action_id, action.result,
+                action.expression)
+
+    def _cached_leaf_output_change_is_safe(self, leaf_id: str, expected: Any,
+                                           downstream: list[CompassAction]) -> bool:
+        """Changed replay output is safe only when every direct use is a fresh exact output reference."""
+        saw_consumer = False
+        for action in downstream:
+            for value in self._replay_action_staleness_values(action):
+                for token, exact_reference in self._reference_occurrences(value):
+                    root = token.strip().lstrip("@").split(".", 1)[0]
+                    if root != leaf_id:
+                        continue
+                    if not exact_reference or not self._strict_output_reference(token, leaf_id):
+                        return False
+                    saw_consumer = True
+                if self._contains_literal_value(value, expected):
+                    return False
+        return saw_consumer
+
     def _execute_replayed_plan(self, record: dict[str, Any], tracker: BudgetTracker,
                                *, action_policy: Callable[[CompassAction], str | None] | None = None) -> CompassResult:
         parts = self._valid_cached_plan(record)
@@ -2236,7 +2310,12 @@ class CompassEngine:
             raise PlanReplayError("cached plan record is malformed")
         raw_actions, raw_finish, _versions = parts
         actions, finish = self._namespaced_plan_actions(raw_actions, raw_finish)
+        positions = {action.id: index for index, action in enumerate(actions)}
         for action in actions:
+            if action.type == "ensure_map":
+                action.stale = False
+                if isinstance(action.raw, dict):
+                    action.raw["stale"] = False
             if action.type in LEAF_ACTION_TYPES and (action.task_kind == "mutate" or action.effect_class != "read_only"):
                 raise PlanReplayError("cached plan contains a write step")
         replay_ids = [action.id for action in actions] + [finish.id]
@@ -2302,9 +2381,12 @@ class CompassEngine:
                     if expected is missing_output:
                         raise PlanReplayError(f"cached leaf {action.id} has no verified output fingerprint")
                     if not _same_value(got, expected):
-                        raise PlanReplayError(
-                            f"replayed leaf {action.id} output changed; later cached steps may embed literals derived from it"
-                        )
+                        downstream = actions[positions.get(action.id, -1) + 1:] + [finish]
+                        if (self._plan_trust_domain != plan_cache.AUTONOMOUS_TRUST_DOMAIN
+                                or not self._cached_leaf_output_change_is_safe(action.id, expected, downstream)):
+                            raise PlanReplayError(
+                                f"replayed leaf {action.id} output changed; later cached steps may embed literals derived from it"
+                            )
                 pending = [action for action in pending if action.id not in executed_ids]
         finally:
             self._replay_contract_validation = False
@@ -2479,11 +2561,13 @@ class CompassEngine:
             raise DeadlineExceeded(f"{self._timeout_reason()} before/during {what}")
         return remaining
 
-    def _submit_tracked(self, fn: Callable[[], Any], what: str, spec: StepSpec | None = None) -> Future:
+    def _submit_tracked(self, fn: Callable[[], Any], what: str, spec: StepSpec | None = None, *,
+                        check_deadline: bool = True) -> Future:
         """Start one blocking worker call; it stays tracked until its result is consumed."""
         if not self._accepting:
             raise DeadlineExceeded(f"{self._timeout_reason()}; not accepting new work ({what})")
-        self._require_time(what)
+        if check_deadline:
+            self._require_time(what)
         if self._pool is None:
             self._pool = ThreadPoolExecutor(max_workers=self.max_parallel, thread_name_prefix="atlas-compass")
         future = self._pool.submit(fn)
@@ -3045,6 +3129,28 @@ class CompassEngine:
                 return payload
         return json.dumps({"context_truncated": True, "observations_newest_last": [], "already_verified_facts": []})
 
+    def _turn1_site_inventory(self, spec: GoalSpec) -> dict[str, Any]:
+        """Compact local host detail available before the first planner round-trip."""
+        if self.planner_calls or self.traces:
+            return {}
+        inventory: dict[str, Any] = {}
+        for host in sorted(goal_hosts(spec.goal))[:16]:
+            try:
+                inspect_kwargs = {"refresh": True} if _callable_accepts_kwarg(self.registry.inspect_site, "refresh") else {}
+                report = self.registry.inspect_site(host, **inspect_kwargs)
+                if hasattr(report, "to_dict"):
+                    body = report.to_dict()
+                elif isinstance(report, dict):
+                    body = report
+                else:
+                    body = {"output": report}
+                compact = self._compact_inspect_site_output(body)
+                if compact:
+                    inventory[host] = compact
+            except Exception as exc:  # noqa: BLE001 - inventory is advisory; planning remains the authority
+                inventory[host] = {"inspect_error": type(exc).__name__}
+        return inventory
+
     def _planner_prompt(self, spec: GoalSpec) -> str:
         observations = []
         for trace in self.traces[-30:]:
@@ -3129,6 +3235,7 @@ class CompassEngine:
                 continue
             row["guidance"] = "verified absence is terminal for this target; compute/finish or abstain from it"
             verified_absent_targets.append(row)
+        site_inventory = self._turn1_site_inventory(spec)
         ctx = {
             "goal": spec.goal,
             "commit_approved": bool(spec.commit_approved),
@@ -3149,6 +3256,8 @@ class CompassEngine:
             },
             "planner_errors_to_correct": self._planner_parse_errors[-4:],
         }
+        if site_inventory:
+            ctx["site_inventory"] = site_inventory
         return self._serialize_planner_context(ctx)
 
     def _diagnostic_host(self, host: Any) -> str | None:
@@ -3323,6 +3432,8 @@ class CompassEngine:
         prepared: dict[str, StepSpec] = {}
         parallel: list[tuple[CompassAction, StepSpec]] = []
         parallel_hosts: set[str] = set()
+        parallel_maps: list[tuple[CompassAction, dict[str, Any], float]] = []
+        parallel_map_hosts: set[str] = set()
         sequential: list[CompassAction] = []
 
         for action in ready:
@@ -3336,12 +3447,31 @@ class CompassEngine:
                     continue
                 prepared[action.id] = spec
                 host_key = normalize_host(spec.site or spec.start_url) or spec.site or ""
-                if (spec.effect_class == "read_only" and not spec.session_id and host_key
-                        and (allow_same_host_parallel or host_key not in parallel_hosts)):
+                if (spec.effect_class == "read_only" and not spec.session_id
+                        and host_key and (allow_same_host_parallel or host_key not in parallel_hosts)):
                     parallel_hosts.add(host_key)
                     parallel.append((action, spec))
                 else:
                     sequential.append((action, spec))
+            elif action.type == "ensure_map":
+                try:
+                    prepared_map = self._prepare_ensure_map_action(action)
+                except (ResolutionError, ValueError, TypeError) as exc:
+                    if self._consume_step(tracker):
+                        self._record_diagnosed_failure(action, "failed", error=str(exc),
+                                                       host=action.host or action.site)
+                    else:
+                        self._record_simple_trace(action, "skipped", error="planner action budget exhausted")
+                    continue
+                keyed_host = prepared_map["keyed_host"]
+                if keyed_host not in parallel_map_hosts:
+                    parallel_map_hosts.add(keyed_host)
+                    if self._consume_step(tracker):
+                        parallel_maps.append((action, prepared_map, time.perf_counter()))
+                    else:
+                        self._record_simple_trace(action, "skipped", error="planner action budget exhausted")
+                else:
+                    sequential.append(action)
             else:
                 sequential.append(action)
 
@@ -3357,6 +3487,8 @@ class CompassEngine:
             else:
                 self._execute_non_run(item, tracker)
 
+        self._run_parallel_ensure_maps(parallel_maps, tracker)
+
         for start in range(0, len(parallel), max(1, tracker.budgets.max_parallel)):
             chunk = parallel[start:start + tracker.budgets.max_parallel]
             if len(chunk) == 1:
@@ -3367,6 +3499,8 @@ class CompassEngine:
             for action, spec in chunk:
                 # Same admission gate as the sequential path: scope, auth state, effect, dedupe, budget.
                 if self._admit_run(action, spec, tracker):
+                    if action.type == "create_action" and not self._create_action_preexecute(action, spec):
+                        continue
                     runnable.append((action, spec))
             if not runnable:
                 continue
@@ -3435,6 +3569,162 @@ class CompassEngine:
 
     # ------------------------------------------------------------------ individual actions
 
+    def _registry_uses_verified_readonly_automap(self) -> bool:
+        if not isinstance(self.registry, SiteRegistry) or getattr(self.registry, "mapper", None) is not None:
+            return False
+        ensure = getattr(self.registry, "ensure_map", None)
+        implementation = getattr(ensure, "__func__", ensure)
+        return implementation is _SITE_REGISTRY_ENSURE_MAP
+
+    @staticmethod
+    def _mapping_info_write_or_audit_unsafe(info: Any) -> bool:
+        if not isinstance(info, dict):
+            return True
+        if any(bool(info.get(key)) for key in (
+            "write_observed", "writes_observed", "mutation_observed", "mutating", "unsafe",
+            "audit_incomplete", "unaudited",
+        )):
+            return True
+        effect = str(info.get("effect_class") or "read_only").strip().casefold()
+        if effect != "read_only":
+            return True
+        if info.get("side_effects"):
+            return True
+        evidence = info.get("evidence") if isinstance(info.get("evidence"), dict) else {}
+        requests = info.get("requests") or evidence.get("requests") or []
+        page_or_site = info.get("final_url") or info.get("site") or info.get("cache_key")
+        return any(request_is_write_for_read_only(req, page_or_site) for req in requests)
+
+    def _prepare_ensure_map_action(self, action: CompassAction) -> dict[str, Any]:
+        host = self._resolve_refs(action.host or action.site)
+        if not host:
+            raise ResolutionError("ensure_map requires host")
+        host = canonical_site(str(host))
+        start_url = self._resolve_refs(action.start_url) if action.start_url else None
+        if start_url is not None and not isinstance(start_url, str):
+            start_url = str(start_url)
+        url_error = validate_start_url(start_url, str(host)) if start_url else None
+        if url_error:
+            raise ResolutionError(url_error)
+        auth_state = canonical_auth_state(action.auth_state)
+        scope_payload = action.to_dict()
+        scope_payload.update({"host": str(host), "site": str(host), "start_url": start_url,
+                              "auth_state": auth_state})
+        operator_error = self._operator_payload_error(scope_payload)
+        if operator_error:
+            raise ResolutionError(operator_error)
+        scope_error = self._check_action_scope(scope_payload)
+        if scope_error:
+            raise ResolutionError(scope_error)
+        return {
+            "host": str(host),
+            "keyed_host": auth.keyed(str(host), auth_state),
+            "start_url": start_url,
+            "auth_state": auth_state,
+            "stale": bool(action.stale),
+        }
+
+    def _postprocess_ensure_map(self, action: CompassAction, prepared: dict[str, Any], tracker: BudgetTracker,
+                                t0: float, ensure_result: tuple[Any, dict[str, Any], float, bool] | None = None,
+                                worker_error: str | None = None, mapping_credit_s: float | None = None) -> None:
+        host = prepared["host"]
+        if worker_error is not None:
+            self._record_diagnosed_failure(action, "failed", error=worker_error, latency=time.perf_counter() - t0,
+                                           host=host)
+            return
+        m, info, mapping_duration_s, cache_or_reuse_hit = ensure_result
+        if m and info.get("mapped") is True and not cache_or_reuse_hit:
+            tracker.add_mapping_credit(mapping_duration_s if mapping_credit_s is None else mapping_credit_s)
+            self._sync_deadline()
+        status = "ok" if m else ("external" if info.get("external") else "failed")
+        error = info.get("external") or info.get("error")
+        if m:
+            version = m.get("version") if isinstance(m, dict) else None
+            if version is None:
+                version = info.get("map_version")
+            try:
+                map_host = canonical_site(str(host))
+            except ValueError:
+                map_host = str(host)
+            pair = (map_host, version)
+            if pair not in self._successful_mappings:
+                self._successful_mappings.add(pair)
+                self._progress_counters["mapping"] += 1
+        diagnostic = None
+        if status != "ok":
+            diagnostic, _diag = self._failure_diagnostic(action, error, host=str(host))
+        self._record_value_trace(action, status=status, output={"mapped": bool(m), **dict(info)},
+                                 host=normalize_host(str(host)) or str(host), error=error,
+                                 latency=time.perf_counter() - t0, diagnostic=diagnostic)
+
+    def _execute_ensure_map(self, action: CompassAction, prepared: dict[str, Any], tracker: BudgetTracker,
+                            t0: float) -> None:
+        ensure_result = self._call_with_deadline(
+            lambda: self._ensure_map_with_tracking(prepared["keyed_host"], prepared["start_url"],
+                                                   stale=prepared["stale"]),
+            "ensure_map",
+        )
+        self._postprocess_ensure_map(action, prepared, tracker, t0, ensure_result)
+
+    def _run_parallel_ensure_maps(self, items: list[tuple[CompassAction, dict[str, Any], float]],
+                                  tracker: BudgetTracker) -> None:
+        if not items:
+            return
+        if len(items) == 1:
+            action, prepared, t0 = items[0]
+            self._execute_ensure_map(action, prepared, tracker, t0)
+            return
+        futures: dict[Future, tuple[CompassAction, dict[str, Any], float]] = {}
+        finished_at: dict[Future, float] = {}
+        lock = threading.Lock()
+
+        def note_finish(fut: Future) -> None:
+            with lock:
+                finished_at.setdefault(fut, tracker.clock())
+
+        initial_wait_s = self._require_time("parallel ensure_map actions")
+        wait_deadline = time.perf_counter() + initial_wait_s
+        batch_start = tracker.clock()
+        for action, prepared, t0 in items:
+            fut = self._submit_tracked(
+                lambda prepared=prepared: self._ensure_map_with_tracking(
+                    prepared["keyed_host"], prepared["start_url"], stale=prepared["stale"]),
+                f"ensure_map {action.id}",
+                check_deadline=False,
+            )
+            futures[fut] = (action, prepared, t0)
+            fut.add_done_callback(note_finish)
+        pending = set(futures)
+        while pending:
+            remaining = max(0.0, wait_deadline - time.perf_counter())
+            done, pending = wait(pending, timeout=remaining, return_when=FIRST_COMPLETED)
+            if not done:
+                raise DeadlineExceeded(f"{self._timeout_reason()} while waiting for parallel ensure_map actions")
+        batch_end = tracker.clock()
+        with lock:
+            ordered = sorted(futures, key=lambda f: finished_at.get(f, batch_end))
+        outcomes = []
+        physical_duration = 0.0
+        for fut in ordered:
+            action, prepared, t0 = futures[fut]
+            self._settle(fut)
+            value, error, exc = self._future_outcome(fut)
+            outcomes.append((fut, action, prepared, t0, value, error, exc))
+            if error is None and isinstance(value, tuple) and len(value) == 4:
+                m, info, duration, cache_hit = value
+                if m and info.get("mapped") is True and not cache_hit:
+                    physical_duration += max(0.0, float(duration or 0.0))
+        wall_span = max(0.0, batch_end - batch_start)
+        credit_scale = min(1.0, wall_span / physical_duration) if physical_duration > 0 else 1.0
+        for _fut, action, prepared, t0, value, error, _exc in outcomes:
+            credit = None
+            if error is None and isinstance(value, tuple) and len(value) == 4:
+                credit = max(0.0, float(value[2] or 0.0)) * credit_scale
+            if error is not None:
+                self._postprocess_ensure_map(action, prepared, tracker, t0, worker_error=error)
+            else:
+                self._postprocess_ensure_map(action, prepared, tracker, t0, value, mapping_credit_s=credit)
+
     def _ensure_map_with_tracking(self, keyed_host: str, start_url: str | None, *, stale: bool) -> tuple[Any, dict[str, Any], float, bool]:
         """Call registry.ensure_map, pass an operator host envelope when supported, and remember physical mapping."""
         cache_tokens: set[int] = set()
@@ -3458,7 +3748,10 @@ class CompassEngine:
             duration = time.monotonic() - t0
         m, info = result
         cache_hit = id(result) in cache_tokens or bool((info or {}).get("cached") or (info or {}).get("reused"))
-        if not cache_hit:
+        if not cache_hit and (
+            not self._registry_uses_verified_readonly_automap()
+            or self._mapping_info_write_or_audit_unsafe(info)
+        ):
             self._unaudited_physical_map = True
         return m, info or {}, duration, cache_hit
 
@@ -3488,53 +3781,8 @@ class CompassEngine:
                                          error=report.error, latency=time.perf_counter() - t0)
                 return
             if action.type == "ensure_map":
-                host = self._resolve_refs(action.host or action.site)
-                if not host:
-                    raise ResolutionError("ensure_map requires host")
-                host = canonical_site(str(host))
-                start_url = self._resolve_refs(action.start_url) if action.start_url else None
-                if start_url is not None and not isinstance(start_url, str):
-                    start_url = str(start_url)
-                url_error = validate_start_url(start_url, str(host)) if start_url else None
-                if url_error:
-                    raise ResolutionError(url_error)
-                auth_state = canonical_auth_state(action.auth_state)
-                scope_payload = action.to_dict()
-                scope_payload.update({"host": str(host), "site": str(host), "start_url": start_url,
-                                      "auth_state": auth_state})
-                operator_error = self._operator_payload_error(scope_payload)
-                if operator_error:
-                    raise ResolutionError(operator_error)
-                scope_error = self._check_action_scope(scope_payload)
-                if scope_error:
-                    raise ResolutionError(scope_error)
-                keyed_host = auth.keyed(str(host), auth_state)
-                ensure_result = self._call_with_deadline(
-                    lambda: self._ensure_map_with_tracking(keyed_host, start_url, stale=action.stale), "ensure_map")
-                m, info, mapping_duration_s, cache_or_reuse_hit = ensure_result
-                if m and info.get("mapped") is True and not cache_or_reuse_hit:
-                    tracker.add_mapping_credit(mapping_duration_s)
-                    self._sync_deadline()
-                status = "ok" if m else ("external" if info.get("external") else "failed")
-                error = info.get("external") or info.get("error")
-                if m:
-                    version = m.get("version") if isinstance(m, dict) else None
-                    if version is None:
-                        version = info.get("map_version")
-                    try:
-                        map_host = canonical_site(str(host))
-                    except ValueError:
-                        map_host = str(host)
-                    pair = (map_host, version)
-                    if pair not in self._successful_mappings:
-                        self._successful_mappings.add(pair)
-                        self._progress_counters["mapping"] += 1
-                diagnostic = None
-                if status != "ok":
-                    diagnostic, _diag = self._failure_diagnostic(action, error, host=str(host))
-                self._record_value_trace(action, status=status, output={"mapped": bool(m), **dict(info)},
-                                         host=normalize_host(str(host)) or str(host), error=error,
-                                         latency=time.perf_counter() - t0, diagnostic=diagnostic)
+                prepared_map = self._prepare_ensure_map_action(action)
+                self._execute_ensure_map(action, prepared_map, tracker, t0)
                 return
             if action.type == "compute":
                 try:
@@ -3898,34 +4146,39 @@ class CompassEngine:
                 out.add(_canonical_json([row.get("shape_key"), row.get("task_key"), contract_key, normalized]))
         return out
 
+    def _create_action_preexecute(self, action: CompassAction, spec: StepSpec) -> bool:
+        """Snapshot pre-existing bindings and ensure the host map before any create-action leaf starts."""
+        store_key = auth.keyed(spec.site or "", spec.auth_state)
+        try:
+            self._create_action_prior_ids[action.id] = {
+                str(sig.get("action_id") or "") for sig in actions_api.action_signatures(store_key)
+            }
+        except Exception:  # noqa: BLE001 - absence of a readable registry is treated as no prior actions
+            self._create_action_prior_ids[action.id] = set()
+        self._create_action_prior_bindings[action.id] = self._create_action_binding_snapshot(
+            store_key, spec, self._create_action_shape_params(store_key, spec)
+        )
+        try:
+            mapped, map_info, _map_duration, _map_cached = self._ensure_map_with_tracking(store_key, spec.start_url, stale=False)
+        except Exception as e:  # noqa: BLE001 - mapping is an external boundary
+            self._record_diagnosed_failure(action, "failed", host=spec.site,
+                                           error=f"ensure_map before create_action failed: {type(e).__name__}: {str(e)[:220]}",
+                                           effect_class=spec.effect_class, task_kind=spec.task_kind)
+            return False
+        if not mapped:
+            detail = (map_info or {}).get("external") or (map_info or {}).get("error") or "site could not be mapped"
+            status = "external" if (map_info or {}).get("external") else "failed"
+            self._record_diagnosed_failure(action, status, host=spec.site,
+                                           error=f"ensure_map before create_action failed: {detail}",
+                                           effect_class=spec.effect_class, task_kind=spec.task_kind)
+            return False
+        return True
+
     def _execute_prepared_run(self, action: CompassAction, spec: StepSpec, tracker: BudgetTracker) -> None:
         if not self._admit_run(action, spec, tracker):
             return
-        if action.type == "create_action":
-            store_key = auth.keyed(spec.site or "", spec.auth_state)
-            try:
-                self._create_action_prior_ids[action.id] = {
-                    str(sig.get("action_id") or "") for sig in actions_api.action_signatures(store_key)
-                }
-            except Exception:  # noqa: BLE001 - absence of a readable registry is treated as no prior actions
-                self._create_action_prior_ids[action.id] = set()
-            self._create_action_prior_bindings[action.id] = self._create_action_binding_snapshot(
-                store_key, spec, self._create_action_shape_params(store_key, spec)
-            )
-            try:
-                mapped, map_info, _map_duration, _map_cached = self._ensure_map_with_tracking(store_key, spec.start_url, stale=False)
-            except Exception as e:  # noqa: BLE001 - mapping is an external boundary
-                self._record_diagnosed_failure(action, "failed", host=spec.site,
-                                               error=f"ensure_map before create_action failed: {type(e).__name__}: {str(e)[:220]}",
-                                               effect_class=spec.effect_class, task_kind=spec.task_kind)
-                return
-            if not mapped:
-                detail = (map_info or {}).get("external") or (map_info or {}).get("error") or "site could not be mapped"
-                status = "external" if (map_info or {}).get("external") else "failed"
-                self._record_diagnosed_failure(action, status, host=spec.site,
-                                               error=f"ensure_map before create_action failed: {detail}",
-                                               effect_class=spec.effect_class, task_kind=spec.task_kind)
-                return
+        if action.type == "create_action" and not self._create_action_preexecute(action, spec):
+            return
         t0 = time.perf_counter()
         try:
             value = self._call_with_deadline(lambda: self._call_leaf(spec), f"leaf step {spec.id}", spec)
@@ -4818,7 +5071,7 @@ class CompassEngine:
         ])
 
     def _read_target_key(self, spec: StepSpec) -> str | None:
-        if spec.effect_class != "read_only" or spec.session_id or spec.task_kind == "mutate" or not spec.start_url:
+        if spec.effect_class != "read_only" or spec.session_id or spec.task_kind == "mutate":
             return None
         targets: set[str] = set()
         for target in _extract_versioned_target_specs(spec.task or ""):
@@ -4829,11 +5082,13 @@ class CompassEngine:
             # is only evidence when attached to an entity by the versioned extraction above.
             if len(normalized) >= 3 and not re.fullmatch(r"v?(?:\d+(?:-\d+)*)", normalized):
                 targets.add(normalized)
+        site = spec.site or normalize_host(spec.start_url) or ""
+        start_url = (spec.start_url or "").strip()
         if not targets:
-            return None
+            return _canonical_json([site, start_url, spec.task_kind, spec.auth_state or None])
         return _canonical_json([
-            spec.site or normalize_host(spec.start_url) or "",
-            spec.start_url.strip(),
+            site,
+            start_url,
             spec.task_kind,
             sorted(targets),
             spec.auth_state or None,
@@ -5150,7 +5405,15 @@ class CompassEngine:
 
             if withhold_reason is not None:
                 self._record_simple_trace(action, "failed", error=withhold_reason)
-                return self._make_result(status="abstained", result=None, reason=withhold_reason)
+                combined_reason = reason or withhold_reason
+                if reason and withhold_reason.casefold() not in reason.casefold():
+                    combined_reason = f"{reason} ({withhold_reason})"
+                return self._make_result(
+                    status="abstained",
+                    result=None,
+                    reason=combined_reason,
+                    metadata={"payload_withheld_reason": withhold_reason},
+                )
             status = "not_found" if wants_not_found else "abstained"
             self._record_value_trace(action, status="ok", output=result)
             return self._make_result(status=status, result=result, reason=reason)

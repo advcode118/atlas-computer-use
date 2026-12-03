@@ -66,7 +66,7 @@
   const mainSel = main === document.body ? 'body' : one(main);
   out.heading_groups = ['h2', 'h3'].map((h) => ({ item_sel: mainSel + ' ' + h, count: count(mainSel + ' ' + h),
     samples: [...main.querySelectorAll(h)].slice(0, 6).map((e) => cut(txt(e), 40)) })).filter((g) => g.count >= 2);
-  out.headings = [...main.querySelectorAll('h1, h2, h3')].slice(0, 14).map((h) => ({ sel: uniq(h), tag: h.tagName.toLowerCase(), text: cut(txt(h), 80) }));
+  out.headings = [...main.querySelectorAll('h1, h2, h3')].slice(0, 20).map((h) => ({ sel: uniq(h), tag: h.tagName.toLowerCase(), text: cut(txt(h), 100) }));
 
   // Repeated item groups (lists of products, results, links).
   const groups = [];
@@ -189,11 +189,11 @@
     if (['script', 'style', 'a', 'li', 'td', 'tr', 'tbody', 'table', 'ul', 'ol', 'input', 'label', 'button', 'select', 'header'].includes(tag)) continue;
     if (chrome(el) || !vis(el) || el.closest('sup')) continue;
     if (el.children.length === 1 && txt(el.children[0]) === txt(el) && tag === 'div') continue;  // wrapper
-    if (!(el.id || el.className) && !/^h[1-4]$|^p$/.test(tag)) continue;
+    if (!(el.id || el.className) && !/^h[1-4]$|^p$|^pre$/.test(tag)) continue;
     if (el.closest('table')) continue;
     const t = txt(el);
     const classOnly = !t && typeof el.className === 'string' && el.classList.length >= 2 && el.children.length <= 6;
-    if ((!t && !classOnly) || (t.length > 160 && tag !== 'p') || t.length > 3000 || el.children.length > 6) continue;
+    if ((!t && !classOnly) || (t.length > 160 && tag !== 'p' && tag !== 'pre') || (t.length > 3000 && tag !== 'pre') || el.children.length > 6) continue;
     const sel = uniq(el);
     if (lseen.has(sel)) continue;
     const c = count(sel);
@@ -389,5 +389,32 @@
       text: cut(txt(b), 40),
       aria: cut(b.getAttribute('aria-label') || b.getAttribute('title') || '', 60),
     }));
+  out.tables = [];
+  for (const t of main.querySelectorAll('table')) {
+    if (!vis(t) || chrome(t)) continue;
+    let headers = [];
+    const headRow = t.querySelector('thead tr');
+    if (headRow) headers = [...headRow.querySelectorAll('th, td')].map((c) => cut(txt(c), 60));
+    const trs = [...t.querySelectorAll(':scope > tbody > tr, :scope > tr')];
+    let start = 0;
+    if (!headers.length && trs.length) {
+      const firstCells = [...trs[0].children].filter((c) => c.tagName === 'TH' || c.tagName === 'TD');
+      if (firstCells.length && firstCells.every((c) => c.tagName === 'TH')) {
+        headers = firstCells.map((c) => cut(txt(c), 60));
+        start = 1;
+      }
+    }
+    const sample_rows = [];
+    for (const tr of trs.slice(start)) {
+      if (sample_rows.length >= 3) break;
+      const cells = [...tr.children].filter((c) => c.tagName === 'TH' || c.tagName === 'TD').map((c) => cut(txt(c), 80));
+      if (cells.some(Boolean)) sample_rows.push(cells.slice(0, 12));
+    }
+    if (headers.some(Boolean) || sample_rows.length) {
+      out.tables.push({ headers: headers.slice(0, 12), sample_rows });
+    }
+    if (out.tables.length >= 4) break;
+  }
+  out.text_preview = txt(main).slice(0, 3000);
   return out;
 }

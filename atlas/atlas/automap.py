@@ -20,10 +20,12 @@ import os
 import re
 import threading
 import time
-from urllib.parse import urlparse
+from collections import defaultdict
+from html.parser import HTMLParser
+from urllib.parse import urljoin, urlparse
 
-from . import auth, siteprobe, store
-from .sites import safe_site_filename, same_host
+from . import auth, crawl as _crawl, siteprobe, store
+from .sites import is_plain_text_url, safe_site_filename, same_host, seed_denied
 
 _LOCKS: dict[str, threading.Lock] = {}
 _GUARD = threading.RLock()
@@ -39,19 +41,36 @@ def FAST_ON() -> bool:
     return os.environ.get("ATLAS_AUTOMAP_FAST", "1") == "1"
 
 
-def fast_crawl_config(cfg: dict) -> dict:
-    """A tight first-contact crawl derived from cfg. The saved site config itself is never mutated."""
+def _concrete_start_url(url: str | None) -> bool:
+    """True for a task URL naming a page rather than merely the site root."""
+    if not url:
+        return False
+    try:
+        p = urlparse(url)
+    except ValueError:
+        return False
+    return bool(p.path not in ("", "/") or p.query or p.fragment.startswith(("/", "!")))
+
+
+def fast_crawl_config(cfg: dict, start_url: str | None = None) -> dict:
+    """A tight first-contact crawl derived from cfg. The saved site config itself is never mutated.
+
+    A concrete task page is the one page the map must understand. Keeping the browser fallback to that
+    page (and disabling form probes, which would cold-load a landing) lets verification reuse the crawl
+    evidence instead of launching a second Chromium instance.
+    """
+    concrete = _concrete_start_url(start_url)
     fast = dict(cfg)
     fast.update({
-        "max_pages": min(cfg.get("max_pages", 60), int(os.environ.get("ATLAS_FAST_MAX_PAGES", "3"))),
-        "per_shape": min(cfg.get("per_shape", 10), 2),
+        "max_pages": 1 if concrete else min(cfg.get("max_pages", 60), int(os.environ.get("ATLAS_FAST_MAX_PAGES", "3"))),
+        "per_shape": 1 if concrete else min(cfg.get("per_shape", 10), 2),
         "crawl_budget_s": float(os.environ.get("ATLAS_FAST_CRAWL_BUDGET_S", "5.0")),
         "mapping_budget_s": float(os.environ.get("ATLAS_FAST_MAP_BUDGET_S", os.environ.get("ATLAS_AUTOMAP_BUDGET_S", "8.0"))),
         "min_pages": 1,
         "delay_s": min(cfg.get("delay_s", 0.7), 0.15),
         "settle_ms": 800,
         "block_media": True,
-        "probe_terms": (cfg.get("probe_terms") or [])[:1],
+        "probe_terms": [] if concrete else (cfg.get("probe_terms") or [])[:1],
         "probe_focus_wait_ms": int(os.environ.get("ATLAS_FAST_PROBE_FOCUS_WAIT_MS", "25")),
         "probe_typing_delay_ms": int(os.environ.get("ATLAS_FAST_PROBE_TYPING_DELAY_MS", "5")),
         "probe_typing_wait_ms": int(os.environ.get("ATLAS_FAST_PROBE_TYPING_WAIT_MS", "100")),
@@ -61,6 +80,825 @@ def fast_crawl_config(cfg: dict) -> dict:
         "verify_block_media": True,
     })
     return fast
+
+
+# --- Static single-page bootstrap ---------------------------------------------------------------
+# The browser digest is intentionally simple enough that a static, read-only HTML document can be
+# digested without Chromium.  This parser keeps the same field names and selector style; it never
+# executes JavaScript, fetches subresources, or follows links.
+
+_STATIC_VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
+                "param", "source", "track", "wbr"}
+_STATIC_SKIP_TEXT = {"script", "style", "noscript"}
+_STATIC_SKIP_SKEL = {"script", "style", "svg", "path", "noscript", "br", "span", "b", "i", "em", "strong"}
+_STATIC_SENSITIVE_HIDDEN = re.compile(
+    r"csrf|xsrf|token|auth|secret|password|passwd|session|key|nonce|state|sig|jwt|cookie|email|user|account", re.I)
+_STATIC_ARTIFACT_EXT = re.compile(
+    r"\.(pdf|zip|tar|gz|tgz|bz2|xz|7z|rar|csv|tsv|xls|xlsx|doc|docx|ppt|pptx|mp3|mp4|avi|mov|iso|dmg|exe|msi)(?:[?#]|$)",
+    re.I)
+
+
+def _cut(text: str, n: int = 120) -> str:
+    text = re.sub(r"\s+", " ", text or "").strip()
+    return text if len(text) <= n else text[:n] + "…"
+
+
+def _ws(text: str) -> str:
+    return re.sub(r"\s+", " ", text or "").strip()
+
+
+class _HTMLNode:
+    __slots__ = ("tag", "attrs", "parent", "children", "text_parts")
+
+    def __init__(self, tag: str, attrs: dict | None = None, parent: "_HTMLNode | None" = None):
+        self.tag = tag
+        self.attrs = attrs or {}
+        self.parent = parent
+        self.children: list[_HTMLNode] = []
+        self.text_parts: list[str] = []
+
+
+class _StaticHTMLParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.root = _HTMLNode("#document")
+        self.stack = [self.root]
+        self.has_script = False
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        clean = {str(k).lower(): ("" if v is None else str(v)) for k, v in attrs}
+        node = _HTMLNode(tag, clean, self.stack[-1])
+        self.stack[-1].children.append(node)
+        if tag == "script":
+            self.has_script = True
+        if tag not in _STATIC_VOID:
+            self.stack.append(node)
+
+    def handle_startendtag(self, tag, attrs):
+        tag = tag.lower()
+        clean = {str(k).lower(): ("" if v is None else str(v)) for k, v in attrs}
+        self.stack[-1].children.append(_HTMLNode(tag, clean, self.stack[-1]))
+        if tag == "script":
+            self.has_script = True
+
+    def handle_endtag(self, tag):
+        tag = tag.lower()
+        for i in range(len(self.stack) - 1, 0, -1):
+            if self.stack[i].tag == tag:
+                del self.stack[i:]
+                break
+
+    def handle_data(self, data):
+        self.stack[-1].text_parts.append(data)
+
+
+def _elements(node: _HTMLNode):
+    for child in node.children:
+        yield child
+        yield from _elements(child)
+
+
+def _contains(node: _HTMLNode, other: _HTMLNode) -> bool:
+    cur = other.parent
+    while cur is not None:
+        if cur is node:
+            return True
+        cur = cur.parent
+    return False
+
+
+def _hidden(node: _HTMLNode) -> bool:
+    cur = node
+    while cur is not None:
+        attrs = cur.attrs
+        style = attrs.get("style", "")
+        if ("hidden" in attrs or attrs.get("aria-hidden", "").lower() == "true"
+                or re.search(r"(?i)(?:^|;)\s*display\s*:\s*none\b", style)
+                or re.search(r"(?i)(?:^|;)\s*visibility\s*:\s*hidden\b", style)):
+            return True
+        cur = cur.parent
+    return False
+
+
+def _text(node: _HTMLNode, include_hidden: bool = False) -> str:
+    parts = []
+
+    def walk(cur):
+        if cur.tag in _STATIC_SKIP_TEXT or (not include_hidden and _hidden(cur)):
+            return
+        parts.extend(cur.text_parts)
+        for child in cur.children:
+            walk(child)
+
+    if node.tag != "#document" and (node.tag in _STATIC_SKIP_TEXT or (not include_hidden and _hidden(node))):
+        return ""
+    parts.extend(node.text_parts)
+    for child in node.children:
+        walk(child)
+    return _ws(" ".join(parts))
+
+
+def _ok_class(c: str) -> bool:
+    return bool(c and len(c) < 40
+                and not re.search(r"\d{4,}|^(active|selected|hover|focus|open|current|visible|hidden|js-)", c, re.I)
+                and not re.match(r"^[a-z]{1,3}-[A-Za-z0-9]{5,}$", c))
+
+
+def _generated_id(id_: str) -> bool:
+    stripped = re.sub(r"^[a-z]{0,3}", "", id_)
+    return bool(re.match(r"^[a-z]{0,3}[A-Za-z0-9]{1,6}$", id_) and re.search(r"[A-Z0-9]", stripped)
+                and not re.match(r"^[a-z]+$", id_))
+
+
+def _ok_id(id_: str) -> bool:
+    return bool(id_ and len(id_) < 50 and (len(id_) >= 5 or re.search(r"[-_]", id_))
+                and not re.search(r"\d{3,}|^[0-9]|[:.]", id_) and not _generated_id(id_))
+
+
+def _css_ident(value: str) -> str:
+    out = []
+    for i, ch in enumerate(value or ""):
+        if ch.isalnum() or ch in "_-":
+            if i == 0 and ch.isdigit():
+                out.append(f"\\{ord(ch):x} ")
+            else:
+                out.append(ch)
+        else:
+            out.append("\\" + ch)
+    return "".join(out)
+
+
+def _classes(node: _HTMLNode) -> list[str]:
+    return [c for c in (node.attrs.get("class") or "").split() if _ok_class(c)]
+
+
+def _one(node: _HTMLNode) -> str:
+    tag = node.tag
+    id_ = node.attrs.get("id", "")
+    if _ok_id(id_):
+        return tag + "#" + _css_ident(id_)
+    cls = "".join("." + _css_ident(c) for c in _classes(node)[:2])
+    return tag + cls
+
+
+def _css_unescape(token: str) -> str:
+    def repl(m):
+        if m.group(1):
+            try:
+                return chr(int(m.group(1), 16))
+            except ValueError:
+                return ""
+        return m.group(2) or ""
+    return re.sub(r"\\([0-9a-fA-F]{1,6})\s?|\\(.)", repl, token)
+
+
+def _matches_simple(node: _HTMLNode, simple: str) -> bool:
+    m = re.match(r"^([a-zA-Z][a-zA-Z0-9_-]*)?((?:[#.](?:\\.|[^.#\s>]+))*)$", simple or "")
+    if not m or node.tag == "#document":
+        return False
+    tag, tail = m.group(1) or "", m.group(2) or ""
+    if tag and node.tag != tag.lower():
+        return False
+    pos = 0
+    for tm in re.finditer(r"([#.])((?:\\.|[^.#\s>])+)", tail):
+        if tm.start() != pos:
+            return False
+        value = _css_unescape(tm.group(2))
+        if tm.group(1) == "#":
+            if node.attrs.get("id", "") != value:
+                return False
+        elif value not in (node.attrs.get("class") or "").split():
+            return False
+        pos = tm.end()
+    return pos == len(tail)
+
+
+def _matches_selector(node: _HTMLNode, selector: str) -> bool:
+    parts = (selector or "").split()
+    if not parts or any(">" in part for part in parts) or not _matches_simple(node, parts[-1]):
+        return False
+    cur = node.parent
+    for part in reversed(parts[:-1]):
+        while cur is not None and not _matches_simple(cur, part):
+            cur = cur.parent
+        if cur is None:
+            return False
+        cur = cur.parent
+    return True
+
+
+def _count_selector(root: _HTMLNode, selector: str) -> int:
+    try:
+        return sum(1 for node in _elements(root) if _matches_selector(node, selector))
+    except Exception:
+        return -1
+
+
+def _uniq(node: _HTMLNode, root: _HTMLNode, max_depth: int = 5) -> str:
+    parts = [_one(node)]
+    sel = parts[0]
+    if _count_selector(root, sel) == 1:
+        return sel
+    cur = node.parent
+    semantic = {"main", "article", "header", "footer", "nav", "aside", "table", "form", "ul", "ol", "dl", "section"}
+    for _depth in range(max_depth):
+        if cur is None or cur is root or cur.tag == "#document":
+            break
+        part = _one(cur)
+        if part == cur.tag and cur.tag not in semantic:
+            cur = cur.parent
+            continue
+        sel = part + " " + sel
+        if _count_selector(root, sel) == 1:
+            return sel
+        if "#" in part:
+            break
+        cur = cur.parent
+    return sel
+
+
+def _first_tag(root: _HTMLNode, tag: str) -> _HTMLNode | None:
+    return next((n for n in _elements(root) if n.tag == tag), None)
+
+
+def _main_node(root: _HTMLNode) -> tuple[_HTMLNode, str]:
+    body = _first_tag(root, "body") or root
+    main = body
+    for node in _elements(root):
+        cls = set((node.attrs.get("class") or "").split())
+        marker = (node.tag == "main" or node.attrs.get("role") == "main"
+                  or node.attrs.get("id") in ("content", "main", "bodyContent")
+                  or bool(cls & {"page_inner", "content"}))
+        if marker and len(_text(node)) > 200:
+            main = node
+            break
+    return main, "body" if main is body else _one(main)
+
+
+def _chromeish(node: _HTMLNode) -> bool:
+    cur = node
+    while cur is not None:
+        if cur.tag in ("nav", "form", "label") or cur.attrs.get("role") == "navigation":
+            return True
+        if set((cur.attrs.get("class") or "").split()) & {"vector-menu", "vector-dropdown", "mw-portlet"}:
+            return True
+        cur = cur.parent
+    return False
+
+
+def _static_title(root: _HTMLNode) -> str:
+    title = _first_tag(root, "title")
+    return _ws(" ".join(title.text_parts))[:200] if title else ""
+
+
+def _skeleton(body: _HTMLNode) -> list[str]:
+    seen, out = set(), []
+    for n, node in enumerate(_elements(body)):
+        if n >= 6000 or len(out) >= 1500:
+            break
+        if node.tag in _STATIC_SKIP_SKEL:
+            continue
+        id_ = node.attrs.get("id", "")
+        if _ok_id(id_):
+            token = node.tag + "#" + id_
+            if token not in seen:
+                seen.add(token)
+                out.append(token)
+        for c in _classes(node):
+            token = node.tag + "." + c
+            if token not in seen:
+                seen.add(token)
+                out.append(token)
+    return out
+
+
+def _heading_data(main: _HTMLNode, root: _HTMLNode) -> list[dict]:
+    return [{"sel": _uniq(h, root), "tag": h.tag, "text": _cut(_text(h), 100)}
+            for h in (n for n in _elements(main) if n.tag in ("h1", "h2", "h3"))][:20]
+
+
+def _label_texts(root: _HTMLNode) -> tuple[dict[str, str], dict[int, str]]:
+    by_for, by_node = {}, {}
+    for label in (n for n in _elements(root) if n.tag == "label"):
+        text = _cut(_text(label), 50)
+        if label.attrs.get("for"):
+            by_for[label.attrs["for"]] = text
+        by_node[id(label)] = text
+    return by_for, by_node
+
+
+def _static_input(node: _HTMLNode, root: _HTMLNode, labels_for: dict[str, str]) -> dict:
+    typ = (node.attrs.get("type") or ("text" if node.tag == "input" else node.tag)).lower()
+    label = ""
+    if node.attrs.get("id") and labels_for.get(node.attrs["id"]):
+        label = labels_for[node.attrs["id"]]
+    else:
+        cur = node.parent
+        while cur is not None:
+            if cur.tag == "label":
+                label = _cut(_text(cur), 50)
+                break
+            cur = cur.parent
+    value = node.attrs.get("value", "") if node.tag != "textarea" else _text(node, include_hidden=True)
+    sensitive_value = typ == "password" or "password" in (node.attrs.get("autocomplete") or "").lower()
+    out = {
+        "sel": _uniq(node, root), "visible": not _hidden(node) and typ != "hidden",
+        "name": node.attrs.get("name", ""), "id": node.attrs.get("id", ""), "type": typ,
+        "placeholder": node.attrs.get("placeholder", ""), "aria": node.attrs.get("aria-label", ""),
+        "label": label, "value": "" if sensitive_value else _cut(value, 40),
+        "readonly": "readonly" in node.attrs, "widget": None,
+    }
+    if node.tag == "select":
+        options = []
+        for opt in (c for c in _elements(node) if c.tag == "option"):
+            if "disabled" in opt.attrs and "hidden" in opt.attrs:
+                continue
+            options.append(_cut(_text(opt), 30) + (" (disabled)" if "disabled" in opt.attrs else ""))
+            if len(options) >= 15:
+                break
+        out["options"] = options
+    return out
+
+
+def _submit_control(form: _HTMLNode) -> _HTMLNode | None:
+    controls = [n for n in _elements(form)
+                if n.tag == "button" or (n.tag == "input" and (n.attrs.get("type") or "text").lower()
+                                         in ("submit", "image", "button"))]
+    if not controls:
+        return None
+    def said(n):
+        return bool(_ws(_text(n) or n.attrs.get("value", "")))
+    def is_submit(n):
+        typ = (n.attrs.get("type") or ("submit" if n.tag == "button" else "text")).lower()
+        return typ in ("submit", "image")
+    for pred in (lambda n: is_submit(n) and not _hidden(n) and said(n),
+                 lambda n: is_submit(n) and not _hidden(n),
+                 lambda n: n.tag == "button" and not _hidden(n) and said(n),
+                 lambda n: n.tag == "button" and not _hidden(n),
+                 lambda n: not _hidden(n), is_submit, lambda n: n.tag == "button", lambda n: True):
+        hit = next((n for n in controls if pred(n)), None)
+        if hit is not None:
+            return hit
+    return None
+
+
+def _static_forms(root: _HTMLNode, main: _HTMLNode) -> list[dict]:
+    labels_for, _ = _label_texts(root)
+    forms = [n for n in _elements(root) if n.tag == "form" and not _hidden(n)]
+    loose = [n for n in _elements(main) if n.tag in ("input", "select", "textarea")
+             and (n.attrs.get("type") or "").lower() != "hidden" and not _hidden(n)
+             and not any((anc.tag == "form") for anc in _ancestors(n))]
+    if len(loose) >= 2:
+        box = loose[0].parent
+        while box is not None and box is not main and not all(_contains(box, i) for i in loose):
+            box = box.parent
+        while box is not None and box is not main and not any(
+                n.tag == "button" or (n.tag == "input" and (n.attrs.get("type") or "").lower() in ("submit", "image"))
+                for n in _elements(box)):
+            box = box.parent
+        pseudo = box if box is not None and _contains(main, box) else main
+        if pseudo is not None and pseudo not in forms:
+            forms.append(pseudo)
+    out = []
+    for form in forms:
+        method = (form.attrs.get("method") or "get").lower()
+        inputs = [_static_input(n, root, labels_for) for n in _elements(form)
+                  if n.tag in ("input", "select", "textarea") and (n.attrs.get("type") or "").lower() != "hidden"][:24]
+        hidden = []
+        for inp in (n for n in _elements(form) if n.tag == "input" and (n.attrs.get("type") or "").lower() == "hidden"):
+            name = inp.attrs.get("name", "")
+            if not name or _STATIC_SENSITIVE_HIDDEN.search(name):
+                continue
+            value = inp.attrs.get("value", "")
+            hidden.append([name, value] if method == "get" and len(value) <= 120 else [name])
+            if len(hidden) >= 12:
+                break
+        submit = _submit_control(form)
+        out.append({
+            "sel": _uniq(form, root), "method": method, "action": form.attrs.get("action", ""),
+            "inputs": inputs, "hidden": hidden,
+            "submit": _uniq(submit, root) if submit is not None else None,
+            "submit_text": _cut(_text(submit) or submit.attrs.get("value", ""), 30) if submit is not None else None,
+        })
+    return out
+
+
+def _ancestors(node: _HTMLNode):
+    cur = node.parent
+    while cur is not None:
+        yield cur
+        cur = cur.parent
+
+
+def _hash_route(url: str) -> bool:
+    fragment = url.split("#", 1)[1] if "#" in url else ""
+    return fragment.startswith(("/", "!"))
+
+
+def _pagination_hint(a: _HTMLNode) -> dict | None:
+    rel = (a.attrs.get("rel") or "").lower().split()
+    aria = _cut(a.attrs.get("aria-label") or a.attrs.get("title") or "", 60)
+    text = _cut(_text(a), 40)
+    words = (aria + " " + text).lower()
+    token_text = " ".join((x.attrs.get("id", "") + " " + x.attrs.get("class", "")).strip()
+                          for x in [a, *list(_ancestors(a))[:3]])
+    pager = bool(re.search(r"(?:^|[^a-z])(pager|pagination|pagenav|page-nav|page_nav|pages)(?:[^a-z]|$)", token_text, re.I))
+    numeric = bool(re.fullmatch(r"\d{1,4}", text))
+    kind = ""
+    if "next" in rel or re.search(r"\bnext\b|older|›|»", words):
+        kind = "next"
+    elif "prev" in rel or "previous" in rel or re.search(r"\bprev(?:ious)?\b|newer|‹|«", words):
+        kind = "prev"
+    elif numeric and pager:
+        kind = "page"
+    elif pager:
+        kind = "pager"
+    if not kind:
+        return None
+    return {"kind": kind, "rel": " ".join(rel), "aria": aria, "text": text, "numeric": numeric,
+            "pager": pager, "suffix": ""}
+
+
+def _static_links(root: _HTMLNode, body: _HTMLNode, final_url: str) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
+    links, groups_by_sel, pagination, artifacts = [], defaultdict(lambda: {"hrefs": [], "texts": [], "pagination": [], "downloads": []}), [], []
+    artifact_seen = set()
+
+    def box(node):
+        if _ok_id(node.attrs.get("id", "")):
+            return node.tag + "#" + _css_ident(node.attrs["id"])
+        cls = "".join("." + _css_ident(c) for c in _classes(node)[:2])
+        return node.tag + cls if cls else None
+
+    for a in (n for n in _elements(root) if n.tag == "a" and n.attrs.get("href")):
+        raw = a.attrs.get("href", "")
+        if raw.strip().lower().startswith("javascript:"):
+            continue
+        href = urljoin(final_url, raw)
+        same_page_anchor = ("#" in href and not _hash_route(href)
+                            and href.split("#", 1)[0] == final_url.split("#", 1)[0])
+        if not href or same_page_anchor:
+            continue
+        text = _cut(_text(a) or a.attrs.get("title", ""), 50)
+        hint = _pagination_hint(a)
+        if hint and len(pagination) < 80:
+            pagination.append({"href": href, **hint})
+        download = "download" in a.attrs
+        artifact = _STATIC_ARTIFACT_EXT.search(urlparse(href).path)
+        if (artifact or download) and href not in artifact_seen and len(artifacts) < 120:
+            artifact_seen.add(href)
+            artifacts.append({"url": href, "text": _cut(text or a.attrs.get("title", ""), 80),
+                              "ext": artifact.group(1).lower() if artifact else ""})
+        if len(links) < 120:
+            links.append({"text": _cut(text, 80), "href": href})
+        container = a.parent
+        cs = None
+        while container is not None and container is not body and not (cs := box(container)):
+            container = container.parent
+        group_sel = (cs or "body") + " " + _one(a)
+        group = groups_by_sel[group_sel]
+        if len(group["hrefs"]) < 80:
+            group["hrefs"].append(href)
+            group["texts"].append(text)
+            group["pagination"].append(hint)
+            group["downloads"].append(download)
+    groups = []
+    for sel, group in groups_by_sel.items():
+        if _count_selector(root, sel) > 0:
+            groups.append({"sel": sel, **group})
+    groups.sort(key=lambda g: -len(g["hrefs"]))
+    return links, groups[:120], pagination, artifacts
+
+
+def _cell_texts(row: _HTMLNode) -> list[str]:
+    return [_cut(_text(c), 80) for c in row.children if c.tag in ("td", "th")]
+
+
+def _static_tables(main: _HTMLNode) -> list[dict]:
+    out = []
+    for table in (n for n in _elements(main) if n.tag == "table"):
+        if _hidden(table) or _chromeish(table):
+            continue
+        rows = [n for n in _elements(table) if n.tag == "tr" and not any(anc.tag == "table" and anc is not table for anc in _ancestors(n))]
+        headers = []
+        start = 0
+        thead = next((c for c in table.children if c.tag == "thead"), None)
+        head_row = next((n for n in (thead.children if thead else []) if n.tag == "tr"), None)
+        if head_row is not None:
+            headers = _cell_texts(head_row)
+            start = rows.index(head_row) + 1 if head_row in rows else 0
+        if not headers and rows:
+            first = [c for c in rows[0].children if c.tag in ("td", "th")]
+            if first and all(c.tag == "th" for c in first):
+                headers = [_cut(_text(c), 60) for c in first]
+                start = 1
+        sample_rows = []
+        for row in rows[start:]:
+            cells = _cell_texts(row)
+            if any(cells):
+                sample_rows.append(cells[:12])
+            if len(sample_rows) >= 3:
+                break
+        if any(headers) or sample_rows:
+            out.append({"headers": [_cut(h, 60) for h in headers[:12]], "sample_rows": sample_rows})
+        if len(out) >= 4:
+            break
+    return out
+
+
+def _static_kv_tables(root: _HTMLNode) -> list[dict]:
+    out = []
+    for table in (n for n in _elements(root) if n.tag in ("table", "dl")):
+        rows = []
+        if table.tag == "table":
+            for tr in (n for n in _elements(table) if n.tag == "tr"):
+                cells = [c for c in tr.children if c.tag in ("td", "th")]
+                th = next((c for c in cells if c.tag == "th"), None)
+                td = next((c for c in cells if c.tag == "td"), None)
+                if th is not None and td is not None and _text(th) and _text(td):
+                    rows.append([_cut(_text(th), 40), _cut(_text(td), 60)])
+                elif len(cells) == 2 and all(c.tag == "td" for c in cells) and _text(cells[0]) and _text(cells[1]):
+                    rows.append([_cut(_text(cells[0]), 40), _cut(_text(cells[1]), 60)])
+        else:
+            children = table.children
+            for i, child in enumerate(children):
+                dt = dd = None
+                if child.tag == "dt":
+                    dt = child
+                    dd = next((x for x in children[i + 1:] if x.tag in ("dd", "dt") and (x.tag == "dd")), None)
+                else:
+                    dt = next((x for x in child.children if x.tag == "dt"), None)
+                    dd = next((x for x in child.children if x.tag == "dd"), None)
+                if dt is not None and dd is not None and _text(dt) and _text(dd):
+                    rows.append([_cut(_text(dt), 40), _cut(_text(dd), 60)])
+        if len(rows) >= 3:
+            out.append({"sel": _uniq(table, root), "rows": rows[:14], "n_rows": len(rows)})
+        if len(out) >= 4:
+            break
+    return out
+
+
+def _scan_item_fields(row: _HTMLNode) -> list[dict]:
+    fields, seen = [], set()
+    is_row = row.tag == "tr"
+    for node in _elements(row):
+        if len(fields) >= 10:
+            break
+        tag = node.tag
+        text = _text(node)
+        cell = is_row and node.parent is row and tag in ("td", "th")
+        has_attr = node.attrs.get("title") or node.attrs.get("alt") or node.attrs.get("href")
+        if (not text and not has_attr and not node.attrs.get("class")) or (len(node.children) > 2 and tag != "a" and not cell):
+            continue
+        rel = _one(node)
+        if sum(1 for x in _elements(row) if _matches_simple(x, rel)) != 1:
+            if not cell:
+                continue
+            index = list(node.parent.children).index(node) + 1 if node in node.parent.children else 1
+            rel = f":scope > {tag}:nth-child({index})"
+        if rel in seen:
+            continue
+        seen.add(rel)
+        field = {"rel": rel, "tag": tag, "text": _cut(text, 60)}
+        if node.attrs.get("title"):
+            field["title"] = node.attrs["title"]
+        if node.attrs.get("href"):
+            field["href"] = _cut(node.attrs["href"], 80)
+        if node.attrs.get("class"):
+            field["cls"] = _cut(node.attrs["class"], 40)
+        fields.append(field)
+    return fields
+
+
+def _static_item_groups(main: _HTMLNode, root: _HTMLNode) -> list[dict]:
+    groups, seen = [], set()
+    for parent in _elements(main):
+        children = list(parent.children)
+        if len(children) < 3 or _chromeish(parent) or _hidden(parent):
+            continue
+        by_shape = defaultdict(list)
+        for child in children:
+            by_shape[_one(child)].append(child)
+        for child_sel, items in by_shape.items():
+            if len(items) < 3 or not _text(items[0]):
+                continue
+            item_sel = _uniq(parent, root) + " > " + child_sel
+            if item_sel in seen:
+                continue
+            seen.add(item_sel)
+            fields = []
+            for row in (items[:3] if items[0].tag == "tr" else items[:1]):
+                for field in _scan_item_fields(row):
+                    if field["rel"] not in {f["rel"] for f in fields}:
+                        fields.append(field)
+                    if len(fields) >= 10:
+                        break
+            group = {"item_sel": item_sel, "count": len(items), "sample_text": _cut(_text(items[0]), 100),
+                     "second_text": _cut(_text(items[1]), 60), "fields": fields}
+            if items[0].tag == "tr":
+                table = next((a for a in _ancestors(items[0]) if a.tag == "table"), None)
+                header_row = next((n for n in (_elements(table) if table else []) if n.tag == "tr"), None)
+                headers = []
+                if header_row is not None:
+                    cells = [c for c in header_row.children if c.tag in ("td", "th")]
+                    if cells and all(c.tag == "th" for c in cells):
+                        headers = [_cut(_text(c), 60) for c in cells]
+                if any(headers):
+                    group["table_headers"] = headers
+            groups.append(group)
+            if len(groups) >= 12:
+                return groups
+    return groups
+
+
+def _static_heading_groups(main: _HTMLNode, main_sel: str) -> list[dict]:
+    out = []
+    for tag in ("h2", "h3"):
+        items = [n for n in _elements(main) if n.tag == tag]
+        if len(items) >= 2:
+            out.append({"item_sel": main_sel + " " + tag, "count": len(items),
+                        "samples": [_cut(_text(n), 40) for n in items[:6]]})
+    return out
+
+
+def _static_text_leaves(main: _HTMLNode, root: _HTMLNode) -> list[dict]:
+    leaves, seen = [], set()
+    skip = {"script", "style", "a", "li", "td", "tr", "tbody", "table", "ul", "ol", "input", "label",
+            "button", "select", "header"}
+    for node in _elements(main):
+        if len(leaves) >= 40:
+            break
+        tag = node.tag
+        if tag in skip or _chromeish(node) or _hidden(node) or any(a.tag == "sup" for a in _ancestors(node)):
+            continue
+        if len(node.children) == 1 and _text(node.children[0]) == _text(node) and tag == "div":
+            continue
+        if not (node.attrs.get("id") or node.attrs.get("class")) and not re.match(r"^h[1-4]$|^p$|^pre$", tag):
+            continue
+        if any(a.tag == "table" for a in _ancestors(node)):
+            continue
+        text = _text(node)
+        class_only = (not text and isinstance(node.attrs.get("class"), str)
+                      and len(node.attrs.get("class", "").split()) >= 2 and len(node.children) <= 6)
+        if ((not text and not class_only) or (len(text) > 160 and tag not in ("p", "pre"))
+                or (len(text) > 3000 and tag != "pre") or len(node.children) > 6):
+            continue
+        sel = _uniq(node, root)
+        if sel in seen:
+            continue
+        count = _count_selector(root, sel)
+        if count < 1 or count > 3:
+            continue
+        seen.add(sel)
+        leaves.append({"sel": sel, "text": _cut(text, 80), "count": count,
+                       "cls": _cut(node.attrs.get("class", ""), 40)})
+    return leaves
+
+
+def _static_buttons(main: _HTMLNode, root: _HTMLNode) -> list[dict]:
+    out = []
+    for node in _elements(main):
+        role = node.attrs.get("role", "")
+        if node.tag != "button" and role not in ("button", "tab", "switch", "spinbutton"):
+            continue
+        if _hidden(node) or any(a.tag in ("nav", "header", "footer") or a.attrs.get("role") == "navigation"
+                                for a in _ancestors(node)):
+            continue
+        out.append({"sel": _uniq(node, root), "tag": node.tag, "role": role if node.tag != "button" else node.attrs.get("role", ""),
+                    "text": _cut(_text(node), 40),
+                    "aria": _cut(node.attrs.get("aria-label") or node.attrs.get("title") or "", 60)})
+        if len(out) >= 24:
+            break
+    return out
+
+
+def _plain_text_page(body: str, final_url: str, requested_url: str, ctype: str) -> dict:
+    raw = (body or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    text = _ws(raw)
+    return {
+        "url": final_url, "final_url": final_url, "requested_url": requested_url, "status": 200,
+        "title": "", "lang": "", "body_classes": [], "skeleton": [], "forms": [], "link_groups": [],
+        "links": [], "headings": [], "heading_groups": [], "item_groups": [], "kv_tables": [],
+        "text_leaves": ([{"sel": "pre", "text": _cut(text, 80), "count": 1, "cls": ""}] if text else []),
+        "buttons": [], "terminal_artifacts": [], "pagination": [], "tables": [], "network": [],
+        "shape": _crawl.shape(final_url), "content_type": ctype, "load_s": 0.0,
+        "text_preview": raw[:3000], "static_bootstrap": "plain_text",
+    }
+
+
+def _html_bootstrap_page(body: str, final_url: str, requested_url: str, ctype: str) -> tuple[dict | None, str]:
+    parser = _StaticHTMLParser()
+    try:
+        parser.feed(body)
+        parser.close()
+    except Exception:
+        return None, "unparseable HTML"
+    root = parser.root
+    body_node = _first_tag(root, "body") or root
+    main, main_sel = _main_node(root)
+    visible = _text(main)
+    if len(visible) < 80 and parser.has_script:
+        return None, "client-rendered shell"
+    headings = _heading_data(main, root)
+    forms = _static_forms(root, main)
+    links, link_groups, pagination, artifacts = _static_links(root, body_node, final_url)
+    tables = _static_tables(main)
+    buttons = _static_buttons(main, root)
+    if not visible and not (forms or links or tables or buttons):
+        return None, "empty static page"
+    html_node = _first_tag(root, "html")
+    page = {
+        "url": final_url, "final_url": final_url, "requested_url": requested_url, "status": 200,
+        "title": _static_title(root), "lang": (html_node.attrs.get("lang", "") if html_node else ""),
+        "body_classes": _classes(body_node)[:30] if body_node.tag == "body" else [],
+        "skeleton": _skeleton(body_node), "forms": forms, "link_groups": link_groups, "links": links,
+        "headings": headings, "heading_groups": _static_heading_groups(main, main_sel),
+        "item_groups": _static_item_groups(main, root), "kv_tables": _static_kv_tables(root),
+        "text_leaves": _static_text_leaves(main, root), "buttons": buttons,
+        "terminal_artifacts": artifacts, "pagination": pagination, "tables": tables, "network": [],
+        "shape": _crawl.shape(final_url), "content_type": ctype, "load_s": 0.0,
+        "text_preview": visible[:3000], "static_bootstrap": "html",
+    }
+    return page, ""
+
+
+def _bootstrap_content_kind(ctype: str, body: str) -> str:
+    base = (ctype or "").split(";", 1)[0].strip().lower()
+    if base == "text/plain":
+        return "text/plain"
+    if base in ("text/html", "application/xhtml+xml") or base.endswith("+html"):
+        return "html"
+    if not base and re.search(r"(?is)<\s*(?:html|body|head|main|article|form|h1|pre)\b", body or ""):
+        return "html"
+    return ""
+
+
+def _bootstrap_allowed_target(cfg: dict, requested_url: str, final_url: str,
+                              allowed_hosts: tuple[str, ...] | None) -> bool:
+    """Scope check for the HTTP bootstrap's final URL, with the explicit-seed .txt exception only where
+    the crawler gives that same exception. Redirects otherwise remain subject to the ordinary deny list."""
+    if allowed_hosts is not None and not siteprobe.host_allowed(final_url, allowed_hosts):
+        return False
+    canonical = next((u for u in [cfg.get("base_url"), *(cfg.get("seeds") or [])] if u), None)
+    if not canonical or not same_host(final_url, canonical):
+        return False
+    if not re.search(cfg["allow"], final_url):
+        return False
+    same_document = _crawl.canonical_url(final_url) == _crawl.canonical_url(requested_url)
+    explicit_txt = same_document or is_plain_text_url(requested_url)
+    denied = seed_denied(cfg, final_url) if explicit_txt else bool(re.search(cfg["deny"], final_url))
+    return not denied
+
+
+def _single_page_bootstrap(site: str, cfg: dict, probe: dict, requested_url: str,
+                           robots, allowed_hosts: tuple[str, ...] | None) -> tuple[dict | None, str]:
+    """(crawl payload, rejection reason). A payload is a complete crawl-shaped document containing one
+    statically digested page; no browser is launched or needed for it."""
+    if not isinstance(probe, dict) or probe.get("verdict") != "ok" or probe.get("status") != 200:
+        return None, "probe is not HTTP 200 ok"
+    body = probe.get("body_text")
+    if not isinstance(body, str) or not body.strip():
+        return None, "probe body is empty or unavailable"
+    if urlparse(requested_url).fragment.startswith(("/", "!")):
+        return None, "fragment-routed pages require a browser"
+    final_url = probe.get("final_url") or probe.get("url") or requested_url
+    ctype = (probe.get("content_type") or "").split(";", 1)[0].strip().lower()
+    kind = _bootstrap_content_kind(ctype, body)
+    if not kind:
+        return None, "content is not inline HTML or text/plain"
+    if not _bootstrap_allowed_target(cfg, requested_url, final_url, allowed_hosts):
+        return None, "final URL is outside crawl policy"
+    if robots is not None and not robots.allowed(final_url):
+        return None, "robots.txt disallow rule"
+    if kind == "text/plain":
+        page = _plain_text_page(body, final_url, requested_url, ctype or "text/plain")
+        why = ""
+    else:
+        page, why = _html_bootstrap_page(body, final_url, requested_url, ctype or "text/html")
+    if page is None:
+        return None, why or "unusable static page"
+    origin = urlparse(final_url)._replace(path="", params="", query="", fragment="").geturl()
+    delay = robots.delay(final_url) if robots is not None else 0.0
+    now = time.monotonic()
+    artifacts = [{**a, "source": final_url} for a in (page.get("terminal_artifacts") or [])]
+    payload = {"site": site, "base_url": cfg.get("base_url"), "pages": [page], "probes": [], "errors": [],
+               "blocks": [], "terminal_artifacts": artifacts, "robot_delay_s": delay,
+               "robot_delays_by_origin": {origin: delay} if delay else {},
+               "last_navigation_monotonic": now,
+               "last_navigation_by_origin": {origin: now} if delay else {},
+               "crawl_s": 0.0, "bootstrap": "single_page_http"}
+    return payload, ""
+
+
+def _bootstrap_probe_url(cfg: dict, start_url: str | None, fallback: str) -> str:
+    """The task seed when it is one of the config's explicit seeds, otherwise the preflight seed."""
+    if start_url:
+        wanted = _seed_url(start_url)
+        for seed in cfg.get("seeds") or []:
+            if _seed_url(seed) == wanted:
+                return wanted
+    return fallback
+
 
 
 def _accepted_kwargs(fn, kwargs: dict) -> dict:
@@ -139,7 +977,7 @@ def _seed_in_scope(cfg: dict, url: str, allowed_hosts: tuple[str, ...] | None = 
     canonical = next((u for u in [cfg.get("base_url"), *(cfg.get("seeds") or [])] if u), None)
     if not canonical or not same_host(url, canonical):
         return False
-    return bool(re.search(cfg["allow"], url)) and not re.search(cfg["deny"], url)
+    return bool(re.search(cfg["allow"], url)) and not seed_denied(cfg, url)
 
 
 def with_seed(cfg: dict, url: str, allowed_hosts: tuple[str, ...] | None = None) -> tuple[dict, bool]:
@@ -276,7 +1114,9 @@ def _crawl_has_ok_page(site: str, start_url: str | None = None) -> bool:
     wanted = _match_url_key(start_url) if start_url else None
     canonical = _canonical_site_seed(site)
     for pg in crawl.get("pages") or []:
-        if pg.get("status") == 200 and siteprobe.verdict(pg.get("status"), pg.get("title") or "") == "ok":
+        ctype = pg.get("content_type") or ""
+        readable = not ctype or _crawl.readable_document_content_type(ctype)
+        if readable and pg.get("status") == 200 and siteprobe.verdict(pg.get("status"), pg.get("title") or "") == "ok":
             final_url = pg.get("url") or ""
             req_url = pg.get("requested_url") or ""
             urls = [u for u in (req_url, final_url) if u]
@@ -371,6 +1211,22 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
             info["external"] = why
             info["external_detail"] = siteprobe.external_detail(pre, stage="pre_crawl")
             return None, info
+        bootstrap_data, bootstrap_reason = None, "fast bootstrap disabled"
+        fast_mode = FAST_ON() or _concrete_start_url(start_url)
+        if fast_mode:
+            bootstrap_url = _bootstrap_probe_url(cfg, start_url, probe_url)
+            robots = _crawl.Robots(log, allowed_hosts=envelope)
+            if _seed_url(bootstrap_url) != _seed_url(probe_url):
+                # An appended seed must not be fetched before the crawler's robots check. The bootstrap is
+                # strictly a reuse of the preflight probe body, never a second pre-crawl GET.
+                bootstrap_data, bootstrap_reason = None, "task seed was not the preflight probe"
+            else:
+                bootstrap_data, bootstrap_reason = _single_page_bootstrap(
+                    site, cfg, pre, bootstrap_url, robots, envelope)
+            if bootstrap_data is not None:
+                info["fast_bootstrap"] = "single_page_http"
+            elif bootstrap_reason:
+                log(f"  fast bootstrap skipped: {bootstrap_reason}")
         if changed:
             register(site, cfg)
         try:
@@ -379,16 +1235,23 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
                 # which would break other tasks' model calls in a parallel batch.
                 from . import mapper as _mapper
                 from .nollm_map import MODEL_TAG, label_templates, site_actions
-                fast_kwargs = {"fast": FAST_ON()}
+                fast_kwargs = {"fast": fast_mode}
                 crawl_cfg = None
-                if FAST_ON():
-                    crawl_cfg = fast_crawl_config(cfg)
+                if fast_mode:
+                    crawl_cfg = fast_crawl_config(cfg, start_url=start_url)
+                    if _concrete_start_url(start_url):
+                        wanted = _seed_url(start_url)
+                        seeds = list(crawl_cfg.get("seeds") or [])
+                        if wanted in seeds:
+                            crawl_cfg["seeds"] = [wanted] + [s for s in seeds if s != wanted]
                 elif envelope is not None:
                     crawl_cfg = dict(cfg)
                 if crawl_cfg is not None:
                     if envelope is not None:
                         crawl_cfg["allowed_hosts"] = envelope
                     fast_kwargs["crawl_cfg"] = crawl_cfg
+                if bootstrap_data is not None:
+                    fast_kwargs["crawl_data"] = bootstrap_data
                 if os.environ.get("ATLAS_AUTOMAP_BUDGET_S") and not FAST_ON():
                     fast_kwargs["mapping_budget_s"] = float(os.environ["ATLAS_AUTOMAP_BUDGET_S"])
                 map_kwargs = _accepted_kwargs(_mapper.map_site, fast_kwargs)

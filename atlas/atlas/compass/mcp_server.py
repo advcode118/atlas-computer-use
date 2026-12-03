@@ -205,6 +205,19 @@ def create_mcp_server(
             effect_class=effect_class, output_schema=output_schema, postcondition=postcondition,
             session=session, auth_state=auth_state, depends_on=depends_on))
 
+    def compass_run_batch(
+        session_id: SessionId,
+        actions: Annotated[list[dict[str, Any]], Field(
+            description=(
+                "Independent read-only actions to execute as one batch. Each item is the same action object accepted "
+                "by compass_run_step/compass_call_action/compass_ensure_map, with an explicit type of run_step, "
+                "call_action, or ensure_map and optional step_id. Mutating, terminal, compute, create, inspect, and "
+                "session-pinned actions are rejected and remain serialized."
+            )
+        )],
+    ) -> dict[str, Any]:
+        return manager.execute_batch(session_id, actions)
+
     def compass_compute(
         session_id: SessionId,
         expression: Annotated[str, Field(
@@ -268,13 +281,15 @@ def create_mcp_server(
         (compass_create_action, "compass_create_action",
          "Create and verify a reusable parameterized action when no callable card fits. Make it medium-grain raw data extraction, declare donor params whose values appear verbatim in task/start_url, then reuse the returned created_action card."),
         (compass_run_step, "compass_run_step",
-         "Fallback for one-off atomic leaf evidence when neither call_action nor create_action fits. Extract raw facts only; use compass_compute for derivation. Writes/commit effects remain server- and Compass-gated."),
+         "Fallback for one-off atomic leaf evidence when neither call_action nor create_action fits. Extract raw facts only; use compass_compute for derivation. Writes/commit effects remain server- and Compass-gated. Independent read-only calls may execute concurrently."),
+        (compass_run_batch, "compass_run_batch",
+         "Explicitly batch independent read-only run_step/call_action/ensure_map actions. Use it when several raw evidence reads are independent; writes, terminal actions, compute, creation, inspection, and session-pinned actions are never batched."),
         (compass_compute, "compass_compute",
-         "Deterministic grounded computation over verified references. Use for all arithmetic, dates, filtering, sorting, ranking, comparison, aggregation, and selection; helpers include get, where, pluck, any, all, date_iso, and date_diff_days."),
+         "Deterministic grounded computation over verified references. Use for all arithmetic, dates, filtering, sorting, ranking, comparison, aggregation, and selection. Full helper allowlist: len, sum, min, max, sorted, round, abs, int, float, str, bool, list, replace, strip, lstrip, rstrip, removeprefix, removesuffix, startswith, endswith, split, lower, upper, join, first, get, where, pluck, any, all, date_iso, date_diff_days. Use rows[0]['field'] or get(row, 'field', None), never row.get(...); slicing is unsupported, so use removeprefix/strip/replace for prefixes and symbols."),
         (compass_finish, "compass_finish",
-         "Finish only with fully grounded @step.output references and valid sources. Compass verifies provenance and returns the exact verified result, or a typed repair diagnostic instead of accepting invented data."),
+         "Finish only with fully grounded @step.output references and valid sources. When the goal asks for a numeric comparison, difference, or summary, also compute a concise grounded summary string with compass_compute and reference it. Compass verifies provenance and returns the exact verified result, or a typed repair diagnostic instead of accepting invented data."),
         (compass_abstain, "compass_abstain",
-         "Terminate cleanly when evidence is absent, blocked, unverified, or unsafe. Never fabricate; null/false absence claims require target-specific verified absence evidence."),
+         "Terminate cleanly when evidence is absent, blocked, unverified, or unsafe. Pass result=None unless every value is grounded in verified @step.output refs or verified absence sources; otherwise Compass withholds the partial payload while preserving the caller reason. Never fabricate; null/false absence claims require target-specific verified absence evidence."),
         (compass_status, "compass_status",
          "Inspect trusted control-plane session state: status, budgets, spend, diagnostics, available_finish_refs, and policy, plus clearly separated untrusted receipts/page-derived evidence."),
         (compass_close_session, "compass_close_session",

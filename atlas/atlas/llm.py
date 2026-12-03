@@ -5,6 +5,7 @@ allowance) would take total spend past the cap. Spend is written after every cal
 """
 from __future__ import annotations
 
+import atexit
 import contextlib
 import json
 import math
@@ -17,6 +18,41 @@ from collections.abc import Callable
 from pathlib import Path
 
 import httpx
+
+_ORIG_HTTPX_POST = httpx.post
+_HTTP_CLIENT_LOCK = threading.Lock()
+_HTTP_CLIENT: httpx.Client | None = None
+_HTTP_CLIENT_LIMITS = httpx.Limits(max_keepalive_connections=16, max_connections=32)
+
+
+def _http_client() -> httpx.Client:
+    """Thread-safe lazily initialized keep-alive HTTP client for sequential Responses calls."""
+    global _HTTP_CLIENT
+    client = _HTTP_CLIENT
+    if client is not None and not client.is_closed:
+        return client
+    with _HTTP_CLIENT_LOCK:
+        if _HTTP_CLIENT is None or _HTTP_CLIENT.is_closed:
+            _HTTP_CLIENT = httpx.Client(limits=_HTTP_CLIENT_LIMITS)
+        return _HTTP_CLIENT
+
+
+def _close_http_client() -> None:
+    global _HTTP_CLIENT
+    with _HTTP_CLIENT_LOCK:
+        client, _HTTP_CLIENT = _HTTP_CLIENT, None
+    if client is not None:
+        with contextlib.suppress(Exception):
+            client.close()
+
+
+atexit.register(_close_http_client)
+
+
+def _http_post(url: str, *, json: dict, timeout: float, headers: dict[str, str]) -> httpx.Response:
+    if httpx.post is not _ORIG_HTTPX_POST:
+        return httpx.post(url, json=json, timeout=timeout, headers=headers)
+    return _http_client().post(url, json=json, timeout=timeout, headers=headers)
 
 KEY_FILE = Path(os.environ.get("ATLAS_OPENAI_KEY_FILE", Path.home() / ".cu-optimisation" / "openai.key"))
 LEDGER = Path(os.environ.get("ATLAS_LEDGER", Path.home() / ".cu-optimisation" / "openai-spend-atlas.json"))
@@ -384,7 +420,7 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
             attempt_timeout = timeout if left is None else min(timeout, left)
             t0 = time.perf_counter()
             try:
-                r = httpx.post("https://api.openai.com/v1/responses", json=body, timeout=attempt_timeout,
+                r = _http_post("https://api.openai.com/v1/responses", json=body, timeout=attempt_timeout,
                                headers={"Authorization": f"Bearer {key}"})
             except _UNSENT_ERRORS as e:
                 _finish_reservation(reservation, None)

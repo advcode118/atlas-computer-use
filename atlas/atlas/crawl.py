@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright
 
 from .auth import ctx_kwargs, logged_out
 from .siteprobe import host_allowed, normalize_allowed_hosts
-from .sites import same_host, spa_url_key
+from .sites import is_plain_text_url, same_host, seed_denied, spa_url_key
 
 DIGEST_JS = (Path(__file__).parent / "digest.js").read_text(encoding="utf-8")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"  # browser tier = plain Chrome UA, same as the CU harness
@@ -86,11 +86,20 @@ def html_content_type(ctype: str) -> bool:
     return base in ("text/html", "application/xhtml+xml") or base.endswith("+html")
 
 
+def plain_text_content_type(ctype: str) -> bool:
+    base = (ctype or "").split(";", 1)[0].strip().lower()
+    return base == "text/plain"
+
+
+def readable_document_content_type(ctype: str) -> bool:
+    return html_content_type(ctype) or plain_text_content_type(ctype)
+
+
 def response_is_terminal_artifact(headers: dict | None) -> bool:
-    """A document response that is an attachment or explicitly not HTML is a terminal artifact."""
+    """A document response that is an attachment or explicitly not a readable HTML/text document is a terminal artifact."""
     cd = _header(headers, "content-disposition").lower()
     ctype = _header(headers, "content-type")
-    return "attachment" in cd or bool(ctype and not html_content_type(ctype))
+    return "attachment" in cd or bool(ctype and not readable_document_content_type(ctype))
 
 
 def _disposition_filename(disposition: str) -> str:
@@ -890,6 +899,8 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
             return False
         return True
 
+    explicit_seeds = set(queue)
+
     def _navigation_policy_block(target: str, require_robots: bool = True,
                                  require_host: bool = True,
                                  host_reference: str | None = None) -> tuple[str, str] | None:
@@ -899,7 +910,12 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
             return "outside_operator_host_scope", "target host is outside the operator allowed host scope"
         if not target or (require_host and not same_host(target, reference)):
             return "offsite_redirect", "redirect target is off the crawl site"
-        if not allow.search(target) or deny.search(target):
+        target_key = canonical_url(target)
+        ref_key = canonical_url(reference) if reference else ""
+        explicit_txt = (target_key in explicit_seeds
+                        or (ref_key in explicit_seeds and is_plain_text_url(reference)))
+        denied = seed_denied(cfg, target) if explicit_txt else bool(deny.search(target))
+        if not allow.search(target) or denied:
             return "out_of_scope_redirect", "redirect target is outside the crawl allow/deny scope"
         if require_robots and not robots.allowed(target):
             return "robots_disallowed", "robots.txt disallow rule"

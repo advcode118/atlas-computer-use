@@ -39,6 +39,8 @@ import unicodedata
 import urllib.parse
 import warnings
 from collections import Counter
+from html.parser import HTMLParser
+from urllib.robotparser import RobotFileParser
 from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
@@ -49,7 +51,7 @@ from . import rt as rt_impl
 from .actions import catalog
 from .codegen import classify
 from .runtime import forms_summary, run_script, site_of
-from .sites import registrable, spa_url_key
+from .sites import registrable, same_host, spa_url_key
 from .tasktext import (
     comparison_cues, currency_unit, lex, mask_spans, normalize_number_signs, same_static_cues, slot_span_ok,
     slot_value_kind, unique_value_spans, value_match_pattern,
@@ -113,6 +115,8 @@ Rules:
 - Return the answer as a str copied VERBATIM from that page. Follow the task's answer format; by default return just
   the value as written (e.g. "1.8m", "0xE2 0x98 0x83", "v3.2.1"), not a sentence. Never compose, reformat, convert or
   translate it. If the page states the value more than once, use the mention whose wording best matches the task.
+  When a task asks for a numeric count ("how many..."), return the numeric digit/integer (e.g. "4", not only a
+  spelled-out word like "four"), grounded to the counted items on the page.
   For "open page X" tasks return page_title(page).
 - For a count, total/sum, average, min/max, difference or cross-page comparison, NEVER do the arithmetic in the
   script. record_evidence() every input value where it appears (even across pages), then return computed_answer().
@@ -450,7 +454,301 @@ def widget_hint(w: dict | None) -> str:
     return ""
 
 
-def map_context(m: dict, task_text: str, start_url: str) -> str:
+def _accepted_kwargs(fn, kwargs: dict) -> dict:
+    """Drop optional kwargs a narrow test double cannot accept."""
+    if not kwargs:
+        return kwargs
+    try:
+        params = list(inspect.signature(fn).parameters.values())
+    except (TypeError, ValueError):
+        return kwargs
+    if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params):
+        return kwargs
+    return {k: v for k, v in kwargs.items() if any(p.name == k for p in params)}
+
+
+def _task_keywords(text: str) -> set[str]:
+    try:
+        return _content_tokens(text)
+    except Exception:  # noqa: BLE001 - keyword focus is an optimisation; the full preview is the fallback
+        return {w for w in re.findall(r"[a-z0-9][a-z0-9+#.-]*", str(text or "").casefold()) if len(w) >= 3}
+
+
+def _focused_text_excerpt(text: str, task_text: str, limit: int = 2200) -> str:
+    """Bounded excerpt that keeps task-keyword lines even when they occur past the preview's plain prefix."""
+    lines = [" ".join(line.split()) for line in str(text or "").splitlines() if line.strip()]
+    if not lines:
+        return ""
+    whole = chr(10).join(lines)
+    if len(whole) <= limit:
+        return whole
+    keywords = _task_keywords(task_text)
+    scored = []
+    for i, line in enumerate(lines):
+        folded = fold(line)
+        hits = sum(1 for keyword in keywords if keyword in folded)
+        if hits:
+            scored.append((hits, i))
+    chosen = {0}
+    chosen.update(i for _hits, i in sorted(scored, key=lambda row: (-row[0], row[1]))[:14])
+    if len(chosen) == 1:
+        chosen.update(range(min(len(lines), 12)))
+
+    def take(indices, remaining, out):
+        for i in indices:
+            if i in out or remaining <= 0:
+                continue
+            piece = lines[i][:min(500, remaining)]
+            if piece:
+                out[i] = piece
+                remaining -= len(piece) + 1
+        return remaining
+
+    out = {}
+    remaining = take(sorted(chosen), limit, out)
+    take(range(len(lines)), remaining, out)
+    return chr(10).join(out[i] for i in sorted(out))[:limit].rstrip()
+
+
+def _digest_link_relevance(link: dict, keywords: set[str]) -> int:
+    text = fold(f"{link.get('text') or ''} {link.get('href') or ''}")
+    return sum(1 for keyword in keywords if keyword in text)
+
+
+def _start_page_structure_block(digest: dict, task_text: str) -> str:
+    """Render mapper.py's compact start-page digest as high-signal writer context."""
+    if not isinstance(digest, dict):
+        return ""
+    lines = ["Start-page live structure:"]
+    title = " ".join(str(digest.get("title") or "").split())
+    if title:
+        lines.append(f"  title: {title[:160]}")
+    headings = [" ".join(str(h).split()) for h in (digest.get("headings") or []) if str(h).strip()]
+    if headings:
+        lines.append("  headings: " + json.dumps(headings[:15], ensure_ascii=False))
+    tables = [t for t in (digest.get("tables") or []) if isinstance(t, dict)]
+    for i, table in enumerate(tables[:4], 1):
+        headers = [" ".join(str(c).split()) for c in (table.get("headers") or [])[:12]]
+        rows = []
+        for row in (table.get("sample_rows") or [])[:2]:
+            if isinstance(row, (list, tuple)):
+                rows.append([" ".join(str(c).split())[:100] for c in row[:12]])
+        lines.append(f"  table {i}: headers {json.dumps(headers, ensure_ascii=False)}; "
+                     f"sample rows {json.dumps(rows, ensure_ascii=False)}")
+    keywords = _task_keywords(task_text)
+    links = []
+    for order, link in enumerate(digest.get("links") or []):
+        if not isinstance(link, dict):
+            continue
+        text = " ".join(str(link.get("text") or "").split())
+        href = str(link.get("href") or "").strip()
+        if text or href:
+            links.append((_digest_link_relevance(link, keywords), -order, text, href))
+    links.sort(reverse=True)
+    if links:
+        lines.append("  relevant links:")
+        lines.extend(f"    - {text[:90]} -> {href[:180]}" for _score, _order, text, href in links[:20])
+    excerpt = _focused_text_excerpt(str(digest.get("text_preview") or ""), task_text, 2200)
+    if excerpt:
+        lines.append("  focused text preview (verbatim excerpt):" + chr(10) + excerpt)
+    return chr(10).join(lines) if len(lines) > 1 else ""
+
+
+
+class _StartDigestHTMLParser(HTMLParser):
+    """Small stdlib HTML digester for the read-only start-page preview."""
+
+    def __init__(self, base_url: str):
+        super().__init__(convert_charrefs=True)
+        self.base_url = base_url
+        self.title_parts = []
+        self.headings = []
+        self.links = []
+        self.tables = []
+        self.text_parts = []
+        self._title = False
+        self._skip = 0
+        self._heading = None
+        self._heading_text = []
+        self._link_href = None
+        self._link_text = []
+        self._table = None
+        self._row = None
+        self._cell = None
+        self._cell_header = False
+        self._cell_text = []
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        attrs = dict(attrs)
+        if tag in ("script", "style", "noscript", "template", "svg"):
+            self._skip += 1
+        elif tag == "title":
+            self._title = True
+        elif tag in ("h1", "h2", "h3", "h4", "h5", "h6") and self._heading is None:
+            self._heading, self._heading_text = tag, []
+        elif tag == "a" and self._link_href is None:
+            href = str(attrs.get("href") or "").strip()
+            if href and not href.startswith(("javascript:", "mailto:", "tel:", "#")):
+                self._link_href = urllib.parse.urljoin(self.base_url, href)
+                self._link_text = []
+        elif tag == "table" and self._table is None and len(self.tables) < 4:
+            self._table = {"headers": [], "sample_rows": []}
+        elif self._table is not None and tag == "tr" and self._row is None:
+            self._row = []
+        elif self._row is not None and tag in ("th", "td") and self._cell is None:
+            self._cell = tag
+            self._cell_header = tag == "th"
+            self._cell_text = []
+
+    def handle_endtag(self, tag):
+        tag = tag.lower()
+        if tag in ("script", "style", "noscript", "template", "svg") and self._skip:
+            self._skip -= 1
+        elif tag == "title":
+            self._title = False
+        elif self._heading == tag:
+            text = " ".join("".join(self._heading_text).split())
+            if text and len(self.headings) < 15:
+                self.headings.append(text[:160])
+            self._heading, self._heading_text = None, []
+        elif tag == "a" and self._link_href is not None:
+            text = " ".join("".join(self._link_text).split())
+            if len(self.links) < 80 and (text or self._link_href):
+                self.links.append({"text": text[:100], "href": self._link_href[:240]})
+            self._link_href, self._link_text = None, []
+        elif self._cell == tag and self._row is not None:
+            self._row.append((" ".join("".join(self._cell_text).split())[:100], self._cell_header))
+            self._cell, self._cell_text = None, []
+        elif tag == "tr" and self._row is not None:
+            row = [text for text, _is_header in self._row]
+            headers = [text for text, is_header in self._row if is_header]
+            if headers and not self._table["headers"]:
+                self._table["headers"] = headers[:12]
+            elif row and len(self._table["sample_rows"]) < 2:
+                self._table["sample_rows"].append(row[:12])
+            self._row = None
+        elif tag == "table" and self._table is not None:
+            if any(self._table["headers"]) or self._table["sample_rows"]:
+                self.tables.append(self._table)
+            self._table = None
+            self._row = None
+            self._cell = None
+
+    def handle_data(self, data):
+        if self._skip:
+            return
+        if self._title:
+            self.title_parts.append(data)
+        if self._heading is not None:
+            self._heading_text.append(data)
+        if self._link_href is not None:
+            self._link_text.append(data)
+        if self._cell is not None:
+            self._cell_text.append(data)
+        text = " ".join(str(data).split())
+        if text:
+            self.text_parts.append(text)
+
+
+def _html_page_digest(html: str, base_url: str) -> dict | None:
+    if not str(html or "").strip():
+        return None
+    try:
+        parser = _StartDigestHTMLParser(base_url)
+        parser.feed(str(html)[:262144])
+        parser.close()
+    except Exception:  # noqa: BLE001 - malformed HTML degrades to no extra Shot-1 context
+        return None
+    parts = []
+    for text in parser.text_parts:
+        if text not in parts:
+            parts.append(text)
+        if sum(len(x) + 1 for x in parts) > 2800:
+            break
+    digest = {
+        "title": " ".join("".join(parser.title_parts).split())[:160],
+        "headings": parser.headings[:15],
+        "links": parser.links[:80],
+        "tables": parser.tables[:4],
+        "text_preview": "\n".join(parts)[:2800],
+    }
+    return digest if any(digest.values()) else None
+
+
+def _preview_probe(url: str, timeout: float, allowed_hosts=None) -> dict:
+    kwargs = {"timeout": max(0.1, timeout), "include_body": True}
+    if allowed_hosts is not None:
+        kwargs["allowed_hosts"] = allowed_hosts
+    kwargs = _accepted_kwargs(siteprobe.probe, kwargs)
+    try:
+        return siteprobe.probe(url, **kwargs) or {}
+    except TypeError:
+        try:
+            return siteprobe.probe(url, timeout=max(0.1, timeout)) or {}
+        except Exception:  # noqa: BLE001
+            return {}
+    except Exception:  # noqa: BLE001 - DNS/TLS/timeout degrades to no live digest
+        return {}
+
+
+def _robots_allows_preview(url: str, deadline: float, allowed_hosts=None) -> bool:
+    """robots.txt policy for the one-shot preview; unreadable robots allows, matching crawl.Robots."""
+    try:
+        parsed = urlparse(url)
+        robots_url = f"{parsed.scheme}://{parsed.netloc}/robots.txt"
+    except Exception:  # noqa: BLE001
+        return False
+    remaining = deadline - time.monotonic()
+    if remaining <= 0.05:
+        return False
+    probe = _preview_probe(robots_url, min(1.2, remaining), allowed_hosts=allowed_hosts)
+    if probe.get("policy_blocked"):
+        return False
+    body = probe.get("body_text") or ""
+    if probe.get("status") != 200 or not body:
+        return True
+    try:
+        rp = RobotFileParser()
+        rp.parse(str(body).splitlines())
+        return bool(rp.can_fetch("*", url))
+    except Exception:  # noqa: BLE001 - an unreadable robots.txt is treated as absent by the crawler too
+        return True
+
+
+def _live_start_page_digest(start_url: str, site: str | None = None, allowed_hosts=None) -> dict | None:
+    """One bounded read-only HTTP preview of the start page, or None. Never raises and never uses auth state."""
+    url = str(start_url or "").strip()
+    if os.environ.get("ATLAS_OFFLINE") == "1" or not url:
+        return None
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return None
+    if parsed.scheme not in ("http", "https") or not parsed.netloc or parsed.username or parsed.password:
+        return None
+    if site and not same_host(url, auth.split(site)[0]):
+        return None
+    envelope = siteprobe.normalize_allowed_hosts(allowed_hosts)
+    if envelope is not None and not siteprobe.host_allowed(url, envelope):
+        return None
+    deadline = time.monotonic() + 3.5
+    if not _robots_allows_preview(url, deadline, allowed_hosts=envelope):
+        return None
+    remaining = deadline - time.monotonic()
+    if remaining <= 0.15:
+        return None
+    probe = _preview_probe(url, remaining, allowed_hosts=envelope)
+    if probe.get("policy_blocked") or probe.get("verdict") != "ok" or probe.get("status") != 200:
+        return None
+    body = probe.get("body_text") or ""
+    ctype = str(probe.get("content_type") or "")
+    if ctype and not (ctype.startswith("text/html") or ctype.startswith("text/plain") or ctype.endswith("+html")):
+        return None
+    return _html_page_digest(body, str(probe.get("final_url") or url))
+
+def map_context(m: dict, task_text: str, start_url: str, *, live_preview: bool = True,
+                auth_required: bool = False, allowed_hosts=None) -> str:
     """The map, with selectors, for a script writer (the DSL planner only sees names)."""
     L = [f"Site {m['site']} (base {m['base_url']}). START_URL = {start_url}", "Page kinds (URL patterns plus examples; verification confidence is stated honestly):"]
     hits, _ = lookup.search(m["site"], task_text, k=8)
@@ -577,9 +875,13 @@ def map_context(m: dict, task_text: str, start_url: str) -> str:
     if start_norm:
         start_headings = []
         ctrl_lines = []
+        start_page = None
         for p in m.get("pages", []):
             if _page_match_key(p.get("url") or "") == start_norm:
-                start_headings = [str(h).strip() for h in (p.get("headings") or [])[:24] if str(h).strip()]
+                start_page = p
+                digest = p.get("digest") if isinstance(p.get("digest"), dict) else {}
+                start_headings = [str(h).strip() for h in (p.get("headings") or digest.get("headings") or [])[:24]
+                                  if str(h).strip()]
                 for c in (p.get("controls") or [])[:24]:
                     if not isinstance(c, dict) or not c.get("sel"):
                         continue
@@ -592,12 +894,27 @@ def map_context(m: dict, task_text: str, start_url: str) -> str:
                         parts.append(f"aria={c['aria']!r}")
                     ctrl_lines.append("  - " + " ".join(parts))
                 break
+        structure = ""
+        digest = (start_page or {}).get("digest") if isinstance((start_page or {}).get("digest"), dict) else None
+        if digest:
+            structure = _start_page_structure_block(digest, task_text)
+        elif live_preview and not auth_required:
+            live_digest = _live_start_page_digest(start_url, site=m.get("site"), allowed_hosts=allowed_hosts)
+            if live_digest:
+                structure = _start_page_structure_block(live_digest, task_text)
+        if structure:
+            L.append(structure)
         if start_headings:
             L.append("Start page headings: " + json.dumps(start_headings, ensure_ascii=False))
         if ctrl_lines:
             L.append("Visible controls on start page:")
             L += ctrl_lines
-    return "\n".join(L)
+    elif live_preview and not auth_required:
+        live_digest = _live_start_page_digest(start_url, site=m.get("site"), allowed_hosts=allowed_hosts)
+        structure = _start_page_structure_block(live_digest, task_text) if live_digest else ""
+        if structure:
+            L.append(structure)
+    return chr(10).join(L)
 
 
 def _inputs_lines(res: dict) -> list[str]:
@@ -622,7 +939,8 @@ def page_text(res: dict) -> str:
 
 
 def _flat_text(s) -> str:
-    return " ".join(normalize_number_signs(str(s or "")).split())
+    text = re.sub(r"[®™]", "", normalize_number_signs(str(s or "")))
+    return " ".join(text.split())
 
 
 def _word_pattern(text: str):
@@ -1206,6 +1524,16 @@ def apply_quote_then_enforce_absence(task: dict, res: dict, vj: dict, site: str,
     return absence_bad or schema_bad
 
 
+def _absence_query_in_page_text(query: str, text: str) -> bool:
+    q_tokens = tuple(_absence_observed_text(query).split())
+    p_tokens = tuple(_absence_observed_text(text).split())
+    if not q_tokens:
+        return False
+    if len(q_tokens) == 1:
+        return q_tokens[0] in p_tokens
+    return any(p_tokens[i:i + len(q_tokens)] == q_tokens for i in range(len(p_tokens) - len(q_tokens) + 1))
+
+
 def validate_verified_absence(task: dict, res: dict, vj: dict, site: str,
                               spec: contract.StepSpec | None) -> tuple[str | None, dict | None]:
     """Machine-check a verifier's structured negative/empty-result claim before it can carry an accept."""
@@ -1232,11 +1560,6 @@ def validate_verified_absence(task: dict, res: dict, vj: dict, site: str,
     want = (site or "").split(":", 1)[0].lower()
     if not host or not (host == want or host.endswith("." + want)):
         return f"{failure}: final URL host does not match the task site", None
-    if not _absence_target_observed(query, res):
-        return (f"{failure}: absence query is not bound to an observed search URL, form input, "
-                "results heading, or final page identity", None)
-    if not _absence_span_has_cue(span):
-        return f"{failure}: evidence span itself is not a recognized zero-results state", None
     if spec is not None:
         post = contract.check_postcondition(spec, res)
         if post:
@@ -1245,21 +1568,35 @@ def validate_verified_absence(task: dict, res: dict, vj: dict, site: str,
     region = str(res.get("final_results_text") or "")
     if not text.strip() and not region.strip():
         return f"{failure}: blank page", None
-    if region.strip():
-        # Once the browser isolated a results region, it is the only admissible absence region for BOTH scopes.
-        # In particular, scope="exhaustive_index" cannot jump past a captured search-results panel and quote an
-        # unrelated empty state elsewhere in the page body.
-        if span not in region:
+    if scope == "exhaustive_index":
+        # An exhaustive index is authoritative because the whole indexed page is visible: the target's absence
+        # is the negative evidence, while the quoted span proves which index/control page was actually read.
+        # Unlike a results-region empty state, neither a searched-URL echo nor a "0 results" cue is required.
+        # A bare generic "Not found" page without either an authoritative index or a recognized 404 cue is rejected.
+        bare_span = " ".join(span.split()).lower().rstrip(".!:")
+        if bare_span in {"not found", "error: not found", "404"} and not _absence_span_has_cue(span):
+            return f"{failure}: evidence span itself is not a recognized zero-results state", None
+        if region.strip() and span not in region:
             return f"{failure}: evidence span is not verbatim in the captured results region", None
-        if not contract.zero_results_evidence(text, region):
-            return f"{failure}: captured results region is not an explicit zero-results state", None
-    elif scope == "results_region":
-        return f"{failure}: no results region was captured", None
-    else:
         if span not in text:
-            return f"{failure}: evidence span is not verbatim in the captured page text", None
-        if not contract.zero_results_evidence(text, None):
-            return f"{failure}: page is not an explicit exhaustive zero-results state", None
+            return f"{failure}: evidence span is not verbatim in the captured exhaustive index page", None
+        if query and _absence_query_in_page_text(query, text):
+            # Explicit 404 / page-not-found pages legitimately echo the missing URL slug or target name.
+            if not (_absence_span_has_cue(span) and _absence_target_observed(query, res)):
+                return f"{failure}: absence query still occurs in the captured exhaustive index page", None
+    else:
+        if not _absence_target_observed(query, res):
+            return (f"{failure}: absence query is not bound to an observed search URL, form input, "
+                    "results heading, or final page identity", None)
+        if not _absence_span_has_cue(span):
+            return f"{failure}: evidence span itself is not a recognized zero-results state", None
+        if region.strip():
+            if span not in region:
+                return f"{failure}: evidence span is not verbatim in the captured results region", None
+            if not contract.zero_results_evidence(text, region):
+                return f"{failure}: captured results region is not an explicit zero-results state", None
+        else:
+            return f"{failure}: no results region was captured", None
     return None, {"query": query, "evidence_span": span, "scope": scope, "url": res.get("final_url") or ""}
 
 
@@ -1269,6 +1606,34 @@ def enforce_verified_absence(task: dict, res: dict, vj: dict, site: str,
     if details is not None:
         res["verified_absence"] = details
     return why
+
+
+def _verified_exhaustive_absence_replay(res: dict, hit: dict, spec: contract.StepSpec | None) -> dict | None:
+    """A donor's verified exhaustive-index absence still holds on this exact replay, or None.
+
+    This is deterministic evidence, not a verifier shortcut: same final index URL, the donor's index-identifying
+    evidence span verbatim, and the target still token-absent from the observed page.
+    """
+    if not absence_candidate(res, spec):
+        return None
+    sig = hit.get("answer_sig") if isinstance(hit.get("answer_sig"), dict) else {}
+    absence = sig.get("verified_absence") if isinstance(sig.get("verified_absence"), dict) else None
+    if not absence or absence.get("scope") != "exhaustive_index":
+        return None
+    donor_final = sig.get("_final_url") or absence.get("url")
+    final = res.get("final_url")
+    donor_canon, final_canon = _canonical_final_url(donor_final), _canonical_final_url(final)
+    same_final = bool(donor_canon and final_canon and donor_canon == final_canon)
+    if not same_final and str(final or "").rstrip("/") != str(donor_final or "").rstrip("/"):
+        return None
+    text = page_text(res)
+    span = str(absence.get("evidence_span") or "")
+    query = str(absence.get("query") or "")
+    if not span or span not in text:
+        return None
+    if query and _absence_query_in_page_text(query, text):
+        return None
+    return dict(absence)
 
 
 def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> str | None:
@@ -1425,28 +1790,88 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
     return postcondition_error()
 
 
+def _label_line_compact(line) -> str:
+    return re.sub(r"[^\S\t]+", " ", str(line or "")).strip()
+
+
 def _field_label_present(key: str, line: str) -> bool:
-    label = re.escape(" ".join(str(key or "").replace("_", " ").split()))
-    return bool(label and re.search(rf"(?<![\w']){label}(?![\w'])\s*(?:[:\-–—]|\bis\b|\s+|$)",
-                                    " ".join(str(line or "").split()), re.I))
+    """A line is field-labelled only by an explicit separator, an exact standalone label, or a TSV header cell."""
+    label_text = " ".join(str(key or "").replace("_", " ").split())
+    compact = _label_line_compact(line)
+    if not label_text or not compact:
+        return False
+    label = r"[_\s]+".join(re.escape(part) for part in label_text.split())
+    if re.fullmatch(label, compact, re.I):
+        return True
+    first_cell = compact.split("\t", 1)[0].strip()
+    if "\t" in compact and re.fullmatch(label, first_cell, re.I):
+        return True
+    return bool(re.search(rf"(?<![\w']){label}(?![\w'])\s*(?:[:\-–—]|\bis\b)", compact, re.I))
 
 
-def _replacement_bound_to_field(value: str, key: str, page: str) -> bool:
+def _replacement_bound_to_field(value: str, key: str, page: str, res: dict | None = None) -> bool:
     """Conservative field-local grounding for a verifier replacement.
 
     When the page exposes the field as a label/value line, the replacement must occur in that field's own
-    line (or the immediately following line for a stacked label/value layout). If the page has no such field
-    structure, the ordinary whole-page grounding result remains the recall-preserving fallback.
+    line (or the immediately following line for a stacked label/value layout). Captured answer/table column
+    identity is equally direct field evidence. If the page has no such field structure, the ordinary
+    whole-page grounding result remains the recall-preserving fallback.
     """
-    lines = [" ".join(line.split()) for line in str(page or "").splitlines() if line.strip()]
+    folded = " ".join(str(value or "").split()).casefold()
+    if isinstance(res, dict) and folded:
+        wanted = _label_tokens(key)
+        raw_caps = res.get("final_answer_contexts")
+        caps = []
+        if isinstance(raw_caps, list):
+            caps.extend(x for x in raw_caps if isinstance(x, dict))
+        elif isinstance(raw_caps, dict):
+            answer = raw_caps.get("answer")
+            for ctx in raw_caps.get("contexts") or []:
+                if isinstance(ctx, dict):
+                    caps.append({"answer": answer, "context": ctx})
+            for entry in raw_caps.get("fields") or raw_caps.get("field_contexts") or []:
+                if not isinstance(entry, dict):
+                    continue
+                for ctx in entry.get("contexts") or []:
+                    if isinstance(ctx, dict):
+                        caps.append({"answer": entry.get("value", entry.get("answer")), "context": ctx})
+        for cap in caps:
+            cap_answer = clean_answer(cap.get("answer"))
+            if " ".join(str(cap_answer or "").split()).casefold() != folded:
+                continue
+            ctx = cap.get("context") if isinstance(cap.get("context"), dict) else cap
+            column = str((ctx or {}).get("column") or "").strip()
+            if column and wanted and _label_tokens(column) == wanted:
+                return True
+    lines = [_label_line_compact(line) for line in str(page or "").splitlines() if line.strip()]
     key_lines = [i for i, line in enumerate(lines) if _field_label_present(key, line)]
+    wanted = _label_tokens(key)
+    tsv_field = False
+    if wanted:
+        # Tab-separated table evidence: the value must sit in the column whose header is this field.
+        for i, line in enumerate(lines):
+            if "\t" not in line:
+                continue
+            headers = [cell.strip() for cell in line.split("\t")]
+            columns = [idx for idx, header in enumerate(headers) if _label_tokens(header) == wanted]
+            if not columns:
+                continue
+            tsv_field = True
+            for row in lines[i + 1:]:
+                if "\t" not in row:
+                    break
+                cells = [cell.strip() for cell in row.split("\t")]
+                if any(idx < len(cells) and cells[idx].casefold() == folded for idx in columns):
+                    return True
+    if tsv_field:
+        return False
     if not key_lines:
         return True
-    folded = " ".join(str(value or "").split()).casefold()
     for i in key_lines:
         line = lines[i].casefold()
         label = " ".join(str(key or "").replace("_", " ").split()).casefold()
-        m = re.search(rf"(?<![\w']){re.escape(label)}(?![\w'])\s*(?:[:\-–—]|\bis\b)?\s*(.*)$", line, re.I)
+        label_pattern = r"[_\s]+".join(re.escape(part) for part in label.split())
+        m = re.search(rf"(?<![\w']){label_pattern}(?![\w'])\s*(?:[:\-–—]|\bis\b)?\s*(.*)$", line, re.I)
         if m:
             rest = m.group(1).strip()
             if rest:
@@ -1479,16 +1904,20 @@ def apply_quote(res: dict, vj: dict, schema: dict | None = None) -> str | None:
             controls = res.get("final_control_states") or res.get("control_states")
             for k, v in q.items():
                 v = str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
-                if not (k in new and isinstance(v, str) and v.strip() and _grounded(v.strip(), res, page, dl)):
+                if not (k in new and isinstance(v, str) and v.strip()):
                     continue
                 replacement = v.strip()
+                if fold(replacement) == fold(new[k]):
+                    continue  # no-op agreement: this field already carries the verified grounded value
+                if not _grounded(replacement, res, page, dl):
+                    continue
                 token = contract.boolean_token_value(replacement)
                 if token is not None:
                     # A yes/no/true/false replacement is evidence only for its OWN field: `Returns: yes`
                     # can never rewrite `delivery` merely because both booleans appear on the page.
                     if not contract.boolean_field_grounded(token, k, page, control_states=controls):
                         return f"verifier replacement for field {k!r} is not bound to that field on the page"
-                elif not _replacement_bound_to_field(replacement, k, page):
+                elif not _replacement_bound_to_field(replacement, k, page, res=res):
                     return f"verifier replacement for field {k!r} is not grounded to that field on the page"
                 new[k] = replacement
             res["answer"] = new
@@ -1560,6 +1989,40 @@ def _descriptive_hint_slot_value(value) -> bool:
             r"\b(?:to|is|are|was|were|do|does|can|could|should|would)\b", folded):
         return True
     return bool(re.search(r"\b(?:how long|how much|how many|indicating|indicates|meant to|used to)\b", folded))
+
+
+def _prose_or_metric_slot_value(value) -> bool:
+    """Writer-invented prose/measurement wording, as opposed to a compact reusable target entity."""
+    text = " ".join(str(value or "").split())
+    if not text:
+        return False
+    if contract._parse_numeric_value(text) is not None or _descriptive_hint_slot_value(text):
+        return True
+    words = re.findall(r"[A-Za-z]+", text)
+    if len(words) >= 4 and text == text.casefold():
+        return True
+    metric_words = {"amount", "count", "date", "description", "duration", "length", "metric", "number",
+                    "price", "rating", "score", "size", "status", "total", "value"}
+    lowered = {w.casefold() for w in words}
+    return len(words) >= 2 and bool(lowered & metric_words) and text == text.casefold()
+
+
+def _donor_slot_reflection_paths(params: dict, res: dict, sig: dict, start_url: str | None) -> dict:
+    """Which slots have any donor-run identity evidence, using the same evidence ladder as replay."""
+    probe = dict(res)
+    probe.pop("identity_evidence", None)
+    donor_final = sig.get("_final_url")
+    start_urls = (start_url, sig.get("_start_url"))
+    found = []
+    for key, value in (params or {}).items():
+        bindings = _recorded_url_slot_map({"answer_sig": sig}, key)
+        found.append((key, value, _target_identity_path(value, probe, bindings, key=key, donor=value,
+                                                        donor_final=donor_final, start_urls=start_urls)))
+    try:
+        _bind_unresolved_slots(probe, found)
+    except Exception:  # noqa: BLE001 - demotion is conservative; inspection failure simply leaves slots unchanged
+        return {}
+    return {key: path for key, value, path in found if path}
 
 
 def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
@@ -1826,6 +2289,10 @@ def answer_contract_sig(sig: dict, res: dict) -> dict:
         out["exact_json_required"] = True
     if res.get("verified_empty_results"):
         out["empty_results_verified"] = True
+    if isinstance(res.get("verified_absence"), dict):
+        absence = dict(res["verified_absence"])
+        out["verified_absence"] = {k: absence.get(k) for k in ("query", "evidence_span", "scope", "url")
+                                   if absence.get(k) is not None}
     return out
 
 
@@ -2752,19 +3219,24 @@ def _answer_contexts(res: dict) -> list[dict]:
     if scalar_answer:
         if not isinstance(cap.get("contexts"), list):
             return []
-        if " ".join(str(cap.get("answer") or "").split()).casefold() != " ".join(str(answer).split()).casefold():
+        if " ".join(str(clean_answer(cap.get("answer")) or "").split()).casefold() != " ".join(str(answer).split()).casefold():
             return []
         return clean_contexts(cap["contexts"], 40)
 
     if not isinstance(answer, dict):
         return []
+    capture_matches = True
     if "answer" in cap:
-        if _answer_capture_key(clean_answer(cap.get("answer"))) != _answer_capture_key(clean_answer(answer)):
-            return []
+        capture_matches = _answer_capture_key(clean_answer(cap.get("answer"))) == _answer_capture_key(clean_answer(answer))
     elif not cap.get("_compiled_field_contexts"):
         return []
     current_values = {" ".join(text.split()).casefold() for _field, text in _dict_scalar_answer_values(answer)}
     fields = cap.get("fields") if isinstance(cap.get("fields"), list) else cap.get("field_contexts")
+    if not capture_matches:
+        captured_answer = clean_answer(cap.get("answer"))
+        same_fields = isinstance(captured_answer, dict) and set(captured_answer) == set(answer)
+        if not same_fields or (not fields and not cap.get("contexts")):
+            return []
     out = []
     for entry in (fields[:8] if isinstance(fields, list) else []):
         if not isinstance(entry, dict):
@@ -2774,6 +3246,11 @@ def _answer_contexts(res: dict) -> list[dict]:
             continue
         folded_value = " ".join(value.split()).casefold()
         field = str(entry.get("field") or "")
+        snapshot = clean_answer(cap.get("answer")) if "answer" in cap else None
+        if not capture_matches and isinstance(snapshot, dict) and field in snapshot:
+            snapshot_value = _scalar_answer_text(snapshot.get(field)).strip()
+            if " ".join(snapshot_value.split()).casefold() != folded_value:
+                continue
         if field in answer:
             current_field = _scalar_answer_text(answer.get(field)).strip()
             if not current_field or " ".join(current_field.split()).casefold() != folded_value:
@@ -2811,7 +3288,8 @@ def _context_slot_path(value, ctx: dict, answer_text: str) -> str | None:
         return None
     if ctx["column"] and _label_tokens(ctx["column"]) == wanted:
         return "column"
-    if any(_label_tokens(section) == wanted for section in ctx["sections"]):
+    if any(_label_tokens(re.sub(r"^\s*\d+(?:\.\d+)*\.?\s+", "", str(section or ""))) == wanted
+           for section in ctx["sections"]):
         return "section"
     return None
 
@@ -3002,7 +3480,7 @@ def _url_slug_positions(value, url) -> dict[tuple, tuple[str, frozenset]]:
     Returns {component position: (numeric-suffix separator "" | "-" | "_", case forms)}, where the case forms
     are "exact" (the component keeps the value's letter case) and/or "folded" (the component is lower case).
     A component matches when, case
-    folded and diacritics stripped, it equals the value's words joined by "-", "_" or " ", optionally followed
+    folded and diacritics stripped, it equals the value's words joined by "-", "_", " " or a deterministic glued spelling, optionally followed
     by "-<digits>" or "_<digits>" (``science-fiction_16``). Substrings of longer words never match ("Lap" is not
     ``laptops``). Numeric values never match here: an unbound number in a URL (``page_size=50`` for £50) is not
     identity evidence.
@@ -3012,9 +3490,13 @@ def _url_slug_positions(value, url) -> dict[tuple, tuple[str, frozenset]]:
     words = re.findall(r"[a-z0-9]+", _slug_fold(value))
     if not words or not any(re.search(r"[a-z]", w) for w in words):
         return {}
-    pattern = re.compile("(?:" + "|".join(re.escape(sep.join(words)) for sep in ("-", "_", " "))
+    space_words = [w for w in re.split(r"\s+", _slug_fold(value).strip()) if w]
+    spellings = {sep.join(words) for sep in ("-", "_", " ", "")} | {"".join(space_words)}
+    pattern = re.compile("(?:" + "|".join(re.escape(x) for x in sorted(spellings, key=len, reverse=True))
                          + r")(?:([-_])\d+)?")
     exact_words = re.findall(r"[A-Za-z0-9]+", _strip_marks(value))
+    exact_space_words = [w for w in re.split(r"\s+", " ".join(_strip_marks(value).split())) if w]
+    exact_spellings = {sep.join(exact_words) for sep in ("-", "_", " ", "")} | {"".join(exact_space_words)}
     out: dict[tuple, tuple[str, frozenset]] = {}
     for pos, component in _url_components(url):
         if pos[0] not in ("path", "query"):
@@ -3026,7 +3508,7 @@ def _url_slug_positions(value, url) -> dict[tuple, tuple[str, frozenset]]:
             forms = set()
             if core == core.lower():
                 forms.add("folded")
-            if re.findall(r"[A-Za-z0-9]+", core) == exact_words:
+            if core in exact_spellings:
                 forms.add("exact")
             out[pos] = (m.group(1) or "", frozenset(forms))
     return out
@@ -3085,7 +3567,8 @@ def _donor_final_identity(value, res: dict, donor, donor_final, start_urls=(), k
 
 
 def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
-                         start_url: str | None = None, require_task_text: bool = True) -> str | None:
+                         start_url: str | None = None, require_task_text: bool = True,
+                         absence_exempt: str | None = None) -> str | None:
     """Refuse a replay that is not demonstrably bound to THIS task's slot values.
 
     Exact reuse is not exempt: unchanged slots still need target evidence because a shared directory start URL
@@ -3110,6 +3593,9 @@ def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
     start_urls = (start_url, (hit.get("answer_sig") or {}).get("_start_url"))
     found = []
     for key, donor, current in required:
+        if absence_exempt and fold(current) == fold(absence_exempt):
+            found.append((key, current, "exhaustive_absence"))
+            continue
         bindings = _recorded_url_slot_map(hit, key)
         found.append((key, current, _target_identity_path(current, res, bindings, key=key, donor=donor,
                                                           donor_final=donor_final, start_urls=start_urls)))
@@ -3338,6 +3824,9 @@ def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict 
                       effect_class=effect_class, commit_approved=commit_approved, **run_kwargs)
 
 
+_REAL_EXECUTE = execute
+
+
 def _exact_output_keys(schema: dict | None) -> list[str]:
     """The normalized required key order a writer must use for dict/record output."""
     shape = contract.normalized_output_schema(schema)
@@ -3437,17 +3926,32 @@ def _llm(model: str, system: str, user: str, *, what: str, **kw) -> dict:
     return llm.call(model, system, user, **kw)
 
 
+def _env_effort(name: str, default: str) -> str:
+    value = os.environ.get(name)
+    return value.strip() if value and value.strip() else default
+
+
+def _answer_located_for_verifier(res: dict, limit: int) -> bool:
+    """True when the observation already has a narrow answer location instead of needing page-wide context."""
+    if len(str(res.get("final_text") or "")) <= limit:
+        return True
+    return bool(answer_window(res, limit) or _answer_contexts(res))
+
+
 def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> dict:
     """Verifier call(s) on a finished run; an unreadable verdict is asked again, never counted as a fail."""
     spec = contract.StepSpec.from_task(task)
-    vin = (f"Task: {task['task']}\n"
-           + (f"Start URL: {task['start_url']}\n" if task.get("start_url") else "")
-           + (f"Answer format: {task['answer_format']}\n" if task.get("answer_format") else "")
-           + _contract_prompt(spec, verifier=True) + "\n" + observe_text(res, limit=12000)
-           + task_window(res, task["task"], 12000))
+    lean = _answer_located_for_verifier(res, 4500)
+    limit = 4500 if lean else 12000
+    vin = ("Task: " + str(task['task']) + chr(10)
+           + (f"Start URL: {task['start_url']}" + chr(10) if task.get("start_url") else "")
+           + (f"Answer format: {task['answer_format']}" + chr(10) if task.get("answer_format") else "")
+           + _contract_prompt(spec, verifier=True) + chr(10) + observe_text(res, limit=limit)
+           + task_window(res, task["task"], limit))
     vj = {}
     for _ in range(2):
-        v = _llm(model, VERIFIER, vin, what="verify", max_out=800, tag=f"verify:{task.get('id', '')}")
+        v = _llm(model, VERIFIER, vin, what="verify", max_out=1200, effort=_env_effort("ATLAS_VERIFY_EFFORT", "low"),
+                     tag=f"verify:{task.get('id', '')}")
         spend(v, "verify_llm")
         vj = v["json"] if isinstance(v["json"], dict) and v["json"].get("verdict") in ("pass", "fail") else {}
         if vj:
@@ -3896,7 +4400,7 @@ def _listing(shapes: list[dict]) -> str:
 def _match(task: dict, shapes: list[dict], model: str, spend) -> tuple[dict | None, dict, str]:
     """One small call: which saved shape answers this task, with which slot values. Checked in code."""
     r = _llm(model, MATCHER, f"New task: {task['task']}\n\nSaved scripts:\n{_listing(shapes)}", what="match",
-             max_out=600, tag=f"match:{task.get('id', '')}")
+             max_out=600, effort=_env_effort("ATLAS_MATCH_EFFORT", "low"), tag=f"match:{task.get('id', '')}")
     spend(r, "match_llm")
     return _check_match(task, shapes, r["json"] if isinstance(r["json"], dict) else {})
 
@@ -4194,7 +4698,11 @@ def _compile_write_observed(res: dict) -> bool:
     for unit in units:
         if unit.get("write_observed"):
             return True
-        if contract.observed_side_effects(unit):
+        effects = contract.observed_side_effects(unit)
+        # Passive page-load cookie/storage mutations are state drift, not the script writing. They count only
+        # alongside action evidence (an HTTP write or a session/external DOM mutation); by definition a read-only
+        # run with no non-GET request and no dom_change then remains compilable.
+        if any(e.get("kind") not in ("cookie_change", "storage_change") for e in effects if isinstance(e, dict)):
             return True
     return False
 
@@ -4265,6 +4773,34 @@ def _compileable_answer_value(ans) -> bool:
         if not str(v).strip():
             return False
     return True
+
+
+def _compile_hosts_for_run(site: str, final_url: str | None) -> list[str]:
+    """Auto-derived compile envelope: the site host plus its www/bare alias when the verified final URL is the same site."""
+    def host_of(value):
+        text = str(value or "").strip()
+        if not text:
+            return ""
+        try:
+            return (urlparse(text if "://" in text else "//" + text).hostname or "").lower()
+        except ValueError:
+            return ""
+
+    def aliases(host):
+        if not host:
+            return []
+        other = host[4:] if host.startswith("www.") else "www." + host
+        return [host, other]
+
+    site_host = host_of(auth.split(site)[0])
+    hosts = [site_host] if site_host else []
+    if final_url and same_host(final_url, site):
+        final_host = host_of(final_url)
+        if final_host and final_host != site_host:
+            for host in aliases(final_host):
+                if host and host not in hosts:
+                    hosts.append(host)
+    return hosts or [site]
 
 
 def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = False,
@@ -4484,7 +5020,8 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     r = _llm(model, PATCHER,
              f"Task: {task['task']}\n\nScript steps:\n{steps}\n\nReplay failure: {why}\n\n"
              f"What it saw at the end:\n{observe_text(res, 3000)}",
-             what="repair", max_out=2500, tag=f"patch:{task.get('id', '')}")
+             what="repair", max_out=2500, effort=_env_effort("ATLAS_WRITE_EFFORT", "medium"),
+             tag=f"patch:{task.get('id', '')}")
     spend(r, "patch_llm")
     j = r["json"] if isinstance(r["json"], dict) else {}
     edits = j.get("edits")
@@ -4918,7 +5455,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 res = execute(Path(path), key=site, params=params, effect_class=spec.effect_class,
                               max_external_operations=max_external_operations)
             else:  # keep legacy execute(path, key=..., params=...) test doubles fully compatible
-                res = execute(Path(path), key=site, params=params)
+                extra = _accepted_kwargs(execute, {"effect_class": spec.effect_class})
+                res = execute(Path(path), key=site, params=params, **extra)
         except Exception as e:
             if not is_mutating:
                 note_request_audit({}, log_lost=True)
@@ -5009,7 +5547,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
 
     def compile_after_browser_run(path, res, params, code_sha, binding):
         maybe_compile(site, task["task"], path, res, params=params or {}, code_sha=code_sha, binding=binding,
-                      contract_key=exact_contract_key, allowed_hosts=[site], auth_state=spec.auth_state,
+                      contract_key=exact_contract_key, allowed_hosts=_compile_hosts_for_run(site, res.get("final_url")), auth_state=spec.auth_state,
                       effect_class=spec.effect_class,
                       write_observed=bool(out.get("write_observed") or res.get("write_observed")),
                       requests_truncated=bool(out.get("requests_truncated") or res.get("requests_truncated")
@@ -5306,15 +5844,38 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
     def write_ctx() -> str:
         if not ctx_box:
             t = time.perf_counter()
-            context = map_context(m, task["task"], start) if m else f"Site {site}. START_URL = {start}. No active map."
-            ctx_box.append(context + f"\n\nTask: {task['task']}" +
-                           (f"\nAnswer format: {task['answer_format']}" if task.get("answer_format") else "") +
+            auth_required = bool(spec.session_id or auth.split(site)[1] != auth.ANON)
+            # A fake execute() in offline tests must never cause a real network preview; execute is the only
+            # browser runner the product uses, so its identity is a conservative proxy for the offline harness.
+            live_ok = (execute is _REAL_EXECUTE and spec.effect_class == "read_only"
+                       and spec.task_kind != "mutate")
+            if m:
+                mc_kwargs = _accepted_kwargs(map_context, {"live_preview": live_ok, "auth_required": auth_required,
+                                                           "allowed_hosts": [site]})
+                context = map_context(m, task["task"], start, **mc_kwargs)
+            else:
+                context = f"Site {site}. START_URL = {start}. No active map."
+                if live_ok and not auth_required:
+                    digest = _live_start_page_digest(start, site=site, allowed_hosts=[site])
+                    structure = _start_page_structure_block(digest, task["task"]) if digest else ""
+                    if structure:
+                        context += chr(10) + structure
+            ctx_box.append(context + chr(10) + chr(10) + f"Task: {task['task']}" +
+                           (chr(10) + f"Answer format: {task['answer_format']}" if task.get("answer_format") else "") +
                            _contract_prompt(spec))
             tick("map_context", t)
         return ctx_box[0]
 
+    def write_effort() -> str:
+        explicit = os.environ.get("ATLAS_WRITE_EFFORT")
+        if explicit and explicit.strip():
+            return explicit.strip()
+        has_start_context = "Start-page live structure:" in write_ctx()
+        return "low" if out.get("shots", 0) == 0 and has_start_context else "medium"
+
     def write_call(extra: str = "", tag: str = ""):
-        return _llm(model, WRITER, write_ctx() + extra, what="write", max_out=3000, tag=f"script:{task.get('id', '')}{tag}")
+        return _llm(model, WRITER, write_ctx() + extra, what="write", max_out=3000, effort=write_effort(),
+                    tag=f"script:{task.get('id', '')}{tag}")
 
     feedback = ""
     spec_write: Future | None = None
@@ -5356,10 +5917,15 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             out["scripts"].append(ix["path"])
             if external_stop(res, "exact replay"):
                 return done()
+            warm_absence = _verified_exhaustive_absence_replay(res, ix, spec)
+            if warm_absence:
+                res["verified_absence"] = dict(warm_absence)
+                res["verified_empty_results"] = True
             identity_why = (forced_params_refusal(res, ix, ix.get("params") or {}, forced_params, start_url=start)
                             if shape_id and forced_params is not None else
-                            shape_target_refusal(task["task"], res, ix, ix.get("params") or {}, start_url=start))
-            verify_this_run = bool(always_verify) or absence_candidate(res, spec)
+                            shape_target_refusal(task["task"], res, ix, ix.get("params") or {}, start_url=start,
+                                                 absence_exempt=(warm_absence or {}).get("query")))
+            verify_this_run = bool(always_verify) or (absence_candidate(res, spec) and not warm_absence)
             why = (identity_why
                    or reuse_check(res, site, m, ix, exact=True, verifier_next=verify_this_run, spec=spec))
             if why is None and verify_this_run:
@@ -5372,7 +5938,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     why = apply_quote_then_recheck_identity(res, vj, ix, ix.get("params") or {})
                 if why is None:
                     why = verified_sig_check(ix, res["answer"], exact=True)
-            if why is None and absence_candidate(res, spec) and not verify_this_run:
+            if why is None and absence_candidate(res, spec) and not verify_this_run and not warm_absence:
                 why = "verified absence required: exact replay did not run a current verifier"
             if why is None:
                 gate_why = audit_refusal()
@@ -5397,7 +5963,11 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             if mutation_no_retry:
                 out["errors"].append("mutating step already executed in the browser; refusing replay repair or retry")
                 return done()
-            got = try_patch(ix, ix["params"], res, why)
+            donor_final = (ix.get("answer_sig") or {}).get("_final_url")
+            identity_only_at_donor = bool(
+                identity_why and why == identity_why and donor_final
+                and _canonical_final_url(res.get("final_url")) == _canonical_final_url(donor_final))
+            got = None if identity_only_at_donor else try_patch(ix, ix["params"], res, why)
             if got is not None:
                 return got
         elif (legacy and not shape_id and not exact_contract_key and not skip_reuse
@@ -5616,11 +6186,20 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     if skip_reuse:
                         return "accept", accept(res, None, None, {**fixed, **params}, finalize=finalize, index=False)
                     t = time.perf_counter()
-                    shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
+                    params, fixed = dict(params), dict(fixed)
                     sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}, res)
                     sig["_final_url"] = res.get("final_url") or ""
                     sig["_start_url"] = start or ""
                     sig["_url_slot_map"] = infer_url_slot_map(code, params, sig["_final_url"])
+                    reflection_paths = _donor_slot_reflection_paths(params, res, sig, start)
+                    demoted = [key for key, value in params.items()
+                               if _prose_or_metric_slot_value(value) and key not in reflection_paths]
+                    for key in demoted:
+                        fixed[key] = params.pop(key)
+                    if demoted:
+                        out["errors"].append("slots kept fixed: unreflectable prose/metric slots " + ", ".join(demoted[:4]))
+                        sig["_url_slot_map"] = infer_url_slot_map(code, params, sig["_final_url"])
+                    shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
                     reason = url_slot_map_reason(code, params, sig["_final_url"], sig["_url_slot_map"])
                     if reason:
                         sig["slot_map_reason"] = reason

@@ -60,6 +60,8 @@ def label_template(t: dict, pages_by_url: dict, connectors: list[dict], base_hos
     _, cands = agents.build_chunk(t, pages_by_url, connectors)
     inst = [pages_by_url[u] for u in t["examples"] if u in pages_by_url]
     titles = [p.get("title", "") for p in inst if p.get("title")]
+    if not titles:
+        titles = [urlparse(u).path or "/" for u in (t.get("examples") or [])[:2]]
     out = {"name": t["id"], "fields": [], "lists": [], "kv": [], "connectors": [],
            "url_params": mapper.url_param_metadata(t, base_host), "uncertain": [],
            "purpose": f"{t['n_instances']} page(s) like " + " / ".join(f"'{x[:50]}'" for x in titles[:2])}
@@ -193,6 +195,8 @@ def _page_text(pg: dict) -> str:
     for g in pg.get("item_groups", []):
         bits += [g.get("sample_text", ""), g.get("second_text", "")] + [f.get("text", "") for f in g.get("fields", [])]
     bits += [c for kv in pg.get("kv_tables", []) for row in kv.get("rows", []) for c in row]
+    if pg.get("text_preview"):
+        bits.append(str(pg["text_preview"]))
     return " \n ".join(b for b in bits if b).lower()
 
 

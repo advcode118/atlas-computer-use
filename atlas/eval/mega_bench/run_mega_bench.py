@@ -133,6 +133,7 @@ def _plan_jobs(suite: dict[str, Any], track_sel: str, arm_sel: list[str] | None,
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Run mega_bench_v2 two-track development/comparative benchmark.")
+    ap.add_argument("--suite", type=Path, default=None, help="Optional alternate suite JSON path (default: suite.json).")
     ap.add_argument("--track", choices=["1", "2", "all"], default="all")
     ap.add_argument("--arm", action="append", help="Filter to specific arm(s); repeatable.")
     ap.add_argument("--task", action="append", help="Filter to specific task ID(s); repeatable.")
@@ -142,8 +143,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="Print planned jobs and exit with 0 paid calls.")
     args = ap.parse_args(argv)
 
-    suite = grader.load_suite()
-    sha = grader.suite_sha256()
+    suite_path = args.suite if args.suite is not None else grader.SUITE_PATH
+    suite = grader.load_suite(suite_path)
+    sha = grader.suite_sha256(suite_path)
     task_sel = set(args.task) if args.task else None
     jobs = _plan_jobs(suite, args.track, args.arm, task_sel)
 

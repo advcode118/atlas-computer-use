@@ -430,7 +430,7 @@ def test_mcp_server_registers_all_tools_and_calls_end_to_end(isolated_store):
         expected = {
             "compass_start_goal", "compass_inspect_site", "compass_ensure_map",
             "compass_call_action", "compass_create_action", "compass_run_step",
-            "compass_compute", "compass_finish", "compass_abstain",
+            "compass_run_batch", "compass_compute", "compass_finish", "compass_abstain",
             "compass_status", "compass_close_session",
         }
         assert names == expected
@@ -703,7 +703,7 @@ def test_stdio_subprocess_json_rpc_framing_and_commit_gate(isolated_store):
         stderr = proc.stderr.read()
     assert proc.returncode in (0, 2), stderr.decode(errors="replace")[-500:]
     by_id = {message.get("id"): message for message in responses if "id" in message}
-    assert len(by_id[2]["result"]["tools"]) == 11
+    assert len(by_id[2]["result"]["tools"]) == 12
     content = by_id[3]["result"]["structuredContent"]
     assert content["status"] == "approval_required"
     assert content["error_code"] == "approval_required"
@@ -927,7 +927,7 @@ def test_stdio_json_rpc_cold_create_compute_finish_then_warm_action_reuse(tmp_pa
         assert set(by_name) == {
             "compass_start_goal", "compass_inspect_site", "compass_ensure_map",
             "compass_call_action", "compass_create_action", "compass_run_step",
-            "compass_compute", "compass_finish", "compass_abstain",
+            "compass_run_batch", "compass_compute", "compass_finish", "compass_abstain",
             "compass_status", "compass_close_session",
         }
         for tool in tools:

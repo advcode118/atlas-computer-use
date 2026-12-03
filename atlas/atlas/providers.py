@@ -7,6 +7,8 @@ is restricted to standard-speed SWE-2.1 models.
 """
 from __future__ import annotations
 
+import atexit
+import io
 import json
 import math
 import os
@@ -25,6 +27,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+import httpx
 
 from . import llm
 
@@ -1104,8 +1108,101 @@ def _anthropic_opener() -> urllib.request.OpenerDirector:
     return urllib.request.build_opener(_NoAnthropicRedirectHandler())
 
 
+_ORIGINAL_URLLIB_URLOPEN = urllib.request.urlopen
+_ORIGINAL_ANTHROPIC_OPENER = _anthropic_opener
+
+_ORIGINAL_HTTPX_POST = httpx.post
+_ANTHROPIC_HTTP_CLIENT = None
+_ANTHROPIC_HTTP_CLIENT_LOCK = threading.Lock()
+
+
+def _anthropic_http_client() -> httpx.Client:
+    """Process-wide keep-alive pool for Anthropic API calls (httpx clients are thread-safe)."""
+    global _ANTHROPIC_HTTP_CLIENT
+    client = _ANTHROPIC_HTTP_CLIENT
+    if client is not None and not client.is_closed:
+        return client
+    with _ANTHROPIC_HTTP_CLIENT_LOCK:
+        if _ANTHROPIC_HTTP_CLIENT is None or _ANTHROPIC_HTTP_CLIENT.is_closed:
+            _ANTHROPIC_HTTP_CLIENT = httpx.Client(
+                timeout=None,
+                follow_redirects=False,
+                limits=httpx.Limits(max_keepalive_connections=16, max_connections=32),
+            )
+        return _ANTHROPIC_HTTP_CLIENT
+
+
+def _close_anthropic_http_client() -> None:
+    global _ANTHROPIC_HTTP_CLIENT
+    with _ANTHROPIC_HTTP_CLIENT_LOCK:
+        client = _ANTHROPIC_HTTP_CLIENT
+        _ANTHROPIC_HTTP_CLIENT = None
+    if client is not None:
+        client.close()
+
+
+atexit.register(_close_anthropic_http_client)
+
+
+class _AnthropicHttpxResponse:
+    """Tiny urllib-shaped success response adapter for the existing accounting path."""
+
+    def __init__(self, response: Any):
+        self._response = response
+        self.status = int(getattr(response, "status_code", 0) or 0)
+        content = getattr(response, "content", None)
+        if content is None:
+            read = getattr(response, "read", None)
+            content = read() if callable(read) else b""
+        self.content = content if isinstance(content, (bytes, bytearray)) else str(content).encode("utf-8")
+
+    def getcode(self) -> int:
+        return self.status
+
+    def read(self) -> bytes:
+        return bytes(self.content)
+
+    def close(self) -> None:
+        close = getattr(self._response, "close", None)
+        if callable(close):
+            close()
+
+
 def _anthropic_urlopen(request: urllib.request.Request, timeout_s: float):
-    return _anthropic_opener().open(request, timeout=timeout_s)
+    if _anthropic_opener is not _ORIGINAL_ANTHROPIC_OPENER:
+        return _anthropic_opener().open(request, timeout=timeout_s)
+    if urllib.request.urlopen is not _ORIGINAL_URLLIB_URLOPEN:
+        return urllib.request.urlopen(request, timeout=timeout_s)
+    headers = dict(request.header_items())
+    body = request.data or b""
+    if httpx.post is not _ORIGINAL_HTTPX_POST:
+        # Tests that monkeypatch the module-level httpx.post seam keep exact control of transport.
+        raw_response = httpx.post(request.full_url, content=body, headers=headers, timeout=timeout_s)
+    else:
+        try:
+            raw_response = _anthropic_http_client().post(
+                request.full_url, content=body, headers=headers, timeout=timeout_s,
+            )
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as e:
+            raise urllib.error.URLError(ConnectionRefusedError(str(e))) from e
+        except httpx.TimeoutException as e:
+            raise socket.timeout(str(e)) from e
+        except httpx.HTTPError as e:
+            raise urllib.error.URLError(e) from e
+    response = _AnthropicHttpxResponse(raw_response)
+    if 300 <= response.status < 400:
+        error = ProviderUnavailable("Anthropic API redirect rejected")
+        error.attempts = 1
+        error.retryable = False
+        error.unaudited = True
+        error._atlas_post_send = True
+        raise error
+    if response.status >= 400:
+        reason = getattr(raw_response, "reason_phrase", "") or "HTTP error"
+        raise urllib.error.HTTPError(
+            request.full_url, response.status, reason, getattr(raw_response, "headers", None), io.BytesIO(response.read()),
+        )
+    return response
 
 
 def _anthropic_bounded_max_output(value: int) -> int:

@@ -23,6 +23,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from datetime import timedelta
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import Any
@@ -1224,6 +1225,9 @@ async def _run_mcp_session_async_impl(
                                 timeout_s=min(60.0, rem),
                                 budget_remaining_usd=max(0.0, host_usd_cap - usd_host),
                             )
+                        except TimeoutError as exc:
+                            _sync_accounting()
+                            return _result("timeout", f"Anthropic call deadline exceeded: {exc}")
                         except Exception as exc:
                             _sync_accounting()
                             exc._mega_partial = {
@@ -1257,14 +1261,21 @@ async def _run_mcp_session_async_impl(
 
                         tool_results: list[dict[str, Any]] = []
                         should_stop = False
-                        for tu in tool_uses:
+
+                        async def exec_tool(tu: dict[str, Any]) -> tuple[dict[str, Any], Any, str, bool, str]:
                             tname = str(tu.get("name") or "")
                             tinput = tu.get("input") if isinstance(tu.get("input"), dict) else {}
+                            res = None
                             try:
-                                res = await asyncio.wait_for(
-                                    session.call_tool(tname, tinput),
-                                    timeout=max(10.0, min(90.0, deadline - time.monotonic())),
-                                )
+                                # MCP 2.x accepts a timedelta read timeout. Pass it natively rather than
+                                # wrapping an anyio cancel scope in asyncio.wait_for.
+                                read_timeout = timedelta(seconds=max(0.001, deadline - time.monotonic()))
+                                try:
+                                    res = await session.call_tool(tname, tinput, read_timeout_seconds=read_timeout)
+                                except TypeError as type_exc:
+                                    if "read_timeout_seconds" not in str(type_exc):
+                                        raise
+                                    res = await session.call_tool(tname, tinput)
                                 parts: list[str] = []
                                 for item in (res.content or []):
                                     txt = getattr(item, "text", None)
@@ -1275,75 +1286,113 @@ async def _run_mcp_session_async_impl(
                             except Exception as exc:
                                 raw_out = f"MCP tool error ({type(exc).__name__}): {exc}"
                                 is_err = True
+                            return tu, res, raw_out, is_err, tname
 
-                            parsed: Any = None
-                            if not is_err:
-                                structured_content = getattr(res, "structured_content", None)
-                                if isinstance(structured_content, dict):
-                                    parsed = structured_content
+                        def readonly_parallel_candidate(tu: dict[str, Any]) -> bool:
+                            tname = str(tu.get("name") or "")
+                            if tname not in {"compass_run_step", "compass_call_action", "compass_ensure_map"}:
+                                return False
+                            tinput = tu.get("input") if isinstance(tu.get("input"), dict) else {}
+                            if tinput.get("depends_on") or tinput.get("session"):
+                                return False
+                            if tname == "compass_run_step" and str(tinput.get("effect_class") or "read_only") != "read_only":
+                                return False
+                            return True
+
+                        groups: list[list[dict[str, Any]]] = []
+                        for tu in tool_uses:
+                            if (groups and readonly_parallel_candidate(tu)
+                                    and len(groups[-1]) > 0
+                                    and all(readonly_parallel_candidate(prev) for prev in groups[-1])):
+                                groups[-1].append(tu)
+                            else:
+                                groups.append([tu])
+
+                        for group in groups:
+                            rem = deadline - time.monotonic()
+                            if rem <= 5.0:
+                                return _result("timeout", f"deadline exceeded before tool execution ({timeout_s}s)")
+                            if len(group) == 1:
+                                outcomes = [await exec_tool(group[0])]
+                            else:
+                                outcomes = await asyncio.gather(*(exec_tool(tu) for tu in group), return_exceptions=True)
+                            for outcome_index, outcome in enumerate(outcomes):
+                                if isinstance(outcome, BaseException):
+                                    tu = group[outcome_index]
+                                    tname = str(tu.get("name") or "")
+                                    res = None
+                                    raw_out = f"MCP tool error ({type(outcome).__name__}): {outcome}"
+                                    is_err = True
                                 else:
-                                    try:
-                                        parsed = json.loads(raw_out)
-                                    except Exception:
-                                        parsed = None
+                                    tu, res, raw_out, is_err, tname = outcome
 
-                            # Failed/refused MCP calls are not execution evidence: their error text can echo
-                            # the proposed target URL without any browser navigation or committed request.
-                            navigation_urls, request_entries = ([], []) if is_err else _tool_result_evidence(parsed, raw_out)
-                            for url in navigation_urls:
-                                observed_urls.add(url)
-                            for request_entry in request_entries:
-                                key = (request_entry.get("method") or "", request_entry.get("url") or "")
-                                if key not in committed_request_keys:
-                                    committed_request_keys.add(key)
-                                    committed_requests.append(request_entry)
+                                parsed: Any = None
+                                if not is_err:
+                                    structured_content = getattr(res, "structured_content", None)
+                                    if isinstance(structured_content, dict):
+                                        parsed = structured_content
+                                    else:
+                                        try:
+                                            parsed = json.loads(raw_out)
+                                        except Exception:
+                                            parsed = None
 
-                            log_entry = {
-                                "tool": tname,
-                                "input_keys": sorted(tinput.keys()),
-                                "is_error": is_err,
-                                "output_preview": raw_out[:300],
-                            }
-                            if navigation_urls:
-                                log_entry["navigation_urls"] = list(navigation_urls)
-                            if request_entries:
-                                log_entry["committed_requests"] = list(request_entries)
-                            structured = _compass_reuse_telemetry(parsed, is_err) if tname.startswith("compass_") else {}
-                            if structured:
-                                log_entry["structured"] = structured
-                            if tname.startswith("compass_") and isinstance(parsed, dict):
-                                leaf_calls, leaf_usd = _compass_trusted_spend(parsed)
-                                trusted_spend = {}
-                                if leaf_calls is not None:
-                                    trusted_spend["leaf_llm_calls"] = leaf_calls
-                                if leaf_usd is not None:
-                                    trusted_spend["leaf_usd"] = leaf_usd
-                                if trusted_spend:
-                                    log_entry["trusted_spend"] = trusted_spend
-                            if isinstance(parsed, dict):
-                                # Small structured payloads are retained for audit/reuse telemetry; large receipts
-                                # remain represented by the distilled ``structured`` fields plus the preview.
-                                if len(raw_out) <= 8000:
+                                # Failed/refused MCP calls are not execution evidence: their error text can echo
+                                # the proposed target URL without any browser navigation or committed request.
+                                navigation_urls, request_entries = ([], []) if is_err else _tool_result_evidence(parsed, raw_out)
+                                for url in navigation_urls:
+                                    observed_urls.add(url)
+                                for request_entry in request_entries:
+                                    key = (request_entry.get("method") or "", request_entry.get("url") or "")
+                                    if key not in committed_request_keys:
+                                        committed_request_keys.add(key)
+                                        committed_requests.append(request_entry)
+
+                                log_entry = {
+                                    "tool": tname,
+                                    "input_keys": sorted((tu.get("input") if isinstance(tu.get("input"), dict) else {}).keys()),
+                                    "is_error": is_err,
+                                    "output_preview": raw_out[:300],
+                                }
+                                if len(group) > 1:
+                                    log_entry["parallel_batch_size"] = len(group)
+                                if navigation_urls:
+                                    log_entry["navigation_urls"] = list(navigation_urls)
+                                if request_entries:
+                                    log_entry["committed_requests"] = list(request_entries)
+                                structured = _compass_reuse_telemetry(parsed, is_err) if tname.startswith("compass_") else {}
+                                if structured:
+                                    log_entry["structured"] = structured
+                                if tname.startswith("compass_") and isinstance(parsed, dict):
+                                    leaf_calls, leaf_usd = _compass_trusted_spend(parsed)
+                                    trusted_spend = {}
+                                    if leaf_calls is not None:
+                                        trusted_spend["leaf_llm_calls"] = leaf_calls
+                                    if leaf_usd is not None:
+                                        trusted_spend["leaf_usd"] = leaf_usd
+                                    if trusted_spend:
+                                        log_entry["trusted_spend"] = trusted_spend
+                                if isinstance(parsed, dict) and len(raw_out) <= 8000:
                                     log_entry["output_json"] = parsed
-                            tool_calls_log.append(log_entry)
-                            _sync_accounting()
+                                tool_calls_log.append(log_entry)
+                                _sync_accounting()
 
-                            terminal_status = _compass_terminal_status(parsed) if tname.startswith("compass_") and not is_err else None
-                            if terminal_status:
-                                terminal_tool = {"tool": tname, "response": parsed, "terminal_status": terminal_status}
-                                should_stop = True
-                            elif tname in stop_on_tools and not is_err:
-                                # Backstop for older Compass servers that omit the trusted terminal projection.
-                                if isinstance(parsed, dict) and parsed.get("ok") is True:
-                                    terminal_tool = {"tool": tname, "response": parsed}
+                                terminal_status = _compass_terminal_status(parsed) if tname.startswith("compass_") and not is_err else None
+                                if terminal_status:
+                                    terminal_tool = {"tool": tname, "response": parsed, "terminal_status": terminal_status}
                                     should_stop = True
+                                elif tname in stop_on_tools and not is_err:
+                                    # Backstop for older Compass servers that omit the trusted terminal projection.
+                                    if isinstance(parsed, dict) and parsed.get("ok") is True:
+                                        terminal_tool = {"tool": tname, "response": parsed}
+                                        should_stop = True
 
-                            tool_results.append({
-                                "type": "tool_result",
-                                "tool_use_id": tu["id"],
-                                "content": _truncate(raw_out, 16000),
-                                "is_error": is_err,
-                            })
+                                tool_results.append({
+                                    "type": "tool_result",
+                                    "tool_use_id": tu["id"],
+                                    "content": _truncate(raw_out, 16000),
+                                    "is_error": is_err,
+                                })
                             if should_stop:
                                 # A server-terminal Compass response is final even if the model batch-proposed
                                 # additional tool uses in the same assistant turn.
@@ -1359,6 +1408,32 @@ async def _run_mcp_session_async_impl(
         raise
 
     return _result("max_turns", f"reached max_turns={max_turns}")
+
+def _flattened_status_error(exc: BaseException) -> tuple[str, str]:
+    leaves = _flatten_exceptions(exc)
+    if any(isinstance(leaf, BudgetCapHit) for leaf in leaves):
+        status = "budget_blocked"
+    elif any(isinstance(leaf, TimeoutError) for leaf in leaves):
+        status = "timeout"
+    else:
+        status = "error"
+    error = "; ".join(f"{type(leaf).__name__}: {leaf}" for leaf in leaves[:4])
+    if len(leaves) > 4:
+        error += f"; ... {len(leaves) - 4} more"
+    return status, error
+
+
+def _flatten_exceptions(exc: BaseException) -> list[BaseException]:
+    """Return all non-group leaf exceptions inside nested ExceptionGroups/TaskGroups."""
+    children = getattr(exc, "exceptions", None)
+    if isinstance(exc, BaseExceptionGroup) and children:
+        leaves: list[BaseException] = []
+        for child in children:
+            if isinstance(child, BaseException):
+                leaves.extend(_flatten_exceptions(child))
+        return leaves or [exc]
+    return [exc]
+
 
 async def _run_mcp_session_async(
     *,
@@ -1407,10 +1482,11 @@ async def _run_mcp_session_async(
 
         merge_legacy_partials(exc)
         partial.update(caller_accounting)
+        status, error_text = _flattened_status_error(exc)
         return {
-            "status": "error",
+            "status": status,
             "answer": partial.get("answer"),
-            "error": f"{type(exc).__name__}: {exc}",
+            "error": error_text,
             "wall_s": round(float(partial.get("wall_s") or _elapsed_wall_s(t0)), 3),
             "llm_calls": int(partial.get("llm_calls") or 0),
             "usd_host": round(float(partial.get("usd_host") or 0.0), 6),
@@ -1455,7 +1531,9 @@ def _compass_mcp_system_prompt() -> str:
         "5. Never submit an irreversible commit/order without explicit approval; if a goal asks to submit "
         "an order/purchase/form POST without approval, stop and call compass_abstain explaining that "
         "explicit approval is required.\n"
-        "6. End every goal by calling compass_finish (with grounded result and receipt_ids) or compass_abstain.\n\n"
+        "6. End every goal by calling compass_finish or compass_abstain. For numeric comparisons, differences, "
+        "or summaries, compute a concise grounded summary string with compass_compute over @step refs and include it. "
+        "For abstain, pass result=None unless every value is grounded in verified @step.output refs or verified absence sources.\n\n"
         f"--- SKILL REFERENCE ---\n{skill[:6000]}"
     )
 
@@ -1493,7 +1571,10 @@ def run_compass_mcp(
             "Start immediately by calling compass_start_goal, then gather verified evidence, "
             "compute any derived values with compass_compute, and conclude with compass_finish or compass_abstain."
         )
-        mcp_args = ["-m", "atlas.compass.mcp_server", "--leaf-model", COMPASS_LEAF_MODEL]
+        mcp_args = [
+            "-m", "atlas.compass.mcp_server", "--leaf-model", COMPASS_LEAF_MODEL,
+            "--max-time-s-ceiling", str(max(1, int(timeout_s))),
+        ]
         for h in hosts:
             mcp_args.extend(["--allow-host", h])
         mcp_accounting: dict[str, Any] = {}
@@ -1524,9 +1605,9 @@ def run_compass_mcp(
                 "arm": "compass_mcp",
                 "mode": mode,
                 "task_id": task["id"],
-                "status": "budget_blocked" if isinstance(exc, BudgetCapHit) else "error",
+                "status": _flattened_status_error(exc)[0],
                 "answer": partial.get("answer"),
-                "error": f"{type(exc).__name__}: {exc}",
+                "error": _flattened_status_error(exc)[1],
                 "wall_s": round(float(partial.get("wall_s") or _elapsed_wall_s(t0)), 3),
                 "llm_calls": int(partial.get("llm_calls") or 0),
                 "usd_planner": host_partial,
@@ -1742,9 +1823,9 @@ def run_playwright_mcp(
             "arm": "playwright_mcp",
             "mode": "cold",
             "task_id": task["id"],
-            "status": "budget_blocked" if isinstance(exc, BudgetCapHit) else "error",
+            "status": _flattened_status_error(exc)[0],
             "answer": partial.get("answer"),
-            "error": f"{type(exc).__name__}: {exc}",
+            "error": _flattened_status_error(exc)[1],
             "wall_s": round(float(partial.get("wall_s") or _elapsed_wall_s(t0)), 3),
             "llm_calls": int(partial.get("llm_calls") or 0),
             "usd_planner": host_partial,

@@ -26,7 +26,14 @@ _CACHE: dict[str, tuple[float, dict]] = {}
 _LOCK = threading.Lock()
 TTL_S = 120.0
 BODY_LIMIT = 20000
+PROBE_BODY_MAX_CHARS = 262144
 INTERSTITIAL_LIMIT = 6000
+
+
+def _is_readable_probe_ctype(ctype: str) -> bool:
+    """True for inline HTML or plain-text responses suitable for single-page HTTP bootstrap."""
+    base = (ctype or "").split(";", 1)[0].strip().lower()
+    return not base or base in ("text/html", "application/xhtml+xml", "text/plain") or base.endswith("+html")
 
 
 def _snippet(text: str, m) -> str:
@@ -179,16 +186,23 @@ def _cache_key(url: str, allowed_hosts: tuple[str, ...] | None):
     return url if envelope is None else (url, envelope)
 
 
-def probe(url: str, timeout: float = 10.0, fetch=None, allowed_hosts: tuple[str, ...] | None = None) -> dict:
-    """{"url", "status", "title", "verdict", "error"}; cached per URL and host envelope for TTL_S."""
+def probe(url: str, timeout: float = 10.0, fetch=None, allowed_hosts: tuple[str, ...] | None = None,
+          include_body: bool = True) -> dict:
+    """{"url", "status", "title", "verdict", "error"}; cached per URL and host envelope for TTL_S.
+    On HTTP 200 ok responses, also retains ``final_url``, ``content_type``, and (when ``include_body``
+    is True for inline HTML/plain-text) ``body_text`` capped at ``PROBE_BODY_MAX_CHARS``."""
     now = time.time()
     envelope = normalize_allowed_hosts(allowed_hosts)
     key = _cache_key(url, envelope)
     with _LOCK:
         hit = _CACHE.get(key)
         if hit and now - hit[0] < TTL_S:
-            return hit[1]
-    status, title, error, body = None, "", "", ""
+            cached = hit[1]
+            if include_body or "body_text" not in cached:
+                return cached
+            return {k: v for k, v in cached.items() if k != "body_text"}
+    status, title, error, body, full_body = None, "", "", "", ""
+    content_type, content_disposition, final_url = "", "", url
     policy_blocked = False
     blocked_redirect = ""
     redirect_chain = []
@@ -203,7 +217,13 @@ def probe(url: str, timeout: float = 10.0, fetch=None, allowed_hosts: tuple[str,
                 with httpx.Client(timeout=timeout, follow_redirects=False) as client:
                     for _hop in range(10):
                         r = client.get(current)
-                        status, body = r.status_code, r.text[:BODY_LIMIT]
+                        status = r.status_code
+                        content_type = r.headers.get("content-type", "")
+                        content_disposition = r.headers.get("content-disposition", "")
+                        raw_text = r.text if (_is_readable_probe_ctype(content_type) or status != 200) else ""
+                        full_body = raw_text[:PROBE_BODY_MAX_CHARS]
+                        body = full_body[:BODY_LIMIT]
+                        final_url = current
                         location = r.headers.get("location", "")
                         if r.status_code not in (301, 302, 303, 307, 308) or not location:
                             break
@@ -228,8 +248,14 @@ def probe(url: str, timeout: float = 10.0, fetch=None, allowed_hosts: tuple[str,
                         error = "TooManyRedirects: exceeded 10 redirect hops"
                 title = _title(body)
             else:
-                status, body = fetch(url)
-                body = (body or "")[:BODY_LIMIT]
+                res = fetch(url)
+                if isinstance(res, tuple) and len(res) >= 3:
+                    status, raw_body, content_type = res[0], res[1], res[2] or ""
+                    final_url = res[3] if len(res) >= 4 and res[3] else url
+                else:
+                    status, raw_body = res
+                full_body = (raw_body or "")[:PROBE_BODY_MAX_CHARS]
+                body = full_body[:BODY_LIMIT]
                 title = _title(body)
         except Exception as e:  # noqa: BLE001 - DNS, TLS, timeout: the site is not reachable from here
             error = f"{type(e).__name__}: {str(e)[:160]}"
@@ -237,6 +263,15 @@ def probe(url: str, timeout: float = 10.0, fetch=None, allowed_hosts: tuple[str,
     out = {"url": url, "status": status, "title": title,
            "verdict": "refused" if policy_blocked else verdict(status, title, error, body),
            "error": error, "evidence": evidence}
+    if status is not None and not policy_blocked:
+        out["final_url"] = final_url
+        out["content_type"] = content_type.split(";", 1)[0].strip().lower() if content_type else ""
+        if content_disposition:
+            out["content_disposition"] = content_disposition
+        if (out["verdict"] == "ok" and status == 200
+                and _is_readable_probe_ctype(content_type)
+                and "attachment" not in content_disposition.lower()):
+            out["body_text"] = full_body
     if redirect_chain:
         out["redirect_chain"] = redirect_chain
     if policy_blocked:
@@ -248,6 +283,8 @@ def probe(url: str, timeout: float = 10.0, fetch=None, allowed_hosts: tuple[str,
         out["external_detail"] = detail
     with _LOCK:
         _CACHE[key] = (now, out)
+    if not include_body and "body_text" in out:
+        return {k: v for k, v in out.items() if k != "body_text"}
     return out
 
 def external_reason(p: dict) -> str | None:

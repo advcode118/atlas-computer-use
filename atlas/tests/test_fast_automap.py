@@ -82,8 +82,16 @@ def test_ensure_map_passes_fast_options_and_marks_an_active_fast_map(isolated, m
     assert m and info["mapped"] and info["fast"] is True
     assert captured["fast"] is True
     fast_cfg = captured["crawl_cfg"]
-    assert fast_cfg["max_pages"] == 3 and fast_cfg["crawl_budget_s"] == 5.0
-    assert fast_cfg["probe_terms"] == ["getting started"]
+    # Concrete non-root start_url caps fallback browser crawl to max_pages=1 so verify skips a 2nd Chromium launch.
+    assert fast_cfg["max_pages"] == 1 and fast_cfg["crawl_budget_s"] == 5.0
+    assert fast_cfg["probe_terms"] == []
+    # Root start_url retains the multi-page fast crawl configuration.
+    captured.clear()
+    m_root, info_root = automap.ensure_map("fast-root.test", "https://fast-root.test/", log=QUIET)
+    assert m_root and info_root["mapped"] and info_root["fast"] is True
+    root_cfg = captured["crawl_cfg"]
+    assert root_cfg["max_pages"] == 3 and root_cfg["crawl_budget_s"] == 5.0
+    assert root_cfg["probe_terms"] == ["getting started"]
     saved_cfg = sites.SITES["fast-options.test"]
     assert saved_cfg["max_pages"] == 60 and saved_cfg["per_shape"] == 10
     assert saved_cfg["probe_terms"] == sites.GENERIC_PROBE_TERMS

@@ -290,10 +290,12 @@ def _text_value(value: Any, caller: str) -> str:
     return value
 
 
-def get(obj: Any, path: str, default: Any = None) -> Any:
+def get(obj: Any, path: Any, default: Any = None) -> Any:
     """Read a bounded field path, returning ``default`` for a missing key, index, or None object."""
+    if _plain_int(path):
+        path = str(path)
     if not isinstance(path, str):
-        raise ComputeError("get path must be a field path string")
+        raise ComputeError("get path must be a field path string or integer index")
     if obj is None:
         return _check_size(default)
     value, _found = _path_value_or_default(obj, path, default)
@@ -308,8 +310,50 @@ def upper(x: Any) -> str:
     return _check_size(_text_value(x, "upper").upper())
 
 
-def strip(x: Any) -> str:
-    return _check_size(_text_value(x, "strip").strip())
+def _strip_chars(chars: Any, caller: str) -> str | None:
+    if chars is None:
+        return None
+    if not isinstance(chars, str):
+        raise ComputeError(f"{caller} chars must be a string or None")
+    if len(chars) > _MAX_TEXT:
+        raise ComputeError(f"{caller} chars exceed safety size limit")
+    return chars
+
+
+def strip(x: Any, chars: Any = None) -> str:
+    return _check_size(_text_value(x, "strip").strip(_strip_chars(chars, "strip")))
+
+
+def lstrip(x: Any, chars: Any = None) -> str:
+    return _check_size(_text_value(x, "lstrip").lstrip(_strip_chars(chars, "lstrip")))
+
+
+def rstrip(x: Any, chars: Any = None) -> str:
+    return _check_size(_text_value(x, "rstrip").rstrip(_strip_chars(chars, "rstrip")))
+
+
+def _prefix_value(prefix: Any, caller: str) -> str:
+    if not isinstance(prefix, str):
+        raise ComputeError(f"{caller} prefix must be a string")
+    if len(prefix) > _MAX_TEXT:
+        raise ComputeError(f"{caller} prefix exceeds safety size limit")
+    return prefix
+
+
+def removeprefix(x: Any, prefix: Any) -> str:
+    return _check_size(_text_value(x, "removeprefix").removeprefix(_prefix_value(prefix, "removeprefix")))
+
+
+def removesuffix(x: Any, suffix: Any) -> str:
+    return _check_size(_text_value(x, "removesuffix").removesuffix(_prefix_value(suffix, "removesuffix")))
+
+
+def startswith(x: Any, prefix: Any) -> bool:
+    return _text_value(x, "startswith").startswith(_prefix_value(prefix, "startswith"))
+
+
+def endswith(x: Any, suffix: Any) -> bool:
+    return _text_value(x, "endswith").endswith(_prefix_value(suffix, "endswith"))
 
 
 def _whitespace_word_count(text: str) -> int:
@@ -562,6 +606,12 @@ _FUNCTIONS = {
     "lower": lower,
     "upper": upper,
     "strip": strip,
+    "lstrip": lstrip,
+    "rstrip": rstrip,
+    "removeprefix": removeprefix,
+    "removesuffix": removesuffix,
+    "startswith": startswith,
+    "endswith": endswith,
     "split": split,
     "any": _any,
     "all": _all,
@@ -1180,7 +1230,8 @@ class OriginEvaluator:
 _SELECTOR_HELPERS = {"first", "min", "max", "sorted"}
 _AGGREGATE_HELPERS = {"sum", "len", "round", "abs", "int", "float", "str", "bool", "list", "join", "pluck", "where"}
 _TRANSFORM_HELPERS = {
-    "lower", "upper", "strip", "split", "any", "all", "replace",
+    "lower", "upper", "strip", "lstrip", "rstrip", "removeprefix", "removesuffix",
+    "startswith", "endswith", "split", "any", "all", "replace",
     "date_iso", "parse_date", "fromisoformat", "strptime", "date_diff_days", "days_between",
 }
 
@@ -1406,6 +1457,24 @@ class ProvenanceEvaluator:
             return base
         if isinstance(node, ast.Call):
             return self._call_shape(node)
+        if isinstance(node, ast.JoinedStr):
+            formatted = []
+            constant_text = []
+            for part in node.values:
+                if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                    constant_text.append(part.value)
+                elif isinstance(part, ast.FormattedValue):
+                    formatted.append(self.shape(part.value))
+                    if part.format_spec is not None:
+                        formatted.append(self.shape(part.format_spec))
+                else:
+                    return "U"
+            if not formatted:
+                text = "".join(constant_text)
+                if text.strip() and _label_core_match_spans(text, self.goal_text):
+                    return "L"
+                return "C"
+            return _derive(["C"] * len(constant_text) + formatted)
         if isinstance(node, ast.BinOp):
             return self._binop_shape(node)
         children: list[Any] = []
@@ -2574,7 +2643,7 @@ class _Evaluator:
                     args.append(self.eval(arg_node))
             kwargs = {}
             for kw in node.keywords:
-                if kw.arg is None or kw.arg not in ("key", "reverse", "start", "ndigits", "sep", "default"):
+                if kw.arg is None or kw.arg not in ("key", "reverse", "start", "ndigits", "sep", "default", "count", "chars", "prefix", "suffix"):
                     raise ComputeError(f"keyword {kw.arg!r} is not allowed")
                 kwargs[kw.arg] = self.eval(kw.value)
             if fn is round:

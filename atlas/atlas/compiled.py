@@ -46,6 +46,7 @@ import socket
 import time
 import unicodedata
 import urllib.parse
+from html import escape as html_escape
 from html.parser import HTMLParser
 
 import httpx
@@ -239,10 +240,12 @@ def WIDE_ON() -> bool:
 
 
 class Node:
-    __slots__ = ("tag", "attrs", "kids", "parent", "hidden")
+    __slots__ = ("tag", "attrs", "kids", "parent", "hidden", "_css_analysis", "_css_hidden")
 
     def __init__(self, tag, attrs, parent):
         self.tag, self.attrs, self.kids, self.parent = tag, attrs, [], parent
+        self._css_analysis = None
+        self._css_hidden = None
         style = attrs.get("style") or ""
         aria = (attrs.get("aria-hidden") or "").strip().lower()
         self.hidden = ("hidden" in attrs or aria in {"true", "1", "yes"}
@@ -283,10 +286,751 @@ def parse(html: str) -> Node:
     return t.root
 
 
+_HIDING_CSS_PROPS = {
+    "display", "visibility", "opacity", "font-size", "color", "clip-path", "clip",
+    "height", "width", "text-indent", "left", "top",
+}
+_CSS_CONTAINER_AT_RULES = {"@media", "@supports", "@layer", "@scope", "@container", "@starting-style"}
+_CSS_IGNORED_BLOCK_AT_RULES = {
+    "@font-face", "@keyframes", "@-webkit-keyframes", "@page", "@property", "@counter-style",
+    "@viewport", "@font-feature-values",
+}
+_HIDING_CSS_HINT = re.compile(
+    r"(?:display|visibility|opacity|clip-path|clip|font-size|color|height|width|text-indent|left|top)\s*:",
+    re.IGNORECASE,
+)
+
+
+def _css_strip_comments(text: str) -> str:
+    out = []
+    quote = None
+    escaped = False
+    i = 0
+    while i < len(text or ""):
+        ch = text[i]
+        if escaped:
+            out.append(ch)
+            escaped = False
+        elif quote:
+            out.append(ch)
+            if ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+        elif ch == "\\":
+            out.append(ch)
+            escaped = True
+        elif ch in {"'", '"'}:
+            quote = ch
+            out.append(ch)
+        elif ch == "/" and text[i + 1:i + 2] == "*":
+            end = text.find("*/", i + 2)
+            if end < 0:
+                break
+            i = end + 2
+            continue
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _css_block_end(text: str, start: int) -> int | None:
+    """Index of the brace closing a block opened just before ``start``; quotes are not structure."""
+    depth = 1
+    quote = None
+    escaped = False
+    i = start
+    while i < len(text):
+        ch = text[i]
+        if escaped:
+            escaped = False
+        elif quote:
+            if ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+        elif ch == "\\":
+            escaped = True
+        elif ch in {"'", '"'}:
+            quote = ch
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return None
+
+
+def _scan_css_rules(css: str, at_context: tuple[str, ...] = ()) -> tuple[list[dict], bool, bool]:
+    """Small conservative stylesheet scanner: ordinary rules, nested conditional rules, imports, malformed input.
+
+    It is not a CSS engine. Its only job is to find element rules whose declarations can hide text. At-rules
+    whose bodies are not element rules (@keyframes, @font-face, @page, ...) are skipped so animation keyframes
+    such as ``from { opacity: 0 }`` are never mistaken for element hiding.
+    """
+    rules = []
+    imported = False
+    malformed = False
+    i = 0
+    while i < len(css):
+        while i < len(css) and css[i].isspace():
+            i += 1
+        if i >= len(css):
+            break
+        start = i
+        quote = None
+        escaped = False
+        depth = 0
+        while i < len(css):
+            ch = css[i]
+            if escaped:
+                escaped = False
+            elif quote:
+                if ch == "\\":
+                    escaped = True
+                elif ch == quote:
+                    quote = None
+            elif ch == "\\":
+                escaped = True
+            elif ch in {"'", '"'}:
+                quote = ch
+            elif ch in "([":
+                depth += 1
+            elif ch in ")]":
+                depth = max(0, depth - 1)
+            elif depth == 0 and ch in ";{":
+                break
+            i += 1
+        prelude = css[start:i].strip()
+        if i >= len(css):
+            malformed = malformed or bool(prelude)
+            break
+        if css[i] == ";":
+            if re.match(r"@import\b", prelude, re.IGNORECASE):
+                imported = True
+            i += 1
+            continue
+        end = _css_block_end(css, i + 1)
+        closed = end is not None
+        body = css[i + 1:end if closed else len(css)]
+        malformed = malformed or not closed
+        if prelude.startswith("@"):
+            name = prelude.split(None, 1)[0].lower()
+            if name.startswith("@import"):
+                imported = True
+            elif name in _CSS_IGNORED_BLOCK_AT_RULES:
+                pass
+            else:
+                nested, nested_import, nested_malformed = _scan_css_rules(body, at_context + (prelude,))
+                rules.extend(nested)
+                imported = imported or nested_import
+                malformed = malformed or nested_malformed
+                if name not in _CSS_CONTAINER_AT_RULES and nested and _HIDING_CSS_HINT.search(body):
+                    malformed = True
+        elif prelude:
+            nested_rules, nested_malformed = _scan_style_rule_body(body, prelude, at_context)
+            rules.extend(nested_rules)
+            malformed = malformed or nested_malformed
+        if not closed:
+            break
+        i = end + 1
+    return rules, imported, malformed
+
+
+def _css_split_commas(text: str) -> list[str]:
+    parts = []
+    current = []
+    quote = None
+    escaped = False
+    depth = 0
+    for ch in text or "":
+        if escaped:
+            current.append(ch)
+            escaped = False
+        elif quote:
+            current.append(ch)
+            if ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+        elif ch == "\\":
+            current.append(ch)
+            escaped = True
+        elif ch in {"'", '"'}:
+            quote = ch
+            current.append(ch)
+        elif ch in "([":
+            depth += 1
+            current.append(ch)
+        elif ch in ")]":
+            depth = max(0, depth - 1)
+            current.append(ch)
+        elif ch == "," and depth == 0:
+            parts.append("".join(current).strip())
+            current = []
+        else:
+            current.append(ch)
+    parts.append("".join(current).strip())
+    return [part for part in parts if part]
+
+
+def _nested_selector_text(parent: str, nested: str) -> str:
+    parents = _css_split_commas(parent)
+    children = _css_split_commas(nested)
+    resolved = []
+    for outer in parents:
+        for inner in children:
+            if "&" in inner:
+                resolved.append(inner.replace("&", outer))
+            elif inner.startswith((">", "+", "~")):
+                resolved.append(outer + inner)
+            else:
+                resolved.append(outer + " " + inner)
+    return ", ".join(x for x in resolved if x.strip())
+
+
+def _scan_style_rule_body(body: str, selector_text: str, at_context: tuple[str, ...]) -> tuple[list[dict], bool]:
+    """Declarations and nested rules in one style-rule body.
+
+    CSS nesting is valid stylesheet syntax, so treating nested braces as inert declaration text would fail open.
+    This scanner resolves the common nested-selector forms and conservatively marks malformed nesting ambiguous.
+    """
+    rules = []
+    declarations = []
+    malformed = False
+    i = 0
+    start = 0
+    while i < len(body):
+        quote = None
+        escaped = False
+        depth = 0
+        while i < len(body):
+            ch = body[i]
+            if escaped:
+                escaped = False
+            elif quote:
+                if ch == "\\":
+                    escaped = True
+                elif ch == quote:
+                    quote = None
+            elif ch == "\\":
+                escaped = True
+            elif ch in {"'", '"'}:
+                quote = ch
+            elif ch in "([":
+                depth += 1
+            elif ch in ")]":
+                depth = max(0, depth - 1)
+            elif depth == 0 and ch in ";{":
+                break
+            i += 1
+        piece = body[start:i].strip()
+        if i >= len(body):
+            if piece:
+                declarations.append(piece)
+            break
+        if body[i] == ";":
+            if piece:
+                declarations.append(piece)
+            i += 1
+            start = i
+            continue
+        end = _css_block_end(body, i + 1)
+        closed = end is not None
+        inner = body[i + 1:end if closed else len(body)]
+        malformed = malformed or not closed
+        if piece:
+            nested_parent = selector_text if piece.startswith("@") else _nested_selector_text(selector_text, piece)
+            nested_context = at_context + ((piece,) if piece.startswith("@") else ())
+            nested_rules, nested_bad = _scan_style_rule_body(inner, nested_parent, nested_context)
+            rules.extend(nested_rules)
+            malformed = malformed or nested_bad
+        else:
+            malformed = True
+        if not closed:
+            start = len(body)
+            break
+        i = end + 1
+        start = i
+    if declarations:
+        rules.insert(0, {"selector_text": selector_text, "declarations": declarations, "at_context": at_context})
+    return rules, malformed
+
+
+def _css_enclosed(text: str, start: int) -> tuple[str | None, int | None]:
+    """(contents, index after close) for a bracket/parenthesis opened at ``start``."""
+    opening = text[start:start + 1]
+    closing = {"[": "]", "(": ")"}.get(opening)
+    if closing is None:
+        return None, None
+    depth = 0
+    quote = None
+    escaped = False
+    i = start
+    while i < len(text):
+        ch = text[i]
+        if escaped:
+            escaped = False
+        elif quote:
+            if ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+        elif ch == "\\":
+            escaped = True
+        elif ch in {"'", '"'}:
+            quote = ch
+        elif ch == opening:
+            depth += 1
+        elif ch == closing:
+            depth -= 1
+            if depth == 0:
+                return text[start + 1:i], i + 1
+        i += 1
+    return None, None
+
+
+def _consume_css_ident(text: str, start: int) -> tuple[str, int]:
+    i = start
+    while i < len(text):
+        ch = text[i]
+        if ch == "\\":
+            i += 1
+            if i >= len(text):
+                break
+            if re.match(r"[0-9a-fA-F]", text[i]):
+                count = 0
+                while i < len(text) and count < 6 and re.match(r"[0-9a-fA-F]", text[i]):
+                    i += 1
+                    count += 1
+                if i < len(text) and text[i].isspace():
+                    i += 1
+            else:
+                i += 1
+            continue
+        if ch.isalnum() or ch in {"_", "-"} or ord(ch) >= 128:
+            i += 1
+            continue
+        break
+    return text[start:i], i
+
+
+def _parse_attribute_simple(content: str) -> tuple:
+    match = re.match(r"^([^\s~|^$*=\]]+)\s*(?:(~=|\|=|\^=|\$=|\*=|=)\s*(.*?)\s*)?$",
+                     (content or "").strip(), re.DOTALL)
+    if not match:
+        return ("unknown",)
+    name, op, raw_value = match.groups()
+    name = _css_unescape(name).split("|")[-1].lower()
+    if op is None:
+        return ("attr", name, None, None, False)
+    value = (raw_value or "").strip()
+    insensitive = False
+    flag = re.search(r"\s+([iIsS])$", value)
+    if flag:
+        insensitive = flag.group(1).lower() == "i"
+        value = value[:flag.start()].rstrip()
+    if len(value) >= 2 and value[:1] == value[-1:] and value[:1] in "\"'":
+        value = value[1:-1]
+    return ("attr", name, op, _css_unescape(value), insensitive)
+
+
+def _parse_type_selector(text: str, pos: int, simples: list) -> tuple[int, bool]:
+    token = ""
+    if pos < len(text) and text[pos] == "|":
+        pos += 1
+    elif pos < len(text) and text[pos] == "*":
+        token = "*"
+        pos += 1
+    else:
+        token, pos = _consume_css_ident(text, pos)
+    if pos < len(text) and text[pos] == "|" and text[pos + 1:pos + 2] != "=":
+        pos += 1
+        if pos < len(text) and text[pos] == "*":
+            token = "*"
+            pos += 1
+        else:
+            token, pos = _consume_css_ident(text, pos)
+    if not token:
+        return pos, False
+    simples.append(("universal",) if token == "*" else ("tag", _css_unescape(token).lower()))
+    return pos, True
+
+
+def _parse_compound_selector(text: str) -> dict | None:
+    simples = []
+    pseudo_element = False
+    i = 0
+    if i < len(text) and text[i] not in "#.[" and not text.startswith(":"):
+        i, ok = _parse_type_selector(text, i, simples)
+        if not ok:
+            return None
+    elif text.startswith("|"):
+        i, ok = _parse_type_selector(text, i, simples)
+        if not ok:
+            return None
+    while i < len(text):
+        ch = text[i]
+        if ch in "#.":
+            ident, end = _consume_css_ident(text, i + 1)
+            if not ident:
+                return None
+            simples.append(("id" if ch == "#" else "class", _css_unescape(ident)))
+            i = end
+        elif ch == "[":
+            content, end = _css_enclosed(text, i)
+            if content is None or end is None:
+                return None
+            simples.append(_parse_attribute_simple(content))
+            i = end
+        elif ch == ":":
+            double = text[i + 1:i + 2] == ":"
+            pos = i + (2 if double else 1)
+            ident, end = _consume_css_ident(text, pos)
+            if not ident:
+                return None
+            name = _css_unescape(ident).lower()
+            arg = None
+            if end < len(text) and text[end] == "(":
+                arg, end = _css_enclosed(text, end)
+                if arg is None or end is None:
+                    return None
+            if double or name in {"before", "after", "first-line", "first-letter"}:
+                pseudo_element = True
+            else:
+                simples.append(("pseudo", name, arg))
+            i = end
+        else:
+            return None
+    if not simples and not pseudo_element:
+        return None
+    return {"simples": simples, "pseudo_element": pseudo_element}
+
+
+def _selector_tokens(selector: str) -> list[str] | None:
+    """Alternating compound/combinator tokens for one complex selector, or None when malformed."""
+    tokens = []
+    buf = []
+    quote = None
+    parens = 0
+    brackets = 0
+    saw_space = False
+    malformed = False
+    text = (selector or "").strip()
+    i = 0
+
+    def flush():
+        if buf:
+            tokens.append("".join(buf))
+            buf.clear()
+
+    while i < len(text):
+        ch = text[i]
+        depth = parens + brackets
+        if quote:
+            buf.append(ch)
+            if ch == "\\" and i + 1 < len(text):
+                buf.append(text[i + 1])
+                i += 1
+            elif ch == quote:
+                quote = None
+        elif ch == "\\":
+            buf.append(ch)
+            i += 1
+            if i >= len(text):
+                malformed = True
+                break
+            if re.match(r"[0-9a-fA-F]", text[i]):
+                count = 0
+                while i < len(text) and count < 6 and re.match(r"[0-9a-fA-F]", text[i]):
+                    buf.append(text[i])
+                    i += 1
+                    count += 1
+                if i < len(text) and text[i].isspace():
+                    buf.append(text[i])
+                    i += 1
+            else:
+                buf.append(text[i])
+                i += 1
+            continue
+        elif ch in {"'", '"'}:
+            quote = ch
+            buf.append(ch)
+        elif ch == "(":
+            parens += 1
+            buf.append(ch)
+        elif ch == ")":
+            parens -= 1
+            if parens < 0:
+                malformed = True
+                break
+            buf.append(ch)
+        elif ch == "[":
+            brackets += 1
+            buf.append(ch)
+        elif ch == "]":
+            brackets -= 1
+            if brackets < 0:
+                malformed = True
+                break
+            buf.append(ch)
+        elif depth == 0 and ch.isspace():
+            flush()
+            saw_space = True
+        elif depth == 0 and ch in ">+~":
+            flush()
+            if not tokens or tokens[-1] in {" ", ">", "+", "~"}:
+                malformed = True
+                break
+            tokens.append(ch)
+            saw_space = False
+        else:
+            if saw_space:
+                if tokens and tokens[-1] not in {" ", ">", "+", "~"}:
+                    tokens.append(" ")
+                saw_space = False
+            buf.append(ch)
+        i += 1
+    flush()
+    if malformed or quote or parens or brackets or not tokens or len(tokens) % 2 == 0:
+        return None
+    combinators = {" ", ">", "+", "~"}
+    for index, token in enumerate(tokens):
+        if (index % 2 == 0) == (token in combinators):
+            return None
+    return tokens
+
+
+def _attribute_matches(node: Node, name: str, op: str | None, value: str | None, insensitive: bool) -> bool:
+    if name not in node.attrs:
+        return False
+    if op is None:
+        return True
+    actual = str(node.attrs.get(name) or "")
+    wanted = str(value or "")
+    if insensitive:
+        actual, wanted = actual.casefold(), wanted.casefold()
+    if op == "=":
+        return actual == wanted
+    if op == "~=":
+        return wanted in actual.split()
+    if op == "|=":
+        return actual == wanted or actual.startswith(wanted + "-")
+    if op == "^=":
+        return bool(wanted) and actual.startswith(wanted)
+    if op == "$=":
+        return bool(wanted) and actual.endswith(wanted)
+    if op == "*=":
+        return bool(wanted) and wanted in actual
+    return False
+
+
+def _compound_matches(node: Node, parsed: dict) -> bool:
+    if not isinstance(node, Node) or node.tag == "#root":
+        return False
+    for simple in parsed.get("simples") or []:
+        kind = simple[0]
+        if kind == "universal":
+            continue
+        if kind == "tag":
+            if node.tag != simple[1]:
+                return False
+        elif kind == "id":
+            if str(node.attrs.get("id") or "") != simple[1]:
+                return False
+        elif kind == "class":
+            if simple[1] not in (node.attrs.get("class") or "").split():
+                return False
+        elif kind == "attr":
+            if not _attribute_matches(node, *simple[1:]):
+                return False
+        elif kind == "pseudo":
+            # State/structure pseudo-classes this static parser cannot disprove remain possible. That is a
+            # conservative over-match for a hiding rule, never permission to treat a hidden node as visible.
+            if simple[1] == "root" and node.tag != "html":
+                return False
+        elif kind == "unknown":
+            continue
+    return True
+
+
+def _previous_elements(node: Node) -> list[Node]:
+    parent = node.parent
+    if not isinstance(parent, Node):
+        return []
+    siblings = [k for k in parent.kids if isinstance(k, Node)]
+    try:
+        index = siblings.index(node)
+    except ValueError:
+        return []
+    return siblings[:index]
+
+
+def _selector_matches_at(node: Node, compounds: list[dict], combinators: list[str], index: int) -> bool:
+    if not _compound_matches(node, compounds[index]):
+        return False
+    if index == 0:
+        return True
+    combinator = combinators[index - 1]
+    if combinator == ">":
+        return isinstance(node.parent, Node) and _selector_matches_at(node.parent, compounds, combinators, index - 1)
+    if combinator == " ":
+        parent = node.parent
+        while isinstance(parent, Node):
+            if _selector_matches_at(parent, compounds, combinators, index - 1):
+                return True
+            parent = parent.parent
+        return False
+    previous = _previous_elements(node)
+    if combinator == "+":
+        return bool(previous) and _selector_matches_at(previous[-1], compounds, combinators, index - 1)
+    if combinator == "~":
+        return any(_selector_matches_at(sib, compounds, combinators, index - 1) for sib in reversed(previous))
+    return False
+
+
+def _selector_could_match(node: Node, selector: str) -> bool:
+    """Whether ``selector`` matches or cannot be statically disproved for this element.
+
+    Unsupported or malformed selector syntax is ambiguity: because the declaration is hiding CSS, ambiguity
+    resolves toward hiding. Pseudo-element rules are the exception because they never hide the real element's
+    text itself.
+    """
+    tokens = _selector_tokens(selector)
+    if tokens is None:
+        return True
+    raw_compounds = tokens[::2]
+    combinators = tokens[1::2]
+    compounds = [_parse_compound_selector(part) for part in raw_compounds]
+    if any(part is None for part in compounds):
+        return True
+    if any(part.get("pseudo_element") for part in compounds):
+        return False
+    return _selector_matches_at(node, compounds, combinators, len(compounds) - 1)
+
+
+def _selector_list_could_match(node: Node, selector_text: str) -> bool:
+    selectors = _css_split_commas(selector_text)
+    if not selectors:
+        return True
+    return any(_selector_could_match(node, selector) for selector in selectors)
+
+
+def _stylesheet_declaration_hidden(prop: str, raw_value: str) -> bool:
+    """Whether one embedded-stylesheet declaration hides text or is too dynamic to disprove.
+
+    Inline styles stay deliberately stricter (``_visibility_declaration_hidden``). For a stylesheet rule we can
+    use static CSS knowledge to avoid calling ordinary visible values hidden: ``font-size: medium``,
+    ``width: auto`` and ``color: inherit`` do not themselves hide text. Dynamic values remain fail-closed.
+    """
+    value = _IMPORTANT_TAIL.sub("", _css_unescape(raw_value)).strip()
+    if not value or "!" in value:
+        return True
+    lowered = " ".join(value.lower().split())
+    dynamic = any(fn in lowered for fn in ("var(", "calc(", "env("))
+    inherited_uncertain = lowered in {"inherit", "unset", "revert", "revert-layer"}
+    if prop == "display":
+        return lowered == "none" or dynamic or not bool(re.fullmatch(r"[a-z][a-z -]*", lowered))
+    if prop == "visibility":
+        return lowered in {"hidden", "collapse"} or dynamic or (lowered != "visible" and lowered != "initial")
+    if prop == "opacity":
+        zero = _css_zero(lowered, negative_is_zero=True)
+        if zero is not None:
+            return zero
+        if lowered == "initial":
+            return False
+        return True
+    if prop == "font-size":
+        zero = _css_zero(lowered)
+        if zero is not None:
+            return zero
+        if dynamic or inherited_uncertain:
+            return True
+        if lowered in {"xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "xxx-large",
+                       "smaller", "larger", "initial"}:
+            return False
+        return True
+    if prop == "color":
+        if lowered in {"inherit", "initial", "unset", "revert", "revert-layer", "currentcolor"}:
+            return False
+        return _css_color_hidden(lowered)
+    if prop == "clip-path":
+        return lowered != "none"
+    if prop == "clip":
+        return lowered != "auto"
+    if prop in {"height", "width"}:
+        zero = _css_zero(lowered)
+        if zero is not None:
+            return zero
+        if dynamic or inherited_uncertain:
+            return True
+        if lowered == "auto" or lowered.endswith("content"):
+            return False
+        return True
+    return _large_negative_position(lowered)
+
+
+def _css_rule_hides(rule: dict) -> bool:
+    for declaration in rule.get("declarations") or []:
+        prop, separator, value = declaration.partition(":")
+        prop = _css_unescape(prop).strip().lower()
+        if separator and prop in _HIDING_CSS_PROPS and _stylesheet_declaration_hidden(prop, value):
+            return True
+    return False
+
+
+def _root_of(n: Node) -> Node:
+    while isinstance(n.parent, Node):
+        n = n.parent
+    return n
+
+
+def _css_analysis(root: Node) -> dict:
+    top = _root_of(root)
+    if top._css_analysis is not None:
+        return top._css_analysis
+    rules = []
+    imported = False
+    ambiguous = False
+    for style in walk(top):
+        if style.tag != "style":
+            continue
+        # Template/noscript/iframe contents are inert in the browser-proved document (or belong to another
+        # document). Their text must not become hiding rules for the outer page. SVG <style> remains active:
+        # unlike those containers it is part of this document's CSS cascade.
+        if _closest(style, {"template", "noscript", "iframe"}) is not None:
+            continue
+        css = _css_strip_comments(_raw_text(style))
+        parsed, imports, malformed = _scan_css_rules(css)
+        imported = imported or imports or bool(re.search(r"@import\b", css, re.IGNORECASE))
+        rules.extend(rule for rule in parsed if _css_rule_hides(rule))
+        ambiguous = ambiguous or (malformed and bool(_HIDING_CSS_HINT.search(css)))
+    top._css_analysis = {"rules": rules, "import": imported, "ambiguous": ambiguous}
+    return top._css_analysis
+
+
+def _css_node_hidden(n: Node) -> bool:
+    """Whether an embedded stylesheet hiding rule matches (or ambiguously may match) this element."""
+    if not isinstance(n, Node) or n.tag == "#root":
+        return False
+    if n._css_hidden is not None:
+        return n._css_hidden
+    analysis = _css_analysis(n)
+    hidden = bool(analysis.get("ambiguous"))
+    if not hidden:
+        hidden = any(_selector_list_could_match(n, rule.get("selector_text") or "")
+                     for rule in analysis.get("rules") or [])
+    n._css_hidden = hidden
+    return hidden
+
+
 def rendered(n) -> bool:
     """Whether this node is inside a rendered subtree given the HTML's own evidence."""
     while isinstance(n, Node):
-        if n.tag in SKIP or n.hidden:
+        if n.tag in SKIP or n.hidden or _css_node_hidden(n):
             return False
         n = n.parent
     return True
@@ -308,10 +1052,28 @@ def text_of(n, out=None) -> str:
     return "".join(out) if top else ""
 
 
-def visibility_uncertain(root: Node) -> bool:
-    """External or embedded CSS can hide/show nodes in ways this static HTML parse cannot prove."""
-    return any(n.tag == "style" or (n.tag == "link" and "stylesheet" in (n.attrs.get("rel") or "").lower())
-               for n in walk(root))
+def visibility_uncertain(root: Node, node: Node | None = None, *,
+                         browser_visibility_verified: bool = False) -> bool:
+    """Whether visibility still depends on CSS this static parse cannot inspect.
+
+    Embedded hiding rules are no longer blanket uncertainty: they are analyzed element-by-element in
+    ``rendered``. External stylesheets remain uncertain without verified browser evidence. ``@import`` is
+    fail-closed even with that evidence because the static parser cannot bound which imported rules apply.
+    """
+    analysis = _css_analysis(root)
+    if analysis.get("import") or analysis.get("ambiguous"):
+        return True
+    external = any(n.tag == "link" and "stylesheet" in (n.attrs.get("rel") or "").lower() for n in walk(root))
+    has_hiding_style = bool(analysis.get("rules"))
+    if (external or has_hiding_style) and not browser_visibility_verified:
+        return True
+    if node is not None:
+        current = node
+        while isinstance(current, Node):
+            if _css_node_hidden(current):
+                return True
+            current = current.parent
+    return False
 
 
 def norm(s: str) -> str:
@@ -1026,6 +1788,53 @@ def _split_host_key(key: str) -> tuple[str, str | None]:
     return key, None
 
 
+def _www_alias_base(host: str) -> str | None:
+    """Registered-domain-style host with one leading ``www.`` removed, when www is a safe conventional alias."""
+    text = str(host or "").split("%", 1)[0].rstrip(".").lower()
+    if not text or text == "localhost" or _ip_literal(text) is not None:
+        return None
+    base = text[4:] if text.startswith("www.") else text
+    # Single-label intranet hosts and IP literals have no conventional www alias. Requiring a dotted non-IP base
+    # keeps the rule to ordinary public-domain spellings such as sqlite.org/www.sqlite.org without special-casing.
+    if "." not in base or base == "localhost" or _ip_literal(base) is not None:
+        return None
+    return base
+
+
+def _host_matches_pattern(key: str, pattern: str, *, allow_www_alias: bool = False) -> bool:
+    host, port = _split_host_key(key)
+    if pattern.startswith("*."):
+        suffix = pattern[2:]
+        suffix_host, suffix_port = _split_host_key(suffix)
+        return port == suffix_port and host.endswith("." + suffix_host)
+    if key == pattern:
+        return True
+    if not allow_www_alias:
+        return False
+    pattern_host, pattern_port = _split_host_key(pattern)
+    host_base = _www_alias_base(host)
+    pattern_base = _www_alias_base(pattern_host)
+    return bool(host_base and pattern_base) and port == pattern_port and host_base == pattern_base
+
+
+def _host_policy_is_auto_derived(site, allowed_hosts, fallback_url) -> bool:
+    """Whether a one-host compile policy merely restates its site key (so www/bare spelling is incidental).
+
+    Explicit multi-host or wildcard envelopes remain exact. Direct ``fetch``/``validate_outbound_url`` callers
+    also remain exact when they pass ``allowed_hosts`` themselves; this inference is used only by compile/replay
+    policies, where the sole host is normally auto-derived from the verified task site.
+    """
+    if allowed_hosts is None:
+        return True
+    try:
+        raw = [allowed_hosts] if isinstance(allowed_hosts, str) else list(allowed_hosts)
+        patterns = [_canonical_allow_pattern(x) for x in raw]
+        base_key = canonical_host_key(site if site is not None else fallback_url)
+    except (TypeError, ValueError):
+        return False
+    return len(patterns) == 1 and not patterns[0].startswith("*.") and patterns[0] == base_key
+
+
 def _canonical_allow_pattern(value) -> str:
     text = str(value or "").strip()
     if text.startswith("*."):
@@ -1051,15 +1860,6 @@ def _allowed_host_patterns(site=None, allowed_hosts=None, fallback_url=None) -> 
     return [canonical_host_key(base)]
 
 
-def _host_matches_pattern(key: str, pattern: str) -> bool:
-    host, port = _split_host_key(key)
-    if pattern.startswith("*."):
-        suffix = pattern[2:]
-        suffix_host, suffix_port = _split_host_key(suffix)
-        return port == suffix_port and host.endswith("." + suffix_host)
-    return key == pattern
-
-
 def _host_is_local_test(host: str) -> bool:
     host = str(host or "").split("%", 1)[0].rstrip(".").lower()
     if host == "localhost":
@@ -1081,7 +1881,7 @@ def _ip_literal(host: str):
         return None
 
 
-def validate_outbound_url(url, *, site=None, allowed_hosts=None) -> str:
+def validate_outbound_url(url, *, site=None, allowed_hosts=None, allow_www_alias: bool = False) -> str:
     """Validate one outbound URL before a connection attempt and return its canonical host key.
 
     The policy is fail-closed: only http(s), no userinfo, an exact canonical host match (or an
@@ -1104,7 +1904,8 @@ def validate_outbound_url(url, *, site=None, allowed_hosts=None) -> str:
         patterns = _allowed_host_patterns(site=site, allowed_hosts=allowed_hosts, fallback_url=text)
     except ValueError as e:
         raise OutboundURLBlocked(text, f"invalid outbound host policy ({e})") from e
-    if not patterns or not any(_host_matches_pattern(target_key, p) for p in patterns):
+    if not patterns or not any(_host_matches_pattern(target_key, p, allow_www_alias=allow_www_alias)
+                               for p in patterns):
         raise OutboundURLBlocked(text, f"host {target_key!r} is outside the allowed site host set")
 
     try:
@@ -1248,6 +2049,13 @@ def fetch(url: str, timeout: float = 15.0, *, site=None, allowed_hosts=None) -> 
         allowed_hosts = policy.get("allowed_hosts")
     if site is None:
         site = str(url or "")  # pin the first configured/entry host; a redirect may never widen it
+    if "allow_www_alias" in policy:
+        allow_www_alias = bool(policy.get("allow_www_alias"))
+    else:
+        # With no explicit caller envelope the host policy is auto-derived from the page itself, so a bare/www
+        # spelling redirect is incidental. An explicit direct-fetch envelope stays exact unless compilation
+        # proved that its sole host was merely the verified site key.
+        allow_www_alias = allowed_hosts is None
     sends = _SEND_LOG.get()
     if sends is not None:
         sends.observed = True
@@ -1261,7 +2069,8 @@ def fetch(url: str, timeout: float = 15.0, *, site=None, allowed_hosts=None) -> 
     with httpx.Client(headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}, timeout=timeout,
                       follow_redirects=False, transport=_TRANSPORT, event_hooks={"request": [on_request]}) as cl:
         while True:
-            validate_outbound_url(current, site=site, allowed_hosts=allowed_hosts)
+            validate_outbound_url(current, site=site, allowed_hosts=allowed_hosts,
+                                  allow_www_alias=allow_www_alias)
             r = cl.get(current)
             if sends is not None:
                 sends.responses.append({"url": current, "status": r.status_code})
@@ -1270,12 +2079,22 @@ def fetch(url: str, timeout: float = 15.0, *, site=None, allowed_hosts=None) -> 
                 if hops >= MAX_REDIRECT_HOPS:
                     raise OutboundURLBlocked(current, f"too many redirect hops (>{MAX_REDIRECT_HOPS})")
                 nxt = urllib.parse.urljoin(str(r.url) or current, location)
-                validate_outbound_url(nxt, site=site, allowed_hosts=allowed_hosts)  # before the next connection
+                validate_outbound_url(nxt, site=site, allowed_hosts=allowed_hosts,
+                                      allow_www_alias=allow_www_alias)  # before the next connection
                 hops += 1
                 current = nxt
                 continue
             ctype = r.headers.get("content-type", "")
-            return (_html_response_text(r) if "html" in ctype else ""), str(r.url) or current, r.status_code
+            media_type = ctype.split(";", 1)[0].strip().lower()
+            body = ""
+            if "html" in ctype.lower():
+                body = _html_response_text(r)
+            elif media_type == "text/plain":
+                disposition = r.headers.get("content-disposition", "").split(";", 1)[0].strip().lower()
+                if disposition != "attachment":
+                    body = ("<!doctype html><html><body><pre>" + html_escape(_html_response_text(r))
+                            + "</pre></body></html>")
+            return body, str(r.url) or current, r.status_code
 
 
 def _logged_fetch(url: str, requests: list) -> tuple[str, str, int]:
@@ -1359,10 +2178,12 @@ def _kid_nodes(n: Node) -> list[Node]:
     return [k for k in n.kids if isinstance(k, Node)]
 
 
-def _row_text(n: Node) -> str:
-    """Record text around ``n`` (same rule as rt.ANSWER_CONTEXT_JS): its table row, list item or dt/dd group."""
+def _row_text(n: Node, allow_prose: bool = True) -> str:
+    """Record text around ``n`` (same rule as rt.ANSWER_CONTEXT_JS): row/list item/dt-dd group, or scalar prose."""
     r = _closest(n, {"tr", "li", "dt", "dd"})
-    if r is None:
+    if r is None and allow_prose:
+        r = _closest(n, {"p", "pre", "blockquote"})
+    if r is None or _closest(r, {"footer", "nav", "aside"}) is not None:
         return ""
     if r.tag in ("dt", "dd"):
         sibs = _kid_nodes(r.parent)
@@ -1417,7 +2238,7 @@ def _column_header(n: Node) -> str:
     return ""
 
 
-def answer_contexts(root: Node, node: Node) -> list[dict]:
+def answer_contexts(root: Node, node: Node, allow_prose: bool = True) -> list[dict]:
     """Row, column-header and outline-section context of the element the answer was read from (the same evidence
     rt.ANSWER_CONTEXT_JS captures in the browser), for scriptgen's answer-local target identity."""
     order = {id(x): i for i, x in enumerate(walk(root))}
@@ -1436,7 +2257,7 @@ def answer_contexts(root: Node, node: Node) -> list[dict]:
         if int(h.tag[1]) < level:
             chain.append(text)
             level = int(h.tag[1])
-    return [{"row": _row_text(node), "column": _column_header(node), "sections": chain}]
+    return [{"row": _row_text(node, allow_prose=allow_prose), "column": _column_header(node), "sections": chain}]
 
 
 def answer_node(root: Node, entry: dict) -> Node | None:
@@ -1598,7 +2419,7 @@ def _successful_get_navigation(requests, site=None, final_url=None) -> bool:
         if method != "GET" or not nav or not url:
             continue
         try:
-            same_host = canonical_host_key(url) == wanted
+            same_host = _host_matches_pattern(canonical_host_key(url), wanted, allow_www_alias=True)
         except ValueError:
             same_host = False
         ok_status = status is None or (isinstance(status, int) and 200 <= status < 400)
@@ -1796,8 +2617,8 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
                                        write_observed, requests_truncated, requests)
     if why:
         return None, why
-    if (require_navigation or requests is not None) and not _successful_get_navigation(
-            requests, site=site, final_url=final_url):
+    navigation_proven = _successful_get_navigation(requests, site=site, final_url=final_url)
+    if (require_navigation or requests is not None) and not navigation_proven:
         return None, "no observed successful GET navigation to the site in the run request log"
     try:
         allowed_patterns = ([_canonical_allow_pattern(x) for x in
@@ -1815,8 +2636,10 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
         return None, answer_why
 
     compile_requests = audit if isinstance(audit, list) else []
-    token = _FETCH_POLICY.set({"site": site if site is not None else final_url,
-                               "allowed_hosts": allowed_hosts})
+    policy_site = site if site is not None else final_url
+    token = _FETCH_POLICY.set({"site": policy_site,
+                               "allowed_hosts": allowed_hosts,
+                               "allow_www_alias": _host_policy_is_auto_derived(site, allowed_hosts, final_url)})
     try:
         hops = []
         if is_action_script(code):
@@ -1844,7 +2667,7 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
         if not html:
             return None, "GET returned a 2xx response without HTML"
         root = parse(html)
-        uncertain = visibility_uncertain(root)
+        uncertain = visibility_uncertain(root, browser_visibility_verified=bool(navigation_proven))
         text = page_text(root)
         title = page_title(root)
         values = list(want.values()) if isinstance(want, dict) else [want]
@@ -1853,6 +2676,8 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
         base = {"url": final_url, "final_url": url, "answer": answer, **({"hops": hops} if hops else {}),
                 "compile_requests": list(compile_requests),
                 "compile_request_audit": structured_request_audit(compile_requests)}
+        if navigation_proven:
+            base["browser_visibility_verified"] = True
         if site_key:
             base["site"] = site_key
         if allowed_patterns is not None:
@@ -2057,8 +2882,11 @@ def replay(entry: dict, params: dict | None = None, *, allowed_hosts=None, site:
                     run_s=round(time.perf_counter() - t0, 3), http=True)
 
     policy_hosts = allowed_hosts if allowed_hosts is not None else entry.get("allowed_hosts")
-    token = _FETCH_POLICY.set({"site": site or entry.get("site") or entry.get("url"),
-                               "allowed_hosts": policy_hosts})
+    policy_site = site or entry.get("site") or entry.get("url")
+    token = _FETCH_POLICY.set({"site": policy_site,
+                               "allowed_hosts": policy_hosts,
+                               "allow_www_alias": _host_policy_is_auto_derived(policy_site, policy_hosts,
+                                                                               entry.get("url"))})
     try:
         try:
             for hop in entry.get("hops") or []:  # the search results must still link the final page
@@ -2077,7 +2905,8 @@ def replay(entry: dict, params: dict | None = None, *, allowed_hosts=None, site:
             return status_result("final GET", status, url)
         root = parse(html) if html else None
         css_independent = bool(root) and all(spec.get("source") == "title" for spec in _all_extraction_specs(entry))
-        if root and visibility_uncertain(root) and not css_independent:
+        if (root and visibility_uncertain(root, browser_visibility_verified=bool(entry.get("browser_visibility_verified")))
+                and not css_independent):
             return done(answer=None, final_url=url, final_text=page_text(root),
                         error="page visibility depends on CSS; use the browser path",
                         run_s=round(time.perf_counter() - t0, 3), http=True)
@@ -2090,7 +2919,7 @@ def replay(entry: dict, params: dict | None = None, *, allowed_hosts=None, site:
         contexts = {}
         if root and isinstance(ans, dict):
             nodes = answer_field_nodes(root, entry)
-            field_contexts = {name: {"answer": ans.get(name), "contexts": answer_contexts(root, node)}
+            field_contexts = {name: {"answer": ans.get(name), "contexts": answer_contexts(root, node, allow_prose=False)}
                               for name, node in nodes.items() if name in ans}
             if field_contexts:
                 contexts["final_answer_field_contexts"] = field_contexts

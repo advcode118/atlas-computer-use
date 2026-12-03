@@ -45,9 +45,31 @@ SITES = {
 # --- Generic sites (e.g. the CU dev3 set): config derived from a start URL, no site-specific hints. ---
 _AUTO = _Path(__file__).resolve().parent.parent / "data" / "sites_auto.json"
 GENERIC_PROBE_TERMS = ["getting started", "install", "test"]  # neutral, NOT taken from any task
+_DEFAULT_DENY_CORE = (r"(?i)/(log-?in|log-?out|sign-?in|sign-?up|register|account|cart|checkout|admin|edit|delete|"
+                      r"subscribe|unsubscribe|password)(/|$|\?)|[?&](action=edit|replytocom|share)=|"
+                      r"\.(pdf|zip|gz|tgz|tar|exe|dmg|msi|deb|rpm|jpg|jpeg|png|gif|svg|webp|mp4|mp3|css|js|xml|json)(\?|$)|^mailto:")
 DEFAULT_DENY = (r"(?i)/(log-?in|log-?out|sign-?in|sign-?up|register|account|cart|checkout|admin|edit|delete|"
                 r"subscribe|unsubscribe|password)(/|$|\?)|[?&](action=edit|replytocom|share)=|"
                 r"\.(pdf|zip|gz|tgz|tar|exe|dmg|msi|deb|rpm|jpg|jpeg|png|gif|svg|webp|mp4|mp3|css|js|xml|json|txt)(\?|$)|^mailto:")
+
+
+def is_plain_text_url(url: str) -> bool:
+    """True when the URL path explicitly names a .txt document."""
+    try:
+        return _urlparse(url).path.lower().endswith(".txt")
+    except ValueError:
+        return False
+
+
+def seed_denied(cfg: dict, url: str) -> bool:
+    """Apply cfg['deny'] to an explicit task start_url seed, exempting .txt documents from DEFAULT_DENY
+    while still rejecting sensitive paths (/login, /admin, ...) and non-text binary extensions."""
+    deny = cfg.get("deny") or ""
+    if not deny:
+        return False
+    if deny == DEFAULT_DENY and is_plain_text_url(url):
+        return bool(_re.search(_DEFAULT_DENY_CORE, url))
+    return bool(_re.search(deny, url))
 
 
 # --- Windows-safe file names for site keys -------------------------------------------------------

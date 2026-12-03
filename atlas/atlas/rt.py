@@ -22,9 +22,25 @@ READ_JS = r"""([sel, attr, scope]) => {
 LIST_JS = r"""([itemSel, fields, limit]) => {
   const val = (el, attr) => !el ? null : attr === 'text' ? (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim()
     : attr === 'href' ? (el.href || el.getAttribute('href')) : attr === 'class' ? el.className : el.getAttribute(attr);
+  const isAttr = (s) => ['text', 'href', 'src', 'value', 'class', 'id'].includes(s) || s.startsWith('data-') || s.startsWith('aria-');
+  const normSpec = (name, spec) => {
+    if (spec == null) return {name, rel: null, attr: 'text'};
+    if (Array.isArray(spec)) {
+      if (spec.length === 0) return {name, rel: null, attr: 'text'};
+      if (spec.length === 1) return normSpec(name, spec[0]);
+      return {name, rel: spec[0] || null, attr: spec[1] || 'text'};
+    }
+    if (typeof spec === 'object') return {name, rel: spec.rel || null, attr: spec.attr || 'text'};
+    const s = String(spec).trim();
+    if (!s) return {name, rel: null, attr: 'text'};
+    return isAttr(s) ? {name, rel: null, attr: s} : {name, rel: s, attr: 'text'};
+  };
+  const fs = Array.isArray(fields)
+    ? fields.map((f) => ({name: f.name, rel: f.rel || null, attr: f.attr || 'text'}))
+    : Object.entries(fields || {}).map(([name, spec]) => normSpec(name, spec));
   return [...document.querySelectorAll(itemSel)].slice(0, limit).map((it) => {
     const o = {};
-    for (const f of fields) { const el = f.rel ? it.querySelector(f.rel) : it; o[f.name] = val(el, f.attr); }
+    for (const f of fs) { const el = f.rel ? it.querySelector(f.rel) : it; o[f.name] = val(el, f.attr); }
     return o;
   });
 }"""
@@ -32,10 +48,22 @@ LIST_JS = r"""([itemSel, fields, limit]) => {
 RESULT_LIST_JS = r"""([itemSel, fields, resultsSel, limit]) => {
   const val = (el, attr) => !el ? null : attr === 'text' ? (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim()
     : attr === 'href' ? (el.href || el.getAttribute('href')) : attr === 'class' ? el.className : el.getAttribute(attr);
-  const fs = Array.isArray(fields) ? fields : Object.entries(fields || {}).map(([name, spec]) => {
-    const pair = Array.isArray(spec) ? spec : [null, spec];
-    return {name, rel: pair[0], attr: pair[1] || 'text'};
-  });
+  const isAttr = (s) => ['text', 'href', 'src', 'value', 'class', 'id'].includes(s) || s.startsWith('data-') || s.startsWith('aria-');
+  const normSpec = (name, spec) => {
+    if (spec == null) return {name, rel: null, attr: 'text'};
+    if (Array.isArray(spec)) {
+      if (spec.length === 0) return {name, rel: null, attr: 'text'};
+      if (spec.length === 1) return normSpec(name, spec[0]);
+      return {name, rel: spec[0] || null, attr: spec[1] || 'text'};
+    }
+    if (typeof spec === 'object') return {name, rel: spec.rel || null, attr: spec.attr || 'text'};
+    const s = String(spec).trim();
+    if (!s) return {name, rel: null, attr: 'text'};
+    return isAttr(s) ? {name, rel: null, attr: s} : {name, rel: s, attr: 'text'};
+  };
+  const fs = Array.isArray(fields)
+    ? fields.map((f) => ({name: f.name, rel: f.rel || null, attr: f.attr || 'text'}))
+    : Object.entries(fields || {}).map(([name, spec]) => normSpec(name, spec));
   const landmark = document.querySelector('main, [role=main], #content, article') || document.body;
   if (!landmark) return null;
   let scope = document;
@@ -281,9 +309,57 @@ def read_field(page, selector, attr="text"):
     return v
 
 
+_LIST_ATTR_NAMES = frozenset({"text", "href", "src", "value", "class", "id"})
+
+
+def _normalize_list_fields(fields):
+    """Normalize read_list/read_results_list field specs into [{name, rel, attr}, ...]."""
+    if not fields:
+        return []
+    if isinstance(fields, dict):
+        out = []
+        for name, spec in fields.items():
+            if spec is None:
+                rel, attr = None, "text"
+            elif isinstance(spec, (list, tuple)):
+                if len(spec) == 0:
+                    rel, attr = None, "text"
+                elif len(spec) == 1:
+                    s = "" if spec[0] is None else str(spec[0]).strip()
+                    if not s:
+                        rel, attr = None, "text"
+                    elif s in _LIST_ATTR_NAMES or s.startswith(("data-", "aria-")):
+                        rel, attr = None, s
+                    else:
+                        rel, attr = s, "text"
+                else:
+                    rel = spec[0] or None
+                    attr = spec[1] or "text"
+            elif isinstance(spec, dict):
+                rel = spec.get("rel") or None
+                attr = spec.get("attr") or "text"
+            else:
+                s = str(spec).strip()
+                if not s:
+                    rel, attr = None, "text"
+                elif s in _LIST_ATTR_NAMES or s.startswith(("data-", "aria-")):
+                    rel, attr = None, s
+                else:
+                    rel, attr = s, "text"
+            out.append({"name": str(name), "rel": rel, "attr": str(attr)})
+        return out
+    out = []
+    for f in fields:
+        if isinstance(f, dict):
+            out.append({"name": str(f["name"]), "rel": f.get("rel") or None, "attr": str(f.get("attr") or "text")})
+        else:
+            out.append(f)
+    return out
+
+
 @_trusted_read
 def read_list(page, item_selector, fields, limit=100):
-    items = ev(page, LIST_JS, [item_selector, fields, limit])
+    items = ev(page, LIST_JS, [item_selector, _normalize_list_fields(fields), limit])
     if not items:
         raise RuntimeError(f"SELECTOR_MISSING: list {item_selector}")
     return items
@@ -296,7 +372,7 @@ def read_results_list(page, item_selector, fields, results_selector=None, limit=
         cap = max(0, min(int(limit or 100), 500))
     except (TypeError, ValueError):
         cap = 100
-    items = ev(page, RESULT_LIST_JS, [item_selector, fields, results_selector, cap])
+    items = ev(page, RESULT_LIST_JS, [item_selector, _normalize_list_fields(fields), results_selector, cap])
     if items is None:
         missing = f"results container {results_selector}" if results_selector else "page body/main landmark"
         raise RuntimeError(f"SELECTOR_MISSING: {missing}")
@@ -928,7 +1004,10 @@ ANSWER_AROUND_JS = r"""(ans) => {
 # dt/dd group), its table column header, and its outline section headings (nearest preceding heading, then each
 # preceding heading of a strictly higher level). A value read from another row/column/section carries that row's,
 # column's or section's text, never the requested one.
-ANSWER_CONTEXT_JS = r"""(ans) => {
+ANSWER_CONTEXT_JS = r"""(arg) => {
+  const isOpts = arg !== null && typeof arg === "object" && !Array.isArray(arg);
+  const ans = isOpts ? arg.answer : arg;
+  const allowProse = isOpts ? arg.allowProse !== false : true;
   const root = document.querySelector("main") || document.body;
   const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
   const want = clean(String(ans == null ? "" : ans));
@@ -979,7 +1058,8 @@ ANSWER_CONTEXT_JS = r"""(ans) => {
     return chain;
   };
   const rowOf = (el) => {
-    const r = el.closest("tr, li, dt, dd");
+    let r = el.closest("tr, li, dt, dd");
+    if (!r && allowProse) r = el.closest("p, pre, blockquote");
     if (!r || !root.contains(r) || r.closest("footer, nav, aside")) return "";
     let text = "";
     if (r.tagName === "DT" || r.tagName === "DD") {
@@ -2930,7 +3010,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             field_contexts = []
             for field, value in _dict_answer_context_values(ans):
                 with __import__("contextlib").suppress(Exception):
-                    contexts = page.evaluate(ANSWER_CONTEXT_JS, value)
+                    contexts = page.evaluate(ANSWER_CONTEXT_JS, {"answer": value, "allowProse": False})
                     if isinstance(contexts, list) and contexts:
                         field_contexts.append({"field": field, "value": value, "contexts": contexts[:12]})
             if field_contexts:
