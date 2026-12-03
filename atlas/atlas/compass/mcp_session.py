@@ -23,9 +23,12 @@ from typing import Any, Callable
 from . import actions_api, plan_cache
 from .engine import (CompassEngine, DeadlineExceeded, _parse_leaf_model, canonical_auth_state,
                      canonical_operator_host_pattern, canonical_site, goal_hosts, operator_host_allowed)
-from .models import CompassAction, CompassResult, GoalSpec
+from .models import CompassAction, CompassResult, GoalSpec, public_receipt_audit_incomplete
 
-MAX_PAYLOAD_BYTES = 64 * 1024
+# The operator-facing cap is the serialized MCP tool result frame, not merely the logical payload:
+# MCP 2.x duplicates structured output into pretty-printed text content and structuredContent.
+MAX_MCP_RESPONSE_BYTES = 64 * 1024
+MAX_PAYLOAD_BYTES = MAX_MCP_RESPONSE_BYTES  # compatibility name for callers of _bounded_payload
 MAX_GOAL_CHARS = 8 * 1024
 MAX_METADATA_BYTES = 8 * 1024
 MAX_TOOL_INPUT_BYTES = 32 * 1024
@@ -254,6 +257,28 @@ def _payload_bytes(payload: Any) -> int:
     return len(json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=repr).encode("utf-8"))
 
 
+def _serialized_tool_result_bytes(payload: dict[str, Any]) -> int:
+    """Upper-bound bytes for MCP 2.x structured output on the newline-delimited wire.
+
+    FastMCP serializes the payload twice: pretty-printed JSON in the text content and compact JSON in
+    ``structuredContent``. Measure that concrete representation, with headroom for the JSON-RPC envelope/id.
+    """
+    try:
+        import pydantic_core
+        text = pydantic_core.to_json(payload, fallback=str, indent=2).decode("utf-8")
+    except Exception:  # noqa: BLE001 - the fallback only makes the conservative estimate larger
+        text = json.dumps(payload, ensure_ascii=False, indent=2, default=repr)
+    result = {
+        "_meta": None,
+        "content": [{"type": "text", "text": text, "annotations": None, "_meta": None}],
+        "structuredContent": payload,
+        "isError": False,
+        "resultType": "complete",
+    }
+    frame = json.dumps(result, ensure_ascii=False, separators=(",", ":"), default=repr) + "\n"
+    return len(frame.encode("utf-8")) + 256
+
+
 def _callable_action_card(host: str, signature: dict[str, Any]) -> dict[str, Any] | None:
     """Project one stored action signature into a compact host-agent action card."""
     action_id = signature.get("action_id")
@@ -335,6 +360,127 @@ def _install_created_action_projection(untrusted: dict[str, Any], step_id: Any) 
         untrusted["created_action"] = card
 
 
+_COMMIT_AUDIT_DETAIL_LIMIT = 32
+_COMMIT_AUDIT_SCAN_LIMIT = 256
+_READ_REQUEST_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def _request_method_url(entry: Any) -> tuple[str, str]:
+    if isinstance(entry, dict):
+        return str(entry.get("method") or "").upper(), str(entry.get("url") or entry.get("request_url") or "")
+    if isinstance(entry, (list, tuple)) and len(entry) >= 2:
+        return str(entry[0] or "").upper(), str(entry[1] or "")
+    if isinstance(entry, str):
+        parts = entry.split(None, 1)
+        if len(parts) == 2 and parts[0].upper() in {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}:
+            return parts[0].upper(), parts[1]
+    return "", ""
+
+
+def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Bounded cross-receipt commit-safety audit over accepted, late and discarded public receipts.
+
+    Counts/booleans are server-derived control data. Methods, URLs and receipt-derived detail stay in the
+    untrusted audit object. Overflow or unreadable receipt audit state is fail-closed as unknown.
+    """
+    metadata = result.metadata if isinstance(result.metadata, dict) else {}
+    run_audit_incomplete = bool(metadata.get("audit_incomplete") or metadata.get("unjoined_workers"))
+    groups = (("accepted", result.receipts), ("late", result.late_receipts), ("discarded", result.discarded_receipts))
+    entries: list[dict[str, Any]] = []
+    incomplete: list[dict[str, Any]] = []
+    write_methods: set[str] = set()
+    write_request_count = 0
+    write_side_effect_count = 0
+    incomplete_count = 0
+    receipt_count = 0
+    overflow = False
+
+    def add_detail(entry: dict[str, Any]) -> None:
+        nonlocal overflow
+        if len(entries) < _COMMIT_AUDIT_DETAIL_LIMIT:
+            entries.append(entry)
+        else:
+            overflow = True
+
+    for source, receipts in groups:
+        if not isinstance(receipts, list):
+            overflow = True
+            continue
+        if len(receipts) > _COMMIT_AUDIT_SCAN_LIMIT:
+            overflow = True
+        for receipt_index, receipt in enumerate(receipts[:_COMMIT_AUDIT_SCAN_LIMIT]):
+            receipt_count += 1
+            ref = {"receipt_source": source, "receipt_index": receipt_index}
+            if not isinstance(receipt, dict):
+                incomplete_count += 1
+                overflow = True
+                incomplete.append({**ref, "reason": "receipt unreadable"})
+                continue
+            audit_incomplete = public_receipt_audit_incomplete(receipt) or bool(receipt.get("request_audit_malformed"))
+            if audit_incomplete:
+                incomplete_count += 1
+                if len(incomplete) < _COMMIT_AUDIT_DETAIL_LIMIT:
+                    incomplete.append({**ref, "reason": "receipt audit incomplete"})
+                else:
+                    overflow = True
+            side_effects = receipt.get("side_effects") if isinstance(receipt.get("side_effects"), list) else []
+            if len(side_effects) > _COMMIT_AUDIT_SCAN_LIMIT:
+                overflow = True
+            for effect in side_effects[:_COMMIT_AUDIT_SCAN_LIMIT]:
+                write_side_effect_count += 1
+                detail = {**ref, "kind": "side_effect"}
+                if isinstance(effect, dict):
+                    detail.update({"effect_kind": effect.get("kind"), "method": str(effect.get("method") or "").upper() or None,
+                                   "url": effect.get("url")})
+                else:
+                    detail["effect"] = effect
+                add_detail(detail)
+            requests = receipt.get("requests") if isinstance(receipt.get("requests"), list) else []
+            if len(requests) > _COMMIT_AUDIT_SCAN_LIMIT:
+                overflow = True
+            for request in requests[:_COMMIT_AUDIT_SCAN_LIMIT]:
+                method, url = _request_method_url(request)
+                if method and method not in _READ_REQUEST_METHODS:
+                    write_request_count += 1
+                    if method:
+                        write_methods.add(method)
+                    add_detail({**ref, "kind": "write_request", "method": method, "url": url})
+            commit_requests = receipt.get("commit_requests") if isinstance(receipt.get("commit_requests"), list) else []
+            if len(commit_requests) > _COMMIT_AUDIT_SCAN_LIMIT:
+                overflow = True
+            for request in commit_requests[:_COMMIT_AUDIT_SCAN_LIMIT]:
+                method, url = _request_method_url(request)
+                write_request_count += 1
+                write_side_effect_count += 1
+                if method:
+                    write_methods.add(method)
+                add_detail({**ref, "kind": "commit_request", "method": method or None, "url": url or None})
+    if len(incomplete) > _COMMIT_AUDIT_DETAIL_LIMIT:
+        overflow = True
+    unknown = overflow
+    status = "unknown" if unknown else ("incomplete" if incomplete_count or run_audit_incomplete else "complete")
+    trusted = {
+        "audit_complete": status == "complete",
+        "audit_status": status,
+        "run_audit_incomplete": run_audit_incomplete,
+        "receipts_audited": receipt_count,
+        "accepted_receipt_count": len(result.receipts) if isinstance(result.receipts, list) else 0,
+        "late_receipt_count": len(result.late_receipts) if isinstance(result.late_receipts, list) else 0,
+        "discarded_receipt_count": len(result.discarded_receipts) if isinstance(result.discarded_receipts, list) else 0,
+        "write_request_count": write_request_count,
+        "write_side_effect_count": write_side_effect_count,
+        "receipts_with_incomplete_audit": incomplete_count,
+        "audit_overflow": overflow,
+    }
+    detail = {
+        **trusted,
+        "write_methods": sorted(write_methods),
+        "write_side_effects": entries,
+        "incomplete_receipts": incomplete[:_COMMIT_AUDIT_DETAIL_LIMIT],
+    }
+    return trusted, detail
+
+
 def _copy_solve_control_fields(source: dict[str, Any], target: dict[str, Any]) -> None:
     """Preserve autonomous-solve control telemetry when a response must be reduced for size."""
     if isinstance(source.get("trusted"), dict):
@@ -375,25 +521,56 @@ def _response_too_large(payload: dict[str, Any], result_size: int) -> dict[str, 
 
 def _bounded_payload(payload: dict[str, Any]) -> dict[str, Any]:
     safe = _json_safe(payload)
-    if _payload_bytes(safe) <= MAX_PAYLOAD_BYTES:
+    if _serialized_tool_result_bytes(safe) <= MAX_MCP_RESPONSE_BYTES:
         return safe
     reduced = dict(safe)
     untrusted = dict(reduced.get("untrusted_data") or reduced.get("untrusted_observation") or {})
     if isinstance(reduced.get("untrusted_observation"), dict):
         reduced["untrusted_observation"] = {"alias": "untrusted_data"}
+        reduced["payload_truncated"] = True
+        # The compatibility alias is a full second copy of every untrusted object. Collapsing it first often
+        # preserves exact results and audit lists while still bounding the serialized MCP frame.
+        if _serialized_tool_result_bytes(reduced) <= MAX_MCP_RESPONSE_BYTES:
+            return reduced
+    inventory = untrusted.get("site_inventory")
+    if isinstance(inventory, dict) and _serialized_tool_result_bytes(reduced) > MAX_MCP_RESPONSE_BYTES:
+        untrusted["site_inventory"] = {"omitted_for_size": True, "count": len(inventory)}
+        reduced["untrusted_data"] = untrusted
+        reduced["payload_truncated"] = True
+        if _serialized_tool_result_bytes(reduced) <= MAX_MCP_RESPONSE_BYTES:
+            return reduced
     for key in ("traces", "values", "receipts", "late_receipts", "discarded_receipts", "callable_actions"):
         value = untrusted.get(key)
         if isinstance(value, list):
-            untrusted[key] = {"omitted_for_size": True, "count": len(value)}
+            original = list(value)
+            keep = len(original)
+            fitted = False
+            while keep > 0:
+                items = list(original[:keep])
+                omitted = len(original) - keep
+                if omitted:
+                    items.append(f"…<{omitted} more items omitted for size>")
+                untrusted[key] = items
+                reduced["untrusted_data"] = untrusted
+                if _serialized_tool_result_bytes(reduced) <= MAX_MCP_RESPONSE_BYTES:
+                    fitted = True
+                    break
+                keep //= 2
+            if not fitted:
+                untrusted[key] = {"omitted_for_size": True, "count": len(value)}
         elif value is not None:
             untrusted[key] = {"omitted_for_size": True}
+        reduced["untrusted_data"] = untrusted
+        reduced["payload_truncated"] = True
+        if _serialized_tool_result_bytes(reduced) <= MAX_MCP_RESPONSE_BYTES:
+            return reduced
     reduced["untrusted_data"] = untrusted
     reduced["payload_truncated"] = True
     if untrusted.get("verified_result") is not None and reduced.get("result") is not None:
         # Drop only the duplicate compatibility projection; the exact verified answer stays canonical.
         reduced["result"] = None
         reduced["result_compatibility_omitted_for_size"] = True
-    if _payload_bytes(reduced) <= MAX_PAYLOAD_BYTES:
+    if _serialized_tool_result_bytes(reduced) <= MAX_MCP_RESPONSE_BYTES:
         return reduced
     result_value = untrusted.get("verified_result")
     if result_value is None and reduced.get("result_trust") == "untrusted_page_derived":
@@ -1505,16 +1682,19 @@ class CompassSessionManager:
             planner_calls = int(getattr(result, "planner_calls", 0) if result is not None else 0)
         except (TypeError, ValueError):
             planner_calls = 0
+        fallback_reason = metadata.get("plan_reuse_fallback_reason")
         return {
             "server_execution_s": max(0.0, cls._finite_number(server_execution_s)),
-            "engine_latency_s": max(0.0, cls._finite_number(getattr(result, "latency_s", 0.0) if result is not None else 0.0)),
+            "engine_latency_s": (max(0.0, cls._finite_number(getattr(result, "latency_s", 0.0)))
+                                 if result is not None else None),
             "planner_calls": max(0, planner_calls),
             "leaf_llm_calls": max(0.0, cls._finite_number(getattr(result, "leaf_llm_calls", 0.0) if result is not None else 0.0)),
             "planner_usd": round(planner_usd, 6),
             "leaf_usd": round(leaf_usd, 6),
             "usd_total": round(planner_usd + leaf_usd, 6),
             "plan_reuse": metadata.get("plan_reuse"),
-            "plan_reuse_fallback_reason": metadata.get("plan_reuse_fallback_reason"),
+            # Detailed replay exceptions can contain page/verifier prose; trusted telemetry gets only a stable code.
+            "plan_reuse_fallback_reason": "plan_replay_fallback" if fallback_reason else None,
             "plan_save": metadata.get("plan_save"),
         }
 
@@ -1529,10 +1709,20 @@ class CompassSessionManager:
         """Shape one autonomous terminal result with explicit control/data trust separation."""
         metadata = result.metadata if isinstance(result.metadata, dict) else {}
         status = str(result.status or "unknown")
+        external_block = metadata.get("external") is True and status == "abstained"
+        if external_block:
+            status = "external"
         telemetry = cls._solve_telemetry(result, server_execution_s)
         error_code = None if status in {"completed", "not_found"} else status
-        error = result.reason if status in SOLVE_ERROR_STATUSES else None
+        if external_block:
+            # Match direct Compass's terminal classification without moving browser/page-derived external_reason
+            # prose into the server control plane; the detailed reason is exposed only in untrusted_data.
+            error = str(result.reason or "external")
+        else:
+            error = result.reason if status in SOLVE_ERROR_STATUSES else None
+        result_value = None if external_block else result.result
         errors = list(result.errors or [])
+        commit_safety, commit_safety_detail = _commit_safety_audit(result)
         receipt_keys = (
             "task_id", "status", "verified", "site", "task_kind", "effect_class", "output_type",
             "final_url", "cache_hit", "reuse_tier", "llm_calls", "usd",
@@ -1558,9 +1748,17 @@ class CompassSessionManager:
             "trace_count": trace_count,
             "traces_omitted": traces_omitted,
             "evidence_detail": "compact_metadata_only",
+            "commit_safety_audit": commit_safety_detail,
             "raw_error": errors,
             "reason": result.reason,
         }
+        if metadata.get("plan_reuse_fallback_reason"):
+            untrusted["plan_reuse_fallback_detail"] = metadata.get("plan_reuse_fallback_reason")
+            untrusted["plan_reuse_fallback_reason"] = metadata.get("plan_reuse_fallback_reason")
+        if external_block:
+            untrusted["external"] = True
+            untrusted["external_reason"] = metadata.get("external_reason")
+            untrusted["blocked_hosts"] = list(metadata.get("blocked_hosts") or [])
         spend = {
             "planner_calls": telemetry["planner_calls"],
             "planner_usd": telemetry["planner_usd"],
@@ -1584,6 +1782,9 @@ class CompassSessionManager:
             "plan_save": telemetry.get("plan_save"),
             "budgets": metadata.get("budgets"),
             "diagnostics": metadata.get("diagnostics"),
+            "commit_safety": commit_safety,
+            "external": bool(external_block),
+            "blocked_host_count": len(metadata.get("blocked_hosts") or []) if external_block else 0,
             "compass_model": str(result.compass_model),
             "leaf_model": str(result.leaf_model),
         }
@@ -1591,7 +1792,7 @@ class CompassSessionManager:
             "ok": status == "completed",
             "terminal": True,
             "status": status,
-            "result": result.result,
+            "result": result_value,
             "reason": result.reason,
             "error": error,
             "error_code": error_code,

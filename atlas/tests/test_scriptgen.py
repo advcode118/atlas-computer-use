@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from atlas import contract, store
+from atlas import contract, rt, store
 from atlas import scriptgen as sg
 from atlas.llm import parse_json
 from atlas.scriptgen import GuardError, grounding, guard
@@ -482,3 +482,101 @@ def test_patch_failure_invokes_attempt_audit_stop_before_any_redispatch(monkeypa
     assert got is None
     assert stopped and stopped[0]["requests"][0][0] == "POST"
     assert any("refusing redispatch" in e for e in errs)
+
+
+def test_operator_multi_host_envelope_is_exact_and_wildcard_aware(monkeypatch):
+    monkeypatch.setenv("ATLAS_PARAMS", json.dumps({
+        "__atlas_allowed_hosts": ["example.test", "*.api.example.test"],
+        "__atlas_allowed_host": "example.test",
+    }))
+    assert rt._url_on_allowed_host("https://example.test/path")
+    assert not rt._url_on_allowed_host("https://www.example.test/path")
+    assert rt._url_on_allowed_host("https://sub.api.example.test/path")
+    assert not rt._url_on_allowed_host("https://api.example.test/path")
+    assert not rt._url_on_allowed_host("https://evil-example.test/path")
+
+
+def test_execute_operator_envelope_is_harness_owned_and_cannot_be_overridden(monkeypatch):
+    captured = {}
+
+    def fake_run_script(path, timeout=90, key=None, params=None, **kw):
+        captured.update(params or {})
+        return {"answer": None, "requests": []}
+
+    monkeypatch.setattr(sg, "run_script", fake_run_script)
+    sg.execute(
+        "x.py", key="example.test",
+        params={"__atlas_allowed_hosts": ["evil.test"], "__atlas_allowed_host": "evil.test", "q": "x"},
+        allowed_hosts=("example.test", "*.api.example.test"),
+    )
+    assert captured["q"] == "x"
+    assert captured["__atlas_allowed_host"] == "example.test"
+    assert set(captured["__atlas_allowed_hosts"]) == {"example.test", "*.api.example.test"}
+    assert "evil.test" not in captured["__atlas_allowed_hosts"]
+
+
+def test_operator_host_cap_blocks_leaf_before_dispatch(monkeypatch, tmp_path):
+    monkeypatch.setattr(store, "DB", tmp_path / "atlas.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+
+    def forbidden_llm(*args, **kwargs):
+        raise AssertionError("model calls must not happen before host-policy admission")
+
+    monkeypatch.setattr(sg.llm, "call", forbidden_llm)
+    out = sg.solve_script(
+        {"id": "host-cap", "site": "example.test", "start_url": "https://www.example.test/",
+         "task": "read the answer"},
+        "fake", reuse=False, allowed_hosts=("example.test",),
+    )
+    assert out["host_policy_blocked"] is True
+    assert out["llm_calls"] == 0
+    assert not out.get("browser_dispatch_started")
+    assert not out["verified"]
+    assert any("operator host policy" in error for error in out["errors"])
+
+
+def test_compiled_replay_envelope_does_not_implicitly_allow_www_redirect():
+    entry = {"url": "https://example.test/start", "final_url": "https://www.example.test/end",
+             "hops": ["https://example.test/start", "https://www.example.test/end"]}
+    assert not sg._compiled_entry_within_operator_hosts(entry, ("example.test",))
+    entry["final_url"] = "https://example.test/end"
+    entry["hops"][-1] = "https://example.test/end"
+    assert sg._compiled_entry_within_operator_hosts(entry, ("example.test",))
+
+
+def test_solve_step_forwards_dynamic_operator_host_envelope(monkeypatch):
+    captured = {}
+
+    def fake_solve_script(task, model, **kwargs):
+        captured.update(kwargs)
+        return {"answer": None, "errors": [], "verified": False, "ok_run": False, "last_run": {}}
+
+    monkeypatch.setattr(sg, "solve_script", fake_solve_script)
+    spec = contract.StepSpec(task="read", site="example.test", start_url="https://example.test/", id="cap")
+    spec.operator_allowed_hosts = ("example.test", "*.api.example.test")
+    sg.solve_step(spec, "fake")
+    assert set(captured["allowed_hosts"]) == {"example.test", "*.api.example.test"}
+
+    captured.clear()
+    sg.solve_step({"task": "read", "site": "example.test", "allowed_hosts": ["example.test"]}, "fake")
+    assert captured["allowed_hosts"] == ["example.test"]
+
+
+def test_operator_host_cap_reaches_automap_envelope(monkeypatch, tmp_path):
+    monkeypatch.setattr(store, "DB", tmp_path / "atlas.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    captured = {}
+
+    def fake_ensure_map(site, start_url=None, **kwargs):
+        captured.update(kwargs)
+        return None, {"mapped": False, "error": "offline stop", "external": None}
+
+    import atlas.automap as automap_module
+    monkeypatch.setattr(automap_module, "ensure_map", fake_ensure_map)
+    out = sg.solve_script(
+        {"id": "map-cap", "site": "example.test", "start_url": "https://example.test/",
+         "task": "read the answer"},
+        "fake", reuse=False, allowed_hosts=("example.test", "*.api.example.test"),
+    )
+    assert set(captured["allowed_hosts"]) == {"example.test", "*.api.example.test"}
+    assert not out.get("browser_dispatch_started")

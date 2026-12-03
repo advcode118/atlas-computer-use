@@ -409,6 +409,26 @@ def _accepted_kwargs(fn, kwargs: dict) -> dict:
     return {k: v for k, v in kwargs.items() if any(p.name == k for p in params)}
 
 
+def _operator_host_envelope(task: dict, allowed_hosts=None) -> tuple[str, ...] | None:
+    """Canonical operator host cap for this leaf, or None when no operator envelope exists."""
+    raw = allowed_hosts
+    if raw is None and isinstance(task, dict):
+        raw = task.get("allowed_hosts")
+    return siteprobe.normalize_allowed_hosts(raw)
+
+
+def _operator_leaf_policy_error(site: str, start_url: str | None, allowed_hosts: tuple[str, ...] | None) -> str | None:
+    """Pre-dispatch leaf target check; redirects and later hops are enforced by their runtimes."""
+    if allowed_hosts is None:
+        return None
+    bare_site = auth.split(site)[0]
+    if not siteprobe.host_allowed(bare_site, allowed_hosts):
+        return f"operator host policy: site host {bare_site!r} is outside the operator allowed host scope"
+    if start_url and not siteprobe.host_allowed(start_url, allowed_hosts):
+        return "operator host policy: start_url host is outside the operator allowed host scope"
+    return None
+
+
 def _task_keywords(text: str) -> set[str]:
     try:
         return _content_tokens(text)
@@ -3802,11 +3822,16 @@ def model_payload(source: str) -> str:
 
 def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict | None = None,
             session_id: str | None = None, effect_class: str | None = None,
-            commit_approved: bool = False, max_external_operations: int | None = None) -> dict:
+            commit_approved: bool = False, max_external_operations: int | None = None,
+            allowed_hosts=None) -> dict:
     # rt.py is intentionally standalone, so the per-run site allowlist travels in the harness-owned ATLAS_PARAMS
-    # channel. It is overlaid here (a writer-declared slot of the same name can never replace it) and is not part
+    # channel. It is overlaid here (writer-declared slots of the same names can never replace it) and is not part
     # of the shape's stored params.
     params = dict(params or {})
+    params.pop("__atlas_allowed_hosts", None)
+    envelope = siteprobe.normalize_allowed_hosts(allowed_hosts)
+    if envelope is not None:
+        params["__atlas_allowed_hosts"] = list(envelope)
     if key:
         params["__atlas_allowed_host"] = auth.split(key)[0]
     if max_external_operations is not None:
@@ -4753,18 +4778,32 @@ def _compiled_for_shape_binding(site: str, hit: dict, donor_params: dict, contra
             return None
 
 
-def _replay_compiled_entry(cx: dict, params: dict, site: str) -> dict:
+def _compiled_entry_within_operator_hosts(entry: dict, allowed_hosts) -> bool:
+    if not isinstance(entry, dict):
+        return False
+    urls = [str(url) for url in [entry.get("url"), entry.get("final_url"), *(entry.get("hops") or [])]
+            if str(url or "").strip()]
+    return bool(urls) and all(siteprobe.host_allowed(url, allowed_hosts) for url in urls)
+
+
+def _replay_compiled_entry(cx: dict, params: dict, site: str, allowed_hosts=None) -> dict:
     """Call compiled.replay with allowed-host enforcement where the installed implementation accepts it."""
     replay = compiled.replay
     try:
         sig = inspect.signature(replay)
-        takes_hosts = ("allowed_hosts" in sig.parameters
-                       or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()))
+        parameters = list(sig.parameters.values())
+        variadic = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in parameters)
+        takes_hosts = "allowed_hosts" in sig.parameters or variadic
+        takes_params = "params" in sig.parameters or variadic
     except (TypeError, ValueError):
         takes_hosts = False
+        takes_params = True
+    kwargs = {}
+    if takes_params:
+        kwargs["params"] = params
     if takes_hosts:
-        return replay(cx, params=params, allowed_hosts=[site])
-    return replay(cx, params=params)
+        kwargs["allowed_hosts"] = list(allowed_hosts) if allowed_hosts is not None else [site]
+    return replay(cx, **kwargs)
 
 
 def _compileable_answer_value(ans) -> bool:
@@ -4872,7 +4911,7 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
             _prune_compile_threads_locked()
 
 def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = None, audit=None,
-                 attempt_stop=None):
+                 attempt_stop=None, allowed_hosts=None):
     contract_key = contract.output_contract_key(spec) if spec is not None else ""
     contract_kwargs = {"contract_key": contract_key} if contract_key else {}
     """Exact repeat over plain HTTP. Returns an accepted result, or None (browser path follows). Every
@@ -4885,10 +4924,10 @@ def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = 
         return None  # HTML replay normalizes entities/whitespace and cannot reproduce exact JSON scalar text
     expected_sha = exact_binding_sha(ix)
     cx = store.compiled_for(site, task["task"], expected_binding_sha=expected_sha, **contract_kwargs)
-    if not cx:
+    if not cx or (allowed_hosts is not None and not _compiled_entry_within_operator_hosts(cx, allowed_hosts)):
         return None
     t = time.perf_counter()
-    res = compiled.replay(cx)
+    res = _replay_compiled_entry(cx, {}, site, allowed_hosts)
     tick("http", t)
     # compiled.replay logs what it actually sent (redirect hops and failed sends included, unreached hops not). A
     # result without that log (a crash or a stand-in) leaves the audit incomplete instead of guessing the GETs.
@@ -5186,7 +5225,7 @@ def _attach_leaf_usage(exc: BaseException, out: dict) -> None:
 
 def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str | None = None, reuse: bool = False,
                  legacy: bool = True, deadline: float | Callable[[], float] | None = None,
-                 shape_id: str | None = None) -> dict:
+                 shape_id: str | None = None, allowed_hosts=None) -> dict:
     """reuse=True: exact repeat (0 calls) -> same shape (match + verify) -> write. legacy=False skips scripts saved
     before shapes existed (keyed by task text only). out["timing_s"] has seconds per phase.
 
@@ -5197,7 +5236,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
     box: dict = {}
     token = _LEAF_DEADLINE.set(deadline)
     try:
-        return _solve_script(task, model, max_writes, verify_model, reuse, legacy, box, shape_id=shape_id)
+        return _solve_script(task, model, max_writes, verify_model, reuse, legacy, box, shape_id=shape_id,
+                             allowed_hosts=allowed_hosts)
     except LeafInfraFailure:
         if "out" not in box:
             raise
@@ -5243,7 +5283,7 @@ def browser_external_reason(block) -> str | None:
 
 
 def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | None, reuse: bool, legacy: bool,
-                  box: dict, shape_id: str | None = None) -> dict:
+                  box: dict, shape_id: str | None = None, allowed_hosts=None) -> dict:
     t0 = time.perf_counter()
     spec = contract.StepSpec.from_task(task)
     max_external_operations = contract.max_external_operations_from(spec)
@@ -5272,6 +5312,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
     site = site_of(task)
     m = store.get(site)
     start = task.get("start_url") or (m and m["base_url"])
+    operator_hosts = _operator_host_envelope(task, allowed_hosts)
     timing: dict[str, float] = {}
     out = {"arm": "script", "model": model, "answer": None, "shots": 0, "llm_calls": 0, "usd": 0.0, "llm_s": 0.0,
            "ok_run": False, "verified": False, "scripts": [], "errors": [], "map_version": m and m.get("version"),
@@ -5451,6 +5492,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 repeat_blocked = True
             else:
                 mutation_executed[0] = True
+        host_extra = (_accepted_kwargs(execute, {"allowed_hosts": operator_hosts})
+                      if operator_hosts is not None else {})
         try:
             if not repeat_blocked:
                 out["browser_dispatch_started"] = True  # before any worker/executor handoff; never pre-dispatch
@@ -5464,15 +5507,15 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             elif spec.session_id or spec.effect_class != "read_only" or commit_approved:
                 res = execute(Path(path), key=site, params=params, session_id=spec.session_id,
                               effect_class=spec.effect_class, commit_approved=commit_approved,
-                              max_external_operations=max_external_operations)
+                              max_external_operations=max_external_operations, **host_extra)
             elif max_external_operations is not None:
                 # The browser's write guard recognises benign POST search forms only on a declared read_only
                 # step, so the allowance must travel with its effect class (never an unset/unknown one).
                 res = execute(Path(path), key=site, params=params, effect_class=spec.effect_class,
-                              max_external_operations=max_external_operations)
+                              max_external_operations=max_external_operations, **host_extra)
             else:  # keep legacy execute(path, key=..., params=...) test doubles fully compatible
                 extra = _accepted_kwargs(execute, {"effect_class": spec.effect_class})
-                res = execute(Path(path), key=site, params=params, **extra)
+                res = execute(Path(path), key=site, params=params, **extra, **host_extra)
         except Exception as e:
             if not is_mutating:
                 note_request_audit({}, log_lost=True)
@@ -5541,6 +5584,11 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         out["blocked_policy"] = True
         out["errors"].append(policy_err)
         return done()
+    operator_err = _operator_leaf_policy_error(site, start, operator_hosts)
+    if operator_err is not None:
+        out["host_policy_blocked"] = True
+        out["errors"].append(operator_err)
+        return done()
 
     _RAW_UNSET = object()
 
@@ -5562,8 +5610,10 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             out["errors"].append(msg)
 
     def compile_after_browser_run(path, res, params, code_sha, binding):
+        compile_hosts = (list(operator_hosts) if operator_hosts is not None
+                         else _compile_hosts_for_run(site, res.get("final_url")))
         maybe_compile(site, task["task"], path, res, params=params or {}, code_sha=code_sha, binding=binding,
-                      contract_key=exact_contract_key, allowed_hosts=_compile_hosts_for_run(site, res.get("final_url")), auth_state=spec.auth_state,
+                      contract_key=exact_contract_key, allowed_hosts=compile_hosts, auth_state=spec.auth_state,
                       effect_class=spec.effect_class,
                       write_observed=bool(out.get("write_observed") or res.get("write_observed")),
                       requests_truncated=bool(out.get("requests_truncated") or res.get("requests_truncated")
@@ -5683,10 +5733,12 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             return "miss", None
         donor_params = {**(hit.get("slots") or {}), **(hit.get("fixed") or {})}
         cx = _compiled_for_shape_binding(site, hit, donor_params, exact_contract_key)
-        if not cx or not _compiled_entry_hosts_allowed(cx, [site]):
+        within_hosts = (_compiled_entry_within_operator_hosts(cx, operator_hosts)
+                        if operator_hosts is not None else cx and _compiled_entry_hosts_allowed(cx, [site]))
+        if not cx or not within_hosts:
             return "miss", None
         t = time.perf_counter()
-        hres = _replay_compiled_entry(cx, params, site)
+        hres = _replay_compiled_entry(cx, params, site, operator_hosts)
         tick("http", t)
         note_request_audit(hres)
         hres["answer"] = clean_answer(hres.get("answer"))
@@ -5724,8 +5776,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         the same task indexed on another site (a moved domain). A cheap preflight — load the script's
         entry page and compare DOM fingerprints — gates the replay, and the same reuse checks and the
         verifier still decide: a wrong match falls through, it never returns a wrong answer."""
-        if not drift.INTENT_ON():
-            return None
+        if not drift.INTENT_ON() or operator_hosts is not None:
+            return None  # drift.preflight has no operator-envelope parameter; capped leaves stay on enforced paths
         from . import automap
         allow_host = scope == "host" and automap.ON() and auth.split(site)[1] == auth.ANON
         if scope == "host" and not allow_host:
@@ -5836,7 +5888,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         else:
             t = time.perf_counter()
             out["automap_started"] = True  # if the map call escapes, browser dispatch is ambiguous
-            m, info = automap.ensure_map(site, start)
+            ensure_kwargs = (_accepted_kwargs(automap.ensure_map, {"allowed_hosts": operator_hosts})
+                             if operator_hosts is not None else {})
+            m, info = automap.ensure_map(site, start, **ensure_kwargs)
             tick("automap", t)
             out["automap"] = info
             if not m:
@@ -5865,14 +5919,15 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             # browser runner the product uses, so its identity is a conservative proxy for the offline harness.
             live_ok = (execute is _REAL_EXECUTE and spec.effect_class == "read_only"
                        and spec.task_kind != "mutate")
+            preview_hosts = list(operator_hosts) if operator_hosts is not None else [site]
             if m:
                 mc_kwargs = _accepted_kwargs(map_context, {"live_preview": live_ok, "auth_required": auth_required,
-                                                           "allowed_hosts": [site]})
+                                                           "allowed_hosts": preview_hosts})
                 context = map_context(m, task["task"], start, **mc_kwargs)
             else:
                 context = f"Site {site}. Start URL: {start}. No active map."
                 if live_ok and not auth_required:
-                    digest = _live_start_page_digest(start, site=site, allowed_hosts=[site])
+                    digest = _live_start_page_digest(start, site=site, allowed_hosts=preview_hosts)
                     structure = _start_page_structure_block(digest, task["task"]) if digest else ""
                     if structure:
                         context += chr(10) + structure
@@ -5929,7 +5984,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         if ix and Path(ix["path"]).exists():  # exact repeat: stored slot values, code checks only
             always_verify = (ix["answer_sig"].get("fix") or {}).get("verify_always")
             hres = (_http_replay(task, site, m, ix, out, tick, spec=spec, audit=note_request_audit,
-                                 attempt_stop=stop_for_attempt_audit)
+                                 attempt_stop=stop_for_attempt_audit, allowed_hosts=operator_hosts)
                     if HTTP_ON() and not always_verify and not stateful_step else None)
             if hres is not None:
                 return accept(hres, "exact_http", ix, ix["params"], index=False)
@@ -6064,6 +6119,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                             if g:
                                 gp = {**g.get("fixed", {}), **gp}
                                 run_kw = {"key": site, "params": gp}
+                                if operator_hosts is not None:
+                                    run_kw.update(_accepted_kwargs(execute, {"allowed_hosts": operator_hosts}))
                                 if max_external_operations is not None:
                                     run_kw["max_external_operations"] = max_external_operations
                                     run_kw["effect_class"] = spec.effect_class
@@ -6165,6 +6222,10 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         res = run(path, {**fixed, **params})
         if external_stop(res, f"shot {shot}"):
             return "stop", ""
+        if "HOST_POLICY_BLOCKED" in str(res.get("error") or ""):
+            out["host_policy_blocked"] = True
+            out["errors"].append(f"shot {shot}: {res.get('error')} (no repair)")
+            return "stop", ""
         why = grounding(res, site, spec)
         if is_mutating and any(sig in str(res.get("error") or "") for sig in
                                ("SIGN_IN_REQUIRED", "COMMIT_BLOCKED", "POLICY_BLOCKED")):
@@ -6183,7 +6244,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             out["needs_sign_in"] = True
             return "stop", ""
         if why is not None and start:  # did the script fail, or is the site down / challenging us?
-            ext = siteprobe.external_reason(siteprobe.probe(start))
+            probe_kwargs = (_accepted_kwargs(siteprobe.probe, {"allowed_hosts": operator_hosts})
+                            if operator_hosts is not None else {})
+            ext = siteprobe.external_reason(siteprobe.probe(start, **probe_kwargs))
             if ext:
                 out["errors"].append(f"shot {shot}: {why}; site check: {ext} (no repair)")
                 out["external"] = ext
@@ -6457,15 +6520,21 @@ def solve_step(spec: contract.StepSpec | dict, model: str, max_writes: int = 3,
                  verify_model: str | None = None, reuse: bool = True,
                  legacy: bool = False,
                  deadline: float | Callable[[], float] | None = None,
-                 shape_id: str | None = None) -> contract.ExecutionReceipt:
+                 shape_id: str | None = None, allowed_hosts=None) -> contract.ExecutionReceipt:
     """Solve a Step/Skill Contract step and return its typed execution receipt.
 
     solve_script remains the plain-task API; this wrapper only normalizes the contract, forwards the
     same task dictionary, and maps the resulting run into an ExecutionReceipt. ``deadline`` (absolute
     time.monotonic()) stops new model calls and script runs once passed; the receipt is then abstained.
     """
+    input_allowed_hosts = spec.get("allowed_hosts") if isinstance(spec, dict) else None
     spec = contract.StepSpec.from_task(spec)
     task_dict = spec.to_task_dict()
+    if allowed_hosts is None:
+        allowed_hosts = getattr(spec, "operator_allowed_hosts", input_allowed_hosts)
+    if allowed_hosts is None:
+        allowed_hosts = task_dict.get("allowed_hosts")
     out = solve_script(task_dict, model, max_writes=max_writes, verify_model=verify_model,
-                       reuse=reuse, legacy=legacy, deadline=deadline, shape_id=shape_id)
+                       reuse=reuse, legacy=legacy, deadline=deadline, shape_id=shape_id,
+                       allowed_hosts=allowed_hosts)
     return contract.receipt_from_solve(spec, out, site=site_of(task_dict))

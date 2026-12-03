@@ -13,7 +13,7 @@ from atlas import store
 from atlas.compass import CompassEngine
 from atlas.compass.mcp_server import create_mcp_server
 from atlas.compass.mcp_session import CompassMCPPolicy, CompassSessionManager
-from atlas.compass.models import GoalSpec
+from atlas.compass.models import CompassResult, GoalSpec, receipt_public_dict
 from atlas.compass.site_registry import SiteReport
 from atlas.contract import ExecutionReceipt, infer_output_type
 
@@ -74,8 +74,8 @@ def blocked_then_abstain(site="evil.test"):
 def make_harness(output="answer", *, responses=None, planner_usd=0.01, leaf_llm_calls=0.0,
                  leaf_usd=0.0, solve_hook=None, weaken_cap=False):
     state = {
-        "planner_calls": 0, "planner_models": [], "leaf_specs": [], "engines": [], "factory_kwargs": [],
-        "closed_sessions": [], "fail_planner": False,
+        "planner_calls": 0, "planner_models": [], "leaf_specs": [], "leaf_kwargs": [], "engines": [],
+        "factory_kwargs": [], "closed_sessions": [], "fail_planner": False,
     }
     responses = list(responses or [{"actions": read_actions()}])
 
@@ -90,6 +90,7 @@ def make_harness(output="answer", *, responses=None, planner_usd=0.01, leaf_llm_
 
     def solve(spec, model, **kwargs):
         state["leaf_specs"].append(spec)
+        state["leaf_kwargs"].append(dict(kwargs))
         if solve_hook is not None:
             return solve_hook(spec, model, **kwargs)
         return receipt(spec, output, llm_calls=leaf_llm_calls, usd=leaf_usd)
@@ -294,6 +295,18 @@ def test_operator_cap_blocks_autonomous_leaf_before_dispatch(isolated_store):
     manager.close_all()
 
 
+def test_operator_cap_reaches_leaf_solver_kwargs(isolated_store):
+    state, factory = make_harness()
+    manager = manager_for(factory, CompassMCPPolicy(allowed_hosts=("one.test",)))
+
+    response = manager.solve_goal(goal="get answer", granted_hosts=["one.test"])
+
+    assert response["status"] == "completed"
+    assert state["leaf_kwargs"]
+    assert state["leaf_kwargs"][-1]["allowed_hosts"] == ("one.test",)
+    manager.close_all()
+
+
 def test_legacy_factory_gets_operator_cap_compatibility_shim(isolated_store):
     state, factory = make_harness(responses=blocked_then_abstain())
 
@@ -465,6 +478,114 @@ def test_trust_separation_redacts_secrets_and_omits_page_excerpts(isolated_store
     manager.close_all()
 
 
+def test_external_block_is_terminal_external_and_details_stay_untrusted(isolated_store):
+    manager = manager_for(make_harness()[1])
+    result = CompassResult(
+        status="abstained",
+        result={"answer": "must be cleared"},
+        reason="host blocked",
+        latency_s=0.2,
+        metadata={"external": True, "external_reason": "browser observed a robot challenge",
+                  "blocked_hosts": ["one.test"]},
+    )
+
+    payload = manager._shape_solve_payload(result, policy_snapshot=manager.policy.public_dict(), server_execution_s=0.3)
+
+    assert payload["status"] == "external"
+    assert payload["error_code"] == "external"
+    assert payload["error"] == "host blocked"
+    assert payload["result"] is None
+    assert payload["trusted"]["status"] == "external"
+    assert payload["trusted"]["external"] is True
+    assert payload["trusted"]["blocked_host_count"] == 1
+    assert "external_reason" not in payload["trusted"]
+    assert "blocked_hosts" not in payload["trusted"]
+    assert payload["untrusted_data"]["external_reason"] == "browser observed a robot challenge"
+    assert payload["untrusted_data"]["blocked_hosts"] == ["one.test"]
+    assert "browser observed a robot challenge" not in json.dumps(payload["trusted"], ensure_ascii=False)
+    manager.close_all()
+
+
+def test_plan_replay_fallback_detail_stays_out_of_trusted_telemetry(isolated_store):
+    manager = manager_for(make_harness()[1])
+    detail = "page text said INNER TEXT attack while verifier quoted a challenge; replay aborted"
+    result = CompassResult(status="completed", result={"answer": "answer"}, latency_s=0.2,
+                           metadata={"plan_reuse": "fallback", "plan_reuse_fallback_reason": detail})
+
+    payload = manager._shape_solve_payload(result, policy_snapshot=manager.policy.public_dict(), server_execution_s=0.3)
+    trusted_json = json.dumps(payload["trusted"], ensure_ascii=False)
+
+    assert payload["plan_reuse_fallback_reason"] == "plan_replay_fallback"
+    assert payload["trusted"]["telemetry"]["plan_reuse_fallback_reason"] == "plan_replay_fallback"
+    assert detail not in trusted_json
+    assert payload["untrusted_data"]["plan_reuse_fallback_detail"] == detail
+    assert payload["untrusted_data"]["plan_reuse_fallback_reason"] == detail
+    manager.close_all()
+
+
+def test_commit_safety_audit_covers_late_and_discarded_realistic_receipts(isolated_store):
+    manager = manager_for(make_harness()[1])
+
+    def public(task_id, *, requests, side_effects=None, truncated=False):
+        evidence = {"requests": list(requests)}
+        if truncated:
+            evidence["requests_truncated"] = True
+        rec = ExecutionReceipt(
+            task_id=task_id, site="one.test", task_kind="extract_value", effect_class="read_only",
+            status="ok", verified=True, output="answer", output_type="str", final_url="http://one.test/",
+            side_effects=list(side_effects or []), evidence=evidence,
+        )
+        return receipt_public_dict(rec)
+
+    accepted = public(
+        "accepted",
+        requests=[{"method": "POST", "url": "http://one.test/commit"}],
+        side_effects=[{"kind": "http_write", "method": "POST", "url": "http://one.test/commit"}],
+    )
+    late = public("late", requests=[{"method": "PUT", "url": "http://one.test/late"}], truncated=True)
+    discarded = public("discarded", requests=[{"method": "GET", "url": "http://one.test/read"}])
+    result = CompassResult(status="completed", result={"answer": "answer"}, latency_s=0.2,
+                           receipts=[accepted], late_receipts=[late], discarded_receipts=[discarded])
+
+    payload = manager._shape_solve_payload(result, policy_snapshot=manager.policy.public_dict(), server_execution_s=0.3)
+    summary = payload["trusted"]["commit_safety"]
+    detail = payload["untrusted_data"]["commit_safety_audit"]
+    trusted_json = json.dumps(payload["trusted"], ensure_ascii=False)
+
+    assert summary["audit_status"] == "incomplete"
+    assert summary["audit_complete"] is False
+    assert summary["receipts_audited"] == 3
+    assert summary["accepted_receipt_count"] == 1
+    assert summary["late_receipt_count"] == 1
+    assert summary["discarded_receipt_count"] == 1
+    assert summary["write_request_count"] == 2
+    assert summary["write_side_effect_count"] >= 1
+    assert summary["receipts_with_incomplete_audit"] == 1
+    assert "http://one.test/commit" not in trusted_json
+    assert "POST" in detail["write_methods"]
+    assert any(item.get("url") == "http://one.test/commit" for item in detail["write_side_effects"])
+    assert detail["incomplete_receipts"][0]["receipt_source"] == "late"
+
+    many = public("many", requests=[], side_effects=[{"kind": "http_write", "method": "POST", "url": f"http://one.test/{i}"}
+                                                     for i in range(40)])
+    overflowed = CompassResult(status="completed", receipts=[many])
+    overflow_payload = manager._shape_solve_payload(overflowed, policy_snapshot=manager.policy.public_dict(),
+                                                    server_execution_s=0.1)
+    overflow_summary = overflow_payload["trusted"]["commit_safety"]
+    assert overflow_summary["audit_overflow"] is True
+    assert overflow_summary["audit_status"] == "unknown"
+    assert overflow_summary["audit_complete"] is False
+
+    unjoined = CompassResult(status="completed", receipts=[], metadata={"unjoined_workers": 1})
+    unjoined_payload = manager._shape_solve_payload(unjoined, policy_snapshot=manager.policy.public_dict(),
+                                                    server_execution_s=0.1)
+    unjoined_summary = unjoined_payload["trusted"]["commit_safety"]
+    assert unjoined_summary["run_audit_incomplete"] is True
+    assert unjoined_summary["audit_status"] == "incomplete"
+    assert unjoined_summary["audit_complete"] is False
+    manager.close_all()
+
+
 def test_oversized_verified_result_is_withheld_bounded_and_keeps_telemetry(isolated_store):
     state, factory = make_harness(output="x" * (70 * 1024))
     manager = manager_for(factory)
@@ -498,6 +619,26 @@ def test_close_all_blocks_new_solve_and_solve_never_uses_session_capacity(isolat
     closed = manager.solve_goal(goal="get answer", granted_hosts=["one.test"])
     assert closed["status"] == "manager_shutting_down"
     assert closed["trusted"]["telemetry"]["server_execution_s"] >= 0
+    assert closed["trusted"]["telemetry"]["engine_latency_s"] is None
+    assert closed["engine_latency_s"] is None
+
+
+def test_engine_exception_has_null_engine_latency(isolated_store):
+    class BrokenEngine:
+        def run(self, spec, **kwargs):
+            raise RuntimeError("engine exploded")
+
+    def factory(leaf_model, **kwargs):
+        return BrokenEngine()
+
+    manager = manager_for(factory)
+    response = manager.solve_goal(goal="get answer", granted_hosts=["one.test"])
+
+    assert response["status"] == "solve_error"
+    assert response["engine_latency_s"] is None
+    assert response["trusted"]["telemetry"]["engine_latency_s"] is None
+    assert response["server_execution_s"] >= 0
+    manager.close_all()
 
 
 def test_active_solve_capacity_is_fail_fast_and_close_all_accounts_for_active(isolated_store):
@@ -524,6 +665,7 @@ def test_active_solve_capacity_is_fail_fast_and_close_all_accounts_for_active(is
     rejected = manager.solve_goal(goal="get answer", granted_hosts=["one.test"])
     assert rejected["status"] == "solve_capacity_exceeded"
     assert rejected["error_code"] == "solve_capacity_exceeded"
+    assert rejected["engine_latency_s"] is None
     assert len(state["factory_kwargs"]) == 1
 
     manager.close_all()
@@ -536,6 +678,26 @@ def test_active_solve_capacity_is_fail_fast_and_close_all_accounts_for_active(is
     assert not thread.is_alive()
     assert first_result["status"] == "completed"
     assert manager.active_solve_count() == 0
+
+
+def test_mcp_wire_size_bound_accounts_for_structured_output_duplication(isolated_store):
+    state, factory = make_harness(output="x" * (30 * 1024))
+    manager = manager_for(factory)
+    server = create_mcp_server(manager=manager)
+
+    async def exercise():
+        called = await server.call_tool(
+            "compass_solve_goal", {"goal": "get answer", "granted_hosts": ["one.test"]})
+        payload = called.structured_content
+        assert payload["status"] == "response_too_large"
+        assert payload["result"] is None
+        assert hasattr(called, "model_dump_json")
+        wire = (called.model_dump_json(by_alias=True) + "\n").encode("utf-8")
+        assert len(wire) <= 64 * 1024
+        assert b"structuredContent" in wire and b'"content"' in wire
+
+    anyio.run(exercise)
+    manager.close_all()
 
 
 def test_mcp_solve_tool_is_registered_and_does_not_block_event_loop(isolated_store):

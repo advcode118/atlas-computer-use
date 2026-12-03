@@ -1496,16 +1496,106 @@ def _host_key(value):
     return host, port
 
 
-def _allowed_host():
+def _params_env():
     env = __import__("os").environ
-    host = str(env.get("ATLAS_ALLOWED_HOST") or "").strip()
-    if host:
-        return host
     try:
         params = json.loads(env.get("ATLAS_PARAMS") or "{}")
     except Exception:
-        return ""
-    return str(params.get("__atlas_allowed_host") or "").strip() if isinstance(params, dict) else ""
+        return {}
+    return params if isinstance(params, dict) else {}
+
+
+def _strict_host_parts(value):
+    """Canonical ``(host, non-default port)`` for an operator exact/wildcard host entry or URL."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip()
+    explicit_scheme = "://" in text
+    try:
+        parsed = urllib.parse.urlparse(text if explicit_scheme else "//" + text)
+    except ValueError:
+        return None
+    scheme = parsed.scheme.lower() if explicit_scheme else ""
+    if explicit_scheme and scheme not in ("http", "https"):
+        return None
+    if "@" in parsed.netloc:
+        return None
+    try:
+        port = parsed.port
+    except ValueError:
+        return None
+    if port == 0:
+        return None
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if not host:
+        return None
+    if port is not None and {"http": 80, "https": 443}.get(scheme) == port:
+        port = None
+    return host, port
+
+
+def _canonical_strict_host_entry(value):
+    wildcard = isinstance(value, str) and value.strip().startswith("*.")
+    text = value.strip()[2:] if wildcard else str(value or "").strip()
+    if not text or any(ch in text for ch in "/?#@"):
+        return None
+    parts = _strict_host_parts(text)
+    if parts is None:
+        return None
+    host, port = parts
+    return ("*." if wildcard else "") + host + (f":{port}" if port is not None else "")
+
+
+def _allowed_host_policy():
+    """Harness-owned host envelope as ``(entries, strict)``; entries may be empty when explicitly capped."""
+    env = __import__("os").environ
+    params = _params_env()
+    raw = params.get("__atlas_allowed_hosts")
+    strict = raw is not None
+    if raw is None and env.get("ATLAS_ALLOWED_HOSTS"):
+        try:
+            decoded = json.loads(env.get("ATLAS_ALLOWED_HOSTS") or "null")
+        except Exception:
+            decoded = None
+        if isinstance(decoded, list):
+            raw = decoded
+            strict = True
+    if strict:
+        values = raw if isinstance(raw, (list, tuple)) else [raw]
+        entries = []
+        for value in values:
+            canonical = _canonical_strict_host_entry(value) if isinstance(value, str) else None
+            if canonical is not None and canonical not in entries:
+                entries.append(canonical)
+        return tuple(entries), True
+    host = str(env.get("ATLAS_ALLOWED_HOST") or "").strip()
+    if not host:
+        host = str(params.get("__atlas_allowed_host") or "").strip()
+    return ((host,) if host else ()), False
+
+
+def _allowed_host():
+    entries, _strict = _allowed_host_policy()
+    return entries[0] if entries else ""
+
+
+def _strict_url_host_allowed(url, entries):
+    target = _strict_host_parts(url)
+    if target is None:
+        return False
+    target_host, target_port = target
+    for pattern in entries:
+        wildcard = pattern.startswith("*.")
+        parts = _strict_host_parts(pattern[2:] if wildcard else pattern)
+        if parts is None:
+            continue
+        pattern_host, pattern_port = parts
+        if wildcard:
+            if target_port == pattern_port and target_host.endswith("." + pattern_host):
+                return True
+        elif (target_host, target_port) == (pattern_host, pattern_port):
+            return True
+    return False
 
 
 def _dict_answer_context_values(answer, limit=8):
@@ -1547,7 +1637,10 @@ def _url_on_allowed_host(url):
     p = urllib.parse.urlsplit(str(url or ""))
     if p.scheme not in ("http", "https") or not p.netloc:
         return False
-    allowed = _allowed_host()
+    entries, strict = _allowed_host_policy()
+    if strict:
+        return bool(entries) and _strict_url_host_allowed(str(url or ""), entries)
+    allowed = entries[0] if entries else ""
     return bool(allowed) and _host_key(p.netloc) == _host_key(allowed)
 
 
@@ -2332,6 +2425,32 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 route.fulfill(response=resp, body=body)
             ctx.route("**/*", _h)
             ctx._atlas_simulate_route_installed = True
+        host_entries, host_policy_strict = _allowed_host_policy()
+        host_blocked = []
+        ctx._atlas_host_policy_state = {"active": host_policy_strict, "entries": host_entries}
+        ctx._atlas_host_blocked_sink = host_blocked
+        if not getattr(ctx, "_atlas_host_policy_route_installed", False):
+            host_context_ref = __import__("weakref").ref(ctx)
+
+            def _host_policy(route):
+                context = host_context_ref()
+                state = getattr(context, "_atlas_host_policy_state", None) if context is not None else None
+                request = route.request
+                try:
+                    navigation = _main_frame_document_navigation(request)
+                except Exception:  # noqa: BLE001 - uncertainty about a document navigation fails closed
+                    navigation = str(getattr(request, "resource_type", "") or "").casefold() == "document"
+                if not state or not state.get("active") or not navigation:
+                    return route.fallback()
+                url = str(getattr(request, "url", "") or "")
+                if _strict_url_host_allowed(url, tuple(state.get("entries") or ())):
+                    return route.fallback()
+                sink = getattr(context, "_atlas_host_blocked_sink", None) if context is not None else None
+                if isinstance(sink, list):
+                    sink.append(url[:500])
+                return route.abort()
+            ctx.route("**/*", _host_policy)
+            ctx._atlas_host_policy_route_installed = True
         write_allowance = _external_write_allowance(env)
         write_budget = {"count": 0, "over": False, "limit": write_allowance}
         if write_allowance is not None:
@@ -3021,6 +3140,12 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                     }
         with __import__("contextlib").suppress(Exception):
             page.evaluate("() => 0")  # a round trip, so a pending __atlasCommitBlocked callback has been delivered
+        if host_blocked:
+            out["host_policy_blocked"] = True
+            out["host_policy_blocked_urls"] = list(host_blocked[:8])
+            out["answer"] = None
+            out["error"] = ("HOST_POLICY_BLOCKED: operator host policy blocked main-frame navigation to "
+                            f"{host_blocked[0]!r}")
         if write_allowance is not None and write_budget.get("over"):
             out["approval_overrun"] = True
             out["external_write_count"] = int(write_budget.get("count") or 0)
@@ -3051,6 +3176,8 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         if network_listener is not None:
             with __import__("contextlib").suppress(Exception):
                 page.remove_listener("requestfinished", network_listener)
+        if getattr(ctx, "_atlas_host_blocked_sink", None) is host_blocked:
+            ctx._atlas_host_blocked_sink = None
         if getattr(ctx, "_atlas_blocked_sink", None) is blocked:
             ctx._atlas_blocked_sink = None
         if getattr(ctx, "_atlas_write_budget_sink", None) is write_budget:
