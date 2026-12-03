@@ -373,3 +373,26 @@ def test_unreflectable_metric_slot_is_demoted_but_reflectable_entity_is_not():
     assert "package" in paths and "metric" not in paths
     assert sg._prose_or_metric_slot_value("the total download count")
     assert not sg._prose_or_metric_slot_value("Alpha")
+
+
+def test_verbatim_ws_in_matches_tab_separated_table_rows_strictly():
+    page = "Branch\tInitial Release\n8.3\t23 Nov 2023\n8.2\t8 Dec 2022"
+    assert sg._verbatim_ws_in("8.3 23 Nov 2023", page)
+    assert not sg._verbatim_ws_in("8.3 23 nov 2023", page)
+    assert not sg._verbatim_ws_in("99.9 1 Jan 2099", page)
+    res = {"answer": {"found": False, "absent_target": "99.9", "evidence_span": "8.3 23 Nov 2023"},
+           "error": None, "final_url": "https://example.test/versions", "final_text": page, "full_text": page,
+           "final_links": [], "requests": []}
+    assert sg.grounding(res, "example.test") is None
+
+
+def test_observe_text_compacts_links_and_text_under_tight_limit():
+    links = [(f"Link {i}", f"https://example.test/p{i}") for i in range(40)]
+    res = {"answer": "target_val", "final_url": "https://example.test/", "final_title": "Title",
+           "final_links": links, "final_controls": [f"Btn {i}" for i in range(20)],
+           "final_text": "Heading\n" + ("filler " * 600) + " target_val end"}
+    tight = sg.observe_text(res, limit=1800)
+    wide = sg.observe_text(res, limit=6000)
+    assert "Link 5" in tight and "Link 10" not in tight
+    assert "target_val" in tight
+    assert len(tight) < len(wide)

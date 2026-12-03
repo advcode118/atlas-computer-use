@@ -2666,9 +2666,12 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
                 try:
                     from . import siteprobe  # noqa: PLC0415
                     now_ts = time.time()
+                    final_norm = str(final_url or "").rstrip("/")
                     with siteprobe._LOCK:
                         for (c_url, _env), (ts, val) in list(siteprobe._CACHE.items()):
-                            if (c_url == final_url or val.get("final_url") == final_url) and now_ts - ts < siteprobe.TTL_S:
+                            c_norm = str(c_url or "").rstrip("/")
+                            f_norm = str(val.get("final_url") or "").rstrip("/")
+                            if (c_norm == final_norm or f_norm == final_norm) and now_ts - ts < siteprobe.TTL_S:
                                 body = val.get("body_text") or ""
                                 if body and val.get("status") == 200 and not val.get("policy_blocked"):
                                     ctype = str(val.get("content_type") or "").lower()

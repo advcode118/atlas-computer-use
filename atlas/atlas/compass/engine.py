@@ -114,8 +114,8 @@ Planning rules:
   rowA["title"] if a > b else rowB["title"]); that form stays grounded through receipt origins. Quoted labels
   that appear verbatim in the goal are a fallback for a two-way comparison, never a substitute for evidence.
 - For comparative, date-gap, arithmetic, or multi-field answers, extract the underlying facts first, then use one
-  compute action to calculate the derived value, and ALWAYS return a structured JSON object in finish containing BOTH
-  the extracted source values (e.g. both release dates or counts) AND the computed result (e.g. days_between or diff)
+  compute action (e.g. date_iso/date_diff_days) to calculate the derived value, and ALWAYS return a structured JSON object in finish containing BOTH
+  the extracted source values (e.g. both underlying release dates or counts) AND the computed result (e.g. days_between or diff)
   — never return only a bare scalar without the underlying verified source values. Finish by referencing @step/@calc
   outputs, never by retyping any of those values as literals.
 - When a field is present only on some records, do not make it a required typed field on every record; extract the always-present fields and ask for the sparse marker as a separate list or an optional string field.
@@ -137,8 +137,9 @@ Planning rules:
   concise grounded "summary" string computed in the compute action (for example with an f-string over verified values),
   alongside the underlying grounded fields.
 - Final results should be compact JSON using exactly the keys requested by the goal. Include no unsupported extra keys.
-  Every final value must be an @reference to verified leaf output or to a compute derived from such output; never copy
-  an answer as a fresh literal.
+  CRITICAL: EVERY value inside finish.result MUST be an "@..." reference string (for example "@step-1.output",
+  "@step-1.output.release_date", or "@calc-1.output") pointing to a verified leaf or compute action — NEVER copy a
+  string, date, or number literal into finish.result (retyping a literal causes finish to be refused).
 """
 
 

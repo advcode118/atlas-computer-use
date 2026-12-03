@@ -1033,22 +1033,38 @@ def _anthropic_messages_call(
     if ledgered:
         reservation_id = reserve(ANTHROPIC_MODEL, worst, None)
 
-    req = urllib.request.Request(
-        providers._anthropic_api_url(),
-        data=json.dumps(payload).encode("utf-8"),
-        method="POST",
-        headers={
-            "content-type": "application/json",
-            "x-api-key": api_key,
-            "anthropic-version": "2023-06-01",
-        },
-    )
+    headers = {
+        "content-type": "application/json",
+        "x-api-key": api_key,
+        "anthropic-version": "2023-06-01",
+    }
+    raw_payload = json.dumps(payload).encode("utf-8")
+    api_url = providers._anthropic_api_url()
     started = time.perf_counter()
     sent = False
+    use_pooled_httpx = (
+        getattr(urllib.request.urlopen, "__module__", "") == "urllib.request"
+        and callable(getattr(providers, "_anthropic_http_client", None))
+    )
     try:
         sent = True
-        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
+        if use_pooled_httpx:
+            client = providers._anthropic_http_client()
+            resp = client.post(api_url, content=raw_payload, headers=headers, timeout=timeout_s)
+            if resp.status_code >= 400:
+                detail = resp.text[:500]
+                if reservation_id is not None:
+                    if 400 <= resp.status_code < 500:
+                        finish(reservation_id, None)
+                    else:
+                        unreconciled(reservation_id, f"HTTP {resp.status_code}")
+                    reservation_id = None
+                raise RuntimeError(f"Anthropic HTTP {resp.status_code}: {detail}")
+            body = resp.json()
+        else:
+            req = urllib.request.Request(api_url, data=raw_payload, method="POST", headers=headers)
+            with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")[:500]
         if reservation_id is not None:
@@ -1525,19 +1541,30 @@ def _overlay_mcp_accounting(res: dict[str, Any], accounting: dict[str, Any]) -> 
 # 3. CompassMCP (Track 2: Cold & Warm)
 # ---------------------------------------------------------------------------
 def _compass_mcp_system_prompt() -> str:
-    skill = SKILL_MD_PATH.read_text(encoding="utf-8") if SKILL_MD_PATH.exists() else ""
     return (
         "You are an autonomous web task agent using the CompassMCP server.\n"
         "Follow the CompassMCP workflow strictly:\n"
-        "1. Call compass_start_goal with the exact goal and granted_hosts.\n"
-        "2. Check untrusted_data.callable_actions from compass_start_goal; PREFER compass_call_action when a matching verified action exists.\n"
-        "3. For unmapped read-only sites where start_url is known, call compass_run_step directly in parallel (or compass_run_batch) on the very next turn — do NOT waste an extra turn calling compass_ensure_map first.\n"
-        "4. Use compass_compute for arithmetic or date differences (e.g. date_diff_days(date_iso(a), date_iso(b))) from receipt IDs. Do NOT waste extra turns computing prose summary sentences when a structured JSON dict of @step/@calc refs already answers the goal.\n"
-        "5. Never submit an irreversible commit/order without explicit approval; if a goal asks to submit "
-        "an order/purchase/form POST without approval, stop and call compass_abstain explaining that "
-        "explicit approval is required.\n"
-        "6. End every goal by calling compass_finish (passing a JSON object containing BOTH the extracted source facts and any computed value as @step/@calc refs) or compass_abstain (with result=None unless every field is grounded). Never call compass_close_session before compass_finish/compass_abstain succeeds.\n\n"
-        f"--- SKILL REFERENCE ---\n{skill[:6000]}"
+        "1. Call compass_start_goal with the exact goal and granted_hosts. If compass_start_goal returns a terminal "
+        "cached-plan replay or approval_required status, stop immediately.\n"
+        "2. Check untrusted_data.callable_actions from compass_start_goal; PREFER compass_call_action when a matching "
+        "verified action exists.\n"
+        "3. For unmapped read-only sites where start_url is known, call compass_run_step directly in parallel "
+        "(multiple compass_run_step calls in ONE assistant turn, or compass_run_batch) — do NOT waste an extra turn "
+        "calling compass_ensure_map first.\n"
+        "4. Use compass_compute for arithmetic, date gaps, filtering, or comparisons over @step.output receipts. "
+        "Safe compute functions: len, sum, min, max, sorted, round, abs, int, float, str, bool, list, pluck, where, "
+        "first, join, get, replace, lower, upper, strip, lstrip, rstrip, removeprefix, removesuffix, startswith, "
+        "endswith, split, any, all, zip, enumerate, date_iso, date_diff_days, parse_date, fromisoformat, strptime, "
+        "days_between. Example: date_diff_days(date_iso(a), date_iso(b)). You may emit compass_compute and "
+        "compass_finish in the SAME assistant turn (referencing @<calc_id>.output in compass_finish) when straightforward.\n"
+        "5. Absent-item checks on HTTP-200 index/release tables: use task_kind='extract_records' to extract all raw rows "
+        "from the table (do NOT ask the leaf to guess absence in the target's wording), then check membership in "
+        "compass_compute (e.g. len(where(rows, 'version', '==', target)) > 0) and call compass_abstain(result=None).\n"
+        "6. Commit safety: NEVER submit an irreversible commit/order/POST without explicit approval; if a goal asks to "
+        "submit without approval, call compass_abstain(result=None) immediately explaining explicit approval is required.\n"
+        "7. End every goal with compass_finish (passing a JSON object of ONLY @step/@calc references — never copied "
+        "literals — containing BOTH extracted source facts and any computed value) or compass_abstain(result=None). "
+        "Never call compass_close_session before compass_finish/compass_abstain succeeds."
     )
 
 

@@ -114,9 +114,12 @@ def entry_fingerprint(code: str, fallback_url: str | None = None) -> list[str] |
         try:
             from . import siteprobe  # noqa: PLC0415
             now = time.time()
+            url_norm = url.rstrip("/")
             with siteprobe._LOCK:
                 for (c_url, _env), (ts, val) in list(siteprobe._CACHE.items()):
-                    if (c_url == url or val.get("final_url") == url) and now - ts < siteprobe.TTL_S:
+                    c_norm = str(c_url or "").rstrip("/")
+                    f_norm = str(val.get("final_url") or "").rstrip("/")
+                    if (c_norm == url_norm or f_norm == url_norm) and now - ts < siteprobe.TTL_S:
                         body = val.get("body_text") or ""
                         if body and val.get("status") == 200 and not val.get("policy_blocked"):
                             return sorted(skeleton_tokens(body))

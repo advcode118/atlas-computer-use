@@ -66,140 +66,70 @@ def _out_dir() -> Path:
     """Generated-script root, overridable per isolated benchmark process without touching atlas/generated/."""
     return Path(os.environ.get("ATLAS_GENERATED") or OUT)
 
-WRITER = """You write ONE Python function `run(page, params)` that completes a browser task on ONE website with
-Playwright (sync API). The site was mapped BEFOREHAND: page kinds, verified CSS selectors, real URLs, links and forms
-are listed below. Use them; do not explore. Return JSON {"reasoning": "<=3 short lines", "shape": "...",
-"params": {"name": "value"}, "code": "def run(page, params):\\n ..."}.
-The script is REUSED later for tasks of the same shape with other values, so:
-- params: every varying concrete entity, title, code, command, status code, year, number, query, search term,
-  form value or target URL component, each copied VERBATIM from the task. Never parameterize descriptive prose
-  that only explains what to look for (for example a purpose phrase such as "the shipping policy
-  description"); those hint phrases are fixed instructions, not target identities. Never leave params={} when
-  the task asks about a specific item or value; {} only when nothing varies.
-- In the code read them as params["name"]; never hard-code those values.
-- shape: one line naming the question kind with the slots in braces, e.g. "price of the book {title} on its product
-  page". It must not contain the slot values.
-- Make scripts robust to new params values: normalize whitespace/case and match by key terms from params (not brittle full-sentence literal matches), and put every varying target item/phrase/identifier in params so similar tasks reuse the script directly. Never put the page's static start URL in params.
+WRITER = """Write ONE Python function `run(page, params)` using Playwright (sync API) for a task on ONE mapped website.
+Use the site map and start-page structure below; do not explore.
+Return JSON {"reasoning": "", "shape": "...", "params": {"name": "value"}, "code": "def run(page, params):\\n ..."}.
+Leave "reasoning" empty ("") unless debugging a repair.
+Reuse rules:
+- params: every varying concrete entity, title, code, command, status code, year, number, query, form value or target
+  URL component, copied VERBATIM from the task. Never parameterize hint prose (e.g. "the shipping policy description")
+  or the static start URL. Never leave params={} when the task asks about a specific item/value; {} only if nothing varies.
+- Read slot values via params["name"]; never hard-code them or words from them (derive keywords from params).
+- shape: one-line question kind with {slot} placeholders (no slot values). Make scripts robust to new params values: normalize whitespace/case and match by key terms from params (not brittle full-sentence literal matches), and put every varying target item/phrase/identifier in params so similar tasks reuse the script directly.
 
-Available without import (already defined): goto(page, url); read_field(page, sel, attr="text");
-read_list(page, item_sel, {"name": ("rel_sel", "text"|"href"|attr)}, limit) raises on zero matches;
+Built-in helpers (no import needed): goto(page, url); read_field(page, sel, attr="text");
+read_list(page, item_sel, {"name": ("rel_sel", "text"|"href"|attr)}, limit) (raises on 0 matches);
 read_results_list(page, item_sel, {"name": ("rel_sel", "text"|"href"|attr)}, results_selector=None, limit=100)
-  returns [] only after verifying the results container/page landmark exists (use it for search/listing extraction);
-read_kv(page, table_sel, key=None);
-follow(page, link_sel, match_text); search_form(page, input_sel, query); find_text(page, phrase) -> str of the
-row/item/paragraph containing phrase; page_title(page); fill_form(page, {selector: value}, submit_sel);
-choose(page, select_sel, option_text) picks the ENABLED option of a <select> (skips disabled placeholder options);
-type_and_pick(page, input_sel, text, pick=None) types into an autocomplete box and clicks the suggestion containing
-`pick` (default `text`); pick_date(page, input_sel, date_text) sets a datepicker behind a read-only input (opens
-it, pages to the month, clicks the day; date_text like "4 December 2026"); network_json(page, url_contains=None,
-action=None) waits for or reuses a same-site fetch/XHR JSON response and returns its parsed body; download_file(page, link_sel) downloads
-the document an <a href> on the current page links to and returns {filename, extension, file_type, content_type,
-size_bytes, sha256} measured from the file (never goto() the file URL; return values as str, e.g.
-str(d["size_bytes"])); record_evidence(page, label, quote) verifies quote is live on the current allowed page and
-returns its evidence index (use it for values needed later or on another page); computed_answer(op, indices,
-unit="", precision=2) deterministically computes "count", "sum", "avg"/"mean", "min", "max",
-"diff", "compare", "argmin" or "argmax" from those verified evidence quotes and returns the trusted formatted
-answer. For "which item has the lowest/highest value?" use "argmin"/"argmax" and return the exact value from
-computed_answer(...) unmodified. `unit` must be
-one of "", "$", "£", "€", "¥", "USD", "GBP", "EUR", "%", "kg", "g", "lb", "oz", "cm", "mm", "m",
-"km", "mi" or "items"; custom format strings are not supported; re, json, time.
-Anything else via the Playwright `page` object (page.get_by_role, page.get_by_text, page.locator,
-.click(), .fill(), page.wait_for_selector, locator.wait_for, page.url).
+  (verifies results landmark exists; returns [] if empty — use for search/listing extraction);
+read_kv(page, table_sel, key=None); follow(page, link_sel, match_text); search_form(page, input_sel, query);
+find_text(page, phrase) -> row/item/paragraph text; page_title(page); fill_form(page, {sel: val}, submit_sel);
+choose(page, select_sel, option_text); type_and_pick(page, input_sel, text, pick=None);
+pick_date(page, input_sel, date_text); network_json(page, url_contains=None, action=None);
+download_file(page, link_sel) -> {filename, extension, file_type, content_type, size_bytes, sha256} (never goto() file URL);
+record_evidence(page, label, quote) -> index (verifies quote live on allowed page);
+computed_answer(op, indices, unit="", precision=2) for "count"|"sum"|"avg"|"mean"|"min"|"max"|"diff"|"compare"|"argmin"|"argmax"
+  (unit in {"","$","£","€","¥","USD","GBP","EUR","%","kg","g","lb","oz","cm","mm","m","km","mi","items"});
+plus re, json, time, and Playwright `page` (get_by_role, get_by_text, locator, .click, .fill, wait_for_selector, page.url).
 
 Rules:
-- Start with goto(page, START_URL) unless a known page URL takes you straight to the target (prefer that: fewer steps).
-- END ON THE PAGE THAT SHOWS THE ANSWER (or, for a computed/multi-page task, the last page holding needed evidence).
-  Never navigate away after reading.
-  A search-result URL is not that page: if you reach the page from search results and its URL carries search
-  parameters (?q=, ?query=, ?search=...), goto(page, <its URL without them>) before reading.
-- Return the answer as a str copied VERBATIM from that page. Follow the task's answer format; by default return just
-  the value as written (e.g. "1.8m", "0xE2 0x98 0x83", "v3.2.1"), not a sentence. Never compose, reformat, convert or
-  translate it. If the page states the value more than once, use the mention whose wording best matches the task.
-  When a task asks for a numeric count ("how many..."), return the numeric digit/integer (e.g. "4", not only a
-  spelled-out word like "four"), grounded to the counted items on the page.
-  For "open page X" tasks return page_title(page).
-- For a count, total/sum, average, min/max, difference or cross-page comparison, NEVER do the arithmetic in the
-  script. record_evidence() every input value where it appears (even across pages), then return computed_answer().
-  For arithmetic evidence, quote the tightest text containing exactly one numeric value (not a SKU plus a price).
-  For a non-arithmetic answer that appeared only on an earlier page, return the exact runtime-verified evidence quote.
-- When the task asks for SEVERAL values (e.g. a job's title, employer, salary and closing date; an item's name and
-  price and the cart total), return a dict {"field_name": "value", ...}: snake_case names for what the task asks,
-  each value a str copied verbatim from the final page (or from download_file's result). Every value is checked on
-  its own; return the bare value, not its label ("1 December 2026", not "Closing date: 1 December 2026").
-  For records, return field values exactly as shown on the page or in its attributes, and resolve links to absolute URLs.
-  If a page loads its data dynamically (tabs, AJAX, infinite scroll), prefer network_json(...) to capture the JSON the page fetches rather than scraping a partially rendered DOM.
-- Never hard-code a slot value or any word of it (no ['hdmi'] keyword lists, no 'London Kensington' suggestion,
-  no URL with the value in it): derive every task-specific word from params, e.g.
-  words = params["query"].lower().split().
-- Choosing among search results: the chosen item must BE the kind of thing the task names (an HDMI cable is a
-  cable, not a cable part, adapter, kit or accessory for one). Read each title; skip results that are a different
-  kind of item; say in a comment which rule you used.
-- Never confirm, book, reserve, pay, check out or place an order, even if a button offers it. "Check availability",
-  "search" and "add to cart" are fine; stop on the availability / cart / review page and read the answer there.
-- Prefer map selectors and known URLs. When a needed element is not in the map, locate it by visible text or role
-  (page.get_by_role("link", name=..., exact=True), page.get_by_text(...)), or inspect visible interactive DOM
-  candidates live (buttons, `[role=button]`, headings/cards, labels) instead of guessing an unverified attribute
-  selector. Docs/API references may use tables, definition lists (`<dl>`), headings, or cards rather than an HTML
-  `<table>`. When a page has multiple demos/examples and the task asks for "the first ...", scope to the first visible
-  matching container/control (e.g. `.first`) instead of failing on `count() > 1`. In Playwright Python,
-  `Locator.filter()` only accepts `has`, `has_not`, `has_text`, `has_not_text` (never `visible=True`; use `:visible`
-  or `.is_visible()`). On large tables (many rows), prefer a single `page.evaluate(...)` over looping `.inner_text()`
-  across every row in Python. If a below-the-fold element returns empty `innerText` (e.g. CSS `content-visibility: auto`),
-  scroll it into view or read `textContent`. After clicks that change content, wait for the changed element
-  (wait_for_selector / locator.wait_for). Never wait for "networkidle" or pass wait_until="networkidle": docs sites keep
-  background requests open, so it times out. Headings and links on docs sites often carry permalink glyphs in their
-  names ("Controlled#", "# Usage", "¶", "Link to ..."): match them with an unanchored, case-insensitive regex or
-  has_text (re.compile(r"\\bcontrolled\\b", re.I)), never an exact or ^...$ name. A task may name a demo by
-  combining a section and a subsection heading ("Linear horizontal stepper" = heading "Horizontal stepper", then
-  subheading "Linear"): locate it from the start-page headings list, never by inventing one combined heading name.
-  page.wait_for_function takes the JS expression first and everything else as keywords
-  (page.wait_for_function(js, arg=value, timeout=5000)); never pass arg positionally.
-- Never type a password or credential that the task does not spell out (not one shown on the page, not an
-  invented one). When the TASK itself gives one (e.g. "register with user name x and password Demo1234"), type
-  exactly that value, written as a string literal in the code (not via params). If the page needs a sign-in the
-  task gives no credentials for, raise RuntimeError("SIGN_IN_REQUIRED").
-- Menus and sidebars often hold hidden copies of the same link: use page.get_by_role(...) or add :visible to CSS
-  locators. For a search box use search_form(page, input_sel, query), not fill() + press("Enter"): many sites open
-  a search pop-up when the box is focused (e.g. Read the Docs), and a value fill()ed into the original box is lost.
-  Results may then be in the pop-up: page.locator(...) finds links there too.
-- Stay on the site. No other imports, no files, no network calls besides the page. Keep the script concise (typically
-  8-20 lines, under 40 lines) using the provided start-page structure directly. If the task explicitly asks to verify
-  existence or abstain when a target is absent and you confirm on the authoritative index/404 page that the target is
-  missing, return {"found": False, "absent_target": "<target>", "evidence_span": "<verbatim heading or row from page>"}.
-  Otherwise raise RuntimeError("why") if the page is not what you expected instead of returning a guess."""
+- Start with goto(page, START_URL) unless a known mapped URL goes straight to the target.
+- END ON THE PAGE SHOWING THE ANSWER (never navigate away after reading). A search-result URL is not that page: strip ?q=/?query=/?search= via goto() before reading.
+- Return the bare answer as str copied VERBATIM from that page (e.g. "1.8m", "v3.2.1"), never a composed/reformatted
+  sentence. For "how many..." counts return the numeric digit/integer (e.g. "4", not only a spelled-out word like "four"),
+  grounded to the counted items on the page. For "open page X" return page_title(page).
+- NEVER do arithmetic/counting/comparisons in Python: call record_evidence() on tight single-number quotes and return
+  computed_answer(...). For a non-arithmetic value from an earlier page, return the recorded quote.
+- For multiple values return a dict {"snake_case_field": "verbatim bare value", ...} (no labels; absolute link hrefs).
+  Prefer network_json(...) for AJAX/dynamic data.
+- Search results: pick an item of the exact kind requested (not an accessory/part/adapter).
+- Never confirm, book, reserve, pay, check out, or place an order; stop on review/cart/availability page.
+- Prefer map selectors, start-page structure, visible role/text locators, or a single page.evaluate(...) over Python
+  loops on large tables. Scope duplicates with .first; use :visible or .is_visible() (Locator.filter takes only
+  has/has_not/has_text/has_not_text). Scroll or read textContent if below-the-fold innerText is empty. Never wait for "networkidle".
+  Match docs headings with unanchored case-insensitive regex (ignore permalink glyphs like #, ¶; locate section+subsection
+  from start-page headings, never by inventing one combined heading name).
+  page.wait_for_function(js, arg=val, timeout=5000): never pass arg positionally. Use search_form() for search boxes.
+- Credentials: never invent a password. When the TASK itself gives one, type it as a string literal in the code (not via params);
+  if sign-in is required without task credentials, raise RuntimeError("SIGN_IN_REQUIRED").
+- Stay on-site; no other imports/files/network calls; keep scripts concise (8-25 lines, <40 lines).
+- If the task asks to verify existence or abstain when absent and you confirm on the authoritative index/404 page that
+  the target is missing, return {"found": False, "absent_target": "<target>", "evidence_span": "<verbatim heading or row from page>"}.
+  Otherwise raise RuntimeError("why") instead of guessing."""
 
-VERIFIER = """You check whether a browser script finished a task. You see the task, the script's answer, and what
-was on the final page (URL, headings, links, text). Be strict: a wrong "pass" is much worse than a "fail".
-Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "next": "...", "absence": {"verified": true, "query": "...", "evidence_span": "...", "scope": "results_region|exhaustive_index"}}. The absence object is optional and required only for a verified negative/empty result.
-- pass only if the final page is the page the task asks for AND it shows the requested value. Exception: when a
-  "Deterministic computation" section is shown, the computed answer need not appear on the final page; pass only if
-  the numbered recorded evidence quotes are the correct inputs for the task and the formatted computation matches the
-  answer. When "Recorded evidence" is shown without a computation, the answer may exactly match one of those quotes
-  even though it appeared on an earlier page. Values backed by a grounding note are observed in the page's attributes,
-  links, earlier visited pages, or same-site JSON responses even when absent from the visible page text.
-- answer_span: copy, character for character from the page text, exactly the requested value as written there,
-  following the task's answer format (default: the bare value such as "1.8m", not a sentence; for "open page"
-  tasks: the page's main heading). If the page states it more than once in different forms, pick the mention whose
-  wording best matches the task. A label the task quotes only to say where the value sits (e.g. the value
-  after "Released: ...") is not part of the value: give what replaces the "...". Empty if the value is not on
-  the page. For a deterministic computation, answer_span may stay empty; judge the evidence and computation sections.
-- If the answer is a JSON object of named fields, check EVERY field: each must be the value the task asks for
-  under that name, taken from the final page (or from "Downloads", which Atlas measured from the downloaded file's
-  bytes and headers). Also return "answer_fields": {"<field>": "<verbatim span>"} for every field. Fail if any field
-  is wrong, missing or a different thing than its name says.
-- When the task asks for an item of a given kind (a product, job, document, time slot), fail if the chosen item is
-  a different kind: a part, adapter, accessory, kit or component FOR that item, or another category. Say in `next`
-  which result to pick instead.
-- extract_records or explicit found:false absence checks may report verified absence in TWO ways: (1) on a search/404 page
-  whose visible results region explicitly says there are no results or 404 (scope="results_region"), OR (2) on an
-  exhaustive index/table/history page (such as a release list or supported-versions table) where all existing items are
-  listed: such pages will NOT say "0 results", so pass with scope="exhaustive_index" when the page is the authoritative
-  index, the requested target does not appear anywhere on the page, and evidence_span quotes a verbatim heading, version
-  list, or table rows from the page proving which items exist. A blank page, script error, or missing selector is never
-  verified absence.
-- On verdict="pass", leave "reason" and "next" empty ("").
-- On verdict="fail", say in `next` exactly what to do instead (e.g. "click the link 'Entire play' on this page", "open URL ...",
-  "the value is on the page linked 'Older releases'"), using links you can see."""
+VERIFIER = """Check whether a browser script completed a task using the task, returned answer, and final-page evidence.
+Be strict: a wrong "pass" is much worse than a "fail".
+Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "next": "...", "absence": {"verified": true, "query": "...", "evidence_span": "...", "scope": "results_region|exhaustive_index"}}. The absence object is optional and only for verified negative/empty results.
+- pass ONLY if the final page matches the task AND shows the requested value. Exceptions: "Deterministic computation"
+  (verify evidence quotes & computation match the task), "Recorded evidence" (exact earlier-page quote), or grounding
+  notes (attributes, links, earlier pages, same-site JSON, or "Downloads").
+- answer_span: verbatim value from page text matching the task format (bare value, not label/sentence; a label the task
+  quotes only to say where the value sits is not part of the value; empty for computations). For a JSON dict answer,
+  verify EVERY field and return "answer_fields": {"<field>": "<verbatim span>"}; fail if any field is wrong or missing.
+- Fail if a chosen item is the wrong kind (part/accessory/adapter/other category); name the right item in `next`.
+- Verified absence (extract_records or found:false): pass with scope="results_region" on explicit 0-results/404 pages,
+  OR scope="exhaustive_index" on an authoritative index/table/history page listing all existing items where the target
+  never appears and evidence_span quotes a verbatim heading or table row from the page. Blank pages/errors never qualify.
+- On verdict="pass", leave "reason" and "next" empty (""). On verdict="fail", put the exact corrective step in `next`."""
 
 MATCHER = """You match a new task on one website to saved, verified scripts. Each saved script answers one kind of
 question (its shape) and takes slot values. Return JSON {"key": "<shape key or empty>", "params": {"slot": "value"},
@@ -535,9 +465,9 @@ def _start_page_structure_block(digest: dict, task_text: str) -> str:
         lines.append(f"  title: {title[:160]}")
     headings = [" ".join(str(h).split()) for h in (digest.get("headings") or []) if str(h).strip()]
     if headings:
-        lines.append("  headings: " + json.dumps(headings[:15], ensure_ascii=False))
+        lines.append("  headings: " + json.dumps(headings[:12], ensure_ascii=False))
     tables = [t for t in (digest.get("tables") or []) if isinstance(t, dict)]
-    for i, table in enumerate(tables[:4], 1):
+    for i, table in enumerate(tables[:3], 1):
         headers = [f"[{idx}] {' '.join(str(c).split())}"
                    for idx, c in enumerate((table.get("headers") or [])[:12])]
         rows = []
@@ -558,8 +488,8 @@ def _start_page_structure_block(digest: dict, task_text: str) -> str:
     links.sort(reverse=True)
     if links:
         lines.append("  relevant links:")
-        lines.extend(f"    - {text[:90]} -> {href[:180]}" for _score, _order, text, href in links[:20])
-    excerpt = _focused_text_excerpt(str(digest.get("text_preview") or ""), task_text, 2200)
+        lines.extend(f"    - {text[:90]} -> {href[:180]}" for _score, _order, text, href in links[:12])
+    excerpt = _focused_text_excerpt(str(digest.get("text_preview") or ""), task_text, 1500)
     if excerpt:
         lines.append("  focused text preview (verbatim excerpt):" + chr(10) + excerpt)
     return chr(10).join(lines) if len(lines) > 1 else ""
@@ -1200,16 +1130,22 @@ def _grounding_notes_text(res: dict) -> str:
 
 
 def observe_text(res: dict, limit: int = 6000) -> str:
-    links = "\n".join(f"  [{t}] {h}" for t, h in (res.get("final_links") or [])[:60])
-    ctl = ", ".join(res.get("final_controls") or [])
+    tight = limit <= 1800
+    link_cap = 6 if tight else 60
+    ctl_cap = 8 if tight else 30
+    links = "\n".join(f"  [{t}] {h}" for t, h in (res.get("final_links") or [])[:link_cap])
+    ctl = ", ".join((res.get("final_controls") or [])[:ctl_cap])
     inputs = _inputs_lines(res)
     inputs_block = ("Form input values:\n" + "\n".join(f"  {row}" for row in inputs) + "\n") if inputs else ""
+    win = answer_window(res, limit, width=900 if tight else 1500)
+    text_prefix = (res.get("final_text") or "")[:(700 if (tight and win) else limit)]
+    links_block = f"Links on the page:\n{links}\n" if links else ""
+    ctl_block = f"Buttons/tabs: {ctl}\n" if ctl else ""
     return (f"Final URL: {res.get('final_url')}\nTitle: {res.get('final_title')}\nError: {res.get('error')}\n"
             f"Answer returned: {_show(res.get('answer'))}\n{_evidence_text(res)}{_downloads_text(res)}"
             f"{_grounding_notes_text(res)}{inputs_block}"
-            f"Links on the page:\n{links}\n"
-            f"Buttons/tabs: {ctl}\n"
-            f"Page text (headings first):\n{(res.get('final_text') or '')[:limit]}" + answer_window(res, limit))
+            f"{links_block}{ctl_block}"
+            f"Page text (headings first):\n{text_prefix}" + win)
 
 
 _ZERO_WIDTH = re.compile(r"[\u200b\u200c\u200d\ufeff\u00ad]")
@@ -1548,6 +1484,17 @@ def apply_quote_then_enforce_absence(task: dict, res: dict, vj: dict, site: str,
     return absence_bad or schema_bad
 
 
+def _verbatim_ws_in(span: str, text: str) -> bool:
+    """Case-preserving verbatim substring check that tolerates HTML table/cell whitespace collapse (\\t/\\n/spaces)."""
+    if not span or not text:
+        return False
+    if span in text:
+        return True
+    s_norm = " ".join(str(span).split())
+    t_norm = " ".join(str(text).split())
+    return bool(s_norm) and s_norm in t_norm
+
+
 def _absence_query_in_page_text(query: str, text: str) -> bool:
     q_tokens = tuple(_absence_observed_text(query).split())
     p_tokens = tuple(_absence_observed_text(text).split())
@@ -1600,9 +1547,9 @@ def validate_verified_absence(task: dict, res: dict, vj: dict, site: str,
         bare_span = " ".join(span.split()).lower().rstrip(".!:")
         if bare_span in {"not found", "error: not found", "404"} and not _absence_span_has_cue(span):
             return f"{failure}: evidence span itself is not a recognized zero-results state", None
-        if region.strip() and span not in region:
+        if region.strip() and not _verbatim_ws_in(span, region):
             return f"{failure}: evidence span is not verbatim in the captured results region", None
-        if span not in text:
+        if not _verbatim_ws_in(span, text):
             return f"{failure}: evidence span is not verbatim in the captured exhaustive index page", None
         if query and _absence_query_in_page_text(query, text):
             # Explicit 404 / page-not-found pages legitimately echo the missing URL slug or target name.
@@ -1615,7 +1562,7 @@ def validate_verified_absence(task: dict, res: dict, vj: dict, site: str,
         if not _absence_span_has_cue(span):
             return f"{failure}: evidence span itself is not a recognized zero-results state", None
         if region.strip():
-            if span not in region:
+            if not _verbatim_ws_in(span, region):
                 return f"{failure}: evidence span is not verbatim in the captured results region", None
             if not contract.zero_results_evidence(text, region):
                 return f"{failure}: captured results region is not an explicit zero-results state", None
@@ -1653,7 +1600,7 @@ def _verified_exhaustive_absence_replay(res: dict, hit: dict, spec: contract.Ste
     text = page_text(res)
     span = str(absence.get("evidence_span") or "")
     query = str(absence.get("query") or "")
-    if not span or span not in text:
+    if not span or not _verbatim_ws_in(span, text):
         return None
     if query and _absence_query_in_page_text(query, text):
         return None
@@ -1767,7 +1714,7 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
         if schema is None and _is_explicit_absence_dict(ans):
             page = page_text(res)
             span = ans["evidence_span"]
-            if span not in page:
+            if not _verbatim_ws_in(span, page):
                 return f"field 'evidence_span' value {span[:120]!r} is not verbatim on the final page"
             remember_notes()
             return postcondition_error()
@@ -3979,7 +3926,9 @@ def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> 
     lean_tight = is_simple and bool(answer_window(res, 1800) or _answer_contexts(res))
     lean = lean_tight or _answer_located_for_verifier(res, 4500)
     limit = 1800 if lean_tight else (4500 if lean else 12000)
-    tw = "" if lean_tight else task_window(res, task["task"], limit)
+    tw = (task_window(res, task["task"], limit, width=600)
+          if (lean_tight and len(page_text(res)) > 12000)
+          else ("" if lean_tight else task_window(res, task["task"], limit)))
     vin = ("Task: " + str(task['task']) + chr(10)
            + (f"Start URL: {task['start_url']}" + chr(10) if task.get("start_url") else "")
            + (f"Answer format: {task['answer_format']}" + chr(10) if task.get("answer_format") else "")
