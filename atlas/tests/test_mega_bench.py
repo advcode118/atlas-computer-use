@@ -530,6 +530,7 @@ def test_compass_autonomous_reads_receipt_reuse_tier_and_raw_contract(monkeypatc
 
 
 def test_compass_mcp_requires_terminal_tool_and_reads_structured_reuse(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    monkeypatch.setenv(runners.COMPASS_MCP_HOST_INTERACTIVE_ENV, "1")
     async def fake_mcp(**kwargs):
         return {
             "status": "completed",
@@ -570,6 +571,7 @@ def test_compass_mcp_requires_terminal_tool_and_reads_structured_reuse(monkeypat
 
 
 def test_compass_mcp_accepted_finish_is_completed_and_uses_verified_result(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    monkeypatch.setenv(runners.COMPASS_MCP_HOST_INTERACTIVE_ENV, "1")
     async def fake_mcp(**kwargs):
         return {
             "status": "completed",
@@ -1026,6 +1028,7 @@ def test_compass_mcp_terminal_start_goal_warm_replay_preserves_status_answer_and
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ):
+    monkeypatch.setenv(runners.COMPASS_MCP_HOST_INTERACTIVE_ENV, "1")
     async def fake_mcp(**kwargs):
         return {
             "status": "completed",
@@ -1071,6 +1074,7 @@ def test_compass_mcp_terminal_start_goal_warm_replay_preserves_status_answer_and
 
 
 def test_compass_mcp_failed_action_receipt_never_counts_as_cache_or_http_replay(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    monkeypatch.setenv(runners.COMPASS_MCP_HOST_INTERACTIVE_ENV, "1")
     async def fake_mcp(**kwargs):
         return {
             "status": "completed",
@@ -1602,6 +1606,7 @@ def test_mcp_exception_group_preserves_one_settled_call_in_compass_row(monkeypat
 
 
 def test_compass_mcp_terminal_withheld_failure_never_becomes_completed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    monkeypatch.setenv(runners.COMPASS_MCP_HOST_INTERACTIVE_ENV, "1")
     async def fake_mcp(**kwargs):
         return {
             "status": "completed",

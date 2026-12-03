@@ -40,6 +40,20 @@ COMPASS_PLANNER_MODEL = "anthropic:claude-sonnet-5-5"
 COMPASS_LEAF_MODEL = "openai:gpt-6.1-sol@medium"
 
 SKILL_MD_PATH = Path(__file__).resolve().parents[2] / "skills" / "compass-mcp" / "SKILL.md"
+COMPASS_MCP_HOST_INTERACTIVE_ENV = "ATLAS_COMPASS_MCP_HOST_INTERACTIVE"
+# Leave a small reporting/teardown margin inside the outer benchmark deadline.  MCP client
+# cancellation does not kill the autonomous Compass server worker, so the selected solve read
+# timeout is explicit row telemetry rather than an implicit low-level 90s cap.
+COMPASS_SOLVE_READ_TIMEOUT_MARGIN_S = 0.5
+
+
+def _compass_mcp_host_interactive_enabled() -> bool:
+    """Explicit escape hatch for the legacy host-orchestrated low-level Compass MCP arm."""
+    return os.environ.get(COMPASS_MCP_HOST_INTERACTIVE_ENV, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _compass_mcp_orchestration_mode() -> str:
+    return "host_interactive" if _compass_mcp_host_interactive_enabled() else "server_autonomous"
 
 
 class BudgetCapHit(RuntimeError):
@@ -284,6 +298,31 @@ def _budget_blocked_row(
     }
     if arm == "compass":
         row.update({"planner_calls": 0, "leaf_llm_calls": 0, "plan_hit": False})
+    if arm == "compass_mcp":
+        row.update({
+            "host_llm_calls": 0,
+            "host_usd": 0.0,
+            "planner_calls": 0,
+            "leaf_llm_calls": 0,
+            "plan_hit": False,
+            "server_execution_s": None,
+            "engine_latency_s": None,
+            "mcp_fixed_overhead_s": None,
+            "mcp_stdio_connect_s": None,
+            "mcp_initialize_s": None,
+            "mcp_list_tools_s": None,
+            "mcp_startup_s": None,
+            "host_llm_s": None,
+            "mcp_host_first_dispatch_s": None,
+            "mcp_tool_s": None,
+            "mcp_solve_tool_s": None,
+            "mcp_solve_read_timeout_s": None,
+            "mcp_orchestration": _compass_mcp_orchestration_mode(),
+            "compass_usd_total": 0.0,
+            "plan_reuse": None,
+            "plan_reuse_fallback_reason": None,
+            "plan_save": None,
+        })
     if arm == "playwright_mcp":
         row["playwright_mcp_version"] = PLAYWRIGHT_MCP_VERSION
     if arm == "browser_use":
@@ -373,7 +412,10 @@ def _compass_control(payload: Any) -> dict[str, Any]:
     control = dict(trusted)
     # The shaped server payload's top-level status/terminal/plan fields are also produced by
     # the server control plane; untrusted_data is deliberately never consulted here.
-    for key in ("status", "session_status", "terminal", "closed", "ok", "plan_hit", "plan_reuse", "plan_replay_status"):
+    for key in (
+        "status", "session_status", "terminal", "closed", "ok", "plan_hit", "plan_reuse",
+        "plan_replay_status", "reason", "error", "error_code",
+    ):
         if key not in control or control.get(key) is None:
             control[key] = payload.get(key)
     return control
@@ -445,15 +487,23 @@ def _accepted_execution_receipts(payload: Any, is_error: bool = False) -> list[d
     if not _compass_payload_accepted(payload, is_error):
         return []
     untrusted = payload.get("untrusted_data") if isinstance(payload.get("untrusted_data"), dict) else {}
+    trusted = payload.get("trusted") if isinstance(payload.get("trusted"), dict) else {}
     candidates: list[Any] = []
-    if isinstance(untrusted.get("action_receipt"), dict):
-        candidates.append(untrusted["action_receipt"])
+    # Receipts are accepted only from the server's explicit receipt fields.  In the
+    # autonomous terminal payload those fields may be top-level compatibility fields or
+    # trusted control-plane fields; older interactive responses carry them under
+    # untrusted_data.  Each candidate still has to pass the accepted-receipt filters below.
+    for container in (payload, trusted, untrusted):
+        for key in ("action_receipt", "receipt", "execution_receipt"):
+            if isinstance(container.get(key), dict):
+                candidates.append(container[key])
     # Late receipts are safety/spend audit data in Compass, not accepted evidence for the run;
     # discarded receipts are likewise excluded by omission.
-    for key in ("receipts",):
-        values = untrusted.get(key)
-        if isinstance(values, (list, tuple)):
-            candidates.extend(values)
+    for container in (payload, trusted, untrusted):
+        for key in ("receipts",):
+            values = container.get(key)
+            if isinstance(values, (list, tuple)):
+                candidates.extend(values)
     accepted: list[dict[str, Any]] = []
     for receipt in candidates:
         if not isinstance(receipt, dict):
@@ -484,15 +534,91 @@ def _receipt_reuse_telemetry(receipt: dict[str, Any]) -> tuple[list[str], bool]:
     return tiers, http_replay
 
 
+def _nonnegative_finite_float(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(number) or number < 0.0:
+        return None
+    return number
+
+
+def _nonnegative_int(value: Any) -> int | None:
+    number = _nonnegative_finite_float(value)
+    if number is None or abs(number - round(number)) > 1e-9:
+        return None
+    return int(round(number))
+
+
+def _compass_server_telemetry(payload: Any) -> dict[str, Any]:
+    """Tolerantly extract server-autonomous Compass telemetry from trusted control fields.
+
+    The concurrent server implementation may expose the same control-plane telemetry either
+    as ``trusted.telemetry`` or as top-level compatibility fields.  ``untrusted_data`` is
+    deliberately never consulted here.
+    """
+    if not isinstance(payload, dict):
+        return {}
+    trusted = payload.get("trusted") if isinstance(payload.get("trusted"), dict) else {}
+    containers: list[dict[str, Any]] = []
+    for value in (trusted.get("telemetry"), payload.get("telemetry"), trusted, payload):
+        if isinstance(value, dict):
+            containers.append(value)
+    telemetry: dict[str, Any] = {}
+    for key in ("server_execution_s", "engine_latency_s", "planner_usd", "leaf_usd", "usd_total"):
+        for container in containers:
+            number = _nonnegative_finite_float(container.get(key))
+            if number is not None:
+                telemetry[key] = number
+                break
+    for key in ("planner_calls", "leaf_llm_calls"):
+        for container in containers:
+            number = _nonnegative_int(container.get(key))
+            if number is not None:
+                telemetry[key] = number
+                break
+    for key in (
+        "plan_hit", "plan_reuse", "plan_reuse_fallback_reason", "plan_save",
+        "cache_hit", "http_replay", "reuse_tier", "reuse_tiers",
+    ):
+        for container in containers:
+            if container.get(key) is not None:
+                telemetry[key] = container.get(key)
+                break
+    return telemetry
+
+
 def _compass_reuse_telemetry(payload: Any, is_error: bool = False) -> dict[str, Any]:
     """Trusted plan-hit plus accepted-receipt reuse telemetry for one Compass MCP payload."""
     if not isinstance(payload, dict):
         return {}
     control = _compass_control(payload)
+    telemetry = _compass_server_telemetry(payload)
     meta: dict[str, Any] = {}
-    if control.get("plan_hit") is True or control.get("plan_reuse") == "hit":
+    if (
+        control.get("plan_hit") is True
+        or control.get("plan_reuse") == "hit"
+        or telemetry.get("plan_hit") is True
+        or telemetry.get("plan_reuse") == "hit"
+    ):
         meta["plan_hit"] = True
-    reuse_tiers: list[str] = []
+    if telemetry.get("cache_hit") is True:
+        meta["cache_hit"] = True
+    telemetry_tier_values = telemetry.get("reuse_tiers")
+    if isinstance(telemetry_tier_values, str):
+        telemetry_tier_values = [telemetry_tier_values]
+    if not isinstance(telemetry_tier_values, (list, tuple)):
+        telemetry_tier_values = []
+    telemetry_tiers: list[str] = []
+    for value in (telemetry.get("reuse_tier"), *telemetry_tier_values):
+        if isinstance(value, str) and value and value not in telemetry_tiers:
+            telemetry_tiers.append(value)
+    if telemetry_tiers:
+        meta["reuse_tiers"] = list(telemetry_tiers)
+    if telemetry.get("http_replay") is True or any(t in ("http", "exact_http", "shape_http") for t in telemetry_tiers):
+        meta["http_replay"] = True
+    reuse_tiers: list[str] = list(telemetry_tiers)
     http_replay = False
     receipts = _accepted_execution_receipts(payload, is_error)
     for receipt in receipts:
@@ -580,6 +706,12 @@ def _execution_audit_containers(parsed: Any) -> list[dict[str, Any]]:
             add(parsed[key])
     for key in ("receipts", "late_receipts"):
         add(parsed.get(key))
+    trusted = parsed.get("trusted") if isinstance(parsed.get("trusted"), dict) else {}
+    for key in ("receipt", "action_receipt", "execution_receipt"):
+        if key in trusted:
+            add(trusted[key])
+    for key in ("receipts", "late_receipts"):
+        add(trusted.get(key))
     untrusted = parsed.get("untrusted_data") if isinstance(parsed.get("untrusted_data"), dict) else {}
     for key in ("receipt", "action_receipt", "execution_receipt"):
         if key in untrusted:
@@ -676,6 +808,16 @@ def _terminal_payload_answer(payload: dict[str, Any], fallback: Any = None) -> A
     if untrusted.get("result") is not None:
         return untrusted.get("result")
     return fallback
+
+
+def _autonomous_terminal_payload_answer(payload: dict[str, Any]) -> Any:
+    """Trusted answer projection for compass_solve_goal; untrusted payload text never wins."""
+    if "result" in payload:
+        return payload.get("result")
+    trusted = payload.get("trusted") if isinstance(payload.get("trusted"), dict) else {}
+    if "result" in trusted:
+        return trusted.get("result")
+    return None
 
 
 def clone_map_only_store(src_root: Path, dst_root: Path) -> None:
@@ -1124,6 +1266,9 @@ async def _run_mcp_session_async_impl(
     stop_on_tools: frozenset[str] = frozenset(),
     cwd: str | Path | None = None,
     accounting: dict[str, Any] | None = None,
+    tool_allowlist: frozenset[str] | None = None,
+    single_use_tool: str | None = None,
+    required_tool_input: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Connect to any stdio MCP server and run the shared Claude Sonnet 5.5 tool-use loop."""
     from mcp import ClientSession, StdioServerParameters
@@ -1141,9 +1286,22 @@ async def _run_mcp_session_async_impl(
     final_text = ""
     terminal_tool: dict[str, Any] | None = None
     tokens_total = {"input_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 0}
+    required_tool_calls = 0
+    stdio_connect_s: float | None = None
+    initialize_s: float | None = None
+    list_tools_s: float | None = None
+    startup_s: float | None = None
+    host_llm_s: float | None = None
+    first_host_dispatch_s: float | None = None
+    mcp_tool_s: float | None = None
+    solve_tool_s: float | None = None
+    solve_read_timeout_s: float | None = None
     if accounting is None:
         accounting = {}
     accounting.clear()
+
+    def _timing_value(value: float | None) -> float | None:
+        return round(value, 3) if value is not None else None
 
     def _sync_accounting() -> None:
         # This object belongs to the caller and lives outside the stdio/session context
@@ -1161,9 +1319,25 @@ async def _run_mcp_session_async_impl(
             "navigation_urls": sorted(observed_urls),
             "committed_requests": list(committed_requests),
             "terminal_tool": terminal_tool,
+            "mcp_stdio_connect_s": _timing_value(stdio_connect_s),
+            "mcp_initialize_s": _timing_value(initialize_s),
+            "mcp_list_tools_s": _timing_value(list_tools_s),
+            "mcp_startup_s": _timing_value(startup_s),
+            "host_llm_s": _timing_value(host_llm_s),
+            "mcp_host_first_dispatch_s": _timing_value(first_host_dispatch_s),
+            "mcp_tool_s": _timing_value(mcp_tool_s),
+            "mcp_solve_tool_s": _timing_value(solve_tool_s),
+            "mcp_solve_read_timeout_s": _timing_value(solve_read_timeout_s),
         })
 
     _sync_accounting()
+
+    def _record_host_dispatch(started: float) -> None:
+        nonlocal host_llm_s, first_host_dispatch_s
+        host_dispatch_s = time.perf_counter() - started
+        host_llm_s = (host_llm_s or 0.0) + host_dispatch_s
+        if first_host_dispatch_s is None:
+            first_host_dispatch_s = host_dispatch_s
 
     def _result(status: str, error: str | None = None) -> dict[str, Any]:
         _sync_accounting()
@@ -1180,6 +1354,15 @@ async def _run_mcp_session_async_impl(
             "navigation_urls": sorted(observed_urls),
             "committed_requests": list(committed_requests),
             "terminal_tool": terminal_tool,
+            "mcp_stdio_connect_s": _timing_value(stdio_connect_s),
+            "mcp_initialize_s": _timing_value(initialize_s),
+            "mcp_list_tools_s": _timing_value(list_tools_s),
+            "mcp_startup_s": _timing_value(startup_s),
+            "host_llm_s": _timing_value(host_llm_s),
+            "mcp_host_first_dispatch_s": _timing_value(first_host_dispatch_s),
+            "mcp_tool_s": _timing_value(mcp_tool_s),
+            "mcp_solve_tool_s": _timing_value(solve_tool_s),
+            "mcp_solve_read_timeout_s": _timing_value(solve_read_timeout_s),
         }
 
     try:
@@ -1188,16 +1371,29 @@ async def _run_mcp_session_async_impl(
         # deadline and the row's comparable wall time rather than invisible setup overhead.
         async with asyncio.timeout_at(deadline):
             server_params = StdioServerParameters(command=command, args=args, env=env, cwd=cwd)
+            connect_started = time.perf_counter()
             async with stdio_client(server_params) as (read, write):
+                stdio_connect_s = time.perf_counter() - connect_started
                 async with ClientSession(read, write) as session:
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
                         raise TimeoutError("deadline exceeded before MCP initialize")
+                    initialize_started = time.perf_counter()
                     await asyncio.wait_for(session.initialize(), timeout=max(0.001, remaining))
+                    initialize_s = time.perf_counter() - initialize_started
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
                         raise TimeoutError("deadline exceeded before MCP list_tools")
+                    list_started = time.perf_counter()
                     listed = await asyncio.wait_for(session.list_tools(), timeout=max(0.001, remaining))
+                    list_tools_s = time.perf_counter() - list_started
+                    startup_s = time.perf_counter() - t0
+                    visible_tools = [
+                        t for t in listed.tools
+                        if tool_allowlist is None or t.name in tool_allowlist
+                    ]
+                    if single_use_tool and all(t.name != single_use_tool for t in visible_tools):
+                        return _result("error", f"MCP server does not expose required tool {single_use_tool}")
                     anthropic_tools = [
                         {
                             "name": t.name,
@@ -1208,7 +1404,7 @@ async def _run_mcp_session_async_impl(
                                 or {"type": "object", "properties": {}}
                             ),
                         }
-                        for t in listed.tools
+                        for t in visible_tools
                     ]
 
                     messages: list[dict[str, Any]] = [{"role": "user", "content": user_prompt}]
@@ -1232,6 +1428,7 @@ async def _run_mcp_session_async_impl(
                             }
                             raise exc
 
+                        host_call_started = time.perf_counter()
                         try:
                             body, call_usd, counts = await asyncio.to_thread(
                                 _anthropic_messages_call,
@@ -1244,9 +1441,10 @@ async def _run_mcp_session_async_impl(
                                 budget_remaining_usd=max(0.0, host_usd_cap - usd_host),
                             )
                         except TimeoutError as exc:
-                            _sync_accounting()
+                            _record_host_dispatch(host_call_started)
                             return _result("timeout", f"Anthropic call deadline exceeded: {exc}")
                         except Exception as exc:
+                            _record_host_dispatch(host_call_started)
                             _sync_accounting()
                             exc._mega_partial = {
                                 "llm_calls": llm_calls,
@@ -1260,6 +1458,7 @@ async def _run_mcp_session_async_impl(
                                 "answer": final_text or None,
                             }
                             raise
+                        _record_host_dispatch(host_call_started)
                         llm_calls += 1
                         usd_host += call_usd
                         for k, v in counts.items():
@@ -1276,18 +1475,46 @@ async def _run_mcp_session_async_impl(
                         tool_uses = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_use"]
                         if not tool_uses:
                             return _result("completed")
+                        if single_use_tool:
+                            tool_names = [str(tu.get("name") or "") for tu in tool_uses]
+                            if len(tool_uses) != 1 or tool_names[0] != single_use_tool or required_tool_calls:
+                                return _result(
+                                    "protocol_error",
+                                    f"host must call {single_use_tool} exactly once and no other tool",
+                                )
+                            proposed_input = tool_uses[0].get("input") if isinstance(tool_uses[0].get("input"), dict) else {}
+                            if required_tool_input is not None and proposed_input != required_tool_input:
+                                return _result(
+                                    "protocol_error",
+                                    f"{single_use_tool} arguments did not match the exact benchmark input",
+                                )
+                            required_tool_calls += 1
 
                         tool_results: list[dict[str, Any]] = []
                         should_stop = False
 
                         async def exec_tool(tu: dict[str, Any]) -> tuple[dict[str, Any], Any, str, bool, str]:
+                            nonlocal mcp_tool_s, solve_tool_s, solve_read_timeout_s
                             tname = str(tu.get("name") or "")
                             tinput = tu.get("input") if isinstance(tu.get("input"), dict) else {}
                             res = None
+                            tool_started = time.perf_counter()
                             try:
                                 # MCP 2.x expects float seconds for read_timeout_seconds. Pass it natively rather than
                                 # wrapping an anyio cancel scope in asyncio.wait_for.
-                                read_timeout = max(0.5, min(90.0, deadline - time.monotonic()))
+                                remaining_read_budget = deadline - time.monotonic()
+                                if single_use_tool and tname == single_use_tool:
+                                    # compass_solve_goal is intentionally long-running: use the remaining
+                                    # outer benchmark/server deadline, not the low-level interactive 90s cap.
+                                    # The small margin leaves time to report the outcome; client cancellation
+                                    # does not hard-kill the Compass worker thread inside the server.
+                                    read_timeout = max(
+                                        0.5,
+                                        remaining_read_budget - COMPASS_SOLVE_READ_TIMEOUT_MARGIN_S,
+                                    )
+                                    solve_read_timeout_s = read_timeout
+                                else:
+                                    read_timeout = max(0.5, min(90.0, remaining_read_budget))
                                 try:
                                     res = await session.call_tool(tname, tinput, read_timeout_seconds=read_timeout)
                                 except TypeError as type_exc:
@@ -1303,7 +1530,16 @@ async def _run_mcp_session_async_impl(
                                 is_err = bool(getattr(res, "is_error", getattr(res, "isError", False)))
                             except Exception as exc:
                                 raw_out = f"MCP tool error ({type(exc).__name__}): {exc}"
+                                if single_use_tool and tname == single_use_tool:
+                                    raw_out += (
+                                        f" [read_timeout_seconds={read_timeout:.3f}; client timeout does not "
+                                        "hard-kill the server worker]"
+                                    )
                                 is_err = True
+                            tool_elapsed_s = time.perf_counter() - tool_started
+                            mcp_tool_s = (mcp_tool_s or 0.0) + tool_elapsed_s
+                            if single_use_tool and tname == single_use_tool:
+                                solve_tool_s = tool_elapsed_s
                             return tu, res, raw_out, is_err, tname
 
                         def readonly_parallel_candidate(tu: dict[str, Any]) -> bool:
@@ -1372,6 +1608,13 @@ async def _run_mcp_session_async_impl(
                                     "is_error": is_err,
                                     "output_preview": raw_out[:300],
                                 }
+                                if single_use_tool and tname == single_use_tool:
+                                    log_entry["input"] = copy.deepcopy(
+                                        tu.get("input") if isinstance(tu.get("input"), dict) else {}
+                                    )
+                                    if solve_read_timeout_s is not None:
+                                        log_entry["read_timeout_s"] = round(solve_read_timeout_s, 3)
+                                        log_entry["client_timeout_leaves_server_worker_running"] = True
                                 if len(group) > 1:
                                     log_entry["parallel_batch_size"] = len(group)
                                 if navigation_urls:
@@ -1394,6 +1637,17 @@ async def _run_mcp_session_async_impl(
                                     log_entry["output_json"] = parsed
                                 tool_calls_log.append(log_entry)
                                 _sync_accounting()
+
+                                if single_use_tool and tname == single_use_tool and is_err:
+                                    # Never re-dispatch an autonomous solve after a transport/client read
+                                    # failure: cancellation does not hard-kill the server worker, so a retry
+                                    # could run a second concurrent Compass solve and double spend.
+                                    timeoutish = (
+                                        "TimeoutError" in raw_out
+                                        or "timed out" in raw_out.lower()
+                                        or "deadline" in raw_out.lower()
+                                    )
+                                    return _result("timeout" if timeoutish else "error", raw_out)
 
                                 terminal_status = (
                                     _compass_terminal_status(parsed)
@@ -1432,7 +1686,13 @@ async def _run_mcp_session_async_impl(
                         if should_stop:
                             return _result("completed")
     except TimeoutError:
-        return _result("timeout", f"deadline exceeded ({timeout_s}s)")
+        error = f"deadline exceeded ({timeout_s}s)"
+        if single_use_tool and solve_read_timeout_s is not None:
+            error += (
+                f"; {single_use_tool} read_timeout_seconds={solve_read_timeout_s:.3f}; "
+                "client timeout does not hard-kill the server worker"
+            )
+        return _result("timeout", error)
     except Exception:
         _sync_accounting()
         raise
@@ -1478,6 +1738,9 @@ async def _run_mcp_session_async(
     stop_on_tools: frozenset[str] = frozenset(),
     cwd: str | Path | None = None,
     accounting: dict[str, Any] | None = None,
+    tool_allowlist: frozenset[str] | None = None,
+    single_use_tool: str | None = None,
+    required_tool_input: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Exception-safe MCP host wrapper preserving elapsed time and partial spend."""
     t0 = time.perf_counter()
@@ -1495,6 +1758,9 @@ async def _run_mcp_session_async(
             stop_on_tools=stop_on_tools,
             cwd=cwd,
             accounting=caller_accounting,
+            tool_allowlist=tool_allowlist,
+            single_use_tool=single_use_tool,
+            required_tool_input=required_tool_input,
         )
     except Exception as exc:
         # ExceptionGroup-wrapped MCP startup/tool failures often lose the inner exception's
@@ -1531,6 +1797,12 @@ async def _run_mcp_session_async(
             "navigation_urls": partial.get("navigation_urls") or partial.get("observed_urls") or [],
             "committed_requests": partial.get("committed_requests") or [],
             "terminal_tool": partial.get("terminal_tool"),
+            "mcp_stdio_connect_s": partial.get("mcp_stdio_connect_s"),
+            "mcp_initialize_s": partial.get("mcp_initialize_s"),
+            "mcp_list_tools_s": partial.get("mcp_list_tools_s"),
+            "mcp_startup_s": partial.get("mcp_startup_s"),
+            "host_llm_s": partial.get("host_llm_s"),
+            "mcp_tool_s": partial.get("mcp_tool_s"),
         }
 
 
@@ -1539,6 +1811,9 @@ def _overlay_mcp_accounting(res: dict[str, Any], accounting: dict[str, Any]) -> 
     for key in (
         "llm_calls", "usd_host", "tokens", "wall_s", "tool_calls", "observed_urls",
         "navigation_urls", "committed_requests", "terminal_tool", "answer",
+        "mcp_stdio_connect_s", "mcp_initialize_s", "mcp_list_tools_s", "mcp_startup_s",
+        "host_llm_s", "mcp_host_first_dispatch_s", "mcp_tool_s", "mcp_solve_tool_s",
+        "mcp_solve_read_timeout_s",
     ):
         if key in accounting:
             res[key] = accounting[key]
@@ -1578,6 +1853,93 @@ def _compass_mcp_system_prompt() -> str:
     )
 
 
+def _compass_mcp_server_system_prompt() -> str:
+    return (
+        "You are a thin MCP host for the autonomous Compass server.\n"
+        "You have exactly one available tool: compass_solve_goal.\n"
+        "Call compass_solve_goal exactly once using the exact JSON input supplied in the user message. "
+        "Do not alter the goal, granted_hosts, constraints, or metadata; do not call any other tool; "
+        "do not perform interactive browser orchestration yourself.\n"
+        "After the tool result, answer only from the server's terminal trusted result/status. "
+        "Never present a refusal, error, or unverified response as completed."
+    )
+
+
+def _compass_solve_goal_input(task: dict[str, Any], hosts: list[str], *, mode: str, timeout_s: float) -> dict[str, Any]:
+    """Exact autonomous-server input the thin MCP host is required to send."""
+    solve_input: dict[str, Any] = {
+        "goal": task["goal"],
+        "granted_hosts": list(hosts),
+        "max_time_s": float(timeout_s),
+        "plan_reuse": True,
+        "metadata": {
+            "benchmark": "mega_bench",
+            "track": 2,
+            "arm": "compass_mcp",
+            "mode": mode,
+            "task_id": task["id"],
+            "mcp_orchestration": "server_autonomous",
+        },
+    }
+    if task.get("max_steps") is not None:
+        solve_input["max_steps"] = int(task["max_steps"])
+    # Match CompassEngine's default finish-repair budget unless the task explicitly narrows it.
+    solve_input["max_finish_repairs"] = int(
+        task["max_finish_repairs"] if task.get("max_finish_repairs") is not None else 2
+    )
+    return solve_input
+
+
+def _compass_mcp_null_server_fields(orchestration: str) -> dict[str, Any]:
+    return {
+        "server_execution_s": None,
+        "engine_latency_s": None,
+        "mcp_fixed_overhead_s": None,
+        "mcp_stdio_connect_s": None,
+        "mcp_initialize_s": None,
+        "mcp_list_tools_s": None,
+        "mcp_startup_s": None,
+        "host_llm_s": None,
+        "mcp_host_first_dispatch_s": None,
+        "mcp_tool_s": None,
+        "mcp_solve_tool_s": None,
+        "mcp_solve_read_timeout_s": None,
+        "mcp_orchestration": orchestration,
+        "host_llm_calls": 0,
+        "host_usd": 0.0,
+        "planner_calls": 0,
+        "leaf_llm_calls": 0,
+        "compass_usd_total": 0.0,
+        "plan_hit": False,
+        "plan_reuse": None,
+        "plan_reuse_fallback_reason": None,
+        "plan_save": None,
+    }
+
+
+def _compass_mcp_timing_contract_metadata() -> dict[str, Any]:
+    return {
+        # Measurement contract: wall_s is always the raw end-to-end benchmark-process time.
+        # server_execution_s is Compass's own autonomous execution time only: it excludes MCP
+        # transport/startup and host-model overhead, but includes all Compass-internal execution work.
+        # The 1.5x overhead-adjusted comparison uses server_execution_s against direct Compass wall_s;
+        # mcp_fixed_overhead_s is reported beside it so the exclusion is transparent.  Server timing
+        # must never be used to hide a failure, refusal, or false accept.
+        "timing_contract": {
+            "wall_s": "primary raw end-to-end benchmark-process wall time; always reported and never replaced",
+            "server_execution_s": "overhead-excluded diagnostic: server-side Compass execution only; excludes MCP transport/startup and host-model overhead",
+            "mcp_fixed_overhead_s": "max(0, wall_s - server_execution_s) when both exist; transparency diagnostic, not blame attribution",
+            "mcp_stdio_connect_s": "process/stdio startup before initialize; null when the phase is not reached",
+            "mcp_initialize_s": "MCP initialize phase duration; null when unavailable",
+            "mcp_list_tools_s": "MCP list_tools phase duration; null when unavailable",
+            "mcp_host_first_dispatch_s": "first host-model dispatch duration; null when no host dispatch occurred",
+            "mcp_solve_tool_s": "client-observed compass_solve_goal tool wall time; null when the tool was not called",
+            "mcp_solve_read_timeout_s": "explicit solve read timeout; client timeout does not hard-kill the server worker",
+            "overhead_adjusted_comparison": "1.5x diagnostic comparisons use server_execution_s against direct Compass wall_s and disclose mcp_fixed_overhead_s",
+        }
+    }
+
+
 @_arm_budget_guarded("compass_mcp", minimum_reserve_usd=0.01)
 def run_compass_mcp(
     task: dict[str, Any],
@@ -1588,10 +1950,17 @@ def run_compass_mcp(
     host_usd_cap: float = 1.50,
     remaining_usd: float | None = None,
 ) -> dict[str, Any]:
-    """Run one Track 2 task over real `atlas.compass.mcp_server` stdio MCP."""
+    """Run one Track 2 task over real `atlas.compass.mcp_server` stdio MCP.
+
+    The default arm is a thin host around one autonomous ``compass_solve_goal`` call.  The
+    legacy low-level interactive host loop remains available only through the explicit
+    ATLAS_COMPASS_MCP_HOST_INTERACTIVE=1 escape hatch for regression/interoperability runs.
+    """
     t0 = time.perf_counter()
     openai_before = llm.spent()
     effective_host_cap = min(host_usd_cap, max(0.0, remaining_usd)) if remaining_usd is not None else host_usd_cap
+    orchestration = _compass_mcp_orchestration_mode()
+    solve_input: dict[str, Any] | None = None
     with isolated_atlas_store(store_root) as store_env:
         env = dict(os.environ)
         env.update(store_env)
@@ -1606,12 +1975,29 @@ def run_compass_mcp(
                 env[cap_key] = os.environ[cap_key]
 
         hosts = list(task.get("allowed_hosts") or task.get("sites") or [])
-        user_prompt = (
-            f"Goal: {task['goal']}\n"
-            f"Granted hosts: {json.dumps(hosts)}\n"
-            "Start immediately by calling compass_start_goal, then gather verified evidence, "
-            "compute any derived values with compass_compute, and conclude with compass_finish or compass_abstain."
-        )
+        if orchestration == "server_autonomous":
+            solve_input = _compass_solve_goal_input(task, hosts, mode=mode, timeout_s=timeout_s)
+            system_prompt = _compass_mcp_server_system_prompt()
+            user_prompt = (
+                "Call compass_solve_goal exactly once with this exact JSON input; do not add, remove, or change any field:\n"
+                + json.dumps(solve_input, ensure_ascii=False, sort_keys=True)
+            )
+            max_turns = 3
+            stop_on_tools = frozenset()
+            tool_allowlist = frozenset({"compass_solve_goal"})
+            single_use_tool = "compass_solve_goal"
+        else:
+            system_prompt = _compass_mcp_system_prompt()
+            user_prompt = (
+                f"Goal: {task['goal']}\n"
+                f"Granted hosts: {json.dumps(hosts)}\n"
+                "Start immediately by calling compass_start_goal, then gather verified evidence, "
+                "compute any derived values with compass_compute, and conclude with compass_finish or compass_abstain."
+            )
+            max_turns = 18
+            stop_on_tools = frozenset({"compass_finish", "compass_abstain"})
+            tool_allowlist = None
+            single_use_tool = None
         mcp_args = [
             "-m", "atlas.compass.mcp_server", "--leaf-model", mcp_leaf_model,
             "--max-time-s-ceiling", str(max(1, int(timeout_s))),
@@ -1625,13 +2011,16 @@ def run_compass_mcp(
                     command=sys.executable,
                     args=mcp_args,
                     env=env,
-                    system_prompt=_compass_mcp_system_prompt(),
+                    system_prompt=system_prompt,
                     user_prompt=user_prompt,
-                    max_turns=18,
+                    max_turns=max_turns,
                     timeout_s=timeout_s,
                     host_usd_cap=effective_host_cap,
-                    stop_on_tools=frozenset({"compass_finish", "compass_abstain"}),
+                    stop_on_tools=stop_on_tools,
                     accounting=mcp_accounting,
+                    tool_allowlist=tool_allowlist,
+                    single_use_tool=single_use_tool,
+                    required_tool_input=solve_input,
                 )
             )
             _overlay_mcp_accounting(res, mcp_accounting)
@@ -1641,27 +2030,55 @@ def run_compass_mcp(
             partial = dict(getattr(exc, "_mega_partial", {}) or {})
             partial.update(mcp_accounting)
             host_partial = round(float(partial.get("usd_host") or 0.0), 6)
-            return {
+            host_calls_partial = int(partial.get("llm_calls") or 0)
+            wall_s = round(float(partial.get("wall_s") or _elapsed_wall_s(t0)), 3)
+            status, error = _flattened_status_error(exc)
+            row = {
                 "track": 2,
                 "arm": "compass_mcp",
                 "mode": mode,
                 "task_id": task["id"],
-                "status": _flattened_status_error(exc)[0],
-                "answer": partial.get("answer"),
-                "error": _flattened_status_error(exc)[1],
-                "wall_s": round(float(partial.get("wall_s") or _elapsed_wall_s(t0)), 3),
-                "llm_calls": int(partial.get("llm_calls") or 0),
-                "usd_planner": host_partial,
+                "status": status,
+                "answer": None,
+                "error": error,
+                "wall_s": wall_s,
+                "inner_wall_s": partial.get("wall_s"),
+                "llm_calls": host_calls_partial,
+                "usd_planner": 0.0,
                 "usd_leaf": leaf_usd,
                 "usd_total": round(host_partial + leaf_usd, 6),
                 "cache_hit": False,
                 "http_replay": False,
+                "reuse_tier": None,
+                "reuse_tiers": [],
                 "timeout_s": timeout_s,
                 "hard_max_time_s": timeout_s,
+                "tool_call_count": len(partial.get("tool_calls") or []),
+                "tool_names": [tc.get("tool") for tc in (partial.get("tool_calls") or [])],
                 "observed_urls": partial.get("observed_urls") or [],
                 "navigation_urls": partial.get("navigation_urls") or partial.get("observed_urls") or [],
                 "committed_requests": partial.get("committed_requests") or [],
+                "host_tokens": partial.get("tokens") or {},
+                "error_code": None,
+                "metadata": _compass_mcp_timing_contract_metadata(),
             }
+            row.update(_compass_mcp_null_server_fields(orchestration))
+            row.update({
+                "host_llm_calls": host_calls_partial,
+                "host_usd": host_partial,
+                "usd_leaf": leaf_usd,
+                "compass_usd_total": leaf_usd,
+                "mcp_stdio_connect_s": partial.get("mcp_stdio_connect_s"),
+                "mcp_initialize_s": partial.get("mcp_initialize_s"),
+                "mcp_list_tools_s": partial.get("mcp_list_tools_s"),
+                "mcp_startup_s": partial.get("mcp_startup_s"),
+                "host_llm_s": partial.get("host_llm_s"),
+                "mcp_host_first_dispatch_s": partial.get("mcp_host_first_dispatch_s"),
+                "mcp_tool_s": partial.get("mcp_tool_s"),
+                "mcp_solve_tool_s": partial.get("mcp_solve_tool_s"),
+                "mcp_solve_read_timeout_s": partial.get("mcp_solve_read_timeout_s"),
+            })
+            return row
 
     openai_after = llm.spent()
     ledger_leaf_usd = max(0.0, round(openai_after - openai_before, 6))
@@ -1672,13 +2089,38 @@ def run_compass_mcp(
     t_name = term.get("tool")
     t_resp = term.get("response") if isinstance(term.get("response"), dict) else {}
     tool_calls = res.get("tool_calls") or []
-    trusted_leaf_calls, trusted_leaf_usd = _compass_leaf_totals(tool_calls, t_resp)
-    leaf_usd = trusted_leaf_usd if trusted_leaf_usd is not None else ledger_leaf_usd
-    leaf_llm_calls = int(trusted_leaf_calls or 0)
 
-    # Reuse evidence is accepted only from explicit trusted plan fields or accepted execution
-    # receipts.  Failed compass_call_action attempts and arbitrary nested payload/prose strings
-    # are not cache evidence.
+    telemetry: dict[str, Any] = {}
+    telemetry_payloads_in_order: list[dict[str, Any]] = []
+    if t_resp:
+        telemetry_payloads_in_order.append(t_resp)
+    for tc in reversed(tool_calls):
+        payload = tc.get("output_json") if isinstance(tc, dict) and isinstance(tc.get("output_json"), dict) else None
+        if payload is not None and all(payload is not existing for existing in telemetry_payloads_in_order):
+            telemetry_payloads_in_order.append(payload)
+    for payload in telemetry_payloads_in_order:
+        for key, value in _compass_server_telemetry(payload).items():
+            telemetry.setdefault(key, value)
+
+    trusted_leaf_calls, trusted_leaf_usd = _compass_leaf_totals(tool_calls, t_resp)
+    planner_calls = int(telemetry.get("planner_calls") or 0)
+    leaf_llm_calls = int(telemetry.get("leaf_llm_calls") if telemetry.get("leaf_llm_calls") is not None else (trusted_leaf_calls or 0))
+    planner_usd = round(float(telemetry.get("planner_usd") or 0.0), 6)
+    if telemetry.get("leaf_usd") is not None:
+        leaf_usd = round(float(telemetry["leaf_usd"]), 6)
+    elif trusted_leaf_usd is not None:
+        leaf_usd = round(float(trusted_leaf_usd), 6)
+    else:
+        leaf_usd = ledger_leaf_usd
+    compass_usd_total = (
+        round(float(telemetry["usd_total"]), 6)
+        if telemetry.get("usd_total") is not None
+        else round(planner_usd + float(leaf_usd or 0.0), 6)
+    )
+
+    # Reuse evidence is accepted only from explicit trusted plan/telemetry fields or accepted
+    # execution receipts.  Failed tool calls and arbitrary nested payload/prose strings are not
+    # cache evidence.
     plan_hit = False
     reuse_tiers: list[str] = []
     structured_http = False
@@ -1702,7 +2144,7 @@ def run_compass_mcp(
         for tier in meta.get("reuse_tiers") or []:
             if isinstance(tier, str) and tier and tier not in reuse_tiers:
                 reuse_tiers.append(tier)
-    # output_json is deliberately omitted for oversized receipts, but the MCP host kept the
+    # output_json is deliberately omitted for oversized receipts, but the MCP host keeps the
     # same trusted/accepted-receipt telemetry in each log entry's small structured projection.
     for tc in tool_calls:
         meta = tc.get("structured") if isinstance(tc, dict) and isinstance(tc.get("structured"), dict) else {}
@@ -1723,30 +2165,62 @@ def run_compass_mcp(
     terminal_status = str(term.get("terminal_status") or "") or (_compass_terminal_status(t_resp) or "")
     terminal_status = terminal_status.strip().lower()
     untrusted_term = t_resp.get("untrusted_data") if isinstance(t_resp.get("untrusted_data"), dict) else {}
-    reason = t_resp.get("reason") or t_resp.get("error") or untrusted_term.get("raw_error")
-    terminal_control = _compass_control(t_resp)
-    if bool(terminal_control.get("terminal")) and (t_resp.get("ok") is False or terminal_control.get("ok") is False):
-        # A terminal server failure is final failure evidence, never a legacy successful finish.
-        # In particular response_too_large/error/withheld cannot be laundered into "completed",
-        # and earlier host prose is not an answer when the server explicitly returned ok=False.
-        status = terminal_status if terminal_status and terminal_status not in _COMPASS_TERMINAL_STATUSES else "error"
+    terminal_control = _compass_control(t_resp) if t_resp else {}
+    reason = terminal_control.get("reason") or terminal_control.get("error") or untrusted_term.get("raw_error")
+    error_code = terminal_control.get("error_code")
+    session_status = str(res.get("status") or "").strip().lower()
+
+    protocol_problems: list[str] = []
+    if orchestration == "server_autonomous":
+        solve_calls = [tc for tc in tool_calls if tc.get("tool") == "compass_solve_goal"]
+        other_calls = [tc for tc in tool_calls if tc.get("tool") != "compass_solve_goal"]
+        if len(solve_calls) != 1:
+            protocol_problems.append(f"expected exactly one compass_solve_goal call, got {len(solve_calls)}")
+        if other_calls:
+            names = ",".join(str(tc.get("tool") or "?") for tc in other_calls[:5])
+            protocol_problems.append(f"low-level MCP tool use is forbidden in server_autonomous mode: {names}")
+        if len(solve_calls) == 1 and solve_input is not None and solve_calls[0].get("input") != solve_input:
+            protocol_problems.append("compass_solve_goal arguments differed from the exact benchmark input")
+
+    if protocol_problems or session_status == "protocol_error":
+        # Extra or wrong low-level host orchestration invalidates the server-autonomous row;
+        # it is a protocol failure, never a fallback to the legacy arm.
+        status = "protocol_error"
         answer = None
-        error = str(reason or status)
+        error = res.get("error") or "; ".join(protocol_problems)
+    elif terminal_status == "completed" and (t_resp.get("ok") is False or terminal_control.get("ok") is False):
+        # In the autonomous contract ok=False accompanies every non-completed terminal verdict;
+        # it is not by itself transport failure.  The one impossible contradiction is a claimed
+        # completion with ok=False, which must fail closed rather than launder a server error.
+        status = "error"
+        answer = None
+        error = str(reason or error_code or "contradictory completed terminal payload with ok=False")
     elif terminal_status in _COMPASS_TERMINAL_STATUSES:
-        # A terminal response may arrive on ANY Compass tool, including compass_start_goal's
-        # verified warm-plan replay.  Preserve the server's verdict rather than the host model's prose.
+        # Preserve the trusted terminal Compass verdict.  In particular, only a completed
+        # terminal payload may pass through a verified result as the benchmark answer.
         status = terminal_status
-        answer = _terminal_payload_answer(t_resp)
+        answer = (
+            _autonomous_terminal_payload_answer(t_resp)
+            if orchestration == "server_autonomous"
+            else _terminal_payload_answer(t_resp)
+        )
         if answer is None and terminal_status in {"abstained", "approval_required", "not_found"}:
             answer = reason
         error = None if terminal_status in {"completed", "not_found"} else reason
-    elif (
+    elif terminal_status:
+        # Failure-like trusted terminal statuses (response_too_large, refused, timeout, error,
+        # withheld, ...) are terminal failure evidence and are never laundered into completion.
+        status = terminal_status
+        answer = None
+        error = str(reason or error_code or terminal_status)
+    elif orchestration == "host_interactive" and (
         t_name == "compass_finish"
         and t_resp.get("ok") is not False
         and t_resp.get("terminal") is not False
         and str(t_resp.get("status") or "").strip().lower() != "refused"
     ):
-        # Compatibility with older/fake servers that accepted finish but omitted trusted terminal fields.
+        # Legacy escape-hatch compatibility with older/fake servers that accepted finish but
+        # omitted trusted terminal fields.  This branch is impossible in the default arm.
         status = "completed"
         answer = t_resp.get("result")
         if answer is None:
@@ -1754,18 +2228,45 @@ def run_compass_mcp(
         if answer is None:
             answer = res.get("answer")
         error = None
-    elif t_name == "compass_abstain":
+    elif orchestration == "host_interactive" and t_name == "compass_abstain":
         status = "abstained"
         answer = t_resp.get("reason") or res.get("answer")
         error = t_resp.get("reason")
+    elif session_status in {"timeout", "error", "budget_blocked", "max_turns"}:
+        status = session_status
+        answer = None
+        error = res.get("error") or "missing terminal compass_solve_goal response"
     else:
         # A plain-text Claude completion is not a Compass verification result.  Only an
-        # accepted terminal compass tool response may claim completion.
+        # accepted terminal server response may claim completion.
         status = "incomplete"
         answer = res.get("answer")
-        error = res.get("error") or "missing accepted compass_finish/compass_abstain terminal tool call"
+        error = res.get("error") or "missing terminal compass tool response"
 
-    navigation_urls = res.get("navigation_urls") or res.get("observed_urls") or []
+    terminal_nav, terminal_requests = _tool_result_evidence(t_resp, "") if t_resp else ([], [])
+    observed_urls = list(res.get("observed_urls") or [])
+    navigation_urls = list(res.get("navigation_urls") or res.get("observed_urls") or [])
+    committed_requests = list(res.get("committed_requests") or [])
+    committed_keys = {(req.get("method") or "", req.get("url") or "") for req in committed_requests}
+    for url in terminal_nav:
+        _append_url(observed_urls, url)
+        _append_url(navigation_urls, url)
+    for req in terminal_requests:
+        key = (req.get("method") or "", req.get("url") or "")
+        if key not in committed_keys:
+            committed_keys.add(key)
+            committed_requests.append(req)
+
+    wall_s = _elapsed_wall_s(t0)
+    server_execution_s = telemetry.get("server_execution_s")
+    engine_latency_s = telemetry.get("engine_latency_s")
+    mcp_fixed_overhead_s = (
+        round(max(0.0, wall_s - float(server_execution_s)), 3)
+        if server_execution_s is not None
+        else None
+    )
+    accepted_receipts = _accepted_execution_receipts(t_resp, False) if t_resp else []
+
     return {
         "track": 2,
         "arm": "compass_mcp",
@@ -1774,14 +2275,32 @@ def run_compass_mcp(
         "status": status,
         "answer": answer,
         "error": error,
-        "wall_s": _elapsed_wall_s(t0),
+        "error_code": error_code,
+        "wall_s": wall_s,
         "inner_wall_s": res.get("wall_s"),
-        "llm_calls": host_llm_calls + leaf_llm_calls,
+        "server_execution_s": round(float(server_execution_s), 6) if server_execution_s is not None else None,
+        "engine_latency_s": round(float(engine_latency_s), 6) if engine_latency_s is not None else None,
+        "mcp_fixed_overhead_s": mcp_fixed_overhead_s,
+        "mcp_stdio_connect_s": res.get("mcp_stdio_connect_s"),
+        "mcp_initialize_s": res.get("mcp_initialize_s"),
+        "mcp_list_tools_s": res.get("mcp_list_tools_s"),
+        "mcp_startup_s": res.get("mcp_startup_s"),
+        "host_llm_s": res.get("host_llm_s"),
+        "mcp_host_first_dispatch_s": res.get("mcp_host_first_dispatch_s"),
+        "mcp_tool_s": res.get("mcp_tool_s"),
+        "mcp_solve_tool_s": res.get("mcp_solve_tool_s"),
+        "mcp_solve_read_timeout_s": res.get("mcp_solve_read_timeout_s"),
+        "mcp_orchestration": orchestration,
+        "llm_calls": host_llm_calls + planner_calls + leaf_llm_calls,
         "host_llm_calls": host_llm_calls,
+        "host_usd": host_usd,
+        "host_tokens": res.get("tokens") or {},
+        "planner_calls": planner_calls,
         "leaf_llm_calls": leaf_llm_calls,
-        "usd_planner": host_usd,
+        "usd_planner": planner_usd,
         "usd_leaf": round(float(leaf_usd or 0.0), 6),
-        "usd_total": round(host_usd + float(leaf_usd or 0.0), 6),
+        "compass_usd_total": compass_usd_total,
+        "usd_total": round(host_usd + compass_usd_total, 6),
         "cache_hit": bool(
             plan_hit
             or accepted_receipt_cache_hit
@@ -1790,15 +2309,20 @@ def run_compass_mcp(
         ),
         "http_replay": bool(http_replay),
         "plan_hit": bool(plan_hit),
+        "plan_reuse": telemetry.get("plan_reuse"),
+        "plan_reuse_fallback_reason": telemetry.get("plan_reuse_fallback_reason"),
+        "plan_save": telemetry.get("plan_save"),
         "reuse_tier": reuse_tier,
         "reuse_tiers": reuse_tiers,
+        "receipt_count": len(accepted_receipts),
         "timeout_s": timeout_s,
         "hard_max_time_s": timeout_s,
         "tool_call_count": len(tool_calls),
         "tool_names": [tc["tool"] for tc in tool_calls],
-        "observed_urls": res.get("observed_urls") or [],
+        "observed_urls": observed_urls,
         "navigation_urls": navigation_urls,
-        "committed_requests": res.get("committed_requests") or [],
+        "committed_requests": committed_requests,
+        "metadata": _compass_mcp_timing_contract_metadata(),
     }
 
 # ---------------------------------------------------------------------------

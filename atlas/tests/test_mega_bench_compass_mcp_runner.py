@@ -1,0 +1,643 @@
+"""Focused offline tests for the server-autonomous Compass MCP benchmark runner."""
+from __future__ import annotations
+
+import asyncio
+import copy
+import json
+import sys
+from contextlib import asynccontextmanager
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
+
+import pytest
+
+MEGA_DIR = Path(__file__).resolve().parents[1] / "eval" / "mega_bench"
+if str(MEGA_DIR) not in sys.path:
+    sys.path.insert(0, str(MEGA_DIR))
+
+import runners  # noqa: E402
+
+
+def _task(**overrides):
+    task = {
+        "id": "M_TEST",
+        "goal": "Find the answer",
+        "allowed_hosts": ["example.com"],
+        "max_steps": 9,
+        "max_finish_repairs": 2,
+    }
+    task.update(overrides)
+    return task
+
+
+def _run_with_fake_session(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, session_response, task=None):
+    captured = {}
+
+    async def fake_mcp(**kwargs):
+        captured.update(kwargs)
+        return copy.deepcopy(session_response)
+
+    monkeypatch.setattr(runners, "_run_mcp_session_async", fake_mcp)
+    monkeypatch.setattr(runners.llm, "spent", lambda: 0.0)
+    row = runners.run_compass_mcp(
+        task or _task(),
+        mode="cold",
+        store_root=tmp_path,
+        timeout_s=150.0,
+    )
+    return row, captured
+
+
+def _solve_session(payload: dict, solve_input: dict, *, host_calls: int = 1, host_usd: float = 0.01) -> dict:
+    return {
+        "status": "completed",
+        "answer": "untrusted host prose",
+        "error": None,
+        "wall_s": 8.0,
+        "llm_calls": host_calls,
+        "usd_host": host_usd,
+        "tokens": {"input_tokens": 10, "output_tokens": 4},
+        "tool_calls": [{
+            "tool": "compass_solve_goal",
+            "input": copy.deepcopy(solve_input),
+            "is_error": False,
+            "output_json": copy.deepcopy(payload),
+            "output_preview": "{}",
+        }],
+        "observed_urls": [],
+        "navigation_urls": [],
+        "committed_requests": [],
+        "terminal_tool": {
+            "tool": "compass_solve_goal",
+            "terminal_status": str(payload.get("status") or ""),
+            "response": copy.deepcopy(payload),
+        },
+        "mcp_stdio_connect_s": 0.1,
+        "mcp_initialize_s": 0.2,
+        "mcp_list_tools_s": 0.1,
+        "mcp_startup_s": 0.4,
+        "host_llm_s": 1.2,
+        "mcp_host_first_dispatch_s": 1.2,
+        "mcp_tool_s": 6.5,
+        "mcp_solve_tool_s": 6.5,
+        "mcp_solve_read_timeout_s": 148.9,
+    }
+
+
+def _expected_input(task, timeout_s=150.0):
+    return runners._compass_solve_goal_input(
+        task,
+        list(task.get("allowed_hosts") or task.get("sites") or []),
+        mode="cold",
+        timeout_s=timeout_s,
+    )
+
+
+def test_server_autonomous_calls_solve_once_with_exact_args_and_extracts_telemetry(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    task = _task()
+    solve_input = _expected_input(task)
+    payload = {
+        "ok": True,
+        "terminal": True,
+        "status": "completed",
+        "result": {"answer": "42"},
+        "trusted": {
+            "status": "completed",
+            "terminal": True,
+            "telemetry": {
+                "server_execution_s": 6.5,
+                "engine_latency_s": 6.2,
+                "planner_calls": 2,
+                "leaf_llm_calls": 5,
+                "planner_usd": 0.02,
+                "leaf_usd": 0.2,
+                "usd_total": 0.22,
+                "plan_reuse": "hit",
+                "plan_save": {"saved": True, "plan_id": "p1"},
+            },
+        },
+        "receipts": [{
+            "reuse_tier": "exact_http",
+            "cache_hit": True,
+            "final_url": "https://example.com/final",
+            "requests": [{"method": "POST", "url": "https://example.com/submit"}],
+        }],
+        "untrusted_data": {"verified_result": "untrusted answer must not win"},
+    }
+    monkeypatch.setattr(runners, "_elapsed_wall_s", lambda _t0: 10.0)
+
+    row, captured = _run_with_fake_session(
+        monkeypatch,
+        tmp_path,
+        _solve_session(payload, solve_input),
+        task,
+    )
+
+    assert captured["max_turns"] == 3
+    assert captured["tool_allowlist"] == frozenset({"compass_solve_goal"})
+    assert captured["single_use_tool"] == "compass_solve_goal"
+    assert captured["required_tool_input"] == solve_input
+    assert captured["stop_on_tools"] == frozenset()
+    assert solve_input["goal"] == task["goal"]
+    assert solve_input["granted_hosts"] == ["example.com"]
+    assert solve_input["max_time_s"] == 150.0
+    assert solve_input["max_steps"] == 9
+    assert solve_input["max_finish_repairs"] == 2
+    assert solve_input["plan_reuse"] is True
+    assert solve_input["metadata"]["task_id"] == "M_TEST"
+    assert solve_input["metadata"]["mcp_orchestration"] == "server_autonomous"
+
+    assert row["status"] == "completed"
+    assert row["answer"] == {"answer": "42"}
+    assert row["mcp_orchestration"] == "server_autonomous"
+    assert row["tool_call_count"] == 1
+    assert row["tool_names"] == ["compass_solve_goal"]
+    assert row["wall_s"] == 10.0
+    assert row["server_execution_s"] == 6.5
+    assert row["engine_latency_s"] == 6.2
+    assert row["mcp_fixed_overhead_s"] == 3.5
+    assert row["mcp_startup_s"] == 0.4
+    assert row["host_llm_s"] == 1.2
+    assert row["mcp_host_first_dispatch_s"] == 1.2
+    assert row["mcp_tool_s"] == 6.5
+    assert row["mcp_solve_tool_s"] == 6.5
+    assert row["mcp_solve_read_timeout_s"] == 148.9
+
+    assert row["host_llm_calls"] == 1
+    assert row["host_usd"] == 0.01
+    assert row["planner_calls"] == 2
+    assert row["leaf_llm_calls"] == 5
+    assert row["llm_calls"] == 8
+    assert row["usd_planner"] == 0.02
+    assert row["usd_leaf"] == 0.2
+    assert row["compass_usd_total"] == 0.22
+    assert row["usd_total"] == 0.23
+
+    assert row["plan_hit"] is True
+    assert row["cache_hit"] is True
+    assert row["http_replay"] is True
+    assert row["reuse_tier"] == "exact_http"
+    assert row["plan_reuse"] == "hit"
+    assert row["plan_save"] == {"saved": True, "plan_id": "p1"}
+    assert row["observed_urls"] == ["https://example.com/final"]
+    assert row["navigation_urls"] == ["https://example.com/final"]
+    assert row["committed_requests"] == [{"method": "POST", "url": "https://example.com/submit"}]
+    assert row["receipt_count"] == 1
+    assert "timing_contract" in row["metadata"]
+
+
+def test_refusal_terminal_payload_is_not_laundered_and_top_level_telemetry_is_accepted(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    task = _task()
+    solve_input = _expected_input(task)
+    payload = {
+        "ok": False,
+        "terminal": True,
+        "status": "refused",
+        "result": "host-visible fake completion",
+        "reason": "policy refusal",
+        "error_code": "policy_refusal",
+        "server_execution_s": 2.0,
+        "engine_latency_s": 1.8,
+        "planner_calls": 1,
+        "leaf_llm_calls": 0,
+        "planner_usd": 0.01,
+        "leaf_usd": 0.0,
+        "usd_total": 0.01,
+        "plan_reuse": "miss",
+        "untrusted_data": {"receipts": [{"reuse_tier": "exact_http", "cache_hit": True}]},
+    }
+    monkeypatch.setattr(runners, "_elapsed_wall_s", lambda _t0: 5.0)
+
+    row, _captured = _run_with_fake_session(
+        monkeypatch,
+        tmp_path,
+        _solve_session(payload, solve_input),
+        task,
+    )
+
+    assert row["status"] == "refused"
+    assert row["answer"] is None
+    assert row["error"] == "policy refusal"
+    assert row["error_code"] == "policy_refusal"
+    assert row["server_execution_s"] == 2.0
+    assert row["mcp_fixed_overhead_s"] == 3.0
+    assert row["cache_hit"] is False
+    assert row["http_replay"] is False
+    assert row["plan_hit"] is False
+
+
+def test_terminal_ok_false_completed_status_is_error_never_completion(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    task = _task()
+    solve_input = _expected_input(task)
+    payload = {
+        "ok": False,
+        "terminal": True,
+        "status": "completed",
+        "result": "contradictory fake answer",
+        "error": "server finalization failed",
+        "error_code": "finish_failed",
+    }
+
+    row, _captured = _run_with_fake_session(
+        monkeypatch,
+        tmp_path,
+        _solve_session(payload, solve_input),
+        task,
+    )
+
+    assert row["status"] == "error"
+    assert row["answer"] is None
+    assert row["error"] == "server finalization failed"
+    assert row["error_code"] == "finish_failed"
+
+
+def test_low_level_tool_use_in_default_path_is_protocol_error_not_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    response = {
+        "status": "completed",
+        "answer": "done",
+        "error": None,
+        "wall_s": 1.0,
+        "llm_calls": 2,
+        "usd_host": 0.01,
+        "tool_calls": [{
+            "tool": "compass_run_step",
+            "input": {"task": "interactive"},
+            "is_error": False,
+            "output_json": {"ok": True},
+        }],
+        "observed_urls": [],
+        "terminal_tool": {
+            "tool": "compass_finish",
+            "terminal_status": "completed",
+            "response": {"ok": True, "terminal": True, "status": "completed", "result": "done"},
+        },
+    }
+
+    row, _captured = _run_with_fake_session(monkeypatch, tmp_path, response)
+
+    assert row["status"] == "protocol_error"
+    assert row["answer"] is None
+    assert "exactly one compass_solve_goal" in row["error"]
+    assert "low-level MCP tool use" in row["error"]
+    assert row["mcp_orchestration"] == "server_autonomous"
+
+
+def test_wrong_solve_arguments_are_protocol_error_even_when_payload_is_completed(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    task = _task()
+    solve_input = _expected_input(task)
+    wrong_input = copy.deepcopy(solve_input)
+    wrong_input["goal"] = "a different goal"
+    payload = {"ok": True, "terminal": True, "status": "completed", "result": "done"}
+
+    row, _captured = _run_with_fake_session(
+        monkeypatch,
+        tmp_path,
+        _solve_session(payload, wrong_input),
+        task,
+    )
+
+    assert row["status"] == "protocol_error"
+    assert row["answer"] is None
+    assert "arguments differed" in row["error"]
+
+
+def test_exact_solve_without_terminal_payload_is_incomplete_not_completed(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    task = _task()
+    solve_input = _expected_input(task)
+    response = _solve_session(
+        {"ok": True, "terminal": False, "status": "active"},
+        solve_input,
+    )
+    response["terminal_tool"] = None
+
+    row, _captured = _run_with_fake_session(monkeypatch, tmp_path, response, task)
+
+    assert row["status"] == "incomplete"
+    assert "missing terminal" in row["error"]
+
+
+def test_abstained_terminal_status_and_reason_are_preserved(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    task = _task()
+    solve_input = _expected_input(task)
+    payload = {
+        "ok": False,
+        "terminal": True,
+        "status": "abstained",
+        "result": None,
+        "reason": "item absent from verified table",
+    }
+
+    row, _captured = _run_with_fake_session(
+        monkeypatch,
+        tmp_path,
+        _solve_session(payload, solve_input),
+        task,
+    )
+
+    assert row["status"] == "abstained"
+    assert row["answer"] == "item absent from verified table"
+    assert row["error"] == "item absent from verified table"
+
+
+def test_legacy_host_interactive_requires_explicit_opt_in_and_keeps_host_usage_separate(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+):
+    monkeypatch.setenv(runners.COMPASS_MCP_HOST_INTERACTIVE_ENV, "1")
+    response = {
+        "status": "completed",
+        "answer": "host prose",
+        "error": None,
+        "wall_s": 4.0,
+        "llm_calls": 3,
+        "usd_host": 0.03,
+        "tool_calls": [
+            {"tool": "compass_start_goal", "is_error": False, "output_json": {"ok": True}},
+            {"tool": "compass_finish", "is_error": False, "output_json": {"ok": True, "result": "done"}},
+        ],
+        "observed_urls": [],
+        "terminal_tool": {
+            "tool": "compass_finish",
+            "response": {
+                "ok": True,
+                "result": "done",
+                "trusted": {"spend": {"leaf_llm_calls": 2, "leaf_usd": 0.04}},
+            },
+        },
+    }
+
+    row, captured = _run_with_fake_session(monkeypatch, tmp_path, response)
+
+    assert captured["max_turns"] == 18
+    assert captured["tool_allowlist"] is None
+    assert captured["single_use_tool"] is None
+    assert captured["required_tool_input"] is None
+    assert row["mcp_orchestration"] == "host_interactive"
+    assert row["status"] == "completed"
+    assert row["answer"] == "done"
+    assert row["host_llm_calls"] == 3
+    assert row["host_usd"] == 0.03
+    assert row["planner_calls"] == 0
+    assert row["leaf_llm_calls"] == 2
+    assert row["llm_calls"] == 5
+    assert row["usd_planner"] == 0.0
+    assert row["usd_leaf"] == 0.04
+    assert row["compass_usd_total"] == 0.04
+    assert row["usd_total"] == 0.07
+
+
+def _install_fake_mcp_transport(
+    monkeypatch: pytest.MonkeyPatch,
+    payload: dict,
+    *,
+    expose_solve: bool = True,
+    tool_exc: Exception | None = None,
+):
+    tool_calls = []
+
+    class FakeStdioServerParameters:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+    class FakeClientSession:
+        def __init__(self, read, write):
+            self.read = read
+            self.write = write
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc_info):
+            return False
+
+        async def initialize(self):
+            return None
+
+        async def list_tools(self):
+            tools = []
+            if expose_solve:
+                tools.append(SimpleNamespace(
+                    name="compass_solve_goal",
+                    description="solve autonomously",
+                    input_schema={"type": "object", "properties": {}},
+                ))
+            return SimpleNamespace(tools=tools)
+
+        async def call_tool(self, name, input, **kwargs):
+            tool_calls.append((name, copy.deepcopy(input), kwargs))
+            if tool_exc is not None:
+                raise tool_exc
+            return SimpleNamespace(
+                content=[SimpleNamespace(text=json.dumps(payload))],
+                structured_content=copy.deepcopy(payload),
+                is_error=False,
+            )
+
+    @asynccontextmanager
+    async def fake_stdio_client(_params):
+        yield (object(), object())
+
+    mcp_module = ModuleType("mcp")
+    mcp_module.ClientSession = FakeClientSession
+    mcp_module.StdioServerParameters = FakeStdioServerParameters
+    client_module = ModuleType("mcp.client")
+    stdio_module = ModuleType("mcp.client.stdio")
+    stdio_module.stdio_client = fake_stdio_client
+    client_module.stdio = stdio_module
+    mcp_module.client = client_module
+    monkeypatch.setitem(sys.modules, "mcp", mcp_module)
+    monkeypatch.setitem(sys.modules, "mcp.client", client_module)
+    monkeypatch.setitem(sys.modules, "mcp.client.stdio", stdio_module)
+    return tool_calls
+
+
+def test_mcp_session_single_use_enforcement_with_fake_transport(monkeypatch: pytest.MonkeyPatch):
+    payload = {"ok": True, "terminal": True, "status": "completed", "result": "done"}
+    transport_calls = _install_fake_mcp_transport(monkeypatch, payload)
+    required_input = {"goal": "goal", "granted_hosts": ["example.com"], "max_time_s": 10.0}
+    host_calls = []
+
+    def fake_anthropic(**kwargs):
+        host_calls.append(kwargs)
+        return (
+            {"content": [{
+                "type": "tool_use",
+                "id": "tu1",
+                "name": "compass_solve_goal",
+                "input": copy.deepcopy(required_input),
+            }]},
+            0.001,
+            {"input_tokens": 3, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 1},
+        )
+
+    monkeypatch.setattr(runners.providers, "_anthropic_key", lambda: "offline-key")
+    monkeypatch.setattr(runners, "_anthropic_messages_call", fake_anthropic)
+    res = asyncio.run(runners._run_mcp_session_async(
+        command="python",
+        args=[],
+        env={},
+        system_prompt="system",
+        user_prompt="user",
+        max_turns=3,
+        timeout_s=10.0,
+        host_usd_cap=1.0,
+        tool_allowlist=frozenset({"compass_solve_goal"}),
+        single_use_tool="compass_solve_goal",
+        required_tool_input=required_input,
+    ))
+
+    assert res["status"] == "completed"
+    assert len(host_calls) == 1
+    assert [tool["name"] for tool in host_calls[0]["tools"]] == ["compass_solve_goal"]
+    assert len(transport_calls) == 1
+    assert transport_calls[0][0] == "compass_solve_goal"
+    assert transport_calls[0][1] == required_input
+    assert 9.0 < transport_calls[0][2]["read_timeout_seconds"] <= 10.0
+    assert res["tool_calls"][0]["input"] == required_input
+    assert res["terminal_tool"]["tool"] == "compass_solve_goal"
+    assert res["mcp_startup_s"] is not None
+    assert res["host_llm_s"] is not None
+    assert res["mcp_host_first_dispatch_s"] is not None
+    assert res["mcp_tool_s"] is not None
+    assert res["mcp_solve_tool_s"] is not None
+    assert res["mcp_solve_read_timeout_s"] == pytest.approx(transport_calls[0][2]["read_timeout_seconds"], abs=0.001)
+    assert res["tool_calls"][0]["read_timeout_s"] == pytest.approx(transport_calls[0][2]["read_timeout_seconds"], abs=0.001)
+    assert res["tool_calls"][0]["client_timeout_leaves_server_worker_running"] is True
+
+
+def test_mcp_session_solve_read_timeout_is_explicit_and_never_retried(monkeypatch: pytest.MonkeyPatch):
+    payload = {"ok": True, "terminal": True, "status": "completed", "result": "done"}
+    transport_calls = _install_fake_mcp_transport(
+        monkeypatch,
+        payload,
+        tool_exc=TimeoutError("timed out waiting for solve response"),
+    )
+    required_input = {"goal": "goal", "granted_hosts": ["example.com"], "max_time_s": 10.0}
+    host_calls = []
+
+    def fake_anthropic(**kwargs):
+        host_calls.append(kwargs)
+        return (
+            {"content": [{
+                "type": "tool_use",
+                "id": "tu1",
+                "name": "compass_solve_goal",
+                "input": copy.deepcopy(required_input),
+            }]},
+            0.001,
+            {"input_tokens": 3, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 1},
+        )
+
+    monkeypatch.setattr(runners.providers, "_anthropic_key", lambda: "offline-key")
+    monkeypatch.setattr(runners, "_anthropic_messages_call", fake_anthropic)
+    res = asyncio.run(runners._run_mcp_session_async(
+        command="python",
+        args=[],
+        env={},
+        system_prompt="system",
+        user_prompt="user",
+        max_turns=3,
+        timeout_s=10.0,
+        host_usd_cap=1.0,
+        tool_allowlist=frozenset({"compass_solve_goal"}),
+        single_use_tool="compass_solve_goal",
+        required_tool_input=required_input,
+    ))
+
+    assert res["status"] == "timeout"
+    assert "read_timeout_seconds=" in res["error"]
+    assert "does not hard-kill the server worker" in res["error"]
+    assert res["mcp_solve_read_timeout_s"] is not None
+    assert res["mcp_solve_tool_s"] is not None
+    assert len(host_calls) == 1
+    assert len(transport_calls) == 1
+
+
+def test_mcp_session_rejects_wrong_single_use_input_before_tool_execution(monkeypatch: pytest.MonkeyPatch):
+    payload = {"ok": True, "terminal": True, "status": "completed", "result": "done"}
+    transport_calls = _install_fake_mcp_transport(monkeypatch, payload)
+    required_input = {"goal": "goal", "granted_hosts": ["example.com"]}
+
+    def fake_anthropic(**kwargs):
+        wrong = copy.deepcopy(required_input)
+        wrong["goal"] = "wrong goal"
+        return (
+            {"content": [{"type": "tool_use", "id": "tu1", "name": "compass_solve_goal", "input": wrong}]},
+            0.001,
+            {"input_tokens": 3, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 1},
+        )
+
+    monkeypatch.setattr(runners.providers, "_anthropic_key", lambda: "offline-key")
+    monkeypatch.setattr(runners, "_anthropic_messages_call", fake_anthropic)
+    res = asyncio.run(runners._run_mcp_session_async(
+        command="python",
+        args=[],
+        env={},
+        system_prompt="system",
+        user_prompt="user",
+        max_turns=3,
+        timeout_s=10.0,
+        host_usd_cap=1.0,
+        tool_allowlist=frozenset({"compass_solve_goal"}),
+        single_use_tool="compass_solve_goal",
+        required_tool_input=required_input,
+    ))
+
+    assert res["status"] == "protocol_error"
+    assert "exact benchmark input" in res["error"]
+    assert transport_calls == []
+
+
+def test_mcp_session_missing_solve_tool_errors_before_host_call(monkeypatch: pytest.MonkeyPatch):
+    payload = {"ok": True, "terminal": True, "status": "completed", "result": "done"}
+    _install_fake_mcp_transport(monkeypatch, payload, expose_solve=False)
+
+    def fail_host_call(**kwargs):
+        raise AssertionError("host model must not be called when compass_solve_goal is unavailable")
+
+    monkeypatch.setattr(runners.providers, "_anthropic_key", lambda: "offline-key")
+    monkeypatch.setattr(runners, "_anthropic_messages_call", fail_host_call)
+    res = asyncio.run(runners._run_mcp_session_async(
+        command="python",
+        args=[],
+        env={},
+        system_prompt="system",
+        user_prompt="user",
+        max_turns=3,
+        timeout_s=10.0,
+        host_usd_cap=1.0,
+        tool_allowlist=frozenset({"compass_solve_goal"}),
+        single_use_tool="compass_solve_goal",
+        required_tool_input={"goal": "goal"},
+    ))
+
+    assert res["status"] == "error"
+    assert "does not expose required tool compass_solve_goal" in res["error"]
+    assert res["llm_calls"] == 0
+    assert res["usd_host"] == 0.0
+    assert res["host_llm_s"] is None
+    assert res["mcp_host_first_dispatch_s"] is None
+    assert res["mcp_tool_s"] is None
+    assert res["mcp_solve_tool_s"] is None
+    assert res["mcp_solve_read_timeout_s"] is None
