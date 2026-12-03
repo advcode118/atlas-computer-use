@@ -389,11 +389,11 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
             "json": parsed,
             "usd": round(float(resp.usd or 0.0), 6),
             "latency_s": round(float(resp.latency_s or (time.perf_counter() - t0)), 3),
-            "usage": dict(resp.usage or {}),
+            "usage": dict(resp.tokens or {}),
             "model": model,
             "status": "completed",
-            "attempts": 1,
-            "usd_reserved": 0.0,
+            "attempts": int(resp.attempts or 1),
+            "usd_reserved": round(float(resp.usd_held or 0.0), 6),
         }
     if model not in PRICES:
         raise ValueError(f"unknown model {model}")
