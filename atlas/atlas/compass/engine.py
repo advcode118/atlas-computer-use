@@ -1093,7 +1093,9 @@ class CompassEngine:
                 raise TypeError("operator_allowed_hosts must be an iterable of host strings or None")
             hosts: list[str] = []
             for host in operator_allowed_hosts:
-                canonical = canonical_operator_host_pattern(str(host))
+                if not isinstance(host, str):
+                    raise TypeError("operator_allowed_hosts entries must be host strings")
+                canonical = canonical_operator_host_pattern(host)
                 if canonical not in hosts:
                     hosts.append(canonical)
             self._operator_allowed_hosts = tuple(hosts)
@@ -2501,7 +2503,10 @@ class CompassEngine:
         try:
             if action_policy is None and self._active_operator_hosts() is not None:
                 operator_hosts = self._active_operator_hosts()
-                action_policy = lambda action: self._interactive_host_policy_error(action, operator_hosts)
+
+                def action_policy(action: CompassAction) -> str | None:
+                    return self._interactive_host_policy_error(action, operator_hosts)
+
             terminal = self._execute_replayed_plan(record, tracker, action_policy=action_policy)
         except DeadlineExceeded:
             self._discard_replay_evidence(evidence_snapshot)
