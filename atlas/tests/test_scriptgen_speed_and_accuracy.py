@@ -405,3 +405,33 @@ def test_absence_target_matches_tolerates_filler_nouns_but_rejects_wrong_entity_
     assert sg._absence_target_matches("PHP version 99.9", task)
     assert not sg._absence_target_matches("PHP 8.3", task)
     assert not sg._absence_target_matches("Python 99.9", task)
+
+
+def test_fast_write_model_used_on_contextual_shot_one_and_escalates_on_repair(monkeypatch, tmp_path):
+    seen = []
+
+    def fake_llm(model, system, user, **kw):
+        if system == sg.WRITER:
+            seen.append(("write", model, kw.get("effort")))
+            return {"json": {"shape": "read value", "params": {}, "code": "def run(page, params):\n    return '42'\n"},
+                    "text": "{}", "usd": 0, "latency_s": 0}
+        verdict = "fail" if sum(1 for k, _, _ in seen if k == "verify") == 0 else "pass"
+        seen.append(("verify", model, kw.get("effort")))
+        return {"json": {"verdict": verdict, "answer_span": "42", "reason": "retry"},
+                "text": "{}", "usd": 0, "latency_s": 0}
+
+    monkeypatch.setenv("ATLAS_FAST_WRITE_MODEL", "fast-writer")
+    monkeypatch.setattr(sg, "OUT", tmp_path)
+    monkeypatch.setattr(sg.llm, "call", fake_llm)
+    monkeypatch.setattr(sg, "execute", lambda path, **kw: {"answer": "42", "error": None,
+        "final_url": "https://example.test/", "final_text": "value 42", "full_text": "value 42",
+        "final_links": [], "requests": [], "evidence": [], "downloads": [], "run_s": 0.01})
+    monkeypatch.setattr(sg, "map_context", lambda *a, **k: "Start-page live structure:\n  title: x")
+    monkeypatch.setattr(sg.store, "get", lambda site, version=None: _map())
+    out = sg.solve_script({"task": "Read the value", "site": "example.test", "start_url": "https://example.test/",
+                           "id": "fast-escalate"}, "full-writer", max_writes=2, reuse=False)
+    assert out["verified"] is True
+    assert [row for row in seen if row[0] == "write"] == [
+        ("write", "fast-writer", "low"),
+        ("write", "full-writer", "medium"),
+    ]

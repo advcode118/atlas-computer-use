@@ -1550,13 +1550,15 @@ def _compass_mcp_system_prompt() -> str:
         "verified action exists.\n"
         "3. For unmapped read-only sites where start_url is known, call compass_run_step directly in parallel "
         "(multiple compass_run_step calls in ONE assistant turn, or compass_run_batch) — do NOT waste an extra turn "
-        "calling compass_ensure_map first.\n"
+        "calling compass_ensure_map first. Use task_kind='extract_value' for specific scalar/field lookups on a page "
+        "(use extract_records only when you need all rows of a table or an exhaustive absence check).\n"
         "4. Use compass_compute for arithmetic, date gaps, filtering, or comparisons over @step.output receipts. "
         "Safe compute functions: len, sum, min, max, sorted, round, abs, int, float, str, bool, list, pluck, where, "
         "first, join, get, replace, lower, upper, strip, lstrip, rstrip, removeprefix, removesuffix, startswith, "
         "endswith, split, any, all, zip, enumerate, date_iso, date_diff_days, parse_date, fromisoformat, strptime, "
-        "days_between. Example: date_diff_days(date_iso(a), date_iso(b)). You may emit compass_compute and "
-        "compass_finish in the SAME assistant turn (referencing @<calc_id>.output in compass_finish) when straightforward.\n"
+        "days_between. Compute date_diff_days(date_iso(a), date_iso(b)) in ONE compass_compute call (do NOT split "
+        "date_iso into separate turns), and emit compass_compute + compass_finish in the SAME assistant turn "
+        "(referencing @<calc_id>.output in compass_finish) whenever straightforward.\n"
         "5. Absent-item checks on HTTP-200 index/release tables: use task_kind='extract_records' to extract all raw rows "
         "from the table (do NOT ask the leaf to guess absence in the target's wording), then check membership in "
         "compass_compute (e.g. len(where(rows, 'version', '==', target)) > 0) and call compass_abstain(result=None).\n"
@@ -1591,7 +1593,7 @@ def run_compass_mcp(
         env["PYTHONPATH"] = f"{atlas_pkg_root}{os.pathsep}{existing_pp}" if existing_pp else atlas_pkg_root
         mcp_leaf_model = (os.environ.get("ATLAS_LEAF_MODEL") or "").strip() or COMPASS_LEAF_MODEL
         env["ATLAS_COMPASS_LEAF_MODEL"] = mcp_leaf_model
-        for cap_key in ("ATLAS_CAP_USD", "ATLAS_ANTHROPIC_CAP_USD", "ATLAS_VERIFY_MODEL", "ATLAS_LEAF_MODEL"):
+        for cap_key in ("ATLAS_CAP_USD", "ATLAS_ANTHROPIC_CAP_USD", "ATLAS_VERIFY_MODEL", "ATLAS_LEAF_MODEL", "ATLAS_FAST_WRITE_MODEL"):
             if cap_key in os.environ:
                 env[cap_key] = os.environ[cap_key]
 

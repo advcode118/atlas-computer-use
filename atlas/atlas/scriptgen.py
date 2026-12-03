@@ -131,7 +131,7 @@ Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "n
 - Verified absence (extract_records or found:false): pass with scope="results_region" on explicit 0-results/404 pages,
   OR scope="exhaustive_index" on an authoritative index/table/history page listing all existing items where the target
   never appears and evidence_span quotes a verbatim heading or table row from the page. Blank pages/errors never qualify.
-- On verdict="pass", leave "reason" and "next" empty (""). On verdict="fail", put the exact corrective step in `next`."""
+- On verdict="pass", leave "reason" and "next" empty (""). On verdict="fail", put a concise (<=2 sentences) reason and exact corrective step in `next`."""
 
 MATCHER = """You match a new task on one website to saved, verified scripts. Each saved script answers one kind of
 question (its shape) and takes slot values. Return JSON {"key": "<shape key or empty>", "params": {"slot": "value"},
@@ -5889,8 +5889,14 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         has_start_context = "Start-page live structure:" in write_ctx()
         return "low" if out.get("shots", 0) == 0 and has_start_context else "medium"
 
+    def write_model() -> str:
+        fast = (os.environ.get("ATLAS_FAST_WRITE_MODEL") or "").strip()
+        if fast and out.get("shots", 0) == 0 and not feedback and "Start-page live structure:" in write_ctx():
+            return fast
+        return model
+
     def write_call(extra: str = "", tag: str = ""):
-        return _llm(model, WRITER, write_ctx() + extra, what="write", max_out=3000, effort=write_effort(),
+        return _llm(write_model(), WRITER, write_ctx() + extra, what="write", max_out=3000, effort=write_effort(),
                     tag=f"script:{task.get('id', '')}{tag}")
 
     feedback = ""

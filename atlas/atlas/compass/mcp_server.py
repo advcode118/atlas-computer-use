@@ -239,6 +239,11 @@ def run_stdio_server(policy: CompassMCPPolicy) -> int:
         exit_code = 2
     finally:
         manager.close_all()
+        try:
+            from .. import scriptgen as _sg  # noqa: PLC0415
+            _sg.drain_compile_threads(timeout_s=3.0)
+        except Exception:  # noqa: BLE001 - best-effort compile flush on shutdown
+            pass
     return exit_code
 
 
