@@ -1405,7 +1405,15 @@ async def _run_mcp_session_async_impl(
                                     should_stop = True
                                 elif tname in stop_on_tools and not is_err:
                                     # Backstop for older Compass servers that omit the trusted terminal projection.
-                                    if isinstance(parsed, dict) and parsed.get("ok") is True:
+                                    # Never stop on an explicitly non-terminal or refused response (e.g. recoverable
+                                    # compass_finish refusal with terminal=False, status='refused', ok=True).
+                                    if (
+                                        isinstance(parsed, dict)
+                                        and parsed.get("ok") is True
+                                        and parsed.get("terminal") is not False
+                                        and str(parsed.get("status") or "").strip().lower()
+                                        not in {"refused", "active", "error", "failed"}
+                                    ):
                                         terminal_tool = {"tool": tname, "response": parsed}
                                         should_stop = True
 
@@ -1732,7 +1740,12 @@ def run_compass_mcp(
         if answer is None and terminal_status in {"abstained", "approval_required", "not_found"}:
             answer = reason
         error = None if terminal_status in {"completed", "not_found"} else reason
-    elif t_name == "compass_finish" and t_resp.get("ok") is not False:
+    elif (
+        t_name == "compass_finish"
+        and t_resp.get("ok") is not False
+        and t_resp.get("terminal") is not False
+        and str(t_resp.get("status") or "").strip().lower() != "refused"
+    ):
         # Compatibility with older/fake servers that accepted finish but omitted trusted terminal fields.
         status = "completed"
         answer = t_resp.get("result")
