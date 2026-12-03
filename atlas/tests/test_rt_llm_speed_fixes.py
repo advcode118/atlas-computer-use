@@ -415,3 +415,21 @@ def test_validate_verified_absence_accepts_404_page_with_bound_target_and_reject
         {"task": "Does zzz-missing exist?"}, res_bare, vj_bare, "example.test", spec
     )
     assert details_bare is None and why_bare and "evidence span itself" in why_bare
+
+
+def test_llm_call_forwards_effort_for_anthropic_models(monkeypatch):
+    from atlas import providers
+    seen = []
+
+    def fake_complete(model, system, prompt, **kw):
+        seen.append(model)
+        return providers.LLMResponse(
+            text='{"ok": true}', json={"ok": True}, usd=0.001, latency_s=0.1,
+            tokens={"in": 10, "out": 5}, provider="anthropic", model="claude-sonnet-5-5",
+            billing_mode="api",
+        )
+
+    monkeypatch.setattr(providers, "complete", fake_complete)
+    llm.call("anthropic:claude-sonnet-5-5", "sys", "user", effort="low")
+    llm.call("anthropic:claude-sonnet-5-5@medium", "sys", "user", effort="low")
+    assert seen == ["anthropic:claude-sonnet-5-5@low", "anthropic:claude-sonnet-5-5@medium"]

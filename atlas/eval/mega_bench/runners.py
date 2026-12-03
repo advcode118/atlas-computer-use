@@ -834,7 +834,7 @@ def run_compass_autonomous(
     t0 = time.perf_counter()
     with isolated_atlas_store(store_root):
         engine = CompassEngine(
-            compass_model=COMPASS_PLANNER_MODEL,
+            compass_model=(os.environ.get("ATLAS_PLANNER_MODEL") or "").strip() or COMPASS_PLANNER_MODEL,
             leaf_model=(os.environ.get("ATLAS_LEAF_MODEL") or "").strip() or COMPASS_LEAF_MODEL,
             commit_approved=False,
             max_parallel=3,

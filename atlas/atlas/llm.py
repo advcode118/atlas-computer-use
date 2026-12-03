@@ -370,10 +370,15 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
         prompt_text = user
         if json_mode and json_schema is None and "json" not in prompt_text.lower():
             prompt_text = prompt_text + "\n\nAnswer with one JSON object."
+        provider_model = (
+            f"{model}@{effort}"
+            if (effort and "@" not in model and effort in providers._ANTHROPIC_API_EFFORTS)
+            else model
+        )
         t0 = time.perf_counter()
         try:
             resp = providers.complete(
-                model, system, prompt_text, json_schema=json_schema, timeout_s=rem_timeout,
+                provider_model, system, prompt_text, json_schema=json_schema, timeout_s=rem_timeout,
                 max_output_tokens=max_out, max_attempts=max_attempts,
             )
         except TimeoutError as e:
