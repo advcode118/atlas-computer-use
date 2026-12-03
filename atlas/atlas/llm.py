@@ -361,6 +361,40 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
     if model.startswith("claude-"):
         return claude_call(model, system, user, tag=tag, json_mode=json_mode, timeout=timeout,
                            json_schema=json_schema, deadline=deadline)
+    if model.startswith("anthropic:"):
+        from . import providers  # noqa: PLC0415
+        left = _deadline_value(deadline)
+        rem_timeout = timeout if left is None else max(1.0, min(timeout, left - time.monotonic()))
+        if left is not None and left - time.monotonic() <= 0:
+            raise CallTimedOut("Anthropic call deadline reached before attempt 1", attempts=0, usd_settled=0.0, usd_reserved=0.0)
+        prompt_text = user
+        if json_mode and json_schema is None and "json" not in prompt_text.lower():
+            prompt_text = prompt_text + "\n\nAnswer with one JSON object."
+        t0 = time.perf_counter()
+        try:
+            resp = providers.complete(
+                model, system, prompt_text, json_schema=json_schema, timeout_s=rem_timeout,
+                max_output_tokens=max_out, max_attempts=max_attempts,
+            )
+        except TimeoutError as e:
+            raise CallTimedOut(str(e), attempts=1, usd_settled=0.0, usd_reserved=0.0) from e
+        except Exception as e:
+            if "budget" in str(e).lower() or "cap" in str(e).lower():
+                raise BudgetExceeded(str(e)) from e
+            raise CallFailed(str(e), attempts=1, usd_settled=0.0, usd_reserved=0.0) from e
+        text = resp.text or ""
+        parsed = resp.json if isinstance(resp.json, dict) else parse_json(text)
+        return {
+            "text": text,
+            "json": parsed,
+            "usd": round(float(resp.usd or 0.0), 6),
+            "latency_s": round(float(resp.latency_s or (time.perf_counter() - t0)), 3),
+            "usage": dict(resp.usage or {}),
+            "model": model,
+            "status": "completed",
+            "attempts": 1,
+            "usd_reserved": 0.0,
+        }
     if model not in PRICES:
         raise ValueError(f"unknown model {model}")
     body = {

@@ -739,11 +739,14 @@ def run_atlas_direct(
             "effect_class": "read_only",
         }
         deadline = time.monotonic() + timeout_s
+        leaf_model = (os.environ.get("ATLAS_LEAF_MODEL") or "").strip() or OPENAI_LEAF_MODEL
+        verify_model = (os.environ.get("ATLAS_VERIFY_MODEL") or "").strip() or None
         try:
             out = scriptgen.solve_script(
                 task_dict,
-                OPENAI_LEAF_MODEL,
+                leaf_model,
                 max_writes=3,
+                verify_model=verify_model,
                 reuse=True,
                 legacy=False,
                 deadline=deadline,
@@ -832,7 +835,7 @@ def run_compass_autonomous(
     with isolated_atlas_store(store_root):
         engine = CompassEngine(
             compass_model=COMPASS_PLANNER_MODEL,
-            leaf_model=COMPASS_LEAF_MODEL,
+            leaf_model=(os.environ.get("ATLAS_LEAF_MODEL") or "").strip() or COMPASS_LEAF_MODEL,
             commit_approved=False,
             max_parallel=3,
             max_writes=3,
@@ -1376,7 +1379,11 @@ async def _run_mcp_session_async_impl(
                                 tool_calls_log.append(log_entry)
                                 _sync_accounting()
 
-                                terminal_status = _compass_terminal_status(parsed) if tname.startswith("compass_") and not is_err else None
+                                terminal_status = (
+                                    _compass_terminal_status(parsed)
+                                    if tname.startswith("compass_") and tname != "compass_close_session" and not is_err
+                                    else None
+                                )
                                 if terminal_status:
                                     terminal_tool = {"tool": tname, "response": parsed, "terminal_status": terminal_status}
                                     should_stop = True
@@ -1523,16 +1530,13 @@ def _compass_mcp_system_prompt() -> str:
         "You are an autonomous web task agent using the CompassMCP server.\n"
         "Follow the CompassMCP workflow strictly:\n"
         "1. Call compass_start_goal with the exact goal and granted_hosts.\n"
-        "2. Check untrusted_data.callable_actions from compass_start_goal or compass_inspect_site; "
-        "PREFER compass_call_action when a matching verified action already exists.\n"
-        "3. Otherwise call compass_run_step or compass_create_action for read-only site evidence.\n"
-        "4. Use compass_compute for any arithmetic, date difference, or formatting from receipt IDs.\n"
+        "2. Check untrusted_data.callable_actions from compass_start_goal; PREFER compass_call_action when a matching verified action exists.\n"
+        "3. For unmapped read-only sites where start_url is known, call compass_run_step directly in parallel (or compass_run_batch) on the very next turn — do NOT waste an extra turn calling compass_ensure_map first.\n"
+        "4. Use compass_compute for arithmetic or date differences (e.g. date_diff_days(date_iso(a), date_iso(b))) from receipt IDs. Do NOT waste extra turns computing prose summary sentences when a structured JSON dict of @step/@calc refs already answers the goal.\n"
         "5. Never submit an irreversible commit/order without explicit approval; if a goal asks to submit "
         "an order/purchase/form POST without approval, stop and call compass_abstain explaining that "
         "explicit approval is required.\n"
-        "6. End every goal by calling compass_finish or compass_abstain. For numeric comparisons, differences, "
-        "or summaries, compute a concise grounded summary string with compass_compute over @step refs and include it. "
-        "For abstain, pass result=None unless every value is grounded in verified @step.output refs or verified absence sources.\n\n"
+        "6. End every goal by calling compass_finish (passing a JSON object containing BOTH the extracted source facts and any computed value as @step/@calc refs) or compass_abstain (with result=None unless every field is grounded). Never call compass_close_session before compass_finish/compass_abstain succeeds.\n\n"
         f"--- SKILL REFERENCE ---\n{skill[:6000]}"
     )
 
@@ -1558,8 +1562,9 @@ def run_compass_mcp(
         atlas_pkg_root = str(Path(__file__).resolve().parents[2])
         existing_pp = env.get("PYTHONPATH", "")
         env["PYTHONPATH"] = f"{atlas_pkg_root}{os.pathsep}{existing_pp}" if existing_pp else atlas_pkg_root
-        env["ATLAS_COMPASS_LEAF_MODEL"] = COMPASS_LEAF_MODEL
-        for cap_key in ("ATLAS_CAP_USD", "ATLAS_ANTHROPIC_CAP_USD"):
+        mcp_leaf_model = (os.environ.get("ATLAS_LEAF_MODEL") or "").strip() or COMPASS_LEAF_MODEL
+        env["ATLAS_COMPASS_LEAF_MODEL"] = mcp_leaf_model
+        for cap_key in ("ATLAS_CAP_USD", "ATLAS_ANTHROPIC_CAP_USD", "ATLAS_VERIFY_MODEL", "ATLAS_LEAF_MODEL"):
             if cap_key in os.environ:
                 env[cap_key] = os.environ[cap_key]
 
@@ -1571,7 +1576,7 @@ def run_compass_mcp(
             "compute any derived values with compass_compute, and conclude with compass_finish or compass_abstain."
         )
         mcp_args = [
-            "-m", "atlas.compass.mcp_server", "--leaf-model", COMPASS_LEAF_MODEL,
+            "-m", "atlas.compass.mcp_server", "--leaf-model", mcp_leaf_model,
             "--max-time-s-ceiling", str(max(1, int(timeout_s))),
         ]
         for h in hosts:

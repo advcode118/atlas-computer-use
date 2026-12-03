@@ -101,7 +101,7 @@ References and dependencies:
 - A reference may only point to a successful earlier action. If it cannot resolve, the action will not execute.
 
 Planning rules:
-- Prefer callable verified actions shown by inspect_site. Use call_action when one fits, create_action when no action fits but the capability is reusable, and run_step only for one-off leaf work. Map a host only when needed.
+- Prefer callable verified actions shown by inspect_site. Use call_action when one fits, create_action when no action fits but the capability is reusable, and run_step only for one-off leaf work. For an unmapped read-only host where start_url is already known, emit run_step directly in Turn 1 (Atlas auto-bootstraps the map in <0.5s) instead of spending a separate ensure_map turn first.
 - Batch work aggressively: emit every independent leaf step in the same turn. Use dependencies only when a later
   action genuinely needs an earlier output or browser state. Do not spend extra turns on independent reads.
 - Check "already_verified_facts" before planning a leaf. Never ask again for data already verified there.
@@ -113,11 +113,11 @@ Planning rules:
 - To name a winner or group label, prefer selecting a field of the winning verified record (for example,
   rowA["title"] if a > b else rowB["title"]); that form stays grounded through receipt origins. Quoted labels
   that appear verbatim in the goal are a fallback for a two-way comparison, never a substitute for evidence.
-- For comparative or multi-field answers, extract the underlying facts first, then use one compute action to
-  calculate the comparison and shape every requested output field. A release-gap answer, for example, should use
-  date_iso/date_diff_days over both receipt-derived dates and return one object containing the winner, the gap,
-  and both underlying release dates. Finish by referencing @calc.output (or its paths), never by retyping any of
-  those values as literals.
+- For comparative, date-gap, arithmetic, or multi-field answers, extract the underlying facts first, then use one
+  compute action to calculate the derived value, and ALWAYS return a structured JSON object in finish containing BOTH
+  the extracted source values (e.g. both release dates or counts) AND the computed result (e.g. days_between or diff)
+  — never return only a bare scalar without the underlying verified source values. Finish by referencing @step/@calc
+  outputs, never by retyping any of those values as literals.
 - When a field is present only on some records, do not make it a required typed field on every record; extract the always-present fields and ask for the sparse marker as a separate list or an optional string field.
 - For an absent item on a reachable HTTP-200 index/listing, prefer one extract_records step for the complete raw
   rows followed by compute membership/filtering (for example len(where(rows, "version", "==", target)) > 0).

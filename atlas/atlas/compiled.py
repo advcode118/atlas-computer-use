@@ -2659,7 +2659,28 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
                     return None, f"GET search results ({status}) do not link the final page"
                 hops = [hop]
         try:
-            html, url, status = _logged_fetch(final_url, compile_requests)
+            html, url, status = "", final_url, 0
+            # Inside compile build (never replay), reuse a fresh preflight probe body when fetch is unmocked,
+            # saving a redundant network round-trip on the cold save critical path.
+            if getattr(fetch, "__module__", "") == "atlas.compiled" and not hops:
+                try:
+                    from . import siteprobe  # noqa: PLC0415
+                    now_ts = time.time()
+                    with siteprobe._LOCK:
+                        for (c_url, _env), (ts, val) in list(siteprobe._CACHE.items()):
+                            if (c_url == final_url or val.get("final_url") == final_url) and now_ts - ts < siteprobe.TTL_S:
+                                body = val.get("body_text") or ""
+                                if body and val.get("status") == 200 and not val.get("policy_blocked"):
+                                    ctype = str(val.get("content_type") or "").lower()
+                                    if "text/plain" in ctype:
+                                        body = _wrap_plain_text_as_html(body)
+                                    html, url, status = body, str(val.get("final_url") or final_url), 200
+                                    compile_requests.append(["GET", url, True, False])
+                                    break
+                except Exception:  # noqa: BLE001
+                    html, url, status = "", final_url, 0
+            if not html:
+                html, url, status = _logged_fetch(final_url, compile_requests)
         except Exception as e:  # noqa: BLE001
             return None, f"fetch failed: {_fetch_error(e)}"
         if not _status_ok(status):

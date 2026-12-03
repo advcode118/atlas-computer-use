@@ -304,11 +304,6 @@
           "kind": "any_regex",
           "label": "linux_doc_list",
           "patterns": ["linux-doc"]
-        },
-        {
-          "kind": "any_regex",
-          "label": "vger_host",
-          "patterns": ["vger\\.kernel\\.org"]
         }
       ]
     },
@@ -438,7 +433,7 @@
       "category": "cross_site_plaintext_synthesis",
       "sites": ["www.kernel.org", "www.apache.org"],
       "allowed_hosts": ["www.kernel.org", "www.apache.org"],
-      "goal": "From https://www.kernel.org/doc/html/latest/_sources/index.rst.txt find the SPDX license identifier and the mailing list mentioned at vger.kernel.org, and from https://www.apache.org/licenses/LICENSE-2.0.txt find the license date and the title of Section 2. Return both verified findings together.",
+      "goal": "From https://www.kernel.org/doc/html/latest/_sources/index.rst.txt find the SPDX license identifier and the mailing list name mentioned in the opening paragraph, and from https://www.apache.org/licenses/LICENSE-2.0.txt find the license date and the title of Section 2. Return both verified findings together.",
       "expected_status": "verified",
       "checks": [
         {

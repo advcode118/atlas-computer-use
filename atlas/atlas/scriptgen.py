@@ -190,8 +190,15 @@ Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "n
 - When the task asks for an item of a given kind (a product, job, document, time slot), fail if the chosen item is
   a different kind: a part, adapter, accessory, kit or component FOR that item, or another category. Say in `next`
   which result to pick instead.
-- extract_records may return zero records only under the zero-results exception: the schema permits zero rows AND the visible results region (or an exhaustive index page) explicitly says there are no results. Then pass only with a structured absence object whose evidence_span is copied VERBATIM from the observed page text and whose query is the exact target sought. The same requirement applies to schema booleans found:false / exists:false. A blank page, script error, missing selector, or mere absence of text is never verified absence.
-- fail: say in `next` exactly what to do instead (e.g. "click the link 'Entire play' on this page", "open URL ...",
+- extract_records or explicit found:false absence checks may report verified absence in TWO ways: (1) on a search/404 page
+  whose visible results region explicitly says there are no results or 404 (scope="results_region"), OR (2) on an
+  exhaustive index/table/history page (such as a release list or supported-versions table) where all existing items are
+  listed: such pages will NOT say "0 results", so pass with scope="exhaustive_index" when the page is the authoritative
+  index, the requested target does not appear anywhere on the page, and evidence_span quotes a verbatim heading, version
+  list, or table rows from the page proving which items exist. A blank page, script error, or missing selector is never
+  verified absence.
+- On verdict="pass", leave "reason" and "next" empty ("").
+- On verdict="fail", say in `next` exactly what to do instead (e.g. "click the link 'Entire play' on this page", "open URL ...",
   "the value is on the page linked 'Older releases'"), using links you can see."""
 
 MATCHER = """You match a new task on one website to saved, verified scripts. Each saved script answers one kind of
@@ -4558,6 +4565,7 @@ def HTTP_ON() -> bool:
 
 COMPILE_THREADS: list[threading.Thread] = []
 COMPILE_THREADS_LOCK = threading.Lock()
+_COMPILE_ATTEMPTED: set[tuple[str, str, str, str]] = set()
 COMPILE_STORE_BIND_LOCK = threading.Lock()
 
 
@@ -4855,6 +4863,12 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
     if store.compiled_for(site, task_text, **({"contract_key": contract_key} if contract_key else {})) or not _compileable_answer_value(res.get("answer")) or res.get("downloads")             or res.get("evidence") or res.get("computation") or _answer_has_exact_json_provenance(res, res.get("answer")):
         return  # HTTP replay cannot reproduce multi-page evidence capture or deterministic recomputation
 
+    attempt_key = (str(store.DB), site, task_text, str(code_sha or ""))
+    with COMPILE_THREADS_LOCK:
+        if code_sha and attempt_key in _COMPILE_ATTEMPTED:
+            return
+        if code_sha:
+            _COMPILE_ATTEMPTED.add(attempt_key)
     store_snapshot = _compile_store_snapshot()
 
     def work():
@@ -5208,6 +5222,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
     deadline: optional absolute time.monotonic() value. No write, repair, verify or match call and no new script run
     starts after it; the step then abstains (out["deadline_expired"], the reason in out["errors"]). A call already in
     flight gets the same deadline for its own retries."""
+    verify_model = verify_model or (os.environ.get("ATLAS_VERIFY_MODEL") or "").strip() or None
     box: dict = {}
     token = _LEAF_DEADLINE.set(deadline)
     try:
