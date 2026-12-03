@@ -112,7 +112,7 @@ def test_static_html_automap_bootstraps_without_chromium_and_persists_digest(iso
     m, info = automap.ensure_map(site, static_site + "/page", log=QUIET)
     assert m is not None and info["mapped"] is True
     assert info["fast_bootstrap"] == "single_page_http"
-    assert StaticHandler.hits == ["/page", "/robots.txt"]
+    assert sorted(StaticHandler.hits) == ["/page", "/robots.txt"]
     template = m["templates"][0]
     assert template["evidence_only"] is True and template["browser_verified"] is False
     assert {f["selector"] for f in template["fields"]} >= {"h1", "p"}
@@ -135,7 +135,7 @@ def test_inline_txt_seed_bootstraps_as_a_pre_field_without_chromium(isolated, st
     m, info = automap.ensure_map(site, static_site + "/notes.txt", log=QUIET)
     assert m is not None and info["mapped"] is True
     assert info["fast_bootstrap"] == "single_page_http"
-    assert StaticHandler.hits == ["/notes.txt", "/robots.txt"]
+    assert sorted(StaticHandler.hits) == ["/notes.txt", "/robots.txt"]
     field = next(f for f in m["templates"][0]["fields"] if f["name"] == "pre")
     assert field["selector"] == "pre" and field["stability"] == 1.0
     page = m["pages"][0]

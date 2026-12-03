@@ -162,8 +162,11 @@ Rules:
   locators. For a search box use search_form(page, input_sel, query), not fill() + press("Enter"): many sites open
   a search pop-up when the box is focused (e.g. Read the Docs), and a value fill()ed into the original box is lost.
   Results may then be in the pop-up: page.locator(...) finds links there too.
-- Stay on the site. No other imports, no files, no network calls besides the page. Under 40 lines. Raise
-  RuntimeError("why") if the page is not what you expected instead of returning a guess."""
+- Stay on the site. No other imports, no files, no network calls besides the page. Keep the script concise (typically
+  8-20 lines, under 40 lines) using the provided start-page structure directly. If the task explicitly asks to verify
+  existence or abstain when a target is absent and you confirm on the authoritative index/404 page that the target is
+  missing, return {"found": False, "absent_target": "<target>", "evidence_span": "<verbatim heading or row from page>"}.
+  Otherwise raise RuntimeError("why") if the page is not what you expected instead of returning a guess."""
 
 VERIFIER = """You check whether a browser script finished a task. You see the task, the script's answer, and what
 was on the final page (URL, headings, links, text). Be strict: a wrong "pass" is much worse than a "fail".
@@ -528,11 +531,12 @@ def _start_page_structure_block(digest: dict, task_text: str) -> str:
         lines.append("  headings: " + json.dumps(headings[:15], ensure_ascii=False))
     tables = [t for t in (digest.get("tables") or []) if isinstance(t, dict)]
     for i, table in enumerate(tables[:4], 1):
-        headers = [" ".join(str(c).split()) for c in (table.get("headers") or [])[:12]]
+        headers = [f"[{idx}] {' '.join(str(c).split())}"
+                   for idx, c in enumerate((table.get("headers") or [])[:12])]
         rows = []
         for row in (table.get("sample_rows") or [])[:2]:
             if isinstance(row, (list, tuple)):
-                rows.append([" ".join(str(c).split())[:100] for c in row[:12]])
+                rows.append([f"[{idx}] {' '.join(str(c).split())[:100]}" for idx, c in enumerate(row[:12])])
         lines.append(f"  table {i}: headers {json.dumps(headers, ensure_ascii=False)}; "
                      f"sample rows {json.dumps(rows, ensure_ascii=False)}")
     keywords = _task_keywords(task_text)
@@ -1426,10 +1430,23 @@ def absence_boolean_fields(answer, schema) -> list[str]:
     return out
 
 
+def _is_explicit_absence_dict(ans) -> bool:
+    """Explicit verified-absence dict returned on a read-only extract_value absence/existence task."""
+    return (
+        isinstance(ans, dict)
+        and ans.get("found") is False
+        and isinstance(ans.get("absent_target"), str) and bool(ans["absent_target"].strip())
+        and isinstance(ans.get("evidence_span"), str) and bool(ans["evidence_span"].strip())
+        and set(ans).issubset({"found", "absent_target", "evidence_span", "status"})
+    )
+
+
 def absence_candidate(res: dict, spec: contract.StepSpec | None) -> bool:
     ans = res.get("answer")
     if spec is not None and spec.task_kind == "extract_records" and isinstance(ans, list) and not ans:
         return contract.schema_allows_empty_records(spec.output_schema)
+    if (spec is None or (spec.task_kind == "extract_value" and spec.output_schema is None)) and _is_explicit_absence_dict(ans):
+        return True
     return bool(spec is not None and absence_boolean_fields(ans, spec.output_schema))
 
 
@@ -1740,6 +1757,13 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
             return schema_bad
         return postcondition_error()
     if isinstance(ans, dict):
+        if schema is None and _is_explicit_absence_dict(ans):
+            page = page_text(res)
+            span = ans["evidence_span"]
+            if span not in page:
+                return f"field 'evidence_span' value {span[:120]!r} is not verbatim on the final page"
+            remember_notes()
+            return postcondition_error()
         field_types = contract.schema_field_types(schema)
         page = page_text(res)
         controls = res.get("final_control_states") or res.get("control_states")
@@ -1898,6 +1922,8 @@ def apply_quote(res: dict, vj: dict, schema: dict | None = None) -> str | None:
             return contract.validate_output_contract(ans, schema)
         return None
     if isinstance(ans, dict):
+        if schema is None and _is_explicit_absence_dict(ans):
+            return None
         q = vj.get("answer_fields")
         if isinstance(q, dict):
             page, dl, new = page_text(res), download_values(res), dict(ans)
@@ -3941,16 +3967,20 @@ def _answer_located_for_verifier(res: dict, limit: int) -> bool:
 def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> dict:
     """Verifier call(s) on a finished run; an unreadable verdict is asked again, never counted as a fail."""
     spec = contract.StepSpec.from_task(task)
-    lean = _answer_located_for_verifier(res, 4500)
-    limit = 4500 if lean else 12000
+    is_simple = (not absence_candidate(res, spec) and not res.get("evidence")
+                 and res.get("computation") is None and not res.get("downloads"))
+    lean_tight = is_simple and bool(answer_window(res, 1800) or _answer_contexts(res))
+    lean = lean_tight or _answer_located_for_verifier(res, 4500)
+    limit = 1800 if lean_tight else (4500 if lean else 12000)
+    tw = "" if lean_tight else task_window(res, task["task"], limit)
     vin = ("Task: " + str(task['task']) + chr(10)
            + (f"Start URL: {task['start_url']}" + chr(10) if task.get("start_url") else "")
            + (f"Answer format: {task['answer_format']}" + chr(10) if task.get("answer_format") else "")
-           + _contract_prompt(spec, verifier=True) + chr(10) + observe_text(res, limit=limit)
-           + task_window(res, task["task"], limit))
+           + _contract_prompt(spec, verifier=True) + chr(10) + observe_text(res, limit=limit) + tw)
+    max_out = 1200
     vj = {}
     for _ in range(2):
-        v = _llm(model, VERIFIER, vin, what="verify", max_out=1200, effort=_env_effort("ATLAS_VERIFY_EFFORT", "low"),
+        v = _llm(model, VERIFIER, vin, what="verify", max_out=max_out, effort=_env_effort("ATLAS_VERIFY_EFFORT", "low"),
                      tag=f"verify:{task.get('id', '')}")
         spend(v, "verify_llm")
         vj = v["json"] if isinstance(v["json"], dict) and v["json"].get("verdict") in ("pass", "fail") else {}
@@ -5605,7 +5635,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                                         **exact_contract_kwargs)
                 if indexed is False:
                     out["errors"].append("not indexed: the shape changed while this task was being solved")
-                elif indexed and HTTP_ON() and entry.get("path"):
+                elif indexed and how != "exact" and HTTP_ON() and entry.get("path"):
                     compile_entry = {**entry, "answer_sig": accepted_sig, "task_answer_sig": accepted_sig,
                                      "params": params or {}, "task_map_version": entry.get("shape_map_version")}
                     compile_after_browser_run(entry["path"], res, params or {}, entry.get("shape_code_sha"),
@@ -6192,12 +6222,17 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     sig["_start_url"] = start or ""
                     sig["_url_slot_map"] = infer_url_slot_map(code, params, sig["_final_url"])
                     reflection_paths = _donor_slot_reflection_paths(params, res, sig, start)
-                    demoted = [key for key, value in params.items()
-                               if _prose_or_metric_slot_value(value) and key not in reflection_paths]
+                    same_start_final = (
+                        bool(start) and _canonical_final_url(sig["_final_url"]) == _canonical_final_url(start)
+                    )
+                    demoted = [
+                        key for key, value in params.items()
+                        if key not in reflection_paths and (_prose_or_metric_slot_value(value) or same_start_final)
+                    ]
                     for key in demoted:
                         fixed[key] = params.pop(key)
                     if demoted:
-                        out["errors"].append("slots kept fixed: unreflectable prose/metric slots " + ", ".join(demoted[:4]))
+                        out["errors"].append("slots kept fixed: unreflectable slots " + ", ".join(demoted[:4]))
                         sig["_url_slot_map"] = infer_url_slot_map(code, params, sig["_final_url"])
                     shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
                     reason = url_slot_map_reason(code, params, sig["_final_url"], sig["_url_slot_map"])

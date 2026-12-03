@@ -23,7 +23,6 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from datetime import timedelta
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import Any
@@ -1267,9 +1266,9 @@ async def _run_mcp_session_async_impl(
                             tinput = tu.get("input") if isinstance(tu.get("input"), dict) else {}
                             res = None
                             try:
-                                # MCP 2.x accepts a timedelta read timeout. Pass it natively rather than
+                                # MCP 2.x expects float seconds for read_timeout_seconds. Pass it natively rather than
                                 # wrapping an anyio cancel scope in asyncio.wait_for.
-                                read_timeout = timedelta(seconds=max(0.001, deadline - time.monotonic()))
+                                read_timeout = max(0.5, min(90.0, deadline - time.monotonic()))
                                 try:
                                     res = await session.call_tool(tname, tinput, read_timeout_seconds=read_timeout)
                                 except TypeError as type_exc:

@@ -34,7 +34,7 @@ def test_start_page_digest_block_is_bounded_and_task_focused():
     block = sg._start_page_structure_block(_digest(), "How many SQLite downloads are shown?")
     assert "Start-page live structure:" in block
     assert '"Stable releases"' in block
-    assert '"Package", "Version"' in block
+    assert '"[0] Package", "[1] Version"' in block
     assert "SQLite download -> https://example.test/download" in block
     assert "SQLite download count is 4" in block
     assert len(block.split("focused text preview", 1)[-1]) < 2400
@@ -131,7 +131,7 @@ def test_verify_uses_low_effort_1200_tokens_and_lean_located_input(monkeypatch):
     assert vj["verdict"] == "pass"
     assert calls[0]["effort"] == "low"
     assert calls[0]["max_out"] == 1200
-    assert ("observe", 4500) in limits and ("task", 4500) in limits
+    assert ("observe", 1800) in limits
 
 
 def test_verify_keeps_wide_input_when_answer_is_not_located(monkeypatch):

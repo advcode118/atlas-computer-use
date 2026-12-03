@@ -108,6 +108,20 @@ def entry_fingerprint(code: str, fallback_url: str | None = None) -> list[str] |
     url = first_goto(code) or fallback_url
     if not url:
         return None
+    # Reuse a fresh preflight probe body when compiled.fetch has not been monkeypatched in tests,
+    # avoiding a redundant synchronous HTTP round-trip on the cold save critical path.
+    if getattr(compiled.fetch, "__module__", "") == "atlas.compiled":
+        try:
+            from . import siteprobe  # noqa: PLC0415
+            now = time.time()
+            with siteprobe._LOCK:
+                for (c_url, _env), (ts, val) in list(siteprobe._CACHE.items()):
+                    if (c_url == url or val.get("final_url") == url) and now - ts < siteprobe.TTL_S:
+                        body = val.get("body_text") or ""
+                        if body and val.get("status") == 200 and not val.get("policy_blocked"):
+                            return sorted(skeleton_tokens(body))
+        except Exception:  # noqa: BLE001
+            pass
     try:
         html, _, status = compiled.fetch(url)
     except Exception:  # noqa: BLE001 - a fingerprint is an optimisation; missing is fine

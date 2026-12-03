@@ -6,7 +6,6 @@ import json
 import sys
 import threading
 import time
-from datetime import timedelta
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -242,5 +241,5 @@ def test_independent_compass_reads_execute_concurrently_with_native_read_timeout
     assert res["status"] == "completed"
     assert max_active == 2
     assert elapsed < 0.055
-    assert timeout_types == [timedelta, timedelta]
+    assert timeout_types == [float, float]
     assert any(call.get("parallel_batch_size") == 2 for call in res["tool_calls"])

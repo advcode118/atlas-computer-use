@@ -1199,7 +1199,21 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
             return None, cached
         probe_url = (cfg.get("seeds") or [cfg.get("base_url")])[0]
         probe_kwargs = {"allowed_hosts": envelope} if envelope is not None else {}
-        pre = siteprobe.probe(probe_url, **probe_kwargs)
+        fast_mode = FAST_ON() or _concrete_start_url(start_url)
+        robots = _crawl.Robots(log, allowed_hosts=envelope) if fast_mode else None
+        if fast_mode and robots is not None:
+            # Overlap the read-only robots.txt fetch with siteprobe.probe() to shave a full network RTT off cold automap.
+            from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                f_probe = pool.submit(siteprobe.probe, probe_url, **probe_kwargs)
+                f_rob = pool.submit(robots.allowed, probe_url)
+                pre = f_probe.result()
+                try:
+                    f_rob.result()
+                except Exception:  # noqa: BLE001 - robots check will be re-evaluated deterministically below
+                    pass
+        else:
+            pre = siteprobe.probe(probe_url, **probe_kwargs)
         if pre.get("policy_blocked"):
             info["error"] = pre.get("error") or "pre-crawl probe blocked by the operator allowed host scope"
             info["denied"] = True
@@ -1212,10 +1226,10 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
             info["external_detail"] = siteprobe.external_detail(pre, stage="pre_crawl")
             return None, info
         bootstrap_data, bootstrap_reason = None, "fast bootstrap disabled"
-        fast_mode = FAST_ON() or _concrete_start_url(start_url)
         if fast_mode:
             bootstrap_url = _bootstrap_probe_url(cfg, start_url, probe_url)
-            robots = _crawl.Robots(log, allowed_hosts=envelope)
+            if robots is None:
+                robots = _crawl.Robots(log, allowed_hosts=envelope)
             if _seed_url(bootstrap_url) != _seed_url(probe_url):
                 # An appended seed must not be fetched before the crawler's robots check. The bootstrap is
                 # strictly a reuse of the preflight probe body, never a second pre-crawl GET.
