@@ -470,14 +470,16 @@ def _date_value(text: Any) -> date:
         parsed = None
     if parsed is not None:
         return parsed.date()
+    english = re.sub(r"\b(\d{1,2})(?:st|nd|rd|th)\b", r"\1", cleaned, flags=re.IGNORECASE).rstrip(".")
     formats = (
         "%B %d, %Y", "%b %d, %Y",
         "%d %B %Y", "%d %b %Y",
+        "%d %B, %Y", "%d %b, %Y",
         "%B %d %Y", "%b %d %Y",
     )
     for fmt in formats:
         try:
-            return datetime.strptime(cleaned, fmt).date()
+            return datetime.strptime(english, fmt).date()
         except ValueError:
             pass
     raise ComputeError(f"date value {cleaned[:80]!r} is not a supported ISO/RFC/English date")

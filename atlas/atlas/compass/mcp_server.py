@@ -158,7 +158,7 @@ def create_mcp_server(
     def compass_compute(
         session_id: SessionId,
         expression: Annotated[str, Field(description="Deterministic expression over inputs, e.g. date_diff_days(date_iso(a), date_iso(b)).")],
-        inputs: Annotated[dict[str, Any] | None, Field(description="Dict binding names to @step.output refs or literals.")] = None,
+        inputs: Annotated[dict[str, Any] | None, Field(description="Dict binding names to @step.output refs (bind extracted values via @refs, never copied literals, so output stays grounded for compass_finish).")] = None,
         depends_on: DependsOn = None,
         step_id: StepId = None,
     ) -> dict[str, Any]:
