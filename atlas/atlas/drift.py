@@ -116,7 +116,8 @@ def entry_fingerprint(code: str, fallback_url: str | None = None) -> list[str] |
             now = time.time()
             url_norm = url.rstrip("/")
             with siteprobe._LOCK:
-                for (c_url, _env), (ts, val) in list(siteprobe._CACHE.items()):
+                for cache_key, (ts, val) in list(siteprobe._CACHE.items()):
+                    c_url = cache_key[0] if isinstance(cache_key, tuple) else cache_key
                     c_norm = str(c_url or "").rstrip("/")
                     f_norm = str(val.get("final_url") or "").rstrip("/")
                     if (c_norm == url_norm or f_norm == url_norm) and now - ts < siteprobe.TTL_S:

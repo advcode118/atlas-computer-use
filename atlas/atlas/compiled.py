@@ -2668,7 +2668,8 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
                     now_ts = time.time()
                     final_norm = str(final_url or "").rstrip("/")
                     with siteprobe._LOCK:
-                        for (c_url, _env), (ts, val) in list(siteprobe._CACHE.items()):
+                        for cache_key, (ts, val) in list(siteprobe._CACHE.items()):
+                            c_url = cache_key[0] if isinstance(cache_key, tuple) else cache_key
                             c_norm = str(c_url or "").rstrip("/")
                             f_norm = str(val.get("final_url") or "").rstrip("/")
                             if (c_norm == final_norm or f_norm == final_norm) and now_ts - ts < siteprobe.TTL_S:

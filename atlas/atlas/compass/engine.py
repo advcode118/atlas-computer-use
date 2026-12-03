@@ -1658,6 +1658,11 @@ class CompassEngine:
         payload["action_id"] = action.id
         payload["action_type"] = action.type
         payload["diagnostic"] = action_payload["diagnostic"]
+        if action.type == "compute" and record.get("status") == "ok" and record.get("grounded") is False:
+            payload["hint"] = (
+                "compute output is UNGROUNDED because inputs contained literals instead of @step.output refs; "
+                "compass_finish will refuse this output — re-run compass_compute using @step.output refs."
+            )
         if not payload.get("terminal"):
             payload["status"] = "refused" if refused else action_payload["status"]
             payload["session_status"] = "active"
