@@ -842,6 +842,7 @@ class _ManagedSession:
         self.terminal = False
         self.closed = False
         self.closing = False
+        self.disposal_unproven = False
 
 
 class _ReadonlyRequest:
@@ -1090,25 +1091,29 @@ class CompassSessionManager:
         return candidates
 
     def _close_pruned_sessions(self, candidates: list[_ManagedSession]) -> None:
-        """Close selected sessions outside the manager lock, retaining capacity accounting while cleanup runs."""
+        """Close selected sessions outside the manager lock; failed disposal retains its capacity slot."""
         for sess in candidates:
+            disposed = False
             try:
                 with sess.cond:
                     while sess.inflight_readonly > 0:
                         sess.cond.wait()
-                    if not sess.closed:
+                    if not sess.closed or sess.disposal_unproven:
                         sess.engine.close_interactive()
                     sess.closed = True
                     sess.terminal = True
                     sess.closing = False
+                    sess.disposal_unproven = False
                     sess.cond.notify_all()
+                    disposed = True
             except Exception:  # noqa: BLE001 - eviction must fail closed and never kill the manager
                 with sess.cond:
                     sess.closed = True
                     sess.terminal = True
                     sess.closing = False
+                    sess.disposal_unproven = True
                     sess.cond.notify_all()
-            finally:
+            if disposed:
                 with self._lock:
                     if self._sessions.get(sess.session_id) is sess:
                         self._sessions.pop(sess.session_id, None)
@@ -1430,10 +1435,16 @@ class CompassSessionManager:
             while sess.inflight_readonly > 0:
                 sess.cond.wait()
             try:
-                return sess.engine.close_interactive()
-            finally:
+                payload = sess.engine.close_interactive()
+            except Exception:
                 sess.closed = True
                 sess.terminal = True
+                sess.disposal_unproven = True
+                raise
+            sess.closed = True
+            sess.terminal = True
+            sess.disposal_unproven = False
+            return payload
 
     def _expire_if_idle(self, sess: _ManagedSession) -> dict[str, Any] | None:
         close_error: Exception | None = None
@@ -1450,8 +1461,10 @@ class CompassSessionManager:
                 sess.engine.close_interactive()
             except Exception as e:  # noqa: BLE001 - expiry must return a structured payload, never raise
                 close_error = e
-        self._remove_session(sess)
-        if close_error is not None:
+        sess.disposal_unproven = close_error is not None
+        if close_error is None:
+            self._remove_session(sess)
+        else:
             return self._error(
                 "session_error",
                 "interactive session expired after idle TTL; cleanup close failed: "
@@ -2390,7 +2403,7 @@ class CompassSessionManager:
         try:
             payload = self._close_and_mark(sess)
         except Exception as e:  # noqa: BLE001 - close must report failure rather than claim release
-            self._remove_session(sess)
+            # Keep the failed session registered: its capacity is not free until disposal is proven.
             return self._error(
                 "close_failed",
                 f"interactive session close failed: {type(e).__name__}: {_safe_error_text(e, max_chars=200)}",

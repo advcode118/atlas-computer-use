@@ -1721,6 +1721,18 @@ def _browser_context(browser, entries=None, *, guard_workers=False, **options):
         raise
 
 
+def _write_request_outside_task_page(request, active_page) -> bool:
+    """Fail closed when a write belongs to a popup/background page or its owner is unknown."""
+    if active_page is None:
+        return True
+    try:
+        frame = getattr(request, "frame", None)
+        request_page = frame.page if frame is not None else None
+    except Exception:  # noqa: BLE001 - Playwright raises when the frame is not yet available
+        request_page = None
+    return request_page is not active_page
+
+
 def _set_session_parked(ctx, parked):
     # Chromium worker targets don't inherit Playwright's offline or request interception state.
     # Never accept an existing dedicated worker as parked just because its owning page froze.
@@ -2704,6 +2716,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 return _abort_route(context, route)
             ctx.route("**/*", _host_policy)
             ctx._atlas_host_policy_route_installed = True
+        active_page_cell = {"page": None}
         if write_allowance is not None or persistent:
             if not getattr(ctx, "_atlas_write_budget_route_installed", False):
                 write_context_ref = __import__("weakref").ref(ctx)
@@ -2728,6 +2741,11 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                         same_site = urllib.parse.urlsplit(url).scheme in ("http", "https")
                     if not write or not same_site or sink.get("limit") is None:
                         return route.fallback()
+                    if _write_request_outside_task_page(request, active_page_cell.get("page")):
+                        # Redirect hops in a popup/background page can bypass user routing before the
+                        # page is exposed. Writes outside the task page are therefore fail-closed.
+                        sink["over"] = True
+                        return _abort_route(context, route)
                     guard_env = getattr(context, "_atlas_write_budget_env", env) if context is not None else env
                     write_class = _write_request_class(request, guard_env, form_events=getattr(context, "_atlas_form_nav_sink", None))
                     sink.setdefault("classes", []).append(write_class)
@@ -2838,6 +2856,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             ctx.on("page", guard_popup)
         if page is None:
             page = ctx.new_page()
+        active_page_cell["page"] = page
         install_redirect_guard(page)
         visit = {"value": 0}  # main-frame navigation count: occurrence budgets are per page visit
         visited_urls = []

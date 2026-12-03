@@ -94,7 +94,7 @@ def test_idle_expiry_close_success_returns_structured_session_expired(make_manag
     assert engines[0].close_calls == 1
 
 
-def test_idle_expiry_close_failure_is_structured_redacted_and_removes_session(make_manager):
+def test_idle_expiry_close_failure_is_structured_redacted_and_retains_session(make_manager):
     manager, engines, now = make_manager()
     sid = start_fake(manager)
     sess = manager._sessions[sid]
@@ -114,7 +114,8 @@ def test_idle_expiry_close_failure_is_structured_redacted_and_removes_session(ma
     assert "password=[redacted]" in encoded
     assert "cleanup-secret" not in encoded
     assert "user@example.test" not in encoded
-    assert sid not in manager._sessions
+    assert sid in manager._sessions
+    assert sess.disposal_unproven is True
     assert sess.closed is True and sess.terminal is True
     assert engines[0].close_calls == 1
     assert engines[0].status_calls == 0
@@ -132,7 +133,7 @@ def test_idle_expiry_close_failure_in_execute_action_does_not_raise_or_execute(m
     assert payload["terminal"] is True
     assert payload["status"] == "session_error"
     assert payload["error_code"] == "session_error"
-    assert sid not in manager._sessions
+    assert sid in manager._sessions
     assert engines[0].close_calls == 1
     assert engines[0].action_calls == 0
 
@@ -157,7 +158,7 @@ def test_start_cleanup_close_failure_does_not_mask_start_error_and_is_redacted(m
     assert engines[0].close_calls == 1
 
 
-def test_explicit_close_failure_is_structured_marks_terminal_and_removes_session(make_manager):
+def test_explicit_close_failure_is_structured_marks_terminal_and_retains_session(make_manager):
     manager, engines, _now = make_manager()
     sid = start_fake(manager)
     sess = manager._sessions[sid]
@@ -173,7 +174,13 @@ def test_explicit_close_failure_is_structured_marks_terminal_and_removes_session
     assert "password=[redacted]" in encoded
     assert "close-secret" not in encoded
     assert sess.closed is True and sess.terminal is True
-    assert sid not in manager._sessions
+    assert sid in manager._sessions
+    assert sess.disposal_unproven is True
+
+    engines[0].close_error = None
+    retry = manager.close_session(sid)
+    assert retry["ok"] is True
+    assert sess.disposal_unproven is False
 
 
 def _endpoint_map(endpoint_shape):

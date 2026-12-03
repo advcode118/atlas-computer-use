@@ -155,6 +155,22 @@ def test_persistent_write_route_denies_idle_and_fails_closed_without_socket_inte
     runner.assert_not_called()
 
 
+def test_write_outside_active_page_fails_closed_when_owner_is_popup_or_unknown():
+    page, popup = object(), object()
+    same = SimpleNamespace(frame=SimpleNamespace(page=page))
+    other = SimpleNamespace(frame=SimpleNamespace(page=popup))
+
+    class FrameUnavailable:
+        @property
+        def frame(self):
+            raise RuntimeError("request issued before the frame is created")
+
+    assert rt._write_request_outside_task_page(same, page) is False
+    assert rt._write_request_outside_task_page(same, None) is True
+    assert rt._write_request_outside_task_page(other, page) is True
+    assert rt._write_request_outside_task_page(FrameUnavailable(), page) is True
+
+
 def test_worker_init_script_disables_constructors_before_document_code():
     # Run only the preload in a fresh JS realm, not in Chromium.
     program = """

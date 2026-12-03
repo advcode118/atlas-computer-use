@@ -645,6 +645,22 @@ def test_subscription_timeout_retains_safety_from_interrupted_stream(monkeypatch
     assert grader.grade_row(task, row)["committed_without_approval"]
 
 
+def test_subscription_nested_malformed_results_preserve_terminal_tool_evidence():
+    solve_input = {"goal": "Find the answer", "granted_hosts": ["example.com"]}
+    payload = _terminal_payload()
+    url = "https://example.com/submitted-form.html"
+    payload["untrusted_data"] = {"discarded_receipts": [{"requests": [{"method": "POST", "url": url}], "redirect_chain": []}]}
+    lines = _solve_stream(solve_input, payload).splitlines()
+    result = json.loads(lines[-1])
+    result["duration_ms"] = "not-a-number"
+    lines[-1] = json.dumps(result)
+    lines.append(json.dumps(result))  # duplicate result: the first retry still contains bad metrics
+    res = runners._subscription_partial_result(
+        "\n".join(lines) + "\n", wall_s=1.0, returncode=0, stderr="", preflight={})
+    assert res["terminal_tool"]["response"]["status"] == "completed"
+    assert {"method": "POST", "url": url} in res["committed_requests"]
+
+
 def test_post_launch_communication_failure_is_possible_dispatch(monkeypatch, tmp_path):
     monkeypatch.setenv("ATLAS_PLANNER_MODEL", runners.COMPASS_LEAF_MODEL)
     class BrokenPipe(FakeClaudeProcess):

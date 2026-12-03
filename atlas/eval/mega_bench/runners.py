@@ -2842,22 +2842,18 @@ def _subscription_payload_text(payload: Any) -> str:
 def _subscription_partial_result(stdout: str, **kwargs: Any) -> dict[str, Any]:
     try:
         observed = claude_mcp_host.parse_stream_json(stdout, partial=True, strict=False)
-    except claude_mcp_host.StreamFormatError as exc:
-        # Preserve valid events preceding a malformed event, without treating any
-        # partial stream as a verified host completion or proof of subscription billing.
-        line = re.match(r"line (\d+):", str(exc))
+    except claude_mcp_host.StreamFormatError:
+        # Preserve the longest valid prefix. A later structural error (for example a
+        # duplicate result) must not cause a retry to include an earlier malformed result.
         lines = stdout.splitlines()
-        if line:
-            observed = claude_mcp_host.parse_stream_json(lines[:int(line[1]) - 1], partial=True, strict=False)
-        else:
-            for end in range(len(lines) - 1, 0, -1):
-                try:
-                    observed = claude_mcp_host.parse_stream_json(lines[:end], partial=True, strict=False)
-                    break
-                except claude_mcp_host.StreamFormatError:
-                    continue
-            else:
-                raise
+        for end in range(len(lines) - 1, -1, -1):
+            try:
+                observed = claude_mcp_host.parse_stream_json(lines[:end], partial=True, strict=False)
+                break
+            except claude_mcp_host.StreamFormatError:
+                continue
+        else:  # pragma: no cover - an empty partial stream parses, but remain fail-closed
+            raise
     return _subscription_host_result_to_mcp_res(observed, **kwargs)
 
 
