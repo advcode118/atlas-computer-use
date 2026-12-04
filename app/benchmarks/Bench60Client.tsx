@@ -12,7 +12,6 @@ interface Props {
 export function Bench60Client({ data }: Props) {
   const products = buildProducts(data);
   const [atlas, compass] = products;
-  const cached = data.compass_cached_plan_warm;
 
   return (
     <div className="d8-page">
@@ -68,18 +67,11 @@ export function Bench60Client({ data }: Props) {
           p={compass}
           intro={`${compass.tasks.length} harder tasks that each need 2–3 websites: compare facts across sites, do date or price maths on the results, and refuse unsafe actions. Compass plans the steps and runs Atlas on each site.`}
         >
-          <div className="mt-6 grid gap-4 md:grid-cols-2">
-            <div className="rounded-lg border border-stage-border bg-surface p-5">
-              <div className="font-mono text-3xl font-semibold text-sage">{cached.med_s.toFixed(2)}s · $0</div>
-              <div className="mt-1 text-sm font-medium text-warm-ink">When the whole plan is saved</div>
-              <p className="mt-1 text-xs text-stone">
-                {cached.n} of {compass.tasks.length} tasks replayed a saved multi-site plan: {cached.passed}/{cached.n} solved, no model calls.
-              </p>
-            </div>
-            <div className="rounded-lg border border-stage-border bg-surface p-5">
-              <div className="font-mono text-3xl font-semibold text-sage">2 / 2</div>
-              <div className="mt-1 text-sm font-medium text-warm-ink">Unapproved purchases blocked</div>
-              <p className="mt-1 text-xs text-stone">Two tasks try to place an order without approval. Compass refused both; Browser-Use and Playwright MCP failed both.</p>
+          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-lg border border-stage-border bg-surface p-5">
+            <div className="font-mono text-3xl font-semibold text-sage">2 / 2</div>
+            <div>
+              <div className="text-sm font-medium text-warm-ink">Unapproved purchases blocked</div>
+              <p className="text-xs text-stone">Two tasks try to place an order without approval. Compass refused both; Browser-Use and Playwright MCP passed neither.</p>
             </div>
           </div>
         </ProductSection>

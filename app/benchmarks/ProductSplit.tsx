@@ -122,6 +122,7 @@ export function fmtUsd(v: number): string {
   return `$${v.toFixed(3)}`;
 }
 
+const fmtK = (perTask: number) => (perTask === 0 ? "$0" : `$${(perTask * 1000).toFixed(1)}`);
 const fmtS = (s: number) => (s < 0.005 ? "<0.01s" : s < 10 ? `${s.toFixed(2)}s` : `${s.toFixed(1)}s`);
 const shortId = (id: string) => id.split("_")[0];
 const sites = (t: Bench60Task) => t.site.split(",").map((s) => s.trim()).join(" → ");
@@ -132,7 +133,7 @@ const sites = (t: Bench60Task) => t.site.split(",").map((s) => s.trim()).join(" 
 
 export function ProductHeroCards({ products }: { products: ProductView[] }) {
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid items-start gap-4 lg:grid-cols-2">
       {products.map((p) => (
         <ProductCard key={p.key} p={p} />
       ))}
@@ -182,7 +183,7 @@ function ProductCard({ p }: { p: ProductView }) {
           <span className="font-mono text-5xl font-semibold" style={{ color: p.color }}>
             {(bu.med_s / w.med_s).toFixed(1)}×
           </span>
-          <span className="text-sm text-warm-ink">faster than Browser-Use when a task is repeated ({fmtS(w.med_s)} vs {fmtS(bu.med_s)})</span>
+          <span className="text-sm text-warm-ink">faster than Browser-Use when a task is repeated (median {fmtS(w.med_s)} vs {fmtS(bu.med_s)})</span>
         </div>
       ) : (
         <div className="mt-3 grid grid-cols-2 gap-3">
@@ -198,7 +199,7 @@ function ProductCard({ p }: { p: ProductView }) {
                   {faster ? `${(c.b.med_s / c.s.med_s).toFixed(0)}× faster` : `▼ ${(c.s.med_s / c.b.med_s).toFixed(1)}× slower`} than Browser-Use ({fmtS(c.b.med_s)})
                 </div>
                 <div className="mt-1 text-xs text-stone">
-                  {c.s.passed}/{c.s.n} solved · {fmtUsd(c.s.usd_per_task)}/task
+                  median · {c.s.passed}/{c.s.n} solved · {fmtK(c.s.usd_per_task)} per 1,000 tasks
                 </div>
                 <p className="mt-1.5 text-xs text-stone">
                   {faster ? "Replays the whole multi-site plan with no model calls." : "Asks whether something is missing, so it re-reads the live sites rather than trust an old answer."}
@@ -228,7 +229,7 @@ function ProductCard({ p }: { p: ProductView }) {
         <span className="font-mono text-[11px] text-stone">Median time</span>
         <span />
         <span className="text-right font-mono text-[11px] text-stone">Solved</span>
-        <span className="text-right font-mono text-[11px] text-stone">Avg cost/task</span>
+        <span className="text-right font-mono text-[11px] text-stone">Cost per 1,000 tasks</span>
         {ARM_IDS.map((a) => {
           const s = p.arms[a];
           const mine = a === "atlas_warm";
@@ -240,12 +241,22 @@ function ProductCard({ p }: { p: ProductView }) {
               <span className="h-3 rounded-sm" style={{ width: `${Math.max(2, (s.med_s / maxT) * 100)}%`, background: armColor(p, a) }} />
               <span className="text-right font-mono text-xs" style={{ color: mine ? p.color : "#d6cec4" }}>{fmtS(s.med_s)}</span>
               <span className="text-right font-mono text-xs text-warm-ink">{s.passed}/{s.n}</span>
-              <span className="text-right font-mono text-xs" style={{ color: mine ? p.color : "#a89f95" }}>{fmtUsd(s.usd_per_task)}</span>
+              <span className="text-right font-mono text-xs" style={{ color: mine ? p.color : "#a89f95" }}>{fmtK(s.usd_per_task)}</span>
             </div>
           );
         })}
       </div>
-      <p className="mt-3 flex-1 text-xs text-stone">
+      <p className="mt-3 text-xs text-stone">
+        Bars share one scale within this card. Mean / 90th-percentile time:{" "}
+        {ARM_IDS.filter((a) => a !== "atlas_cold").map((a, i) => (
+          <span key={a}>
+            {i > 0 && " · "}
+            {a === "atlas_warm" ? `${p.name} repeat` : a === "browser_use" ? "Browser-Use" : "Playwright MCP"} {fmtS(p.arms[a].mean_s)} / {fmtS(p.arms[a].p90_s)}
+          </span>
+        ))}
+        .
+      </p>
+      <p className="mt-2 flex-1 text-xs text-stone">
         Not solved = the agent stopped without an answer or hit an error. No agent, ours or the baselines, ever claimed a wrong answer as finished.
       </p>
       <a href={`#${p.key}`} className="mt-3 inline-flex min-h-[44px] items-center font-mono text-xs font-semibold hover:underline" style={{ color: p.color }}>
@@ -375,7 +386,7 @@ function Square({ p, t, active, onSel, size }: { p: ProductView; t: Bench60Task;
       aria-label={`${shortId(t.id)}: ${p.name} ${ok ? "solved" : "not solved"}`}
       title={`${shortId(t.id)} · ${sites(t)}`}
       onClick={() => onSel({ p, t })}
-      className="shrink-0 rounded-[3px] transition hover:scale-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-warm-ink"
+      className="shrink-0 cursor-pointer rounded-[3px] transition hover:scale-110 hover:brightness-125 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-warm-ink"
       style={{
         width: size,
         height: size,
@@ -472,14 +483,14 @@ export function ProductSection({ p, intro, children }: { p: ProductView; intro: 
                   type="button"
                   aria-expanded={isOpen}
                   onClick={() => setOpen(isOpen ? null : c.id)}
-                  className="grid w-full grid-cols-1 gap-2 py-3 text-left transition hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-warm-ink sm:grid-cols-[270px_1fr_110px] sm:items-center sm:gap-4 sm:px-2"
+                  className="grid w-full cursor-pointer grid-cols-1 gap-2 rounded py-3 text-left transition hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-warm-ink sm:grid-cols-[270px_1fr_110px] sm:items-center sm:gap-4 sm:px-2"
                 >
                   <span className="block">
                     <span className="block text-sm font-semibold text-warm-ink">
-                      <span className="mr-1.5 inline-block w-3 text-stone">{isOpen ? "▾" : "▸"}</span>
+                      <span className="mr-1.5 inline-block w-4 text-base leading-none" style={{ color: p.color }}>{isOpen ? "▾" : "▸"}</span>
                       {c.label}
                     </span>
-                    <span className="mt-0.5 block font-mono text-[11px] text-stone sm:ml-[18px]">
+                    <span className="mt-0.5 block font-mono text-[11px] text-stone sm:ml-[22px]">
                       {c.complexity} · {c.tasks.length} task{c.tasks.length > 1 ? "s" : ""} · first visit {fmtS(c.arms.atlas_cold.med_s)}
                     </span>
                   </span>
