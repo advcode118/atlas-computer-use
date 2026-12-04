@@ -901,3 +901,45 @@ def test_close_intent_retained_while_write_lock_busy_and_rejects_later_dispatch(
     result = runtime.run_script(str(script), session_id=session_id, timeout=5)
     assert result["not_dispatched"] is True
     assert result["infra_kind"] == "session_closed_before_dispatch"
+
+
+@pytest.mark.parametrize("close_api", ["handle", "global"])
+def test_pending_close_cleanup_runs_when_dispatch_raises(tmp_path, monkeypatch, close_api):
+    script = tmp_path / "raise_after_write.py"
+    script.write_text("def run(page):" + chr(10) + "    return 'ran'" + chr(10), encoding="utf-8")
+    monkeypatch.setenv("ATLAS_WORKER", "1")
+    session_id = f"exception-close-{close_api}"
+    handle = runtime.SessionHandle(session_id)
+    closed = []
+
+    def fake_pool_run(*args, **kwargs):
+        if close_api == "handle":
+            assert handle.close() is False
+        else:
+            assert runtime.close_session(session_id) is False
+        raise KeyError("result")
+
+    monkeypatch.setattr(runtime.WORKER, "run", fake_pool_run)
+    monkeypatch.setattr(runtime.WORKER, "close_session", lambda sid: closed.append(sid) or True)
+    with pytest.raises(KeyError, match="result"):
+        runtime.run_script(str(script), session_id=session_id, timeout=5)
+    assert closed == [session_id]
+
+
+def test_ok_worker_reply_missing_result_is_protocol_error_not_keyerror():
+    worker = runtime._Worker()
+    worker.p = SimpleNamespace(
+        poll=lambda: None,
+        stdin=SimpleNamespace(write=lambda value: None, flush=lambda: None),
+    )
+    worker.q = SimpleNamespace(get=lambda timeout: json.dumps({"ok": True}))
+    killed = []
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr(worker, "kill", lambda: killed.append(True))
+    try:
+        result = worker.run("x.py", {}, 5)
+    finally:
+        monkeypatch.undo()
+    assert result["infra_kind"] == "worker_protocol_error"
+    assert result["requests_lost"] is True
+    assert killed == [True]

@@ -385,6 +385,10 @@ class _Worker:
                         "infra_error": True, "infra_kind": "worker_protocol_error"}
             if reply.get("cold"):
                 return None
+            if reply.get("ok") and "result" not in reply:
+                self.kill()
+                return {"answer": None, "error": "malformed worker reply", "requests_lost": True,
+                        "infra_error": True, "infra_kind": "worker_protocol_error"}
             out = reply["result"] if reply.get("ok") else {"answer": None, "error": reply.get("error")}
             if "browser_connected" in reply:
                 out["browser_connected"] = reply["browser_connected"]
@@ -839,8 +843,9 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
                                 _mark_session_handle_opened(session_id)
                     finally:
                         session_lock.release()
-                    if _session_close_requested(session_id):
-                        close_session(session_id)
+                        if _session_close_requested(session_id):
+                            with contextlib.suppress(Exception):
+                                close_session(session_id)
             else:
                 res = WORKER.run(str(Path(path).resolve()), env, timeout, session_id=session_id,
                                  session_identity=session_identity, report_restarts=True, deadline=deadline)
