@@ -935,6 +935,13 @@ def test_pending_close_cleanup_runs_when_dispatch_raises(tmp_path, monkeypatch, 
     {"ok": True, "cold": True},
     {"ok": False, "cold": None},
     {"ok": False, "browser_connected": "yes"},
+    {"ok": False, "cold": True, "result": {"requests": [["POST", "fixture"]]}},
+    {"ok": True, "result": {"answer": "already ran"}, "not_dispatched": True},
+    {"ok": False, "error": []},
+    {"ok": False},
+    {"ok": False, "error": "x", "result": {}},
+    {"ok": False, "error": "x", "not_dispatched": True, "browser_connected": False,
+     "requests": [["POST", "fixture"]]},
 ])
 def test_malformed_worker_reply_is_protocol_error_not_replay(payload, monkeypatch):
     worker = runtime._Worker()
@@ -961,4 +968,55 @@ def test_valid_cold_worker_reply_is_the_only_replay_sentinel(monkeypatch):
     killed = []
     monkeypatch.setattr(worker, "kill", lambda: killed.append(True))
     assert worker.run("x.py", {}, 5) is None
+    assert killed == []
+
+
+
+def test_valid_failure_worker_reply_is_not_protocol_error(monkeypatch):
+    worker = runtime._Worker()
+    worker.p = SimpleNamespace(
+        poll=lambda: None,
+        stdin=SimpleNamespace(write=lambda value: None, flush=lambda: None),
+    )
+    worker.q = SimpleNamespace(get=lambda timeout: json.dumps({"ok": False, "error": "script failed"}))
+    killed = []
+    monkeypatch.setattr(worker, "kill", lambda: killed.append(True))
+    result = worker.run("x.py", {}, 5)
+    assert result["error"] == "script failed"
+    assert "infra_kind" not in result
+    assert killed == []
+
+
+def test_valid_predispatch_disconnect_reply_preserves_not_dispatched(monkeypatch):
+    worker = runtime._Worker()
+    worker.p = SimpleNamespace(
+        poll=lambda: None,
+        stdin=SimpleNamespace(write=lambda value: None, flush=lambda: None),
+    )
+    payload = {"ok": False, "error": "INFRA_BROWSER_DISCONNECTED", "browser_connected": False,
+               "not_dispatched": True, "requests": []}
+    worker.q = SimpleNamespace(get=lambda timeout: json.dumps(payload))
+    killed = []
+    monkeypatch.setattr(worker, "kill", lambda: killed.append(True))
+    result = worker.run("x.py", {}, 5)
+    assert result["not_dispatched"] is True
+    assert result["requests"] == []
+    assert result["infra_kind"] == "browser_disconnected_before_run"
+    assert killed == []
+
+
+
+def test_post_run_browser_disconnect_marker_is_valid_metadata(monkeypatch):
+    worker = runtime._Worker()
+    worker.p = SimpleNamespace(
+        poll=lambda: None,
+        stdin=SimpleNamespace(write=lambda value: None, flush=lambda: None),
+    )
+    payload = {"ok": True, "result": {"answer": "done"}, "browser_connected": False}
+    worker.q = SimpleNamespace(get=lambda timeout: json.dumps(payload))
+    killed = []
+    monkeypatch.setattr(worker, "kill", lambda: killed.append(True))
+    result = worker.run("x.py", {}, 5)
+    assert result["answer"] == "done"
+    assert result["browser_connected"] is False
     assert killed == []

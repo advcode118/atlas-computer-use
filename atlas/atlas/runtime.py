@@ -266,6 +266,37 @@ class _WorkerDeadlineBeforeDispatch(Exception):
     pass
 
 
+def _valid_worker_reply_shape(reply) -> bool:
+    """Validate the worker envelope before trusting replay or audit semantics."""
+    if not isinstance(reply, dict) or not isinstance(reply.get("ok"), bool):
+        return False
+    for key in ("cold", "browser_connected", "not_dispatched"):
+        if key in reply and not isinstance(reply.get(key), bool):
+            return False
+    keys = set(reply)
+    if "browser_connected" in keys:
+        if reply.get("browser_connected") is not False:
+            return False
+        keys = keys - {"browser_connected"}
+    if reply.get("cold") is True:
+        # The only safe cold sentinel is emitted before user code runs. Any audit/error/result
+        # payload contradicts that proof and must fail closed instead of replaying. A post-check
+        # browser_connected=False marker is metadata, not evidence of execution.
+        return reply.get("ok") is False and keys == {"ok", "cold"}
+    if reply.get("ok") is True:
+        return keys == {"ok", "result"} and isinstance(reply.get("result"), dict)
+    if not isinstance(reply.get("error"), str):
+        return False
+    if keys == {"ok", "error"}:
+        return True
+    # A pre-dispatch disconnect is the only failure shape that may authorize retry: it must
+    # explicitly prove zero requests through the internal protocol's exact envelope.
+    return (set(reply) == {"ok", "error", "browser_connected", "not_dispatched", "requests"} and
+            reply.get("browser_connected") is False and
+            reply.get("not_dispatched") is True and
+            reply.get("requests") == [])
+
+
 class _Worker:
     """Client for atlas/worker.py (a warm Chromium in its own process). Killed and respawned on timeout/crash."""
 
@@ -383,29 +414,18 @@ class _Worker:
                 self.kill()
                 return {"answer": None, "error": "malformed worker reply", "requests_lost": True,
                         "infra_error": True, "infra_kind": "worker_protocol_error"}
-            malformed = (not isinstance(reply, dict) or
-                         not isinstance(reply.get("ok"), bool) or
-                         ("cold" in reply and not isinstance(reply.get("cold"), bool)) or
-                         ("browser_connected" in reply and not isinstance(reply.get("browser_connected"), bool)) or
-                         ("not_dispatched" in reply and not isinstance(reply.get("not_dispatched"), bool)))
-            cold = isinstance(reply, dict) and reply.get("cold") is True
-            if cold and reply.get("ok") is not False:
-                malformed = True
-            result = reply.get("result") if isinstance(reply, dict) and reply.get("ok") is True else None
-            if isinstance(reply, dict) and reply.get("ok") is True and not isinstance(result, dict):
-                malformed = True
-            if malformed:
+            if not _valid_worker_reply_shape(reply):
                 self.kill()
                 return {"answer": None, "error": "malformed worker reply", "requests_lost": True,
                         "infra_error": True, "infra_kind": "worker_protocol_error"}
-            if cold:
+            if reply.get("cold"):
                 return None
-            out = result if reply.get("ok") else {"answer": None, "error": reply.get("error")}
+            out = reply["result"] if reply.get("ok") else {"answer": None, "error": reply["error"]}
             if "browser_connected" in reply:
                 out["browser_connected"] = reply["browser_connected"]
             if reply.get("not_dispatched"):
                 out["not_dispatched"] = True
-                out.setdefault("requests", [])
+                out["requests"] = list(reply.get("requests", []))
                 out["infra_error"] = True
                 out.setdefault("infra_kind", "browser_disconnected_before_run")
             return out
