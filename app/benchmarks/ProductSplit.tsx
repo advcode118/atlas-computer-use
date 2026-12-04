@@ -112,7 +112,7 @@ export function armLabel(p: ProductView, arm: string): string {
 
 function armColor(p: ProductView, arm: string): string {
   if (arm === "atlas_warm") return p.color;
-  if (arm === "atlas_cold") return `${p.color}66`;
+  if (arm === "atlas_cold") return `${p.color}59`;
   return arm === "browser_use" ? BU_COLOR : PW_COLOR;
 }
 
@@ -122,67 +122,105 @@ export function fmtUsd(v: number): string {
   return `$${v.toFixed(3)}`;
 }
 
-const fmtS = (s: number) => (s < 10 ? `${s.toFixed(2)}s` : `${s.toFixed(1)}s`);
+const fmtS = (s: number) => (s < 0.005 ? "<0.01s" : s < 10 ? `${s.toFixed(2)}s` : `${s.toFixed(1)}s`);
+const shortId = (id: string) => id.split("_")[0];
+const sites = (t: Bench60Task) => t.site.split(",").map((s) => s.trim()).join(" → ");
 
 /* -------------------------------------------------------------------------- */
-/* Hero: two product cards, each scored only on its own tasks                 */
+/* Hero card = the one scoreboard per product                                 */
 /* -------------------------------------------------------------------------- */
 
 export function ProductHeroCards({ products }: { products: ProductView[] }) {
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      {products.map((p) => {
-        const w = p.arms.atlas_warm;
-        const bu = p.arms.browser_use;
-        const pw = p.arms.playwright_mcp;
-        const x = w.med_s > 0 ? bu.med_s / w.med_s : 0;
-        return (
-          <a
-            key={p.key}
-            href={`#${p.key}`}
-            className="group block rounded-lg border bg-surface p-6 transition hover:bg-surface-2"
-            style={{ borderColor: `${p.color}80`, borderTopWidth: 4, borderTopColor: p.color }}
-          >
-            <div className="flex items-center justify-between gap-3">
-              <span className="font-mono text-xs font-semibold tracking-wide" style={{ color: p.color }}>
-                {p.name.toUpperCase()} · {p.what.toUpperCase()}
+    <div className="grid gap-4 lg:grid-cols-2">
+      {products.map((p) => (
+        <ProductCard key={p.key} p={p} />
+      ))}
+    </div>
+  );
+}
+
+function ProductCard({ p }: { p: ProductView }) {
+  const w = p.arms.atlas_warm;
+  const cold = p.arms.atlas_cold;
+  const bu = p.arms.browser_use;
+  const maxT = Math.max(...ARM_IDS.map((a) => p.arms[a].med_s));
+  return (
+    <div
+      className="flex flex-col rounded-lg border bg-surface p-5 sm:p-6"
+      style={{ borderColor: `${p.color}80`, borderTopWidth: 4, borderTopColor: p.color }}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <span className="font-mono text-xs font-semibold tracking-wide" style={{ color: p.color }}>
+          {p.name.toUpperCase()} · {p.what.toUpperCase()}
+        </span>
+        <span className="font-mono text-xs text-stone">{w.n} tasks</span>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="font-mono text-5xl font-semibold" style={{ color: p.color }}>
+          {(bu.med_s / w.med_s).toFixed(1)}×
+        </span>
+        <span className="text-sm text-warm-ink">faster than Browser-Use when a task is repeated</span>
+      </div>
+      <p className="mt-1 text-xs text-stone">
+        The first visit is slower ({fmtS(cold.med_s)}) while {p.name} learns {p.key === "atlas" ? "the site" : "the sites"}; every repeat after that is a replay.
+      </p>
+
+      <div className="mt-5 grid grid-cols-[1fr_52px_48px_60px] items-center gap-x-3 gap-y-2 border-t border-stage-border pt-4 text-sm sm:grid-cols-[130px_1fr_52px_48px_60px]">
+        <span className="hidden font-mono text-[10px] uppercase text-stone sm:block">Agent</span>
+        <span className="font-mono text-[10px] uppercase text-stone">Median time</span>
+        <span className="text-right font-mono text-[10px] uppercase text-stone" />
+        <span className="text-right font-mono text-[10px] uppercase text-stone">Solved</span>
+        <span className="text-right font-mono text-[10px] uppercase text-stone">Cost</span>
+        {ARM_IDS.map((a) => {
+          const s = p.arms[a];
+          const mine = a === "atlas_warm";
+          return (
+            <div key={a} className="contents">
+              <span className={`col-span-4 mt-1.5 text-[13px] sm:col-span-1 sm:mt-0 ${mine ? "font-semibold text-warm-ink" : "text-stone"}`}>
+                {armLabel(p, a)}
               </span>
-              <span className="font-mono text-xs text-stone group-hover:text-warm-ink">{w.n} tasks ↓</span>
+              <span className="h-3 rounded-sm" style={{ width: `${Math.max(2, (s.med_s / maxT) * 100)}%`, background: armColor(p, a) }} />
+              <span className="text-right font-mono text-xs" style={{ color: mine ? p.color : "#d6cec4" }}>{fmtS(s.med_s)}</span>
+              <span className="text-right font-mono text-xs text-warm-ink">{s.passed}/{s.n}</span>
+              <span className="text-right font-mono text-xs" style={{ color: mine ? p.color : "#a89f95" }}>{fmtUsd(s.usd_per_task)}</span>
             </div>
-            <div className="mt-4 flex items-baseline gap-3">
-              <span className="font-mono text-5xl font-semibold" style={{ color: p.color }}>
-                {x.toFixed(1)}×
-              </span>
-              <span className="text-sm text-warm-ink">faster than Browser-Use<br />(median time, repeat run)</span>
-            </div>
-            <dl className="mt-5 grid grid-cols-3 gap-3 border-t border-stage-border pt-4 font-mono text-sm">
-              {[
-                { name: p.name, s: w, c: p.color },
-                { name: "Browser-Use", s: bu, c: BU_COLOR },
-                { name: "Playwright MCP", s: pw, c: PW_COLOR },
-              ].map((r) => (
-                <div key={r.name}>
-                  <dt className="text-[11px] text-stone">{r.name}</dt>
-                  <dd className="mt-0.5 text-lg font-semibold" style={{ color: r.c }}>{fmtS(r.s.med_s)}</dd>
-                  <dd className="text-[11px] text-stone">{r.s.passed}/{r.s.n} correct</dd>
-                </div>
-              ))}
-            </dl>
-            {p.cached && (
-              <p className="mt-3 font-mono text-[11px] text-stone">
-                With a saved plan ({p.cached.n} of {w.n} tasks): <span style={{ color: p.color }}>{fmtS(p.cached.med_s)}, $0</span>
-              </p>
-            )}
-          </a>
-        );
-      })}
+          );
+        })}
+      </div>
+
+      <div className="mt-4 flex-1 text-xs leading-relaxed text-stone">
+        {p.cached ? (
+          <>
+            <span className="text-warm-ink">Cost:</span> a fully saved plan ({p.cached.n} of {w.n} tasks) replays in{" "}
+            <span style={{ color: p.color }}>{fmtS(p.cached.med_s)} for $0</span>. The rest cost more than Browser-Use on purpose: tasks asking
+            whether something is missing re-check the live sites instead of trusting an old answer.
+          </>
+        ) : (
+          <>
+            <span className="text-warm-ink">Cost:</span> {w.zero_cost_hits} of {w.n} repeats needed no model at all ($0). Browser-Use and
+            Playwright MCP pay for a model on every run.
+          </>
+        )}
+      </div>
+      <a href={`#${p.key}`} className="mt-4 inline-flex min-h-[44px] items-center font-mono text-xs font-semibold hover:underline" style={{ color: p.color }}>
+        See {p.name} by task type ↓
+      </a>
     </div>
   );
 }
 
 /* -------------------------------------------------------------------------- */
-/* Who solved what: one square per task, by complexity tier and product      */
+/* Which product handled which task                                           */
 /* -------------------------------------------------------------------------- */
+
+const TIER_HINT: Record<string, string> = {
+  Standard: "read one page",
+  Moderate: "search or page through",
+  Complex: "apps, traps, several sites",
+  Frontier: "hardest stress tests",
+};
 
 export function WhoSolvedWhat({ products }: { products: ProductView[] }) {
   const [sel, setSel] = useState<{ p: ProductView; t: Bench60Task } | null>(null);
@@ -191,64 +229,48 @@ export function WhoSolvedWhat({ products }: { products: ProductView[] }) {
     <div className="rounded-lg border border-stage-border bg-surface p-5 sm:p-6">
       <h3 className="text-lg font-semibold text-warm-ink">Which product handled which task</h3>
       <p className="mt-0.5 text-sm text-stone">
-        One square per task. Simple tasks stay on one site and go to Atlas; once a task spans several sites, Compass takes it.
+        One square per task, easiest on the left. One-site tasks go to <span className="text-copper">Atlas</span>; once a task needs
+        several sites, <span className="text-sage">Compass</span> takes it.
       </p>
 
-      <div className="mt-5 overflow-x-auto">
-        <div className="grid grid-cols-[64px_repeat(4,minmax(0,1fr))] gap-x-2 gap-y-3 sm:grid-cols-[96px_repeat(4,minmax(0,1fr))] sm:gap-x-3">
-          <div />
-          {TIERS.map((tier) => (
-            <div key={tier} className="truncate font-mono text-[10px] uppercase tracking-wide text-stone sm:text-[11px]">
-              {tier}
-            </div>
-          ))}
-          {products.map((p) => (
-            <Row key={p.key} p={p} sel={sel} onSel={setSel} />
-          ))}
-        </div>
+      <div className="mt-5 grid grid-cols-[60px_repeat(4,minmax(0,1fr))] gap-x-2 gap-y-3 sm:grid-cols-[84px_repeat(4,minmax(0,1fr))] sm:gap-x-3">
+        <div />
+        {TIERS.map((tier) => (
+          <div key={tier} className="min-w-0">
+            <div className="truncate font-mono text-[10px] font-semibold uppercase tracking-wide text-warm-ink sm:text-[11px]">{tier}</div>
+            <div className="hidden truncate text-[11px] text-stone sm:block">{TIER_HINT[tier]}</div>
+          </div>
+        ))}
+        {products.map((p) => (
+          <Row key={p.key} p={p} sel={sel} onSel={setSel} />
+        ))}
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 font-mono text-[11px] text-stone">
-        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-copper" /> Atlas, correct</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-sage" /> Compass, correct</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm border-2 border-stone" /> wrong or no answer</span>
-        <span>Click a square for details.</span>
+      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-stone">
+        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-copper" /> Atlas solved</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-sage" /> Compass solved</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm border-2 border-stone" /> not solved</span>
       </div>
 
-      <div className="mt-3 min-h-[52px] rounded border border-stage-border bg-[#100d0b] px-3 py-2.5 font-mono text-xs">
+      <div className="mt-3 min-h-[64px] rounded border border-stage-border bg-[#100d0b] px-3 py-2.5 text-xs" aria-live="polite">
         {sel ? (
           <div className="flex flex-col gap-1">
-            <div className="flex flex-wrap gap-x-3">
-              <span className="font-semibold text-warm-ink">{sel.t.id.split("_")[0]}</span>
+            <div className="flex flex-wrap gap-x-3 font-mono">
+              <span className="font-semibold text-warm-ink">{shortId(sel.t.id)}</span>
               <span style={{ color: sel.p.color }}>{sel.p.name}</span>
-              <span className="text-stone">{sel.t.site.split(",").map((s) => s.trim()).join(" → ")}</span>
+              <span className="text-stone">{sites(sel.t)}</span>
             </div>
-            <div className="flex flex-wrap gap-x-4 text-stone">
-              <span style={{ color: sel.p.color }}>
-                {sel.p.name} {fmtS(sel.t.results.atlas_warm.wall_s)} {sel.t.results.atlas_warm.passed ? "✓" : "✗"}
-              </span>
-              <span>Browser-Use {fmtS(sel.t.results.browser_use.wall_s)} {sel.t.results.browser_use.passed ? "✓" : "✗"}</span>
-              <span>Playwright {fmtS(sel.t.results.playwright_mcp.wall_s)} {sel.t.results.playwright_mcp.passed ? "✓" : "✗"}</span>
-            </div>
-            <div className="font-sans text-stone">{sel.t.prompt.slice(0, 180)}{sel.t.prompt.length > 180 ? "…" : ""}</div>
+            <ResultChips p={sel.p} t={sel.t} />
           </div>
         ) : (
-          <span className="text-stone">No task selected.</span>
+          <span className="text-stone">Tap any square to see that task and how every agent did.</span>
         )}
       </div>
     </div>
   );
 }
 
-function Row({
-  p,
-  sel,
-  onSel,
-}: {
-  p: ProductView;
-  sel: { p: ProductView; t: Bench60Task } | null;
-  onSel: (v: { p: ProductView; t: Bench60Task }) => void;
-}) {
+function Row({ p, sel, onSel }: { p: ProductView; sel: { p: ProductView; t: Bench60Task } | null; onSel: (v: { p: ProductView; t: Bench60Task }) => void }) {
   return (
     <>
       <div className="flex flex-col justify-center border-l-4 pl-2" style={{ borderColor: p.color }}>
@@ -258,7 +280,7 @@ function Row({
       {TIERS.map((tier) => {
         const tasks = p.cats.filter((c) => c.complexity === tier).flatMap((c) => c.tasks);
         return (
-          <div key={tier} className="flex min-h-[44px] flex-wrap content-start gap-1.5 rounded p-1.5" style={{ background: tasks.length ? p.tint : "transparent" }}>
+          <div key={tier} className="flex min-h-[52px] flex-wrap content-start gap-1.5 rounded p-1.5" style={{ background: tasks.length ? p.tint : "transparent" }}>
             {tasks.length === 0 && <span className="self-center font-mono text-[11px] text-[#5a5047]">none</span>}
             {tasks.map((t) => {
               const ok = t.results.atlas_warm.passed;
@@ -267,14 +289,15 @@ function Row({
                 <button
                   key={t.id}
                   type="button"
-                  aria-label={`${t.id} ${ok ? "correct" : "wrong"}`}
+                  aria-pressed={active}
+                  aria-label={`${shortId(t.id)}: ${p.name} ${ok ? "solved" : "not solved"}`}
+                  title={`${shortId(t.id)} · ${sites(t)}`}
                   onClick={() => onSel({ p, t })}
-                  className="h-[18px] w-[18px] rounded-sm transition hover:scale-125"
+                  className="h-[22px] w-[22px] rounded-[3px] transition hover:scale-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-warm-ink"
                   style={{
                     background: ok ? p.color : "transparent",
                     border: ok ? "none" : `2px solid ${p.color}`,
-                    outline: active ? "2px solid #f4efe8" : "none",
-                    outlineOffset: 2,
+                    boxShadow: active ? "0 0 0 2px #100d0b, 0 0 0 4px #f4efe8" : "none",
                   }}
                 />
               );
@@ -286,258 +309,131 @@ function Row({
   );
 }
 
+function ResultChips({ p, t }: { p: ProductView; t: Bench60Task }) {
+  return (
+    <div className="flex flex-wrap gap-1.5 font-mono text-[11px]">
+      {ARM_IDS.map((a) => {
+        const r = t.results[a];
+        if (!r) return null;
+        const mine = a === "atlas_warm";
+        return (
+          <span
+            key={a}
+            className="whitespace-nowrap rounded border px-1.5 py-0.5"
+            style={{ borderColor: mine ? `${p.color}88` : "#2a231d", color: mine ? p.color : "#a89f95" }}
+          >
+            {a === "atlas_warm" ? `${p.name} repeat` : a === "atlas_cold" ? "first visit" : a === "browser_use" ? "Browser-Use" : "Playwright"}{" "}
+            <span className={r.passed ? "text-warm-ink" : "text-wrong"}>{r.passed ? "✓" : "✗"}</span> {fmtS(r.wall_s)}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
-/* Product section: scoreboard, per-task strip, categories                    */
+/* Product section: time by task type, each row expands to its tasks          */
 /* -------------------------------------------------------------------------- */
 
 export function ProductSection({ p, intro, children }: { p: ProductView; intro: string; children?: React.ReactNode }) {
-  const [catId, setCatId] = useState<string>(p.cats[p.cats.length - 1].id);
-  const cat = p.cats.find((c) => c.id === catId) ?? p.cats[0];
+  const [open, setOpen] = useState<string | null>(null);
+  const maxS = Math.max(...p.cats.flatMap((c) => [c.arms.atlas_warm.med_s, c.arms.browser_use.med_s, c.arms.playwright_mcp.med_s]), 1);
+  const bars = [
+    { arm: "atlas_warm", label: `${p.name}, repeat`, color: p.color },
+    { arm: "browser_use", label: "Browser-Use", color: BU_COLOR },
+    { arm: "playwright_mcp", label: "Playwright MCP", color: PW_COLOR },
+  ];
 
   return (
     <section
       id={p.key}
-      className="scroll-mt-20 rounded-xl border p-5 sm:p-8"
+      className="scroll-mt-20 rounded-xl border p-4 sm:p-8"
       style={{ borderColor: `${p.color}55`, background: p.tint, borderLeftWidth: 6, borderLeftColor: p.color }}
     >
       <p className="font-mono text-xs font-semibold tracking-wide" style={{ color: p.color }}>
         {p.name.toUpperCase()} · {p.what.toUpperCase()} · {p.tasks.length} TASKS
       </p>
-      <h2 className="mt-1 text-2xl font-semibold tracking-tight text-warm-ink sm:text-3xl">
-        {p.name} vs Browser-Use and Playwright MCP
-      </h2>
+      <h2 className="mt-1 text-2xl font-semibold tracking-tight text-warm-ink sm:text-3xl">{p.name}, task type by task type</h2>
       <p className="mt-1.5 max-w-3xl text-sm text-stone">{intro}</p>
 
-      <div className="mt-6 flex flex-col gap-5">
-        <Scoreboard p={p} />
-        {children}
-        <TaskStrip p={p} />
-        <CategoryChart p={p} selectedId={cat.id} onSelect={setCatId} />
-        <CategoryDetail p={p} cat={cat} />
-      </div>
-    </section>
-  );
-}
+      {children}
 
-function Scoreboard({ p }: { p: ProductView }) {
-  const maxT = Math.max(...ARM_IDS.map((a) => p.arms[a].med_s));
-  return (
-    <div className="rounded-lg border border-stage-border bg-surface p-5">
-      <h3 className="text-base font-semibold text-warm-ink">Scoreboard on these {p.tasks.length} tasks</h3>
-      <p className="text-xs text-stone">Median time per task (shorter bar is faster), share answered correctly, and model cost per task.</p>
-      <div className="mt-4 overflow-x-auto">
-        <div className="grid grid-cols-[1fr_56px_64px] items-center gap-x-3 gap-y-1.5 text-sm sm:grid-cols-[170px_1fr_90px_90px] sm:gap-x-4 sm:gap-y-3">
-          <span className="hidden font-mono text-[11px] text-stone sm:block">Agent</span>
-          <span className="font-mono text-[11px] text-stone">Median time</span>
-          <span className="text-right font-mono text-[11px] text-stone">Correct</span>
-          <span className="text-right font-mono text-[11px] text-stone">Cost / task</span>
-          {ARM_IDS.map((a) => {
-            const s = p.arms[a];
-            const mine = a === "atlas_warm";
-            return (
-              <Frag key={a}>
-                <span className={`col-span-3 mt-2 sm:col-span-1 sm:mt-0 ${mine ? "font-semibold text-warm-ink" : "text-stone"}`}>{armLabel(p, a)}</span>
-                <span className="flex items-center gap-2">
-                  <span className="h-4 rounded" style={{ width: `${Math.max(1.5, (s.med_s / maxT) * 100)}%`, background: armColor(p, a) }} />
-                  <span className="whitespace-nowrap font-mono text-xs" style={{ color: mine ? p.color : "#a89f95" }}>
-                    {fmtS(s.med_s)}
-                  </span>
-                </span>
-                <span className="text-right font-mono text-xs text-warm-ink">{s.passed}/{s.n}</span>
-                <span className="text-right font-mono text-xs" style={{ color: mine ? p.color : "#a89f95" }}>{fmtUsd(s.usd_per_task)}</span>
-              </Frag>
-            );
-          })}
+      <div className="mt-6 rounded-lg border border-stage-border bg-surface p-4 sm:p-5">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <h3 className="text-base font-semibold text-warm-ink">Median time per task type, simplest first</h3>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-stone">
+            {bars.map((b) => (
+              <span key={b.arm} className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-4 rounded-sm" style={{ background: b.color }} /> {b.label}
+              </span>
+            ))}
+          </div>
         </div>
-      </div>
-      <p className="mt-3 text-xs text-stone">
-        <strong className="text-warm-ink">Repeat run</strong> = the same task asked again; {p.name} reuses what it learned. Browser-Use and Playwright MCP have no memory, so every run costs them a first visit. No wrong answers were accepted by any agent.
-      </p>
-    </div>
-  );
-}
+        <p className="mt-0.5 text-xs text-stone">Shorter bar = faster. Speed-up is compared with Browser-Use. Open a row to see its tasks.</p>
 
-function Frag({ children }: { children: React.ReactNode }) {
-  return <>{children}</>;
-}
-
-function TaskStrip({ p }: { p: ProductView }) {
-  const [hov, setHov] = useState<{ id: string; arm: string; wall: number; passed: boolean } | null>(null);
-  const rows = [
-    { key: "atlas_warm", label: `${p.name}, repeat`, color: p.color, y: 40 },
-    { key: "browser_use", label: "Browser-Use", color: BU_COLOR, y: 92 },
-    { key: "playwright_mcp", label: "Playwright MCP", color: PW_COLOR, y: 144 },
-  ];
-  const W = 920;
-  const H = 196;
-  const left = 140;
-  const right = 20;
-  const maxS = 20;
-  const xOf = (s: number) => left + (Math.min(s, maxS) / maxS) * (W - left - right);
-
-  return (
-    <div className="rounded-lg border border-stage-border bg-surface p-5">
-      <h3 className="text-base font-semibold text-warm-ink">Every task, by time taken</h3>
-      <p className="text-xs text-stone">One dot per task. Further left is faster. Hollow dot = wrong or no answer. The vertical tick is the median.</p>
-      <div className="mt-3 overflow-x-auto">
-        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full min-w-[600px]" role="img" aria-label={`${p.name} per-task time strip`}>
-          <rect x={left} y={14} width={xOf(1) - left} height={H - 44} fill={p.tint} stroke={`${p.color}44`} rx={3} />
-          <text x={left} y={9} fill={p.color} fontSize="10" fontFamily="var(--font-d8-mono)">under 1s</text>
-          {[0, 1, 5, 10, 15, 20].map((t) => (
-            <g key={t}>
-              <line x1={xOf(t)} y1={14} x2={xOf(t)} y2={H - 30} stroke="#2a231d" strokeDasharray={t ? "3 3" : undefined} />
-              <text x={xOf(t)} y={H - 12} textAnchor="middle" fill="#8a8177" fontSize="10" fontFamily="var(--font-d8-mono)">
-                {t === 20 ? "20s+" : `${t}s`}
-              </text>
-            </g>
-          ))}
-          {rows.map((r) => {
-            const med = p.arms[r.key].med_s;
-            return (
-              <g key={r.key}>
-                <text x={left - 10} y={r.y + 4} textAnchor="end" fill={r.key === "atlas_warm" ? "#f4efe8" : "#a89f95"} fontSize="12" fontWeight={r.key === "atlas_warm" ? 600 : 400}>
-                  {r.label}
-                </text>
-                <line x1={xOf(med)} y1={r.y - 17} x2={xOf(med)} y2={r.y + 17} stroke={r.color} strokeWidth={2.5} />
-                {p.tasks.map((t, i) => {
-                  const res = t.results[r.key];
-                  if (!res) return null;
-                  const cy = r.y + ((i % 5) - 2) * 5;
-                  return (
-                    <circle
-                      key={t.id}
-                      cx={xOf(res.wall_s)}
-                      cy={cy}
-                      r={4.5}
-                      fill={res.passed ? r.color : "transparent"}
-                      stroke={res.passed ? "#100d0b" : r.color}
-                      strokeWidth={res.passed ? 0.8 : 1.8}
-                      className="cursor-pointer"
-                      onMouseEnter={() => setHov({ id: t.id, arm: r.label, wall: res.wall_s, passed: res.passed })}
-                      onClick={() => setHov({ id: t.id, arm: r.label, wall: res.wall_s, passed: res.passed })}
-                    />
-                  );
-                })}
-              </g>
-            );
-          })}
-        </svg>
-      </div>
-      <div className="mt-2 min-h-[20px] font-mono text-xs text-stone">
-        {hov ? (
-          <span>
-            <span className="text-warm-ink">{hov.id.split("_")[0]}</span> · {hov.arm} · {fmtS(hov.wall)} · {hov.passed ? "correct" : "wrong / no answer"}
-          </span>
-        ) : (
-          "Hover or tap a dot."
-        )}
-      </div>
-    </div>
-  );
-}
-
-function CategoryChart({ p, selectedId, onSelect }: { p: ProductView; selectedId: string; onSelect: (id: string) => void }) {
-  const W = 920;
-  const rowH = 40;
-  const H = p.cats.length * rowH + 40;
-  const left = 250;
-  const right = 110;
-  const maxS = Math.max(...p.cats.flatMap((c) => [c.arms.atlas_warm.med_s, c.arms.browser_use.med_s, c.arms.playwright_mcp.med_s]), 1);
-  const xOf = (s: number) => left + (s / maxS) * (W - left - right);
-
-  return (
-    <div className="rounded-lg border border-stage-border bg-surface p-5">
-      <h3 className="text-base font-semibold text-warm-ink">By task type, simplest first</h3>
-      <p className="text-xs text-stone">
-        Median time per task type. <span style={{ color: p.color }}>●</span> {p.name} repeat run ·{" "}
-        <span style={{ color: BU_COLOR }}>●</span> Browser-Use · <span style={{ color: PW_COLOR }}>●</span> Playwright MCP. Ratio is vs Browser-Use. Click a row for its tasks.
-      </p>
-      <div className="mt-3 overflow-x-auto">
-        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full min-w-[600px]" role="img" aria-label={`${p.name} time by task type`}>
-          {[0, 5, 10, 15].filter((t) => t <= maxS).map((t) => (
-            <g key={t}>
-              <line x1={xOf(t)} y1={8} x2={xOf(t)} y2={H - 24} stroke="#221c17" strokeDasharray="3 3" />
-              <text x={xOf(t)} y={H - 8} textAnchor="middle" fill="#8a8177" fontSize="10" fontFamily="var(--font-d8-mono)">{t}s</text>
-            </g>
-          ))}
-          {p.cats.map((c, i) => {
-            const y = i * rowH + 26;
+        <ul className="mt-4 divide-y divide-stage-border border-y border-stage-border">
+          {p.cats.map((c) => {
             const w = c.arms.atlas_warm.med_s;
             const bu = c.arms.browser_use.med_s;
-            const pw = c.arms.playwright_mcp.med_s;
-            const sel = c.id === selectedId;
             const slower = w > bu;
-            const ratio = w <= 0.05 ? "instant" : slower ? `${(w / bu).toFixed(1)}× slower` : `${(bu / w).toFixed(1)}× faster`;
+            const ratio = w < 0.005 ? "instant" : slower ? `${(w / bu).toFixed(1)}× slower` : `${(bu / w).toFixed(1)}× faster`;
+            const isOpen = open === c.id;
             return (
-              <g key={c.id} className="cursor-pointer" onClick={() => onSelect(c.id)}>
-                <rect x={0} y={y - 18} width={W} height={36} rx={4} fill={sel ? p.tint : "transparent"} stroke={sel ? `${p.color}66` : "transparent"} />
-                <text x={12} y={y - 1} fill={sel ? "#f4efe8" : "#d6cec4"} fontSize="12.5" fontWeight={sel ? 600 : 500}>{c.label}</text>
-                <text x={12} y={y + 13} fill="#8a8177" fontSize="10" fontFamily="var(--font-d8-mono)">
-                  {c.complexity} · {c.tasks.length} task{c.tasks.length > 1 ? "s" : ""}
-                </text>
-                <line x1={xOf(Math.min(w, bu, pw))} y1={y} x2={xOf(Math.max(w, bu, pw))} y2={y} stroke="#3a3129" strokeWidth={2} />
-                <circle cx={xOf(pw)} cy={y} r={5} fill={PW_COLOR} />
-                <circle cx={xOf(bu)} cy={y} r={5} fill={BU_COLOR} />
-                <circle cx={xOf(w)} cy={y} r={6.5} fill={p.color} stroke="#100d0b" strokeWidth={1.5} />
-                <text x={W - right + 12} y={y + 4} fill={slower ? "#a89f95" : p.color} fontSize="11.5" fontWeight={600} fontFamily="var(--font-d8-mono)">{ratio}</text>
-              </g>
+              <li key={c.id}>
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpen(isOpen ? null : c.id)}
+                  className="grid w-full grid-cols-1 gap-2 py-3 text-left transition hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-warm-ink sm:grid-cols-[230px_1fr_110px] sm:items-center sm:gap-4 sm:px-2"
+                >
+                  <span className="flex items-baseline justify-between gap-2 sm:block">
+                    <span className="block text-sm font-semibold text-warm-ink">
+                      <span className="mr-1.5 inline-block w-3 text-stone">{isOpen ? "▾" : "▸"}</span>
+                      {c.label}
+                    </span>
+                    <span className="block whitespace-nowrap font-mono text-[11px] text-stone sm:ml-[18px]">
+                      {c.complexity} · {c.tasks.length} task{c.tasks.length > 1 ? "s" : ""}
+                    </span>
+                  </span>
+                  <span className="flex flex-col gap-1">
+                    {bars.map((b) => {
+                      const v = c.arms[b.arm].med_s;
+                      return (
+                        <span key={b.arm} className="flex items-center gap-2">
+                          <span className="h-2.5 rounded-sm" style={{ width: `${Math.max(1, (v / maxS) * 85)}%`, background: b.color }} />
+                          <span className="font-mono text-[11px]" style={{ color: b.arm === "atlas_warm" ? p.color : "#a89f95" }}>{fmtS(v)}</span>
+                        </span>
+                      );
+                    })}
+                  </span>
+                  <span className="font-mono text-sm font-semibold sm:text-right" style={{ color: slower ? "#a89f95" : p.color }}>
+                    {ratio}
+                  </span>
+                </button>
+                {isOpen && (
+                  <div className="pb-4 sm:px-2">
+                    <p className="max-w-3xl text-xs text-stone">{c.description}</p>
+                    <ul className="mt-3 flex flex-col gap-2">
+                      {c.tasks.map((t) => (
+                        <li key={t.id} className="rounded border border-stage-border bg-[#100d0b] p-3 text-xs">
+                          <div className="font-mono">
+                            <span className="font-semibold text-warm-ink">{shortId(t.id)}</span> <span className="text-stone">· {sites(t)}</span>
+                          </div>
+                          <p className="mt-1 text-stone">{t.prompt.slice(0, 160)}{t.prompt.length > 160 ? "…" : ""}</p>
+                          <div className="mt-2">
+                            <ResultChips p={p} t={t} />
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-2 font-mono text-[11px] text-stone">✓ solved · ✗ not solved (no answer, or the check failed)</p>
+                  </div>
+                )}
+              </li>
             );
           })}
-        </svg>
+        </ul>
       </div>
-    </div>
-  );
-}
-
-function CategoryDetail({ p, cat }: { p: ProductView; cat: CatView }) {
-  const cell = (t: Bench60Task, a: ArmId) => {
-    const r = t.results[a];
-    if (!r) return <span className="text-stone">—</span>;
-    return (
-      <span className="font-mono">
-        <span className={r.passed ? "text-warm-ink" : "text-wrong"}>{r.passed ? "✓" : "✗"}</span>{" "}
-        <span className={a === "atlas_warm" ? "" : "text-stone"} style={a === "atlas_warm" ? { color: p.color } : undefined}>
-          {fmtS(r.wall_s)}
-        </span>
-      </span>
-    );
-  };
-  return (
-    <div className="rounded-lg border bg-surface p-5" style={{ borderColor: `${p.color}66` }}>
-      <div className="font-mono text-xs" style={{ color: p.color }}>
-        {cat.complexity.toUpperCase()} · {cat.tasks.length} {p.name.toUpperCase()} TASK{cat.tasks.length > 1 ? "S" : ""}
-      </div>
-      <h3 className="mt-1 text-lg font-semibold text-warm-ink">{cat.label}</h3>
-      <p className="mt-1 max-w-3xl text-sm text-stone">{cat.description}</p>
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[620px] border-collapse text-left text-xs">
-          <thead>
-            <tr className="border-b border-stage-border font-mono text-[11px] text-stone">
-              <th className="py-2 pr-3 font-normal">Task</th>
-              <th className="px-2 py-2 text-right font-normal">{p.name}, repeat</th>
-              <th className="px-2 py-2 text-right font-normal">{p.name}, first visit</th>
-              <th className="px-2 py-2 text-right font-normal">Browser-Use</th>
-              <th className="py-2 pl-2 text-right font-normal">Playwright MCP</th>
-            </tr>
-          </thead>
-          <tbody>
-            {cat.tasks.map((t) => (
-              <tr key={t.id} className="border-b border-stage-border/50 align-top">
-                <td className="py-2.5 pr-3">
-                  <div className="font-mono font-semibold text-warm-ink">
-                    {t.id.split("_")[0]} <span className="font-normal text-stone">· {t.site.split(",").map((s) => s.trim()).join(" → ")}</span>
-                  </div>
-                  <div className="mt-0.5 max-w-md text-stone">{t.prompt.slice(0, 130)}{t.prompt.length > 130 ? "…" : ""}</div>
-                </td>
-                {ARM_IDS.map((a) => (
-                  <td key={a} className="whitespace-nowrap px-2 py-2.5 text-right">{cell(t, a)}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="mt-2 font-mono text-[11px] text-stone">✓ correct · ✗ wrong or no answer</p>
-    </div>
+    </section>
   );
 }

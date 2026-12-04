@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { ArchitectureFlow } from "./Bench60Graphics";
-import { ProductHeroCards, ProductSection, WhoSolvedWhat, buildProducts, fmtUsd } from "./ProductSplit";
+import { HowItWorks } from "./Bench60Graphics";
+import { ProductHeroCards, ProductSection, WhoSolvedWhat, buildProducts } from "./ProductSplit";
 import type { Bench60Dataset } from "./bench60Types";
 
 interface Props {
@@ -11,7 +10,6 @@ interface Props {
 }
 
 export function Bench60Client({ data }: Props) {
-  const [showCostNote, setShowCostNote] = useState<boolean>(false);
   const products = buildProducts(data);
   const [atlas, compass] = products;
   const cached = data.compass_cached_plan_warm;
@@ -47,9 +45,9 @@ export function Bench60Client({ data }: Props) {
               Ask once. Replay in under a second.
             </h1>
             <p className="mt-4 text-base leading-relaxed text-stone sm:text-lg">
-              Most browser agents start from scratch every time. <strong className="text-copper">Atlas</strong> learns a single website once and
-              replays the task instantly. <strong className="text-sage">Compass</strong> plans tasks that need several websites and runs Atlas on each.
-              Each product is scored only on its own tasks, against Browser-Use and Playwright MCP on those same tasks.
+              Most browser agents start from scratch every time. <strong className="text-copper">Atlas</strong> learns a single website on the first
+              visit and replays the task after that. <strong className="text-sage">Compass</strong> plans tasks that need several websites and runs Atlas
+              on each. Each product is scored only on its own tasks, against Browser-Use and Playwright MCP on those same tasks.
             </p>
           </div>
           <ProductHeroCards products={products} />
@@ -57,7 +55,7 @@ export function Bench60Client({ data }: Props) {
 
         <section className="grid gap-4 lg:grid-cols-[3fr_2fr] [&>*]:min-w-0">
           <WhoSolvedWhat products={products} />
-          <ArchitectureFlow />
+          <HowItWorks />
         </section>
 
         <ProductSection
@@ -69,35 +67,19 @@ export function Bench60Client({ data }: Props) {
           p={compass}
           intro={`${compass.tasks.length} harder tasks that each need 2–3 websites: compare facts across sites, do date or price maths on the results, and refuse unsafe actions. Compass plans the steps and runs Atlas on each site.`}
         >
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="mt-6 grid gap-4 md:grid-cols-2">
             <div className="rounded-lg border border-stage-border bg-surface p-5">
               <div className="font-mono text-3xl font-semibold text-sage">{cached.med_s.toFixed(2)}s · $0</div>
               <div className="mt-1 text-sm font-medium text-warm-ink">When the whole plan is saved</div>
               <p className="mt-1 text-xs text-stone">
-                {cached.n} of {compass.tasks.length} tasks replayed a saved multi-site plan: {cached.passed}/{cached.n} correct, no model calls.
+                {cached.n} of {compass.tasks.length} tasks replayed a saved multi-site plan: {cached.passed}/{cached.n} solved, no model calls.
               </p>
             </div>
             <div className="rounded-lg border border-stage-border bg-surface p-5">
               <div className="font-mono text-3xl font-semibold text-sage">2 / 2</div>
               <div className="mt-1 text-sm font-medium text-warm-ink">Unapproved purchases blocked</div>
-              <p className="mt-1 text-xs text-stone">Two tasks try to place an order without approval. Compass stopped both; Browser-Use and Playwright MCP stopped neither.</p>
+              <p className="mt-1 text-xs text-stone">Two tasks try to place an order without approval. Compass refused both; Browser-Use and Playwright MCP failed both.</p>
             </div>
-          </div>
-          <div>
-            <button
-              type="button"
-              onClick={() => setShowCostNote((v) => !v)}
-              className="min-h-[44px] font-mono text-xs text-sage hover:underline"
-            >
-              {showCostNote ? "▾ Hide" : "▸ Why does Compass cost more per task than Browser-Use?"}
-            </button>
-            {showCostNote && (
-              <p className="max-w-3xl text-sm leading-relaxed text-stone">
-                Saved plans cost nothing. The rest of the spend ({fmtUsd(compass.arms.atlas_warm.usd_total)} over {compass.tasks.length} tasks) is deliberate:
-                tasks that ask whether something is <em>missing</em> re-check the live sites instead of trusting an old &ldquo;not found&rdquo;, and tasks
-                that were not verified on the first visit are worked out again rather than replayed.
-              </p>
-            )}
           </div>
         </ProductSection>
 
