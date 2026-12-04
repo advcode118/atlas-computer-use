@@ -2,6 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import {
+  ArchitectureFlow,
+  CategoryDumbbell,
+  LatencyBeeswarm,
+  ParetoFrontier,
+} from "./Bench60Graphics";
 import type { ArmSummary, Bench60Dataset } from "./bench60Types";
 
 interface Props {
@@ -160,6 +166,15 @@ export function Bench60Client({ data }: Props) {
               </div>
             </div>
           </div>
+
+          {/* Visual Hero Chart: All 60 tasks plotted by wall time */}
+          <LatencyBeeswarm data={data} />
+        </section>
+
+        {/* Two Visual Explorers Side by Side: Pareto Frontier + Architecture Flow */}
+        <section className="grid gap-4 lg:grid-cols-2">
+          <ParetoFrontier data={data} />
+          <ArchitectureFlow />
         </section>
 
         {/* Two Distinct Products: Atlas vs Compass */}
@@ -381,6 +396,13 @@ export function Bench60Client({ data }: Props) {
               Click any of the 9 categories to open its speed &amp; cost chart, plain-English explanation, and task-by-task results.
             </p>
           </div>
+
+          {/* Visual Speedup Dumbbell across all 9 tiers */}
+          <CategoryDumbbell
+            categories={data.categories}
+            selectedId={selectedCat.id}
+            onSelect={(id) => setSelectedCatId(id)}
+          />
 
           {/* 9 Clickable Category Cards */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
