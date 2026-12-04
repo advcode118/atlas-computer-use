@@ -55,7 +55,7 @@ export function Bench60Client({ data }: Props) {
           <ProductHeroCards products={products} />
         </section>
 
-        <section className="grid gap-4 lg:grid-cols-[3fr_2fr]">
+        <section className="grid gap-4 lg:grid-cols-[3fr_2fr] [&>*]:min-w-0">
           <WhoSolvedWhat products={products} />
           <ArchitectureFlow />
         </section>

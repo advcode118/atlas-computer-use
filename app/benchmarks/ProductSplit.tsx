@@ -195,10 +195,10 @@ export function WhoSolvedWhat({ products }: { products: ProductView[] }) {
       </p>
 
       <div className="mt-5 overflow-x-auto">
-        <div className="grid min-w-[560px] grid-cols-[96px_repeat(4,minmax(0,1fr))] gap-x-3 gap-y-3">
+        <div className="grid grid-cols-[64px_repeat(4,minmax(0,1fr))] gap-x-2 gap-y-3 sm:grid-cols-[96px_repeat(4,minmax(0,1fr))] sm:gap-x-3">
           <div />
           {TIERS.map((tier) => (
-            <div key={tier} className="font-mono text-[11px] uppercase tracking-wide text-stone">
+            <div key={tier} className="truncate font-mono text-[10px] uppercase tracking-wide text-stone sm:text-[11px]">
               {tier}
             </div>
           ))}
@@ -326,8 +326,8 @@ function Scoreboard({ p }: { p: ProductView }) {
       <h3 className="text-base font-semibold text-warm-ink">Scoreboard on these {p.tasks.length} tasks</h3>
       <p className="text-xs text-stone">Median time per task (shorter bar is faster), share answered correctly, and model cost per task.</p>
       <div className="mt-4 overflow-x-auto">
-        <div className="grid min-w-[560px] grid-cols-[170px_1fr_90px_90px] items-center gap-x-4 gap-y-3 text-sm">
-          <span className="font-mono text-[11px] text-stone">Agent</span>
+        <div className="grid grid-cols-[1fr_56px_64px] items-center gap-x-3 gap-y-1.5 text-sm sm:grid-cols-[170px_1fr_90px_90px] sm:gap-x-4 sm:gap-y-3">
+          <span className="hidden font-mono text-[11px] text-stone sm:block">Agent</span>
           <span className="font-mono text-[11px] text-stone">Median time</span>
           <span className="text-right font-mono text-[11px] text-stone">Correct</span>
           <span className="text-right font-mono text-[11px] text-stone">Cost / task</span>
@@ -336,7 +336,7 @@ function Scoreboard({ p }: { p: ProductView }) {
             const mine = a === "atlas_warm";
             return (
               <Frag key={a}>
-                <span className={mine ? "font-semibold text-warm-ink" : "text-stone"}>{armLabel(p, a)}</span>
+                <span className={`col-span-3 mt-2 sm:col-span-1 sm:mt-0 ${mine ? "font-semibold text-warm-ink" : "text-stone"}`}>{armLabel(p, a)}</span>
                 <span className="flex items-center gap-2">
                   <span className="h-4 rounded" style={{ width: `${Math.max(1.5, (s.med_s / maxT) * 100)}%`, background: armColor(p, a) }} />
                   <span className="whitespace-nowrap font-mono text-xs" style={{ color: mine ? p.color : "#a89f95" }}>
