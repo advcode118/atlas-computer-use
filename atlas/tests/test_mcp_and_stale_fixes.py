@@ -48,7 +48,7 @@ class FakeEngine:
 def make_manager():
     managers = []
 
-    def make(*, session_ttl_s=5.0, start_error=None, close_error=None):
+    def make(*, session_ttl_s=5.0, start_error=None, close_error=None, max_sessions=8):
         now = [100.0]
         engines = []
 
@@ -58,7 +58,7 @@ def make_manager():
             return engine
 
         manager = CompassSessionManager(
-            CompassMCPPolicy(session_ttl_s=session_ttl_s),
+            CompassMCPPolicy(session_ttl_s=session_ttl_s, max_sessions=max_sessions),
             engine_factory=engine_factory,
             now=lambda: now[0],
         )
@@ -183,6 +183,22 @@ def test_explicit_close_failure_is_structured_marks_terminal_and_retains_session
     retry = manager.close_session(sid)
     assert retry["ok"] is True
     assert sess.disposal_unproven is False
+
+
+def test_failed_close_keeps_capacity_until_disposal_is_proven(make_manager):
+    manager, engines, _now = make_manager(max_sessions=1)
+    sid = start_fake(manager)
+    engines[0].close_error = "close failed"
+
+    assert manager.close_session(sid)["error_code"] == "close_failed"
+    second = manager.start_session(goal="perform another local read")
+    assert second["ok"] is False and second["error_code"] == "session_limit"
+    assert len(manager._sessions) == 1
+
+    engines[0].close_error = None
+    assert manager.close_session(sid)["ok"] is True
+    third = manager.start_session(goal="perform another local read")
+    assert third["ok"] is True
 
 
 def _endpoint_map(endpoint_shape):

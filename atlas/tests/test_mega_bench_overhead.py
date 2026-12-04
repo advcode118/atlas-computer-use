@@ -201,7 +201,7 @@ def test_zero_and_tiny_denominators_do_not_create_or_dominate_infinite_ratios():
     assert raw["n"] == 0
     assert raw["median"] is None
     measurement_reasons = raw["excluded_from_aggregate"]["by_reason"]
-    assert measurement_reasons["tiny_compass_wall_s_denominator"] == 1
+    assert measurement_reasons["tiny_compass_solve_wall_s_denominator"] == 1
     assert measurement_reasons["zero_compass_wall_s_denominator"] == 1
     assert measurement_reasons["zero_mcp_wall_s"] == 1
     assert raw["excluded_from_aggregate"]["total"] == 3
@@ -395,9 +395,12 @@ def test_accuracy_credit_requires_comparable_server_model_identity():
     for row in rows:
         if row["arm"] == "compass_mcp":
             row.pop("server_leaf_model")
-    accuracy = _comparison(rows)["modes"]["cold"]["accuracy_noninferiority"]
+    cold = _comparison(rows)["modes"]["cold"]
+    accuracy = cold["accuracy_noninferiority"]
     assert accuracy["scored_pairs"] == 0
     assert accuracy["model_incomparable_pairs"] == 3
+    assert cold["target_evaluation"]["state"] != "met"
+    assert cold["target_evaluation"]["meets_target"] is not True
 
 
 def test_impossible_client_before_server_timing_is_excluded():
@@ -407,3 +410,38 @@ def test_impossible_client_before_server_timing_is_excluded():
     persistent = _comparison(rows)["modes"]["cold"]["persistent_deployment_time"]
     assert persistent["n"] == 0
     assert persistent["excluded_from_aggregate"]["by_reason"]["impossible_solve_tool_before_server_execution"] == 3
+
+
+def test_missing_model_evidence_cannot_drop_failed_mcp_outcome():
+    rows = []
+    for index in range(4):
+        rows += _pair(f"drop_{index}", compass_wall_s=2.0, mcp_wall_s=1.5)
+    mcp_failure = rows[-1]
+    mcp_failure["grade"] = _grade(False)
+    mcp_failure["status"] = "timeout"
+    mcp_failure.pop("server_leaf_model")
+    mcp_failure.pop("server_planner_model")
+    target = _comparison(rows)["modes"]["cold"]["target_evaluation"]
+    assert target["accuracy_noninferiority"]["model_incomparable_pairs"] == 1
+    assert target["accuracy_noninferiority"]["state"] == "not_met"
+    assert target["meets_target"] is not True
+
+
+def test_solve_times_outside_enclosing_wall_are_impossible():
+    rows = []
+    for index in range(3):
+        rows += _pair(f"impossible_wall_{index}", compass_wall_s=2.0, mcp_wall_s=1.5)
+        rows[-2]["solve_wall_s"] = 200.0
+    comparison = _comparison(rows)["modes"]["cold"]
+    assert comparison["persistent_deployment_time"]["n"] == 0
+    reasons = comparison["raw_wall_time"]["excluded_from_aggregate"]["by_reason"]
+    assert reasons["impossible_compass_solve_after_wall"] == 3
+
+    rows = []
+    for index in range(3):
+        rows += _pair(f"impossible_mcp_{index}", compass_wall_s=2.0, mcp_wall_s=1.5)
+        rows[-1]["mcp_solve_tool_s"] = 2.0
+    comparison = _comparison(rows)["modes"]["cold"]
+    assert comparison["persistent_deployment_time"]["n"] == 0
+    reasons = comparison["raw_wall_time"]["excluded_from_aggregate"]["by_reason"]
+    assert reasons["impossible_mcp_solve_after_wall"] == 3

@@ -401,3 +401,46 @@ def test_pinned_solve_raw_admission_precedes_validation_defaults_and_engine_cons
     for bad in ('{"goal":"a","goal":"b"}', '{"goal":"a","max_steps":true}', '{"goal":"a","extra":1}'):
         with pytest.raises(ValueError):
             mcp_session.CompassMCPPolicy(expected_solve_input_json=bad)
+
+
+def test_persistent_write_route_checks_page_ownership_before_scope_or_limit_fallthrough(monkeypatch):
+    ctx = Mock(spec=["route", "route_web_socket", "on", "remove_listener", "expose_function", "add_init_script",
+                     "pages", "new_cdp_session", "set_offline"])
+    main_frame = object()
+    page = Mock()
+    page.context = ctx
+    page.main_frame = main_frame
+    page.url = "https://example.test/"
+    page.is_closed.return_value = False
+    page.workers = []
+    ctx.pages = [page]
+    ctx._atlas_worker_guard = True
+    monkeypatch.setenv("ATLAS_PARAMS", "{}")
+    monkeypatch.setenv("ATLAS_BLOCK_MEDIA", "0")
+    monkeypatch.delenv("ATLAS_ALLOWED_HOSTS", raising=False)
+    routes = {}
+
+    def exercise(active_page):
+        assert active_page is page
+        route_write = next(c.args[1] for c in ctx.route.call_args_list if c.args[1].__name__ == "_write_budget")
+
+        child_request = Request("POST", "https://other.test/save")
+        child_request.frame = SimpleNamespace(page=page)  # child of the task page, but not its main frame
+        child_route = Mock(request=child_request)
+        route_write(child_route)
+        routes["child"] = child_route
+
+        main_request = Request("POST", "https://other.test/save")
+        main_request.frame = main_frame
+        main_route = Mock(request=main_request)
+        route_write(main_route)
+        routes["main"] = main_route
+        return None
+
+    out = rt.run_in_browser(None, exercise, session_ctx=ctx, session_page=page, keep_open=True)
+    assert out["error"] is None
+    routes["child"].abort.assert_called_once()
+    routes["child"].fallback.assert_not_called()
+    # No write limit/scope: main-frame ownership passes, then ordinary fallthrough applies.
+    routes["main"].fallback.assert_called_once()
+    routes["main"].abort.assert_not_called()

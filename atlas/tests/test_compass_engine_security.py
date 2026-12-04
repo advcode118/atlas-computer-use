@@ -318,3 +318,50 @@ def test_abstain_reason_is_fed_back_verbatim_and_exact_repeat_is_refused():
     repeat = next(t for t in result.traces if t["action_id"] == "repeat")
     assert repeat["status"] == "skipped"
     assert "materially change" in repeat["error"]
+
+
+def test_failed_interactive_close_retains_handle_and_raises():
+    engine = CompassEngine(complete=planner([{"actions": []}]), solve_step=lambda s, m, **k: receipt(s))
+
+    class FalseClose:
+        def __init__(self):
+            self.calls = 0
+        def close(self):
+            self.calls += 1
+            return False
+
+    handle = FalseClose()
+    engine._sessions["leaf"] = (handle, "sid")
+    engine._interactive_state = {"closed": False, "terminal_result": object()}
+    with pytest.raises(RuntimeError, match="disposal unproven"):
+        engine.close_interactive()
+    assert engine._sessions["leaf"] == (handle, "sid")
+    with pytest.raises(RuntimeError, match="disposal unproven"):
+        engine.close_interactive()
+    assert handle.calls == 2
+
+
+def test_concurrent_close_in_progress_does_not_wait_past_cleanup_deadline():
+    import threading
+    engine = CompassEngine(complete=planner([{"actions": []}]), solve_step=lambda s, m, **k: receipt(s))
+    started = threading.Event()
+    release = threading.Event()
+
+    class BlockingClose:
+        def close(self):
+            started.set()
+            release.wait(2.0)
+            return True
+
+    handle = BlockingClose()
+    engine._sessions["leaf"] = (handle, "sid")
+    closer = threading.Thread(target=lambda: engine._close_sessions())
+    closer.start()
+    assert started.wait(1.0)
+    start = time.monotonic()
+    assert engine._close_sessions() == 1
+    assert time.monotonic() - start < 0.5
+    release.set()
+    closer.join(1.0)
+    assert not closer.is_alive()
+    assert "leaf" not in engine._sessions

@@ -2743,13 +2743,13 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                     # Without an allowed host every non-GET HTTP(S) write is treated conservatively as in scope.
                     if not same_site and not _allowed_host():
                         same_site = urllib.parse.urlsplit(url).scheme in ("http", "https")
-                    if not write or not same_site or sink.get("limit") is None:
-                        return route.fallback()
-                    if _write_request_outside_task_page(request, active_page_cell.get("page")):
-                        # Redirect hops in a popup/background page can bypass user routing before the
-                        # page is exposed. Writes outside the task page are therefore fail-closed.
+                    if write and _write_request_outside_task_page(request, active_page_cell.get("page")):
+                        # Ownership is a redirect-coverage precondition, independent of host scope or
+                        # whether this particular step installed a numeric write allowance.
                         sink["over"] = True
                         return _abort_route(context, route)
+                    if not write or not same_site or sink.get("limit") is None:
+                        return route.fallback()
                     guard_env = getattr(context, "_atlas_write_budget_env", env) if context is not None else env
                     write_class = _write_request_class(request, guard_env, form_events=getattr(context, "_atlas_form_nav_sink", None))
                     sink.setdefault("classes", []).append(write_class)

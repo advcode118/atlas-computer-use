@@ -1119,7 +1119,8 @@ class CompassEngine:
         self.leaf_usd_held = 0.0
         self._planner_parse_errors: list[str] = []
         self._sessions: dict[str, tuple[Any, str]] = {}
-        self._session_close_lock = threading.RLock()
+        self._session_close_guard = threading.Lock()
+        self._session_close_inprogress: set[str] = set()
         self._mutation_failure_fingerprints: set[str] = set()
         self._mutation_successes: dict[str, dict[str, Any]] = {}
         self._commit_approvals_remaining = int(approved_commit_count) if commit_approved else 0
@@ -1786,6 +1787,9 @@ class CompassEngine:
             if state.get("terminal_result") is None:
                 self._cleanup_execution_state(None)
             self._accepting = False
+        unclosed = self._close_sessions()
+        if unclosed:
+            raise RuntimeError(f"interactive session disposal unproven for {unclosed} browser session(s)")
         return self.interactive_status()
 
     def _scope_for_goal(self, spec: GoalSpec) -> GrantedScope:
@@ -7062,8 +7066,7 @@ class CompassEngine:
 
     def _close_sessions(self) -> int:
         """Close retained session handles, keeping any unproven disposal visible for retry."""
-        with self._session_close_lock:
-            return len(self._close_session_list(list(self._sessions.items())))
+        return len(self._close_session_list(list(self._sessions.items())))
 
     def _close_session_list(self, sessions: list[tuple[str, tuple[Any, str]]]) -> list[str]:
         """Close session handles and remove only proven successes from ``_sessions``.
@@ -7073,8 +7076,13 @@ class CompassEngine:
         Returns the labels whose disposal remains unproven.
         """
         failed: list[str] = []
-        with self._session_close_lock:
-            for label, (handle, sid) in sessions:
+        for label, (handle, sid) in sessions:
+            with self._session_close_guard:
+                if label in self._session_close_inprogress:
+                    failed.append(label)  # another closer still owns disposal; do not wait past the cleanup deadline
+                    continue
+                self._session_close_inprogress.add(label)
+            try:
                 try:
                     if hasattr(handle, "close"):
                         closed = handle.close()
@@ -7087,6 +7095,9 @@ class CompassEngine:
                     continue
                 if self._sessions.get(label) == (handle, sid):
                     self._sessions.pop(label, None)
+            finally:
+                with self._session_close_guard:
+                    self._session_close_inprogress.discard(label)
         return failed
 
     def _fresh_action_id(self, prefix: str) -> str:

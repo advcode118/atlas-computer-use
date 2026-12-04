@@ -336,7 +336,7 @@ def test_external_commit_blocks_before_worker_or_cold_dispatch_even_for_legacy_s
 
 def test_open_session_generates_ids_and_closes_on_exit(monkeypatch):
     closed = []
-    monkeypatch.setattr(runtime, "close_session", lambda sid: closed.append(sid) or True)
+    monkeypatch.setattr(runtime.WORKER, "close_session", lambda sid: closed.append(sid) or True)
     generated_handle = runtime.open_session()
     with generated_handle as generated:
         assert isinstance(generated, str) and len(generated) == 32
@@ -747,3 +747,41 @@ def test_operator_host_policy_blocks_off_envelope_subresource_write_before_netwo
     assert out["host_policy_blocked_urls"] == ["http://www.example.test/off-envelope"]
     assert out["answer"] is None
     assert "HOST_POLICY_BLOCKED" in out["error"]
+
+
+def test_session_close_during_dispatch_is_unproven_and_late_open_is_tombstoned(monkeypatch):
+    session_id = "race-session"
+    handle = runtime.SessionHandle(session_id)
+    handle.opened = True
+    lock = runtime._session_lifecycle_lock(session_id)
+    closed = []
+    monkeypatch.setattr(runtime.WORKER, "close_session", lambda sid: closed.append(sid) or True)
+
+    lock.acquire()
+    try:
+        assert handle.close() is False
+        assert closed == []
+    finally:
+        lock.release()
+    assert handle.close() is True
+    assert closed == [session_id]
+    assert runtime._session_close_tombstoned(session_id) is True
+
+
+def test_tombstoned_persistent_session_never_dispatches_again(tmp_path, monkeypatch):
+    script = tmp_path / "read.py"
+    script.write_text("def run(page):\n    return 'ran'\n", encoding="utf-8")
+    monkeypatch.setenv("ATLAS_WORKER", "1")
+    session_id = "closed-before-dispatch"
+    runtime._session_lifecycle_lock(session_id)  # allocate lifecycle state for this regression
+    with runtime._SESSION_HANDLES_LOCK:
+        runtime._SESSION_CLOSE_TOMBSTONES.add(session_id)
+
+    def forbidden_dispatch(*args, **kwargs):
+        raise AssertionError("closed session dispatched")
+
+    monkeypatch.setattr(runtime.WORKER, "run", forbidden_dispatch)
+    result = runtime.run_script(str(script), session_id=session_id)
+    assert result["not_dispatched"] is True
+    assert result["infra_kind"] == "session_closed_before_dispatch"
+    assert result["error"] == f"SESSION_LOST: session '{session_id}' was closed or lost"

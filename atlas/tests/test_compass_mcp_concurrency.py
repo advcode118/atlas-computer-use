@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import sys
 import threading
@@ -243,3 +244,66 @@ def test_independent_compass_reads_execute_concurrently_with_native_read_timeout
     assert elapsed < 0.055
     assert timeout_types == [float, float]
     assert any(call.get("parallel_batch_size") == 2 for call in res["tool_calls"])
+
+
+def test_direct_stdio_initialization_timeout_has_zero_dispatches(monkeypatch: pytest.MonkeyPatch):
+    class HangingInitializeSession:
+        def __init__(self, read, write):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def initialize(self):
+            await asyncio.sleep(1.0)
+
+        async def list_tools(self):
+            raise AssertionError("initialization must complete first")
+
+        async def call_tool(self, *args, **kwargs):
+            raise AssertionError("tool dispatched before initialization")
+
+    _install_fake_mcp(monkeypatch, HangingInitializeSession)
+    res = asyncio.run(runners._run_compass_solve_direct_async(
+        command="fake", args=[], env={}, solve_input={"goal": "read"}, timeout_s=0.05,
+    ))
+    assert res["status"] == "timeout"
+    assert res["tool_calls"] == []
+    assert res["tool_dispatch_possible"] is False
+
+
+def test_direct_stdio_explicit_null_trusted_terminal_is_not_completion(monkeypatch: pytest.MonkeyPatch):
+    payload = {"terminal": True, "status": "completed", "trusted": {"terminal": None, "status": "completed"}}
+
+    class NullTerminalSession:
+        def __init__(self, read, write):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def initialize(self):
+            return None
+
+        async def list_tools(self):
+            return SimpleNamespace(tools=[SimpleNamespace(name="compass_solve_goal")])
+
+        async def call_tool(self, *args, **kwargs):
+            return SimpleNamespace(
+                content=[SimpleNamespace(text=json.dumps(payload))],
+                structured_content=copy.deepcopy(payload),
+                is_error=False,
+            )
+
+    _install_fake_mcp(monkeypatch, NullTerminalSession)
+    res = asyncio.run(runners._run_compass_solve_direct_async(
+        command="fake", args=[], env={}, solve_input={"goal": "read"}, timeout_s=1.0,
+    ))
+    assert res["status"] == "incomplete"
+    assert res["terminal_tool"] is None

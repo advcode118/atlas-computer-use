@@ -361,6 +361,9 @@ def _target_evaluation(
     if accuracy.get("one_sided_external_pairs") and accuracy_state == "met":
         # A one-sided external outcome cannot be silently erased to certify non-inferiority.
         accuracy_state, accuracy_meets = "not_met", False
+    if accuracy.get("model_incomparable_pairs") and accuracy_state == "met":
+        # Missing/mismatched server model evidence invalidates certification instead of deleting outcomes.
+        accuracy_state, accuracy_meets = "not_met", False
     if persistent_meets is False or accuracy_meets is False:
         joint_meets = False
     elif persistent_meets is True and accuracy_meets is True:
@@ -376,7 +379,12 @@ def _target_evaluation(
         "minimum_pairs": min_target_pairs,
         "n": persistent_stats["n"],
         "median_ratio": persistent_stats["median"],
-        "state": "met" if joint_meets is True else ("not_met" if joint_meets is False else persistent_state),
+        "state": (
+            "met" if joint_meets is True
+            else "not_met" if joint_meets is False
+            else "insufficient_data" if "insufficient_data" in {persistent_state, accuracy_state}
+            else "unknown"
+        ),
         "speed_state": persistent_state,
         "meets_target": joint_meets,
         "median_at_or_below_threshold": persistent_median_meets,
@@ -683,6 +691,13 @@ def build_compass_mcp_comparison(
             measurement_reasons.append("invalid_mcp_wall_s")
         elif mcp_wall_s == 0.0:
             measurement_reasons.append("zero_mcp_wall_s")
+        if (compass_wall_s is not None and compass_solve_wall_s is not None
+                and compass_solve_wall_s > compass_wall_s + 0.005):
+            measurement_reasons.append("impossible_compass_solve_after_wall")
+        mcp_solve_wall_probe = _finite_float(mcp_row.get("mcp_solve_tool_s"))
+        if (mcp_wall_s is not None and mcp_solve_wall_probe is not None
+                and mcp_solve_wall_probe > mcp_wall_s + 0.005):
+            measurement_reasons.append("impossible_mcp_solve_after_wall")
         if measurement_reasons:
             acc["measurement_excluded_total"] += 1
             for reason in measurement_reasons:
@@ -691,9 +706,9 @@ def build_compass_mcp_comparison(
 
         raw_ratio = float(mcp_wall_s) / float(compass_wall_s)
         raw_delta_s = float(mcp_wall_s) - float(compass_wall_s)
-        if compass_wall_s < tiny_denominator_s:
+        if compass_solve_wall_s is not None and compass_solve_wall_s < tiny_denominator_s:
             acc["measurement_excluded_total"] += 1
-            acc["measurement_excluded_by_reason"]["tiny_compass_wall_s_denominator"] += 1
+            acc["measurement_excluded_by_reason"]["tiny_compass_solve_wall_s_denominator"] += 1
             server_ratio = None
             server_delta_s = None
             if server_state == "valid" and server_execution_s is not None:
@@ -703,6 +718,7 @@ def build_compass_mcp_comparison(
                 "task_id": task_id,
                 "mode": mode,
                 "compass_wall_s": round(float(compass_wall_s), 6),
+                "compass_solve_wall_s": round(float(compass_solve_wall_s), 6) if compass_solve_wall_s is not None else None,
                 "mcp_wall_s": round(float(mcp_wall_s), 6),
                 "raw_ratio": round(raw_ratio, 6),
                 "raw_delta_s": round(raw_delta_s, 6),

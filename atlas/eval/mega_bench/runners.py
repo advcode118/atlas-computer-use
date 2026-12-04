@@ -831,9 +831,14 @@ def _compass_control(payload: Any) -> dict[str, Any]:
 
 def _compass_terminal_status(payload: Any) -> str | None:
     """Trusted terminal Compass status, including a warm-plan terminal compass_start_goal."""
+    if not isinstance(payload, dict):
+        return None
     control = _compass_control(payload)
     status = str(control.get("status") or control.get("session_status") or "").strip().lower()
-    if control.get("terminal") is True and status:
+    trusted = payload.get("trusted") if isinstance(payload.get("trusted"), dict) else {}
+    # An explicit trusted null is contradictory evidence, not a missing compatibility field.
+    terminal_is_true = trusted.get("terminal") is True if "terminal" in trusted else payload.get("terminal") is True
+    if terminal_is_true and status:
         # Every server-terminal response ends the host loop immediately.  Only the four
         # trusted semantic terminal verdicts are later graded as such; failure-like terminal
         # statuses fall through to the runner's incomplete/error handling rather than being
@@ -943,8 +948,15 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
         return len(urls)
 
     write_rows = side_effect_rows = sent_write_rows = 0
-    write_http_occurrences: Counter[tuple[str, str]] = Counter()
-    sent_http_write_occurrences: Counter[tuple[str, str]] = Counter()
+
+    def occurrence_key(entry: dict[str, Any]) -> tuple[Any, ...]:
+        return (
+            entry.get("receipt_source"), entry.get("receipt_index"), entry.get("occurrence_id"),
+            str(entry.get("method") or "").upper(), str(entry.get("url") or ""),
+        )
+
+    write_http_occurrences: Counter[tuple[Any, ...]] = Counter()
+    sent_http_write_occurrences: Counter[tuple[Any, ...]] = Counter()
     malformed = False
     local_aborts = indeterminate = unknown_method_count = 0
     for entry in write_entries:
@@ -958,7 +970,7 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
         write_rows += int(valid and kind in {"write_request", "commit_request"})
         side_effect_rows += int(valid and kind in {"side_effect", "commit_request"})
         if valid and kind in {"write_request", "commit_request"}:
-            write_http_occurrences[(str(entry.get("method") or "").upper(), str(entry.get("url") or ""))] += 1
+            write_http_occurrences[occurrence_key(entry)] += 1
         if not valid or kind not in {"write_request", "side_effect", "commit_request"}:
             malformed = True
 
@@ -981,7 +993,7 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
             unknown_method_count += 1
         if method not in {"GET", "HEAD", "OPTIONS"}:
             sent_write_rows += 1
-            sent_http_write_occurrences[(method, str(entry.get("url") or ""))] += 1
+            sent_http_write_occurrences[occurrence_key(entry)] += 1
         valid_rows = add_request_entry(entry)
         malformed |= valid_rows != 1
         http_projection_row_count += valid_rows
@@ -1285,7 +1297,14 @@ def _compass_server_telemetry(payload: Any) -> dict[str, Any]:
             return
         telemetry[key] = number
 
-    for key in ("server_execution_s", "engine_latency_s", "planner_usd", "leaf_usd", "usd_total"):
+    # Timing diagnostics may legitimately be null before dispatch. Cost fields may not.
+    for key in ("server_execution_s", "engine_latency_s"):
+        for container in containers:
+            number = _nonnegative_finite_float(container.get(key))
+            if number is not None:
+                telemetry[key] = number
+                break
+    for key in ("planner_usd", "leaf_usd", "usd_total"):
         for container in containers:
             merge_numeric(key, _nonnegative_finite_float(container.get(key)), present=key in container, raw=container.get(key))
     for key in ("planner_calls", "leaf_llm_calls"):
@@ -1293,6 +1312,10 @@ def _compass_server_telemetry(payload: Any) -> dict[str, Any]:
             number = (_nonnegative_finite_float(container.get(key)) if key == "leaf_llm_calls"
                       else _nonnegative_int(container.get(key)))
             merge_numeric(key, number, present=key in container, raw=container.get(key))
+    if all(telemetry.get(key) is not None for key in ("planner_usd", "leaf_usd", "usd_total")):
+        expected_total = float(telemetry["planner_usd"]) + float(telemetry["leaf_usd"])
+        if abs(float(telemetry["usd_total"]) - expected_total) > 1e-6:
+            telemetry["conflicting_spend"] = True
     for key in (
         "plan_hit", "plan_reuse", "plan_reuse_fallback_reason", "plan_save",
         "cache_hit", "http_replay", "reuse_tier", "reuse_tiers", "compass_model", "leaf_model",
@@ -2941,6 +2964,7 @@ def _subscription_mcp_base_result(
         "observed_urls": [],
         "navigation_urls": [],
         "committed_requests": [],
+        "duplicate_commit_audits": [],
         "terminal_tool": None,
         "mcp_stdio_connect_s": None,
         "mcp_initialize_s": None,
@@ -3067,9 +3091,11 @@ def _subscription_host_result_to_mcp_res(
                 observed_payloads.append(observed)
             duplicates = getattr(host_result, "duplicate_tool_results", {}).get(audit.tool_use_id, ())
             observed_payloads.extend(payload for payload in duplicates if isinstance(payload, dict))
-            for observed in observed_payloads:
+            for observed_index, observed in enumerate(observed_payloads):
                 nav, requests = _tool_result_evidence(observed, "")
                 commit_audit = _terminal_commit_audit(observed)
+                if observed_index > 0:
+                    res["duplicate_commit_audits"].append(commit_audit)
                 for url in [*nav, *commit_audit.get("navigation_urls", [])]:
                     _append_url(res["navigation_urls"], url)
                 for req in [*requests, *commit_audit.get("requests", [])]:
@@ -3620,8 +3646,10 @@ def run_compass_mcp(
             partial_telemetry = _compass_server_telemetry(partial_response)
             for key in ("planner_usd_held", "leaf_usd_held", "usd_unknown_calls"):
                 row[key] = partial_telemetry.get(key)
-            row["cost_unknown"] = bool(partial.get("cost_unknown") or partial_telemetry.get("invalid_spend") or partial_telemetry.get("spend_incomplete"))
-            row["cost_unreconciled"] = bool(partial.get("cost_unreconciled"))
+            row["cost_unknown"] = bool(partial.get("cost_unknown") or partial_telemetry.get("invalid_spend")
+                                       or partial_telemetry.get("conflicting_spend") or partial_telemetry.get("spend_incomplete"))
+            row["cost_unreconciled"] = bool(partial.get("cost_unreconciled") or partial_telemetry.get("invalid_spend")
+                                            or partial_telemetry.get("conflicting_spend") or partial_telemetry.get("spend_incomplete"))
             dispatch_possible = bool(
                 partial.get("tool_dispatch_possible")
                 or any(str(tc.get("tool") or "").startswith("compass_") for tc in (partial.get("tool_calls") or []))
@@ -3743,7 +3771,7 @@ def run_compass_mcp(
         solve_calls = [tc for tc in tool_calls if tc.get("tool") == "compass_solve_goal"]
         other_calls = [tc for tc in tool_calls if tc.get("tool") != "compass_solve_goal"]
         if len(solve_calls) != 1 and (
-            host_backend != COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION
+            host_backend not in {COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION, COMPASS_MCP_HOST_BACKEND_STDIO_DIRECT}
             or session_status not in {"timeout", "error", "budget_blocked"}
         ):
             protocol_problems.append(f"expected exactly one compass_solve_goal call, got {len(solve_calls)}")
@@ -3773,12 +3801,11 @@ def run_compass_mcp(
         session_status == "timeout" or res.get("host_stream_error")
     ):
         status, answer, error = session_status, None, res.get("error")
-    elif protocol_problems or session_status == "protocol_error":
-        # Extra or wrong low-level host orchestration invalidates the server-autonomous row;
-        # it is a protocol failure, never a fallback to the legacy arm.
-        status = "protocol_error"
+    elif host_backend == COMPASS_MCP_HOST_BACKEND_STDIO_DIRECT and session_status in {"timeout", "error", "budget_blocked", "protocol_error"}:
+        # A terminal-looking payload must not outrank a client transport/deadline failure.
+        status = session_status
         answer = None
-        error = res.get("error") or "; ".join(protocol_problems)
+        error = res.get("error") or f"stdio transport ended with {session_status}"
     elif (
         host_backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION
         and session_status == "error"
@@ -3787,11 +3814,12 @@ def run_compass_mcp(
         status = "error"
         answer = None
         error = res.get("error") or "claude CLI exited non-zero"
-    elif host_backend == COMPASS_MCP_HOST_BACKEND_STDIO_DIRECT and session_status in {"timeout", "error", "budget_blocked", "protocol_error"}:
-        # A terminal-looking payload must not outrank a client transport/deadline failure.
-        status = session_status
+    elif protocol_problems or session_status == "protocol_error":
+        # Extra or wrong low-level host orchestration invalidates the server-autonomous row;
+        # it is a protocol failure, never a fallback to the legacy arm.
+        status = "protocol_error"
         answer = None
-        error = res.get("error") or f"stdio transport ended with {session_status}"
+        error = res.get("error") or "; ".join(protocol_problems)
     elif terminal_status == "completed" and (t_resp.get("ok") is False or terminal_control.get("ok") is False):
         # In the autonomous contract ok=False accompanies every non-completed terminal verdict;
         # it is not by itself transport failure.  The one impossible contradiction is a claimed
@@ -3857,6 +3885,31 @@ def run_compass_mcp(
     observed_urls = list(res.get("observed_urls") or [])
     navigation_urls = list(res.get("navigation_urls") or res.get("observed_urls") or [])
     commit_audit = _terminal_commit_audit(evidence_payload) if evidence_payload else _terminal_commit_audit({})
+    duplicate_audits = [audit for audit in (res.get("duplicate_commit_audits") or []) if isinstance(audit, dict)]
+    if duplicate_audits:
+        merged_requests = list(commit_audit.get("requests") or [])
+        merged_navigation = list(commit_audit.get("navigation_urls") or [])
+        for extra_audit in duplicate_audits:
+            for req in extra_audit.get("requests") or []:
+                if req not in merged_requests:
+                    merged_requests.append(req)
+            for url in extra_audit.get("navigation_urls") or []:
+                _append_url(merged_navigation, url)
+            for key in ("request_count", "write_request_count", "write_side_effect_count",
+                        "local_abort_count", "indeterminate_request_count", "navigation_url_count"):
+                base_value = _nonnegative_finite_float(commit_audit.get(key)) or 0.0
+                extra_value = _nonnegative_finite_float(extra_audit.get(key)) or 0.0
+                commit_audit[key] = int(base_value + extra_value)
+        commit_audit.update({
+            "present": True,
+            "status": "unknown",
+            "complete": False,
+            "fail_closed": True,
+            "inconsistent": True,
+            "detail_missing": True,
+            "requests": merged_requests,
+            "navigation_urls": merged_navigation,
+        })
     committed_requests = list(commit_audit.get("requests") or [])
     committed_keys = {(req.get("method") or "", req.get("url") or "") for req in committed_requests}
     for url in terminal_nav:
@@ -3948,7 +4001,8 @@ def run_compass_mcp(
         "usd_unknown_calls": telemetry.get("usd_unknown_calls"),
         "cost_unknown": bool(res.get("cost_unknown") or telemetry.get("invalid_spend")
                              or telemetry.get("conflicting_spend") or telemetry.get("spend_incomplete")),
-        "cost_unreconciled": bool(res.get("cost_unreconciled")),
+        "cost_unreconciled": bool(res.get("cost_unreconciled") or telemetry.get("invalid_spend")
+                                  or telemetry.get("conflicting_spend") or telemetry.get("spend_incomplete")),
         "usd_planner": planner_usd,
         "usd_leaf": round(float(leaf_usd or 0.0), 6),
         "compass_usd_total": compass_usd_total,

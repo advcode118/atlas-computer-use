@@ -593,18 +593,49 @@ WORKER = _Pool()
 atexit.register(WORKER.kill)
 
 
-def close_session(session_id: str) -> bool:
-    return WORKER.close_session(session_id)
-
-
 _SESSION_HANDLES: weakref.WeakValueDictionary[str, "SessionHandle"] = weakref.WeakValueDictionary()
 _SESSION_HANDLES_LOCK = threading.Lock()
+_SESSION_CLOSE_TOMBSTONES: set[str] = set()
+_SESSION_DISPATCH_LOCKS: dict[str, threading.Lock] = {}
+
+
+def _session_lifecycle_lock(session_id: str) -> threading.Lock:
+    with _SESSION_HANDLES_LOCK:
+        lock = _SESSION_DISPATCH_LOCKS.get(session_id)
+        if lock is None:
+            lock = threading.Lock()
+            _SESSION_DISPATCH_LOCKS[session_id] = lock
+        return lock
+
+
+def close_session(session_id: str) -> bool:
+    # Closing is one-way even when disposal fails: a late worker must never reopen the same id.
+    # If a dispatch currently owns the lifecycle lock, report unproven disposal instead of waiting
+    # beyond the caller's cleanup deadline or falsely claiming the session is gone.
+    with _SESSION_HANDLES_LOCK:
+        _SESSION_CLOSE_TOMBSTONES.add(session_id)
+    lock = _session_lifecycle_lock(session_id)
+    if not lock.acquire(blocking=False):
+        return False
+    try:
+        return WORKER.close_session(session_id)
+    finally:
+        lock.release()
+
+
+def _session_close_tombstoned(session_id: str | None) -> bool:
+    if not session_id:
+        return False
+    with _SESSION_HANDLES_LOCK:
+        return session_id in _SESSION_CLOSE_TOMBSTONES
 
 
 def _mark_session_handle_opened(session_id: str | None) -> None:
     if not session_id:
         return
     with _SESSION_HANDLES_LOCK:
+        if session_id in _SESSION_CLOSE_TOMBSTONES:
+            return
         handle = _SESSION_HANDLES.get(session_id)
     if handle is not None:
         handle.opened = True
@@ -622,10 +653,18 @@ class SessionHandle:
 
     def close(self) -> bool:
         # SessionHandle is lazy: merely allocating an id does not create a browser context.
-        # A never-dispatched id therefore has nothing to dispose; once dispatched, False is failure.
-        if not self.opened:
-            return True
-        return close_session(self.session_id)
+        # Tombstone either way so a late worker cannot open the id after cleanup.
+        with _SESSION_HANDLES_LOCK:
+            _SESSION_CLOSE_TOMBSTONES.add(self.session_id)
+        lock = _session_lifecycle_lock(self.session_id)
+        if not lock.acquire(blocking=False):
+            return False  # dispatch is in progress; disposal is unproven, not successful
+        try:
+            if not self.opened:
+                return True
+            return WORKER.close_session(self.session_id)
+        finally:
+            lock.release()
 
     def __exit__(self, exc_type, exc, tb) -> None:
         self.close()
@@ -655,15 +694,34 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         env = {k: os.environ.get(k) for k in WORKER_ENV} | effect_env | {"ATLAS_PARAMS": json.dumps(params or {}),
                                                                          "ATLAS_STORAGE_STATE": state or ""}
         session_identity = _session_identity(auth_key, state) if session_id else ""
+        if _session_close_tombstoned(session_id):
+            return {"answer": None, "error": f"SESSION_LOST: session '{session_id}' was closed or lost",
+                    "not_dispatched": True, "requests": [], "infra_error": True,
+                    "infra_kind": "session_closed_before_dispatch"}
         _mark_session_handle_opened(session_id)
         retryable = _read_only_retryable(effect_class, session_id)
         restart_cap = _infra_restart_limit()
         infra_restarts = 0
         restart_credit = False
         attempt_audit = []
+        session_lock = _session_lifecycle_lock(session_id) if session_id else None
         while True:
-            res = WORKER.run(str(Path(path).resolve()), env, timeout, session_id=session_id,
-                             session_identity=session_identity, report_restarts=True, deadline=deadline)
+            if session_id and _session_close_tombstoned(session_id):
+                res = {"answer": None, "error": f"SESSION_LOST: session '{session_id}' was closed or lost",
+                       "not_dispatched": True, "requests": [], "infra_error": True,
+                       "infra_kind": "session_closed_before_dispatch"}
+            elif session_lock is not None:
+                with session_lock:
+                    if _session_close_tombstoned(session_id):
+                        res = {"answer": None, "error": f"SESSION_LOST: session '{session_id}' was closed or lost",
+                               "not_dispatched": True, "requests": [], "infra_error": True,
+                               "infra_kind": "session_closed_before_dispatch"}
+                    else:
+                        res = WORKER.run(str(Path(path).resolve()), env, timeout, session_id=session_id,
+                                         session_identity=session_identity, report_restarts=True, deadline=deadline)
+            else:
+                res = WORKER.run(str(Path(path).resolve()), env, timeout, session_id=session_id,
+                                 session_identity=session_identity, report_restarts=True, deadline=deadline)
             if res is None:
                 break
             if res.pop("_worker_restarted", False):

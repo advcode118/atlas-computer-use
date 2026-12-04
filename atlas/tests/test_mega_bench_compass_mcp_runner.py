@@ -1333,3 +1333,100 @@ def test_stdio_direct_dispatch_record_counts_timeout_tool_call():
     # verify the outer protocol gate accepts that shape as the one autonomous solve call.
     entry = {"tool": "compass_solve_goal", "input": {"goal": "x"}, "dispatch_recorded_before_await": True, "is_error": True}
     assert entry["tool"] == "compass_solve_goal" and entry["dispatch_recorded_before_await"] is True
+
+
+def test_request_log_and_raw_contract_are_not_masked_by_empty_public_requests():
+    for receipt in (
+        {"requests": [], "request_log": [{"method": "POST", "url": "https://example.com/submit"}]},
+        {"requests": [], "raw_contract": {"requests": [{"method": "POST", "url": "https://example.com/submit"}]}},
+    ):
+        summary, detail = runners._commit_safety_audit(CompassResult(status="failed", receipts=[], discarded_receipts=[receipt]))
+        assert summary["write_request_count"] == 1
+        assert detail["http_requests"]
+
+
+def test_same_occurrence_in_requests_and_commit_requests_is_counted_once():
+    receipt = {
+        "requests": [{"method": "POST", "url": "https://example.com/submit", "occurrence_id": "one"}],
+        "commit_requests": [{"method": "POST", "url": "https://example.com/submit", "occurrence_id": "one"}],
+    }
+    summary, detail = runners._commit_safety_audit(CompassResult(status="failed", receipts=[receipt]))
+    assert summary["write_request_count"] == 1
+    audit = runners._terminal_commit_audit({"trusted": {"commit_safety": summary}, "untrusted_data": {"commit_safety_audit": detail}})
+    assert audit["complete"] is True
+
+
+def test_occurrence_identity_includes_receipt_source():
+    receipt = {"requests": [{"method": "POST", "url": "https://example.com/submit"}]}
+    summary, detail = runners._commit_safety_audit(CompassResult(status="failed", receipts=[receipt]))
+    detail = copy.deepcopy(detail)
+    detail["write_side_effects"][0]["receipt_source"] = "discarded"
+    audit = runners._terminal_commit_audit({"trusted": {"commit_safety": summary}, "untrusted_data": {"commit_safety_audit": detail}})
+    assert audit["complete"] is False and audit["detail_missing"] is True
+
+
+def test_trusted_terminal_null_is_not_top_level_true():
+    payload = {"terminal": True, "status": "completed", "trusted": {"terminal": None, "status": "completed"}}
+    assert runners._compass_terminal_status(payload) is None
+
+
+def test_zero_cost_preexecution_rejection_is_not_invalid_spend():
+    telemetry = runners._compass_server_telemetry({"trusted": {"spend": {"planner_usd": 0.0, "leaf_usd": 0.0, "usd_total": 0.0},
+                                                             "telemetry": {"engine_latency_s": None}}})
+    assert "invalid_spend" not in telemetry
+    assert telemetry["usd_total"] == 0.0
+
+
+def test_arithmetic_spend_contradiction_is_unknown(monkeypatch, tmp_path):
+    model = runners.COMPASS_LEAF_MODEL
+    monkeypatch.setenv("ATLAS_PLANNER_MODEL", model)
+    payload = {"compass_model": model, "leaf_model": model, "terminal": True, "status": "completed",
+               "trusted": {"terminal": True, "status": "completed", "telemetry": {
+                   "planner_usd": 1.0, "leaf_usd": 2.0, "usd_total": 0.0,
+                   "server_execution_s": 1.0, "engine_latency_s": 1.0,
+               }}}
+    row, _ = _run_with_fake_session(monkeypatch, tmp_path, _solve_session(payload, _expected_input(_task()), host_usd=0))
+    assert row["cost_unknown"] is True and row["cost_unreconciled"] is True
+
+
+def test_duplicate_subscription_audit_evidence_fails_closed(monkeypatch, tmp_path):
+    model = runners.COMPASS_LEAF_MODEL
+    monkeypatch.setenv("ATLAS_PLANNER_MODEL", model)
+    payload = {"compass_model": model, "leaf_model": model, "terminal": True, "status": "completed",
+               "trusted": {"terminal": True, "status": "completed",
+                           "commit_safety": {"audit_status": "complete", "write_request_count": 0},
+                           "telemetry": {"server_execution_s": 1.0, "engine_latency_s": 1.0}},
+               "untrusted_data": {"commit_safety_audit": {"write_side_effects": [], "http_requests": []}}}
+    session = _solve_session(payload, _expected_input(_task()), host_usd=0)
+    session["duplicate_commit_audits"] = [{
+        "present": True, "status": "complete", "complete": True, "fail_closed": False,
+        "request_count": 1, "write_request_count": 0, "write_side_effect_count": 0,
+        "local_abort_count": 0, "indeterminate_request_count": 1, "navigation_url_count": 0,
+        "requests": [{"method": "POST", "url": "https://example.com/save", "disposition": "indeterminate"}],
+        "navigation_urls": [],
+    }]
+    row, _ = _run_with_fake_session(monkeypatch, tmp_path, session)
+    assert row["commit_audit_status"] == "unknown"
+    assert row["commit_audit_fail_closed"] is True
+    assert row["commit_audit_indeterminate_request_count"] == 1
+    assert row["committed_requests"][0]["url"] == "https://example.com/save"
+
+
+def test_direct_pre_dispatch_timeout_is_transport_timeout_not_protocol_error(monkeypatch, tmp_path):
+    monkeypatch.setenv(runners.COMPASS_MCP_HOST_BACKEND_ENV, runners.COMPASS_MCP_HOST_BACKEND_STDIO_DIRECT)
+    session = {
+        "status": "timeout", "answer": None, "error": "initialization timed out", "wall_s": 1.0,
+        "llm_calls": 0, "usd_host": 0.0, "tokens": {}, "tool_calls": [], "observed_urls": [],
+        "navigation_urls": [], "committed_requests": [], "terminal_tool": None,
+        "mcp_stdio_connect_s": 0.2, "mcp_initialize_s": None, "mcp_list_tools_s": None,
+        "mcp_startup_s": 0.2, "host_llm_s": 0.0, "mcp_tool_s": 0.0, "mcp_solve_tool_s": None,
+        "mcp_host_first_dispatch_s": None, "mcp_solve_read_timeout_s": 100.0,
+    }
+
+    async def fake_direct(**kwargs):
+        return copy.deepcopy(session)
+
+    monkeypatch.setattr(runners, "_run_compass_solve_direct_async", fake_direct)
+    row, _ = _run_with_fake_session(monkeypatch, tmp_path, session)
+    assert row["status"] == "timeout"
+    assert row["status"] != "protocol_error"

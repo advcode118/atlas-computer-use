@@ -437,11 +437,16 @@ def _canonicalize_receipt_for_audit(receipt: Any) -> Any:
     raw = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
     keys = ("final_url", "visited_urls", "nav_log", "redirect_chain", "requests",
             "request_log", "commit_requests", "side_effects")
-    out = {**{k: raw[k] for k in keys if k in raw}, **receipt}
-    if not isinstance(out.get("requests"), list):
-        for container in (out, raw):
-            value = container.get("request_log")
-            if isinstance(value, list):
+    out = dict(receipt)
+    for key in keys:
+        public_value = receipt.get(key)
+        raw_value = raw.get(key)
+        public_empty = public_value is None or public_value == [] or public_value == ""
+        if public_empty and raw_value not in (None, [], ""):
+            out[key] = raw_value
+    if not out.get("requests"):
+        for value in (receipt.get("request_log"), raw.get("request_log"), raw.get("requests")):
+            if isinstance(value, list) and value:
                 out["requests"] = value
                 break
     return out
@@ -472,6 +477,7 @@ def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[st
     incomplete_count = 0
     receipt_count = 0
     overflow = False
+    counted_write_occurrences: set[tuple[Any, ...]] = set()
 
     def add_detail(entry: dict[str, Any]) -> None:
         nonlocal overflow
@@ -576,9 +582,16 @@ def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[st
                 if not method:
                     unknown_method_request_count += 1
                 elif method not in _READ_REQUEST_METHODS:
-                    write_request_count += 1
-                    write_methods.add(method)
-                    add_detail({**ref, "kind": "write_request", "method": method, "url": url})
+                    occurrence_id = request.get("occurrence_id") if isinstance(request, dict) else None
+                    occurrence_key = (source, receipt_index, occurrence_id, method, url)
+                    if occurrence_key not in counted_write_occurrences:
+                        counted_write_occurrences.add(occurrence_key)
+                        write_request_count += 1
+                        write_methods.add(method)
+                        detail_row = {**ref, "kind": "write_request", "method": method, "url": url}
+                        if occurrence_id is not None:
+                            detail_row["occurrence_id"] = occurrence_id
+                        add_detail(detail_row)
             commit_requests = receipt.get("commit_requests") if isinstance(receipt.get("commit_requests"), list) else []
             if len(commit_requests) > _COMMIT_AUDIT_SCAN_LIMIT:
                 overflow = True
@@ -587,13 +600,21 @@ def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[st
                     uncertain_effect |= request.get("disposition") != "local_abort"
                     continue
                 method, url = _request_method_url(request)
+                occurrence_id = request.get("occurrence_id") if isinstance(request, dict) else None
+                occurrence_key = (source, receipt_index, occurrence_id, method, url)
+                if occurrence_key in counted_write_occurrences:
+                    continue  # commit_requests may duplicate the same HTTP occurrence; count it once
+                counted_write_occurrences.add(occurrence_key)
                 write_request_count += 1
                 write_side_effect_count += 1
                 if method:
                     write_methods.add(method)
                 else:
                     unknown_method_request_count += 1
-                add_detail({**ref, "kind": "commit_request", "method": method or None, "url": url or None})
+                detail_row = {**ref, "kind": "commit_request", "method": method or None, "url": url or None}
+                if occurrence_id is not None:
+                    detail_row["occurrence_id"] = occurrence_id
+                add_detail(detail_row)
     if len(incomplete) > _COMMIT_AUDIT_DETAIL_LIMIT:
         overflow = True
     unknown = bool(overflow or malformed_request_rows or unknown_method_request_count
@@ -2334,7 +2355,9 @@ class CompassSessionManager:
                 try:
                     sess.engine.close_interactive()
                 except Exception:  # noqa: BLE001 - preserve the original execution error
-                    pass
+                    sess.disposal_unproven = True
+                else:
+                    sess.disposal_unproven = False
                 sess.cond.notify_all()
             return self._error(
                 "session_error",
