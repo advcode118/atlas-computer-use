@@ -167,6 +167,8 @@ def _infra_crash_kind(result: dict | None) -> str | None:
     if not isinstance(result, dict):
         return None
     if result.get("infra_error") and isinstance(result.get("infra_kind"), str):
+        if result["infra_kind"] in {"worker_queue_deadline", "session_queue_deadline"}:
+            return None
         return result["infra_kind"]
     error = str(result.get("error") or "").casefold()
     for signature, kind in _INFRA_ERROR_SIGNATURES:
@@ -302,7 +304,7 @@ class _Worker:
                 if existing_session:
                     return {"answer": None,
                             "error": f"SESSION_LOST: worker holding session {session_id!r} exited",
-                            "session_alive": False}
+                            "session_alive": False, "not_dispatched": True, "requests": []}
                 try:
                     self._start(deadline=deadline)
                 except Exception as e:  # noqa: BLE001 - no script request was written yet: provably zero dispatch
@@ -317,8 +319,16 @@ class _Worker:
             request = {"path": path, "env": env, "session_id": session_id}
             if session_id:
                 request["session_identity"] = session_identity or ""
+            serialized = json.dumps(request) + chr(10)
+            if session_id and _session_close_tombstoned(session_id):
+                return {"answer": None, "error": f"SESSION_LOST: session {session_id!r} was closed or lost",
+                        "session_alive": False, "not_dispatched": True, "requests": []}
+            if deadline is not None and time.monotonic() >= float(deadline):
+                return {"answer": None, "error": "TIMEOUT: leaf deadline exhausted before worker dispatch",
+                        "requests": [], "not_dispatched": True, "infra_error": True,
+                        "infra_kind": "worker_queue_deadline"}
             try:
-                self.p.stdin.write(json.dumps(request) + chr(10))
+                self.p.stdin.write(serialized)
                 self.p.stdin.flush()
                 line = self.q.get(timeout=_deadline_remaining(deadline, timeout))
             # requests_lost: the script may have navigated or written before it died, but its request log is gone
@@ -493,12 +503,12 @@ class _Pool:
     @staticmethod
     def _session_lost(session_id: str) -> dict:
         return {"answer": None, "error": f"SESSION_LOST: worker holding session {session_id!r} exited",
-                "session_alive": False}
+                "session_alive": False, "not_dispatched": True, "requests": []}
 
     @staticmethod
     def _session_closed(session_id: str) -> dict:
         return {"answer": None, "error": f"SESSION_LOST: session {session_id!r} was closed or lost",
-                "session_alive": False}
+                "session_alive": False, "not_dispatched": True, "requests": []}
 
     def _finish_run_result(self, w, result: dict | None, generation: int, report_restarts: bool) -> dict | None:
         if result is None:

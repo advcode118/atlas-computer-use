@@ -593,7 +593,7 @@ def test_closed_session_stays_closed_across_a_worker_restart(tmp_path, monkeypat
         assert recovered["answer"] == "stateless"
         reused = pool.run("again", {}, 10, session_id="closed-pinned")
         assert reused == {"answer": None, "error": "SESSION_LOST: session 'closed-pinned' was closed or lost",
-                          "session_alive": False}
+                          "session_alive": False, "not_dispatched": True, "requests": []}
     finally:
         pool.kill()
 
@@ -610,7 +610,7 @@ def test_worker_restart_drops_session_pins_even_when_a_stateless_run_recovers_it
         assert "pinned" in pool.dead_sessions
         lost = pool.run("again", {}, 10, session_id="pinned")
         assert lost == {"answer": None, "error": "SESSION_LOST: worker holding session 'pinned' exited",
-                        "session_alive": False}
+                        "session_alive": False, "not_dispatched": True, "requests": []}
     finally:
         pool.kill()
 
@@ -626,7 +626,7 @@ def test_worker_run_existing_session_never_restarts_dead_process(tmp_path, monke
         worker.kill()
         lost = worker.run("again", {}, 10, session_id="pinned", existing_session=True)
         assert lost == {"answer": None, "error": "SESSION_LOST: worker holding session 'pinned' exited",
-                        "session_alive": False}
+                        "session_alive": False, "not_dispatched": True, "requests": []}
         assert worker.generation == generation and worker.p is None
     finally:
         pool.kill()
@@ -653,7 +653,7 @@ def test_worker_death_between_checkout_and_run_fails_closed_without_dispatch(tmp
         monkeypatch.setattr(pool, "_take_session", kill_after_checkout)
         lost = pool.run("second", {}, 10, session_id="race-session")
         assert lost == {"answer": None, "error": "SESSION_LOST: worker holding session 'race-session' exited",
-                        "session_alive": False}
+                        "session_alive": False, "not_dispatched": True, "requests": []}
         assert worker.generation == generation
         assert "race-session" not in pool.session_workers
         assert "race-session" not in pool.session_generations
@@ -682,7 +682,7 @@ def test_stateless_and_session_work_do_not_deadlock_one_worker_and_timeout_drops
         assert "pinned" in pool.dead_sessions
         lost = pool.run("again", {}, 10, session_id="pinned")
         assert lost == {"answer": None, "error": "SESSION_LOST: worker holding session 'pinned' exited",
-                        "session_alive": False}
+                        "session_alive": False, "not_dispatched": True, "requests": []}
     finally:
         pool.kill()
 
@@ -839,3 +839,35 @@ def test_worker_lock_wait_deadline_prevents_ipc_write(monkeypatch):
         worker.lock.release()
     assert result["not_dispatched"] is True
     assert writes == []
+
+
+def test_worker_final_dispatch_gate_honors_cancellation_and_post_serialization_deadline(monkeypatch):
+    writes = []
+
+    def fake_worker():
+        worker = runtime._Worker()
+        worker.p = SimpleNamespace(poll=lambda: None, stdin=SimpleNamespace(write=lambda value: writes.append(value), flush=lambda: None))
+        worker.q = SimpleNamespace(get=lambda timeout: None)
+        return worker
+
+    cancelled = "cancelled-before-ipc"
+    with runtime._SESSION_HANDLES_LOCK:
+        runtime._SESSION_CLOSE_TOMBSTONES.add(cancelled)
+    result = fake_worker().run("x.py", {}, 5, session_id=cancelled, deadline=time.monotonic() + 1)
+    assert result["not_dispatched"] is True and writes == []
+
+    worker = fake_worker()
+    real_dumps = runtime.json.dumps
+    def slow_dumps(value):
+        time.sleep(0.01)
+        return real_dumps(value)
+    monkeypatch.setattr(runtime.json, "dumps", slow_dumps)
+    result = worker.run("x.py", {}, 5, deadline=time.monotonic() + 0.005)
+    assert result["not_dispatched"] is True
+    assert result["infra_kind"] == "worker_queue_deadline"
+    assert writes == []
+
+
+def test_worker_queue_deadline_is_not_classified_as_worker_crash():
+    result = {"not_dispatched": True, "infra_error": True, "infra_kind": "worker_queue_deadline"}
+    assert runtime._infra_crash_kind(result) is None
