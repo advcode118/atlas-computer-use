@@ -262,6 +262,10 @@ class _SessionTombstonedBeforeDispatch(Exception):
     pass
 
 
+class _WorkerDeadlineBeforeDispatch(Exception):
+    pass
+
+
 class _Worker:
     """Client for atlas/worker.py (a warm Chromium in its own process). Killed and respawned on timeout/crash."""
 
@@ -329,14 +333,31 @@ class _Worker:
                         "requests": [], "not_dispatched": True, "infra_error": True,
                         "infra_kind": "worker_queue_deadline"}
             try:
-                # Tombstone installation and this final check/write use the same mutex.  A close
-                # therefore cannot slip between the check and the first dispatch byte.
-                with _SESSION_HANDLES_LOCK:
-                    if session_id and session_id in _SESSION_CLOSE_TOMBSTONES:
-                        raise _SessionTombstonedBeforeDispatch()
+                if session_id:
+                    write_lock = _session_write_lock(session_id)
+                    wait_left = float(deadline) - time.monotonic() if deadline is not None else None
+                    acquired = write_lock.acquire() if wait_left is None else (wait_left > 0.0 and write_lock.acquire(timeout=wait_left))
+                    if not acquired:
+                        raise _WorkerDeadlineBeforeDispatch()
+                    try:
+                        with _SESSION_HANDLES_LOCK:
+                            tombstoned = session_id in _SESSION_CLOSE_TOMBSTONES
+                        if tombstoned:
+                            raise _SessionTombstonedBeforeDispatch()
+                        if deadline is not None and time.monotonic() >= float(deadline):
+                            raise _WorkerDeadlineBeforeDispatch()
+                        self.p.stdin.write(serialized)
+                        self.p.stdin.flush()
+                    finally:
+                        write_lock.release()
+                else:
                     self.p.stdin.write(serialized)
                     self.p.stdin.flush()
                 line = self.q.get(timeout=_deadline_remaining(deadline, timeout))
+            except _WorkerDeadlineBeforeDispatch:
+                return {"answer": None, "error": "TIMEOUT: leaf deadline exhausted before worker dispatch",
+                        "requests": [], "not_dispatched": True, "infra_error": True,
+                        "infra_kind": "worker_queue_deadline"}
             # requests_lost: the script may have navigated or written before it died, but its request log is gone
             except _WorkerWaitTimedOut:
                 self.kill()
@@ -635,7 +656,18 @@ _SESSION_HANDLES: weakref.WeakValueDictionary[str, "SessionHandle"] = weakref.We
 _SESSION_HANDLES_LOCK = threading.Lock()
 _SESSION_CLOSE_TOMBSTONES: set[str] = set()
 _SESSION_DISPATCH_LOCKS: dict[str, threading.Lock] = {}
+_SESSION_WRITE_LOCKS: dict[str, threading.Lock] = {}
 
+
+
+
+def _session_write_lock(session_id: str) -> threading.Lock:
+    with _SESSION_HANDLES_LOCK:
+        lock = _SESSION_WRITE_LOCKS.get(session_id)
+        if lock is None:
+            lock = threading.Lock()
+            _SESSION_WRITE_LOCKS[session_id] = lock
+        return lock
 
 def _session_lifecycle_lock(session_id: str) -> threading.Lock:
     with _SESSION_HANDLES_LOCK:
@@ -650,8 +682,14 @@ def close_session(session_id: str) -> bool:
     # Closing is one-way even when disposal fails: a late worker must never reopen the same id.
     # If a dispatch currently owns the lifecycle lock, report unproven disposal instead of waiting
     # beyond the caller's cleanup deadline or falsely claiming the session is gone.
-    with _SESSION_HANDLES_LOCK:
-        _SESSION_CLOSE_TOMBSTONES.add(session_id)
+    write_lock = _session_write_lock(session_id)
+    if not write_lock.acquire(blocking=False):
+        return False  # the same session is already at its dispatch write; disposal is unproven
+    try:
+        with _SESSION_HANDLES_LOCK:
+            _SESSION_CLOSE_TOMBSTONES.add(session_id)
+    finally:
+        write_lock.release()
     with WORKER.cond:
         WORKER.cond.notify_all()
     lock = _session_lifecycle_lock(session_id)
@@ -698,8 +736,14 @@ class SessionHandle:
     def close(self) -> bool:
         # SessionHandle is lazy: merely allocating an id does not create a browser context.
         # Tombstone either way so a late worker cannot open the id after cleanup.
-        with _SESSION_HANDLES_LOCK:
-            _SESSION_CLOSE_TOMBSTONES.add(self.session_id)
+        write_lock = _session_write_lock(self.session_id)
+        if not write_lock.acquire(blocking=False):
+            return False  # the dispatch critical section owns this session's write ordering
+        try:
+            with _SESSION_HANDLES_LOCK:
+                _SESSION_CLOSE_TOMBSTONES.add(self.session_id)
+        finally:
+            write_lock.release()
         with WORKER.cond:
             WORKER.cond.notify_all()
         lock = _session_lifecycle_lock(self.session_id)
