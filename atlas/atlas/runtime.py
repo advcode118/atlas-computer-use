@@ -472,7 +472,7 @@ class _Pool:
         with self.cond:
             while True:
                 if (session_id in self.dead_sessions or session_id in self.closed_sessions
-                        or _session_close_tombstoned(session_id)):
+                        or _session_close_requested(session_id)):
                     return done(None, False)
                 w = self.session_workers.get(session_id)
                 if w is not None and w not in self.workers:
@@ -655,6 +655,7 @@ atexit.register(WORKER.kill)
 _SESSION_HANDLES: weakref.WeakValueDictionary[str, "SessionHandle"] = weakref.WeakValueDictionary()
 _SESSION_HANDLES_LOCK = threading.Lock()
 _SESSION_CLOSE_TOMBSTONES: set[str] = set()
+_SESSION_CLOSE_REQUESTS: set[str] = set()
 _SESSION_DISPATCH_LOCKS: dict[str, threading.Lock] = {}
 _SESSION_WRITE_LOCKS: dict[str, threading.Lock] = {}
 
@@ -682,14 +683,17 @@ def close_session(session_id: str) -> bool:
     # Closing is one-way even when disposal fails: a late worker must never reopen the same id.
     # If a dispatch currently owns the lifecycle lock, report unproven disposal instead of waiting
     # beyond the caller's cleanup deadline or falsely claiming the session is gone.
+    with _SESSION_HANDLES_LOCK:
+        _SESSION_CLOSE_REQUESTS.add(session_id)
     write_lock = _session_write_lock(session_id)
-    if not write_lock.acquire(blocking=False):
-        return False  # the same session is already at its dispatch write; disposal is unproven
-    try:
-        with _SESSION_HANDLES_LOCK:
-            _SESSION_CLOSE_TOMBSTONES.add(session_id)
-    finally:
-        write_lock.release()
+    if write_lock.acquire(blocking=False):
+        try:
+            with _SESSION_HANDLES_LOCK:
+                _SESSION_CLOSE_TOMBSTONES.add(session_id)
+        finally:
+            write_lock.release()
+    # If the write lock is busy, that write is already admitted and may settle; the retained
+    # close request still prevents later writes and triggers disposal when settlement is observed.
     with WORKER.cond:
         WORKER.cond.notify_all()
     lock = _session_lifecycle_lock(session_id)
@@ -714,6 +718,14 @@ def _session_close_tombstoned(session_id: str | None) -> bool:
         return session_id in _SESSION_CLOSE_TOMBSTONES
 
 
+
+def _session_close_requested(session_id: str | None) -> bool:
+    if not session_id:
+        return False
+    with _SESSION_HANDLES_LOCK:
+        return session_id in _SESSION_CLOSE_REQUESTS or session_id in _SESSION_CLOSE_TOMBSTONES
+
+
 def _mark_session_handle_opened(session_id: str | None) -> None:
     if not session_id:
         return
@@ -736,14 +748,15 @@ class SessionHandle:
     def close(self) -> bool:
         # SessionHandle is lazy: merely allocating an id does not create a browser context.
         # Tombstone either way so a late worker cannot open the id after cleanup.
+        with _SESSION_HANDLES_LOCK:
+            _SESSION_CLOSE_REQUESTS.add(self.session_id)
         write_lock = _session_write_lock(self.session_id)
-        if not write_lock.acquire(blocking=False):
-            return False  # the dispatch critical section owns this session's write ordering
-        try:
-            with _SESSION_HANDLES_LOCK:
-                _SESSION_CLOSE_TOMBSTONES.add(self.session_id)
-        finally:
-            write_lock.release()
+        if write_lock.acquire(blocking=False):
+            try:
+                with _SESSION_HANDLES_LOCK:
+                    _SESSION_CLOSE_TOMBSTONES.add(self.session_id)
+            finally:
+                write_lock.release()
         with WORKER.cond:
             WORKER.cond.notify_all()
         lock = _session_lifecycle_lock(self.session_id)
@@ -787,7 +800,7 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         env = {k: os.environ.get(k) for k in WORKER_ENV} | effect_env | {"ATLAS_PARAMS": json.dumps(params or {}),
                                                                          "ATLAS_STORAGE_STATE": state or ""}
         session_identity = _session_identity(auth_key, state) if session_id else ""
-        if _session_close_tombstoned(session_id):
+        if _session_close_requested(session_id):
             return {"answer": None, "error": f"SESSION_LOST: session '{session_id}' was closed or lost",
                     "not_dispatched": True, "requests": [], "infra_error": True,
                     "infra_kind": "session_closed_before_dispatch"}
@@ -798,7 +811,7 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         attempt_audit = []
         session_lock = _session_lifecycle_lock(session_id) if session_id else None
         while True:
-            if session_id and _session_close_tombstoned(session_id):
+            if session_id and _session_close_requested(session_id):
                 res = {"answer": None, "error": f"SESSION_LOST: session '{session_id}' was closed or lost",
                        "not_dispatched": True, "requests": [], "infra_error": True,
                        "infra_kind": "session_closed_before_dispatch"}
@@ -811,7 +824,7 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
                            "infra_kind": "session_queue_deadline"}
                 else:
                     try:
-                        if _session_close_tombstoned(session_id):
+                        if _session_close_requested(session_id):
                             res = {"answer": None, "error": f"SESSION_LOST: session '{session_id}' was closed or lost",
                                    "not_dispatched": True, "requests": [], "infra_error": True,
                                    "infra_kind": "session_closed_before_dispatch"}
@@ -826,7 +839,7 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
                                 _mark_session_handle_opened(session_id)
                     finally:
                         session_lock.release()
-                    if _session_close_tombstoned(session_id):
+                    if _session_close_requested(session_id):
                         close_session(session_id)
             else:
                 res = WORKER.run(str(Path(path).resolve()), env, timeout, session_id=session_id,

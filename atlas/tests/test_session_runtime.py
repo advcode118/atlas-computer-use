@@ -818,7 +818,12 @@ def test_close_requested_during_dispatch_closes_worker_when_dispatch_settles(tmp
     closed = []
 
     def fake_pool_run(*args, **kwargs):
-        assert handle.close() is False  # dispatch owns the lifecycle lock, so disposal is unproven
+        write_lock = runtime._session_write_lock(session_id)
+        write_lock.acquire()
+        try:
+            assert handle.close() is False  # admitted write owns dispatch ordering; intent is retained
+        finally:
+            write_lock.release()
         return {"answer": "done", "requests": []}
 
     monkeypatch.setattr(runtime.WORKER, "run", fake_pool_run)
@@ -871,3 +876,28 @@ def test_worker_final_dispatch_gate_honors_cancellation_and_post_serialization_d
 def test_worker_queue_deadline_is_not_classified_as_worker_crash():
     result = {"not_dispatched": True, "infra_error": True, "infra_kind": "worker_queue_deadline"}
     assert runtime._infra_crash_kind(result) is None
+
+
+def test_close_intent_retained_while_write_lock_busy_and_rejects_later_dispatch(tmp_path, monkeypatch):
+    session_id = "close-intent-during-write"
+    handle = runtime.SessionHandle(session_id)
+    write_lock = runtime._session_write_lock(session_id)
+    lifecycle_lock = runtime._session_lifecycle_lock(session_id)
+    write_lock.acquire()
+    lifecycle_lock.acquire()
+    try:
+        assert handle.close() is False
+    finally:
+        lifecycle_lock.release()
+        write_lock.release()
+    assert runtime._session_close_requested(session_id) is True
+
+    script = tmp_path / "late.py"
+    script.write_text("def run(page):" + chr(10) + "    return 'ran'" + chr(10), encoding="utf-8")
+    monkeypatch.setenv("ATLAS_WORKER", "1")
+    def forbidden_dispatch(*args, **kwargs):
+        raise AssertionError("dispatch occurred after retained close intent")
+    monkeypatch.setattr(runtime.WORKER, "run", forbidden_dispatch)
+    result = runtime.run_script(str(script), session_id=session_id, timeout=5)
+    assert result["not_dispatched"] is True
+    assert result["infra_kind"] == "session_closed_before_dispatch"
