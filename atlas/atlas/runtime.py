@@ -383,13 +383,24 @@ class _Worker:
                 self.kill()
                 return {"answer": None, "error": "malformed worker reply", "requests_lost": True,
                         "infra_error": True, "infra_kind": "worker_protocol_error"}
-            if reply.get("cold"):
-                return None
-            if reply.get("ok") and "result" not in reply:
+            malformed = (not isinstance(reply, dict) or
+                         not isinstance(reply.get("ok"), bool) or
+                         ("cold" in reply and not isinstance(reply.get("cold"), bool)) or
+                         ("browser_connected" in reply and not isinstance(reply.get("browser_connected"), bool)) or
+                         ("not_dispatched" in reply and not isinstance(reply.get("not_dispatched"), bool)))
+            cold = isinstance(reply, dict) and reply.get("cold") is True
+            if cold and reply.get("ok") is not False:
+                malformed = True
+            result = reply.get("result") if isinstance(reply, dict) and reply.get("ok") is True else None
+            if isinstance(reply, dict) and reply.get("ok") is True and not isinstance(result, dict):
+                malformed = True
+            if malformed:
                 self.kill()
                 return {"answer": None, "error": "malformed worker reply", "requests_lost": True,
                         "infra_error": True, "infra_kind": "worker_protocol_error"}
-            out = reply["result"] if reply.get("ok") else {"answer": None, "error": reply.get("error")}
+            if cold:
+                return None
+            out = result if reply.get("ok") else {"answer": None, "error": reply.get("error")}
             if "browser_connected" in reply:
                 out["browser_connected"] = reply["browser_connected"]
             if reply.get("not_dispatched"):

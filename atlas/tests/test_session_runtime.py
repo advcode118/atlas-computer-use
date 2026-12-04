@@ -926,20 +926,39 @@ def test_pending_close_cleanup_runs_when_dispatch_raises(tmp_path, monkeypatch, 
     assert closed == [session_id]
 
 
-def test_ok_worker_reply_missing_result_is_protocol_error_not_keyerror():
+@pytest.mark.parametrize("payload", [
+    {"ok": True},
+    {"ok": True, "result": None},
+    {"ok": True, "result": []},
+    [],
+    {"ok": "true"},
+    {"ok": True, "cold": True},
+    {"ok": False, "cold": None},
+    {"ok": False, "browser_connected": "yes"},
+])
+def test_malformed_worker_reply_is_protocol_error_not_replay(payload, monkeypatch):
     worker = runtime._Worker()
     worker.p = SimpleNamespace(
         poll=lambda: None,
         stdin=SimpleNamespace(write=lambda value: None, flush=lambda: None),
     )
-    worker.q = SimpleNamespace(get=lambda timeout: json.dumps({"ok": True}))
+    worker.q = SimpleNamespace(get=lambda timeout: json.dumps(payload))
     killed = []
-    monkeypatch = pytest.MonkeyPatch()
     monkeypatch.setattr(worker, "kill", lambda: killed.append(True))
-    try:
-        result = worker.run("x.py", {}, 5)
-    finally:
-        monkeypatch.undo()
+    result = worker.run("x.py", {}, 5)
     assert result["infra_kind"] == "worker_protocol_error"
     assert result["requests_lost"] is True
     assert killed == [True]
+
+
+def test_valid_cold_worker_reply_is_the_only_replay_sentinel(monkeypatch):
+    worker = runtime._Worker()
+    worker.p = SimpleNamespace(
+        poll=lambda: None,
+        stdin=SimpleNamespace(write=lambda value: None, flush=lambda: None),
+    )
+    worker.q = SimpleNamespace(get=lambda timeout: json.dumps({"ok": False, "cold": True}))
+    killed = []
+    monkeypatch.setattr(worker, "kill", lambda: killed.append(True))
+    assert worker.run("x.py", {}, 5) is None
+    assert killed == []
