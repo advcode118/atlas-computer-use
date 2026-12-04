@@ -148,6 +148,11 @@ function payback(cold: number, warm: number, base: number): number | null {
 
 const ordinal = (k: number) => `${k}${k === 1 ? "st" : k === 2 ? "nd" : k === 3 ? "rd" : "th"}`;
 
+const MISS_NOTE: Record<string, string> = {
+  B51: "the 5-page laptop price search",
+  B60: "the three-site release-date task",
+};
+
 function ProductCard({ p }: { p: ProductView }) {
   const w = p.arms.atlas_warm;
   const cold = p.arms.atlas_cold;
@@ -155,7 +160,11 @@ function ProductCard({ p }: { p: ProductView }) {
   const pw = p.arms.playwright_mcp;
   const maxT = Math.max(...ARM_IDS.map((a) => p.arms[a].med_s));
   const misses = p.tasks.filter((t) => !t.results.atlas_warm.passed);
-  const missCat = (t: Bench60Task) => p.cats.find((c) => c.tasks.includes(t))?.label ?? "";
+  const missText = (t: Bench60Task) => {
+    const what = MISS_NOTE[shortId(t.id)] ?? p.cats.find((c) => c.tasks.includes(t))?.label ?? "";
+    const others = [t.results.browser_use?.passed, t.results.playwright_mcp?.passed].filter(Boolean).length;
+    return `${what} (${shortId(t.id)})${others === 2 ? ", which both baselines solved" : others === 1 ? ", which one baseline solved" : ""}`;
+  };
   const payT = payback(cold.med_s, w.med_s, bu.med_s);
   const payC = payback(cold.usd_per_task, w.usd_per_task, bu.usd_per_task);
   const cases =
@@ -186,7 +195,7 @@ function ProductCard({ p }: { p: ProductView }) {
           <span className="text-sm text-warm-ink">faster than Browser-Use when a task is repeated (median {fmtS(w.med_s)} vs {fmtS(bu.med_s)})</span>
         </div>
       ) : (
-        <div className="mt-3 grid grid-cols-2 gap-3">
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {cases.map((c) => {
             const faster = c.s.med_s < c.b.med_s;
             return (
@@ -212,15 +221,18 @@ function ProductCard({ p }: { p: ProductView }) {
 
       <ul className="mt-4 flex flex-col gap-1.5 text-sm text-stone">
         <li>
-          <span className="text-warm-ink">Solved {w.passed} of {w.n}</span> on repeat, vs {bu.passed} for Browser-Use and {pw.passed} for Playwright MCP.
+          <span className="text-warm-ink">Solved {w.passed} of {w.n} on repeat</span> (Browser-Use {bu.passed}, Playwright MCP {pw.passed}).
           {misses.length > 0 && (
-            <> Miss: {misses.map((t) => `${shortId(t.id)} (${missCat(t)})`).join(", ")}.</>
+            <> {misses.length === 1 ? "One miss" : `${misses.length} misses`}: {misses.map(missText).join("; ")}.</>
           )}
         </li>
         <li>
-          <span className="text-warm-ink">First visit is slower</span> ({fmtS(cold.med_s)}) while {p.name} learns.{" "}
+          <span className="text-warm-ink">First visit is slower</span> ({fmtS(cold.med_s)} median) while {p.name} learns.{" "}
           {payT && <>Counting that visit, it is ahead of Browser-Use on time by the {ordinal(payT)} run</>}
           {payC ? <> and on cost by the {ordinal(payC)}.</> : <>; on cost it stays above Browser-Use unless the plan is saved.</>}
+          {cases.length > 0 && (
+            <> That uses medians over all {w.n} tasks; the {cases[1].s.n} re-checked tasks on their own ({fmtS(cases[1].s.med_s)} vs {fmtS(cases[1].b.med_s)}) never catch up.</>
+          )}
         </li>
       </ul>
 
@@ -229,23 +241,39 @@ function ProductCard({ p }: { p: ProductView }) {
         <span className="font-mono text-[11px] text-stone">Median time</span>
         <span />
         <span className="text-right font-mono text-[11px] text-stone">Solved</span>
-        <span className="text-right font-mono text-[11px] text-stone">Cost per 1,000 tasks</span>
+        <span className="text-right font-mono text-[11px] text-stone">Avg cost per 1,000 tasks</span>
         {ARM_IDS.map((a) => {
           const s = p.arms[a];
           const mine = a === "atlas_warm";
           return (
             <div key={a} className="contents">
               <span className={`col-span-4 mt-1.5 text-[13px] sm:col-span-1 sm:mt-0 ${mine ? "font-semibold text-warm-ink" : "text-stone"}`}>
-                {armLabel(p, a)}
+                {mine && cases.length > 0 ? `${p.name}, repeat (all ${s.n})` : armLabel(p, a)}
               </span>
               <span className="h-3 rounded-sm" style={{ width: `${Math.max(2, (s.med_s / maxT) * 100)}%`, background: armColor(p, a) }} />
               <span className="text-right font-mono text-xs" style={{ color: mine ? p.color : "#d6cec4" }}>{fmtS(s.med_s)}</span>
               <span className="text-right font-mono text-xs text-warm-ink">{s.passed}/{s.n}</span>
               <span className="text-right font-mono text-xs" style={{ color: mine ? p.color : "#a89f95" }}>{fmtK(s.usd_per_task)}</span>
+              {mine &&
+                cases.map((c) => (
+                  <div key={c.label} className="contents">
+                    <span className="col-span-4 text-xs text-stone sm:col-span-1 sm:pl-3">↳ {c.label.toLowerCase()} ({c.s.n})</span>
+                    <span className="h-1.5 rounded-sm" style={{ width: `${Math.max(2, (c.s.med_s / maxT) * 100)}%`, background: `${p.color}99` }} />
+                    <span className="text-right font-mono text-xs text-stone">{fmtS(c.s.med_s)}</span>
+                    <span className="text-right font-mono text-xs text-stone">{c.s.passed}/{c.s.n}</span>
+                    <span className="text-right font-mono text-xs text-stone">{fmtK(c.s.usd_per_task)}</span>
+                  </div>
+                ))}
             </div>
           );
         })}
       </div>
+      {cases.length > 0 && (
+        <p className="mt-3 text-xs text-stone">
+          The all-{w.n} median mixes both kinds of repeat. On average (mean) a Compass repeat takes {fmtS(w.mean_s)}, slower than Browser-Use&apos;s{" "}
+          {fmtS(bu.mean_s)}: the live re-checks pull it up.
+        </p>
+      )}
       <p className="mt-3 text-xs text-stone">
         Bars share one scale within this card. Mean / 90th-percentile time:{" "}
         {ARM_IDS.filter((a) => a !== "atlas_cold").map((a, i) => (
@@ -386,15 +414,19 @@ function Square({ p, t, active, onSel, size }: { p: ProductView; t: Bench60Task;
       aria-label={`${shortId(t.id)}: ${p.name} ${ok ? "solved" : "not solved"}`}
       title={`${shortId(t.id)} · ${sites(t)}`}
       onClick={() => onSel({ p, t })}
-      className="shrink-0 cursor-pointer rounded-[3px] transition hover:scale-110 hover:brightness-125 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-warm-ink"
-      style={{
-        width: size,
-        height: size,
-        background: ok ? p.color : "transparent",
-        border: ok ? "none" : `2px solid ${p.color}`,
-        boxShadow: active ? "0 0 0 2px #100d0b, 0 0 0 4px #f4efe8" : "none",
-      }}
-    />
+      className="group -m-1 shrink-0 cursor-pointer rounded p-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-warm-ink"
+    >
+      <span
+        className="block rounded-[3px] transition group-hover:scale-110 group-hover:brightness-125"
+        style={{
+          width: size,
+          height: size,
+          background: ok ? p.color : "transparent",
+          border: ok ? "none" : `2px solid ${p.color}`,
+          boxShadow: active ? "0 0 0 2px #100d0b, 0 0 0 4px #f4efe8" : "none",
+        }}
+      />
+    </button>
   );
 }
 
@@ -492,6 +524,10 @@ export function ProductSection({ p, intro, children }: { p: ProductView; intro: 
                     </span>
                     <span className="mt-0.5 block font-mono text-[11px] text-stone sm:ml-[22px]">
                       {c.complexity} · {c.tasks.length} task{c.tasks.length > 1 ? "s" : ""} · first visit {fmtS(c.arms.atlas_cold.med_s)}
+                      {(() => {
+                        const instant = c.tasks.filter((t) => t.results.atlas_warm.wall_s < 0.005).length;
+                        return instant > 0 ? ` · incl. ${instant} instant refusal${instant > 1 ? "s" : ""}` : "";
+                      })()}
                     </span>
                   </span>
                   <span className="relative flex flex-col gap-1">

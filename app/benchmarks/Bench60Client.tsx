@@ -45,8 +45,8 @@ export function Bench60Client({ data }: Props) {
             </h1>
             <p className="mt-4 text-base leading-relaxed text-stone sm:text-lg">
               Most browser agents start from scratch every time. <strong className="text-copper">Atlas</strong> learns a single website on the first
-              visit, then repeats the task in about half a second. <strong className="text-sage">Compass</strong> handles tasks that need several
-              websites: a few seconds on repeat, or a third of a second when the whole plan is saved. Each product is scored only on its own tasks,
+              visit, then repeats the task in about half a second (median). <strong className="text-sage">Compass</strong> handles tasks that need
+              several websites: a third of a second when the whole plan is saved, about 16 seconds when it must re-check the live sites. Each product is scored only on its own tasks,
               against Browser-Use and Playwright MCP, two popular general-purpose browser agents, on those same tasks.
             </p>
           </div>
