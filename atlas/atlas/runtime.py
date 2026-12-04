@@ -266,6 +266,15 @@ class _WorkerDeadlineBeforeDispatch(Exception):
     pass
 
 
+def _worker_reply_object(pairs):
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise ValueError(f"duplicate worker reply key: {key}")
+        out[key] = value
+    return out
+
+
 def _valid_worker_reply_shape(reply) -> bool:
     """Validate the worker envelope before trusting replay or audit semantics."""
     if not isinstance(reply, dict) or not isinstance(reply.get("ok"), bool):
@@ -284,7 +293,8 @@ def _valid_worker_reply_shape(reply) -> bool:
         # browser_connected=False marker is metadata, not evidence of execution.
         return reply.get("ok") is False and keys == {"ok", "cold"}
     if reply.get("ok") is True:
-        return keys == {"ok", "result"} and isinstance(reply.get("result"), dict)
+        return (keys == {"ok", "result"} and isinstance(reply.get("result"), dict) and
+                "not_dispatched" not in reply["result"])
     if not isinstance(reply.get("error"), str):
         return False
     if keys == {"ok", "error"}:
@@ -409,8 +419,8 @@ class _Worker:
                 return {"answer": None, "error": "worker crashed", "requests_lost": True,
                         "infra_error": True, "infra_kind": "worker_crashed"}
             try:
-                reply = json.loads(line)
-            except json.JSONDecodeError:
+                reply = json.loads(line, object_pairs_hook=_worker_reply_object)
+            except ValueError:
                 self.kill()
                 return {"answer": None, "error": "malformed worker reply", "requests_lost": True,
                         "infra_error": True, "infra_kind": "worker_protocol_error"}
@@ -447,8 +457,8 @@ class _Worker:
                 self.kill()
                 return False
             try:
-                reply = json.loads(line)
-            except json.JSONDecodeError:
+                reply = json.loads(line, object_pairs_hook=_worker_reply_object)
+            except ValueError:
                 return False
             return bool(reply.get("ok") and reply.get("closed"))
 

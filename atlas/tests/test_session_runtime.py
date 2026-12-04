@@ -937,6 +937,8 @@ def test_pending_close_cleanup_runs_when_dispatch_raises(tmp_path, monkeypatch, 
     {"ok": False, "browser_connected": "yes"},
     {"ok": False, "cold": True, "result": {"requests": [["POST", "fixture"]]}},
     {"ok": True, "result": {"answer": "already ran"}, "not_dispatched": True},
+    {"ok": True, "result": {"answer": "done", "requests": [["POST", "fixture"]],
+                            "not_dispatched": True}},
     {"ok": False, "error": []},
     {"ok": False},
     {"ok": False, "error": "x", "result": {}},
@@ -1020,3 +1022,21 @@ def test_post_run_browser_disconnect_marker_is_valid_metadata(monkeypatch):
     assert result["answer"] == "done"
     assert result["browser_connected"] is False
     assert killed == []
+
+
+
+def test_duplicate_worker_reply_keys_are_protocol_error(monkeypatch):
+    worker = runtime._Worker()
+    worker.p = SimpleNamespace(
+        poll=lambda: None,
+        stdin=SimpleNamespace(write=lambda value: None, flush=lambda: None),
+    )
+    raw = ('{"ok":false,"error":"INFRA_BROWSER_DISCONNECTED","browser_connected":false,'
+           '"not_dispatched":true,"requests":[["POST","fixture"]],"requests":[]}')
+    worker.q = SimpleNamespace(get=lambda timeout: raw)
+    killed = []
+    monkeypatch.setattr(worker, "kill", lambda: killed.append(True))
+    result = worker.run("x.py", {}, 5)
+    assert result["infra_kind"] == "worker_protocol_error"
+    assert result["requests_lost"] is True
+    assert killed == [True]
