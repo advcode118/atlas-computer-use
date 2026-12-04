@@ -174,12 +174,12 @@ function ProductCard({ p }: { p: ProductView }) {
         Best when work repeats. The first visit is slower ({fmtS(cold.med_s)}) while {p.name} learns {p.key === "atlas" ? "the site" : "the sites"}.
       </p>
 
-      <div className="mt-5 grid grid-cols-[1fr_52px_48px_64px] items-center gap-x-3 gap-y-2 border-t border-stage-border pt-4 text-sm sm:grid-cols-[140px_1fr_52px_48px_64px]">
+      <div className="mt-5 grid grid-cols-[1fr_52px_48px_80px] items-center gap-x-3 gap-y-2 border-t border-stage-border pt-4 text-sm sm:grid-cols-[140px_1fr_52px_48px_80px]">
         <span className="hidden font-mono text-[11px] text-stone sm:block">Agent</span>
         <span className="font-mono text-[11px] text-stone">Median time</span>
         <span className="text-right font-mono text-[11px] uppercase text-stone" />
         <span className="text-right font-mono text-[11px] text-stone">Solved</span>
-        <span className="text-right font-mono text-[11px] text-stone">Cost/task</span>
+        <span className="text-right font-mono text-[11px] text-stone">Avg cost/task</span>
         {ARM_IDS.map((a) => {
           const s = p.arms[a];
           const mine = a === "atlas_warm";
@@ -260,7 +260,7 @@ export function WhoSolvedWhat({ products }: { products: ProductView[] }) {
                 p.cats
                   .filter((c) => c.complexity === tier)
                   .flatMap((c) => c.tasks)
-                  .map((t) => <Square key={t.id} p={p} t={t} active={sel?.t.id === t.id} onSel={setSel} size={28} />),
+                  .map((t) => <Square key={t.id} p={p} t={t} active={sel?.t.id === t.id} onSel={setSel} size={32} />),
               )}
             </div>
           </div>
@@ -318,7 +318,7 @@ function Row({ p, sel, onSel }: { p: ProductView; sel: { p: ProductView; t: Benc
           <div key={tier} className="flex min-h-[52px] flex-wrap content-start gap-1.5 rounded p-1.5" style={{ background: tasks.length ? p.tint : "transparent" }}>
             {tasks.length === 0 && <span className="self-center font-mono text-[11px] text-[#5a5047]">none</span>}
             {tasks.map((t) => (
-              <Square key={t.id} p={p} t={t} active={sel?.t.id === t.id} onSel={onSel} size={22} />
+              <Square key={t.id} p={p} t={t} active={sel?.t.id === t.id} onSel={onSel} size={24} />
             ))}
           </div>
         );
@@ -377,6 +377,7 @@ function ResultChips({ p, t }: { p: ProductView; t: Bench60Task }) {
 export function ProductSection({ p, intro, children }: { p: ProductView; intro: string; children?: React.ReactNode }) {
   const [open, setOpen] = useState<string | null>(null);
   const maxS = Math.max(...p.cats.flatMap((c) => [c.arms.atlas_warm.med_s, c.arms.browser_use.med_s, c.arms.playwright_mcp.med_s]), 1);
+  const ticks = [0, 5, 10, 15].filter((t) => t <= maxS);
   const bars = [
     { arm: "atlas_warm", label: `${p.name}, repeat`, color: p.color },
     { arm: "browser_use", label: "Browser-Use", color: BU_COLOR },
@@ -410,7 +411,16 @@ export function ProductSection({ p, intro, children }: { p: ProductView; intro: 
         </div>
         <p className="mt-0.5 text-xs text-stone">Shorter bar = faster. Speed-up is compared with Browser-Use. Open a row to see its tasks.</p>
 
-        <ul className="mt-4 divide-y divide-stage-border border-y border-stage-border">
+        <div className="mt-4 hidden grid-cols-[270px_1fr_110px] gap-4 px-2 sm:grid" aria-hidden="true">
+          <span />
+          <span className="relative h-4 font-mono text-[11px] text-stone">
+            {ticks.map((t) => (
+              <span key={t} className="absolute -translate-x-1/2" style={{ left: `${(t / maxS) * 85}%` }}>{t}s</span>
+            ))}
+          </span>
+          <span />
+        </div>
+        <ul className="mt-1 divide-y divide-stage-border border-y border-stage-border">
           {p.cats.map((c) => {
             const w = c.arms.atlas_warm.med_s;
             const bu = c.arms.browser_use.med_s;
@@ -434,19 +444,22 @@ export function ProductSection({ p, intro, children }: { p: ProductView; intro: 
                       {c.complexity} · {c.tasks.length} task{c.tasks.length > 1 ? "s" : ""} · first visit {fmtS(c.arms.atlas_cold.med_s)}
                     </span>
                   </span>
-                  <span className="flex flex-col gap-1">
+                  <span className="relative flex flex-col gap-1">
+                    {ticks.map((t) => (
+                      <span key={t} aria-hidden="true" className="pointer-events-none absolute -inset-y-3 hidden w-px bg-[#2a231d] sm:block" style={{ left: `${(t / maxS) * 85}%` }} />
+                    ))}
                     {bars.map((b) => {
                       const v = c.arms[b.arm].med_s;
                       return (
-                        <span key={b.arm} className="flex items-center gap-2">
+                        <span key={b.arm} className="relative flex items-center gap-2">
                           <span className="h-2.5 rounded-sm" style={{ width: `${Math.max(1, (v / maxS) * 85)}%`, background: b.color }} />
                           <span className="font-mono text-[11px]" style={{ color: b.arm === "atlas_warm" ? p.color : "#a89f95" }}>{fmtS(v)}</span>
                         </span>
                       );
                     })}
                   </span>
-                  <span className="font-mono text-sm font-semibold sm:text-right" style={{ color: slower ? "#a89f95" : p.color }}>
-                    {ratio}
+                  <span className="font-mono text-sm font-semibold sm:text-right" style={{ color: slower ? "#df7171" : p.color }}>
+                    {slower ? "▼ " : ""}{ratio}
                   </span>
                 </button>
                 {isOpen && (
