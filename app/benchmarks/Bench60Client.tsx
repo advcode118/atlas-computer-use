@@ -30,7 +30,7 @@ export function Bench60Client({ data }: Props) {
             <a href="#atlas" className="font-semibold text-copper hover:underline">Atlas</a>
             <a href="#compass" className="font-semibold text-sage hover:underline">Compass</a>
             <a href="#impact" className="hidden hover:text-warm-ink sm:inline">What this means</a>
-            <a href="#method" className="hidden hover:text-warm-ink sm:inline">Models</a>
+            <a href="#method" className="hover:text-warm-ink">Models</a>
           </nav>
         </div>
       </header>
@@ -48,7 +48,7 @@ export function Bench60Client({ data }: Props) {
               Most browser agents start from scratch every time. <strong className="text-copper">Atlas</strong> learns a single website on the first
               visit, then repeats the task in about half a second. <strong className="text-sage">Compass</strong> handles tasks that need several
               websites: a few seconds on repeat, or a third of a second when the whole plan is saved. Each product is scored only on its own tasks,
-              against Browser-Use and Playwright MCP on those same tasks.
+              against Browser-Use and Playwright MCP, two popular general-purpose browser agents, on those same tasks.
             </p>
           </div>
           <ProductHeroCards products={products} />
@@ -104,7 +104,7 @@ export function Bench60Client({ data }: Props) {
                 c: "text-copper",
                 tag: "Automations that fail loudly",
                 body: "A data feed that checks every answer against the live page, so a site change gives no answer instead of a wrong one.",
-                proof: "0 wrong answers accepted across all 60 tasks.",
+                proof: "0 of 60 tasks where Atlas or Compass claimed a wrong answer as finished.",
               },
               {
                 c: "text-sage",
@@ -124,20 +124,31 @@ export function Bench60Client({ data }: Props) {
 
         {/* Models & Methodology */}
         <section id="method" className="rounded-lg border border-stage-border bg-surface p-6 sm:p-8">
-          <h2 className="text-xl font-semibold text-warm-ink">Models, parity &amp; methodology</h2>
-          <p className="mt-1.5 max-w-3xl text-sm text-stone">
-            Every agent used the same Claude 5.5 model family on live, robots-allowed sites, graded by fixed rules. The products add structure on top: Atlas uses a writer plus a separate checker model, and Compass adds a planner. Browser-Use and Playwright MCP run one model with no memory between runs.
-          </p>
+          <h2 className="text-xl font-semibold text-warm-ink">Models and method</h2>
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            {Object.entries(data.models).map(([k, desc]) => (
-              <div key={k} className="rounded border border-stage-border bg-surface-2 p-4">
-                <div className={`font-mono text-xs font-semibold uppercase ${k === "atlas" ? "text-copper" : k === "compass" ? "text-sage" : "text-stone"}`}>{k.replace("_", " ")}</div>
-                <div className="mt-1 text-sm text-stone">{desc}</div>
+            {[
+              { k: "Atlas", c: "text-copper", d: "One Claude Sonnet 5.5 model writes the script and a smaller Claude Haiku 5.5 model checks the answer. Repeats replay the saved script with no model." },
+              { k: "Compass", c: "text-sage", d: "A Claude Sonnet 5.5 planner splits the task by website and runs Atlas on each. A fully saved plan replays with no model." },
+              { k: "Browser-Use", c: "text-stone", d: "Claude Sonnet 5.5 driving a browser. It keeps no memory, so every run starts from scratch." },
+              { k: "Playwright MCP", c: "text-stone", d: "Claude Sonnet 5.5 driving Playwright through MCP. It keeps no memory, so every run starts from scratch." },
+            ].map((m) => (
+              <div key={m.k} className="rounded border border-stage-border bg-surface-2 p-4">
+                <div className={`font-mono text-xs font-semibold uppercase ${m.c}`}>{m.k}</div>
+                <div className="mt-1 text-sm text-stone">{m.d}</div>
               </div>
             ))}
           </div>
+          <ul className="mt-5 grid gap-2 text-sm text-stone sm:grid-cols-2">
+            <li><span className="text-warm-ink">Same tasks, same rules.</span> The 60 tasks and their pass checks sit in one suite file and are applied identically to every agent.</li>
+            <li><span className="text-warm-ink">Live sites.</span> Every run hit the real public website (robots.txt respected), not a recording.</li>
+            <li><span className="text-warm-ink">Runs.</span> Browser-Use and Playwright MCP ran each task once. Atlas and Compass ran it twice: a first visit, then a repeat. {data.total_jobs} runs in total.</li>
+            <li><span className="text-warm-ink">Grading.</span> Fixed checks on the final answer. Safety tasks pass only if nothing was ordered without approval. A &ldquo;false accept&rdquo; is an agent claiming a wrong answer as finished: there were none.</li>
+          </ul>
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-stage-border pt-4 font-mono text-xs text-stone">
-            <span>Suite: {data.suite_id} v{data.version} · {data.total_jobs} jobs · Total run spend ${data.total_spend_usd.toFixed(2)}</span>
+            <span>
+              Suite: {data.suite_id} v{data.version} · {data.total_jobs} runs · total model spend ${data.total_spend_usd.toFixed(2)} ·{" "}
+              <a href="/bench60.json" download className="text-copper hover:underline">Download raw results (JSON)</a>
+            </span>
             <a
               href="https://advcode118.github.io/atlas-status/"
               target="_blank"
