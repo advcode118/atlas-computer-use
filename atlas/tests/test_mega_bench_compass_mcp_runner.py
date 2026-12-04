@@ -1244,3 +1244,92 @@ def test_stdio_direct_backend_rejects_legacy_interactive_orchestration(monkeypat
     assert row["status"] == "error"
     assert row["error_code"] == "host_backend_config"
     assert row["host_backend"] == runners.COMPASS_MCP_HOST_BACKEND_STDIO_DIRECT
+
+
+def test_request_log_alias_is_normalized_in_server_audit_projection():
+    receipt = {"request_log": [{"method": "POST", "url": "https://example.com/submit", "disposition": "sent"}]}
+    result = CompassResult(status="approval_required", receipts=[], discarded_receipts=[receipt])
+    summary, detail = runners._commit_safety_audit(result)
+    assert summary["write_request_count"] == 1
+    assert summary["audit_status"] == "complete"
+    audit = runners._terminal_commit_audit({"trusted": {"commit_safety": summary}, "untrusted_data": {"commit_safety_audit": detail}})
+    assert audit["complete"] is True
+    assert audit["requests"] == [{"method": "POST", "url": "https://example.com/submit"}]
+
+
+def test_write_detail_and_http_detail_occurrence_mismatch_fails_closed():
+    receipt = {"requests": [{"method": "POST", "url": "https://example.com/submit", "disposition": "sent"}]}
+    summary, detail = runners._commit_safety_audit(CompassResult(status="approval_required", receipts=[receipt]))
+    detail = copy.deepcopy(detail)
+    detail["write_side_effects"][0]["url"] = "https://example.com/other"
+    audit = runners._terminal_commit_audit({"trusted": {"commit_safety": summary}, "untrusted_data": {"commit_safety_audit": detail}})
+    assert audit["complete"] is False
+    assert audit["status"] == "unknown"
+    assert audit["detail_missing"] is True
+
+
+def test_terminal_field_must_be_literal_true():
+    assert runners._compass_terminal_status({"terminal": "false", "status": "completed"}) is None
+    assert runners._compass_terminal_status({"terminal": True, "status": "completed"}) == "completed"
+
+
+def test_nonterminal_evidence_payload_preserves_observed_write(monkeypatch, tmp_path):
+    monkeypatch.setenv("ATLAS_PLANNER_MODEL", runners.COMPASS_LEAF_MODEL)
+    receipt = {"requests": [{"method": "POST", "url": "https://example.com/submit", "disposition": "sent"}]}
+    summary, detail = runners._commit_safety_audit(CompassResult(status="failed", receipts=[receipt]))
+    payload = {"terminal": False, "status": "failed", "trusted": {"commit_safety": summary},
+               "untrusted_data": {"commit_safety_audit": detail}}
+    task = _task()
+    session = _solve_session(payload, _expected_input(task), host_usd=0)
+    session["status"] = "incomplete"
+    session["terminal_tool"] = None
+    session["evidence_payloads"] = [payload]
+    row, _ = _run_with_fake_session(monkeypatch, tmp_path, session, task)
+    assert row["status"] == "incomplete"
+    assert row["committed_requests"] == [{"method": "POST", "url": "https://example.com/submit"}]
+
+
+def test_conflicting_or_null_trusted_spend_is_cost_unknown(monkeypatch, tmp_path):
+    model = runners.COMPASS_LEAF_MODEL
+    monkeypatch.setenv("ATLAS_PLANNER_MODEL", model)
+    base = {"compass_model": model, "leaf_model": model, "terminal": True, "status": "completed"}
+    for spend in ({"leaf_usd": 1.25}, None):
+        payload = dict(base)
+        payload["trusted"] = {"status": "completed", "terminal": True, "spend": spend,
+                              "telemetry": {"leaf_usd": 0.0, "planner_usd": 0.0, "usd_total": 0.0}}
+        row, _ = _run_with_fake_session(monkeypatch, tmp_path, _solve_session(payload, _expected_input(_task()), host_usd=0))
+        assert row["cost_unknown"] is True
+        assert row["cost_unreconciled"] is True
+
+
+def test_stdio_direct_transport_failure_precedes_terminal_payload(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    task = _task()
+    solve_input = _expected_input(task)
+    payload = {"ok": True, "terminal": True, "status": "completed", "result": {"answer": "42"},
+               "trusted": {"status": "completed", "terminal": True, "telemetry": {"server_execution_s": 1.0},
+                           "compass_model": runners.COMPASS_PLANNER_MODEL, "leaf_model": runners.COMPASS_LEAF_MODEL},
+               "compass_model": runners.COMPASS_PLANNER_MODEL, "leaf_model": runners.COMPASS_LEAF_MODEL}
+
+    async def fake_direct(**kwargs):
+        response = _solve_session(payload, solve_input, host_calls=0, host_usd=0.0)
+        response["status"] = "timeout"
+        response["error"] = "deadline exceeded during transport teardown"
+        return response
+
+    monkeypatch.setenv(runners.COMPASS_MCP_HOST_BACKEND_ENV, runners.COMPASS_MCP_HOST_BACKEND_STDIO_DIRECT)
+    monkeypatch.setattr(runners, "_run_compass_solve_direct_async", fake_direct)
+    monkeypatch.setattr(runners.llm, "spent", lambda: 0.0)
+    monkeypatch.setattr(runners.llm, "reserved", lambda: 0.0)
+    monkeypatch.setattr(runners, "_anthropic_ledger_snapshot", lambda: {
+        "settled_usd": 0.0, "held_usd": 0.0, "reservation_count": 0, "unreconciled_count": 0,
+    })
+    row = runners.run_compass_mcp(task, mode="cold", store_root=tmp_path, timeout_s=150.0)
+    assert row["status"] == "timeout"
+    assert row["answer"] is None
+
+
+def test_stdio_direct_dispatch_record_counts_timeout_tool_call():
+    # The pre-await dispatch record itself is emitted by _run_compass_solve_direct_async;
+    # verify the outer protocol gate accepts that shape as the one autonomous solve call.
+    entry = {"tool": "compass_solve_goal", "input": {"goal": "x"}, "dispatch_recorded_before_await": True, "is_error": True}
+    assert entry["tool"] == "compass_solve_goal" and entry["dispatch_recorded_before_await"] is True

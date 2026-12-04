@@ -356,7 +356,7 @@ class DocumentNavigationGuard:
     def _redirect(self, target, source, event):
         method = str((event.get("request") or {}).get("method") or "").upper()
         status = int(event.get("responseStatusCode") or 0)
-        write_retransmit = (bool(method) and method not in _READ_METHOD_NAMES and status != 303
+        write_retransmit = ((not method or method not in _READ_METHOD_NAMES) and status != 303
                             and not (method == "POST" and status in (301, 302)))
         if event.get("resourceType") == "Document":
             blocked = self.check(target, "redirect_hop", source) or write_retransmit

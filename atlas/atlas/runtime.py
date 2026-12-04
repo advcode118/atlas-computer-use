@@ -13,6 +13,7 @@ import sys
 import threading
 import time
 import uuid
+import weakref
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -596,14 +597,34 @@ def close_session(session_id: str) -> bool:
     return WORKER.close_session(session_id)
 
 
+_SESSION_HANDLES: weakref.WeakValueDictionary[str, "SessionHandle"] = weakref.WeakValueDictionary()
+_SESSION_HANDLES_LOCK = threading.Lock()
+
+
+def _mark_session_handle_opened(session_id: str | None) -> None:
+    if not session_id:
+        return
+    with _SESSION_HANDLES_LOCK:
+        handle = _SESSION_HANDLES.get(session_id)
+    if handle is not None:
+        handle.opened = True
+
+
 class SessionHandle:
     def __init__(self, session_id: str | None = None):
         self.session_id = session_id or uuid.uuid4().hex
+        self.opened = False
+        with _SESSION_HANDLES_LOCK:
+            _SESSION_HANDLES[self.session_id] = self
 
     def __enter__(self) -> str:
         return self.session_id
 
     def close(self) -> bool:
+        # SessionHandle is lazy: merely allocating an id does not create a browser context.
+        # A never-dispatched id therefore has nothing to dispose; once dispatched, False is failure.
+        if not self.opened:
+            return True
         return close_session(self.session_id)
 
     def __exit__(self, exc_type, exc, tb) -> None:
@@ -634,6 +655,7 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         env = {k: os.environ.get(k) for k in WORKER_ENV} | effect_env | {"ATLAS_PARAMS": json.dumps(params or {}),
                                                                          "ATLAS_STORAGE_STATE": state or ""}
         session_identity = _session_identity(auth_key, state) if session_id else ""
+        _mark_session_handle_opened(session_id)
         retryable = _read_only_retryable(effect_class, session_id)
         restart_cap = _infra_restart_limit()
         infra_restarts = 0

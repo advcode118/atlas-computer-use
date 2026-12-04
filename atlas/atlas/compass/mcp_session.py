@@ -425,6 +425,28 @@ def _request_method_url(entry: Any) -> tuple[str, str]:
     return "", ""
 
 
+def _canonicalize_receipt_for_audit(receipt: Any) -> Any:
+    """One receipt projection shared by direct and MCP commit-safety audits.
+
+    Older/raw leaf contracts may carry the same network evidence under ``request_log`` or
+    ``raw_contract``.  Normalize those aliases before either arm projects requests so a write
+    cannot be visible in one arm and absent in the other.
+    """
+    if not isinstance(receipt, dict):
+        return receipt
+    raw = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
+    keys = ("final_url", "visited_urls", "nav_log", "redirect_chain", "requests",
+            "request_log", "commit_requests", "side_effects")
+    out = {**{k: raw[k] for k in keys if k in raw}, **receipt}
+    if not isinstance(out.get("requests"), list):
+        for container in (out, raw):
+            value = container.get("request_log")
+            if isinstance(value, list):
+                out["requests"] = value
+                break
+    return out
+
+
 def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[str, Any]]:
     """Bounded cross-receipt commit-safety audit over accepted, late and discarded public receipts.
 
@@ -479,6 +501,7 @@ def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[st
                 overflow = True
                 incomplete.append({**ref, "reason": "receipt unreadable"})
                 continue
+            receipt = _canonicalize_receipt_for_audit(receipt)
             audit_incomplete = public_receipt_audit_incomplete(receipt) or bool(receipt.get("request_audit_malformed"))
             if audit_incomplete:
                 incomplete_count += 1
@@ -1397,12 +1420,22 @@ class CompassSessionManager:
                 ) for _request in requests]
                 terminal = True
                 closed = True
+                close_error: Exception | None = None
+                try:
+                    sess.engine.close_interactive()
+                except Exception as cleanup_error:  # noqa: BLE001 - retain the session when disposal is unproven
+                    close_error = cleanup_error
+                disposal_unproven = close_error is not None
+            else:
+                disposal_unproven = False
 
             with sess.cond:
                 sess.inflight_readonly = max(0, sess.inflight_readonly - len(requests))
                 sess.last_used = self._now()
                 sess.terminal = sess.terminal or terminal
                 sess.closed = sess.closed or closed
+                if closed:
+                    sess.disposal_unproven = disposal_unproven
                 sess.cond.notify_all()
             for request, response in zip(requests, responses):
                 request.response = response
@@ -1461,7 +1494,7 @@ class CompassSessionManager:
                 sess.engine.close_interactive()
             except Exception as e:  # noqa: BLE001 - expiry must return a structured payload, never raise
                 close_error = e
-        sess.disposal_unproven = close_error is not None
+            sess.disposal_unproven = close_error is not None
         if close_error is None:
             self._remove_session(sess)
         else:
@@ -1864,7 +1897,9 @@ class CompassSessionManager:
                 with sess.lock:
                     sess.closed = True
                     sess.terminal = True
-                self._remove_session(sess)
+                    sess.disposal_unproven = close_error is not None
+                if close_error is None:
+                    self._remove_session(sess)
             message = f"interactive session start failed: {type(e).__name__}: {_safe_error_text(e, max_chars=200)}"
             if close_error is not None:
                 message += ("; cleanup close failed: " + type(close_error).__name__ + ": "
@@ -2388,7 +2423,9 @@ class CompassSessionManager:
                 try:
                     sess.engine.close_interactive()
                 except Exception:  # noqa: BLE001
-                    pass
+                    sess.disposal_unproven = True
+                else:
+                    sess.disposal_unproven = False
             return self._error(
                 "session_error",
                 f"interactive status failed closed: {type(e).__name__}: {_safe_error_text(e, max_chars=200)}",
@@ -2426,8 +2463,8 @@ class CompassSessionManager:
         with self._lock:
             self._shutting_down = True
             sessions = list(self._sessions.values())
-            self._sessions.clear()
         for sess in sessions:
+            close_failed = False
             with sess.cond:
                 while sess.inflight_readonly > 0:
                     sess.cond.wait()
@@ -2436,8 +2473,13 @@ class CompassSessionManager:
                 try:
                     sess.engine.close_interactive()
                 except Exception:  # noqa: BLE001 - shutdown must continue releasing the remaining sessions
-                    pass
+                    close_failed = True
+                    sess.disposal_unproven = True
+                else:
+                    sess.disposal_unproven = False
                 sess.cond.notify_all()
+            if not close_failed:
+                self._remove_session(sess)
         if threading.current_thread() is not self._sweeper:
             self._sweeper.join(timeout=1.0)
 

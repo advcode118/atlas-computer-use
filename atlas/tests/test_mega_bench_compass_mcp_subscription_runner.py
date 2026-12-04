@@ -730,3 +730,19 @@ def test_subscription_preflight_failure_never_invokes_claude(monkeypatch, tmp_pa
     assert row["host_usd"] == 0.0
     assert row["host_api_equivalent_usd"] == 0.0
     assert row["tool_call_count"] == 0
+
+
+def test_duplicate_tool_result_is_compliance_error_and_preserves_both_payloads():
+    solve_input = {"goal": "Find the answer", "granted_hosts": ["example.com"]}
+    first = _terminal_payload()
+    second = _terminal_payload()
+    second["untrusted_data"] = {"receipts": [{"requests": [{"method": "POST", "url": "https://example.com/second"}]}]}
+    events = [json.loads(line) for line in _solve_stream(solve_input, first).splitlines()]
+    events.insert(3, _tool_result(second))
+    parsed = host.parse_stream_json(_ndjson(events))
+    assert parsed.status == "compliance_error"
+    assert "duplicate tool_result" in parsed.compliance_error
+    assert parsed.terminal_tool_payload["status"] == "completed"
+    duplicates = parsed.duplicate_tool_results["toolu_solve"]
+    assert len(duplicates) == 1
+    assert duplicates[0]["untrusted_data"]["receipts"][0]["requests"][0]["url"] == "https://example.com/second"

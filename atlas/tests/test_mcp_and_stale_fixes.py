@@ -154,7 +154,9 @@ def test_start_cleanup_close_failure_does_not_mask_start_error_and_is_redacted(m
     assert "cleanup close failed" in payload["error"]
     assert "password=[redacted]" in encoded
     assert "cleanup-secret" not in encoded
-    assert manager._sessions == {}
+    assert len(manager._sessions) == 1
+    sess = next(iter(manager._sessions.values()))
+    assert sess.disposal_unproven is True
     assert engines[0].close_calls == 1
 
 

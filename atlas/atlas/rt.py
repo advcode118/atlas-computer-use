@@ -1722,15 +1722,19 @@ def _browser_context(browser, entries=None, *, guard_workers=False, **options):
 
 
 def _write_request_outside_task_page(request, active_page) -> bool:
-    """Fail closed when a write belongs to a popup/background page or its owner is unknown."""
+    """Fail closed unless a write is provably issued by the task page's main frame.
+
+    Child frames can have separate CDP targets, while redirect interception is attached to the
+    page target.  Treating a child frame as covered would not prove redirect coverage.
+    """
     if active_page is None:
         return True
     try:
         frame = getattr(request, "frame", None)
-        request_page = frame.page if frame is not None else None
+        main_frame = getattr(active_page, "main_frame", None)
     except Exception:  # noqa: BLE001 - Playwright raises when the frame is not yet available
-        request_page = None
-    return request_page is not active_page
+        return True
+    return frame is None or main_frame is None or frame is not main_frame
 
 
 def _set_session_parked(ctx, parked):

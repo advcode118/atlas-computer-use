@@ -1119,6 +1119,7 @@ class CompassEngine:
         self.leaf_usd_held = 0.0
         self._planner_parse_errors: list[str] = []
         self._sessions: dict[str, tuple[Any, str]] = {}
+        self._session_close_lock = threading.RLock()
         self._mutation_failure_fingerprints: set[str] = set()
         self._mutation_successes: dict[str, dict[str, Any]] = {}
         self._commit_approvals_remaining = int(approved_commit_count) if commit_approved else 0
@@ -1334,7 +1335,9 @@ class CompassEngine:
 
     def _begin_goal_execution(self, spec: GoalSpec, *, trust_domain: str = plan_cache.AUTONOMOUS_TRUST_DOMAIN) -> tuple[BudgetTracker, float]:
         """Initialize exactly the per-goal state used by ``run`` and interactive sessions."""
-        self._close_sessions()
+        unclosed = self._close_sessions()
+        if unclosed:
+            raise ResolutionError(f"cannot start a new goal while {unclosed} prior browser session disposal(s) are unproven")
         # Beginning a planner-driven run deliberately invalidates any previous interactive handle;
         # start_interactive installs its replacement immediately after this shared setup returns.
         self._interactive_state = None
@@ -1366,10 +1369,12 @@ class CompassEngine:
     def _cleanup_execution_state(self, result: CompassResult | None) -> int:
         """Join workers, close browser sessions, and annotate a terminal result exactly once."""
         unjoined = self._stop_and_join_workers() if self._inflight else 0
-        self._close_sessions()
+        unclosed_sessions = self._close_sessions()
         self._shutdown_pool(wait=unjoined == 0)
         if result is not None:
-            result.metadata.setdefault("sessions_closed", True)
+            result.metadata["sessions_closed"] = unclosed_sessions == 0
+            if unclosed_sessions:
+                result.metadata["session_disposal_unproven"] = unclosed_sessions
             if unjoined:
                 result.metadata["unjoined_workers"] = unjoined
             for rec in self.late_receipts:
@@ -2462,7 +2467,9 @@ class CompassEngine:
                     self.discarded_receipts.append(receipt)
             for key in list(self._sessions):
                 if key not in old_session_keys:
-                    self._close_session_list([(key, self._sessions.pop(key))])
+                    entry = self._sessions.get(key)
+                    if entry is not None:
+                        self._close_session_list([(key, entry)])
         finally:
             # Restoration is mandatory even if browser-session cleanup itself fails.  In particular
             # forced shapes/resolved params from discarded replay actions must never leak into fallback.
@@ -2639,8 +2646,8 @@ class CompassEngine:
             self._cleanup_deadline = time.monotonic() + self.late_join_grace_s
         grace_deadline = self._cleanup_deadline
         sessions = list(self._sessions.items())
-        self._sessions.clear()
         # Closing a busy session can block on its page; do it beside the join, under the same cap.
+        # The registry is deliberately not cleared first: close failures must retain their handles.
         closer = threading.Thread(target=self._close_session_list, args=(sessions,),
                                   name="atlas-compass-close", daemon=True)
         closer.start()
@@ -7053,20 +7060,34 @@ class CompassEngine:
         self._sessions[label] = (handle, str(sid))
         return str(sid)
 
-    def _close_sessions(self) -> None:
-        sessions = list(self._sessions.items())
-        self._sessions.clear()
-        self._close_session_list(sessions)
+    def _close_sessions(self) -> int:
+        """Close retained session handles, keeping any unproven disposal visible for retry."""
+        with self._session_close_lock:
+            return len(self._close_session_list(list(self._sessions.items())))
 
-    def _close_session_list(self, sessions: list[tuple[str, tuple[Any, str]]]) -> None:
-        for _label, (handle, sid) in sessions:
-            try:
-                if hasattr(handle, "close"):
-                    handle.close()
-                else:
-                    self.close_session(sid)
-            except Exception:
-                pass
+    def _close_session_list(self, sessions: list[tuple[str, tuple[Any, str]]]) -> list[str]:
+        """Close session handles and remove only proven successes from ``_sessions``.
+
+        A close exception or an explicit ``False`` means disposal is unproven: the original
+        label/handle stays registered so it cannot be forgotten or silently reused as free capacity.
+        Returns the labels whose disposal remains unproven.
+        """
+        failed: list[str] = []
+        with self._session_close_lock:
+            for label, (handle, sid) in sessions:
+                try:
+                    if hasattr(handle, "close"):
+                        closed = handle.close()
+                    else:
+                        closed = self.close_session(sid)
+                    if closed is False:
+                        raise RuntimeError("session close reported failure")
+                except Exception:
+                    failed.append(label)
+                    continue
+                if self._sessions.get(label) == (handle, sid):
+                    self._sessions.pop(label, None)
+        return failed
 
     def _fresh_action_id(self, prefix: str) -> str:
         self._action_serial += 1

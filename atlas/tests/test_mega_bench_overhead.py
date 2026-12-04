@@ -82,7 +82,7 @@ def _pair(
         "mcp_fixed_overhead_s": fixed_overhead_s,
     }
     return [
-        _row("compass", task_id, mode=mode, wall_s=compass_wall_s),
+        _row("compass", task_id, mode=mode, wall_s=compass_wall_s, solve_wall_s=compass_wall_s),
         _row("compass_mcp", task_id, mode=mode, wall_s=mcp_wall_s, **mcp_extra),
     ]
 
@@ -364,3 +364,46 @@ def test_persistent_speed_and_paired_accuracy_are_primary_targets():
     assert target_accuracy["primary"] is True
     assert target_accuracy["state"] == "not_met"
     assert target_accuracy["meets_target"] is False
+
+
+def test_headline_target_requires_paired_accuracy_noninferiority():
+    rows = []
+    for index in range(4):
+        rows += _pair(f"acc_{index}", compass_wall_s=2.0, mcp_wall_s=1.5)
+    rows[-1]["grade"] = _grade(False)  # MCP row in the final pair
+    target = _comparison(rows)["modes"]["cold"]["target_evaluation"]
+    assert target["persistent_deployment_time"]["state"] == "met"
+    assert target["accuracy_noninferiority"]["state"] == "not_met"
+    assert target["meets_target"] is False
+
+
+def test_one_sided_external_cannot_be_erased_to_certify_accuracy():
+    rows = []
+    for index in range(4):
+        rows += _pair(f"ext_{index}", compass_wall_s=2.0, mcp_wall_s=1.5)
+    rows[-1]["grade"] = _grade(False, external_block=True)  # external only on the MCP side
+    accuracy = _comparison(rows)["modes"]["cold"]["target_evaluation"]["accuracy_noninferiority"]
+    assert accuracy["compass_mcp_only_external_pairs"] == 1
+    assert accuracy["one_sided_external_pairs"] == 1
+    assert accuracy["state"] == "not_met"
+
+
+def test_accuracy_credit_requires_comparable_server_model_identity():
+    rows = []
+    for index in range(3):
+        rows += _pair(f"model_{index}", compass_wall_s=2.0, mcp_wall_s=1.5)
+    for row in rows:
+        if row["arm"] == "compass_mcp":
+            row.pop("server_leaf_model")
+    accuracy = _comparison(rows)["modes"]["cold"]["accuracy_noninferiority"]
+    assert accuracy["scored_pairs"] == 0
+    assert accuracy["model_incomparable_pairs"] == 3
+
+
+def test_impossible_client_before_server_timing_is_excluded():
+    rows = []
+    for index in range(3):
+        rows += _pair(f"time_{index}", compass_wall_s=4.0, mcp_wall_s=0.3, server_execution_s=4.0)
+    persistent = _comparison(rows)["modes"]["cold"]["persistent_deployment_time"]
+    assert persistent["n"] == 0
+    assert persistent["excluded_from_aggregate"]["by_reason"]["impossible_solve_tool_before_server_execution"] == 3

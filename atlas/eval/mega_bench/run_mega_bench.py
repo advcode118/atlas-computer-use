@@ -314,6 +314,10 @@ def _new_mode_accumulator() -> dict[str, Any]:
         "accuracy_compass_mcp_passed": 0,
         "accuracy_compass_external": 0,
         "accuracy_compass_mcp_external": 0,
+        "accuracy_one_sided_external_pairs": 0,
+        "accuracy_compass_only_external_pairs": 0,
+        "accuracy_compass_mcp_only_external_pairs": 0,
+        "accuracy_model_incomparable_pairs": 0,
         "fixed_overhead_values": [],
         "missing_server_execution_fields": 0,
         "invalid_server_execution_fields": 0,
@@ -354,17 +358,27 @@ def _target_evaluation(
     else:
         accuracy_meets = bool(delta >= 0.0)
         accuracy_state = "met" if accuracy_meets else "not_met"
+    if accuracy.get("one_sided_external_pairs") and accuracy_state == "met":
+        # A one-sided external outcome cannot be silently erased to certify non-inferiority.
+        accuracy_state, accuracy_meets = "not_met", False
+    if persistent_meets is False or accuracy_meets is False:
+        joint_meets = False
+    elif persistent_meets is True and accuracy_meets is True:
+        joint_meets = True
+    else:
+        joint_meets = None
     return {
         "target": (
-            f"median paired persistent compass_mcp.mcp_solve_tool_s / compass.wall_s <= {target_ratio}; "
+            f"median paired persistent compass_mcp.mcp_solve_tool_s / compass.solve_wall_s <= {target_ratio}; "
             "compass_mcp pass rate >= compass pass rate"
         ),
         "threshold_ratio": target_ratio,
         "minimum_pairs": min_target_pairs,
         "n": persistent_stats["n"],
         "median_ratio": persistent_stats["median"],
-        "state": persistent_state,
-        "meets_target": persistent_meets,
+        "state": "met" if joint_meets is True else ("not_met" if joint_meets is False else persistent_state),
+        "speed_state": persistent_state,
+        "meets_target": joint_meets,
         "median_at_or_below_threshold": persistent_median_meets,
         "persistent_deployment_time": {
             "primary": True,
@@ -422,6 +436,10 @@ def _accuracy_summary(acc: dict[str, Any]) -> dict[str, Any]:
         "mcp_minus_compass_pass_rate": round(mcp_rate - compass_rate, 6) if scored else None,
         "compass_external_rows": acc["accuracy_compass_external"],
         "compass_mcp_external_rows": acc["accuracy_compass_mcp_external"],
+        "one_sided_external_pairs": acc["accuracy_one_sided_external_pairs"],
+        "compass_only_external_pairs": acc["accuracy_compass_only_external_pairs"],
+        "compass_mcp_only_external_pairs": acc["accuracy_compass_mcp_only_external_pairs"],
+        "model_incomparable_pairs": acc["accuracy_model_incomparable_pairs"],
     }
 
 
@@ -442,9 +460,9 @@ def _finalize_mode_comparison(acc: dict[str, Any], *, tiny_denominator_s: float,
         },
         "persistent_deployment_time": {
             "primary": True,
-            "ratio": "compass_mcp.mcp_solve_tool_s / compass.wall_s",
+            "ratio": "compass_mcp.mcp_solve_tool_s / compass.solve_wall_s",
             "delta_s": "compass_mcp.mcp_solve_tool_s - compass.wall_s; positive means Compass MCP is slower",
-            "measurement": "client-observed compass_solve_goal duration with MCP client/server already running",
+            "measurement": "client-observed compass_solve_goal duration compared with direct Compass engine-run solve time",
             **persistent_stats,
             "excluded_from_aggregate": {
                 "total": acc["persistent_excluded_total"],
@@ -575,6 +593,19 @@ def build_compass_mcp_comparison(
         mcp_row = mcp_rows[0]
 
         acc["accuracy_paired_rows"] += 1
+        accuracy_model_incomparable = False
+        for model_key in ("planner_model", "leaf_model"):
+            direct_value = _row_model_field(compass_row, model_key)
+            mcp_value = _row_model_field(mcp_row, model_key)
+            if not direct_value or not mcp_value or direct_value != mcp_value:
+                accuracy_model_incomparable = True
+            if mcp_row.get("mcp_orchestration") != "host_interactive":
+                reported = _row_model_field(mcp_row, f"server_{model_key}")
+                if not reported or reported != mcp_value:
+                    accuracy_model_incomparable = True
+        if accuracy_model_incomparable:
+            acc["accuracy_model_incomparable_pairs"] += 1
+            acc["accuracy_excluded_by_reason"]["model_incomparable"] += 1
         compass_grade = _grade_mapping(compass_row)
         mcp_grade = _grade_mapping(mcp_row)
         compass_external = bool(compass_grade.get("external_block")) or str(compass_row.get("status") or "").lower() == "external"
@@ -583,7 +614,15 @@ def build_compass_mcp_comparison(
         acc["accuracy_compass_mcp_external"] += int(mcp_external)
         if compass_external or mcp_external:
             acc["accuracy_excluded_by_reason"]["external_row"] += 1
-        else:
+            if compass_external and mcp_external:
+                pass
+            elif compass_external:
+                acc["accuracy_one_sided_external_pairs"] += 1
+                acc["accuracy_compass_only_external_pairs"] += 1
+            else:
+                acc["accuracy_one_sided_external_pairs"] += 1
+                acc["accuracy_compass_mcp_only_external_pairs"] += 1
+        elif not accuracy_model_incomparable:
             acc["accuracy_scored_pairs"] += 1
             compass_passed = _row_passed_for_comparison(compass_row)
             mcp_passed = _row_passed_for_comparison(mcp_row)
@@ -633,6 +672,7 @@ def build_compass_mcp_comparison(
             acc["mcp_orchestration_present"] += 1
 
         compass_wall_s = _finite_float(compass_row.get("wall_s"))
+        compass_solve_wall_s = _finite_float(compass_row.get("solve_wall_s"))
         mcp_wall_s = _finite_float(mcp_row.get("wall_s"))
         measurement_reasons: list[str] = []
         if compass_wall_s is None or compass_wall_s < 0.0:
@@ -676,14 +716,28 @@ def build_compass_mcp_comparison(
             "ratio": raw_ratio,
             "delta_s": raw_delta_s,
         })
-        if solve_state == "valid" and solve_tool_s is not None and solve_tool_s > 0.0:
+        persistent_valid = (solve_state == "valid" and solve_tool_s is not None and solve_tool_s > 0.0
+                            and compass_solve_wall_s is not None and compass_solve_wall_s > 0.0)
+        impossible_timing = (
+            persistent_valid and server_state == "valid" and server_execution_s is not None
+            and float(solve_tool_s) + 0.005 < float(server_execution_s)
+        )
+        if impossible_timing:
+            persistent_valid = False
+        if persistent_valid:
             acc["persistent_items"].append({
-                "ratio": float(solve_tool_s) / float(compass_wall_s),
-                "delta_s": float(solve_tool_s) - float(compass_wall_s),
+                "ratio": float(solve_tool_s) / float(compass_solve_wall_s),
+                "delta_s": float(solve_tool_s) - float(compass_solve_wall_s),
             })
         else:
             acc["persistent_excluded_total"] += 1
-            acc["persistent_excluded_by_reason"][f"{solve_state}_mcp_solve_tool_s"] += 1
+            if impossible_timing:
+                reason = "impossible_solve_tool_before_server_execution"
+            elif compass_solve_wall_s is None or compass_solve_wall_s <= 0.0:
+                reason = "missing_or_invalid_compass_solve_wall_s"
+            else:
+                reason = f"{solve_state}_mcp_solve_tool_s"
+            acc["persistent_excluded_by_reason"][reason] += 1
         if server_state == "valid" and server_execution_s is not None:
             acc["diagnostic_items"].append({
                 "ratio": float(server_execution_s) / float(compass_wall_s),

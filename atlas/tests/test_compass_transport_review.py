@@ -118,7 +118,7 @@ def test_strict_crawl_checks_subresources_and_their_redirects_before_follow():
     session = guard._cdp_session
     assert session.send.call_args.args == ("Fetch.enable", {"patterns": [{"urlPattern": "*", "requestStage": "Response"}]})
     paused = session.on.call_args.args[1]
-    event = {"requestId": "r1", "request": {"url": "https://one.test/assets"},
+    event = {"requestId": "r1", "request": {"url": "https://one.test/assets", "method": "GET"},
              "responseStatusCode": 302, "responseHeaders": [{"name": "Location", "value": "//outside.test/a"}],
              "resourceType": "XHR"}
     paused(event)
@@ -156,8 +156,10 @@ def test_persistent_write_route_denies_idle_and_fails_closed_without_socket_inte
 
 
 def test_write_outside_active_page_fails_closed_when_owner_is_popup_or_unknown():
-    page, popup = object(), object()
-    same = SimpleNamespace(frame=SimpleNamespace(page=page))
+    main_frame = object()
+    page, popup = SimpleNamespace(main_frame=main_frame), SimpleNamespace(main_frame=object())
+    same = SimpleNamespace(frame=main_frame)
+    child = SimpleNamespace(frame=SimpleNamespace(page=page))
     other = SimpleNamespace(frame=SimpleNamespace(page=popup))
 
     class FrameUnavailable:
@@ -166,6 +168,7 @@ def test_write_outside_active_page_fails_closed_when_owner_is_popup_or_unknown()
             raise RuntimeError("request issued before the frame is created")
 
     assert rt._write_request_outside_task_page(same, page) is False
+    assert rt._write_request_outside_task_page(child, page) is True
     assert rt._write_request_outside_task_page(same, None) is True
     assert rt._write_request_outside_task_page(other, page) is True
     assert rt._write_request_outside_task_page(FrameUnavailable(), page) is True

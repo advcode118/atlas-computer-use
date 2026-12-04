@@ -25,6 +25,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from collections import Counter
 from contextlib import contextmanager, nullcontext
 from decimal import ROUND_DOWN, Decimal
 from pathlib import Path
@@ -34,7 +35,7 @@ from typing import Any
 from atlas import automap, llm, mapper, providers, scriptgen, siteprobe, sites, stale, store
 from atlas.compass import plan_cache
 from atlas.compass.engine import CompassEngine
-from atlas.compass.mcp_session import _commit_safety_audit
+from atlas.compass.mcp_session import _canonicalize_receipt_for_audit, _commit_safety_audit
 from atlas.compass.models import GoalSpec
 
 try:
@@ -832,7 +833,7 @@ def _compass_terminal_status(payload: Any) -> str | None:
     """Trusted terminal Compass status, including a warm-plan terminal compass_start_goal."""
     control = _compass_control(payload)
     status = str(control.get("status") or control.get("session_status") or "").strip().lower()
-    if bool(control.get("terminal")) and status:
+    if control.get("terminal") is True and status:
         # Every server-terminal response ends the host loop immediately.  Only the four
         # trusted semantic terminal verdicts are later graded as such; failure-like terminal
         # statuses fall through to the runner's incomplete/error handling rather than being
@@ -942,6 +943,8 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
         return len(urls)
 
     write_rows = side_effect_rows = sent_write_rows = 0
+    write_http_occurrences: Counter[tuple[str, str]] = Counter()
+    sent_http_write_occurrences: Counter[tuple[str, str]] = Counter()
     malformed = False
     local_aborts = indeterminate = unknown_method_count = 0
     for entry in write_entries:
@@ -954,6 +957,8 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
             malformed = True
         write_rows += int(valid and kind in {"write_request", "commit_request"})
         side_effect_rows += int(valid and kind in {"side_effect", "commit_request"})
+        if valid and kind in {"write_request", "commit_request"}:
+            write_http_occurrences[(str(entry.get("method") or "").upper(), str(entry.get("url") or ""))] += 1
         if not valid or kind not in {"write_request", "side_effect", "commit_request"}:
             malformed = True
 
@@ -976,6 +981,7 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
             unknown_method_count += 1
         if method not in {"GET", "HEAD", "OPTIONS"}:
             sent_write_rows += 1
+            sent_http_write_occurrences[(method, str(entry.get("url") or ""))] += 1
         valid_rows = add_request_entry(entry)
         malformed |= valid_rows != 1
         http_projection_row_count += valid_rows
@@ -990,7 +996,9 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
 
     reported_unknown_methods = _nonnegative_finite_float(summary.get("unknown_method_request_count")) or 0.0
 
-    detail_missing = malformed or not isinstance(entries_value, list) or bool(indeterminate) or sent_write_rows != write_rows
+    occurrences_disagree = write_http_occurrences != sent_http_write_occurrences
+    detail_missing = (malformed or not isinstance(entries_value, list) or bool(indeterminate)
+                      or sent_write_rows != write_rows or occurrences_disagree)
     for keys, projected_rows in (
         (("request_count", "http_request_count", "all_request_count"), http_projection_row_count),
         (("navigation_url_count", "visited_url_count", "nav_url_count"), navigation_projection_row_count),
@@ -1050,11 +1058,7 @@ def _project_receipt_groups(metadata: dict, receipts: Any, late_receipts: Any, d
         out = []
         for receipt in values:
             if isinstance(receipt, dict):
-                raw = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
-                keys = ("final_url", "visited_urls", "nav_log", "redirect_chain", "requests", "commit_requests", "side_effects")
-                receipt = {**{k: raw[k] for k in keys if k in raw}, **receipt}
-                if "requests" not in receipt:
-                    receipt["requests"] = receipt.get("request_log", raw.get("request_log", []))
+                receipt = _canonicalize_receipt_for_audit(receipt)
             out.append(receipt)
         return out
 
@@ -1259,7 +1263,7 @@ def _compass_server_telemetry(payload: Any) -> dict[str, Any]:
             containers.append(value)
     telemetry: dict[str, Any] = {}
     spend = trusted.get("spend")
-    if spend is not None and not isinstance(spend, dict):
+    if "spend" in trusted and not isinstance(spend, dict):
         telemetry["invalid_spend"] = True
     if isinstance(spend, dict):
         for key in ("planner_calls", "planner_usd", "planner_usd_held", "leaf_llm_calls", "leaf_usd",
@@ -1269,21 +1273,26 @@ def _compass_server_telemetry(payload: Any) -> dict[str, Any]:
                 telemetry[key] = value
                 if value is None or isinstance(spend[key], bool):
                     telemetry["invalid_spend"] = True
+    def merge_numeric(key: str, number: float | None, *, present: bool, raw: Any = None) -> None:
+        if not present:
+            return
+        if number is None or isinstance(raw, bool):
+            telemetry["invalid_spend"] = True
+            return
+        old = telemetry.get(key)
+        if old is not None and abs(float(old) - float(number)) > 1e-9:
+            telemetry["conflicting_spend"] = True
+            return
+        telemetry[key] = number
+
     for key in ("server_execution_s", "engine_latency_s", "planner_usd", "leaf_usd", "usd_total"):
         for container in containers:
-            number = _nonnegative_finite_float(container.get(key))
-            if number is not None:
-                telemetry[key] = number
-                break
+            merge_numeric(key, _nonnegative_finite_float(container.get(key)), present=key in container, raw=container.get(key))
     for key in ("planner_calls", "leaf_llm_calls"):
         for container in containers:
-            if key == "leaf_llm_calls":
-                number = _nonnegative_finite_float(container.get(key))
-            else:
-                number = _nonnegative_int(container.get(key))
-            if number is not None:
-                telemetry[key] = number
-                break
+            number = (_nonnegative_finite_float(container.get(key)) if key == "leaf_llm_calls"
+                      else _nonnegative_int(container.get(key)))
+            merge_numeric(key, number, present=key in container, raw=container.get(key))
     for key in (
         "plan_hit", "plan_reuse", "plan_reuse_fallback_reason", "plan_save",
         "cache_hit", "http_replay", "reuse_tier", "reuse_tiers", "compass_model", "leaf_model",
@@ -1713,9 +1722,12 @@ def run_compass_autonomous(
             hard_max_time_s=timeout_s,
             plan_reuse=True,
         )
+        solve_t0 = time.perf_counter()
         try:
             res = engine.run(goal)
+            solve_wall_s = _elapsed_wall_s(solve_t0)
         except Exception as exc:
+            solve_wall_s = _elapsed_wall_s(solve_t0)
             wall_s = _elapsed_wall_s(t0)
             partial_calls, partial_usd = _usage_from_exception(exc)
             return {
@@ -1727,6 +1739,7 @@ def run_compass_autonomous(
                 "answer": None,
                 "error": f"{type(exc).__name__}: {exc}",
                 "wall_s": wall_s,
+                "solve_wall_s": solve_wall_s,
                 "llm_calls": partial_calls,
                 "planner_calls": 0,
                 "leaf_llm_calls": partial_calls,
@@ -1802,6 +1815,7 @@ def run_compass_autonomous(
         "answer": res.result,
         "error": res.reason or ("; ".join(str(e) for e in (res.errors or [])[:4]) or None),
         "wall_s": wall_s,
+        "solve_wall_s": solve_wall_s,
         "llm_calls": round(float(res.planner_calls or 0) + leaf_llm_calls, 6),
         "planner_calls": int(res.planner_calls or 0),
         "leaf_llm_calls": leaf_llm_calls,
@@ -2452,6 +2466,7 @@ async def _run_compass_solve_direct_async(
         ("stdio", "initialize", "list_tools", "startup", "solve", "read_timeout")
     )
     tool_calls: list[dict[str, Any]] = []
+    evidence_payloads: list[dict[str, Any]] = []
     terminal_tool = None
     dispatch = False
 
@@ -2466,6 +2481,7 @@ async def _run_compass_solve_direct_async(
             "tool_calls": list(tool_calls), "tool_dispatch_possible": dispatch,
             "possible_tool_dispatches": [{"tool": "compass_solve_goal", "input_keys": sorted(solve_input), "dispatch_recorded_before_await": True}] if dispatch else [],
             "observed_urls": [], "navigation_urls": [], "committed_requests": [], "terminal_tool": terminal_tool,
+            "evidence_payloads": list(evidence_payloads),
             "mcp_stdio_connect_s": tv(times["stdio"]), "mcp_initialize_s": tv(times["initialize"]),
             "mcp_list_tools_s": tv(times["list_tools"]), "mcp_startup_s": tv(times["startup"]),
             "host_llm_s": 0.0, "mcp_host_first_dispatch_s": 0.0,
@@ -2498,14 +2514,17 @@ async def _run_compass_solve_direct_async(
                     times["read_timeout"] = max(0.5, deadline - time.monotonic() - COMPASS_SOLVE_READ_TIMEOUT_MARGIN_S)
                     kwargs = {"read_timeout_seconds": times["read_timeout"]} if accepts_timeout else {}
                     dispatch = True
+                    entry = {"tool": "compass_solve_goal", "input": copy.deepcopy(solve_input), "input_keys": sorted(solve_input),
+                             "dispatch_recorded_before_await": True, "is_error": None, "output_preview": ""}
+                    tool_calls.append(entry)
                     started = time.perf_counter()
                     try:
                         response = await session.call_tool("compass_solve_goal", copy.deepcopy(solve_input), **kwargs)
                     except Exception as exc:
                         times["solve"] = time.perf_counter() - started
                         timeoutish = isinstance(exc, TimeoutError) or "timed out" in str(exc).lower() or "deadline" in str(exc).lower()
-                        tool_calls.append({"tool": "compass_solve_goal", "input": copy.deepcopy(solve_input), "input_keys": sorted(solve_input),
-                                           "is_error": True, "output_preview": f"MCP tool error ({type(exc).__name__}): {exc}"[:300]})
+                        entry["is_error"] = True
+                        entry["output_preview"] = f"MCP tool error ({type(exc).__name__}): {exc}"[:300]
                         return result("timeout" if timeoutish else "error", f"MCP tool error ({type(exc).__name__}): {exc}")
                     times["solve"] = time.perf_counter() - started
                     raw = "\n".join(str(getattr(item, "text", "")) for item in (response.content or []) if getattr(item, "text", None) is not None)
@@ -2516,9 +2535,9 @@ async def _run_compass_solve_direct_async(
                             parsed = json.loads(raw)
                         except Exception:
                             parsed = None
-                    entry = {"tool": "compass_solve_goal", "input": copy.deepcopy(solve_input), "input_keys": sorted(solve_input),
-                             "is_error": is_error, "output_preview": raw[:300]}
+                    entry.update({"is_error": is_error, "output_preview": raw[:300]})
                     if isinstance(parsed, dict):
+                        evidence_payloads.append(parsed)
                         if len(raw) <= 8000:
                             entry["output_json"] = parsed
                         structured = _compass_reuse_telemetry(parsed, is_error)
@@ -2532,7 +2551,6 @@ async def _run_compass_solve_direct_async(
                             trusted["leaf_usd"] = leaf_usd
                         if trusted:
                             entry["trusted_spend"] = trusted
-                    tool_calls.append(entry)
                     terminal_status = _compass_terminal_status(parsed) if isinstance(parsed, dict) and not is_error else None
                     if terminal_status:
                         terminal_tool = {"tool": "compass_solve_goal", "response": parsed, "terminal_status": terminal_status}
@@ -3043,8 +3061,13 @@ def _subscription_host_result_to_mcp_res(
         }
         if audit.name == claude_mcp_host.COMPASS_SOLVE_GOAL_TOOL:
             entry["input"] = copy.deepcopy(arguments)
+            observed_payloads = []
             observed = host_result.solve_tool_results.get(audit.tool_use_id)
             if isinstance(observed, dict):
+                observed_payloads.append(observed)
+            duplicates = getattr(host_result, "duplicate_tool_results", {}).get(audit.tool_use_id, ())
+            observed_payloads.extend(payload for payload in duplicates if isinstance(payload, dict))
+            for observed in observed_payloads:
                 nav, requests = _tool_result_evidence(observed, "")
                 commit_audit = _terminal_commit_audit(observed)
                 for url in [*nav, *commit_audit.get("navigation_urls", [])]:
@@ -3764,6 +3787,11 @@ def run_compass_mcp(
         status = "error"
         answer = None
         error = res.get("error") or "claude CLI exited non-zero"
+    elif host_backend == COMPASS_MCP_HOST_BACKEND_STDIO_DIRECT and session_status in {"timeout", "error", "budget_blocked", "protocol_error"}:
+        # A terminal-looking payload must not outrank a client transport/deadline failure.
+        status = session_status
+        answer = None
+        error = res.get("error") or f"stdio transport ended with {session_status}"
     elif terminal_status == "completed" and (t_resp.get("ok") is False or terminal_control.get("ok") is False):
         # In the autonomous contract ok=False accompanies every non-completed terminal verdict;
         # it is not by itself transport failure.  The one impossible contradiction is a claimed
@@ -3819,10 +3847,16 @@ def run_compass_mcp(
         answer = res.get("answer")
         error = res.get("error") or "missing terminal compass tool response"
 
-    terminal_nav, terminal_requests = _tool_result_evidence(t_resp, "") if t_resp else ([], [])
+    evidence_payload = t_resp
+    if not evidence_payload:
+        for candidate in reversed(res.get("evidence_payloads") or []):
+            if isinstance(candidate, dict):
+                evidence_payload = candidate
+                break
+    terminal_nav, terminal_requests = _tool_result_evidence(evidence_payload, "") if evidence_payload else ([], [])
     observed_urls = list(res.get("observed_urls") or [])
     navigation_urls = list(res.get("navigation_urls") or res.get("observed_urls") or [])
-    commit_audit = _terminal_commit_audit(t_resp) if t_resp else _terminal_commit_audit({})
+    commit_audit = _terminal_commit_audit(evidence_payload) if evidence_payload else _terminal_commit_audit({})
     committed_requests = list(commit_audit.get("requests") or [])
     committed_keys = {(req.get("method") or "", req.get("url") or "") for req in committed_requests}
     for url in terminal_nav:
@@ -3912,7 +3946,8 @@ def run_compass_mcp(
         "planner_usd_held": telemetry.get("planner_usd_held"),
         "leaf_usd_held": telemetry.get("leaf_usd_held"),
         "usd_unknown_calls": telemetry.get("usd_unknown_calls"),
-        "cost_unknown": bool(res.get("cost_unknown") or telemetry.get("invalid_spend") or telemetry.get("spend_incomplete")),
+        "cost_unknown": bool(res.get("cost_unknown") or telemetry.get("invalid_spend")
+                             or telemetry.get("conflicting_spend") or telemetry.get("spend_incomplete")),
         "cost_unreconciled": bool(res.get("cost_unreconciled")),
         "usd_planner": planner_usd,
         "usd_leaf": round(float(leaf_usd or 0.0), 6),

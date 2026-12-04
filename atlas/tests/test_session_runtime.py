@@ -337,15 +337,21 @@ def test_external_commit_blocks_before_worker_or_cold_dispatch_even_for_legacy_s
 def test_open_session_generates_ids_and_closes_on_exit(monkeypatch):
     closed = []
     monkeypatch.setattr(runtime, "close_session", lambda sid: closed.append(sid) or True)
-    with runtime.open_session() as generated:
+    generated_handle = runtime.open_session()
+    with generated_handle as generated:
         assert isinstance(generated, str) and len(generated) == 32
         int(generated, 16)
+        generated_handle.opened = True
     assert closed == [generated]
-    with runtime.open_session("named") as named:
+    named_handle = runtime.open_session("named")
+    with named_handle as named:
         assert named == "named"
+        named_handle.opened = True
     assert closed == [generated, "named"]
-    with runtime.SessionHandle("direct") as direct:
+    direct_handle = runtime.SessionHandle("direct")
+    with direct_handle as direct:
         assert direct == "direct"
+        direct_handle.opened = True
     assert closed == [generated, "named", "direct"]
 
 
