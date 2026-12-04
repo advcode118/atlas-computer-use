@@ -948,10 +948,16 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
         return len(urls)
 
     write_rows = side_effect_rows = sent_write_rows = 0
+    indeterminate_requests: list[dict[str, Any]] = []
+
+    def occurrence_identity(value: Any) -> Any:
+        if value is None or isinstance(value, (str, int, float, bool)):
+            return value
+        return repr(value)[:200]
 
     def occurrence_key(entry: dict[str, Any]) -> tuple[Any, ...]:
         return (
-            entry.get("receipt_source"), entry.get("receipt_index"), entry.get("occurrence_id"),
+            entry.get("receipt_source"), entry.get("receipt_index"), occurrence_identity(entry.get("occurrence_id")),
             str(entry.get("method") or "").upper(), str(entry.get("url") or ""),
         )
 
@@ -963,6 +969,8 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
         if not isinstance(entry, dict):
             malformed = True
             continue
+        if entry.get("occurrence_id") is not None and not isinstance(entry.get("occurrence_id"), (str, int, float, bool)):
+            malformed = True
         kind = str(entry.get("kind") or entry.get("type") or "").lower()
         valid = add_request_entry(entry) == 1
         if not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,31}", str(entry.get("method") or "").upper()):
@@ -981,12 +989,21 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
         if not isinstance(entry, dict) or not isinstance(entry.get("url"), str) or not entry["url"].startswith(("http://", "https://")):
             malformed = True
             continue
+        if entry.get("occurrence_id") is not None and not isinstance(entry.get("occurrence_id"), (str, int, float, bool)):
+            malformed = True
         disposition = entry.get("disposition", "legacy")
         if disposition == "local_abort":
             local_aborts += 1
             continue
         if disposition not in ("sent", "legacy"):
             indeterminate += 1
+            for req in _requests_from_structured_evidence({"requests": [entry]}, include_indeterminate=True):
+                req = dict(req)
+                req["disposition"] = "indeterminate"
+                if entry.get("occurrence_id") is not None:
+                    req["occurrence_id"] = occurrence_identity(entry.get("occurrence_id"))
+                if req not in indeterminate_requests:
+                    indeterminate_requests.append(req)
             continue
         method = str(entry.get("method") or "").upper()
         if not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,31}", method):
@@ -1047,6 +1064,7 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
         "complete": complete,
         "fail_closed": not complete,
         "requests": requests,
+        "indeterminate_requests": indeterminate_requests,
         "navigation_urls": navigation_urls,
         "request_count": http_projection_row_count,
         "local_abort_count": local_aborts,
@@ -1164,6 +1182,7 @@ def _commit_audit_row_fields(audit: dict[str, Any]) -> dict[str, Any]:
         "commit_audit_request_count": audit.get("request_count", len(audit.get("requests") or [])) if audit.get("present") else None,
         "commit_audit_local_abort_count": audit.get("local_abort_count"),
         "commit_audit_indeterminate_request_count": audit.get("indeterminate_request_count"),
+        "commit_audit_indeterminate_requests": list(audit.get("indeterminate_requests") or []),
         "commit_audit_navigation_url_count": audit.get("navigation_url_count", len(audit.get("navigation_urls") or [])) if audit.get("present") else None,
     }
 
@@ -1312,6 +1331,11 @@ def _compass_server_telemetry(payload: Any) -> dict[str, Any]:
             number = (_nonnegative_finite_float(container.get(key)) if key == "leaf_llm_calls"
                       else _nonnegative_int(container.get(key)))
             merge_numeric(key, number, present=key in container, raw=container.get(key))
+    if telemetry.get("usd_total") is not None:
+        if telemetry.get("planner_usd") is not None and float(telemetry["usd_total"]) + 1e-6 < float(telemetry["planner_usd"]):
+            telemetry["conflicting_spend"] = True
+        if telemetry.get("leaf_usd") is not None and float(telemetry["usd_total"]) + 1e-6 < float(telemetry["leaf_usd"]):
+            telemetry["conflicting_spend"] = True
     if all(telemetry.get(key) is not None for key in ("planner_usd", "leaf_usd", "usd_total")):
         expected_total = float(telemetry["planner_usd"]) + float(telemetry["leaf_usd"])
         if abs(float(telemetry["usd_total"]) - expected_total) > 1e-6:
@@ -1487,7 +1511,7 @@ def _urls_from_structured_evidence(parsed: Any) -> list[str]:
     return urls
 
 
-def _requests_from_structured_evidence(parsed: Any) -> list[dict[str, str]]:
+def _requests_from_structured_evidence(parsed: Any, *, include_indeterminate: bool = False) -> list[dict[str, str]]:
     """Actual requests from declared top-level receipt audit keys only."""
     out: list[dict[str, str]] = []
     seen: set[tuple[str, str]] = set()
@@ -1507,7 +1531,8 @@ def _requests_from_structured_evidence(parsed: Any) -> list[dict[str, str]]:
             elif entry.startswith(("http://", "https://")):
                 method, url = "", entry
         elif isinstance(entry, dict):
-            if entry.get("disposition", "legacy") not in ("sent", "legacy"):
+            disposition = entry.get("disposition", "legacy")
+            if disposition not in ("sent", "legacy") and not include_indeterminate:
                 return
             method = str(entry.get("method") or "").upper()
             url = str(entry.get("url") or entry.get("request_url") or "")
@@ -1517,9 +1542,18 @@ def _requests_from_structured_evidence(parsed: Any) -> list[dict[str, str]]:
         if not url.startswith(("http://", "https://")):
             return
         key = (method, url)
+        if include_indeterminate and isinstance(entry, dict):
+            key = (method, url, str(entry.get("occurrence_id") or ""), str(entry.get("disposition") or ""))
         if key not in seen:
             seen.add(key)
-            out.append({"method": method, "url": url})
+            row = {"method": method, "url": url}
+            if include_indeterminate and isinstance(entry, dict):
+                disposition = entry.get("disposition", "legacy")
+                if disposition not in ("sent", "legacy"):
+                    row["disposition"] = "indeterminate"
+                if entry.get("occurrence_id") is not None:
+                    row["occurrence_id"] = str(entry.get("occurrence_id"))
+            out.append(row)
 
     def add_request_value(value: Any) -> None:
         entries = value if isinstance(value, (list, tuple)) else [value]
@@ -3073,18 +3107,22 @@ def _subscription_host_result_to_mcp_res(
     tool_calls: list[dict[str, Any]] = []
     terminal_tool: dict[str, Any] | None = None
     solve_payload_written = False
+    solve_result_index = 0
+    tool_result_errors = getattr(host_result, "tool_result_errors", {}) or {}
     for audit in host_result.tool_audit:
         public_name = _subscription_tool_name(audit.name)
         arguments = dict(audit.arguments or {})
         entry: dict[str, Any] = {
             "tool": public_name,
             "input_keys": sorted(arguments.keys()),
-            "is_error": False,
+            "is_error": bool(tool_result_errors.get(audit.tool_use_id)),
             "host_tool_use_id": audit.tool_use_id,
             "host_tool_name": audit.name,
         }
         if audit.name == claude_mcp_host.COMPASS_SOLVE_GOAL_TOOL:
             entry["input"] = copy.deepcopy(arguments)
+            primary_solve_result = solve_result_index == 0
+            solve_result_index += 1
             observed_payloads = []
             observed = host_result.solve_tool_results.get(audit.tool_use_id)
             if isinstance(observed, dict):
@@ -3094,7 +3132,7 @@ def _subscription_host_result_to_mcp_res(
             for observed_index, observed in enumerate(observed_payloads):
                 nav, requests = _tool_result_evidence(observed, "")
                 commit_audit = _terminal_commit_audit(observed)
-                if observed_index > 0:
+                if observed_index > 0 or not primary_solve_result:
                     res["duplicate_commit_audits"].append(commit_audit)
                 for url in [*nav, *commit_audit.get("navigation_urls", [])]:
                     _append_url(res["navigation_urls"], url)
@@ -3103,7 +3141,7 @@ def _subscription_host_result_to_mcp_res(
                         res["committed_requests"].append(req)
             if not solve_payload_written:
                 solve_payload_written = True
-                payload = host_result.terminal_tool_payload
+                payload = host_result.terminal_tool_payload if not entry["is_error"] else {}
                 raw_out = _subscription_payload_text(payload)
                 entry["output_preview"] = raw_out[:300]
                 if isinstance(payload, dict):
@@ -3127,6 +3165,15 @@ def _subscription_host_result_to_mcp_res(
                 else:
                     terminal_tool = {"tool": "compass_solve_goal", "response": {}}
         tool_calls.append(entry)
+    solve_tool_error = any(
+        bool(entry.get("is_error")) and str(entry.get("host_tool_name") or "") == claude_mcp_host.COMPASS_SOLVE_GOAL_TOOL
+        for entry in tool_calls
+    )
+    if solve_tool_error and status == "completed":
+        status = "error"
+        error = "compass_solve_goal returned an MCP tool error"
+        res.update({"status": status, "error": error, "answer": None})
+        terminal_tool = None
     res["tool_calls"] = tool_calls
     res["terminal_tool"] = terminal_tool
     return res
@@ -3713,6 +3760,13 @@ def run_compass_mcp(
         if telemetry.get("usd_total") is not None
         else round(planner_usd + float(leaf_usd or 0.0), 6)
     )
+    openai_reported = 0.0
+    if _model_spec_provider(planner_model) == "openai":
+        openai_reported += planner_usd
+    if _model_spec_provider(mcp_leaf_model) == "openai":
+        openai_reported += float(leaf_usd or 0.0)
+    if ledger_leaf_usd - round(openai_reported, 6) > 2e-6:
+        telemetry["conflicting_spend"] = True
 
     # Reuse evidence is accepted only from explicit trusted plan/telemetry fields or accepted
     # execution receipts.  Failed tool calls and arbitrary nested payload/prose strings are not
@@ -3888,11 +3942,15 @@ def run_compass_mcp(
     duplicate_audits = [audit for audit in (res.get("duplicate_commit_audits") or []) if isinstance(audit, dict)]
     if duplicate_audits:
         merged_requests = list(commit_audit.get("requests") or [])
+        merged_indeterminate = list(commit_audit.get("indeterminate_requests") or [])
         merged_navigation = list(commit_audit.get("navigation_urls") or [])
         for extra_audit in duplicate_audits:
             for req in extra_audit.get("requests") or []:
                 if req not in merged_requests:
                     merged_requests.append(req)
+            for req in extra_audit.get("indeterminate_requests") or []:
+                if req not in merged_indeterminate:
+                    merged_indeterminate.append(req)
             for url in extra_audit.get("navigation_urls") or []:
                 _append_url(merged_navigation, url)
             for key in ("request_count", "write_request_count", "write_side_effect_count",
@@ -3908,6 +3966,7 @@ def run_compass_mcp(
             "inconsistent": True,
             "detail_missing": True,
             "requests": merged_requests,
+            "indeterminate_requests": merged_indeterminate,
             "navigation_urls": merged_navigation,
         })
     committed_requests = list(commit_audit.get("requests") or [])

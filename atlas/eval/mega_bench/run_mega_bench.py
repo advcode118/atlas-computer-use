@@ -318,6 +318,7 @@ def _new_mode_accumulator() -> dict[str, Any]:
         "accuracy_compass_only_external_pairs": 0,
         "accuracy_compass_mcp_only_external_pairs": 0,
         "accuracy_model_incomparable_pairs": 0,
+        "accuracy_structural_integrity_pairs": 0,
         "fixed_overhead_values": [],
         "missing_server_execution_fields": 0,
         "invalid_server_execution_fields": 0,
@@ -363,6 +364,9 @@ def _target_evaluation(
         accuracy_state, accuracy_meets = "not_met", False
     if accuracy.get("model_incomparable_pairs") and accuracy_state == "met":
         # Missing/mismatched server model evidence invalidates certification instead of deleting outcomes.
+        accuracy_state, accuracy_meets = "not_met", False
+    if accuracy.get("structural_integrity_pairs") and accuracy_state == "met":
+        # Duplicate/missing rows invalidate the paired population instead of being silently skipped.
         accuracy_state, accuracy_meets = "not_met", False
     if persistent_meets is False or accuracy_meets is False:
         joint_meets = False
@@ -448,6 +452,7 @@ def _accuracy_summary(acc: dict[str, Any]) -> dict[str, Any]:
         "compass_only_external_pairs": acc["accuracy_compass_only_external_pairs"],
         "compass_mcp_only_external_pairs": acc["accuracy_compass_mcp_only_external_pairs"],
         "model_incomparable_pairs": acc["accuracy_model_incomparable_pairs"],
+        "structural_integrity_pairs": acc["accuracy_structural_integrity_pairs"],
     }
 
 
@@ -592,6 +597,8 @@ def build_compass_mcp_comparison(
             structural_reasons.append("duplicate_compass_mcp_rows")
         if structural_reasons:
             acc["excluded_pairs_total"] += 1
+            acc["accuracy_structural_integrity_pairs"] += 1
+            acc["accuracy_excluded_by_reason"]["structural_integrity"] += 1
             for reason in structural_reasons:
                 acc["excluded_by_reason"][reason] += 1
             continue
@@ -698,6 +705,11 @@ def build_compass_mcp_comparison(
         if (mcp_wall_s is not None and mcp_solve_wall_probe is not None
                 and mcp_solve_wall_probe > mcp_wall_s + 0.005):
             measurement_reasons.append("impossible_mcp_solve_after_wall")
+        server_execution_probe = _finite_float(mcp_row.get("server_execution_s"))
+        engine_latency_probe = _finite_float(mcp_row.get("engine_latency_s"))
+        if (server_execution_probe is not None and engine_latency_probe is not None
+                and engine_latency_probe > server_execution_probe + 0.005):
+            measurement_reasons.append("impossible_engine_latency_after_server_execution")
         if measurement_reasons:
             acc["measurement_excluded_total"] += 1
             for reason in measurement_reasons:

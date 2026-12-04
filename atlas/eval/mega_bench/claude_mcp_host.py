@@ -610,6 +610,7 @@ class HostRunResult:
     compliance_error: str | None
     rate_limit_events: tuple[Mapping[str, Any], ...] = ()
     solve_tool_results: Mapping[str, Any] = field(default_factory=dict, repr=False)
+    tool_result_errors: Mapping[str, bool] = field(default_factory=dict)
     duplicate_tool_results: Mapping[str, tuple[Any, ...]] = field(default_factory=dict, repr=False)
 
     def public_dict(self) -> dict[str, Any]:
@@ -813,6 +814,7 @@ def parse_stream_json(
     tool_use_ids: set[str] = set()
     tool_results: dict[str, Any] = {}
     duplicate_tool_results: dict[str, list[Any]] = {}
+    tool_result_errors: dict[str, bool] = {}
     usage: dict[str, Any] = {}
     assistant_usage: dict[str, Any] = {}
     assistant_text_parts: list[str] = []
@@ -929,6 +931,7 @@ def parse_stream_json(
                     compliance_errors.append(f"duplicate tool_result for tool_use id {tool_use_id!r}")
                 else:
                     tool_results[tool_use_id] = payload
+                    tool_result_errors[tool_use_id] = block.get("is_error") is True
         elif event_type in {"rate_limit_event", "rate_limit", "rate-limit"}:
             if event_type == "rate_limit_event":
                 info = _expect_mapping(event.get("rate_limit_info"), f"line {line_number}: rate_limit_info")
@@ -1042,6 +1045,7 @@ def parse_stream_json(
         rate_limit_events=tuple(rate_limits),
         solve_tool_results={entry.tool_use_id: tool_results[entry.tool_use_id]
                             for entry in solve_uses if entry.tool_use_id in tool_results},
+        tool_result_errors=dict(tool_result_errors),
         duplicate_tool_results={key: tuple(values) for key, values in duplicate_tool_results.items()},
     )
 

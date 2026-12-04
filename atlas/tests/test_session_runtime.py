@@ -785,3 +785,44 @@ def test_tombstoned_persistent_session_never_dispatches_again(tmp_path, monkeypa
     assert result["not_dispatched"] is True
     assert result["infra_kind"] == "session_closed_before_dispatch"
     assert result["error"] == f"SESSION_LOST: session '{session_id}' was closed or lost"
+
+
+def test_queued_persistent_session_deadline_expires_before_ipc_dispatch(tmp_path, monkeypatch):
+    script = tmp_path / "read.py"
+    script.write_text("def run(page):\n    return 'ran'\n", encoding="utf-8")
+    monkeypatch.setenv("ATLAS_WORKER", "1")
+    session_id = "queued-deadline-session"
+    lock = runtime._session_lifecycle_lock(session_id)
+
+    def forbidden_dispatch(*args, **kwargs):
+        raise AssertionError("queued request dispatched after its deadline")
+
+    monkeypatch.setattr(runtime.WORKER, "run", forbidden_dispatch)
+    lock.acquire()
+    try:
+        result = runtime.run_script(str(script), timeout=5, session_id=session_id,
+                                    deadline=time.monotonic() + 0.005)
+    finally:
+        lock.release()
+    assert result["not_dispatched"] is True
+    assert result["infra_kind"] == "session_queue_deadline"
+    assert result["requests"] == []
+
+
+def test_close_requested_during_dispatch_closes_worker_when_dispatch_settles(tmp_path, monkeypatch):
+    script = tmp_path / "read.py"
+    script.write_text("def run(page):" + chr(10) + "    return 'ran'" + chr(10), encoding="utf-8")
+    monkeypatch.setenv("ATLAS_WORKER", "1")
+    session_id = "settling-dispatch-session"
+    handle = runtime.SessionHandle(session_id)
+    closed = []
+
+    def fake_pool_run(*args, **kwargs):
+        assert handle.close() is False  # dispatch owns the lifecycle lock, so disposal is unproven
+        return {"answer": "done", "requests": []}
+
+    monkeypatch.setattr(runtime.WORKER, "run", fake_pool_run)
+    monkeypatch.setattr(runtime.WORKER, "close_session", lambda sid: closed.append(sid) or True)
+    result = runtime.run_script(str(script), session_id=session_id, timeout=5)
+    assert result["answer"] == "done"
+    assert closed == [session_id]

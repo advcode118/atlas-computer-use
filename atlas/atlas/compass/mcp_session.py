@@ -444,11 +444,39 @@ def _canonicalize_receipt_for_audit(receipt: Any) -> Any:
         public_empty = public_value is None or public_value == [] or public_value == ""
         if public_empty and raw_value not in (None, [], ""):
             out[key] = raw_value
-    if not out.get("requests"):
-        for value in (receipt.get("request_log"), raw.get("request_log"), raw.get("requests")):
-            if isinstance(value, list) and value:
-                out["requests"] = value
-                break
+
+    def merged_list(*aliases: tuple[dict[str, Any], str, str]) -> list[Any]:
+        # Union aliases rather than letting a populated public projection mask raw evidence.
+        # Exact rows repeated across aliases are one projected occurrence; repeated rows inside
+        # one source remain distinct legacy occurrences.
+        merged: list[Any] = []
+        seen_cross_source: set[str] = set()
+        per_source_counts: dict[tuple[str, str], int] = {}
+        for container, field, alias in aliases:
+            value = container.get(field)
+            if not isinstance(value, list):
+                continue
+            for item in value:
+                try:
+                    fingerprint = json.dumps(item, sort_keys=True, separators=(",", ":"), default=str)
+                except (TypeError, ValueError):
+                    fingerprint = repr(item)
+                source_key = (alias, fingerprint)
+                instance = per_source_counts.get(source_key, 0)
+                per_source_counts[source_key] = instance + 1
+                cross_key = f"{fingerprint}#{instance}"
+                if cross_key not in seen_cross_source:
+                    seen_cross_source.add(cross_key)
+                    merged.append(item)
+        return merged
+
+    out["requests"] = merged_list(
+        (receipt, "requests", "requests"), (receipt, "request_log", "request_log"),
+        (raw, "requests", "raw.requests"), (raw, "request_log", "raw.request_log"),
+    )
+    # request_log is an alias of requests, not independent additional evidence.
+    if "request_log" in receipt or "request_log" in raw:
+        out["request_log"] = list(out["requests"])
     return out
 
 
@@ -477,7 +505,15 @@ def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[st
     incomplete_count = 0
     receipt_count = 0
     overflow = False
-    counted_write_occurrences: set[tuple[Any, ...]] = set()
+    counted_write_occurrences: dict[tuple[Any, ...], int] = {}
+
+    def occurrence_identity(value: Any) -> Any:
+        if value is None or isinstance(value, (str, int, float, bool)):
+            return value
+        return repr(value)[:200]
+
+    def occurrence_id_malformed(value: Any) -> bool:
+        return value is not None and not isinstance(value, (str, int, float, bool))
 
     def add_detail(entry: dict[str, Any]) -> None:
         nonlocal overflow
@@ -582,16 +618,17 @@ def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[st
                 if not method:
                     unknown_method_request_count += 1
                 elif method not in _READ_REQUEST_METHODS:
-                    occurrence_id = request.get("occurrence_id") if isinstance(request, dict) else None
+                    occurrence_id = occurrence_identity(request.get("occurrence_id")) if isinstance(request, dict) else None
+                    if isinstance(request, dict) and occurrence_id_malformed(request.get("occurrence_id")):
+                        malformed_request_rows += 1
                     occurrence_key = (source, receipt_index, occurrence_id, method, url)
-                    if occurrence_key not in counted_write_occurrences:
-                        counted_write_occurrences.add(occurrence_key)
-                        write_request_count += 1
-                        write_methods.add(method)
-                        detail_row = {**ref, "kind": "write_request", "method": method, "url": url}
-                        if occurrence_id is not None:
-                            detail_row["occurrence_id"] = occurrence_id
-                        add_detail(detail_row)
+                    counted_write_occurrences[occurrence_key] = counted_write_occurrences.get(occurrence_key, 0) + 1
+                    write_request_count += 1
+                    write_methods.add(method)
+                    detail_row = {**ref, "kind": "write_request", "method": method, "url": url}
+                    if occurrence_id is not None:
+                        detail_row["occurrence_id"] = occurrence_id
+                    add_detail(detail_row)
             commit_requests = receipt.get("commit_requests") if isinstance(receipt.get("commit_requests"), list) else []
             if len(commit_requests) > _COMMIT_AUDIT_SCAN_LIMIT:
                 overflow = True
@@ -600,11 +637,14 @@ def _commit_safety_audit(result: CompassResult) -> tuple[dict[str, Any], dict[st
                     uncertain_effect |= request.get("disposition") != "local_abort"
                     continue
                 method, url = _request_method_url(request)
-                occurrence_id = request.get("occurrence_id") if isinstance(request, dict) else None
+                occurrence_id = occurrence_identity(request.get("occurrence_id")) if isinstance(request, dict) else None
+                if isinstance(request, dict) and occurrence_id_malformed(request.get("occurrence_id")):
+                    malformed_request_rows += 1
                 occurrence_key = (source, receipt_index, occurrence_id, method, url)
-                if occurrence_key in counted_write_occurrences:
-                    continue  # commit_requests may duplicate the same HTTP occurrence; count it once
-                counted_write_occurrences.add(occurrence_key)
+                if counted_write_occurrences.get(occurrence_key, 0) > 0:
+                    counted_write_occurrences[occurrence_key] -= 1
+                    continue  # commit_requests may duplicate one already-counted HTTP occurrence
+                counted_write_occurrences[occurrence_key] = 0
                 write_request_count += 1
                 write_side_effect_count += 1
                 if method:
@@ -1312,6 +1352,11 @@ class CompassSessionManager:
                     daemon=True,
                 ).start()
             except Exception as e:  # noqa: BLE001 - thread creation failure must fail closed, never strand callers
+                close_error: Exception | None = None
+                try:
+                    sess.engine.close_interactive()
+                except Exception as cleanup_error:  # noqa: BLE001 - retain capacity when disposal is unproven
+                    close_error = cleanup_error
                 with sess.cond:
                     for request in requests:
                         if request in sess.readonly_queue:
@@ -1320,6 +1365,7 @@ class CompassSessionManager:
                     sess.readonly_runner_active = False
                     sess.closed = True
                     sess.terminal = True
+                    sess.disposal_unproven = close_error is not None
                     sess.cond.notify_all()
                 return None, self._error(
                     "session_error",

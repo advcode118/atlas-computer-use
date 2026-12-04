@@ -1430,3 +1430,81 @@ def test_direct_pre_dispatch_timeout_is_transport_timeout_not_protocol_error(mon
     row, _ = _run_with_fake_session(monkeypatch, tmp_path, session)
     assert row["status"] == "timeout"
     assert row["status"] != "protocol_error"
+
+
+def test_populated_public_requests_do_not_mask_alias_write_evidence():
+    receipt = {
+        "requests": [{"method": "GET", "url": "https://example.com/page"}],
+        "request_log": [
+            {"method": "GET", "url": "https://example.com/page"},
+            {"method": "POST", "url": "https://example.com/submit"},
+        ],
+    }
+    summary, detail = runners._commit_safety_audit(CompassResult(status="failed", receipts=[], discarded_receipts=[receipt]))
+    assert summary["write_request_count"] == 1
+    assert summary["http_request_count"] == 2
+    assert len(detail["http_requests"]) == 2
+
+    receipt = {
+        "requests": [{"method": "GET", "url": "https://example.com/page"}],
+        "raw_contract": {"requests": [
+            {"method": "GET", "url": "https://example.com/page"},
+            {"method": "POST", "url": "https://example.com/submit"},
+        ]},
+    }
+    summary, _detail = runners._commit_safety_audit(CompassResult(status="failed", receipts=[], discarded_receipts=[receipt]))
+    assert summary["write_request_count"] == 1
+
+
+def test_identical_legacy_write_rows_remain_distinct_and_list_ids_fail_closed():
+    receipt = {"requests": [
+        {"method": "POST", "url": "https://example.com/submit"},
+        {"method": "POST", "url": "https://example.com/submit"},
+    ]}
+    summary, detail = runners._commit_safety_audit(CompassResult(status="failed", receipts=[receipt]))
+    assert summary["write_request_count"] == 2
+    audit = runners._terminal_commit_audit({"trusted": {"commit_safety": summary}, "untrusted_data": {"commit_safety_audit": detail}})
+    assert audit["write_request_count"] == 2
+
+    bad = {"requests": [{"method": "POST", "url": "https://example.com/submit", "occurrence_id": ["bad"]}]}
+    summary, detail = runners._commit_safety_audit(CompassResult(status="failed", receipts=[bad]))
+    assert summary["write_request_count"] == 1
+    assert summary["audit_status"] == "unknown"
+    audit = runners._terminal_commit_audit({"trusted": {"commit_safety": summary}, "untrusted_data": {"commit_safety_audit": detail}})
+    assert audit["complete"] is False
+
+
+def test_partial_arithmetic_spend_contradiction_is_invalid():
+    telemetry = runners._compass_server_telemetry({"trusted": {"spend": {"planner_usd": 1.0, "usd_total": 0.0}}})
+    assert telemetry["conflicting_spend"] is True
+
+
+def test_openai_ledger_delta_contradicts_all_zero_terminal_spend(monkeypatch, tmp_path):
+    task = _task()
+    payload = {
+        "ok": True,
+        "terminal": True,
+        "status": "completed",
+        "result": {"answer": "42"},
+        "trusted": {
+            "status": "completed",
+            "terminal": True,
+            "telemetry": {"planner_calls": 1, "leaf_llm_calls": 1, "planner_usd": 0.0,
+                          "leaf_usd": 0.0, "usd_total": 0.0,
+                          "server_execution_s": 1.0, "engine_latency_s": 1.0},
+        },
+    }
+
+    async def fake_mcp(**kwargs):
+        return copy.deepcopy(_solve_session(payload, _expected_input(task), host_usd=0.0))
+
+    spent_values = iter([0.0, 1.25])
+    zero_state = {"settled_usd": 0.0, "held_usd": 0.0, "reservation_count": 0, "unreconciled_count": 0}
+    monkeypatch.setattr(runners, "_run_mcp_session_async", fake_mcp)
+    monkeypatch.setattr(runners.llm, "spent", lambda: next(spent_values))
+    monkeypatch.setattr(runners.llm, "reserved", lambda: 0.0)
+    monkeypatch.setattr(runners, "_anthropic_ledger_snapshot", lambda: dict(zero_state))
+    row = runners.run_compass_mcp(task, mode="cold", store_root=tmp_path, timeout_s=150.0)
+
+    assert row["cost_unknown"] is True
+    assert row["cost_unreconciled"] is True

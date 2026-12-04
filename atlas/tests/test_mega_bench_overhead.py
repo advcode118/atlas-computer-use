@@ -445,3 +445,28 @@ def test_solve_times_outside_enclosing_wall_are_impossible():
     assert comparison["persistent_deployment_time"]["n"] == 0
     reasons = comparison["raw_wall_time"]["excluded_from_aggregate"]["by_reason"]
     assert reasons["impossible_mcp_solve_after_wall"] == 3
+
+
+def test_impossible_nested_engine_server_timing_invalidates_speed_certification():
+    rows = []
+    for index in range(3):
+        pair = _pair(f"nested_{index}", compass_wall_s=2.0, mcp_wall_s=1.5, server_execution_s=1.0)
+        pair[1]["engine_latency_s"] = 200.0
+        rows += pair
+    comparison = _comparison(rows)
+    cold = comparison["modes"]["cold"]
+    assert cold["persistent_deployment_time"]["n"] == 0
+    reasons = cold["raw_wall_time"]["excluded_from_aggregate"]["by_reason"]
+    assert reasons["impossible_engine_latency_after_server_execution"] == 3
+    assert comparison["modes"]["cold"]["target_evaluation"]["state"] != "met"
+
+
+def test_duplicate_mcp_row_invalidates_accuracy_certification():
+    rows = []
+    for index in range(3):
+        rows += _pair(f"dupbase_{index}", compass_wall_s=2.0, mcp_wall_s=1.5)
+    rows.append(dict(rows[1]))
+    comparison = _comparison(rows)
+    accuracy = comparison["modes"]["cold"]["accuracy_noninferiority"]
+    assert accuracy["structural_integrity_pairs"] == 1
+    assert comparison["modes"]["cold"]["target_evaluation"]["state"] != "met"

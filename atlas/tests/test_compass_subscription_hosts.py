@@ -14,6 +14,7 @@ if str(MEGA_DIR) not in sys.path:
     sys.path.insert(0, str(MEGA_DIR))
 
 import claude_mcp_host as host  # noqa: E402
+import runners  # noqa: E402
 
 
 def completed(stdout="", stderr="", returncode=0):
@@ -517,3 +518,44 @@ def test_headless_budget_format_preserves_small_allowances(tmp_path):
         max_budget_usd=0.00125,
     ))
     assert argv[argv.index("--max-budget-usd") + 1] == "0.00125"
+
+
+def test_tool_result_error_bit_is_preserved_and_cannot_verify_completion():
+    events = valid_events()
+    result_block = events[2]["message"]["content"][0]
+    result_block["is_error"] = True
+    result = host.parse_stream_json(ndjson(events))
+
+    assert result.tool_result_errors["toolu_solve"] is True
+    adapted = runners._subscription_host_result_to_mcp_res(
+        result, wall_s=1.0, returncode=0, stderr="", preflight=None)
+    assert adapted["status"] == "error"
+    assert adapted["answer"] is None
+    assert adapted["terminal_tool"] is None
+    assert adapted["tool_calls"][0]["is_error"] is True
+
+
+def test_second_solve_result_indeterminate_evidence_is_preserved_for_audit():
+    events = valid_events()
+    events[1]["message"]["content"] = [solve_tool_use("one"), solve_tool_use("two")]
+    events.insert(2, tool_result("one"))
+    payload = {
+        "terminal": True,
+        "status": "completed",
+        "trusted": {"terminal": True, "status": "completed",
+                    "commit_safety": {"audit_status": "complete", "write_request_count": 0}},
+        "untrusted_data": {"commit_safety_audit": {
+            "http_requests": [{"method": "POST", "url": "https://example.com/save",
+                               "disposition": "indeterminate", "occurrence_id": "late-write"}],
+            "write_side_effects": [],
+        }},
+    }
+    events[3] = tool_result("two", payload)
+    result = host.parse_stream_json(ndjson(events))
+    adapted = runners._subscription_host_result_to_mcp_res(
+        result, wall_s=1.0, returncode=0, stderr="", preflight=None)
+
+    assert adapted["status"] == "protocol_error"
+    assert adapted["duplicate_commit_audits"]
+    assert adapted["duplicate_commit_audits"][0]["indeterminate_request_count"] == 1
+    assert adapted["duplicate_commit_audits"][0]["indeterminate_requests"][0]["url"] == "https://example.com/save"

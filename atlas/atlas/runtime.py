@@ -634,8 +634,6 @@ def _mark_session_handle_opened(session_id: str | None) -> None:
     if not session_id:
         return
     with _SESSION_HANDLES_LOCK:
-        if session_id in _SESSION_CLOSE_TOMBSTONES:
-            return
         handle = _SESSION_HANDLES.get(session_id)
     if handle is not None:
         handle.opened = True
@@ -698,7 +696,6 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
             return {"answer": None, "error": f"SESSION_LOST: session '{session_id}' was closed or lost",
                     "not_dispatched": True, "requests": [], "infra_error": True,
                     "infra_kind": "session_closed_before_dispatch"}
-        _mark_session_handle_opened(session_id)
         retryable = _read_only_retryable(effect_class, session_id)
         restart_cap = _infra_restart_limit()
         infra_restarts = 0
@@ -711,14 +708,31 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
                        "not_dispatched": True, "requests": [], "infra_error": True,
                        "infra_kind": "session_closed_before_dispatch"}
             elif session_lock is not None:
-                with session_lock:
+                wait_left = float(deadline) - time.monotonic()
+                acquired = wait_left > 0.0 and session_lock.acquire(timeout=wait_left)
+                if not acquired:
+                    res = {"answer": None, "error": "TIMEOUT: leaf deadline exhausted before session dispatch",
+                           "not_dispatched": True, "requests": [], "infra_error": True,
+                           "infra_kind": "session_queue_deadline"}
+                else:
+                    try:
+                        if _session_close_tombstoned(session_id):
+                            res = {"answer": None, "error": f"SESSION_LOST: session '{session_id}' was closed or lost",
+                                   "not_dispatched": True, "requests": [], "infra_error": True,
+                                   "infra_kind": "session_closed_before_dispatch"}
+                        elif time.monotonic() >= float(deadline):
+                            res = {"answer": None, "error": "TIMEOUT: leaf deadline exhausted before session dispatch",
+                                   "not_dispatched": True, "requests": [], "infra_error": True,
+                                   "infra_kind": "session_queue_deadline"}
+                        else:
+                            res = WORKER.run(str(Path(path).resolve()), env, timeout, session_id=session_id,
+                                             session_identity=session_identity, report_restarts=True, deadline=deadline)
+                            if res is not None and not res.get("not_dispatched"):
+                                _mark_session_handle_opened(session_id)
+                    finally:
+                        session_lock.release()
                     if _session_close_tombstoned(session_id):
-                        res = {"answer": None, "error": f"SESSION_LOST: session '{session_id}' was closed or lost",
-                               "not_dispatched": True, "requests": [], "infra_error": True,
-                               "infra_kind": "session_closed_before_dispatch"}
-                    else:
-                        res = WORKER.run(str(Path(path).resolve()), env, timeout, session_id=session_id,
-                                         session_identity=session_identity, report_restarts=True, deadline=deadline)
+                        close_session(session_id)
             else:
                 res = WORKER.run(str(Path(path).resolve()), env, timeout, session_id=session_id,
                                  session_identity=session_identity, report_restarts=True, deadline=deadline)

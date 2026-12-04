@@ -1,3 +1,4 @@
+import threading
 import time
 
 import pytest
@@ -365,3 +366,36 @@ def test_concurrent_close_in_progress_does_not_wait_past_cleanup_deadline():
     closer.join(1.0)
     assert not closer.is_alive()
     assert "leaf" not in engine._sessions
+
+
+def test_cleanup_does_not_synchronously_close_extra_sessions_while_close_owned_elsewhere():
+    engine = object.__new__(CompassEngine)
+    engine._inflight = []
+    class FastHandle:
+        def __init__(self):
+            self.close_calls = 0
+        def close(self):
+            self.close_calls += 1
+            return True
+
+    fast = FastHandle()
+    engine._sessions = {"a": (object(), "sid-a"), "b": (fast, "sid-b")}
+    engine._session_close_guard = threading.Lock()
+    engine._session_close_inprogress = {"a"}
+    engine._stop_and_join_workers = lambda: 0
+    shutdowns = []
+    engine._shutdown_pool = lambda *, wait: shutdowns.append(wait)
+
+    started = time.perf_counter()
+    unjoined = engine._cleanup_execution_state(None)
+    elapsed = time.perf_counter() - started
+
+    assert unjoined == 0
+    assert elapsed < 0.05
+    assert "a" in engine._sessions
+    deadline = time.perf_counter() + 0.5
+    while "b" in engine._sessions and time.perf_counter() < deadline:
+        time.sleep(0.005)
+    assert "b" not in engine._sessions
+    assert fast.close_calls == 1
+    assert shutdowns == [True]
