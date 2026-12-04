@@ -258,6 +258,10 @@ def _deadline_remaining(deadline: float | None, timeout: float) -> float:
     return max(0.001, min(float(timeout), left))
 
 
+class _SessionTombstonedBeforeDispatch(Exception):
+    pass
+
+
 class _Worker:
     """Client for atlas/worker.py (a warm Chromium in its own process). Killed and respawned on timeout/crash."""
 
@@ -320,16 +324,18 @@ class _Worker:
             if session_id:
                 request["session_identity"] = session_identity or ""
             serialized = json.dumps(request) + chr(10)
-            if session_id and _session_close_tombstoned(session_id):
-                return {"answer": None, "error": f"SESSION_LOST: session {session_id!r} was closed or lost",
-                        "session_alive": False, "not_dispatched": True, "requests": []}
             if deadline is not None and time.monotonic() >= float(deadline):
                 return {"answer": None, "error": "TIMEOUT: leaf deadline exhausted before worker dispatch",
                         "requests": [], "not_dispatched": True, "infra_error": True,
                         "infra_kind": "worker_queue_deadline"}
             try:
-                self.p.stdin.write(serialized)
-                self.p.stdin.flush()
+                # Tombstone installation and this final check/write use the same mutex.  A close
+                # therefore cannot slip between the check and the first dispatch byte.
+                with _SESSION_HANDLES_LOCK:
+                    if session_id and session_id in _SESSION_CLOSE_TOMBSTONES:
+                        raise _SessionTombstonedBeforeDispatch()
+                    self.p.stdin.write(serialized)
+                    self.p.stdin.flush()
                 line = self.q.get(timeout=_deadline_remaining(deadline, timeout))
             # requests_lost: the script may have navigated or written before it died, but its request log is gone
             except _WorkerWaitTimedOut:
@@ -339,6 +345,9 @@ class _Worker:
             except queue.Empty:
                 self.kill()
                 return {"answer": None, "error": f"TIMEOUT after {timeout}s", "requests_lost": True}
+            except _SessionTombstonedBeforeDispatch:
+                return {"answer": None, "error": f"SESSION_LOST: session {session_id!r} was closed or lost",
+                        "session_alive": False, "not_dispatched": True, "requests": []}
             except (BrokenPipeError, OSError, ValueError):
                 self.kill()
                 return {"answer": None, "error": "worker crashed", "requests_lost": True,
@@ -546,6 +555,7 @@ class _Pool:
                 dead = session_id in self.dead_sessions
             return self._session_lost(session_id) if dead else self._session_closed(session_id)
         generation = getattr(w, "generation", 0)
+        result = None
         try:
             if session_id:
                 if existing_session:
@@ -573,6 +583,11 @@ class _Pool:
                 return result
             return self._finish_run_result(w, w.run(path, env, timeout, deadline=deadline), generation, report_restarts)
         finally:
+            if session_id and not existing_session and isinstance(result, dict) and result.get("not_dispatched"):
+                with self.cond:
+                    if self.session_workers.get(session_id) is w:
+                        self.session_workers.pop(session_id, None)
+                        self.session_generations.pop(session_id, None)
             cur_gen = getattr(w, "generation", generation)
             restarted = bool(generation) and generation != cur_gen
             if self._dead(w):
