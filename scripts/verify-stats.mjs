@@ -16,6 +16,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { sanitize, FORBIDDEN, withoutArmLabels } from "./sanitize-stats.mjs";
+import { bench60DerivedNumbers } from "./bench60-derived.mjs";
+
+const bench60 = JSON.parse(fs.readFileSync(path.join(process.cwd(), "data/bench60.json"), "utf8"));
 
 const ROOT = process.cwd();
 const STATS_SRC = process.env.STATS_SRC || "";
@@ -222,6 +225,11 @@ function buildAllowedNumbers(stats) {
 
   walk(stats);
 
+  // The homepage is the Bench 60 page: allow bench60.json values and the
+  // documented derivations in bench60-derived.mjs.
+  walk(bench60);
+  bench60DerivedNumbers(bench60).forEach(addNum);
+
   // Derived values directly computed from stats.json fields:
   // 1. Derived totals directly computed from stats.json fields:
   if (stats.wrong_answer_history) {
@@ -333,6 +341,7 @@ function collectStrings(node) {
   }
 }
 collectStrings(statsJson);
+collectStrings(bench60);
 
 let html;
 try {
