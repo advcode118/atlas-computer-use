@@ -26,6 +26,7 @@ from triager_grader import canonical_sha256_file, grade_run  # noqa: E402
 
 # Task ids come from the loaded locked suite at test time, never from hard-coded names.
 SUITE = runner.load_locked_suite()
+DEFAULT_MODEL = runner.DEFAULT_COMPASS_MODEL
 
 
 def first_task(tier: str) -> dict:
@@ -152,8 +153,8 @@ def test_heldout_dry_run_with_fixture_pins_works_end_to_end(tmp_path: Path, monk
     assert summary["run_metadata"]["manifest_sha256"] == fixture["manifest_hash"]
     assert summary["run_metadata"]["grader_sha256"] == runner.EXPECTED_GRADER_SHA256
     assert summary["run_metadata"]["selected_units"][0]["suite"] == "heldout"
-    assert summary["models"]["opus"]["suite"] == "heldout"
-    assert summary["models"]["opus"]["tasks_passed"] == 1
+    assert summary["models"][DEFAULT_MODEL]["suite"] == "heldout"
+    assert summary["models"][DEFAULT_MODEL]["tasks_passed"] == 1
     lines = read_jsonl(tmp_path / "results.jsonl")
     assert lines[1]["row_type"] == runner.TASK_STARTED_ROW_TYPE
     assert lines[1]["suite"] == "heldout"
@@ -260,13 +261,13 @@ def test_extra_result_key_passes_dev_but_fails_heldout_end_to_end(tmp_path: Path
     install_fake_seed(monkeypatch)
     monkeypatch.setattr(runner, "fake_answer_payload", _extra_key_payload(runner.fake_answer_payload))
     dev = runner.run_evaluation(parse_args(tmp_path / "dev", SMALL_ID))
-    assert dev["models"]["opus"]["tasks_passed"] == 1
+    assert dev["models"][DEFAULT_MODEL]["tasks_passed"] == 1
 
     fixture = write_heldout_fixture(tmp_path / "heldout-fixture")
     pin_heldout_fixture(monkeypatch, fixture)
     task_id = json.loads(fixture["suite_path"].read_text(encoding="utf-8"))["tasks"][0]["id"]
     heldout = runner.run_evaluation(heldout_args(tmp_path / "heldout", fixture, task_id))
-    assert heldout["models"]["opus"]["tasks_passed"] == 0
+    assert heldout["models"][DEFAULT_MODEL]["tasks_passed"] == 0
 
 
 def test_model_compare_applies_only_to_dev(tmp_path: Path):
@@ -286,7 +287,7 @@ def test_dev_path_is_default_and_carries_dev_suite(tmp_path: Path, monkeypatch):
     assert summary["run_metadata"]["suite"] == "dev"
     assert summary["run_metadata"]["suite_sha256"] == runner.EXPECTED_SUITE_SHA256
     assert summary["run_metadata"]["manifest_sha256"] == runner.EXPECTED_MANIFEST_SHA256
-    assert summary["models"]["opus"]["suite"] == "dev"
+    assert summary["models"][DEFAULT_MODEL]["suite"] == "dev"
     rows = [row for row in read_jsonl(tmp_path / "results.jsonl") if "row_type" not in row]
     assert len(rows) == 1
     assert rows[0]["suite"] == "dev"
@@ -611,13 +612,13 @@ def test_resume_metadata_store_reuse_and_summary_includes_prior_rows(tmp_path: P
     seed_calls = install_fake_seed(monkeypatch)
     first = runner.run_evaluation(parse_args(tmp_path, SMALL_ID))
     assert first["rows_written_this_invocation"] == 1
-    assert first["compass_models"] == ["opus"]
+    assert first["compass_models"] == [DEFAULT_MODEL]
     assert len(seed_calls) == 1
 
     first_lines = read_jsonl(tmp_path / "results.jsonl")
     assert first_lines[0]["row_type"] == runner.METADATA_ROW_TYPE
     assert first_lines[0]["dry_run"] is True
-    assert first_lines[0]["compass_models"] == ["opus"]
+    assert first_lines[0]["compass_models"] == [DEFAULT_MODEL]
     assert first_lines[0]["leaf_model"] == "gpt-6.1-sol"
     assert first_lines[0]["suite_sha256"] == runner.EXPECTED_SUITE_SHA256
     assert first_lines[0]["grader_sha256"] == runner.EXPECTED_GRADER_SHA256
@@ -629,13 +630,13 @@ def test_resume_metadata_store_reuse_and_summary_includes_prior_rows(tmp_path: P
     assert first_lines[0]["repeat"] == 0
     assert first_lines[0]["ledger"] == str((tmp_path / "ledger.json").resolve())
     assert first_lines[0]["claude_ledger"] == str((tmp_path / "claude-ledger.json").resolve())
-    original_store_dir = first_lines[0]["store_dirs"]["opus"]
-    assert first["store_dirs"]["opus"] == original_store_dir
+    original_store_dir = first_lines[0]["store_dirs"][DEFAULT_MODEL]
+    assert first["store_dirs"][DEFAULT_MODEL] == original_store_dir
 
     second = runner.run_evaluation(parse_args(tmp_path, SMALL_ID, resume=True))
     assert second["rows_written_this_invocation"] == 0
     assert len(seed_calls) == 1, "resume must reuse the original store rather than seeding a fresh one"
-    assert second["store_dirs"]["opus"] == original_store_dir
+    assert second["store_dirs"][DEFAULT_MODEL] == original_store_dir
 
     lines = read_jsonl(tmp_path / "results.jsonl")
     rows = [row for row in lines if "row_type" not in row]
@@ -645,7 +646,7 @@ def test_resume_metadata_store_reuse_and_summary_includes_prior_rows(tmp_path: P
     assert [(row["task_id"], row["pass_index"]) for row in started] == [(SMALL_ID, 0)]
     assert [row["task_id"] for row in rows] == [SMALL_ID]
     assert all(row["dry_run"] is True for row in rows)
-    model_summary = second["models"]["opus"]
+    model_summary = second["models"][DEFAULT_MODEL]
     assert model_summary["tasks_completed"] == 1
     assert model_summary["tasks_passed"] == 1
     assert model_summary["pass_rate"] == 1.0
@@ -858,7 +859,7 @@ def test_task_crash_is_recorded_and_the_run_continues(tmp_path: Path, monkeypatc
     assert "boom" in rows[0]["reason"]
     assert rows[1]["passed"] is True
     assert rows[1]["harness_error"] is None
-    assert summary["models"]["opus"]["tasks_completed"] == 2
+    assert summary["models"][DEFAULT_MODEL]["tasks_completed"] == 2
 
 
 def test_wall_budgets_are_passed_when_triage_accepts_them(tmp_path: Path, monkeypatch):
@@ -931,6 +932,58 @@ def test_worker_that_outlives_its_task_aborts_the_run_with_isolation_left_bound(
             worker.join(timeout=5)
 
 
+def test_workers_outlived_checkpoint_task_precedes_early_stop_and_aborts_all_models(tmp_path: Path, monkeypatch):
+    seed_calls = install_fake_seed(monkeypatch)
+    from atlas import llm, store  # noqa: PLC0415
+
+    # The abort deliberately leaves isolation bound; monkeypatch restores those process globals after the test.
+    for key in runner.ENV_KEYS:
+        monkeypatch.setenv(key, f"sentinel-{key}")
+    for module, names in ((store, ("DB", "DB_URL", "SCRIPT_CACHE", "EXPORT", "EXPORT_PRIVATE")),
+                          (llm, ("LEDGER", "CAP_USD", "CLAUDE_LEDGER", "CLAUDE_CAP_USD"))):
+        for name in names:
+            monkeypatch.setattr(module, name, getattr(module, name))
+    monkeypatch.setattr(runner, "WORKER_GRACE_S", 0.2)
+
+    release = threading.Event()
+    leaked: list[threading.Thread] = []
+    calls: list[tuple[str, str]] = []
+
+    def leaky_triage(goal, *, compass_model, leaf_model, commit_approved=False, task=None):
+        calls.append((compass_model, task["id"]))
+        worker = threading.Thread(target=release.wait, name=f"leaked-{compass_model}-worker")
+        worker.start()
+        leaked.append(worker)
+        return runner.fake_triage(
+            goal, compass_model=compass_model, leaf_model=leaf_model, commit_approved=commit_approved, task=task
+        )
+
+    extra = ["--early-stop-after-frac", "0.5", "--early-stop-min-pass-rate", "0.5"]
+    try:
+        with pytest.raises(runner.WorkersOutlivedTask, match="leaked-model-a-worker"):
+            runner.run_evaluation(
+                parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}", compass_models=["model-a", "model-b"], extra=extra),
+                triage_fn=leaky_triage,
+            )
+        assert calls == [("model-a", SMALL_ID)], "the abort must not continue to the checkpoint's next task or model"
+        assert len(seed_calls) == 1, "model-b must never reach store seeding"
+        rows = runner.load_existing_rows(tmp_path / "results.jsonl")
+        assert len(rows) == 1
+        row = rows[0]
+        assert row["harness_error"] == "workers_outlived_task"
+        assert row["passed"] is False
+        assert "runner_status" not in row
+        assert "early_stop" not in row
+        assert runner.early_stop_scored_cold_row(row) is False
+        interrupted_summary = json.loads((tmp_path / "results.summary.json").read_text(encoding="utf-8"))
+        assert interrupted_summary["complete"] is False
+        assert "early_stop_models" not in interrupted_summary
+    finally:
+        release.set()
+        for worker in leaked:
+            worker.join(timeout=5)
+
+
 def test_worker_that_finishes_within_grace_does_not_abort(tmp_path: Path, monkeypatch):
     install_fake_seed(monkeypatch)
     monkeypatch.setenv("ATLAS_LEDGER", "sentinel-ledger")
@@ -943,7 +996,7 @@ def test_worker_that_finishes_within_grace_does_not_abort(tmp_path: Path, monkey
         )
 
     summary = runner.run_evaluation(parse_args(tmp_path, SMALL_ID), triage_fn=settling_triage)
-    assert summary["models"]["opus"]["tasks_passed"] == 1
+    assert summary["models"][DEFAULT_MODEL]["tasks_passed"] == 1
     assert os.environ["ATLAS_LEDGER"] == "sentinel-ledger"
 
 
@@ -981,6 +1034,35 @@ def test_typed_sign_in_leaf_receipt_is_external():
     assert runner.final_external_disposition(run_output, passed=False) == (True, "needs_sign_in")
     receipts_only = dict(run_output, traces=[])
     assert runner.final_external_disposition(receipts_only, passed=False) == (True, "needs_sign_in")
+
+
+def test_engine_external_metadata_is_typed_evidence_even_after_failed_abstain():
+    run_output = {
+        "status": "abstained",
+        "result": None,
+        "metadata": {
+            "external": True,
+            "external_reason": "bot_challenge: HTTP 403",
+            "blocked_hosts": ["blocked.test"],
+        },
+        "receipts": [],
+        "traces": [{"action_type": "abstain", "status": "failed", "error": "payload is ungrounded"}],
+    }
+    assert runner.final_external_disposition(run_output, passed=False) == (True, "bot_challenge: HTTP 403")
+
+
+def test_all_external_leaf_receipts_survive_failed_ungrounded_abstain_trace():
+    receipt = {"ok": False, "status": "external", "external": "bot_challenge: HTTP 403"}
+    run_output = {
+        "status": "abstained",
+        "result": None,
+        "receipts": [receipt],
+        "traces": [
+            {"action_type": "run_step", "status": "external", "receipt": receipt},
+            {"action_type": "abstain", "status": "failed", "error": "payload is ungrounded"},
+        ],
+    }
+    assert runner.final_external_disposition(run_output, passed=False) == (True, "bot_challenge: HTTP 403")
 
 
 @pytest.mark.parametrize(
@@ -1151,8 +1233,8 @@ def test_idle_long_lived_spec_pool_worker_does_not_abort_the_run(tmp_path: Path,
         started = time.perf_counter()
         summary = runner.run_evaluation(parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}"),
                                         triage_fn=_triage_with(warm_spec_pool))
-        assert summary["models"]["opus"]["tasks_completed"] == 2
-        assert summary["models"]["opus"]["tasks_passed"] == 2
+        assert summary["models"][DEFAULT_MODEL]["tasks_completed"] == 2
+        assert summary["models"][DEFAULT_MODEL]["tasks_passed"] == 2
         assert time.perf_counter() - started < 4.0, "an idle pool worker must not be waited on for the grace"
         assert any(t.name.startswith("atlas-spec") and t.is_alive() for t in threading.enumerate())
     finally:
@@ -1179,7 +1261,7 @@ def test_idle_worker_of_a_pool_created_before_the_task_is_not_outstanding(tmp_pa
     try:
         started = time.perf_counter()
         summary = runner.run_evaluation(parse_args(tmp_path, SMALL_ID), triage_fn=_triage_with(grow_pool))
-        assert summary["models"]["opus"]["tasks_passed"] == 1
+        assert summary["models"][DEFAULT_MODEL]["tasks_passed"] == 1
         assert time.perf_counter() - started < 4.0
     finally:
         pool.shutdown(wait=True)
@@ -1309,7 +1391,7 @@ def test_warm_repeat_rows_and_resume_skip_completed_pass_index(tmp_path: Path, m
     assert [row["pass_index"] for row in rows] == [0, 1]
     assert [row["task_id"] for row in rows] == [SMALL_ID, SMALL_ID]
     assert summary["rows_written_this_invocation"] == 1
-    model_summary = summary["models"]["opus"]
+    model_summary = summary["models"][DEFAULT_MODEL]
     assert model_summary["tasks_completed"] == 2
     assert model_summary["passes"]["cold"]["tasks"] == 1
     assert model_summary["passes"]["warm"]["tasks"] == 1
@@ -1391,7 +1473,7 @@ def test_interrupted_cold_task_reruns_cold_ineligible_on_its_reused_store(tmp_pa
     assert summary["rows_written_this_invocation"] == 1
     rows = {r["task_id"]: r for r in read_jsonl(tmp_path / "results.jsonl") if "row_type" not in r}
     assert rows[SMALL_ID]["cold_ineligible"] is False and rows[MEDIUM_ID]["cold_ineligible"] is True
-    model = summary["models"]["opus"]
+    model = summary["models"][DEFAULT_MODEL]
     assert model["tasks_completed"] == 2 and model["tasks_passed"] == 2  # pass/fail still counts it
     assert model["cold_ineligible_rows"] == 1
     cold = model["passes"]["cold"]
@@ -1451,7 +1533,7 @@ def test_provider_unavailable_before_any_leaf_is_a_separate_harness_row(tmp_path
     assert all("quota exhausted; not logged in" in r["reason"] for r in rows)
     assert all(r["passed"] is False for r in rows)
 
-    model = summary["models"]["opus"]
+    model = summary["models"][DEFAULT_MODEL]
     assert model["tasks_completed"] == 2  # rows and their spend/telemetry stay in the overall totals
     assert model["provider_unavailable_rows"] == 2
     assert model["pass_rate_excluding_external"] is None  # no scored rows remain in the denominator
@@ -1487,7 +1569,7 @@ def test_budget_stop_before_any_leaf_stops_remaining_units_and_is_not_scored(tmp
     assert "subscription utilization" in row["reason"]
     assert row["passed"] is False
     assert summary["complete"] is False
-    model = summary["models"]["opus"]
+    model = summary["models"][DEFAULT_MODEL]
     assert model["budget_stop_rows"] == 1
     assert model["pass_rate_excluding_external"] is None
     cold = model["passes"]["cold"]
@@ -1534,7 +1616,7 @@ def test_summarize_truncated_jsonl_compares_against_persisted_unit_set(tmp_path:
     )
     rebuilt = runner.summarize_results_file(truncated_path, summary_path=tmp_path / "truncated.summary.json")
     assert rebuilt["complete"] is False
-    assert rebuilt["models"]["opus"]["tasks_completed"] == 1
+    assert rebuilt["models"][DEFAULT_MODEL]["tasks_completed"] == 1
 
 
 def test_summarize_mode_rebuilds_summary_from_results_without_running(tmp_path: Path, monkeypatch, capsys):
@@ -1550,6 +1632,237 @@ def test_summarize_mode_rebuilds_summary_from_results_without_running(tmp_path: 
     capsys.readouterr()
     assert rebuilt["reconstructed_from_results"] is True
     assert rebuilt["complete"] is True
-    assert rebuilt["models"]["opus"]["tasks_completed"] == original["models"]["opus"]["tasks_completed"]
-    assert rebuilt["models"]["opus"]["passes"]["cold"]["tasks"] == original["models"]["opus"]["passes"]["cold"]["tasks"]
+    assert rebuilt["models"][DEFAULT_MODEL]["tasks_completed"] == original["models"][DEFAULT_MODEL]["tasks_completed"]
+    assert rebuilt["models"][DEFAULT_MODEL]["passes"]["cold"]["tasks"] == original["models"][DEFAULT_MODEL]["passes"]["cold"]["tasks"]
     assert summary_path.exists()
+
+# ------------------------------ Compass v2 packaging, Anthropic isolation, and early stop ------------------------------
+
+
+def test_runner_default_compass_model_is_shared_and_override_is_unchanged(tmp_path: Path, monkeypatch):
+    install_fake_seed(monkeypatch)
+    from atlas import compass_defaults  # noqa: PLC0415
+
+    assert runner.DEFAULT_COMPASS_MODEL is compass_defaults.DEFAULT_COMPASS_MODEL
+    assert runner.DEFAULT_COMPASS_MODEL == "anthropic:claude-sonnet-5-5"
+    default_summary = runner.run_evaluation(parse_args(tmp_path / "default", SMALL_ID))
+    assert default_summary["compass_models"] == [DEFAULT_MODEL]
+    assert default_summary["run_metadata"]["compass_models"] == [DEFAULT_MODEL]
+
+    override_summary = runner.run_evaluation(parse_args(tmp_path / "override", SMALL_ID, compass_models=["opus"]))
+    assert override_summary["compass_models"] == ["opus"]
+    assert override_summary["run_metadata"]["compass_models"] == ["opus"]
+
+
+def test_packaging_exposes_atlas_and_mcp_entrypoint_and_ci_installs_extra():
+    import tomllib
+
+    root = Path(__file__).resolve().parents[2]
+    pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    assert "mcp>=2.0,<3.0" in pyproject["project"]["optional-dependencies"]["mcp"]
+    assert pyproject["project"]["scripts"]["atlas"] == "atlas.cli:main"
+    assert pyproject["project"]["scripts"]["atlas-mcp"] == "atlas.compass.mcp_server:main"
+    packages = pyproject["tool"]["setuptools"]["packages"]["find"]
+    assert packages["where"] == [".", "atlas"]
+    assert packages["include"] == ["proxy*", "atlas*"]
+    assert packages["namespaces"] is False
+    assert pyproject["tool"]["setuptools"]["package-data"]["atlas"] == ["digest.js"]
+    ci = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "pip install -e '.[dev,mcp]'" in ci
+
+
+def test_infer_provider_supports_direct_anthropic_api_aliases():
+    assert runner.infer_provider("opus-api") == "anthropic"
+    assert runner.infer_provider("sonnet-api@high") == "anthropic"
+    assert runner.infer_provider("anthropic:claude-sonnet-5-5") == "anthropic"
+
+
+def test_anthropic_ledger_environment_is_isolated_and_restored(tmp_path: Path, monkeypatch):
+    from atlas import providers
+
+    original_env = os.environ.get("ATLAS_ANTHROPIC_LEDGER")
+    original_cap_env = os.environ.get("ATLAS_ANTHROPIC_CAP_USD")
+    original_ledger = providers.ANTHROPIC_LEDGER
+    original_cap = providers.ANTHROPIC_CAP_USD
+    paths = runner.make_run_paths(tmp_path / "model")
+    anthropic_ledger = tmp_path / "anthropic-run.json"
+    with runner.isolated_atlas_environment(
+        paths,
+        ledger=tmp_path / "openai.json",
+        cap_usd=1.0,
+        claude_ledger=tmp_path / "claude.json",
+        claude_cap_usd=2.0,
+        anthropic_ledger=anthropic_ledger,
+        anthropic_cap_usd=3.5,
+    ):
+        assert os.environ["ATLAS_ANTHROPIC_LEDGER"] == str(anthropic_ledger)
+        assert os.environ["ATLAS_ANTHROPIC_CAP_USD"] == "3.5"
+        assert providers.ANTHROPIC_LEDGER == anthropic_ledger
+        assert providers.ANTHROPIC_CAP_USD == 3.5
+    assert os.environ.get("ATLAS_ANTHROPIC_LEDGER") == original_env
+    assert os.environ.get("ATLAS_ANTHROPIC_CAP_USD") == original_cap_env
+    assert providers.ANTHROPIC_LEDGER == original_ledger
+    assert providers.ANTHROPIC_CAP_USD == original_cap
+
+
+def test_anthropic_ledger_and_cap_are_recorded_in_metadata_and_summary(tmp_path: Path):
+    anthropic_ledger = tmp_path / "anthropic-isolated.json"
+    args = parse_args(
+        tmp_path, SMALL_ID,
+        extra=["--anthropic-ledger", str(anthropic_ledger), "--anthropic-cap-usd", "12.5"],
+    )
+    summary = runner.run_evaluation(args)
+    assert summary["anthropic_ledger"] == str(anthropic_ledger)
+    assert summary["anthropic_cap_usd"] == 12.5
+    metadata = summary["run_metadata"]
+    assert metadata["anthropic_ledger"] == str(anthropic_ledger.resolve())
+    assert metadata["anthropic_cap_usd"] == 12.5
+
+
+def test_early_stop_options_are_paired_bounded_and_omitted_when_disabled(tmp_path: Path):
+    args = parse_args(tmp_path, SMALL_ID)
+    assert args.early_stop_after_frac is None and args.early_stop_min_pass_rate is None
+    summary = runner.run_evaluation(args)
+    assert "early_stop_after_frac" not in summary["run_metadata"]
+    assert "early_stop_min_pass_rate" not in summary["run_metadata"]
+
+    for extra, match in [
+        (["--early-stop-after-frac", "0.25"], "supplied together"),
+        (["--early-stop-min-pass-rate", "0.25"], "supplied together"),
+        (["--early-stop-after-frac", "0", "--early-stop-min-pass-rate", "0.5"], "0 < frac"),
+        (["--early-stop-after-frac", "1.1", "--early-stop-min-pass-rate", "0.5"], "0 < frac"),
+        (["--early-stop-after-frac", "0.25", "--early-stop-min-pass-rate", "-0.1"], "0 <= rate"),
+        (["--early-stop-after-frac", "0.25", "--early-stop-min-pass-rate", "1.1"], "0 <= rate"),
+    ]:
+        invalid = parse_args(tmp_path, SMALL_ID, extra=extra)
+        with pytest.raises(ValueError, match=match):
+            runner.validate_early_stop_options(invalid)
+
+
+def _failing_triage(task_goal: str, *, compass_model: str, leaf_model: str, commit_approved: bool = False,
+                    task: dict | None = None, **kwargs):
+    result = runner.fake_triage_result(task, compass_model, leaf_model)
+    result.result = {"deliberately": "wrong offline answer"}
+    return result
+
+
+def test_early_stop_annotates_only_triggering_row_breaks_and_summarizes(tmp_path: Path):
+    extra = ["--early-stop-after-frac", "0.5", "--early-stop-min-pass-rate", "0.5"]
+    args = parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}", extra=extra)
+    summary = runner.run_evaluation(args, triage_fn=_failing_triage)
+    rows = runner.load_existing_rows(tmp_path / "results.jsonl")
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["runner_status"] == "early_stop"
+    assert row["status"] == "completed"
+    gate = row["early_stop"]
+    assert gate["after_frac"] == 0.5
+    assert gate["min_pass_rate"] == 0.5
+    assert gate["threshold_rows"] == 1
+    assert gate["evaluated_nonexternal_cold_rows"] == 1
+    assert gate["passed"] == 0
+    assert gate["pass_rate"] == 0.0
+    assert summary["complete"] is False
+    assert summary["status"] == "early_stop"
+    assert summary["early_stop_models"] == [DEFAULT_MODEL]
+    assert summary["models"][DEFAULT_MODEL]["tasks_completed"] == 1
+
+    rebuilt = runner.summarize_results_file(tmp_path / "results.jsonl", summary_path=tmp_path / "rebuilt.summary.json")
+    assert rebuilt["status"] == "early_stop"
+    assert rebuilt["early_stop_models"] == [DEFAULT_MODEL]
+    assert rebuilt["complete"] is False
+
+
+def test_early_stop_resume_honors_prior_trigger_without_opening_store(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(runner, "harness_revision", lambda repo_root=None: dict(FIXED_REVISION))
+    extra = ["--early-stop-after-frac", "0.5", "--early-stop-min-pass-rate", "0.5"]
+    args = parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}", extra=extra)
+    runner.run_evaluation(args, triage_fn=_failing_triage)
+    resumed = parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}", resume=True, extra=extra)
+    calls = []
+
+    def counting_triage(*args_, **kwargs):
+        calls.append(kwargs.get("task", {}).get("id"))
+        return runner.fake_triage(*args_, **kwargs)
+
+    summary = runner.run_evaluation(resumed, triage_fn=counting_triage)
+    assert calls == []
+    rows = runner.load_existing_rows(tmp_path / "results.jsonl")
+    assert len(rows) == 1
+    assert summary["complete"] is False
+    assert summary["status"] == "early_stop"
+    assert summary["early_stop_models"] == [DEFAULT_MODEL]
+    assert summary["seeded_stores"][DEFAULT_MODEL]["source"] == "early stop already triggered; remaining units left unrun"
+
+
+def test_early_stop_gate_passes_once_and_run_continues(tmp_path: Path):
+    extra = ["--early-stop-after-frac", "0.5", "--early-stop-min-pass-rate", "0.5"]
+    args = parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}", extra=extra)
+    summary = runner.run_evaluation(args)
+    rows = runner.load_existing_rows(tmp_path / "results.jsonl")
+    assert len(rows) == 2
+    assert all("runner_status" not in row for row in rows)
+    assert all("early_stop" not in row for row in rows)
+    assert summary["complete"] is True
+    assert "status" not in summary
+    assert "early_stop_models" not in summary
+
+
+def test_externally_blocked_row_does_not_trip_early_stop_gate(tmp_path: Path):
+    def externally_blocked_then_correct(task_goal: str, *, compass_model: str, leaf_model: str,
+                                        commit_approved: bool = False, task: dict | None = None, **kwargs):
+        result = runner.fake_triage_result(task, compass_model, leaf_model)
+        if task["id"] != SMALL_ID:
+            return result
+        receipt = {"ok": False, "status": "external", "external": "bot_challenge: HTTP 403"}
+        result.status = "abstained"
+        result.result = None
+        result.receipts = [receipt]
+        result.traces = [
+            {"action_type": "run_step", "status": "external", "receipt": receipt},
+            {"action_type": "abstain", "status": "failed", "error": "abstain payload is ungrounded"},
+        ]
+        result.metadata.update({
+            "external": True,
+            "external_reason": "bot_challenge: HTTP 403",
+            "blocked_hosts": ["blocked.test"],
+        })
+        return result
+
+    extra = ["--early-stop-after-frac", "0.5", "--early-stop-min-pass-rate", "0.5"]
+    args = parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}", extra=extra)
+    summary = runner.run_evaluation(args, triage_fn=externally_blocked_then_correct)
+    rows = runner.load_existing_rows(tmp_path / "results.jsonl")
+    assert len(rows) == 2
+    by_id = {row["task_id"]: row for row in rows}
+    external_row = by_id[SMALL_ID]
+    assert external_row["external"] is True
+    assert external_row["external_reason"] == "bot_challenge: HTTP 403"
+    assert external_row["status"] == "abstained"
+    assert all("runner_status" not in row for row in rows)
+    assert summary["complete"] is True
+    assert "early_stop_models" not in summary
+
+
+
+def test_early_stop_scored_row_classifier_excludes_external_ineligible_nonscored_and_warm_rows():
+    base = {
+        "dry_run": True, "compass_model": "opus", "task_id": SMALL_ID, "pass_index": 0,
+        "plan_reuse": True, "suite": "dev", "external": False, "cold_ineligible": False,
+        "harness_error": None,
+    }
+    assert runner.early_stop_scored_cold_row(dict(base)) is True
+    assert runner.early_stop_scored_cold_row({**base, "external": True}) is False
+    assert runner.early_stop_scored_cold_row({**base, "cold_ineligible": True}) is False
+    assert runner.early_stop_scored_cold_row({**base, "pass_index": 1}) is False
+    assert runner.early_stop_scored_cold_row({**base, "harness_error": "budget_stop"}) is False
+    assert runner.early_stop_scored_cold_row({**base, "harness_error": "provider_unavailable"}) is False
+    assert runner.early_stop_scored_cold_row({**base, "harness_error": "workers_outlived_task"}) is False
+    assert runner.early_stop_threshold(2, 0.5) == 1
+    assert runner.early_stop_threshold(5, 0.25) == 2
+
+
+def test_early_stop_threshold_uses_exact_decimal_ceiling():
+    assert runner.early_stop_threshold(100, 0.07) == 7
+    assert runner.early_stop_threshold(18, 0.25) == 5
+    assert runner.early_stop_threshold(1, 0.01) == 1

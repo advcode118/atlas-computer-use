@@ -108,6 +108,24 @@ def entry_fingerprint(code: str, fallback_url: str | None = None) -> list[str] |
     url = first_goto(code) or fallback_url
     if not url:
         return None
+    # Reuse a fresh preflight probe body when compiled.fetch has not been monkeypatched in tests,
+    # avoiding a redundant synchronous HTTP round-trip on the cold save critical path.
+    if getattr(compiled.fetch, "__module__", "") == "atlas.compiled":
+        try:
+            from . import siteprobe  # noqa: PLC0415
+            now = time.time()
+            url_norm = url.rstrip("/")
+            with siteprobe._LOCK:
+                for cache_key, (ts, val) in list(siteprobe._CACHE.items()):
+                    c_url = cache_key[0] if isinstance(cache_key, tuple) else cache_key
+                    c_norm = str(c_url or "").rstrip("/")
+                    f_norm = str(val.get("final_url") or "").rstrip("/")
+                    if (c_norm == url_norm or f_norm == url_norm) and now - ts < siteprobe.TTL_S:
+                        body = val.get("body_text") or ""
+                        if body and val.get("status") == 200 and not val.get("policy_blocked"):
+                            return sorted(skeleton_tokens(body))
+        except Exception:  # noqa: BLE001
+            pass
     try:
         html, _, status = compiled.fetch(url)
     except Exception:  # noqa: BLE001 - a fingerprint is an optimisation; missing is fine
@@ -382,7 +400,7 @@ def intent_candidate(task: dict, site: str, shapes: list[dict] | None, *, allow_
             continue  # moved-host reuse never crosses login states, and the bare host must really move
         if not _same_task(task["task"], row["task_key"]):
             continue
-        sh = store.indexed_task(row["site"], row["task_key"])
+        sh = store.indexed_task(row["site"], row["task_key"], contract_key=row.get("contract_key", ""))
         if not sh or not all(isinstance(v, str) and fold(v) in fold(task["task"]) for v in sh["params"].values()):
             continue
         if not (sh.get("path") and Path(sh["path"]).exists()):
@@ -434,9 +452,9 @@ def sweep(run, check, site: str | None = None) -> dict:
         if site and row["site"] != site:
             continue
         t0 = time.perf_counter()
-        entry = store.indexed_task(row["site"], row["task_key"])
-        out = {"site": row["site"], "task_key": row["task_key"], "status": "broken", "drift": None,
-               "why": "", "s": 0.0}
+        entry = store.indexed_task(row["site"], row["task_key"], contract_key=row.get("contract_key", ""))
+        out = {"site": row["site"], "task_key": row["task_key"], "contract_key": row.get("contract_key", ""),
+               "status": "broken", "drift": None, "why": "", "s": 0.0}
         if not entry or not Path(entry["path"]).exists():
             out["why"] = "script missing or its map version is stale"
         else:

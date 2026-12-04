@@ -2,6 +2,7 @@
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT))
@@ -154,6 +155,106 @@ def test_globe_without_flag_writes_nothing(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["globe", "--json"])
     assert globe.main() == 0
     assert _all_bundles(tmp_path) == []
+
+
+def test_globe_failure_bundles_are_keyed_and_identified_by_contract(tmp_path, monkeypatch):
+    """The same task failing under two contracts writes two bundles with unmixed evidence."""
+    from atlas import store
+    from eval import globe
+
+    site, key = "books.toscrape.com", "price of sharp objects"
+    script = tmp_path / "saved.py"
+    script.write_text("def run(page, params):\n    return params['title']\n", encoding="utf-8")
+    entries = {
+        "typed:v1": {"key": "shape#price", "path": str(script), "params": {"title": "Alpha"}},
+        "typed:v2": {"key": "shape#price", "path": str(script), "params": {"title": "Beta"}},
+    }
+    monkeypatch.setattr(store, "indexed_task",
+                        lambda site, key, contract_key="": entries[contract_key])
+    monkeypatch.setattr(store, "active_version", lambda site: 7)
+
+    rows = []
+    for contract, title in (("typed:v1", "Alpha"), ("typed:v2", "Beta")):
+        rows.append({"site": site, "task_key": key, "contract_key": contract, "status": "broken",
+                     "drift": None, "why": f"wrong {title}", "s": 1.0})
+    rep = {"rows": rows}
+    seen = {}
+    for contract, entry in entries.items():
+        seen[(site, key, contract)] = {"answer": entry["params"]["title"], "error": f"err-{contract}",
+                                       "_started_at": "start", "_finished_at": "finish"}
+
+    out = tmp_path / "bundles"
+    args = SimpleNamespace(bundles=out, run_id="contracts")
+    globe._write_bundles(rep, args, seen, "sweep-start")
+
+    paths = _all_bundles(out)
+    assert len(paths) == 2
+    assert len({p.parent.name for p in paths}) == 2
+    bundles_by_contract = {}
+    for p in paths:
+        b = json.loads(p.read_text(encoding="utf-8"))
+        contract = b["extra"]["contract_key"]
+        bundles_by_contract[contract] = b
+        assert f"contract:{contract}" in b["task_id"]
+    assert set(bundles_by_contract) == {"typed:v1", "typed:v2"}
+    assert bundles_by_contract["typed:v1"]["final_answer"] == "Alpha"
+    assert bundles_by_contract["typed:v2"]["final_answer"] == "Beta"
+    assert bundles_by_contract["typed:v1"]["error"] == "err-typed:v1"
+    assert bundles_by_contract["typed:v2"]["error"] == "err-typed:v2"
+    assert bundles_by_contract["typed:v1"]["task_id"] != bundles_by_contract["typed:v2"]["task_id"]
+
+
+def test_globe_execution_results_do_not_mix_contracts_sharing_script_and_params(tmp_path, monkeypatch):
+    """Two same-binding contracts execute separately and keep their own captured failure evidence."""
+    from atlas import store
+    from atlas import scriptgen as sg
+    from eval import globe
+
+    site, task_key = "books.toscrape.com", "price of sharp objects"
+    script = tmp_path / "saved.py"
+    script.write_text("def run(page, params):\n    return params['title']\n", encoding="utf-8")
+    params = {"title": "Alpha"}
+    entries = {
+        contract: {"key": "shape#price", "path": str(script), "params": dict(params)}
+        for contract in ("typed:v1", "typed:v2")
+    }
+    rows = [{"site": site, "task_key": task_key, "contract_key": contract}
+            for contract in ("typed:v1", "typed:v2")]
+
+    monkeypatch.setattr(store, "all_indexed", lambda: [dict(r) for r in rows])
+    monkeypatch.setattr(store, "indexed_task",
+                        lambda site, key, contract_key="": dict(entries[contract_key]))
+    monkeypatch.setattr(store, "active_version", lambda site: 7)
+    monkeypatch.setattr(store, "get", lambda site: {"site": site})
+    monkeypatch.setattr(sg, "clean_answer", lambda answer: answer)
+    monkeypatch.setattr(sg, "reuse_check", lambda *a, **k: "wrong contract")
+    calls = []
+
+    def fake_execute(path, timeout, key, params):
+        calls.append((path, params))
+        contract = rows[len(calls) - 1]["contract_key"]
+        return {"answer": f"answer-{contract}", "error": f"err-{contract}", "traceback": f"tb-{contract}",
+                "step": 1, "screenshot": f"shot-{contract}", "final_url": f"https://{site}/{contract}"}
+
+    monkeypatch.setattr(sg, "execute", fake_execute)
+
+    out = tmp_path / "bundles"
+    monkeypatch.setattr(sys, "argv", ["globe", "--bundles", str(out), "--run-id", "same-binding", "--json"])
+    assert globe.main() == 0
+    assert len(calls) == 2
+    assert calls[0][0] == calls[1][0] and calls[0][1] == calls[1][1]  # the collision being regression-tested
+
+    bundles_by_contract = {}
+    for p in _all_bundles(out):
+        b = json.loads(p.read_text(encoding="utf-8"))
+        bundles_by_contract[b["extra"]["contract_key"]] = b
+    assert set(bundles_by_contract) == {"typed:v1", "typed:v2"}
+    for contract in ("typed:v1", "typed:v2"):
+        assert bundles_by_contract[contract]["error"] == f"err-{contract}"
+        assert bundles_by_contract[contract]["final_answer"] == f"answer-{contract}"
+        assert bundles_by_contract[contract]["traceback"] == f"tb-{contract}"
+        assert bundles_by_contract[contract]["screenshot"] == f"shot-{contract}"
+        assert bundles_by_contract[contract]["extra"]["final_url"] == f"https://{site}/{contract}"
 
 
 def test_solve_bundle_from_solve_result(tmp_path):

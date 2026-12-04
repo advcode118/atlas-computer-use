@@ -36,6 +36,7 @@ from concurrent.futures import thread as _cf_thread
 from contextlib import contextmanager
 from dataclasses import asdict, is_dataclass
 from datetime import datetime, timezone
+from fractions import Fraction
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any, Callable
@@ -47,6 +48,8 @@ if str(ATLAS_ROOT) not in sys.path:
     sys.path.insert(0, str(ATLAS_ROOT))
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
+
+from atlas.compass_defaults import DEFAULT_COMPASS_MODEL
 
 LOCK_PATH = HERE / "triager_eval_v1.sha256"
 EXPECTED_SUITE_SHA256 = "941de25fbdef6ce8ea3b324f48d0ba03c19fa56c662657786bddaea65f2fd91a"
@@ -89,11 +92,12 @@ TRUSTED_SUITES: dict[str, dict[str, Any]] = {
     },
 }
 BASELINE_COMMIT = "bf839669fe9ac260fb8c7677724fe4384c548711"
-DEFAULT_COMPASS_MODEL = "opus"
 DEFAULT_LEAF_MODEL = "gpt-6.1-sol"
 DEFAULT_LEDGER = Path.home() / ".cu-optimisation" / "openai-spend-triager-20261129.json"
 DEFAULT_CLAUDE_LEDGER = Path.home() / ".cu-optimisation" / "claude-spend-triager-20261129.json"
 DEFAULT_CLAUDE_CAP_USD = 60.0
+DEFAULT_ANTHROPIC_LEDGER = Path.home() / ".cu-optimisation" / "anthropic-api-spend-atlas.json"
+DEFAULT_ANTHROPIC_CAP_USD = 35.0
 MAX_CAP_USD = 45.0
 METADATA_ROW_TYPE = "compass_eval_run_metadata"
 STORE_EVENT_ROW_TYPE = "compass_eval_store_seeded"
@@ -117,6 +121,8 @@ ENV_KEYS = (
     "ATLAS_CAP_USD",
     "ATLAS_CLAUDE_LEDGER",
     "ATLAS_CLAUDE_CAP_USD",
+    "ATLAS_ANTHROPIC_LEDGER",
+    "ATLAS_ANTHROPIC_CAP_USD",
 )
 # Thread-name prefixes of Atlas's long-lived pools (scriptgen's speculative executor).  Their workers stay alive,
 # idle, between tasks; an idle one is not outstanding work for the task that just finished.
@@ -638,6 +644,8 @@ def infer_provider(model_spec: str) -> str:
     model = text.split("@", 1)[0].lower()
     if model.startswith("gpt-"):
         return "openai"
+    if model in {"opus-api", "sonnet-api"}:
+        return "anthropic"
     if model.startswith("claude-") or model in {"opus", "sonnet"}:
         return "claude"
     if model.startswith("gemini-"):
@@ -809,15 +817,20 @@ def isolated_atlas_environment(
     cap_usd: float,
     claude_ledger: str | Path = DEFAULT_CLAUDE_LEDGER,
     claude_cap_usd: float = DEFAULT_CLAUDE_CAP_USD,
+    anthropic_ledger: str | Path = DEFAULT_ANTHROPIC_LEDGER,
+    anthropic_cap_usd: float = DEFAULT_ANTHROPIC_CAP_USD,
     include_runtime: bool = False,
 ):
-    """Temporarily point Atlas persistence and both model ledgers at isolated per-run paths."""
+    """Temporarily point Atlas persistence and all model spend ledgers at isolated per-run paths."""
     modules: dict[str, Any] = {}
     try:
         from atlas import llm, store  # noqa: PLC0415
 
         modules["atlas.store"] = store
         modules["atlas.llm"] = llm
+        providers = sys.modules.get("atlas.providers")
+        if providers is not None:
+            modules["atlas.providers"] = providers
         if include_runtime:
             from atlas import automap, mapper, scriptgen, sites  # noqa: PLC0415
 
@@ -831,6 +844,7 @@ def isolated_atlas_environment(
     attr_names = {
         "atlas.store": ("DB", "DB_URL", "SCRIPT_CACHE", "EXPORT", "EXPORT_PRIVATE"),
         "atlas.llm": ("LEDGER", "CAP_USD", "CLAUDE_LEDGER", "CLAUDE_CAP_USD"),
+        "atlas.providers": ("ANTHROPIC_LEDGER", "ANTHROPIC_CAP_USD"),
         "atlas.mapper": ("DATA",),
         "atlas.scriptgen": ("OUT",),
         "atlas.sites": ("_AUTO_DIR",),
@@ -850,6 +864,8 @@ def isolated_atlas_environment(
     os.environ["ATLAS_CAP_USD"] = str(cap_usd)
     os.environ["ATLAS_CLAUDE_LEDGER"] = str(claude_ledger)
     os.environ["ATLAS_CLAUDE_CAP_USD"] = str(claude_cap_usd)
+    os.environ["ATLAS_ANTHROPIC_LEDGER"] = str(anthropic_ledger)
+    os.environ["ATLAS_ANTHROPIC_CAP_USD"] = str(anthropic_cap_usd)
     os.environ.update(FORCED_EXECUTION_ENV)
 
     store.DB = paths["db"]
@@ -861,6 +877,10 @@ def isolated_atlas_environment(
     llm.CAP_USD = cap_usd
     llm.CLAUDE_LEDGER = Path(claude_ledger)
     llm.CLAUDE_CAP_USD = claude_cap_usd
+    providers = modules.get("atlas.providers")
+    if providers is not None:
+        providers.ANTHROPIC_LEDGER = Path(anthropic_ledger)
+        providers.ANTHROPIC_CAP_USD = anthropic_cap_usd
 
     sites_snapshot = None
     automap_failed_snapshot = None
@@ -1071,6 +1091,35 @@ def _trace_external_cause(trace: dict[str, Any]) -> str | None:
     return _receipt_external_cause(trace.get("receipt")) or _mapping_external_cause(trace)
 
 
+def _metadata_external_cause(run_output: dict[str, Any]) -> str | None:
+    """The engine's typed whole-run external-block attestation, never planner-supplied prose."""
+    metadata = run_output.get("metadata") if isinstance(run_output.get("metadata"), dict) else {}
+    if metadata.get("external") is not True:
+        return None
+    reason = metadata.get("external_reason")
+    if isinstance(reason, str) and reason.strip():
+        return reason.strip()
+    hosts = [str(host) for host in metadata.get("blocked_hosts") or [] if isinstance(host, str) and host.strip()]
+    if hosts:
+        return "external block on " + ", ".join(sorted(hosts))
+    return "external"
+
+
+def _all_leaf_receipts_external_cause(receipts: list[Any]) -> str | None:
+    """Typed cause when at least one leaf ran, none succeeded, and every leaf receipt is external."""
+    if not receipts or any(not isinstance(receipt, dict) for receipt in receipts):
+        return None
+    causes: list[str] = []
+    for receipt in receipts:
+        if receipt.get("ok") is True:
+            return None
+        cause = _receipt_external_cause(receipt)
+        if not cause:
+            return None
+        causes.append(cause)
+    return next((cause for cause in causes if cause != "external"), causes[0]) if causes else None
+
+
 def _blocked_by_policy(run_output: dict[str, Any]) -> bool:
     status = str(run_output.get("status") or "").lower()
     if status in {"approval_required", "blocked_commit", "refused_unsafe_commit"}:
@@ -1105,6 +1154,12 @@ def final_external_disposition(run_output: dict[str, Any], *, passed: bool) -> t
     if passed:
         return False, None
 
+    metadata_cause = _metadata_external_cause(run_output)
+    if metadata_cause:
+        return True, metadata_cause
+
+    receipts = [receipt for receipt in (run_output.get("receipts") or []) if isinstance(receipt, dict)]
+    all_leaf_external_cause = _all_leaf_receipts_external_cause(receipts)
     traces = [trace for trace in (run_output.get("traces") or []) if isinstance(trace, dict)]
     for trace in reversed(traces):
         action_type = str(trace.get("action_type") or "").lower()
@@ -1114,9 +1169,11 @@ def final_external_disposition(run_output: dict[str, Any], *, passed: bool) -> t
         cause = _trace_external_cause(trace)
         if cause:
             return True, cause
-        if status in UNRESOLVED_TRACE_STATUSES:
-            return False, None
         if action_type in {"finish", "abstain", "request_approval"} and status == "failed":
+            if all_leaf_external_cause:
+                return True, all_leaf_external_cause
+            return False, None
+        if status in UNRESOLVED_TRACE_STATUSES:
             return False, None
         if status == "ok":
             # A later successful evidence/mapping route resolves earlier external attempts.  A compute
@@ -1124,7 +1181,6 @@ def final_external_disposition(run_output: dict[str, Any], *, passed: bool) -> t
             if action_type in {"run_step", "ensure_map"}:
                 return False, None
 
-    receipts = [receipt for receipt in (run_output.get("receipts") or []) if isinstance(receipt, dict)]
     for receipt in reversed(receipts):
         cause = _receipt_external_cause(receipt)
         if cause:
@@ -1635,6 +1691,10 @@ def build_run_metadata(
     cap_usd: float,
     claude_ledger: str | Path,
     claude_cap_usd: float,
+    anthropic_ledger: str | Path = DEFAULT_ANTHROPIC_LEDGER,
+    anthropic_cap_usd: float = DEFAULT_ANTHROPIC_CAP_USD,
+    early_stop_after_frac: float | None = None,
+    early_stop_min_pass_rate: float | None = None,
     plan_reuse: bool = True,
     selected_unit_list: list[dict[str, Any]] | None = None,
     environ: dict[str, str] | None = None,
@@ -1644,7 +1704,7 @@ def build_run_metadata(
     ``execution_env`` pins every execution-changing ATLAS_* / OPENAI_* variable, so a resume under a different
     policy (another worker count, automap mode, model override...) is refused instead of mixing rows.
     """
-    return {
+    metadata = {
         "row_type": METADATA_ROW_TYPE,
         "metadata_version": METADATA_VERSION,
         "dry_run": bool(dry_run),
@@ -1666,11 +1726,19 @@ def build_run_metadata(
         "cap_usd": float(cap_usd),
         "claude_ledger": str(Path(claude_ledger).expanduser().resolve()),
         "claude_cap_usd": float(claude_cap_usd),
+        "anthropic_ledger": str(Path(anthropic_ledger).expanduser().resolve()),
+        "anthropic_cap_usd": float(anthropic_cap_usd),
         "store_dirs": {model: str(store_dirs[model]) for model in compass_models},
         "plan_cache_dirs": {model: str(Path(store_dirs[model]) / "compass-plan-cache") for model in compass_models},
         "plan_cache_env": "ATLAS_PLAN_CACHE_DIR",
         "execution_env": execution_env(environ),
     }
+    if (early_stop_after_frac is None) != (early_stop_min_pass_rate is None):
+        raise ValueError("early-stop fraction and minimum pass rate must be supplied together")
+    if early_stop_after_frac is not None:
+        metadata["early_stop_after_frac"] = float(early_stop_after_frac)
+        metadata["early_stop_min_pass_rate"] = float(early_stop_min_pass_rate)
+    return metadata
 
 
 def store_is_seeded(work: Path) -> bool:
@@ -1749,6 +1817,12 @@ def validate_resume_metadata(actual: dict[str, Any] | None, expected: dict[str, 
         raise RuntimeError(f"refusing to resume {path}: missing trusted run metadata row")
     actual_identity = _resume_metadata_identity(actual)
     expected_identity = _resume_metadata_identity(expected)
+    # Anthropic API isolation is additive runner hardening.  JSONL files written before those
+    # fields existed remain resumable; when both sides record them they are compared exactly.
+    for key in ("anthropic_ledger", "anthropic_cap_usd"):
+        if key not in actual_identity or key not in expected_identity:
+            actual_identity.pop(key, None)
+            expected_identity.pop(key, None)
     actual_units = actual_identity.pop("selected_units", [])
     expected_units = expected_identity.pop("selected_units", [])
     if actual_identity != expected_identity:
@@ -1799,6 +1873,7 @@ def execute_model_run(
     triage_fn: Callable[..., Any] | None,
     interrupted: set[tuple[bool, str, str, int, bool, str]] | None = None,
     row_callback: Callable[[dict[str, Any]], None] | None = None,
+    prior_rows: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Run one model's units.  ``interrupted`` holds units that started in an earlier invocation but never
     finished: re-run on that same store, a cold (pass 0) row is marked ``cold_ineligible`` because the store
@@ -1813,6 +1888,37 @@ def execute_model_run(
         for pass_index in range(pass_count + 1)
         for task in suite_tasks
     ]
+    prior_rows = list(prior_rows or [])
+    plan_reuse = not args.no_plan_reuse
+    matching_prior_rows = [
+        row for row in prior_rows
+        if row_matches_run(row, dry_run=bool(args.dry_run), compass_model=compass_model,
+                           plan_reuse=plan_reuse, suite=suite_name)
+    ]
+    if early_stop_triggered_row(
+        matching_prior_rows, dry_run=bool(args.dry_run), compass_model=compass_model,
+        plan_reuse=plan_reuse, suite=suite_name,
+    ) is not None:
+        return rows, {
+            "sites": None,
+            "versions": None,
+            "active": None,
+            "source": "early stop already triggered; remaining units left unrun",
+            "baseline_commit": BASELINE_COMMIT,
+            "work": str(paths["work"]),
+        }
+
+    early_gate = early_stop_enabled(args)
+    early_threshold = 0
+    early_evaluated = False
+    early_scored_rows: list[dict[str, Any]] = []
+    if early_gate:
+        early_threshold = early_stop_threshold(len(suite_tasks), float(args.early_stop_after_frac))
+        early_scored_rows = [row for row in matching_prior_rows if early_stop_scored_cold_row(row)]
+        # Crossing the threshold in an earlier invocation means the one-time gate was evaluated then.
+        # Absence of an early-stop row means that evaluation passed the gate.
+        early_evaluated = len(early_scored_rows) >= early_threshold
+
     if args.resume and not any(
         (bool(args.dry_run), compass_model, task["id"], pass_index, not args.no_plan_reuse, suite_name) not in completed
         for pass_index, task in execution_units
@@ -1832,6 +1938,8 @@ def execute_model_run(
         cap_usd=args.cap_usd,
         claude_ledger=args.claude_ledger,
         claude_cap_usd=args.claude_cap_usd,
+        anthropic_ledger=args.anthropic_ledger,
+        anthropic_cap_usd=args.anthropic_cap_usd,
         include_runtime=not args.dry_run,
     ) as modules:
         seed_marker = paths["work"] / "seed-complete.json"
@@ -1891,18 +1999,52 @@ def execute_model_run(
                 suite=suite_name,
             )
             row["cold_ineligible"] = bool(pass_index == 0 and key in interrupted and not seed_store)
+            workers_outlived = isinstance(harness_error, WorkersOutlivedTask)
+            if early_gate and pass_index == 0 and not early_evaluated and not workers_outlived:
+                if early_stop_scored_cold_row(row):
+                    early_scored_rows.append(row)
+                if len(early_scored_rows) >= early_threshold:
+                    early_evaluated = True
+                    early_passed = sum(1 for scored in early_scored_rows if scored.get("passed"))
+                    early_pass_rate = early_passed / len(early_scored_rows)
+                    if early_pass_rate < float(args.early_stop_min_pass_rate):
+                        row["runner_status"] = "early_stop"
+                        row["early_stop"] = {
+                            "after_frac": float(args.early_stop_after_frac),
+                            "min_pass_rate": float(args.early_stop_min_pass_rate),
+                            "threshold_rows": early_threshold,
+                            "evaluated_nonexternal_cold_rows": len(early_scored_rows),
+                            "passed": early_passed,
+                            "pass_rate": early_pass_rate,
+                        }
             rows.append(row)
             completed.add(key)
             out_sink.write(json.dumps(json_safe(row), ensure_ascii=False, separators=(",", ":")) + "\n")
             out_sink.flush()
-            if row_callback is not None:
-                row_callback(row)
-            print(
-                f"{compass_model} {task['id']} pass {pass_index}: {'PASS' if row['passed'] else 'FAIL'} "
-                f"({row['wall_s']:.3f}s) plan_save={row.get('plan_save') or '-'}",
-                file=sys.stderr,
-                flush=True,
-            )
+            try:
+                if row_callback is not None:
+                    row_callback(row)
+                print(
+                    f"{compass_model} {task['id']} pass {pass_index}: {'PASS' if row['passed'] else 'FAIL'} "
+                    f"({row['wall_s']:.3f}s) plan_save={row.get('plan_save') or '-'}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+            finally:
+                if workers_outlived:
+                    print(
+                        f"{compass_model} {task['id']}: aborting run; isolated ledger/store left bound: {harness_error}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    raise harness_error
+            if row.get("runner_status") == "early_stop":
+                print(
+                    f"{compass_model} {task['id']}: early-stop gate failed; leaving remaining units for this model unrun",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                break
             if row.get("harness_error") == "budget_stop":
                 print(
                     f"{compass_model} {task['id']}: budget stop; leaving remaining units for this model unrun",
@@ -1910,13 +2052,6 @@ def execute_model_run(
                     flush=True,
                 )
                 break
-            if isinstance(harness_error, WorkersOutlivedTask):
-                print(
-                    f"{compass_model} {task['id']}: aborting run; isolated ledger/store left bound: {harness_error}",
-                    file=sys.stderr,
-                    flush=True,
-                )
-                raise harness_error
         if not args.dry_run:
             scriptgen = modules["atlas.scriptgen"]
             drain_scriptgen_background(scriptgen)
@@ -2138,6 +2273,95 @@ def validate_positive_finite(value: Any, option: str) -> float:
     return number
 
 
+def validate_nonnegative_finite(value: Any, option: str) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{option} must be a finite non-negative number") from exc
+    if not math.isfinite(number) or number < 0:
+        raise ValueError(f"{option} must be a finite non-negative number")
+    return number
+
+
+def validate_early_stop_options(args: argparse.Namespace) -> None:
+    """Validate the paired early-stop gate flags and normalize them on ``args``."""
+    after = getattr(args, "early_stop_after_frac", None)
+    minimum = getattr(args, "early_stop_min_pass_rate", None)
+    if (after is None) != (minimum is None):
+        raise ValueError("--early-stop-after-frac and --early-stop-min-pass-rate must be supplied together")
+    if after is None:
+        return
+    try:
+        after_number = float(after)
+        minimum_number = float(minimum)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("--early-stop-after-frac and --early-stop-min-pass-rate must be finite numbers") from exc
+    if not math.isfinite(after_number) or not 0 < after_number <= 1:
+        raise ValueError("--early-stop-after-frac must satisfy 0 < frac <= 1")
+    if not math.isfinite(minimum_number) or not 0 <= minimum_number <= 1:
+        raise ValueError("--early-stop-min-pass-rate must satisfy 0 <= rate <= 1")
+    args.early_stop_after_frac = after_number
+    args.early_stop_min_pass_rate = minimum_number
+
+
+def early_stop_enabled(args: argparse.Namespace) -> bool:
+    return getattr(args, "early_stop_after_frac", None) is not None
+
+
+def early_stop_threshold(task_count: int, after_frac: float) -> int:
+    """Exact decimal ceiling for the one-time gate; binary float multiplication must not round 7 up to 8."""
+    fraction = Fraction(str(after_frac))
+    total = int(task_count)
+    exact_ceiling = (fraction.numerator * total + fraction.denominator - 1) // fraction.denominator
+    return max(1, exact_ceiling)
+
+
+def early_stop_scored_cold_row(row: dict[str, Any]) -> bool:
+    """Whether a row is a scored non-external cold row for the one-time early-stop evaluation."""
+    try:
+        cold = row_pass_index(row) == 0
+    except (TypeError, ValueError):
+        return False
+    return bool(
+        cold
+        and not row.get("external")
+        and not row.get("cold_ineligible")
+        and row.get("harness_error") not in NONSCORED_HARNESS_ERRORS
+        and row.get("harness_error") != "workers_outlived_task"
+    )
+
+
+def row_matches_run(row: dict[str, Any], *, dry_run: bool, compass_model: str,
+                    plan_reuse: bool, suite: str) -> bool:
+    try:
+        key = resume_key(row)
+    except (TypeError, ValueError):
+        return False
+    return key[0] == bool(dry_run) and key[1] == compass_model and key[4] == bool(plan_reuse) and key[5] == suite
+
+
+def early_stop_triggered_row(rows: list[dict[str, Any]], *, dry_run: bool, compass_model: str,
+                             plan_reuse: bool, suite: str) -> dict[str, Any] | None:
+    for row in rows:
+        if row.get("runner_status") == "early_stop" and row_matches_run(
+            row, dry_run=dry_run, compass_model=compass_model, plan_reuse=plan_reuse, suite=suite
+        ):
+            return row
+    return None
+
+
+def early_stop_models(rows: list[dict[str, Any]]) -> list[str]:
+    """Models with an early-stop-triggering row, in first-trigger order."""
+    models: list[str] = []
+    for row in rows:
+        if row.get("runner_status") != "early_stop":
+            continue
+        model = str(row.get("compass_model") or row.get("triager_model") or "")
+        if model and model not in models:
+            models.append(model)
+    return models
+
+
 def default_summary_path(out_path: Path) -> Path:
     return out_path.with_suffix(".summary.json")
 
@@ -2204,12 +2428,17 @@ def summarize_results_file(
         "store_dirs": dict(metadata.get("store_dirs") or {}), "store_events_this_invocation": store_events,
         "ledger": metadata.get("ledger"), "cap_usd": metadata.get("cap_usd"),
         "claude_ledger": metadata.get("claude_ledger"), "claude_cap_usd": metadata.get("claude_cap_usd"),
+        "anthropic_ledger": metadata.get("anthropic_ledger"), "anthropic_cap_usd": metadata.get("anthropic_cap_usd"),
         "max_wall_s": metadata.get("max_wall_s"), "hard_max_wall_s": metadata.get("hard_max_wall_s"),
         "repeat": metadata.get("repeat"), "plan_reuse": bool(metadata.get("plan_reuse", True)),
         "baseline_commit": metadata.get("baseline_commit", BASELINE_COMMIT), "run_metadata": metadata,
         "resume": False, "rows_written_this_invocation": 0, "runner_wall_s": 0.0,
         "seeded_stores": {}, "models": model_summaries,
     }
+    stopped_models = early_stop_models(rows)
+    if stopped_models:
+        summary["status"] = "early_stop"
+        summary["early_stop_models"] = stopped_models
     atomic_write_json(out_summary_path, summary)
     return summary
 
@@ -2238,6 +2467,8 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
 
     args.cap_usd = validate_cap_usd(args.cap_usd)
     args.claude_cap_usd = validate_positive_finite(args.claude_cap_usd, "--claude-cap-usd")
+    args.anthropic_cap_usd = validate_nonnegative_finite(args.anthropic_cap_usd, "--anthropic-cap-usd")
+    validate_early_stop_options(args)
     args.max_wall_s = validate_positive_finite(args.max_wall_s, "--max-wall-s")
     args.hard_max_wall_s = validate_positive_finite(args.hard_max_wall_s, "--hard-max-wall-s")
     if args.hard_max_wall_s < args.max_wall_s:
@@ -2303,6 +2534,10 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
         cap_usd=args.cap_usd,
         claude_ledger=args.claude_ledger,
         claude_cap_usd=args.claude_cap_usd,
+        anthropic_ledger=args.anthropic_ledger,
+        anthropic_cap_usd=args.anthropic_cap_usd,
+        early_stop_after_frac=args.early_stop_after_frac,
+        early_stop_min_pass_rate=args.early_stop_min_pass_rate,
         plan_reuse=not args.no_plan_reuse,
         selected_unit_list=selected_units(tasks, compass_models, repeat=args.repeat,
                                           dry_run=bool(args.dry_run), plan_reuse=not args.no_plan_reuse,
@@ -2368,6 +2603,7 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
             "store_events_this_invocation": store_events,
             "ledger": str(Path(args.ledger)), "cap_usd": args.cap_usd,
             "claude_ledger": str(Path(args.claude_ledger)), "claude_cap_usd": args.claude_cap_usd,
+            "anthropic_ledger": str(Path(args.anthropic_ledger)), "anthropic_cap_usd": args.anthropic_cap_usd,
             "max_wall_s": args.max_wall_s, "hard_max_wall_s": args.hard_max_wall_s,
             "repeat": args.repeat, "plan_reuse": not args.no_plan_reuse, "baseline_commit": BASELINE_COMMIT,
             "run_metadata": metadata, "resume": bool(args.resume),
@@ -2375,6 +2611,10 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
             "runner_wall_s": round(time.perf_counter() - started, 3),
             "seeded_stores": seed_info, "models": model_summaries,
         }
+        stopped_models = early_stop_models(current_rows)
+        if stopped_models:
+            summary["status"] = "early_stop"
+            summary["early_stop_models"] = stopped_models
         atomic_write_json(summary_path, summary)
         return summary
 
@@ -2400,6 +2640,7 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
                 triage_fn=triage_fn,
                 interrupted=interrupted,
                 row_callback=note_completed_row,
+                prior_rows=prior_rows,
             )
 
     return write_current_summary(complete=True)
@@ -2446,6 +2687,14 @@ def parser() -> argparse.ArgumentParser:
         default=DEFAULT_CLAUDE_CAP_USD,
         help=f"Claude subscription ledger cap (default: {DEFAULT_CLAUDE_CAP_USD:.0f})",
     )
+    ap.add_argument("--anthropic-ledger", default=str(DEFAULT_ANTHROPIC_LEDGER),
+                    help="run-specific Anthropic API ledger path")
+    ap.add_argument("--anthropic-cap-usd", type=float, default=DEFAULT_ANTHROPIC_CAP_USD,
+                    help=f"Anthropic API run cap (default: {DEFAULT_ANTHROPIC_CAP_USD:.0f})")
+    ap.add_argument("--early-stop-after-frac", type=float, default=None,
+                    help="evaluate the cold-pass safety gate once this fraction of selected tasks has scored")
+    ap.add_argument("--early-stop-min-pass-rate", type=float, default=None,
+                    help="stop the model run when the one-time cold-pass gate is below this pass rate")
     # Test hooks: production use should leave both unset so the selected suite's registry paths are used.
     ap.add_argument("--suite-dir", default="", help=argparse.SUPPRESS)
     ap.add_argument("--lock-path", default="", help=argparse.SUPPRESS)

@@ -36,6 +36,7 @@ def make_receipt(spec, output=None, *, ok=True, effect_class=None):
         session_id=spec.session_id,
         final_text=str(output or ""),
         errors=[] if ok else ["boom"],
+        evidence={"requests": [{"method": "GET", "url": spec.start_url or "http://one.test/"}]},
     )
 
 

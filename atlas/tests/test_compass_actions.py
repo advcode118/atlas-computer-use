@@ -1,5 +1,6 @@
 """Offline tests for planner-facing callable Atlas actions."""
 
+import copy
 import json
 from pathlib import Path
 
@@ -27,6 +28,7 @@ def receipt(spec, output="answer", *, tier=None, calls=0.0, ok=True):
         output=output if ok else None, output_type="str" if ok else "none",
         final_url=spec.start_url, final_text=str(output or ""), reuse_tier=tier,
         llm_calls=calls, errors=[] if ok else ["boom"],
+        evidence={"requests": [{"method": "GET", "url": spec.start_url or "http://new.test/"}]},
     )
 
 
@@ -126,21 +128,37 @@ def seed_url_only_shape(tmp_path, host="one.test", item="chair"):
     return key, actions_api.action_id_for(host, key)
 
 
-def test_call_action_refuses_changed_param_without_task_substitution_span(isolated_store, tmp_path):
+def test_call_action_allows_clean_url_only_slot_and_refuses_unbound_slot(isolated_store, tmp_path):
     _key, action_id = seed_url_only_shape(tmp_path)
-    calls = []
-    stop = {"actions": [{"type": "abstain", "id": "stop", "result": None}]}
+    seen = []
 
     def solve(spec, model, **kw):
-        calls.append(spec.id)
-        return receipt(spec)
+        seen.append((spec.task, spec.start_url))
+        return receipt(spec, "rows for table", tier="shape", calls=1.0)
 
-    result = triage("get table rows", complete=planner([call_plan(action_id, {"item": "table"}), stop]), solve_step=solve)
+    ok = triage("get table rows", complete=planner([call_plan(action_id, {"item": "table"})]), solve_step=solve)
+    assert ok.status == "completed"
+    assert seen == [("read the search results", "http://one.test/search?q=table")]
+
+    # A slot with neither a task span nor a URL span still fails closed.
+    script = tmp_path / "unbound_shape.py"
+    script.write_text("def run(page, params):\n    return params\n", encoding="utf-8")
+    contract = {"task_kind": "extract_records", "effect_class": "read_only", "start_url": "http://one.test/search"}
+    bad_key = store.save_shape("one.test", "read the page", None, {"item": "chair"}, str(script), {"kind": "str"},
+                               "read the page", step_contract=contract)
+    store.index_task("one.test", "read the page", bad_key, {"item": "chair"}, {"kind": "str", "_start_url": contract["start_url"]})
+    bad_id = actions_api.action_id_for("one.test", bad_key)
+    calls = []
+    stop = {"actions": [{"type": "abstain", "id": "stop", "result": None}]}
+    result = triage("get unbound table rows", complete=planner([call_plan(bad_id, {"item": "table"}), stop]),
+                    solve_step=lambda spec, model, **kw: (calls.append(spec.id), receipt(spec))[1])
     assert result.status == "abstained"
     assert calls == []
     errors = " ".join(str(t.get("error")) for t in result.traces)
-    assert "cannot be bound safely" in errors
-    assert "create_action or run_step" in errors
+    assert "not parameterisable" in errors
+    assert "no unambiguous substitution location in task or start_url" in errors
+    assert "use the pinned donor value" in errors
+    assert "'chair'" not in errors
 
 
 def test_call_action_receipt_is_failed_when_changed_param_is_not_reflected(isolated_store, tmp_path):
@@ -219,7 +237,7 @@ class FakeRegistry:
 
     def ensure_map(self, host, start_url=None, stale=False):
         self.calls.append(host)
-        return {"site": host, "version": 1}, {"mapped": True, "cost": 0.0, "error": None, "external": None}
+        return {"site": host, "version": 1}, {"mapped": True, "cached": True, "cost": 0.0, "error": None, "external": None}
 
 
 def test_create_action_maps_writes_returns_signature_and_later_call_works(isolated_store, tmp_path):
@@ -494,3 +512,154 @@ def test_create_action_alias_mapping_is_carried_into_cached_plan_replay(isolated
     assert second.status == "completed", second.reason
     assert second.metadata["plan_reuse"] == "hit"
     assert forced_seen == [{"pep": "8", "created_header": "Created", "author_header": "Author"}]
+
+
+def test_failed_call_action_with_custom_interface_does_not_persist_or_poison_future_sessions(isolated_store, tmp_path):
+    key, action_id = seed_shape(tmp_path)
+    bad = {"actions": [
+        {"type": "call_action", "id": "call", "action_id": action_id, "params": {},
+         "param_aliases": {"thing": "item"}, "fixed_params": {"poison": "fixed"}},
+    ]}
+    stop = {"actions": [{"type": "abstain", "id": "stop", "result": None}]}
+    calls = []
+
+    def solve(spec, model, **kw):
+        calls.append(spec.id)
+        return receipt(spec)
+
+    result = triage("get a price", complete=planner([bad, stop]), solve_step=solve)
+    assert result.status == "abstained"
+    assert calls == []
+    assert store.get_action_interface("one.test", key, "") is None
+    rebuilt = actions_api.action_signatures("one.test")[0]
+    assert rebuilt["param_names"] == ["item"]
+    assert "param_aliases" not in rebuilt
+    assert rebuilt["fixed_params"] == {}
+
+
+def test_apply_param_aliases_is_pure_idempotent_and_keeps_canonical_substitution(isolated_store, tmp_path):
+    key, _action_id = seed_shape(tmp_path)
+    base = actions_api.action_signatures("one.test")[0]
+    first = actions_api.apply_param_aliases(base, {"thing": "item"}, {})
+    second = actions_api.apply_param_aliases(first, {"thing": "item"}, {})
+
+    assert store.get_action_interface("one.test", key, "") is None
+    assert second["shape_example_params"] == {"item": "chair"}
+    assert second["canonical_example_params"] == {"item": "chair"}
+    assert second["example_params"] == {"thing": "chair"}
+    params, error = actions_api.validate_params(second, {"thing": "table"})
+    assert error is None and params == {"item": "table"}
+    task, error = actions_api.render_task_text(
+        second["example_task"], second["shape_example_params"], params, second["slot_locations"])
+    assert error is None and task == "read the price for table"
+    url, error = actions_api.render_start_url_checked(
+        second["start_url_template"], second["shape_example_params"], params, second["slot_locations"])
+    assert error is None and url == "http://one.test/table"
+
+
+def test_shape_template_fallback_requires_a_unique_whole_token_occurrence():
+    locations = actions_api.build_slot_locations(
+        "Open invoice 1 total", "http://one.test/invoices/1", {"invoice": "1"},
+        "Open invoice {invoice} for Q1")
+    assert locations["invoice"]["parameterisable"] is True
+    rendered, error = actions_api.render_task_text(
+        "Open invoice 1 total", {"invoice": "1"}, {"invoice": "2"}, locations)
+    assert error is None and rendered == "Open invoice 2 total"
+
+    embedded = actions_api.build_slot_locations(
+        "Open invoice 2021 total", "http://one.test/invoices/1", {"invoice": "1"},
+        "Open invoice {invoice} for Q1")
+    rendered, error = actions_api.render_task_text(
+        "Open invoice 2021 total", {"invoice": "1"}, {"invoice": "2"}, embedded)
+    assert rendered is None
+    assert "no exact declared substitution span" in error
+
+    embedded_word = actions_api.build_slot_locations(
+        "Open the category page", "http://one.test/cat", {"item": "cat"},
+        "Open the {item} page")
+    rendered, error = actions_api.render_task_text(
+        "Open the category page", {"item": "cat"}, {"item": "dog"}, embedded_word)
+    assert rendered is None
+    assert "no exact declared substitution span" in error
+
+
+def test_url_only_slot_fails_closed_when_casefolded_donor_remains_in_task_text():
+    locations = actions_api.build_slot_locations(
+        "Read Chair search results", "http://one.test/search?q=chair", {"item": "chair"},
+        "read search results")
+    assert locations["item"]["task"] is None
+    assert locations["item"]["task_occurs"] is True
+    task, task_error = actions_api.render_task_text(
+        "Read Chair search results", {"item": "chair"}, {"item": "table"}, locations)
+    assert task is None
+    assert "no exact declared substitution span" in task_error
+    url, url_error = actions_api.render_start_url_checked(
+        "http://one.test/search?q=chair", {"item": "chair"}, {"item": "table"}, locations)
+    assert url_error is None and url == "http://one.test/search?q=table"
+    error = actions_api.validate_rendered_substitutions(
+        {"item": "chair"}, {"item": "table"}, locations, "Read Chair search results", url)
+    assert error is not None and "cannot be bound safely" in error
+    legacy = {"item": {key: value for key, value in locations["item"].items() if key != "task_occurs"}}
+    error = actions_api.validate_rendered_substitutions(
+        {"item": "chair"}, {"item": "table"}, legacy, "Read Chair search results", url)
+    assert error is not None and "cannot be bound safely" in error
+
+
+def test_planner_hint_contains_only_parameter_names_and_types(isolated_store, tmp_path):
+    seed_shape(tmp_path)
+    signature = actions_api.action_signatures("one.test")[0]
+    signature["fixed_params"] = {"token": "secret-fixed-value"}
+    _params, error = actions_api.validate_params(signature, {})
+    assert error is not None
+    assert "item (str)" in error
+    assert "token (str)" in error
+    assert "chair" not in error
+    assert "secret-fixed-value" not in error
+    assert "call_example" not in error
+
+
+def test_public_sync_eligibility_uses_verified_binding_metadata(isolated_store, tmp_path, monkeypatch):
+    seed_shape(tmp_path)
+    shape = store.shapes_for("one.test")[0]
+    seen = {}
+
+    def candidate(site, **kwargs):
+        seen["site"] = site
+        seen.update(kwargs)
+        return True
+
+    monkeypatch.setattr(store, "is_public_sync_candidate", candidate)
+    sig = actions_api.signature_from_shape("one.test", shape, bindings=store.shape_bindings("one.test"))
+    assert seen == {
+        "site": "one.test",
+        "effect_class": "read_only",
+        "auth_state": "anon",
+        "code_sha": shape["shape_code_sha"],
+        "verified": True,
+        "private": False,
+    }
+    assert sig["public_sync_eligible"] is True
+    assert sig["public_action_fingerprint"] == sig["public_fingerprint"]
+
+    def no_public_row(site, shape_row):
+        row = actions_api.signature_from_shape(site, shape_row, bindings=store.shape_bindings("one.test"))
+        assert "public_fingerprint" not in row
+        assert "public_action_fingerprint" not in row
+        assert "public_sync_eligible" not in row
+
+    no_public_row("one.test#member", shape)
+    write_shape = copy.deepcopy(shape)
+    write_shape["step_contract"] = {**write_shape["step_contract"], "effect_class": "session_write"}
+    no_public_row("one.test", write_shape)
+    hashless = copy.deepcopy(shape)
+    hashless.pop("shape_code_sha", None)
+    no_public_row("one.test", hashless)
+    unverified = copy.deepcopy(shape)
+    unverified.pop("verified_at", None)
+    unverified_row = actions_api.signature_from_shape("one.test", unverified, bindings=[])
+    assert "public_fingerprint" not in unverified_row
+    assert "public_action_fingerprint" not in unverified_row
+    assert "public_sync_eligible" not in unverified_row
+    private = copy.deepcopy(shape)
+    private["private"] = True
+    no_public_row("one.test", private)

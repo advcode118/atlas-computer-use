@@ -9,6 +9,10 @@ from __future__ import annotations
 import ast
 import math
 import operator
+import re
+from dataclasses import dataclass
+from datetime import date, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 
@@ -17,6 +21,7 @@ class ComputeError(ValueError):
 
 
 _MAX_ITEMS = 2000
+MAX_TOTAL_CELLS = 10_000
 _MAX_TEXT = 10000
 _MAX_INT_BITS = 4096
 _MAX_ABS_EXPONENT = 12
@@ -89,8 +94,8 @@ def _validate_input_value(value: Any, path: str = "input", depth: int = 0) -> No
         if len(value) > _MAX_ITEMS:
             raise ComputeError(f"{path} collection exceeds safety size limit")
         for key, item in value.items():
-            if not isinstance(key, (str, int, float, bool)) and key is not None:
-                raise ComputeError(f"{path} has a non-scalar key")
+            if not isinstance(key, str):
+                raise ComputeError(f"{path} has a non-string key")
             _validate_input_value(item, f"{path}.{key}", depth + 1)
         return
     raise ComputeError(f"{path} type {type(value).__name__} is not allowed")
@@ -104,27 +109,53 @@ def _bounded_sequence(values: Any, caller: str) -> list | tuple:
     return values
 
 
-def _path_value(value: Any, path: str) -> Any:
+class _PathMissing(ComputeError):
+    """A syntactically valid object/list path does not exist."""
+
+
+def _path_parts(value: Any, path: str) -> list[str]:
+    """Canonical parts for one safe path, raising only for invalid/nonexistent traversal."""
+    parts = []
     cur = value
     for part in str(path).split("."):
         if part == "" or part.startswith("_"):
             raise ComputeError(f"invalid key path {path!r}")
         if isinstance(cur, dict):
             if part not in cur:
-                raise ComputeError(f"missing key {part!r} in {path!r}")
+                raise _PathMissing(f"missing key {part!r} in {path!r}")
+            parts.append(part)
             cur = cur[part]
         elif isinstance(cur, (list, tuple)):
             try:
                 idx = int(part)
             except ValueError as e:
                 raise ComputeError(f"list key {part!r} in {path!r} is not an index") from e
-            try:
-                cur = cur[idx]
-            except IndexError as e:
-                raise ComputeError(f"index {idx} out of range in {path!r}") from e
+            canonical = idx + len(cur) if idx < 0 else idx
+            if canonical < 0 or canonical >= len(cur):
+                raise _PathMissing(f"index {idx} out of range in {path!r}")
+            parts.append(str(canonical))
+            cur = cur[idx]
         else:
             raise ComputeError(f"cannot access key {part!r} on {type(cur).__name__}")
+    return parts
+
+
+def _path_value(value: Any, path: str) -> Any:
+    cur = value
+    for part in _path_parts(value, path):
+        if isinstance(cur, dict):
+            cur = cur[part]
+        else:
+            cur = cur[int(part)]
     return cur
+
+
+def _path_value_or_default(value: Any, path: str, default: Any = None) -> tuple[Any, bool]:
+    """Return ``(value, True)`` for an existing path, or ``(default, False)`` when it is absent."""
+    try:
+        return _path_value(value, path), True
+    except _PathMissing:
+        return default, False
 
 
 def _key_function(path: Any):
@@ -222,6 +253,365 @@ def join(values, sep=""):
     return sep.join(values)
 
 
+def replace(x: Any, old: Any, new: Any, count: Any = -1) -> str:
+    """Replace bounded substrings after predicting the output length."""
+    text = _text_value(x, "replace")
+    if not isinstance(old, str) or not isinstance(new, str):
+        raise ComputeError("replace old and new values must be strings")
+    if len(old) > _MAX_TEXT or len(new) > _MAX_TEXT:
+        raise ComputeError("replace input exceeds safety size limit")
+    if not _plain_int(count):
+        raise ComputeError("replace count must be an integer")
+    if count == 0:
+        return text
+    available = len(text) + 1 if not old else text.count(old)
+    replacements = available if count < 0 else min(count, available)
+    predicted = len(text) + replacements * (len(new) - len(old))
+    if predicted > _MAX_TEXT:
+        raise ComputeError("replaced string exceeds safety size limit")
+    return _check_size(text.replace(old, new, count))
+
+
+def _replacement_inserts_text(text: Any, old: Any, new: Any, count: Any) -> bool:
+    """Whether replacement can insert non-empty replacement text into the receiver."""
+    if not isinstance(text, str) or not isinstance(old, str) or not isinstance(new, str):
+        return True  # invalid values cannot be proven benign; analysis fails closed
+    if not _plain_int(count):
+        return True
+    return count != 0 and new != "" and old in text
+
+
+
+def _text_value(value: Any, caller: str) -> str:
+    if not isinstance(value, str):
+        raise ComputeError(f"{caller} expects a string")
+    if len(value) > _MAX_TEXT:
+        raise ComputeError(f"{caller} input exceeds safety size limit")
+    return value
+
+
+def get(obj: Any, path: Any, default: Any = None) -> Any:
+    """Read a bounded field path, returning ``default`` for a missing key, index, or None object."""
+    if _plain_int(path):
+        path = str(path)
+    if not isinstance(path, str):
+        raise ComputeError("get path must be a field path string or integer index")
+    if obj is None:
+        return _check_size(default)
+    value, _found = _path_value_or_default(obj, path, default)
+    return _check_size(value)
+
+
+def lower(x: Any) -> str:
+    return _check_size(_text_value(x, "lower").lower())
+
+
+def upper(x: Any) -> str:
+    return _check_size(_text_value(x, "upper").upper())
+
+
+def _strip_chars(chars: Any, caller: str) -> str | None:
+    if chars is None:
+        return None
+    if not isinstance(chars, str):
+        raise ComputeError(f"{caller} chars must be a string or None")
+    if len(chars) > _MAX_TEXT:
+        raise ComputeError(f"{caller} chars exceed safety size limit")
+    return chars
+
+
+def strip(x: Any, chars: Any = None) -> str:
+    return _check_size(_text_value(x, "strip").strip(_strip_chars(chars, "strip")))
+
+
+def lstrip(x: Any, chars: Any = None) -> str:
+    return _check_size(_text_value(x, "lstrip").lstrip(_strip_chars(chars, "lstrip")))
+
+
+def rstrip(x: Any, chars: Any = None) -> str:
+    return _check_size(_text_value(x, "rstrip").rstrip(_strip_chars(chars, "rstrip")))
+
+
+def _prefix_value(prefix: Any, caller: str) -> str:
+    if not isinstance(prefix, str):
+        raise ComputeError(f"{caller} prefix must be a string")
+    if len(prefix) > _MAX_TEXT:
+        raise ComputeError(f"{caller} prefix exceeds safety size limit")
+    return prefix
+
+
+def removeprefix(x: Any, prefix: Any) -> str:
+    return _check_size(_text_value(x, "removeprefix").removeprefix(_prefix_value(prefix, "removeprefix")))
+
+
+def removesuffix(x: Any, suffix: Any) -> str:
+    return _check_size(_text_value(x, "removesuffix").removesuffix(_prefix_value(suffix, "removesuffix")))
+
+
+def startswith(x: Any, prefix: Any) -> bool:
+    return _text_value(x, "startswith").startswith(_prefix_value(prefix, "startswith"))
+
+
+def endswith(x: Any, suffix: Any) -> bool:
+    return _text_value(x, "endswith").endswith(_prefix_value(suffix, "endswith"))
+
+
+def _whitespace_word_count(text: str) -> int:
+    count = 0
+    in_space = True
+    for char in text:
+        if char.isspace():
+            in_space = True
+        elif in_space:
+            count += 1
+            in_space = False
+    return count
+
+
+def split(x: Any, sep: Any = None) -> list[str]:
+    text = _text_value(x, "split")
+    if sep is None:
+        predicted = _whitespace_word_count(text)
+    else:
+        if not isinstance(sep, str) or not sep:
+            raise ComputeError("split separator must be a non-empty string")
+        if len(sep) > _MAX_TEXT:
+            raise ComputeError("split separator exceeds safety size limit")
+        predicted = text.count(sep) + 1
+    if predicted > _MAX_ITEMS:
+        raise ComputeError("split output exceeds safety size limit")
+    return _check_size(text.split(sep))
+
+
+def _any(values: Any) -> bool:
+    values = _bounded_sequence(values, "any")
+    for value in values:
+        if value:
+            return True
+    return False
+
+
+def _all(values: Any) -> bool:
+    values = _bounded_sequence(values, "all")
+    for value in values:
+        if not value:
+            return False
+    return True
+
+
+def _zip_values(*lists: Any) -> list[list[Any]]:
+    sequences = []
+    width = 0
+    for index, values in enumerate(lists):
+        seq = _bounded_sequence(values, "zip")
+        sequences.append(seq)
+        if index == 0:
+            width = len(seq)
+        else:
+            width = min(width, len(seq))
+    if len(sequences) * width > MAX_TOTAL_CELLS:
+        raise ComputeError("zip output exceeds total cell safety limit")
+    out = []
+    for row_index in range(width):
+        row = []
+        for seq in sequences:
+            row.append(seq[row_index])
+        out.append(row)
+    return _check_size(out)
+
+
+def _enumerate_values(values: Any, start: Any = 0) -> list[list[Any]]:
+    seq = _bounded_sequence(values, "enumerate")
+    if not _plain_int(start):
+        raise ComputeError("enumerate start must be an integer")
+    if len(seq) * 2 > MAX_TOTAL_CELLS:
+        raise ComputeError("enumerate output exceeds total cell safety limit")
+    out = []
+    index = start
+    for value in seq:
+        out.append([index, value])
+        index += 1
+    return _check_size(out)
+
+
+_ISO_WEEK_DATE_START_RE = re.compile(r"^\d{4}-?W\d{2}")
+_COMPLETE_ISO_WEEK_DATE_RE = re.compile(r"^\d{4}-?W\d{2}-?[1-7](?:$|[T ])")
+
+
+def _reject_incomplete_iso_week_date(cleaned: str) -> None:
+    if _ISO_WEEK_DATE_START_RE.match(cleaned) and not _COMPLETE_ISO_WEEK_DATE_RE.match(cleaned):
+        raise ComputeError("incomplete ISO week date must include an explicit weekday")
+
+
+def _date_value(text: Any) -> date:
+    if not isinstance(text, str):
+        raise ComputeError("date value must be a string")
+    if len(text) > _MAX_TEXT:
+        raise ComputeError("date value exceeds safety size limit")
+    cleaned = " ".join(text.strip().split())
+    if not cleaned:
+        raise ComputeError("date value is empty")
+    _reject_incomplete_iso_week_date(cleaned)
+    if len(cleaned) == 10:
+        try:
+            return date.fromisoformat(cleaned)
+        except ValueError:
+            pass
+    iso_text = cleaned
+    if iso_text.endswith(("Z", "z")):
+        iso_text = iso_text[:-1] + "+00:00"
+    try:
+        return datetime.fromisoformat(iso_text).date()
+    except ValueError:
+        pass
+    try:
+        parsed = parsedate_to_datetime(cleaned)
+    except (TypeError, ValueError):
+        parsed = None
+    if parsed is not None:
+        return parsed.date()
+    english = re.sub(r"\b(\d{1,2})(?:st|nd|rd|th)\b", r"\1", cleaned, flags=re.IGNORECASE).rstrip(".")
+    formats = (
+        "%B %d, %Y", "%b %d, %Y",
+        "%d %B %Y", "%d %b %Y",
+        "%d %B, %Y", "%d %b, %Y",
+        "%B %d %Y", "%b %d %Y",
+    )
+    for fmt in formats:
+        try:
+            return datetime.strptime(english, fmt).date()
+        except ValueError:
+            pass
+    # Fallback for decorated strings like "2024-01-15 (3.45.0)" or "released on June 10th, 2023":
+    # only accept when the text contains exactly one unambiguous ISO or English date substring.
+    iso_matches = re.findall(r"\b\d{4}-\d{2}-\d{2}\b", english)
+    eng_matches = re.findall(
+        r"\b(?:"
+        r"(?:January|February|March|April|May|June|July|August|September|October|November|December|"
+        r"Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\.?\s+\d{1,2},?\s+\d{4}"
+        r"|\d{1,2}\s+"
+        r"(?:January|February|March|April|May|June|July|August|September|October|November|December|"
+        r"Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\.?,?\s+\d{4}"
+        r")\b",
+        english,
+    )
+    candidates = iso_matches + [m for m in eng_matches if m not in iso_matches]
+    if len(candidates) == 1:
+        cand = candidates[0].replace(".", "")
+        try:
+            if len(cand) == 10 and cand[4] == "-" and cand[7] == "-":
+                return date.fromisoformat(cand)
+        except ValueError:
+            pass
+        for fmt in formats:
+            try:
+                return datetime.strptime(cand, fmt).date()
+            except ValueError:
+                pass
+    raise ComputeError(f"date value {cleaned[:80]!r} is not a supported ISO/RFC/English date")
+
+
+def date_iso(text: Any) -> str:
+    return _date_value(text).isoformat()
+
+
+def parse_date(text: Any) -> str:
+    """Parse a supported date and return its JSON-safe ISO date string."""
+    return date_iso(text)
+
+
+def fromisoformat(text: Any) -> str:
+    """Parse an ISO datetime/date string and return its ISO date string."""
+    value = _text_value(text, "fromisoformat")
+    cleaned = " ".join(value.strip().split())
+    if not cleaned:
+        raise ComputeError("ISO date value is empty")
+    _reject_incomplete_iso_week_date(cleaned)
+    try:
+        if len(cleaned) == 10:
+            return date.fromisoformat(cleaned).isoformat()
+        iso_text = cleaned[:-1] + "+00:00" if cleaned.endswith(("Z", "z")) else cleaned
+        return datetime.fromisoformat(iso_text).date().isoformat()
+    except ValueError as e:
+        raise ComputeError(f"ISO date value {cleaned[:80]!r} is invalid") from e
+
+
+def _strptime_directives(fmt: str) -> set[str]:
+    """Formatting directives in ``fmt``, ignoring escaped percent signs."""
+    directives = set()
+    index = 0
+    while index < len(fmt):
+        if fmt[index] != "%":
+            index += 1
+            continue
+        if index + 1 >= len(fmt):
+            directives.add("%")
+            break
+        directive = fmt[index + 1]
+        if directive != "%":
+            directives.add("%" + directive)
+        index += 2
+    return directives
+
+
+def _strptime_format_determines_date(fmt: str) -> bool:
+    """Whether a format explicitly determines year, month and day (or an equivalent date)."""
+    directives = _strptime_directives(fmt)
+    if directives & {"%x", "%c", "%F", "%D"}:
+        return True
+    year = bool(directives & {"%Y", "%y"})
+    month = bool(directives & {"%m", "%b", "%B"})
+    day = bool(directives & {"%d", "%e"})
+    if year and month and day:
+        return True
+    if year and "%j" in directives:
+        return True
+    return {"%G", "%V", "%u"}.issubset(directives)
+
+
+def _python_strptime_format(fmt: str) -> str:
+    """Translate complete date shorthand directives not understood by Python's strptime."""
+    out = []
+    index = 0
+    while index < len(fmt):
+        if fmt[index] == "%" and index + 1 < len(fmt):
+            directive = fmt[index + 1]
+            if directive == "F":
+                out.append("%Y-%m-%d")
+            elif directive == "D":
+                out.append("%m/%d/%y")
+            else:
+                out.append(fmt[index:index + 2])
+            index += 2
+        else:
+            out.append(fmt[index])
+            index += 1
+    return "".join(out)
+
+
+def strptime(text: Any, fmt: Any) -> str:
+    """Parse a date with a bounded strptime format and return an ISO date string."""
+    if not isinstance(fmt, str):
+        raise ComputeError("strptime format must be a string")
+    if len(fmt) > 200:
+        raise ComputeError("strptime format exceeds safety size limit")
+    if not _strptime_format_determines_date(fmt):
+        raise ComputeError("strptime format does not determine a complete date")
+    value = _text_value(text, "strptime")
+    try:
+        return datetime.strptime(" ".join(value.strip().split()), _python_strptime_format(fmt)).date().isoformat()
+    except ValueError as e:
+        raise ComputeError(f"strptime failed: {e}") from e
+
+
+def date_diff_days(a: Any, b: Any) -> int:
+    return _check_size((_date_value(a) - _date_value(b)).days)
+
+
+def days_between(a: Any, b: Any) -> int:
+    return date_diff_days(a, b)
+
+
 _FUNCTIONS = {
     "len": len,
     "sum": _sum,
@@ -239,7 +629,1656 @@ _FUNCTIONS = {
     "where": where,
     "first": first,
     "join": join,
+    "replace": replace,
+    "get": get,
+    "lower": lower,
+    "upper": upper,
+    "strip": strip,
+    "lstrip": lstrip,
+    "rstrip": rstrip,
+    "removeprefix": removeprefix,
+    "removesuffix": removesuffix,
+    "startswith": startswith,
+    "endswith": endswith,
+    "split": split,
+    "any": _any,
+    "all": _all,
+    "zip": _zip_values,
+    "enumerate": _enumerate_values,
+    "date_iso": date_iso,
+    "parse_date": parse_date,
+    "fromisoformat": fromisoformat,
+    "strptime": strptime,
+    "date_diff_days": date_diff_days,
+    "days_between": days_between,
 }
+
+
+# ---------------------------------------------------------------- compute provenance
+# A provenance shape mirrors a compute result: "G" (derived from grounded inputs), "C" (planner
+# constant only) or "U" (ungrounded/unknown) at a leaf; dict/list where the expression builds a
+# literal container, so each output path carries its own provenance.
+
+def _shape_leaves(shape: Any):
+    if isinstance(shape, dict):
+        for value in shape.values():
+            yield from _shape_leaves(value)
+    elif isinstance(shape, list):
+        for value in shape:
+            yield from _shape_leaves(value)
+    else:
+        yield shape
+
+
+def _shape_grounded(shape: Any) -> bool:
+    """Grounded as a whole only when every leaf value derives from grounded inputs."""
+    leaves = list(_shape_leaves(shape))
+    return bool(leaves) and all(leaf == "G" for leaf in leaves)
+
+
+def _shape_leaf_state(shape: Any) -> str:
+    leaves = list(_shape_leaves(shape))
+    if not leaves:
+        return "C"
+    if all(leaf == "G" for leaf in leaves):
+        return "G"
+    if all(leaf == "C" for leaf in leaves):
+        return "C"
+    return "U"
+
+
+def _derive(shapes: list[Any]) -> str:
+    """Arithmetic over operands: any ungrounded operand taints it; constants may be operands (``p * 100``)."""
+    leaves = [leaf for shape in shapes for leaf in _shape_leaves(shape)]
+    if any(leaf not in ("G", "C") for leaf in leaves):
+        return "U"
+    return "G" if "G" in leaves else "C"
+
+
+def _all_of(shapes: list[Any]) -> str:
+    """Selection/aggregation over candidates: grounded only when every candidate is grounded."""
+    leaves = [leaf for shape in shapes for leaf in _shape_leaves(shape)]
+    if leaves and all(leaf == "G" for leaf in leaves):
+        return "G"
+    if all(leaf == "C" for leaf in leaves):
+        return "C"
+    return "U"
+
+
+def _shape_has_goal_label(shape: Any) -> bool:
+    return any(leaf == "L" for leaf in _shape_leaves(shape))
+
+
+def _shape_replace_goal_labels(shape: Any, replacement: str) -> Any:
+    """Replace goal-label leaves, preserving container structure and all non-label provenance."""
+    if shape == "L":
+        return replacement
+    if isinstance(shape, dict):
+        return {key: _shape_replace_goal_labels(value, replacement) for key, value in shape.items()}
+    if isinstance(shape, list):
+        return [_shape_replace_goal_labels(value, replacement) for value in shape]
+    return shape
+
+
+def _shape_after_grounded_selection(shape: Any, selector_shape: Any) -> Any:
+    """A goal label becomes evidence only through a grounded selector; otherwise it fails closed."""
+    if not _shape_has_goal_label(shape):
+        return shape
+    return _shape_replace_goal_labels(shape, "G" if _shape_grounded(selector_shape) else "U")
+
+
+def _goal_label_leaf_values(shape: Any, value: Any) -> list[str]:
+    """String values at goal-label leaves in one shaped value."""
+    if shape == "L" and isinstance(value, str):
+        return [value]
+    if isinstance(shape, dict) and isinstance(value, dict):
+        labels = []
+        for key, child_shape in shape.items():
+            if key in value:
+                labels.extend(_goal_label_leaf_values(child_shape, value[key]))
+        return labels
+    if isinstance(shape, list) and isinstance(value, (list, tuple)) and len(shape) == len(value):
+        labels = []
+        for child_shape, child_value in zip(shape, value):
+            labels.extend(_goal_label_leaf_values(child_shape, child_value))
+        return labels
+    return []
+
+
+# An origin shape mirrors a value like a provenance shape does, but its leaves are sets of
+# receipt-origin paths. ``None`` means the origin cannot be established; an empty frozenset is a
+# planner constant with no receipt origin. Container keys/indices are structural, so a field in a
+# copied object never degenerates into the union of the whole object.
+def _flatten_origin_shape(shape: Any) -> set[str] | None:
+    if shape is None:
+        return None
+    if isinstance(shape, (set, frozenset)):
+        return set(shape)
+    if isinstance(shape, dict):
+        out: set[str] = set()
+        for child in shape.values():
+            flat = _flatten_origin_shape(child)
+            if flat is None:
+                return None
+            out.update(flat)
+        return out
+    if isinstance(shape, list):
+        out = set()
+        for child in shape:
+            flat = _flatten_origin_shape(child)
+            if flat is None:
+                return None
+            out.update(flat)
+        return out
+    return None
+
+
+def _merge_origin_shapes(shapes: list[Any]) -> frozenset[str] | None:
+    out: set[str] = set()
+    for shape in shapes:
+        flat = _flatten_origin_shape(shape)
+        if flat is None:
+            return None
+        out.update(flat)
+    return frozenset(out)
+
+
+def _origin_path(parts: list[Any]) -> str:
+    return ".".join(str(part) for part in parts)
+
+
+def _origin_shape_from_value(value: Any, parts: list[Any]) -> Any:
+    """Per-leaf receipt origins for a value rooted at *parts* in one receipt."""
+    if isinstance(value, dict):
+        return {str(key): _origin_shape_from_value(child, [*parts, str(key)]) for key, child in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_origin_shape_from_value(child, [*parts, index]) for index, child in enumerate(value)]
+    return frozenset({_origin_path(parts)})
+
+
+def _origin_shape_at(shape: Any, path: list[str]) -> Any:
+    """Select an origin sub-path; an opaque leaf is a conservative superset of its sub-paths."""
+    cur = shape
+    for part in path:
+        if isinstance(cur, dict):
+            if part not in cur:
+                return None
+            cur = cur[part]
+        elif isinstance(cur, list):
+            if not part.isdigit() or int(part) >= len(cur):
+                return None
+            cur = cur[int(part)]
+        elif isinstance(cur, (set, frozenset)):
+            return cur
+        else:
+            return None
+    return cur
+
+
+def _origin_elements(shape: Any, value: Any) -> list[Any]:
+    """Element origin shapes for a sequence, using the whole-sequence union only as a superset."""
+    if not isinstance(value, (list, tuple)):
+        return []
+    if isinstance(shape, list) and len(shape) == len(value):
+        return list(shape)
+    flat = _flatten_origin_shape(shape)
+    if flat is None:
+        return [None] * len(value)
+    return [frozenset(flat)] * len(value)
+
+
+def _origin_shape_state(shape: Any) -> str:
+    if isinstance(shape, (set, frozenset)):
+        return "G" if shape else "C"
+    if isinstance(shape, (dict, list)):
+        if not shape:
+            return "C"
+        children = shape.values() if isinstance(shape, dict) else shape
+        states = [_origin_shape_state(child) for child in children]
+        if all(state == "G" for state in states):
+            return "G"
+        if all(state == "C" for state in states):
+            return "C"
+    return "U"
+
+
+def _merge_grounded_origins(shapes: list[Any]) -> frozenset[str] | None:
+    out: set[str] = set()
+    for shape in shapes:
+        flat = _flatten_origin_shape(shape)
+        if flat is None:
+            return None
+        out.update(flat)
+    return frozenset(out)
+
+
+def _matched_element_origin(shape: Any, values: Any, item: Any) -> frozenset[str] | None:
+    """Attribute one selected sequence item, merging only genuinely indistinguishable duplicates."""
+    elements = _origin_elements(shape, values)
+    if not elements:
+        return None
+    if isinstance(item, (dict, list, tuple)):
+        indexes = [i for i, value in enumerate(values) if value is item]
+        if not indexes:
+            indexes = [i for i, value in enumerate(values) if _same_value(value, item)]
+    else:
+        indexes = [i for i, value in enumerate(values) if _same_value(value, item)]
+    if not indexes:
+        return None
+    return _merge_origin_shapes([elements[i] for i in indexes])
+
+
+class OriginEvaluator:
+    """Value-aware per-path origin interpretation of a compute expression.
+
+    Helper parameters such as filter literals and key paths are addressing/selection parameters:
+    they do not become origins of the selected record. When selection cannot be attributed, the
+    whole input union is used only when it is a proven superset; otherwise the result is unknown.
+    """
+
+    def __init__(self, input_origins: dict[str, Any], inputs: dict[str, Any], *,
+                 inherit_grounded_constants: bool = False, label_if_validator: Any = None):
+        self.input_origins = input_origins
+        self.inputs = inputs
+        # Kept for constructor compatibility: arbitrary constants never inherit origins.  Only
+        # control literals (None/bool) and labels validated through label_binding may do so.
+        self.inherit_grounded_constants = inherit_grounded_constants
+        self.label_if_validator = label_if_validator
+
+    def _value(self, node: ast.AST) -> Any:
+        return evaluate(ast.unparse(node), self.inputs)
+
+    def shape(self, node: ast.AST) -> Any:
+        if isinstance(node, ast.Expression):
+            return self.shape(node.body)
+        if isinstance(node, ast.Constant):
+            return frozenset()
+        if isinstance(node, ast.Name):
+            return self.input_origins.get(node.id)
+        if isinstance(node, (ast.List, ast.Tuple)):
+            return [self.shape(child) for child in node.elts]
+        if isinstance(node, ast.Dict):
+            out: dict[str, Any] = {}
+            for key, child in zip(node.keys, node.values):
+                if not isinstance(key, ast.Constant) or not isinstance(key.value, str):
+                    return None
+                out[key.value] = self.shape(child)
+            return out
+        if isinstance(node, ast.IfExp):
+            test_shape = self.shape(node.test)
+            try:
+                branch = node.body if self._value(node.test) else node.orelse
+                self._value(branch)
+            except Exception:  # noqa: BLE001 - unknown branch: use the conservative union
+                return _merge_origin_shapes([self.shape(node.body), self.shape(node.orelse)])
+            branch_shape = self.shape(branch)
+            if _origin_shape_state(test_shape) == "G":
+                control_literal = (isinstance(branch, ast.Constant)
+                                   and (branch.value is None or isinstance(branch.value, bool)))
+                validated_label = False
+                if isinstance(branch, ast.Constant) and isinstance(branch.value, str) and self.label_if_validator is not None:
+                    try:
+                        validated_label = bool(self.label_if_validator(node))
+                    except Exception:  # noqa: BLE001 - label evidence fails closed
+                        validated_label = False
+                if control_literal or validated_label:
+                    return _merge_origin_shapes([test_shape])
+            return branch_shape
+        if isinstance(node, ast.BoolOp):
+            try:
+                for index, value_node in enumerate(node.values):
+                    truthy = bool(self._value(value_node))
+                    last = index == len(node.values) - 1
+                    if (last or (isinstance(node.op, ast.And) and not truthy)
+                            or (isinstance(node.op, ast.Or) and truthy)):
+                        return self.shape(value_node)
+            except Exception:  # noqa: BLE001
+                pass
+            return _merge_origin_shapes([self.shape(value) for value in node.values])
+        if isinstance(node, ast.Subscript):
+            base = self.shape(node.value)
+            try:
+                index = self._value(node.slice)
+            except Exception:  # noqa: BLE001
+                return None
+            if isinstance(index, bool) or not isinstance(index, (str, int, float)):
+                return None
+            if isinstance(base, dict):
+                return base.get(index) if isinstance(index, str) else None
+            if isinstance(base, list):
+                if not isinstance(index, int) or isinstance(index, bool):
+                    return None
+                try:
+                    return base[index]
+                except IndexError:
+                    return None
+            return base if isinstance(base, (set, frozenset)) else None
+        if isinstance(node, ast.Attribute):
+            base = self.shape(node.value)
+            if isinstance(base, dict):
+                return base.get(node.attr)
+            return base if isinstance(base, (set, frozenset)) else None
+        if isinstance(node, ast.Call):
+            return self._call_shape(node)
+        if isinstance(node, ast.BinOp):
+            left, right = self.shape(node.left), self.shape(node.right)
+            try:
+                left_value, right_value = self._value(node.left), self._value(node.right)
+            except Exception:  # noqa: BLE001
+                return _merge_origin_shapes([left, right])
+            sequences = (list, tuple)
+            if (isinstance(node.op, ast.Add) and isinstance(left_value, sequences)
+                    and isinstance(right_value, sequences)):
+                return _origin_elements(left, left_value) + _origin_elements(right, right_value)
+            return _merge_origin_shapes([left, right])
+        shapes = [self.shape(child) for child in ast.iter_child_nodes(node) if isinstance(child, ast.expr)]
+        return _merge_origin_shapes(shapes)
+
+    def _call_name(self, node: ast.Call) -> tuple[str, list[Any]]:
+        if isinstance(node.func, ast.Name):
+            return node.func.id, []
+        if isinstance(node.func, ast.Attribute) and node.func.attr == "join":
+            return "join", [self.shape(node.func.value)]
+        return "", [self.shape(node.func)]
+
+    def _replace_shape(self, receiver_node: ast.AST, old_node: ast.AST, new_node: ast.AST,
+                       count_node: ast.AST | None, parameter_nodes: list[ast.AST]) -> Any:
+        receiver_shape = self.shape(receiver_node)
+        old_shape = self.shape(old_node)
+        new_shape = self.shape(new_node)
+        try:
+            text = self._value(receiver_node)
+            old = self._value(old_node)
+            new = self._value(new_node)
+            count = self._value(count_node) if count_node is not None else -1
+            result = replace(text, old, new, count)
+        except Exception:  # noqa: BLE001 - replacement behavior cannot be proven
+            return None
+        if result == text:
+            return receiver_shape
+        if _origin_shape_state(receiver_shape) != "G":
+            return None
+        if new != "" and _origin_shape_state(new_shape) != "G":
+            return None
+        shapes = [receiver_shape, old_shape, new_shape]
+        if count_node is not None:
+            shapes.append(self.shape(count_node))
+        shapes.extend(self.shape(parameter) for parameter in parameter_nodes)
+        return _merge_origin_shapes(shapes)
+
+    def _call_shape(self, node: ast.Call) -> Any:
+        name, func_inputs = self._call_name(node)
+        args = list(node.args)
+        if isinstance(node.func, ast.Attribute) and node.func.attr == "replace":
+            if len(args) < 2:
+                return None
+            return self._replace_shape(
+                node.func.value, args[0], args[1], args[2] if len(args) > 2 else None,
+                args[3:] + [keyword.value for keyword in node.keywords],
+            )
+        if name == "replace" and args:
+            if len(args) < 3:
+                return None
+            return self._replace_shape(
+                args[0], args[1], args[2], args[3] if len(args) > 3 else None,
+                args[4:] + [keyword.value for keyword in node.keywords] + func_inputs,
+            )
+        if name in ("first", "last") and args:
+            return self._index_selection_shape(node, name, args)
+        if name in ("min", "max", "sorted") and args:
+            return self._selection_shape(node, args)
+        if name == "where" and args:
+            return self._where_shape(node, args)
+        if name == "pluck" and len(args) >= 2:
+            return self._pluck_shape(node, args)
+        if name == "get" and args:
+            return self._get_shape(node, args)
+        if name in ("any", "all") and args:
+            return self._any_all_shape(node, args)
+        if name == "zip":
+            return self._zip_shape(node)
+        if name == "enumerate" and args:
+            return self._enumerate_shape(node, args)
+        if name == "list" and args:
+            shape = self.shape(args[0])
+            try:
+                value = self._value(args[0])
+            except Exception:  # noqa: BLE001
+                value = None
+            if isinstance(shape, list) and isinstance(value, (list, tuple)) and len(shape) == len(value):
+                return list(shape)
+        shapes = [self.shape(arg) for arg in args]
+        shapes.extend(self.shape(keyword.value) for keyword in node.keywords)
+        shapes.extend(func_inputs)
+        return _merge_origin_shapes(shapes)
+
+    def _index_selection_shape(self, node: ast.Call, name: str, args: list[ast.expr]) -> Any:
+        seq_shape = self.shape(args[0])
+        try:
+            seq_value = self._value(args[0])
+            result = self._value(node)
+        except Exception:  # noqa: BLE001
+            return None
+        if not isinstance(seq_value, (list, tuple)):
+            return None
+        if seq_value:
+            elements = _origin_elements(seq_shape, seq_value)
+            index = 0 if name == "first" else len(seq_value) - 1
+            return elements[index] if index < len(elements) else None
+        default_value = None
+        if len(args) > 1:
+            try:
+                default_value = self._value(args[1])
+            except Exception:  # noqa: BLE001
+                return None
+            if default_value is not None and default_value != {} and default_value != []:
+                return self.shape(args[1])
+        if default_value is None or default_value == {} or default_value == []:
+            return _merge_origin_shapes([seq_shape])
+        return frozenset() if result is None else None
+
+    def _selection_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        seq_shape = self.shape(args[0])
+        try:
+            seq_value = self._value(args[0])
+            result = self._value(node)
+        except Exception:  # noqa: BLE001
+            return None
+        if not isinstance(seq_value, (list, tuple)):
+            return None
+        if isinstance(result, list):
+            return [_matched_element_origin(seq_shape, seq_value, item) for item in result]
+        return _matched_element_origin(seq_shape, seq_value, result)
+
+    def _where_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        seq_shape = self.shape(args[0])
+        try:
+            seq_value = self._value(args[0])
+            result = self._value(node)
+        except Exception:  # noqa: BLE001
+            return None
+        if not isinstance(seq_value, (list, tuple)) or not isinstance(result, list):
+            return None
+        if not result:
+            return _merge_origin_shapes([seq_shape])
+        return [_matched_element_origin(seq_shape, seq_value, item) for item in result]
+
+    def _pluck_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        seq_shape = self.shape(args[0])
+        try:
+            seq_value = self._value(args[0])
+            key_path = self._value(args[1])
+            result = self._value(node)
+        except Exception:  # noqa: BLE001
+            return None
+        if not isinstance(seq_value, (list, tuple)) or not isinstance(result, list) or not isinstance(key_path, str):
+            return None
+        parts = key_path.split(".")
+        elements = _origin_elements(seq_shape, seq_value)
+        return [_origin_shape_at(element, parts) for element in elements]
+
+
+    @staticmethod
+    def _keyword_node(node: ast.Call, name: str) -> ast.expr | None:
+        for keyword in node.keywords:
+            if keyword.arg == name:
+                return keyword.value
+        return None
+
+    def _get_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        if len(args) < 2 or len(args) > 3:
+            return None
+        default_node = args[2] if len(args) > 2 else self._keyword_node(node, "default")
+        if len(args) > 2 and self._keyword_node(node, "default") is not None:
+            return None
+        obj_shape = self.shape(args[0])
+        try:
+            obj_value = self._value(args[0])
+            path = self._value(args[1])
+            if obj_value is None:
+                found = False
+                parts = []
+            else:
+                _value, found = _path_value_or_default(obj_value, path, None)
+                parts = _path_parts(obj_value, path) if found else []
+            default_value = self._value(default_node) if default_node is not None else None
+        except Exception:  # noqa: BLE001 - unknown path/existence: origin fails closed
+            return None
+        if found:
+            return _origin_shape_at(obj_shape, parts)
+        if default_value is None and _origin_shape_state(obj_shape) == "G":
+            return _merge_origin_shapes([obj_shape])
+        if default_node is None:
+            return frozenset()
+        return self.shape(default_node)
+
+    def _any_all_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        if len(args) != 1 or node.keywords:
+            return None
+        try:
+            values = self._value(args[0])
+            result = self._value(node)
+        except Exception:  # noqa: BLE001
+            return None
+        if not isinstance(values, (list, tuple)) or not isinstance(result, bool):
+            return None
+        elements = _origin_elements(self.shape(args[0]), values)
+        if len(elements) != len(values):
+            return None
+        if not values:
+            return frozenset()
+        states = [_origin_shape_state(shape) for shape in elements]
+        truthy = [bool(value) for value in values]
+        name = node.func.id if isinstance(node.func, ast.Name) else ""
+        witnesses = [index for index, yes in enumerate(truthy) if yes] if result else [
+            index for index, yes in enumerate(truthy) if not yes]
+        if (name == "any" and result) or (name == "all" and not result):
+            grounded = [elements[index] for index in witnesses if states[index] == "G"]
+            if grounded:
+                return _merge_grounded_origins(grounded)
+            return frozenset() if all(state == "C" for state in states) else None
+        if all(state == "G" for state in states):
+            return _merge_grounded_origins(elements)
+        return frozenset() if all(state == "C" for state in states) else None
+
+    def _zip_inputs(self, node: ast.Call) -> list[tuple[Any, Any]] | None:
+        inputs: list[tuple[Any, Any]] = []
+        for arg in node.args:
+            if isinstance(arg, ast.Starred):
+                try:
+                    expanded = self._value(arg.value)
+                except Exception:  # noqa: BLE001
+                    return None
+                if not isinstance(expanded, (list, tuple)):
+                    return None
+                shape = self.shape(arg.value)
+                shapes = _origin_elements(shape, expanded)
+                if len(shapes) != len(expanded):
+                    return None
+                for value, item_shape in zip(expanded, shapes):
+                    inputs.append((value, item_shape))
+            else:
+                try:
+                    value = self._value(arg)
+                except Exception:  # noqa: BLE001
+                    return None
+                inputs.append((value, self.shape(arg)))
+        return inputs
+
+    def _zip_shape(self, node: ast.Call) -> Any:
+        inputs = self._zip_inputs(node)
+        if inputs is None:
+            return None
+        if not inputs:
+            return []
+        sequences = []
+        for value, shape in inputs:
+            if not isinstance(value, (list, tuple)):
+                return None
+            sequences.append((value, _origin_elements(shape, value)))
+        width = min(len(value) for value, _shapes in sequences)
+        if len(sequences) * width > MAX_TOTAL_CELLS:
+            return None
+        out = []
+        for index in range(width):
+            row = []
+            for value, shapes in sequences:
+                row.append(shapes[index] if index < len(shapes) else None)
+            out.append(row)
+        return out
+
+    def _enumerate_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        if not args:
+            return None
+        start_node = args[1] if len(args) > 1 else self._keyword_node(node, "start")
+        if len(args) > 1 and self._keyword_node(node, "start") is not None:
+            return None
+        try:
+            values = self._value(args[0])
+            if start_node is not None:
+                self._value(start_node)
+            result = self._value(node)
+        except Exception:  # noqa: BLE001
+            return None
+        if not isinstance(values, (list, tuple)) or not isinstance(result, list):
+            return None
+        index_shape = self.shape(start_node) if start_node is not None else frozenset()
+        elements = _origin_elements(self.shape(args[0]), values)
+        if len(elements) != len(result) or len(result) * 2 > MAX_TOTAL_CELLS:
+            return None
+        out = []
+        for element in elements:
+            out.append([index_shape, element])
+        return out
+
+
+# Helpers whose result is one (or a reordering) of their input elements, and helpers whose result
+# aggregates or converts their first (data) argument. Other arguments are parameters (key, default,
+# ndigits, path, comparison value) and may be planner constants, but never ungrounded values.
+_SELECTOR_HELPERS = {"first", "min", "max", "sorted"}
+_AGGREGATE_HELPERS = {"sum", "len", "round", "abs", "int", "float", "str", "bool", "list", "join", "pluck", "where"}
+_TRANSFORM_HELPERS = {
+    "lower", "upper", "strip", "lstrip", "rstrip", "removeprefix", "removesuffix",
+    "startswith", "endswith", "split", "any", "all", "replace",
+    "date_iso", "parse_date", "fromisoformat", "strptime", "date_diff_days", "days_between",
+}
+
+# Comparative language is domain-independent ordering evidence.  Output keys such as max_tablet do
+# not match these word-boundary patterns because '_' is a word character.  Bare more/most/less/least
+# are deliberately absent from the generic patterns: their object determines the metric, so they are
+# resolved separately and unresolved uses fail closed.
+_MAX_ORDER_RE = re.compile(
+    r"\b(?:max|maximum|maximal|greatest|highest|largest|biggest|higher|greater|larger|"
+    r"bigger|longer|longest)\b",
+    re.I,
+)
+_MIN_ORDER_RE = re.compile(
+    r"\b(?:min|minimum|minimal|lowest|smallest|fewest|lower|smaller|fewer|shorter|shortest)\b",
+    re.I,
+)
+_MODIFIER_RE = r"(?:(more|most|less|least)\s+)?"
+_COST_MIN_ORDER_RE = re.compile(
+    r"\b" + _MODIFIER_RE +
+    r"(?:affordable|cheap|cheaper|cheapest|inexpensive|low(?:er|est)?(?:\s+|-)cost|"
+    r"low(?:\s+|-)priced|budget(?:\s+|-)friendly)\b",
+    re.I,
+)
+_COST_MAX_ORDER_RE = re.compile(
+    r"\b" + _MODIFIER_RE +
+    r"(?:expensive|costly|costlier|costliest|pricey|pricier|priciest|"
+    r"high(?:er|est)?(?:\s+|-)cost|high(?:\s+|-)priced)\b",
+    re.I,
+)
+_TIME_MIN_ORDER_RE = re.compile(
+    r"\b" + _MODIFIER_RE + r"(?:earlier|earliest|older|oldest|first|sooner|soonest)\b",
+    re.I,
+)
+_TIME_MAX_ORDER_RE = re.compile(
+    r"\b" + _MODIFIER_RE + r"(?:later|latest|newer|newest|last)\b",
+    re.I,
+)
+_UNRESOLVED_ORDER_RE = re.compile(
+    r"\b(?:better|best|worse|worst|preferable|preferred|superior|inferior)\b",
+    re.I,
+)
+_MORE_ORDER_RE = re.compile(r"\b(?:more|most|less|least)\b", re.I)
+
+
+def _normalized_alnum_token(token: str) -> tuple[str, ...]:
+    """Structured alphabetic/numeric components, with leading zeros normalized per component."""
+    components = []
+    for piece in re.findall(r"[A-Za-z]+|[0-9]+", token.casefold()):
+        if piece.isdigit():
+            components.append(piece.lstrip("0") or "0")
+        else:
+            components.append(piece)
+    return tuple(components)
+
+
+_LABEL_FILLER_TOKENS = {"release", "version"}
+_LABEL_TOKEN_RE = re.compile(r"[A-Za-z0-9]+")
+
+
+def _label_tokens(text: str) -> list[tuple[tuple[str, ...], str, int, int]]:
+    """Structured alphanumeric tokens, omitting non-identifying release/version filler words."""
+    tokens = []
+    for match in _LABEL_TOKEN_RE.finditer(text or ""):
+        original = match.group(0)
+        if original.casefold() in _LABEL_FILLER_TOKENS:
+            continue
+        tokens.append((_normalized_alnum_token(original), original, match.start(), match.end()))
+    return tokens
+
+
+def _label_core_match_spans(label: str, text: str) -> list[tuple[int, int, int, int]]:
+    """Contiguous normalized token spans whose structured alphanumeric core equals the label's.
+
+    Components are compared at alphabetic/numeric transition boundaries rather than as one
+    concatenated string, so ``go1.20`` and ``go12.0`` remain distinct.  Punctuation and the
+    filler words ``release``/``version`` may differ (``PEP-0008`` still matches ``PEP 8``),
+    but a match can never end in the middle of an original alphanumeric token.
+    """
+    label_tokens = [
+        _normalized_alnum_token(token)
+        for token in re.findall(r"[a-z0-9]+", (label or "").casefold())
+        if token.casefold() not in _LABEL_FILLER_TOKENS
+    ]
+    label_core = tuple(component for token in label_tokens for component in token)
+    text_tokens = _label_tokens(text)
+    if not label_core or not text_tokens:
+        return []
+
+    flat_text: list[str] = []
+    token_starts: list[int] = []
+    boundary_to_token_end: dict[int, int] = {}
+    for index, (components, _original, _start, _end) in enumerate(text_tokens):
+        token_starts.append(len(flat_text))
+        flat_text.extend(components)
+        boundary_to_token_end[len(flat_text)] = index + 1
+
+    spans = []
+    width = len(label_core)
+    for start, flat_start in enumerate(token_starts):
+        flat_end = flat_start + width
+        end = boundary_to_token_end.get(flat_end)
+        if end is not None and tuple(flat_text[flat_start:flat_end]) == label_core:
+            spans.append((start, end, text_tokens[start][2], text_tokens[end - 1][3]))
+    return spans
+
+
+def _label_core_spans(label: str, text: str) -> list[tuple[int, int]]:
+    """Normalized token spans for a candidate label in text."""
+    return [(start, end) for start, end, _char_start, _char_end in _label_core_match_spans(label, text)]
+
+
+def _specific_label_matches(labels: set[str] | frozenset[str], text: str) -> set[str]:
+    """Labels identified in text, preferring a longer overlapping contestant phrase."""
+    matches: list[tuple[str, tuple[int, int]]] = []
+    for label in labels:
+        for span in _label_core_spans(label, text):
+            matches.append((label, span))
+    specific = set()
+    for label, span in matches:
+        contained = any(
+            other != label and other_span[0] <= span[0] and span[1] <= other_span[1]
+            and other_span != span
+            for other, other_span in matches
+        )
+        if not contained:
+            specific.add(label)
+    return specific
+
+
+class ProvenanceEvaluator:
+    """Conservative abstract interpretation of a compute expression over input provenance."""
+
+    def __init__(self, names: dict[str, str], inputs: dict[str, Any], goal_text: str = "",
+                 input_origins: dict[str, Any] | None = None,
+                 label_binding: Any = None, origin_canonicalizer: Any = None,
+                 inherit_grounded_literals: bool = False):
+        self.names = names
+        self.inputs = inputs
+        self.goal_text = goal_text or ""
+        self.input_origins = input_origins or {}
+        self.label_binding = label_binding
+        self.origin_canonicalizer = origin_canonicalizer
+        self.inherit_grounded_literals = inherit_grounded_literals
+        self._valid_goal_label_if_cache: dict[int, bool] = {}
+
+    def _value(self, node: ast.AST) -> Any:
+        return evaluate(ast.unparse(node), self.inputs)
+
+    def shape(self, node: ast.AST) -> Any:
+        if isinstance(node, ast.Expression):
+            return self.shape(node.body)
+        if isinstance(node, ast.Constant):
+            if (isinstance(node.value, str) and node.value.strip()
+                    and _label_core_match_spans(node.value, self.goal_text)):
+                return "L"
+            return "C"
+        if isinstance(node, ast.Name):
+            return self.names.get(node.id, "U")
+        if isinstance(node, (ast.List, ast.Tuple)):
+            return [self.shape(e) for e in node.elts]
+        if isinstance(node, ast.Dict):
+            out: dict[str, Any] = {}
+            for key, value in zip(node.keys, node.values):
+                if not isinstance(key, ast.Constant) or not isinstance(key.value, str):
+                    return "U"
+                out[key.value] = self.shape(value)
+            return out
+        if isinstance(node, ast.IfExp):
+            test_shape = self.shape(node.test)
+            try:
+                branch = node.body if self._value(node.test) else node.orelse
+                self._value(branch)
+            except Exception:  # noqa: BLE001 - unknown branch: grounded only if both branches are
+                body = self._label_selection_shape(node, node.body, test_shape)
+                orelse = self._label_selection_shape(node, node.orelse, test_shape)
+                return "G" if _shape_grounded(body) and _shape_grounded(orelse) else "U"
+            if _shape_grounded(test_shape):
+                control_literal = (isinstance(branch, ast.Constant)
+                                   and (branch.value is None or isinstance(branch.value, bool)))
+                selected_literal = self.inherit_grounded_literals and isinstance(branch, ast.Constant)
+                if control_literal or selected_literal:
+                    return _derive([test_shape])
+            return self._label_selection_shape(node, branch, test_shape)
+        if isinstance(node, ast.BoolOp):
+            try:
+                for i, value_node in enumerate(node.values):
+                    truthy = bool(self._value(value_node))
+                    last = i == len(node.values) - 1
+                    if (last or (isinstance(node.op, ast.And) and not truthy)
+                            or (isinstance(node.op, ast.Or) and truthy)):
+                        return self.shape(value_node)
+            except Exception:  # noqa: BLE001 - unknown operand: grounded only if all operands are
+                pass
+            shapes = [self.shape(v) for v in node.values]
+            return "G" if all(_shape_grounded(s) for s in shapes) else "U"
+        if isinstance(node, ast.Subscript):
+            base = self.shape(node.value)
+            index_node = node.slice
+            constant_index = isinstance(index_node, ast.Constant) and isinstance(index_node.value, (str, int))
+            index_shape = "C" if constant_index else self.shape(index_node)
+            if isinstance(base, (dict, list)):
+                try:
+                    index = self._value(index_node)
+                except Exception:  # noqa: BLE001
+                    index = None
+                if isinstance(base, dict) and isinstance(index, str):
+                    return base.get(index, "U")
+                if isinstance(base, list) and isinstance(index, int) and not isinstance(index, bool):
+                    try:
+                        return base[index]
+                    except IndexError:
+                        return "U"
+                return "G" if _shape_grounded(base) and _derive([index_shape]) != "U" else "U"
+            # A constant dict/list key is addressing syntax, not answer evidence; the selected
+            # element carries its container's provenance.
+            return "U" if _derive([index_shape]) == "U" else base
+        if isinstance(node, ast.Attribute):
+            base = self.shape(node.value)
+            if isinstance(base, dict):
+                return base.get(node.attr, "U")
+            if isinstance(base, list):
+                return "U"
+            return base
+        if isinstance(node, ast.Call):
+            return self._call_shape(node)
+        if isinstance(node, ast.JoinedStr):
+            formatted = []
+            constant_text = []
+            for part in node.values:
+                if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                    constant_text.append(part.value)
+                elif isinstance(part, ast.FormattedValue):
+                    formatted.append(self.shape(part.value))
+                    if part.format_spec is not None:
+                        formatted.append(self.shape(part.format_spec))
+                else:
+                    return "U"
+            if not formatted:
+                text = "".join(constant_text)
+                if text.strip() and _label_core_match_spans(text, self.goal_text):
+                    return "L"
+                return "C"
+            return _derive(["C"] * len(constant_text) + formatted)
+        if isinstance(node, ast.BinOp):
+            return self._binop_shape(node)
+        children: list[Any] = []
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.expr):
+                children.append(self.shape(child))
+        return _derive(children)
+
+    def _label_selection_shape(self, if_node: ast.IfExp, branch: ast.AST, test_shape: Any) -> Any:
+        """A goal label is evidence only for a valid candidate choice and comparison."""
+        shape = self.shape(branch)
+        if not _shape_has_goal_label(shape):
+            return shape
+        ok = self._valid_goal_label_if(if_node) and _shape_grounded(test_shape)
+        return _shape_replace_goal_labels(shape, "G" if ok else "U")
+
+    @staticmethod
+    def _whole_label_matches(label: str, text: str) -> list[re.Match[str]]:
+        return list(re.finditer(r"(?<!\w)" + re.escape(label) + r"(?!\w)", text))
+
+    def _label_has_standalone_goal_occurrence(self, label: str) -> bool:
+        """Whether ``label`` occurs as its own contestant phrase, not only inside a longer one.
+
+        Matching uses normalized alphanumeric tokens, so ``go1.20`` and ``Go 1.20`` are
+        the same surface form and the filler words ``release``/``version`` do not prevent
+        a version label from matching.  An occurrence adjacent to a capitalized/numeric
+        non-function word is still treated as part of that longer candidate phrase.
+        """
+        stopwords = {
+            "a", "an", "and", "are", "as", "between", "both", "by", "choose", "compare",
+            "determine", "each", "find", "for", "from", "in", "inspect", "is", "of", "on",
+            "open", "or", "pick", "select", "the", "then", "to", "which", "with",
+        }
+        exact_quote_spans: list[tuple[int, int]] = []
+        for quoted in re.finditer(r"(['\"])(.*?)\1", self.goal_text, flags=re.S):
+            inner = quoted.group(2)
+            if " ".join(inner.split()) == label:
+                exact_quote_spans.append((quoted.start(2), quoted.end(2)))
+        tokens = _label_tokens(self.goal_text)
+        for start, end, char_start, char_end in _label_core_match_spans(label, self.goal_text):
+            if any(qstart <= char_start and char_end <= qend for qstart, qend in exact_quote_spans):
+                return True
+            embedded = False
+            if start > 0:
+                previous = tokens[start - 1][1]
+                if re.match(r"[A-Z0-9]", previous) and previous.casefold() not in stopwords:
+                    embedded = True
+            if end < len(tokens):
+                following = tokens[end][1]
+                if re.match(r"[A-Z0-9]", following) and following.casefold() not in stopwords:
+                    embedded = True
+            if not embedded:
+                return True
+        return False
+
+    def _valid_goal_label_if(self, node: ast.IfExp) -> bool:
+        cache_key = id(node)
+        if cache_key in self._valid_goal_label_if_cache:
+            return self._valid_goal_label_if_cache[cache_key]
+        result = self._validate_goal_label_if_uncached(node)
+        self._valid_goal_label_if_cache[cache_key] = result
+        return result
+
+    def _validate_goal_label_if_uncached(self, node: ast.IfExp) -> bool:
+        branches = [node.body, node.orelse]
+        labels: list[str] = []
+        for branch in branches:
+            if not isinstance(branch, ast.Constant) or not isinstance(branch.value, str) or not branch.value.strip():
+                return False
+            labels.append(branch.value.strip())
+        if len(set(labels)) != len(labels):
+            return False
+        for label in labels:
+            # Labels must occur as whole normalized phrases in the goal.  Binding to
+            # the compared records below is what excludes partial candidates such as "Tea" for "Black Tea"
+            # when "Tea" itself is not a contestant, while still permitting a legitimate Tea/Black Tea pair.
+            if not self._label_has_standalone_goal_occurrence(label):
+                return False
+        return self._valid_label_comparison(node.test, labels)
+
+    def _origin_paths_from_shape(self, shape: Any) -> set[str] | None:
+        paths = _flatten_origin_shape(shape)
+        if paths is None or self.origin_canonicalizer is None:
+            return paths
+        return {self.origin_canonicalizer(path) for path in paths}
+
+    def _source_paths(self, node: ast.AST) -> set[str] | None:
+        """Flatten canonical value-aware per-path origins of one expression."""
+        shape = OriginEvaluator(self.input_origins, self.inputs).shape(node)
+        return self._origin_paths_from_shape(shape)
+
+    @staticmethod
+    def _paths_overlap(left: set[str], right: set[str]) -> bool:
+        for a in left:
+            for b in right:
+                if a == b or a.startswith(b + ".") or b.startswith(a + "."):
+                    return True
+        return False
+
+    def _operand_binds_label(self, operand: ast.AST, label: str, peer_operand: ast.AST | None = None,
+                             contestant_labels: frozenset[str] | None = None) -> bool:
+        if self.label_binding is None:
+            return False
+        paths = self._source_paths(operand)
+        if paths is None or not paths:
+            return False
+        peer_paths = self._source_paths(peer_operand) if peer_operand is not None else None
+        if peer_operand is not None and (peer_paths is None or not peer_paths):
+            return False
+        try:
+            return bool(self.label_binding(
+                frozenset(paths), label,
+                frozenset(peer_paths) if peer_paths is not None else None,
+                contestant_labels,
+            ))
+        except Exception:  # noqa: BLE001 - label evidence fails closed
+            return False
+
+    @staticmethod
+    def _flip_direction(direction: str) -> str:
+        return "min" if direction == "max" else "max"
+
+    def _requested_order_directions(self) -> tuple[set[str], bool, bool]:
+        """Return ``(directions, explicit, unresolved)`` extracted from the goal text."""
+        goal = self.goal_text.casefold()
+        directions: set[str] = set()
+        explicit = False
+        unresolved = False
+        masked = goal
+
+        def blank(match: re.Match[str]) -> None:
+            nonlocal masked
+            masked = masked[:match.start()] + " " * (match.end() - match.start()) + masked[match.end():]
+
+        def add_specific(pattern: re.Pattern[str], base_direction: str) -> None:
+            nonlocal explicit
+            for match in pattern.finditer(goal):
+                explicit = True
+                direction = base_direction
+                modifier = (match.group(1) or "").casefold()
+                if modifier in {"less", "least"}:
+                    direction = self._flip_direction(direction)
+                directions.add(direction)
+                blank(match)
+
+        # Specific inverse/direct meanings win over the bare modifier: "more affordable" means the
+        # minimum price, while "more expensive" means the maximum.
+        add_specific(_COST_MIN_ORDER_RE, "min")
+        add_specific(_COST_MAX_ORDER_RE, "max")
+        add_specific(_TIME_MIN_ORDER_RE, "min")
+        add_specific(_TIME_MAX_ORDER_RE, "max")
+
+        if _UNRESOLVED_ORDER_RE.search(masked):
+            explicit = True
+            unresolved = True
+
+        for pattern, direction in ((_MAX_ORDER_RE, "max"), (_MIN_ORDER_RE, "min")):
+            for match in pattern.finditer(masked):
+                explicit = True
+                directions.add(direction)
+                blank(match)
+
+        for match in _MORE_ORDER_RE.finditer(masked):
+            explicit = True
+            directions.add("max" if match.group(0).casefold() in {"more", "most"} else "min")
+            blank(match)
+
+        return directions, explicit, unresolved
+
+    def _requested_order_direction(self) -> str | None:
+        """The extremum requested by the goal, or ``unresolved`` for an unknown comparison.
+
+        Inverse-cost and temporal words carry their own polarity (``more affordable`` is a minimum,
+        while ``more expensive`` is a maximum).  Other ``more``/``less`` phrases select a maximum or
+        minimum of their stated metric.  Judgment words such as ``better`` do not state which metric
+        or ordering to use, so label evidence fails closed rather than guessing.
+        """
+        directions, explicit, unresolved = self._requested_order_directions()
+        if unresolved or len(directions) > 1:
+            return "unresolved" if explicit else None
+        if len(directions) == 1:
+            return next(iter(directions))
+        return None
+
+    def _valid_label_comparison(self, node: ast.AST, labels: list[str]) -> bool:
+        if not isinstance(node, ast.Compare) or len(node.ops) != 1 or len(node.comparators) != 1:
+            return False
+        if not isinstance(node.ops[0], (ast.Lt, ast.LtE, ast.Gt, ast.GtE)):
+            return False
+        left_node = node.left
+        right_node = node.comparators[0]
+        try:
+            if ast.unparse(left_node) == ast.unparse(right_node):
+                return False
+            left_value = self._value(left_node)
+            right_value = self._value(right_node)
+        except Exception:  # noqa: BLE001
+            return False
+        # Equality does not select a winner for either branch, even under <=/>=.
+        try:
+            if left_value == right_value:
+                return False
+        except Exception:  # noqa: BLE001
+            return False
+        left_shape = self.shape(left_node)
+        right_shape = self.shape(right_node)
+        if not (_shape_grounded(left_shape) and _shape_grounded(right_shape)):
+            return False
+        left_paths = self._source_paths(left_node)
+        right_paths = self._source_paths(right_node)
+        if left_paths is None or right_paths is None or not left_paths or not right_paths:
+            return False
+        if self._paths_overlap(left_paths, right_paths):
+            return False
+        # Branch position alone does not identify the winner.  When the goal asks for a maximum,
+        # ``"B" if a < b else "A"`` selects the right operand in the true branch; when it asks for
+        # a minimum, the same operator selects the left operand directly.  If the goal states no
+        # extremum, retain the conservative direct reading used for neutral "which wins" comparisons.
+        direction = self._requested_order_direction()
+        if direction == "unresolved":
+            return False
+        less_than = isinstance(node.ops[0], (ast.Lt, ast.LtE))
+        inverted = ((direction == "max" and less_than)
+                    or (direction == "min" and not less_than))
+        body_operand = right_node if inverted else left_node
+        orelse_operand = left_node if inverted else right_node
+        contestants = frozenset(labels)
+        return (self._operand_binds_label(body_operand, labels[0], orelse_operand, contestants)
+                and self._operand_binds_label(orelse_operand, labels[1], body_operand, contestants))
+
+    def _selection_candidate_labels_valid(self, sequence_node: ast.AST, name: str, seq_shape: list[Any],
+                                          seq_value: list | tuple, key_parts: list[str]) -> bool:
+        """Validate planner-written contestant labels promoted by a min/max selection.
+
+        Grounded keys establish that the comparison was measured, but they do not by themselves
+        establish that a planner-written name belongs to the same candidate.  Such a label is
+        promoted only when the goal requests this selection direction, every candidate key has
+        disjoint receipt origins, the extremum is unique, and the label-binding evidence associates
+        each contestant label with its own candidate's key rather than a peer's.
+        """
+        labels_by_element = [
+            _goal_label_leaf_values(item_shape, item_value)
+            for item_shape, item_value in zip(seq_shape, seq_value)
+        ]
+        contestants = frozenset(label for labels in labels_by_element for label in labels)
+        if not contestants:
+            return True
+        directions, _explicit, unresolved = self._requested_order_directions()
+        if name not in ("min", "max") or unresolved or name not in directions:
+            return False
+        if self.label_binding is None or len(seq_value) < 2 or len(contestants) < 2:
+            return False
+
+        sequence_origin = OriginEvaluator(self.input_origins, self.inputs).shape(sequence_node)
+        element_origins = _origin_elements(sequence_origin, seq_value)
+        if len(element_origins) != len(seq_value):
+            return False
+        key_paths: list[set[str]] = []
+        key_values = []
+        key_path = ".".join(key_parts)
+        for element_origin, item in zip(element_origins, seq_value):
+            paths = self._origin_paths_from_shape(_origin_shape_at(element_origin, key_parts))
+            if not paths:
+                return False
+            key_paths.append(paths)
+            try:
+                key_values.append(_path_value(item, key_path))
+            except Exception:  # noqa: BLE001 - a missing comparison key cannot validate labels
+                return False
+        for left_index, left in enumerate(key_paths):
+            for right in key_paths[left_index + 1:]:
+                if self._paths_overlap(left, right):
+                    return False
+        try:
+            winning_key = min(key_values) if name == "min" else max(key_values)
+        except Exception:  # noqa: BLE001 - the ordering cannot validate labels
+            return False
+        winning_count = 0
+        for value in key_values:
+            try:
+                if bool(value == winning_key):
+                    winning_count += 1
+            except Exception:  # noqa: BLE001 - incomparable key values cannot validate labels
+                return False
+        if winning_count != 1:
+            return False
+
+        for index, labels in enumerate(labels_by_element):
+            if not labels:
+                continue
+            peer_paths = set()
+            for peer_index, paths in enumerate(key_paths):
+                if peer_index != index:
+                    peer_paths.update(paths)
+            for label in labels:
+                try:
+                    bound = self.label_binding(
+                        frozenset(key_paths[index]), label, frozenset(peer_paths), contestants,
+                    )
+                except Exception:  # noqa: BLE001 - label evidence fails closed
+                    return False
+                if not bound:
+                    return False
+        return True
+
+    def _binop_shape(self, node: ast.BinOp) -> Any:
+        """Arithmetic derives; sequence concatenation keeps each element's own provenance.
+
+        ``grounded_rows + [literal]`` is a list whose last element is a planner constant, so a later
+        selection that lands on it is not grounded. Any other sequence operator (repetition, or an
+        operand whose value cannot be evaluated) is grounded only when every element is.
+        """
+        left, right = self.shape(node.left), self.shape(node.right)
+        try:
+            left_value, right_value = self._value(node.left), self._value(node.right)
+        except Exception:  # noqa: BLE001 - unknown operand values: fail closed for any container
+            return _all_of([left, right])
+        sequences = (list, tuple)
+        if not isinstance(left_value, sequences) and not isinstance(right_value, sequences):
+            return _derive([left, right])
+        if isinstance(node.op, ast.Add) and isinstance(left_value, sequences) and isinstance(right_value, sequences):
+            return _element_shapes(left, left_value) + _element_shapes(right, right_value)
+        return _all_of([left, right])
+
+    def _parameter_shape(self, node: ast.AST) -> Any:
+        shape = self.shape(node)
+        return "C" if shape == "L" else shape
+
+    def _replace_shape(self, receiver_node: ast.AST, old_node: ast.AST, new_node: ast.AST,
+                       count_node: ast.AST | None, parameter_nodes: list[ast.AST],
+                       func_inputs: list[Any]) -> Any:
+        receiver_shape = self.shape(receiver_node)
+        old_shape = self.shape(old_node)
+        new_shape = self.shape(new_node)
+        try:
+            text = self._value(receiver_node)
+            old = self._value(old_node)
+            new = self._value(new_node)
+            count = self._value(count_node) if count_node is not None else -1
+            result = replace(text, old, new, count)
+        except Exception:  # noqa: BLE001 - replacement behavior cannot be proven
+            return "U"
+        if result == text:
+            return receiver_shape
+        params = []
+        if count_node is not None:
+            params.append(self._parameter_shape(count_node))
+        params.extend(self._parameter_shape(parameter) for parameter in parameter_nodes)
+        params.extend(func_inputs)
+        if any(_derive([param]) == "U" for param in params):
+            return "U"
+        if not _shape_grounded(receiver_shape):
+            return "U"
+        if new != "" and not _shape_grounded(new_shape):
+            return "U"
+        data_shapes = [receiver_shape, old_shape, new_shape]
+        return _derive(data_shapes)
+
+    def _call_shape(self, node: ast.Call) -> Any:
+        """Per-helper provenance: a selection is its selected element's; an aggregate needs grounded data."""
+        if isinstance(node.func, ast.Name):
+            name = node.func.id
+            func_inputs: list[Any] = []
+        elif isinstance(node.func, ast.Attribute) and node.func.attr == "join":
+            name = "join"  # "sep".join(values): the separator is a parameter
+            func_inputs = [self.shape(node.func.value)]
+        else:
+            name = ""
+            func_inputs = [self.shape(node.func)]
+        args = list(node.args)
+        keyword_nodes = [(kw.arg, kw.value) for kw in node.keywords]
+        keywords = [value for _name, value in keyword_nodes]
+        if isinstance(node.func, ast.Attribute) and node.func.attr == "replace":
+            if len(args) < 2:
+                return "U"
+            return self._replace_shape(
+                node.func.value, args[0], args[1], args[2] if len(args) > 2 else None,
+                args[3:] + keywords, func_inputs,
+            )
+        if name == "replace" and args:
+            if len(args) < 3:
+                return "U"
+            return self._replace_shape(
+                args[0], args[1], args[2], args[3] if len(args) > 3 else None,
+                args[4:] + keywords, func_inputs,
+            )
+        if name == "get" and args:
+            return self._get_shape(node, args)
+        if name in ("any", "all") and args:
+            return self._any_all_shape(node, args)
+        if name == "zip":
+            return self._zip_shape(node)
+        if name == "enumerate" and args:
+            return self._enumerate_shape(node, args)
+        if name in _TRANSFORM_HELPERS and args:
+            return self._transform_shape(node, name, args, keywords, func_inputs)
+        if name in _SELECTOR_HELPERS and args:
+            # first(values, default): the default is a candidate result, not a parameter.
+            n_candidates = 2 if name == "first" else 1
+            params = [self._parameter_shape(a) for a in args[n_candidates:] + keywords] + func_inputs
+            if any(_derive([p]) == "U" for p in params):
+                return "U"
+            return self._selection_shape(node, name, args[:n_candidates])
+        if name in _AGGREGATE_HELPERS and args:
+            if name == "sum":
+                return self._sum_shape(args, keyword_nodes, func_inputs)
+            params = [self._parameter_shape(a) for a in args[1:] + keywords] + func_inputs
+            if any(_derive([p]) == "U" for p in params):
+                return "U"
+            return _all_of([self.shape(args[0])])
+        # Unknown helper (or no arguments): grounded only if every input is.
+        return _all_of([self.shape(a) for a in args + keywords] + func_inputs)
+
+    @staticmethod
+    def _keyword_node(node: ast.Call, name: str) -> ast.expr | None:
+        for keyword in node.keywords:
+            if keyword.arg == name:
+                return keyword.value
+        return None
+
+    def _get_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        if len(args) < 2 or len(args) > 3:
+            return "U"
+        if _derive([self._parameter_shape(args[1])]) == "U":
+            return "U"
+        default_node = args[2] if len(args) > 2 else self._keyword_node(node, "default")
+        if len(args) > 2 and self._keyword_node(node, "default") is not None:
+            return "U"
+        obj_shape = self.shape(args[0])
+        try:
+            obj_value = self._value(args[0])
+            path = self._value(args[1])
+            if obj_value is None:
+                found = False
+                parts = []
+            else:
+                _value, found = _path_value_or_default(obj_value, path, None)
+                parts = _path_parts(obj_value, path) if found else []
+            default_value = self._value(default_node) if default_node is not None else None
+        except Exception:  # noqa: BLE001 - unknown path/existence: provenance fails closed
+            return "U"
+        if found:
+            return _shape_at(obj_shape, parts)
+        if default_value is None and _shape_grounded(obj_shape):
+            return _derive([obj_shape])
+        if default_node is None:
+            return "C"
+        return self.shape(default_node)
+
+    def _any_all_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        if len(args) != 1 or node.keywords:
+            return "U"
+        try:
+            values = self._value(args[0])
+            result = self._value(node)
+        except Exception:  # noqa: BLE001
+            return "U"
+        if not isinstance(values, (list, tuple)) or not isinstance(result, bool):
+            return "U"
+        elements = _element_shapes(self.shape(args[0]), values)
+        if len(elements) != len(values):
+            return "U"
+        if not values:
+            return "C"
+        states = [_shape_leaf_state(shape) for shape in elements]
+        truthy = [bool(value) for value in values]
+        name = node.func.id if isinstance(node.func, ast.Name) else ""
+        witnesses = [index for index, yes in enumerate(truthy) if yes] if result else [
+            index for index, yes in enumerate(truthy) if not yes]
+        if (name == "any" and result) or (name == "all" and not result):
+            if any(states[index] == "G" for index in witnesses):
+                return "G"
+            return "C" if all(state == "C" for state in states) else "U"
+        if all(state == "G" for state in states):
+            return "G"
+        return "C" if all(state == "C" for state in states) else "U"
+
+    def _zip_inputs(self, node: ast.Call) -> list[tuple[Any, Any]] | None:
+        inputs: list[tuple[Any, Any]] = []
+        for arg in node.args:
+            if isinstance(arg, ast.Starred):
+                try:
+                    expanded = self._value(arg.value)
+                except Exception:  # noqa: BLE001
+                    return None
+                if not isinstance(expanded, (list, tuple)):
+                    return None
+                shape = self.shape(arg.value)
+                shapes = _element_shapes(shape, expanded) if isinstance(expanded, (list, tuple)) else []
+                if len(shapes) != len(expanded):
+                    return None
+                for value, item_shape in zip(expanded, shapes):
+                    inputs.append((value, item_shape))
+            else:
+                try:
+                    value = self._value(arg)
+                except Exception:  # noqa: BLE001
+                    return None
+                inputs.append((value, self.shape(arg)))
+        return inputs
+
+    def _zip_shape(self, node: ast.Call) -> Any:
+        inputs = self._zip_inputs(node)
+        if inputs is None:
+            return "U"
+        if not inputs:
+            return []
+        sequences = []
+        for value, shape in inputs:
+            if not isinstance(value, (list, tuple)):
+                return "U"
+            sequences.append((value, _element_shapes(shape, value)))
+        width = min(len(value) for value, _shapes in sequences)
+        if len(sequences) * width > MAX_TOTAL_CELLS:
+            return "U"
+        out = []
+        for index in range(width):
+            row = []
+            for value, shapes in sequences:
+                row.append(shapes[index] if index < len(shapes) else "U")
+            out.append(row)
+        return out
+
+    def _enumerate_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        if not args:
+            return "U"
+        start_node = args[1] if len(args) > 1 else self._keyword_node(node, "start")
+        if len(args) > 1 and self._keyword_node(node, "start") is not None:
+            return "U"
+        start_shape = self._parameter_shape(start_node) if start_node is not None else "C"
+        if _derive([start_shape]) == "U":
+            return "U"
+        try:
+            values = self._value(args[0])
+            result = self._value(node)
+        except Exception:  # noqa: BLE001
+            return "U"
+        if not isinstance(values, (list, tuple)) or not isinstance(result, list):
+            return "U"
+        elements = _element_shapes(self.shape(args[0]), values)
+        if len(elements) != len(result) or len(result) * 2 > MAX_TOTAL_CELLS:
+            return "U"
+        index_shape = _derive([start_shape])
+        out = []
+        for element in elements:
+            out.append([index_shape, element])
+        return out
+
+    def _transform_shape(self, node: ast.Call, name: str, args: list[ast.expr],
+                         keywords: list[ast.expr], func_inputs: list[Any]) -> Any:
+        data_count = 2 if name in {"date_diff_days", "days_between"} else 1
+        if len(args) < data_count:
+            return "U"
+        params = [self._parameter_shape(a) for a in args[data_count:] + keywords] + func_inputs
+        if any(_derive([p]) == "U" for p in params):
+            return "U"
+        data_shape = _derive([self.shape(a) for a in args[:data_count]])
+        if name != "split":
+            return data_shape
+        try:
+            result = self._value(node)
+        except Exception:  # noqa: BLE001
+            return "U"
+        if not isinstance(result, list):
+            return "U"
+        return [data_shape] * len(result)
+
+    def _sum_shape(self, args: list[ast.expr], keyword_nodes: list[tuple[str | None, ast.expr]],
+                   func_inputs: list[Any]) -> Any:
+        """Provenance of sum(values, start=0, key=...).
+
+        A zero start is the additive identity: it is a parameter and does not contribute provenance.
+        A non-zero start is itself an addend wherever it appears, so it must be grounded just like every
+        element.  On a verified-empty collection a zero start therefore stays grounded (the zero records
+        the verified emptiness); on a planner-literal empty list it is only constant, never page evidence.
+        """
+        data_shape = self.shape(args[0])
+        start_node = args[1] if len(args) > 1 else None
+        parameter_nodes = list(args[2:] if len(args) > 1 else args[1:])
+        for keyword, value in keyword_nodes:
+            if keyword == "start":
+                if start_node is not None:
+                    return "U"  # duplicate start: evaluation will fail, so provenance fails closed
+                start_node = value
+            else:
+                parameter_nodes.append(value)
+        params = [self._parameter_shape(a) for a in parameter_nodes] + func_inputs
+        if any(_derive([p]) == "U" for p in params):
+            return "U"
+        contributors = [data_shape]
+        if start_node is not None:
+            start_shape = self.shape(start_node)
+            try:
+                start_value = self._value(start_node)
+                nonzero = bool(start_value != 0)
+            except Exception:  # noqa: BLE001 - cannot prove identity: treat the initializer as contributing
+                nonzero = True
+            if nonzero:
+                contributors.append(start_shape)
+        return _all_of(contributors)
+
+    def _selection_key_path(self, node: ast.Call, name: str) -> str | None:
+        key_node = node.args[1] if name in ("min", "max", "sorted") and len(node.args) > 1 else None
+        for keyword in node.keywords:
+            if keyword.arg == "key":
+                key_node = keyword.value
+        if key_node is None:
+            return None
+        try:
+            value = self._value(key_node)
+        except Exception:  # noqa: BLE001
+            return None
+        return value if isinstance(value, str) and value else None
+
+    def _selection_shape(self, node: ast.Call, name: str, candidate_nodes: list[ast.expr]) -> Any:
+        seq_shape = self.shape(candidate_nodes[0])
+        default_shape = self.shape(candidate_nodes[1]) if len(candidate_nodes) > 1 else "C"
+        try:
+            seq_value = self._value(candidate_nodes[0])
+            result = self._value(node)
+        except Exception:  # noqa: BLE001 - selection not attributable: every candidate must be grounded
+            return _all_of([seq_shape, default_shape] if name == "first" else [seq_shape])
+        if not isinstance(seq_shape, list):
+            if name == "first" and not seq_value:
+                try:
+                    default_value = self._value(candidate_nodes[1]) if len(candidate_nodes) > 1 else None
+                except Exception:  # noqa: BLE001
+                    default_value = object()
+                if default_value is None or default_value == {} or default_value == []:
+                    absence_shape = _all_of([seq_shape])
+                    if absence_shape == "G":
+                        return "G"
+                return default_shape
+            return _all_of([seq_shape])
+        if not isinstance(seq_value, (list, tuple)) or len(seq_value) != len(seq_shape):
+            return _all_of([seq_shape, default_shape] if name == "first" else [seq_shape])
+
+        key_path = self._selection_key_path(node, name)
+        key_parts = key_path.split(".") if key_path else []
+
+        def key_grounded(item_shape: Any) -> bool:
+            return bool(key_parts) and _shape_grounded(_shape_at(item_shape, key_parts))
+
+        # A winning label is comparison provenance only when every candidate's comparison key
+        # is grounded; otherwise an unmeasured candidate could have won.  Grounded keys alone do
+        # not validate planner-written labels: those must also bind to their own candidate origins
+        # in the requested min/max direction.
+        all_keys_grounded = bool(key_parts) and all(key_grounded(item_shape) for item_shape in seq_shape)
+        candidate_labels_valid = (
+            all_keys_grounded
+            and self._selection_candidate_labels_valid(candidate_nodes[0], name, seq_shape, seq_value, key_parts)
+        )
+
+        def candidate_shape(index: int) -> Any:
+            shape = seq_shape[index]
+            if all_keys_grounded and key_grounded(shape):
+                if not _shape_has_goal_label(shape) or candidate_labels_valid:
+                    return _shape_replace_goal_labels(shape, "G")
+            return shape
+
+        def attribute(item: Any) -> Any:
+            matches = [candidate_shape(i) for i, value in enumerate(seq_value) if _same_value(value, item)]
+            if len(matches) == 1:
+                return matches[0]
+            return _all_of(matches) if matches else "U"
+
+        if name == "first":
+            if seq_value:
+                return seq_shape[0]
+            try:
+                default_value = self._value(candidate_nodes[1]) if len(candidate_nodes) > 1 else None
+            except Exception:  # noqa: BLE001
+                default_value = object()
+            if default_value is None or default_value == {} or default_value == []:
+                absence_shape = _all_of([seq_shape])
+                if absence_shape == "G":
+                    return "G"
+            return default_shape
+        if name == "sorted":
+            return [attribute(item) for item in result] if isinstance(result, list) else "U"
+        return attribute(result)
+
+
+def _element_shapes(shape: Any, value: list | tuple) -> list[Any]:
+    """Per-element provenance of a sequence value; a whole-sequence leaf covers each element."""
+    if isinstance(shape, list) and len(shape) == len(value):
+        return list(shape)
+    if isinstance(shape, list):
+        return [_all_of([shape])] * len(value)
+    if isinstance(shape, dict):
+        return ["U"] * len(value)
+    return [shape] * len(value)
+
+
+def _same_value(a: Any, b: Any) -> bool:
+    try:
+        return type(a) is type(b) and a == b
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _shape_at(shape: Any, path: list[str]) -> Any:
+    cur = shape
+    for part in path:
+        if isinstance(cur, dict):
+            if part not in cur:
+                return "U"
+            cur = cur[part]
+        elif isinstance(cur, list):
+            if not part.isdigit() or int(part) >= len(cur):
+                return "U"
+            cur = cur[int(part)]
+        else:
+            return cur  # a leaf's provenance covers every sub-path of its value
+    return cur
+
+
+@dataclass(frozen=True)
+class ComputeAnalysis:
+    """Concrete value plus per-path provenance and receipt-origin shapes for one expression."""
+
+    value: Any
+    provenance: Any
+    origin_shape: Any
+
+
+def _provenance_from_origin_shape(shape: Any) -> Any:
+    if isinstance(shape, (set, frozenset)):
+        return "G" if shape else "C"
+    if isinstance(shape, dict):
+        return {key: _provenance_from_origin_shape(child) for key, child in shape.items()}
+    if isinstance(shape, list):
+        return [_provenance_from_origin_shape(child) for child in shape]
+    return "U"
+
+
+def evaluate_with_provenance(expression: str, inputs: dict[str, Any] | None = None, *,
+                             input_provenance: dict[str, Any] | None = None,
+                             input_origins: dict[str, Any] | None = None,
+                             goal_text: str = "",
+                             label_binding: Any = None,
+                             origin_canonicalizer: Any = None,
+                             inherit_grounded_literals: bool = False) -> ComputeAnalysis:
+    """Evaluate an expression and analyze how its result depends on grounded inputs.
+
+    ``input_provenance`` leaves use ``"G"`` for verified/receipt-derived inputs, ``"C"``
+    for planner constants and ``"U"`` for unknown data.  When it is omitted, non-empty
+    origin leaves imply ``"G"``, empty origin leaves imply ``"C"``, and unknown origins
+    imply ``"U"``.  ``inherit_grounded_literals`` is compatibility behavior for simple
+    conditional labels; the secure default grounds only control literals (``None`` and
+    booleans) and candidate labels validated by ``label_binding``.
+    """
+    inputs = inputs or {}
+    value = evaluate(expression, inputs)
+    tree = ast.parse(expression, mode="eval")
+    input_origins = input_origins or {}
+    if input_provenance is None:
+        input_provenance = {}
+        for name in inputs:
+            input_provenance[name] = _provenance_from_origin_shape(input_origins.get(name))
+    provenance_evaluator = ProvenanceEvaluator(
+        input_provenance,
+        inputs,
+        goal_text=goal_text,
+        input_origins=input_origins,
+        label_binding=label_binding,
+        origin_canonicalizer=origin_canonicalizer,
+        inherit_grounded_literals=inherit_grounded_literals,
+    )
+    provenance = provenance_evaluator.shape(tree)
+    origin_shape = OriginEvaluator(
+        input_origins,
+        inputs,
+        label_if_validator=provenance_evaluator._valid_goal_label_if,
+    ).shape(tree)
+    return ComputeAnalysis(value=value, provenance=provenance, origin_shape=origin_shape)
 
 
 def _decimal_digit_bound(value: int) -> int:
@@ -490,7 +2529,7 @@ class _Evaluator:
         if isinstance(node, ast.Expression):
             return self.eval(node.body)
         if isinstance(node, ast.Constant):
-            if isinstance(node.value, (bytes, complex)):
+            if node.value is not None and not isinstance(node.value, (str, int, float, bool)):
                 raise ComputeError(f"literal type {type(node.value).__name__} is not allowed")
             return _check_size(node.value)
         if isinstance(node, ast.Name):
@@ -507,8 +2546,8 @@ class _Evaluator:
                 if k is None:
                     raise ComputeError("dict unpacking is not allowed")
                 key = self.eval(k)
-                if not isinstance(key, (str, int, float, bool)) and key is not None:
-                    raise ComputeError("dict keys must be scalar JSON values")
+                if not isinstance(key, str):
+                    raise ComputeError("dict keys must be strings")
                 out[key] = self.eval(v)
             return _check_size(out)
         if isinstance(node, ast.BinOp):
@@ -607,15 +2646,38 @@ class _Evaluator:
                 if len(args) != 1:
                     raise ComputeError("join expects one list argument")
                 return _check_size(join(args[0], separator))
+            if isinstance(node.func, ast.Attribute) and node.func.attr == "replace":
+                if node.keywords:
+                    raise ComputeError("replace method does not accept keywords")
+                text = self.eval(node.func.value)
+                args = [self.eval(a) for a in node.args]
+                if len(args) not in (2, 3):
+                    raise ComputeError("replace expects two or three arguments")
+                return _check_size(replace(text, *args))
             if node.func.__class__ is not ast.Name:
                 raise ComputeError("only direct calls to allowlisted functions are allowed")
             fn = _FUNCTIONS.get(node.func.id)
             if fn is None:
                 raise ComputeError(f"function {node.func.id!r} is not allowed")
-            args = [self.eval(a) for a in node.args]
+            args = []
+            for arg_node in node.args:
+                if isinstance(arg_node, ast.Starred):
+                    if node.func.id != "zip":
+                        raise ComputeError("starred arguments are allowed only for zip")
+                    expanded = self.eval(arg_node.value)
+                    if not isinstance(expanded, (list, tuple)):
+                        raise ComputeError("zip starred argument must be a list")
+                    if len(expanded) > _MAX_ITEMS:
+                        raise ComputeError("zip starred input exceeds safety size limit")
+                    for item in expanded:
+                        args.append(item)
+                    if len(args) > _MAX_ITEMS:
+                        raise ComputeError("zip input exceeds safety size limit")
+                else:
+                    args.append(self.eval(arg_node))
             kwargs = {}
             for kw in node.keywords:
-                if kw.arg is None or kw.arg not in ("key", "reverse", "start", "ndigits", "sep"):
+                if kw.arg is None or kw.arg not in ("key", "reverse", "start", "ndigits", "sep", "default", "count", "chars", "prefix", "suffix"):
                     raise ComputeError(f"keyword {kw.arg!r} is not allowed")
                 kwargs[kw.arg] = self.eval(kw.value)
             if fn is round:
@@ -630,8 +2692,20 @@ class _Evaluator:
             if fn is str and args and _str_bound(args[0]) > _MAX_TEXT:
                 raise ComputeError("string conversion exceeds safety size limit")
             if fn is int and args and isinstance(args[0], str):
+                base = args[1] if len(args) > 1 else 10
+                if not _plain_int(base):
+                    raise ComputeError("integer conversion base must be an integer")
                 digits = args[0].strip().lstrip("+-")
-                if digits.isdigit() and int(len(digits) * 3.321928094887362) + 2 > _MAX_INT_BITS:
+                if digits[:2].casefold() in {"0x", "0o", "0b"}:
+                    digits = digits[2:]
+                digits = digits.replace("_", "").lstrip("0") or "0"
+                if base == 0:
+                    bits_per_digit = 4.0
+                elif 2 <= base <= 36:
+                    bits_per_digit = math.log2(base)
+                else:
+                    bits_per_digit = 0.0
+                if bits_per_digit and int(len(digits) * bits_per_digit) + 2 > _MAX_INT_BITS:
                     raise ComputeError("integer conversion exceeds safety bit-length limit")
             try:
                 return _check_size(fn(*args, **kwargs))

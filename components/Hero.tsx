@@ -17,6 +17,7 @@ export function Hero({ hero, replay }: HeroProps) {
     { href: "#replay", label: "Zero-call replay" },
     { href: "#how-it-works", label: "How it works" },
     { href: "#method", label: "Method" },
+    { href: "/benchmarks", label: "Live Benchmarks" },
   ];
 
   return (

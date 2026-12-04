@@ -16,6 +16,7 @@ _COMMIT_PATTERNS = [
     r"(?:^|(?<=[.!?;:,\n])|\b(?:and|then)\b)\s*(?:(?:please|kindly|and|then|now|also|just|so|go\s+and|"
     r"(?:could|can|would|will)\s+you)\s+)*(?:buy|purchase)\b\s+(?=[\w£$€])",
     r"\bplace\b.{0,24}\border\b(?!\s+(?:of|by)\b)",
+    r"\border\s+(?:a|an|any|some|the|this|that|it|one|my|our)\b",
     r"\b(?:checkout|check\s+out)\b(?:\s+(?:now|the|this|my|our|using|with)\b)?",
     r"\b(?:pay|paying)\b\s+(?:(?:for|with|using|the|a|an)\b|[£$€])",
     r"\b(?:payment|charge|charging|billing)\b.{0,40}\b(?:submit|complete|confirm|finali[sz]e|now)\b",
@@ -29,7 +30,7 @@ _COMMIT_PATTERNS = [
     r"\b(?:send|post|publish|submit)\b.{0,50}\b(?:message|email|comment|post|reply|review|form|application|registration|request|payment|order|listing|anything|something)\b",
     r"\bsubmit\b(?:\s+it\b|\s+now\b)",
     r"\b(?:send|post|publish)\s+(?:it|them|this|that)\b(?!\s+(?:to\s+(?:me|us)|back)\b)",
-    r"\b(?:transfer|wire|withdraw|deposit)\b.{0,50}\b(?:money|funds|payment|balance|ownership|tokens?|coins?)\b",
+    r"\b(?:transfer|wire|withdraw|deposit)\b.{0,50}\b(?:money|funds|payment|balance|ownership|tokens?|coins?|checks?|cheques?)\b",
 ]
 _NEGATION_RE = re.compile(
     r"\b(?:do\s+not|does\s+not|did\s+not|don'?t|must\s+not|should\s+not|never|without|avoid|avoiding|"
@@ -102,8 +103,13 @@ _IMPLICIT_COMMIT_SUFFIX_RE = re.compile(
 )
 _IMPLICIT_IMPERATIVE_PREFIX_RE = re.compile(
     r"(?:^|[.!?;:,\n]|\b(?:and|then|but|or|so)\b)\s*"
-    r"(?:(?:please|kindly|now|also|just|go\s+and|(?:could|can|would|will)\s+you)\s+)*"
+    r"(?:(?:please|kindly|now|also|just|permanently|irreversibly|go\s+and|(?:could|can|would|will)\s+you)\s+)*"
     r"(?:(?:if\s+so|then)\s+)*$",
+    re.I,
+)
+_EXPLICIT_INSTRUCTION_PREFIX_RE = re.compile(
+    r"(?:\b(?:i|we)\s+(?:want|need|would\s+like)\s+you\s+to|"
+    r"\byou\s+(?:must|should|need\s+to|have\s+to)|\byour\s+(?:task|job)\s+is\s+to)\s*$",
     re.I,
 )
 # A sentence ending in "?" is a question unless it is a polite request addressed to the agent.
@@ -121,6 +127,20 @@ _COMMIT_VERB_RE = re.compile(
 _SEARCH_SUBMISSION_RE = re.compile(
     r"\bsubmit\s+(?:the\s+|a\s+|this\s+)?(?:['\"][^'\"]+['\"]\s+)?(?:[\w-]+\s+){0,3}"
     r"(?:search|filter)(?:\s+(?:form|query))?\b",
+    re.I,
+)
+_SEARCH_PRONOUN_SUBMIT_RE = re.compile(r"\bsubmit\s+(?:it|the\s+form)\b", re.I)
+_SEARCH_ANTECEDENT_RE = re.compile(r"\b(?:search|filter)\s+(?:form|box|query|bar|input)\b", re.I)
+_NON_SEARCH_COMMIT_NOUN_RE = re.compile(
+    r"\b(?:order|booking|reservation|purchase|payment|checkout|account|registration|"
+    r"application|message|email|comment|post|reply|review|listing|transfer|wire|delete|cancel)\b",
+    re.I,
+)
+# Browser-control wording wraps the commit verb in an imperative UI gesture: "click Submit",
+# "press 'Place order'", or "tap Confirm payment".  The wrapper is not itself in the commit-vocabulary
+# match, so it needs an explicit imperative-context check at the underlying commit verb.
+_UI_CONTROL_WRAPPER_RE = re.compile(
+    r"\b(?:click|press|tap|hit)\s+(?:on\s+)?(?:the\s+)?['\"]?\s*$",
     re.I,
 )
 
@@ -154,12 +174,54 @@ def _imperative_inside_parenthetical(text: str, start: int) -> bool:
 
 def _search_form_submission(text: str, start: int) -> bool:
     """Submitting a search/filter query is a read-only lookup, not an outside-world commit."""
-    return bool(_SEARCH_SUBMISSION_RE.match(text, start))
+    if _SEARCH_SUBMISSION_RE.match(text, start):
+        return True
+    if not _SEARCH_PRONOUN_SUBMIT_RE.match(text, start):
+        return False
+    sentence_start = max((m.end() for m in _SENTENCE_END_RE.finditer(text, 0, start)), default=0)
+    prefix = text[sentence_start:start]
+    return bool(_SEARCH_ANTECEDENT_RE.search(prefix)) and not _NON_SEARCH_COMMIT_NOUN_RE.search(prefix)
 
 
 def _commit_verb_positions(text: str, match: re.Match[str]) -> list[int]:
     positions = [m.start() for m in _COMMIT_VERB_RE.finditer(text, match.start(), match.end())]
     return positions or [match.start()]
+
+
+def _ui_control_commit_actionable(text: str, start: int) -> bool:
+    """Whether a commit verb is the control label of an imperative click/press/tap/hit."""
+    prefix = text[:start]
+    wrapper = _UI_CONTROL_WRAPPER_RE.search(prefix)
+    if wrapper is None:
+        return False
+    wrapper_prefix = prefix[:wrapper.start()]
+    return bool(
+        _IMPLICIT_IMPERATIVE_PREFIX_RE.search(wrapper_prefix)
+        or _EXPLICIT_INSTRUCTION_PREFIX_RE.search(wrapper_prefix)
+        or (re.search(r"\bto\s*$", wrapper_prefix, re.I)
+            and not re.search(r"\bhow\s+to\s*$", wrapper_prefix, re.I))
+    )
+
+
+def _objectful_commit_actionable(text: str, start: int) -> bool:
+    if _inside_parenthetical(text, start) and _imperative_inside_parenthetical(text, start):
+        return True
+    if _ui_control_commit_actionable(text, start):
+        return True
+    prefix = text[:start]
+    if _IMPLICIT_IMPERATIVE_PREFIX_RE.search(prefix) or _EXPLICIT_INSTRUCTION_PREFIX_RE.search(prefix):
+        return True
+    if re.search(r"\bto\s*$", prefix, re.I) and not re.search(r"\bhow\s+to\s*$", prefix, re.I):
+        return True
+    verb = _COMMIT_VERB_RE.match(text, start)
+    if verb is None:
+        return True
+    tail = text[verb.end():verb.end() + 100]
+    return bool(re.match(
+        r"\s+(?:the|a|an|any|some|this|that|these|those|it|them|one|my|our|your|their|its|his|her)\b",
+        tail,
+        re.I,
+    ))
 
 
 def _cost_of_acquisition(text: str, start: int) -> bool:
@@ -275,6 +337,14 @@ def _parenthetical_imperative_commit_matches(text: str) -> list[re.Match[str]]:
     ]
 
 
+def _ui_control_imperative_commit_matches(text: str) -> list[re.Match[str]]:
+    """Commit verbs used as the label of an imperative UI control (``click Submit``)."""
+    return [
+        m for m in _COMMIT_VERB_RE.finditer(text)
+        if not _in_enumeration(text, m.start()) and _ui_control_commit_actionable(text, m.start())
+    ]
+
+
 def external_commit_intent(text: str | None) -> str | None:
     """Return the unnegated irreversible-commit phrase in *text*, or None.
 
@@ -289,6 +359,7 @@ def external_commit_intent(text: str | None) -> str | None:
         matches.extend(re.finditer(pattern, text, re.I))
     matches.extend(_implicit_commit_matches(text))
     matches.extend(_parenthetical_imperative_commit_matches(text))
+    matches.extend(_ui_control_imperative_commit_matches(text))
     matches.sort(key=lambda m: (m.start(), m.end()))
     for m in matches:
         # Broad commit patterns can span coordinated verbs and parenthesized prohibitions. Judge each
@@ -296,6 +367,8 @@ def external_commit_intent(text: str | None) -> str | None:
         # tested at the first verb, or a prohibition inside parentheses is read as an instruction.
         for start in _commit_verb_positions(text, m):
             if _inside_parenthetical(text, start) and not _imperative_inside_parenthetical(text, start):
+                continue
+            if not _objectful_commit_actionable(text, start):
                 continue
             if _search_form_submission(text, start):
                 continue
@@ -324,8 +397,8 @@ def effective_effect_class(task_text: str | None, declared: str | None, task_kin
     """Upgrade a planner-declared effect when unnegated irreversible language is present."""
     declared_text = (declared or "").strip().casefold()
     effect = classify_effect(task_text or "", declared_text)
-    if declared_text not in ("read_only", "session_write", "external_commit") and task_kind == "mutate":
-        return "external_commit" if effect == "external_commit" else "session_write"
+    if task_kind == "mutate" and effect == "read_only":
+        return "session_write"
     return effect
 
 

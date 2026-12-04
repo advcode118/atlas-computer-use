@@ -125,7 +125,7 @@ def test_round_trip_reproduces_what_globe_reads(tmp_path, monkeypatch):
     replay_lib.import_(out, new, atlas=atlas)
     _use_db(monkeypatch, new)
     assert store.all_indexed() == [{"site": SITE, "task_key": "title of sharp objects", "shape_key": "k1",
-                                    "params": {"title": "Sharp Objects"}}]
+                                    "params": {"title": "Sharp Objects"}, "contract_key": ""}]
     assert store.active_version(SITE) == 1 and store.get(SITE) == MAP
     assert store.indexed_task(SITE, "Title of Sharp Objects") is None  # exact reuse keeps case
     e = store.indexed_task(SITE, "title of sharp objects")

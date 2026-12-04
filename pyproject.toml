@@ -9,13 +9,23 @@ dependencies = ["playwright>=1.49", "httpx>=0.28"]
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff==0.17.5"]
 browser_use = ["browser-use==1.0.6"]
+mcp = ["mcp>=2.0,<3.0"]
+
+[project.scripts]
+atlas = "atlas.cli:main"
+atlas-mcp = "atlas.compass.mcp_server:main"
 
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["proxy*"]
+where = [".", "atlas"]
+include = ["proxy*", "atlas*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+atlas = ["digest.js"]
 
 [tool.ruff]
 target-version = "py311"

@@ -289,10 +289,17 @@ def test_compiled_upsert_counters_and_canary(backend, tmp_path):
     store.compiled_used("s.org", "Task")
     store.compiled_used("s.org", "Task", True)
     assert store.compiled_for("s.org", "Task") == {"steps": [1], "uses": 2}
-    assert store.save_compiled("s.org", "Task", {"steps": [2]}) is True  # rebuilt: counters back to zero
-    assert store.compiled_for("s.org", "Task") == {"steps": [2], "uses": 0}
+    assert store.save_compiled("s.org", "Task", {"steps": [2]}) is True  # same binding preserves sticky counters
+    assert store.compiled_for("s.org", "Task") == {"steps": [2], "uses": 2}
     store.compiled_used("s.org", "Task", False)
     assert store.compiled_for("s.org", "Task") is None
+    assert store.save_compiled("s.org", "Task", {"steps": [2]}) is True  # quarantine stays sticky for same binding
+    assert store.compiled_for("s.org", "Task") is None
+    f.write_text("# shape v2\n", encoding="utf-8")
+    k2 = store.save_shape("s.org", "task shape", "book", {}, str(f), {}, "Task")
+    store.index_task("s.org", "Task", k2, {}, {})
+    assert store.save_compiled("s.org", "Task", {"steps": [3]}) is True  # new binding resets counters & quarantine
+    assert store.compiled_for("s.org", "Task") == {"steps": [3], "uses": 0}
 
 
 def test_runs_rows(backend, monkeypatch):

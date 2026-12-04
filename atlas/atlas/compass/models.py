@@ -55,6 +55,7 @@ class GoalSpec:
     sanity_max_actions: int = 400
     plan_reuse: bool = True
     approved_commit_count: int = 1
+    max_finish_repairs: int = 2
 
     def __post_init__(self) -> None:
         if not isinstance(self.goal, str) or not self.goal.strip():
@@ -85,6 +86,10 @@ class GoalSpec:
             raise TypeError("approved_commit_count must be an integer")
         if self.approved_commit_count < 1:
             raise ValueError("approved_commit_count must be at least 1")
+        if isinstance(self.max_finish_repairs, bool) or not isinstance(self.max_finish_repairs, int):
+            raise TypeError("max_finish_repairs must be an integer")
+        if self.max_finish_repairs < 0:
+            raise ValueError("max_finish_repairs must be at least 0")
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -151,6 +156,10 @@ class CompassAction:
         ident = data.get("id") or data.get("name") or ""
         if ident is not None and not isinstance(ident, str):
             raise ValueError("action id must be a string")
+        task_kind = _optional_str(data.get("task_kind")) or "extract_value"
+        effect_class = _optional_str(data.get("effect_class"))
+        if effect_class is None:
+            effect_class = "session_write" if task_kind == "mutate" else "read_only"
         return cls(
             type=typ,
             id=ident or "",
@@ -160,8 +169,8 @@ class CompassAction:
             task=_optional_str(data.get("task")),
             action_id=_optional_str(data.get("action_id")),
             params=dict(params),
-            task_kind=_optional_str(data.get("task_kind")) or "extract_value",
-            effect_class=_optional_str(data.get("effect_class")) or "read_only",
+            task_kind=task_kind,
+            effect_class=effect_class,
             output_schema=data.get("output_schema") if isinstance(data.get("output_schema"), dict) else None,
             postcondition=data.get("postcondition") if isinstance(data.get("postcondition"), dict) else None,
             session=_optional_str(data.get("session") or data.get("session_label")),
@@ -208,6 +217,7 @@ class StepTrace:
     reused: bool = False
     llm_calls: float = 0.0
     usd: float = 0.0
+    diagnostic: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -351,6 +361,25 @@ def _url_entries(value: Any) -> list[str]:
     return out
 
 
+def _request_entry_complete(item: Any) -> bool:
+    if isinstance(item, str) and item:
+        return True
+    if isinstance(item, dict):
+        return isinstance(item.get("url"), str) and bool(item.get("url"))
+    return bool(isinstance(item, (list, tuple)) and len(item) >= 2 and isinstance(item[1], str) and item[1])
+
+
+def _request_entries_audit_complete(value: Any) -> bool:
+    """Whether an explicitly present request-audit surface is structurally inspectable."""
+    if value is None:
+        return True
+    if isinstance(value, str):
+        return True
+    if not isinstance(value, list):
+        return False
+    return all(_request_entry_complete(item) for item in value)
+
+
 def _request_entries(value: Any) -> list[Any]:
     """Preserve harness request entries (URL strings or method/url objects) for safety scanning."""
     if isinstance(value, str):
@@ -491,6 +520,7 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
         visited = list(visited) + [receipt.final_url]
 
     requests = _request_entries(evidence.get("requests"))
+    request_audit_malformed = "requests" in evidence and not _request_entries_audit_complete(evidence.get("requests"))
     redirects = _url_entries(evidence.get("redirect_chain"))
     network: list[str] = []
     for url in _url_entries(evidence.get("network_urls")) + _url_entries(requests) + redirects:
@@ -542,7 +572,8 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
         "errors": errors,
         "external": receipt.external,
         "session_id": receipt.session_id,
-        "audit_incomplete": evidence_audit_incomplete(evidence),
+        "audit_incomplete": evidence_audit_incomplete(evidence) or request_audit_malformed,
+        "request_audit_malformed": request_audit_malformed,
         "raw_contract": base,
     }
 

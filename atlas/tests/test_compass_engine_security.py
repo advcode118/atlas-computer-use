@@ -311,7 +311,8 @@ def test_abstain_reason_is_fed_back_verbatim_and_exact_repeat_is_refused():
 
     complete = planner([first, second, third])
     result = triage("read", complete=complete, solve_step=solve, max_turns=4)
-    assert result.status == "not_found"
+    assert result.status == "abstained"
+    assert result.result is None
     assert len(calls) == 1
     assert reason in complete.state["prompts"][1]
     repeat = next(t for t in result.traces if t["action_id"] == "repeat")

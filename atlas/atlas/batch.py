@@ -26,7 +26,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import store
+from . import contract, store
 from .runtime import site_of
 
 _QUOTED = re.compile(r"[\"'‘“][^\"'’”]{1,80}[\"'’”]")
@@ -47,7 +47,8 @@ def reusable_now(task: dict) -> bool:
     """True when the task would reuse the library as it stands: an exact repeat, or a no-model template fill."""
     from .scriptgen import template_fill
     site = site_of(task)
-    ix = store.indexed_task(site, task["task"])
+    contract_key = contract.output_contract_key(task)
+    ix = store.indexed_task(site, task["task"], contract_key=contract_key)
     if ix and Path(ix["path"]).exists():
         return True
     shapes = [s for s in store.shapes_for(site) if Path(s["path"]).exists()]

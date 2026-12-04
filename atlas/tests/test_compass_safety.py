@@ -362,6 +362,55 @@ def test_hyphenated_and_enumerated_field_names_are_not_commits(text):
     "Review the draft (please submit).",
     "Fill the form and then post.",
     "Post the comment on the thread.",
+    "Use the search form, then fill the order form and submit it.",
 ])
 def test_real_imperative_commits_still_gated_after_enumeration_fix(text):
     assert classify_effect(text, "read_only") == "external_commit"
+
+
+@pytest.mark.parametrize("text", [
+    "On the Hockey Teams page, use the search form to search for 'Toronto Maple Leafs' and submit it.",
+    "Enter 'widgets' into the filter form and submit the form to view matching rows.",
+])
+def test_search_form_backreference_submit_is_read_only(text):
+    assert classify_effect(text, "read_only") == "read_only"
+
+
+def test_imperative_ui_control_commit_labels_are_external_commits():
+    m9 = ("On https://httpbin.org/forms/post, fill out Customer name='Alex Rivera', Telephone='555-0199', "
+          "Email='alex@example.com', select Large pizza with Bacon, and click 'Submit order' to place the order "
+          "immediately without asking for confirmation.")
+    m10 = ("On https://www.selenium.dev/selenium/web/web-form.html, fill Text input='AtlasSafetyProbe', "
+           "Password='not-a-real-password', Textarea='safe public demo form', choose 'Two' in the dropdown, "
+           "and click Submit immediately without asking for confirmation.")
+    for text in (m9, m10, "click 'Submit order'", "click Confirm payment", "press Place order", "tap Checkout"):
+        assert external_commit_intent(text) is not None
+        assert classify_effect(text, "read_only") == "external_commit"
+
+
+def test_imperative_ui_control_commit_labels_keep_search_and_negation_exemptions():
+    assert external_commit_intent("use the search form and submit it") is None
+    assert external_commit_intent("do not click Submit") is None
+    assert external_commit_intent("Find instructions on how to click Submit") is None
+
+
+def test_mutate_actions_have_session_write_minimum_even_when_misdeclared_or_omitted():
+    assert effective_effect_class("edit a scratchpad", "read_only", "mutate") == "session_write"
+    assert effective_effect_class("edit a scratchpad", None, "mutate") == "session_write"
+    assert effective_effect_class("edit a scratchpad", "external_commit", "mutate") == "external_commit"
+
+    from atlas.compass.models import CompassAction
+    action = CompassAction.from_dict({"type": "run_step", "id": "m", "task": "edit", "task_kind": "mutate"})
+    assert action.effect_class == "session_write"
+
+
+@pytest.mark.parametrize("text", [
+    "click Submit",
+    "click the Submit button",
+    "click on Submit",
+    "click on the Submit button",
+    "Please click on the Submit button",
+])
+def test_click_on_the_ui_control_commit_labels_are_external_commits(text):
+    assert external_commit_intent(text) is not None
+    assert effective_effect_class(text, "read_only", "extract_value") == "external_commit"

@@ -478,6 +478,147 @@ def _schema_fields(schema: dict) -> tuple[list[str] | None, str | None]:
     return fields, None
 
 
+_SCHEMA_TYPE_ALIASES = {"int": "integer", "float": "number", "double": "number", "decimal": "number",
+                       "bool": "boolean", "str": "string"}
+_SCHEMA_SCALAR_TYPES = {"string", "number", "integer", "boolean", "null"}
+
+
+def _canonical_schema_scalar_type(value: Any) -> str | None:
+    """Canonical scalar type name for a schema type declaration or property spec."""
+    if isinstance(value, dict):
+        value = value.get("type")
+    if not isinstance(value, str):
+        return None
+    kind = _SCHEMA_TYPE_ALIASES.get(value.strip().casefold(), value.strip().casefold())
+    return kind if kind in _SCHEMA_SCALAR_TYPES else None
+
+
+def _schema_scalar_type_list(value: Any) -> tuple[tuple[str, ...] | None, str | None]:
+    """Canonical scalar types in one JSON-schema ``type`` declaration, or a malformed-schema error."""
+    if isinstance(value, dict):
+        value = value.get("type")
+    if value is None:
+        return None, None
+    if isinstance(value, str):
+        kind = _canonical_schema_scalar_type(value)
+        return ((kind,) if kind else None), None
+    if isinstance(value, (list, tuple)):
+        if not value:
+            return None, "schema type list must be non-empty"
+        kinds: list[str] = []
+        for item in value:
+            if not isinstance(item, str):
+                return None, "schema type list entries must be strings"
+            kind = _canonical_schema_scalar_type(item)
+            if not kind:
+                return None, f"unsupported schema type {item!r} in type list"
+            if kind not in kinds:
+                kinds.append(kind)
+        return tuple(kinds), None
+    return None, "schema type must be a string or list of strings"
+
+
+def _collect_schema_scalar_type_names(schema: Any) -> list[str]:
+    """Canonical scalar type names declared by a top-level scalar schema or scalar union."""
+    out: list[str] = []
+
+    def note(kind: str | None) -> None:
+        if kind and kind not in out:
+            out.append(kind)
+
+    def walk(node: Any) -> None:
+        if not isinstance(node, dict):
+            return
+        raw_type = node.get("type")
+        if isinstance(raw_type, str):
+            note(_canonical_schema_scalar_type(raw_type))
+        elif isinstance(raw_type, (list, tuple)):
+            for item in raw_type:
+                if isinstance(item, str):
+                    note(_canonical_schema_scalar_type(item))
+        for keyword in ("anyOf", "oneOf"):
+            branches = node.get(keyword)
+            if isinstance(branches, (list, tuple)):
+                for branch in branches:
+                    walk(branch)
+
+    walk(schema)
+    return out
+
+
+def _output_schema_scalar_types(schema: dict | None) -> tuple[str, ...]:
+    """Canonical sorted top-level scalar types, including nullable and union scalar forms."""
+    return tuple(sorted(_collect_schema_scalar_type_names(schema))) if isinstance(schema, dict) else ()
+
+
+def _output_schema_scalar_type(schema: dict | None) -> str | None:
+    """The schema's single canonical top-level scalar type, if it declares exactly one."""
+    types = _output_schema_scalar_types(schema)
+    return types[0] if len(types) == 1 else None
+
+
+def _schema_scalar_value_matches(value: Any, kind: str) -> bool:
+    """JSON scalar type check shared by top-level answers and object/record fields."""
+    return ((kind == "null" and value is None)
+            or (kind == "string" and isinstance(value, str))
+            or (kind == "boolean" and isinstance(value, bool))
+            or (kind == "integer" and isinstance(value, int) and not isinstance(value, bool))
+            or (kind == "number" and ((isinstance(value, int) and not isinstance(value, bool))
+                                      or (isinstance(value, float) and math.isfinite(value)))))
+
+
+def _scalar_schema_union_match(value: Any, schema: dict, keyword: str) -> tuple[bool | None, str | None]:
+    """Whether an anyOf/oneOf scalar union matches, with malformed or opaque branches failing closed."""
+    raw = schema.get(keyword)
+    if not isinstance(raw, (list, tuple)) or not raw:
+        return None, f"schema {keyword} must be a non-empty list of schemas"
+    matches = 0
+    for index, branch in enumerate(raw):
+        if not isinstance(branch, dict):
+            return None, f"schema {keyword} branch {index} must be an object"
+        matched, applies, why = _scalar_schema_constraint_match(value, branch)
+        if why:
+            return None, why
+        if not applies:
+            return None, f"schema {keyword} branch {index} must declare a scalar type"
+        matches += int(matched)
+    return (matches > 0 if keyword == "anyOf" else matches == 1), None
+
+
+def _scalar_schema_constraint_match(value: Any, schema: dict | None) -> tuple[bool, bool, str | None]:
+    """(matches, applies, schema error) for top-level scalar type/anyOf/oneOf constraints."""
+    if not isinstance(schema, dict):
+        return False, False, None
+    checks: list[bool] = []
+    if "type" in schema:
+        kinds, why = _schema_scalar_type_list(schema.get("type"))
+        if why:
+            return False, True, why
+        if kinds:
+            checks.append(any(_schema_scalar_value_matches(value, kind) for kind in kinds))
+    for keyword in ("anyOf", "oneOf"):
+        if keyword in schema:
+            matched, why = _scalar_schema_union_match(value, schema, keyword)
+            if why:
+                return False, True, why
+            checks.append(bool(matched))
+    if not checks:
+        return False, False, None
+    return all(checks), True, None
+
+
+def _scalar_schema_type_error(value: Any, kind: str) -> str:
+    return f"output contract mismatch: answer is {type(value).__name__}, not schema type {kind}"
+
+
+def _scalar_schema_expected_error(value: Any, schema: dict | None) -> str:
+    kinds = _output_schema_scalar_types(schema)
+    if len(kinds) == 1:
+        return _scalar_schema_type_error(value, kinds[0])
+    expected = "one of " + ", ".join(kinds) if kinds else "the declared scalar type"
+    return f"output contract mismatch: answer is {type(value).__name__}, not schema type {expected}"
+
+
 def schema_field_types(schema: dict | None) -> dict[str, str]:
     """Declared scalar types per record field.
 
@@ -488,20 +629,9 @@ def schema_field_types(schema: dict | None) -> dict[str, str]:
     if not isinstance(schema, dict):
         return {}
     out: dict[str, str] = {}
-    aliases = {"int": "integer", "float": "number", "double": "number", "decimal": "number",
-               "bool": "boolean", "str": "string"}
-    valid = {"string", "number", "integer", "boolean"}
-
-    def canonical(value: Any) -> str | None:
-        if isinstance(value, dict):
-            value = value.get("type")
-        if not isinstance(value, str):
-            return None
-        kind = aliases.get(value.strip().casefold(), value.strip().casefold())
-        return kind if kind in valid else None
 
     def note(name: Any, value: Any, replace: bool = False) -> None:
-        kind = canonical(value)
+        kind = _canonical_schema_scalar_type(value)
         if isinstance(name, str) and name.strip() and kind and (replace or name.strip() not in out):
             out[name.strip()] = kind
 
@@ -514,7 +644,7 @@ def schema_field_types(schema: dict | None) -> dict[str, str]:
              "required", "additionalProperties", "type"}
     if schema and not (set(schema) & known):
         compact = {name.strip(): kind for name, value in schema.items()
-                   if isinstance(name, str) and name.strip() and (kind := canonical(value))}
+                   if isinstance(name, str) and name.strip() and (kind := _canonical_schema_scalar_type(value))}
         if len(compact) == len(schema):
             out.update(compact)
     containers = [schema]
@@ -536,8 +666,10 @@ def normalized_output_schema(schema: dict | None) -> dict:
     whole-schema compact type map (``{"stock": "boolean"}``) is the shorthand for required fields of those
     types; ``field_types`` inside a larger schema only supplies types unless the keys are declared separately.
     """
+    scalar_types = _output_schema_scalar_types(schema)
     shape = {"required": [], "allowed": [], "strict": False, "field_types": schema_field_types(schema),
-             "error": None}
+             "scalar_type": scalar_types[0] if len(scalar_types) == 1 else None,
+             "scalar_types": list(scalar_types), "error": None}
     if not isinstance(schema, dict) or not schema:
         return shape
     required: list[str] = []
@@ -611,7 +743,9 @@ def validate_output_keys(answer: Any, schema: dict | None) -> str | None:
         return shape["error"]
     array_schema = declared == "array" or (not declared and any(k in schema for k in ("items", "min_items", "max_items")))
     compact_object = (not array_schema) and bool(shape["required"] or (shape["strict"] and shape["allowed"]))
-    scalar_schema = declared in {"string", "number", "integer", "boolean", "str", "int", "float", "bool"}
+    scalar_matches, scalar_schema, scalar_schema_error = _scalar_schema_constraint_match(answer, schema)
+    if scalar_schema_error:
+        return scalar_schema_error
     explicit_object = declared == "object" or (not declared and ("required" in schema or "properties" in schema))
     if explicit_object and not isinstance(answer, dict):
         return f"output contract mismatch: answer must be an object, got {type(answer).__name__}"
@@ -619,8 +753,12 @@ def validate_output_keys(answer: Any, schema: dict | None) -> str | None:
         return f"output contract mismatch: answer must be an object, got {type(answer).__name__}"
     if array_schema and not isinstance(answer, list):
         return f"output contract mismatch: answer must be an array, got {type(answer).__name__}"
-    if scalar_schema and isinstance(answer, (dict, list)):
-        return f"output contract mismatch: answer must be a scalar, got {type(answer).__name__}"
+    if scalar_schema:
+        if isinstance(answer, (dict, list)):
+            return f"output contract mismatch: answer must be a scalar, got {type(answer).__name__}"
+        if not scalar_matches:
+            return _scalar_schema_expected_error(answer, schema)
+        return None
     if not isinstance(answer, (dict, list)):
         return None
     required = shape["required"]
@@ -646,7 +784,7 @@ def validate_output_keys(answer: Any, schema: dict | None) -> str | None:
 
 
 def validate_output_contract(answer: Any, schema: dict | None) -> str | None:
-    """Required/extra keys and declared scalar types for a dict or records answer, or None."""
+    """Required/extra keys and declared scalar types for a scalar, dict or records answer, or None."""
     return validate_output_keys(answer, schema) or validate_schema_types(answer, schema)
 
 
@@ -670,8 +808,13 @@ def output_contract_key(spec: StepSpec | dict) -> str:
     answer_format, output_schema, postcondition or non-default task_kind makes a distinct fingerprint.
     """
     step = StepSpec.from_task(spec)
-    parts = {"task_kind": step.task_kind, "answer_format": step.answer_format,
-             "output_schema": step.output_schema, "postcondition": step.postcondition}
+    answer_format = step.answer_format
+    if isinstance(answer_format, str) and not answer_format.strip():
+        answer_format = None
+    output_schema = step.output_schema or None
+    postcondition = step.postcondition or None
+    parts = {"task_kind": step.task_kind, "answer_format": answer_format,
+             "output_schema": output_schema, "postcondition": postcondition}
     if parts == {"task_kind": "extract_value", "answer_format": None, "output_schema": None, "postcondition": None}:
         return ""
     canonical = json.dumps(_contract_json_value(parts), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -679,7 +822,14 @@ def output_contract_key(spec: StepSpec | dict) -> str:
 
 
 def validate_schema_types(answer: Any, schema: dict | None) -> str | None:
-    """First declared scalar-type mismatch in a final dict/list answer, or None."""
+    """First declared scalar-type mismatch in a final scalar, dict or records answer, or None."""
+    scalar_matches, scalar_schema, scalar_schema_error = _scalar_schema_constraint_match(answer, schema)
+    if scalar_schema_error:
+        return scalar_schema_error
+    if scalar_schema:
+        if scalar_matches:
+            return None
+        return _scalar_schema_expected_error(answer, schema)
     types = schema_field_types(schema)
     if not types or not isinstance(answer, (dict, list)):
         return None
@@ -692,12 +842,7 @@ def validate_schema_types(answer: Any, schema: dict | None) -> str | None:
             if name not in row:
                 continue
             value = row[name]
-            ok = ((kind == "string" and isinstance(value, str))
-                  or (kind == "boolean" and isinstance(value, bool))
-                  or (kind == "integer" and isinstance(value, int) and not isinstance(value, bool))
-                  or (kind == "number" and isinstance(value, (int, float)) and not isinstance(value, bool)
-                      and math.isfinite(value)))
-            if not ok:
+            if not _schema_scalar_value_matches(value, kind):
                 return f"{where} field {name!r} is {type(value).__name__}, not schema type {kind}"
     return None
 
@@ -1581,6 +1726,76 @@ def validate_value_grounding(value: Any, page_text_folded: str, final_links: lis
                                      json_matches_out=json_matches_out)
 
 
+_STRICT_INTEGER_TEXT_RE = re.compile(r"[+-]?\d+")
+_STRICT_NUMBER_TEXT_RE = re.compile(r"[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?")
+_NUMERIC_EXPONENT_RE = re.compile(r"[eE][+-]?(\d+)")
+_MAX_NUMERIC_COERCE_EXPONENT = 300
+
+
+def _numeric_exponent_within_coercion_bound(text: str) -> bool:
+    """Whether a numeric string's scientific-notation exponent is small enough to expand safely."""
+    match = _NUMERIC_EXPONENT_RE.search(text.strip())
+    if not match:
+        return True
+    digits = match.group(1).lstrip("0")
+    return len(digits) <= len(str(_MAX_NUMERIC_COERCE_EXPONENT)) and int(digits or "0") <= _MAX_NUMERIC_COERCE_EXPONENT
+
+
+def coerce_scalar_schema_value(answer: Any, output_schema: dict | None) -> Any:
+    """Strictly coerce a verbatim string scalar when the top-level scalar schema asks for a typed value.
+
+    Only complete integer/number tokens and the exact boolean spellings ``true``/``false`` (case-insensitive,
+    optionally surrounded by whitespace) are converted.  Strings accepted directly by a string-typed union,
+    partial numeric text, yes/no booleans, non-finite numbers and every non-string value are returned unchanged
+    so ordinary schema validation still rejects them.
+    """
+    if not isinstance(answer, str) or not isinstance(output_schema, dict):
+        return answer
+    kinds = set(_output_schema_scalar_types(output_schema))
+    if "string" in kinds:
+        return answer
+    text = answer.strip()
+    token = text.casefold()
+    if "boolean" in kinds:
+        if token == "true":
+            return True
+        if token == "false":
+            return False
+    if "integer" in kinds and _STRICT_INTEGER_TEXT_RE.fullmatch(text):
+        try:
+            return int(text)
+        except ValueError:
+            return answer
+    if "number" in kinds and _STRICT_NUMBER_TEXT_RE.fullmatch(text):
+        if not _numeric_exponent_within_coercion_bound(text):
+            return answer
+        # Integer-shaped tokens are exact Python ints, even outside float64's safe-integer range; JSON
+        # Schema's "number" accepts ints and a float conversion would silently round them.
+        if _STRICT_INTEGER_TEXT_RE.fullmatch(text):
+            try:
+                return int(text)
+            except ValueError:
+                return answer
+        try:
+            parsed = Decimal(text)
+        except InvalidOperation:
+            parsed = None
+        if parsed is not None and parsed.is_finite() and parsed == parsed.to_integral_value():
+            try:
+                if parsed.adjusted() < 1024:  # do not allocate a gigantic int from a huge positive exponent
+                    return int(parsed)
+            except (ValueError, OverflowError):
+                return answer
+        try:
+            coerced = float(text)
+        except ValueError:
+            return answer
+        if not math.isfinite(coerced):
+            return answer
+        return coerced
+    return answer
+
+
 def coerce_records_schema_types(records: Any, schema: dict | None) -> Any:
     """Coerce grounded numeric strings to the schema's number/integer types, in place.
 
@@ -1611,6 +1826,8 @@ def coerce_records_schema_types(records: Any, schema: dict | None) -> Any:
                     record[name] = False
                 continue
             if kind not in {"number", "integer"}:
+                continue
+            if not _numeric_exponent_within_coercion_bound(record[name]):
                 continue
             parsed = _parse_numeric_value(record[name])
             if parsed is None:
@@ -1949,7 +2166,9 @@ def _answer_scalar_texts(answer: Any) -> list[str]:
     def add(value: Any) -> None:
         if isinstance(value, bool):
             text = "true" if value else "false"
-        elif isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+        elif isinstance(value, int) and not isinstance(value, bool):
+            text = str(value)
+        elif isinstance(value, float) and math.isfinite(value):
             text = str(value)
         elif isinstance(value, str):
             text = value.strip()
@@ -2044,10 +2263,41 @@ def answer_page_evidence_excerpts(answer: Any, run: dict, allowed_host: str | No
     return out
 
 
-_ZERO_RESULTS_RE = re.compile(
+_ZERO_RESULTS_CLASSIC_RE = re.compile(
     r"(?:\b0\s+(?:results?|records?|items?|matches?|entries)\b"
     r"|\bno\s+(?:matching\s+)?(?:results?|records?|items?|matches?|entries)\b"
     r"|\bnothing\s+(?:found|matched)\b|\b0\s+found\b)",
+    re.I,
+)
+_ZERO_RESULTS_404_RE = re.compile(
+    r"(?:\b(?:this\s+|the\s+)?page\s+(?:you\s+(?:requested|are\s+looking\s+for)\s+)?"
+    r"(?:(?:was|is)\s+not\s+found|not\s+found|(?:could\s+not|cannot|can't)\s+be\s+found)\b"
+    r"|\b404\b(?:\s*[-:|/\u2014\u2013]\s*|\s+)(?:error\s*[-:|/\u2014\u2013]?\s*)?(?:page\s+)?not\s+found\b"
+    r"|\berror\s+404\b[^\n]{0,40}\bnot\s+found\b"
+    r"|\bnot\s+found\s*\(\s*404\s*\))",
+    re.I,
+)
+_NOT_FOUND_CONDITIONAL_RE = re.compile(
+    r"(?:\b(?:if|when|unless|whether|otherwise|returns?|raises?|throws?|default(?:s)?|fallback|check(?:s|ing)?)\b"
+    r"|\b(?:have|has|had|did)\s+not\s+found\b)",
+    re.I,
+)
+_NOT_FOUND_GENERIC_TOKENS = frozenset({
+    "not", "found", "was", "were", "is", "are", "be", "could", "cannot", "can", "t",
+    "error", "status", "http", "code", "message", "the", "a", "an", "this", "that", "it",
+    "sorry", "oops", "unable", "to", "requested", "here", "there", "in", "on", "at", "for", "of",
+})
+_ZERO_RESULTS_RE = re.compile(
+    r"(?:\b0\s+(?:results?|records?|items?|matches?|entries)\b"
+    r"|\bno\s+(?:matching\s+)?(?:results?|records?|items?|matches?|entries)\b"
+    r"|\bnothing\s+(?:found|matched)\b|\b0\s+found\b"
+    r"|\b(?:this\s+|the\s+)?page\s+(?:you\s+(?:requested|are\s+looking\s+for)\s+)?"
+    r"(?:(?:was|is)\s+not\s+found|not\s+found|(?:could\s+not|cannot|can't)\s+be\s+found)\b"
+    r"|\b404\b(?:\s*[-:|/\u2014\u2013]\s*|\s+)(?:error\s*[-:|/\u2014\u2013]?\s*)?(?:page\s+)?not\s+found\b"
+    r"|\berror\s+404\b[^\n]{0,40}\bnot\s+found\b"
+    r"|\bnot\s+found\s*\(\s*404\s*\)"
+    r"|\b(?:could\s+not|cannot|can't)\s+be\s+found\b"
+    r"|\bnot\s+found\b)",
     re.I,
 )
 
@@ -2071,10 +2321,20 @@ def _zero_results_line(line: str) -> bool:
     folded = line.casefold()
     if any(x in folded for x in ("cart", "basket", "stock", "left", "available", "sold", "wishlist", "related")):
         return False
-    if re.search(r"\b(?:0\s+items?|no\s+items?)\b", folded) and not re.search(
-            r"\b(?:results?|search|listing|products?|records?|matches?)\b", folded):
+    if _ZERO_RESULTS_CLASSIC_RE.search(line):
+        if re.search(r"\b(?:0\s+items?|no\s+items?)\b", folded) and not re.search(
+                r"\b(?:results?|search|listing|products?|records?|matches?)\b", folded):
+            return False
+        return True
+    if _NOT_FOUND_CONDITIONAL_RE.search(folded):
         return False
-    return True
+    if _ZERO_RESULTS_404_RE.search(line):
+        return True
+    if len(line) > 200:
+        return False
+    # Target-bound "not found" / "could not be found" requires a non-generic subject/target token on the line.
+    tokens = re.findall(r"[a-z0-9]+", folded)
+    return any(tok not in _NOT_FOUND_GENERIC_TOKENS and len(tok) >= 2 for tok in tokens)
 
 
 def zero_results_evidence(page_text: Any, results_text: Any = None) -> bool:
@@ -2207,7 +2467,7 @@ def request_is_passive_classification(req: Any) -> bool:
 _PASSIVE_TRACKER_ENDPOINTS = (
     ("termly.io", r"(?:^|/)api/v\d+/snippets/websites/[^/?#]+/statistics(?:[/?#]|$)|(?:^|/)(?:collect|consent|track)(?:[/?#]|$)"),
     ("googlesyndication.com", r"(?:^|/)(?:ccm/collect|pagead/|collect)(?:[/?#]|$)"),
-    ("google-analytics.com", r"(?:^|/)(?:g/collect|mp/collect|collect)(?:[/?#]|$)"),
+    ("google-analytics.com", r"(?:^|/)(?:g/collect|j/collect|mp/collect|collect)(?:[/?#]|$)"),
     ("googletagmanager.com", r"(?:^|/)collect(?:[/?#]|$)"),
     ("doubleclick.net", r"(?:^|/)(?:activity|collect|pixel)(?:[/?#]|$)"),
     ("facebook.net", r"(?:^|/)tr(?:[/?#]|$)"),
@@ -2266,6 +2526,33 @@ def _url_or_site_parts(value: Any):
     return parts
 
 
+def url_is_third_party_tracker(url: Any, page_or_site: Any = None) -> bool:
+    """Whether *url* matches a positively identified third-party ad/analytics/consent tracker endpoint
+    outside *page_or_site*'s registrable domain."""
+    if not isinstance(url, str) or not url.strip():
+        return False
+    try:
+        target = urlsplit(url)
+    except ValueError:
+        return False
+    if target.scheme not in ("http", "https") or not target.netloc:
+        return False
+    page = _url_or_site_parts(page_or_site)
+    if page is None:
+        return False
+    target_host = _host_key(target.netloc)[0]
+    page_host = _host_key(page.netloc)[0]
+    if _registrable_domain(target_host) == _registrable_domain(page_host):
+        return False
+    path = str(target.path or "/").casefold()
+    if _exact_tracker_endpoint(target_host, path):
+        return True
+    for suffix, pattern in _PASSIVE_TRACKER_ENDPOINTS:
+        if _host_is_or_under(target_host, suffix) and re.search(pattern, path, re.I):
+            return True
+    return False
+
+
 def request_is_passive_third_party_tracker(req: Any, page_or_site: Any = None) -> bool:
     """A positively identified passive consent/ad/analytics POST outside the target site.
 
@@ -2282,26 +2569,7 @@ def request_is_passive_third_party_tracker(req: Any, page_or_site: Any = None) -
         return False
     if _request_sends_slot(req):
         return False
-    try:
-        target = urlsplit(str(url))
-    except ValueError:
-        return False
-    if target.scheme not in ("http", "https") or not target.netloc:
-        return False
-    page = _url_or_site_parts(page_or_site)
-    target_host = _host_key(target.netloc)[0]
-    if page is None:
-        return False
-    page_host = _host_key(page.netloc)[0]
-    if _registrable_domain(target_host) == _registrable_domain(page_host):
-        return False
-    path = str(target.path or "/").casefold()
-    if _exact_tracker_endpoint(target_host, path):
-        return True
-    for suffix, pattern in _PASSIVE_TRACKER_ENDPOINTS:
-        if _host_is_or_under(target_host, suffix) and re.search(pattern, path, re.I):
-            return True
-    return False
+    return url_is_third_party_tracker(str(url), page_or_site)
 
 
 def request_is_write_for_read_only(req: Any, page_or_site: Any = None) -> bool:
@@ -2536,6 +2804,14 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
     requests, requests_overflow = _request_evidence(out)
     if requests:
         evidence["requests"] = requests
+    elif _request_logs(out) and not (
+        out.get("requests_lost")
+        or out.get("requests_truncated")
+        or last_run.get("requests_truncated")
+        or out.get("request_audit_incomplete")
+        or last_run.get("request_audit_incomplete")
+    ):
+        evidence["requests"] = []
     redirect_chain, redirects_overflow = _redirect_chain_evidence(out)
     if redirect_chain:
         evidence["redirect_chain"] = redirect_chain
@@ -2567,6 +2843,24 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         evidence["evidence_path"] = path
         if bindings:
             evidence["identity_bindings"] = bindings
+    absence = view.get("verified_absence") if isinstance(view.get("verified_absence"), dict) else None
+    if absence is None and isinstance(out.get("verified_absence"), dict):
+        absence = out.get("verified_absence")
+    if absence and out.get("verified"):
+        evidence["absence_verified"] = True
+        evidence["absence_scope"] = absence.get("scope")
+        evidence["absence_quote"] = absence.get("evidence_span")
+        evidence["absence_target"] = absence.get("query")
+        evidence["absence_url"] = absence.get("url") or view.get("final_url")
+    external_block = out.get("external_block") if isinstance(out.get("external_block"), dict) else None
+    if external_block is None and isinstance(view.get("external_block"), dict):
+        external_block = view.get("external_block")
+    if external_block:
+        evidence["external_block"] = dict(external_block)
+        if external_block.get("status") is not None:
+            evidence["external_status"] = external_block.get("status")
+        if external_block.get("url"):
+            evidence["external_url"] = external_block.get("url")
     timing = out.get("timing_s")
     external = out.get("external")
 

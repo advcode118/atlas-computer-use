@@ -75,7 +75,7 @@ def test_inspect_and_ensure_map_actions_use_registry_and_feed_planner_context():
     complete = planner([first, second, third])
     result = triage("inspect then map", complete=complete, solve_step=lambda s, m, **k: receipt(s),
                     registry=registry, max_turns=4)
-    assert result.status == "not_found"
+    assert result.status == "abstained"
     assert registry.inspected == [("one.test", True)]
     assert registry.ensured == [("one.test", "http://one.test/start", True)]
     assert '"mapped": false' in complete.state["prompts"][1]
@@ -85,7 +85,7 @@ def test_malformed_planner_json_is_fed_back_and_can_be_corrected():
     valid = {"actions": [{"type": "abstain", "id": "stop", "result": {"found": False}, "reason": "not found"}]}
     responses = [{"not_actions": []}, valid]
     result = triage("recover", complete=planner(responses), solve_step=lambda s, m, **k: receipt(s), max_turns=3)
-    assert result.status == "not_found"
+    assert result.status == "abstained"
     assert result.errors and "no 'actions' list" in result.errors[0]
 
 

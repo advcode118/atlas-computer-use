@@ -182,7 +182,7 @@ def value_match_pattern(value: str) -> str:
         return ""
     pattern = r"\s+".join(parts)
     if slot_value_kind(str(value)) in {"number", "currency"}:
-        pattern = rf"(?<![\w.,+\-\u2212]){pattern}(?![\w.,])(?![:/-]\d)"
+        pattern = rf"(?<!\d[:/])(?<![\w.,+\-\u2212]){pattern}(?!\w)(?![.,]\d)(?![:/-]\d)"
     return pattern
 
 

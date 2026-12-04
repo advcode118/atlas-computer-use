@@ -5,6 +5,7 @@ allowance) would take total spend past the cap. Spend is written after every cal
 """
 from __future__ import annotations
 
+import atexit
 import contextlib
 import json
 import math
@@ -17,6 +18,41 @@ from collections.abc import Callable
 from pathlib import Path
 
 import httpx
+
+_ORIG_HTTPX_POST = httpx.post
+_HTTP_CLIENT_LOCK = threading.Lock()
+_HTTP_CLIENT: httpx.Client | None = None
+_HTTP_CLIENT_LIMITS = httpx.Limits(max_keepalive_connections=16, max_connections=32)
+
+
+def _http_client() -> httpx.Client:
+    """Thread-safe lazily initialized keep-alive HTTP client for sequential Responses calls."""
+    global _HTTP_CLIENT
+    client = _HTTP_CLIENT
+    if client is not None and not client.is_closed:
+        return client
+    with _HTTP_CLIENT_LOCK:
+        if _HTTP_CLIENT is None or _HTTP_CLIENT.is_closed:
+            _HTTP_CLIENT = httpx.Client(limits=_HTTP_CLIENT_LIMITS)
+        return _HTTP_CLIENT
+
+
+def _close_http_client() -> None:
+    global _HTTP_CLIENT
+    with _HTTP_CLIENT_LOCK:
+        client, _HTTP_CLIENT = _HTTP_CLIENT, None
+    if client is not None:
+        with contextlib.suppress(Exception):
+            client.close()
+
+
+atexit.register(_close_http_client)
+
+
+def _http_post(url: str, *, json: dict, timeout: float, headers: dict[str, str]) -> httpx.Response:
+    if httpx.post is not _ORIG_HTTPX_POST:
+        return httpx.post(url, json=json, timeout=timeout, headers=headers)
+    return _http_client().post(url, json=json, timeout=timeout, headers=headers)
 
 KEY_FILE = Path(os.environ.get("ATLAS_OPENAI_KEY_FILE", Path.home() / ".cu-optimisation" / "openai.key"))
 LEDGER = Path(os.environ.get("ATLAS_LEDGER", Path.home() / ".cu-optimisation" / "openai-spend-atlas.json"))
@@ -304,7 +340,8 @@ def _deadline_value(deadline: float | Callable[[], float | None] | None) -> floa
 
 def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str = "medium",
          tag: str = "", json_mode: bool = True, retries: int = 2, json_schema: dict | None = None,
-         timeout: float = 240, deadline: float | Callable[[], float | None] | None = None) -> dict:
+         timeout: float = 240, deadline: float | Callable[[], float | None] | None = None,
+         max_attempts: int | None = None) -> dict:
     """One Responses call. Returns {text, json, usd, latency_s, usage, model, status, attempts, usd_reserved}.
 
     ``deadline`` is an optional absolute ``time.monotonic()`` value.  No attempt, retry or backoff starts past
@@ -315,9 +352,54 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
     A 200 without valid usage cannot be priced: its worst case stays reserved as ``unreconciled``, the reply is
     returned with ``usd`` set to that worst case and ``usage_unverified`` true, and it is never settled at $0.
     """
+    if max_attempts is not None:
+        if isinstance(max_attempts, bool) or not isinstance(max_attempts, int):
+            raise TypeError("max_attempts must be an integer")
+        if max_attempts < 1:
+            raise ValueError("max_attempts must be at least 1")
+        retries = min(retries, max_attempts - 1)
     if model.startswith("claude-"):
         return claude_call(model, system, user, tag=tag, json_mode=json_mode, timeout=timeout,
                            json_schema=json_schema, deadline=deadline)
+    if model.startswith("anthropic:"):
+        from . import providers  # noqa: PLC0415
+        left = _deadline_value(deadline)
+        rem_timeout = timeout if left is None else max(1.0, min(timeout, left - time.monotonic()))
+        if left is not None and left - time.monotonic() <= 0:
+            raise CallTimedOut("Anthropic call deadline reached before attempt 1", attempts=0, usd_settled=0.0, usd_reserved=0.0)
+        prompt_text = user
+        if json_mode and json_schema is None and "json" not in prompt_text.lower():
+            prompt_text = prompt_text + "\n\nAnswer with one JSON object."
+        provider_model = (
+            f"{model}@{effort}"
+            if (effort and "@" not in model and effort in providers._ANTHROPIC_API_EFFORTS)
+            else model
+        )
+        t0 = time.perf_counter()
+        try:
+            resp = providers.complete(
+                provider_model, system, prompt_text, json_schema=json_schema, timeout_s=rem_timeout,
+                max_output_tokens=max_out, max_attempts=max_attempts,
+            )
+        except TimeoutError as e:
+            raise CallTimedOut(str(e), attempts=1, usd_settled=0.0, usd_reserved=0.0) from e
+        except Exception as e:
+            if "budget" in str(e).lower() or "cap" in str(e).lower():
+                raise BudgetExceeded(str(e)) from e
+            raise CallFailed(str(e), attempts=1, usd_settled=0.0, usd_reserved=0.0) from e
+        text = resp.text or ""
+        parsed = resp.json if isinstance(resp.json, dict) else parse_json(text)
+        return {
+            "text": text,
+            "json": parsed,
+            "usd": round(float(resp.usd or 0.0), 6),
+            "latency_s": round(float(resp.latency_s or (time.perf_counter() - t0)), 3),
+            "usage": dict(resp.tokens or {}),
+            "model": model,
+            "status": "completed",
+            "attempts": int(resp.attempts or 1),
+            "usd_reserved": round(float(resp.usd_held or 0.0), 6),
+        }
     if model not in PRICES:
         raise ValueError(f"unknown model {model}")
     body = {
@@ -377,7 +459,7 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
             attempt_timeout = timeout if left is None else min(timeout, left)
             t0 = time.perf_counter()
             try:
-                r = httpx.post("https://api.openai.com/v1/responses", json=body, timeout=attempt_timeout,
+                r = _http_post("https://api.openai.com/v1/responses", json=body, timeout=attempt_timeout,
                                headers={"Authorization": f"Bearer {key}"})
             except _UNSENT_ERRORS as e:
                 _finish_reservation(reservation, None)

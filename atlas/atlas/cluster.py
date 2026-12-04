@@ -24,23 +24,24 @@ def core(skel_sets: list[set], share=0.5) -> set:
     return {t for t, n in c.items() if n >= need}
 
 
-BASE_HOST = None  # set by build(): URLs on other hosts of the same site get a "//host" prefix in their key
+BASE_HOST = None  # legacy compatibility constant; build() passes the host explicitly and never mutates this
 
 
-def _path(url):
+def _path(url, base_host: str = ""):
     p = urlparse(url)
     path = unquote(p.path) or "/"
     if p.fragment.startswith(("/", "!")):
         path += "#" + unquote(p.fragment)
-    if BASE_HOST and p.netloc and p.netloc.lower() != BASE_HOST:
+    host = (base_host or "").lower()
+    if host and p.netloc and p.netloc.lower() != host:
         path = "//" + p.netloc.lower() + path
     return path, p.query
 
 
-def derive_pattern(urls: list[str]) -> tuple[str, str]:
+def derive_pattern(urls: list[str], base_host: str = "") -> tuple[str, str]:
     """Generalise a list of same-depth URLs into a pattern and a regex. Segments equal in all URLs stay literal,
     others keep their common prefix/suffix (e.g. 'Category:' or '_0/index.html') and get a named slot."""
-    paths = [_path(u) for u in urls]
+    paths = [_path(u, base_host) for u in urls]
     segs = [[s for s in p.split("/")] for p, _ in paths]
     depth = len(segs[0])
     if any(len(s) != depth for s in segs):
@@ -82,8 +83,8 @@ def derive_pattern(urls: list[str]) -> tuple[str, str]:
     return pattern, regex
 
 
-def literal(url):
-    path, q = _path(url)
+def literal(url, base_host: str = ""):
+    path, q = _path(url, base_host)
     pattern = path + (f"?{q}" if q else "")
     return pattern, "^" + re.escape(path) + (r"\?" + re.escape(q) if q else r"(\?.*)?") + "$"
 
@@ -106,8 +107,7 @@ def name_for(pattern: str, used: set) -> str:
 
 
 def build(crawl: dict) -> dict:
-    global BASE_HOST
-    BASE_HOST = crawl["site"].split("#")[0].lower()  # "<site>#<state>" keys: the host is the site
+    base_host = crawl["site"].split("#")[0].lower()  # "<site>#<state>" keys: the host is the site
     pages = [p for p in crawl["pages"] if p.get("status") == 200]
     sk = [set(p["skeleton"]) for p in pages]
     # 1. Split by URL shape, then by DOM skeleton inside each shape.
@@ -157,13 +157,13 @@ def build(crawl: dict) -> dict:
         urls = [pages[k]["url"] for k in c["members"]]
         by_depth = defaultdict(list)
         for u in urls:
-            by_depth[len(_path(u)[0].split("/"))].append(u)
+            by_depth[len(_path(u, base_host)[0].split("/"))].append(u)
         pats, rxs = [], []
         for _, us in sorted(by_depth.items()):
             if len(us) == 1:
-                p_, r_ = literal(us[0])
+                p_, r_ = literal(us[0], base_host)
             else:
-                p_, r_ = derive_pattern(us)
+                p_, r_ = derive_pattern(us, base_host)
             pats.append(p_)
             rxs.append(r_)
         sets = [sk[k] for k in c["members"]]
@@ -192,12 +192,12 @@ def build(crawl: dict) -> dict:
     templates.sort(key=lambda t: -max(specificity(p) for p in t["patterns"]))
     for t in templates:
         for u in t["examples"]:
-            hits = [o["id"] for o in templates if match(o, u)]
+            hits = [o["id"] for o in templates if match(o, u, base_host)]
             if len(hits) > 1:
-                note = f"URL {_path(u)[0]} matches {hits}: resolved by specificity (first wins)"
+                note = f"URL {_path(u, base_host)[0]} matches {hits}: resolved by specificity (first wins)"
                 if note not in t["uncertain"]:
                     t["uncertain"].append(note)
-    connectors = build_connectors(pages, templates)
+    connectors = build_connectors(pages, templates, base_host)
     for t in templates:
         t.pop("_members")
     return {"templates": templates, "connectors": connectors}
@@ -209,8 +209,8 @@ def endpoint_pattern(url: str) -> str:
     return f"{p.scheme}://{p.netloc}{p.path}" + (f"?{q}" if q else "")
 
 
-def match(t: dict, url: str) -> dict | None:
-    path, q = _path(url)
+def match(t: dict, url: str, base_host: str = "") -> dict | None:
+    path, q = _path(url, base_host)
     s = path + (f"?{q}" if q else "")
     for rx in t["regexes"]:
         m = re.match(rx, s)
@@ -219,31 +219,44 @@ def match(t: dict, url: str) -> dict | None:
     return None
 
 
-def classify(templates: list[dict], url: str):
+def classify(templates: list[dict], url: str, base_host: str = ""):
     for t in templates:  # already sorted most specific first
-        m = match(t, url)
+        m = match(t, url, base_host)
         if m is not None:
             return t["id"], m
     return None, None
 
 
-def build_connectors(pages, templates) -> list[dict]:
+def build_connectors(pages, templates, base_host: str = "") -> list[dict]:
     """A connector A→B: a link group present on most instances of A whose links mostly land on B."""
     out = {}
     for t in templates:
         members = t["_members"]
-        stats = defaultdict(lambda: {"on": 0, "links": 0, "hits": Counter(), "texts": []})
+        stats = defaultdict(lambda: {"on": 0, "links": 0, "hits": Counter(), "texts": [],
+                                     "pagination": Counter(), "pagination_evidence": []})
         for k in members:
             for g in pages[k]["link_groups"]:
                 s = stats[g["sel"]]
                 s["on"] += 1
-                for h, txt in zip(g["hrefs"], g["texts"]):
-                    tid, _ = classify(templates, h)
+                hints = g.get("pagination") or []
+                for i, (h, txt) in enumerate(zip(g["hrefs"], g["texts"])):
+                    hint = hints[i] if i < len(hints) else None
+                    if isinstance(hint, str):
+                        hint = {"kind": hint}
+                    tid, _ = classify(templates, h, base_host)
                     if tid:
                         s["links"] += 1
                         s["hits"][tid] += 1
                         if len(s["texts"]) < 4 and txt:
                             s["texts"].append(txt)
+                        if isinstance(hint, dict) and hint.get("kind"):
+                            s["pagination"][hint["kind"]] += 1
+                            if len(s["pagination_evidence"]) < 8:
+                                s["pagination_evidence"].append({
+                                    "kind": hint.get("kind"), "text": txt or hint.get("text") or "",
+                                    "rel": hint.get("rel") or "", "aria": hint.get("aria") or "",
+                                    "numeric": bool(hint.get("numeric")), "suffix": hint.get("suffix") or "",
+                                })
         for sel, s in stats.items():
             if not s["hits"]:
                 continue
@@ -255,6 +268,20 @@ def build_connectors(pages, templates) -> list[dict]:
             cand = {"from": t["id"], "to": to, "link_sel": sel, "share": round(share, 2),
                     "presence": round(presence, 2), "links_per_page": round(s["links"] / s["on"], 1),
                     "sample_texts": s["texts"]}
+            if to == t["id"] and s["pagination"]:
+                kinds = s["pagination"]
+                kind = "next" if kinds.get("next") else "page" if kinds.get("page") else next(iter(kinds))
+                evidence = sorted(s["pagination_evidence"],
+                                  key=lambda e: (e["kind"] != "next", not e["rel"], not e["aria"], e["text"]))[:4]
+                cand["pagination"] = {"kind": kind, "count": sum(kinds.values()), "evidence": evidence}
+                if kind in ("next", "page", "pager"):
+                    cand["pagination_kind"] = "next_page"
+                suffix = next((e["suffix"] for e in evidence if e.get("suffix") and kind == "next"), "")
+                if suffix and suffix not in cand["link_sel"]:
+                    cand["link_sel"] += suffix
+                next_texts = [e["text"] for e in evidence if e.get("text")]
+                if next_texts:
+                    cand["sample_texts"] = list(dict.fromkeys(next_texts + cand["sample_texts"]))[:4]
             score = presence * share * min(10, cand["links_per_page"])
             out.setdefault((t["id"], to), []).append((score, cand))
     # Keep up to 6 link groups per (from, to): listing→listing has "next page", the category menu, breadcrumbs...

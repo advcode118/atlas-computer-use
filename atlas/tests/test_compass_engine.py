@@ -136,8 +136,8 @@ def test_failed_leaf_then_planner_can_abstain_without_fabricating():
         return receipt(spec, status="abstained", verified=False, errors=["not found"])
 
     result = triage("find a nonexistent value", complete=planner([first, second]), solve_step=solve, max_turns=3)
-    assert result.status == "not_found"
-    assert result.result == {"found": False}
+    assert result.status == "abstained"
+    assert result.result is None
     assert result.receipts[0]["status"] == "abstained"
 
 

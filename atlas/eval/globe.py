@@ -10,6 +10,7 @@ replaces the saved script and moves the row to "patched". Costs 1-2 model calls 
   CI (no DB, no keys): python -m eval.replay_lib import --into DB; ATLAS_DB=DB python -m eval.globe --ci --min-scripts 1
 """
 import argparse
+import hashlib
 import json
 import sys
 import time
@@ -22,25 +23,71 @@ from atlas import scriptgen as sg  # noqa: E402
 from eval import bundles  # noqa: E402
 
 
+def _bundle_task_id(site: str, task_key: str, contract_key: str) -> str:
+    """Readable bundle identity whose hash is bound to the exact (site, task, contract) triple."""
+    contract_key = contract_key or ""
+    identity = json.dumps([site, task_key, contract_key], ensure_ascii=False, separators=(",", ":"))
+    digest = hashlib.sha1(identity.encode("utf-8")).hexdigest()[:10]
+    return f"{site}__{task_key}__contract:{contract_key}__{digest}"
+
+
 def _write_bundles(rep, args, seen, started_at) -> None:
     try:
-        def entry_of(site, key):
-            return store.indexed_task(site, key)
+        def entry_of(site, key, contract_key=""):
+            kwargs = {"contract_key": contract_key} if contract_key else {}
+            return store.indexed_task(site, key, **kwargs)
 
         by_row = {}
         for row in rep["rows"]:
-            e = bundles._try(entry_of, row["site"], row["task_key"]) or {}
-            got = seen.get((row["site"], str(e.get("path")),
-                            json.dumps(dict(e.get("params") or {}), sort_keys=True, default=str)))
+            contract_key = row.get("contract_key", "") or ""
+            got = seen.get((row["site"], row["task_key"], contract_key))
             if got:
-                by_row[(row["site"], row["task_key"])] = got
-        paths = bundles.globe_rows(rep, args.bundles, args.run_id or bundles.default_run_id(), seen=by_row,
-                                   started_at=started_at, finished_at=bundles.utc_now(), entry_of=entry_of,
-                                   version_of=store.active_version)
+                by_row[(row["site"], row["task_key"], contract_key)] = got
+
+        paths = []
+        run_id = args.run_id or bundles.default_run_id()
+        finished_at = bundles.utc_now()
+        for row in rep["rows"]:
+            if row.get("status") in bundles.PASS_STATUSES:
+                continue
+            site, key = row.get("site"), row.get("task_key")
+            contract_key = row.get("contract_key", "") or ""
+            res = by_row.get((site, key, contract_key)) or {}
+            entry = bundles._try(entry_of, site, key, contract_key) or {}
+            p = bundles.write_bundle(
+                run_id, "globe", _bundle_task_id(site, key, contract_key), out_dir=args.bundles,
+                prompt=key, site=site, status=row.get("status"),
+                map_version=bundles._try(store.active_version, site), saved_shape=entry.get("key") or key,
+                generated_script=bundles.read_script(entry.get("path")), failing_step=res.get("step"),
+                error=res.get("error") or row.get("why") or None, traceback=res.get("traceback"),
+                screenshot=res.get("screenshot"), final_answer=res.get("answer"),
+                verifier={"verdict": "fail", "why": row.get("why") or None, "quote": None},
+                started_at=res.get("_started_at") or started_at,
+                finished_at=res.get("_finished_at") or finished_at,
+                duration_s=row.get("s"), atlas_spend={"llm_calls": 0, "usd": 0.0},
+                extra={"drift": row.get("drift"), "final_url": res.get("final_url"),
+                       "contract_key": contract_key})
+            if p:
+                paths.append(p)
         print(f"[bundles] wrote {len(paths)} failure bundle(s) under {args.bundles}", file=sys.stderr)
         bundles.write_index(args.bundles)
     except Exception as e:  # noqa: BLE001 - bundles never break the sweep
         print(f"[bundles] warning: {type(e).__name__}: {e}", file=sys.stderr)
+
+
+def _sweep_execution_plan(site: str | None) -> list[dict]:
+    """The executable sweep rows in drift.sweep order, with the binding fingerprint used to check alignment."""
+    plan = []
+    for row in store.all_indexed():
+        if site and row["site"] != site:
+            continue
+        contract_key = row.get("contract_key", "") or ""
+        entry = store.indexed_task(row["site"], row["task_key"], contract_key=contract_key)
+        if not entry or not Path(entry["path"]).exists():
+            continue
+        plan.append({"key": (row["site"], row["task_key"], contract_key), "path": str(entry["path"]),
+                     "params": json.dumps(dict(entry.get("params") or {}), sort_keys=True, default=str)})
+    return plan
 
 
 def _library_too_small(n: int, site: str | None) -> str | None:
@@ -90,14 +137,24 @@ def main() -> int:
             print(why, file=sys.stderr)
             return 2
     started_at = bundles.utc_now()
-    seen = {}  # bundles only: last result per (site, path, params), read after the sweep, never fed back
+    seen = {}  # bundles only: last result per (site, task_key, contract_key), read after the sweep
+    sweep_execution = {"active": False, "plan": iter(_sweep_execution_plan(args.site)) if args.bundles else iter(())}
 
-    def run(path, params, site):
+    def run(path, params, site, task_key=None, contract_key=""):
+        execution_key = None
+        if args.bundles:
+            if task_key is not None:
+                execution_key = (site, task_key, contract_key or "")
+            elif sweep_execution["active"]:
+                planned = next(sweep_execution["plan"], None)
+                params_json = json.dumps(dict(params or {}), sort_keys=True, default=str)
+                if planned and planned["path"] == str(path) and planned["params"] == params_json:
+                    execution_key = planned["key"]
         t_start = time.time()
         res = sg.execute(Path(path), timeout=args.timeout, key=site, params=params)
         res["answer"] = sg.clean_answer(res.get("answer"))
-        if args.bundles:
-            seen[(site, str(path), json.dumps(params, sort_keys=True, default=str))] = {
+        if execution_key is not None:
+            seen[execution_key] = {
                 k: res.get(k) for k in ("answer", "error", "traceback", "step", "screenshot", "final_url")} | {
                 "_started_at": bundles.iso(t_start), "_finished_at": bundles.utc_now()}
         return res
@@ -106,7 +163,11 @@ def main() -> int:
         return sg.reuse_check(res, site, store.get(site), entry, exact=True)
 
     t0 = time.perf_counter()
-    rep = drift.sweep(run, check, site=args.site)
+    sweep_execution["active"] = bool(args.bundles)
+    try:
+        rep = drift.sweep(run, check, site=args.site)
+    finally:
+        sweep_execution["active"] = False
 
     spend = {"llm_calls": 0, "usd": 0.0}
 
@@ -118,10 +179,12 @@ def main() -> int:
         for row in rep["rows"]:
             if row["status"] != "broken":
                 continue
-            entry = store.indexed_task(row["site"], row["task_key"])
+            entry = store.indexed_task(row["site"], row["task_key"], contract_key=row.get("contract_key", ""))
             if not entry or not Path(entry["path"]).exists():
                 continue
-            res = run(entry["path"], dict(entry["params"]), row["site"])  # fresh failure for the patcher
+            contract_key = row.get("contract_key", "") or ""
+            res = run(entry["path"], dict(entry["params"]), row["site"],
+                      task_key=row["task_key"], contract_key=contract_key)  # fresh failure for the patcher
             why = check(res, entry, row["site"])
             if why is None:  # flaky script: the re-run passed, nothing to heal
                 row.update(status="pass", why="", drift=res.get("drift"))
@@ -132,7 +195,8 @@ def main() -> int:
             errs = []
             got = sg.patch_repair(task, row["site"], store.get(row["site"]), entry, entry["params"],
                                   res, why, args.heal, args.heal, _spend,
-                                  run_fn=lambda p, pa: run(p, pa, row["site"]), errors=errs)
+                                  run_fn=lambda p, pa: run(p, pa, row["site"], task_key=row["task_key"],
+                                                           contract_key=contract_key), errors=errs)
             if got:
                 path, res2 = got
                 row.update(status="patched", why="", answer=res2.get("answer"), drift=res2.get("drift"))

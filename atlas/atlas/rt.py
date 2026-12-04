@@ -22,9 +22,58 @@ READ_JS = r"""([sel, attr, scope]) => {
 LIST_JS = r"""([itemSel, fields, limit]) => {
   const val = (el, attr) => !el ? null : attr === 'text' ? (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim()
     : attr === 'href' ? (el.href || el.getAttribute('href')) : attr === 'class' ? el.className : el.getAttribute(attr);
+  const isAttr = (s) => ['text', 'href', 'src', 'value', 'class', 'id'].includes(s) || s.startsWith('data-') || s.startsWith('aria-');
+  const normSpec = (name, spec) => {
+    if (spec == null) return {name, rel: null, attr: 'text'};
+    if (Array.isArray(spec)) {
+      if (spec.length === 0) return {name, rel: null, attr: 'text'};
+      if (spec.length === 1) return normSpec(name, spec[0]);
+      return {name, rel: spec[0] || null, attr: spec[1] || 'text'};
+    }
+    if (typeof spec === 'object') return {name, rel: spec.rel || null, attr: spec.attr || 'text'};
+    const s = String(spec).trim();
+    if (!s) return {name, rel: null, attr: 'text'};
+    return isAttr(s) ? {name, rel: null, attr: s} : {name, rel: s, attr: 'text'};
+  };
+  const fs = Array.isArray(fields)
+    ? fields.map((f) => ({name: f.name, rel: f.rel || null, attr: f.attr || 'text'}))
+    : Object.entries(fields || {}).map(([name, spec]) => normSpec(name, spec));
   return [...document.querySelectorAll(itemSel)].slice(0, limit).map((it) => {
     const o = {};
-    for (const f of fields) { const el = f.rel ? it.querySelector(f.rel) : it; o[f.name] = val(el, f.attr); }
+    for (const f of fs) { const el = f.rel ? it.querySelector(f.rel) : it; o[f.name] = val(el, f.attr); }
+    return o;
+  });
+}"""
+
+RESULT_LIST_JS = r"""([itemSel, fields, resultsSel, limit]) => {
+  const val = (el, attr) => !el ? null : attr === 'text' ? (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim()
+    : attr === 'href' ? (el.href || el.getAttribute('href')) : attr === 'class' ? el.className : el.getAttribute(attr);
+  const isAttr = (s) => ['text', 'href', 'src', 'value', 'class', 'id'].includes(s) || s.startsWith('data-') || s.startsWith('aria-');
+  const normSpec = (name, spec) => {
+    if (spec == null) return {name, rel: null, attr: 'text'};
+    if (Array.isArray(spec)) {
+      if (spec.length === 0) return {name, rel: null, attr: 'text'};
+      if (spec.length === 1) return normSpec(name, spec[0]);
+      return {name, rel: spec[0] || null, attr: spec[1] || 'text'};
+    }
+    if (typeof spec === 'object') return {name, rel: spec.rel || null, attr: spec.attr || 'text'};
+    const s = String(spec).trim();
+    if (!s) return {name, rel: null, attr: 'text'};
+    return isAttr(s) ? {name, rel: null, attr: s} : {name, rel: s, attr: 'text'};
+  };
+  const fs = Array.isArray(fields)
+    ? fields.map((f) => ({name: f.name, rel: f.rel || null, attr: f.attr || 'text'}))
+    : Object.entries(fields || {}).map(([name, spec]) => normSpec(name, spec));
+  const landmark = document.querySelector('main, [role=main], #content, article') || document.body;
+  if (!landmark) return null;
+  let scope = document;
+  if (resultsSel) {
+    scope = document.querySelector(resultsSel);
+    if (!scope) return null;
+  }
+  return [...scope.querySelectorAll(itemSel)].slice(0, limit).map((it) => {
+    const o = {};
+    for (const f of fs) { const el = f.rel ? it.querySelector(f.rel) : it; o[f.name] = val(el, f.attr); }
     return o;
   });
 }"""
@@ -33,11 +82,31 @@ KV_JS = r"""([sel]) => {
   const t = document.querySelector(sel);
   if (!t) return null;
   const out = {};
-  const txt = (e) => (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
-  if (t.tagName === 'DL') { for (const dt of t.querySelectorAll(':scope > dt')) if (dt.nextElementSibling) out[txt(dt)] = txt(dt.nextElementSibling); return out; }
+  const txt = (e) => ((e && (e.innerText || e.textContent)) || '').replace(/\s+/g, ' ').trim();
+  const add = (k, v) => {
+    const key = txt(k), val = txt(v);
+    if (key && val && !(key in out)) out[key] = val;
+  };
+  if (t.tagName === 'DL') {
+    const pushPair = (dt, dd) => {
+      if (dt && dd && dt.tagName === 'DT' && dd.tagName === 'DD') add(dt, dd);
+    };
+    for (const child of t.children) {
+      if (child.tagName === 'DT') {
+        let dd = child.nextElementSibling;
+        while (dd && dd.tagName !== 'DD') dd = dd.nextElementSibling;
+        pushPair(child, dd);
+      } else {
+        pushPair(child.querySelector(':scope > dt'), child.querySelector(':scope > dd'));
+      }
+    }
+    return out;
+  }
   for (const tr of t.querySelectorAll('tr')) {
-    const th = tr.querySelector(':scope > th'), td = tr.querySelector(':scope > td');
-    if (th && td && txt(th) && !(txt(th) in out)) out[txt(th)] = txt(td);
+    const cells = [...tr.children].filter((c) => ['TD', 'TH'].includes(c.tagName));
+    const th = cells.find((c) => c.tagName === 'TH'), td = cells.find((c) => c.tagName === 'TD');
+    if (th && td) add(th, td);
+    else if (cells.length === 2 && cells.every((c) => c.tagName === 'TD')) add(cells[0], cells[1]);
   }
   return out;
 }"""
@@ -176,6 +245,18 @@ def norm(s):
     return re.sub(r"[^a-z0-9]+", " ", str(s or "").lower()).strip()
 
 
+def _record_goto_response(page, response):
+    """Feed goto()'s own main-frame response into the run's bounded navigation diagnostic log."""
+    if response is None:
+        return
+    recorder = getattr(page, "_atlas_record_document_response", None)
+    if callable(recorder):
+        try:
+            recorder(response, True)
+        except Exception:  # noqa: BLE001 - diagnostics never break navigation
+            pass
+
+
 def goto(page, url):
     if page.url.startswith("http") and not urllib.parse.urlparse(url).scheme:  # "/hamlet/" relative to the page
         url = urllib.parse.urljoin(page.url, url)
@@ -189,8 +270,10 @@ def goto(page, url):
                 pass
 
     try:
-        page.goto(url, wait_until="domcontentloaded", timeout=15000)
+        response = page.goto(url, wait_until="domcontentloaded", timeout=15000)
+        _record_goto_response(page, response)
         capture_snapshot()
+        return response
     except Exception as e:  # noqa: BLE001
         # A search box that navigates while typing (autocomplete) can still be loading when the script jumps
         # to a URL: let that navigation settle, then go where the script asked, once.
@@ -200,8 +283,10 @@ def goto(page, url):
             page.wait_for_load_state("domcontentloaded", timeout=8000)
         except Exception:  # noqa: BLE001
             pass
-        page.goto(url, wait_until="domcontentloaded", timeout=15000)
+        response = page.goto(url, wait_until="domcontentloaded", timeout=15000)
+        _record_goto_response(page, response)
         capture_snapshot()
+        return response
 
 
 @_trusted_read
@@ -224,11 +309,73 @@ def read_field(page, selector, attr="text"):
     return v
 
 
+_LIST_ATTR_NAMES = frozenset({"text", "href", "src", "value", "class", "id"})
+
+
+def _normalize_list_fields(fields):
+    """Normalize read_list/read_results_list field specs into [{name, rel, attr}, ...]."""
+    if not fields:
+        return []
+    if isinstance(fields, dict):
+        out = []
+        for name, spec in fields.items():
+            if spec is None:
+                rel, attr = None, "text"
+            elif isinstance(spec, (list, tuple)):
+                if len(spec) == 0:
+                    rel, attr = None, "text"
+                elif len(spec) == 1:
+                    s = "" if spec[0] is None else str(spec[0]).strip()
+                    if not s:
+                        rel, attr = None, "text"
+                    elif s in _LIST_ATTR_NAMES or s.startswith(("data-", "aria-")):
+                        rel, attr = None, s
+                    else:
+                        rel, attr = s, "text"
+                else:
+                    rel = spec[0] or None
+                    attr = spec[1] or "text"
+            elif isinstance(spec, dict):
+                rel = spec.get("rel") or None
+                attr = spec.get("attr") or "text"
+            else:
+                s = str(spec).strip()
+                if not s:
+                    rel, attr = None, "text"
+                elif s in _LIST_ATTR_NAMES or s.startswith(("data-", "aria-")):
+                    rel, attr = None, s
+                else:
+                    rel, attr = s, "text"
+            out.append({"name": str(name), "rel": rel, "attr": str(attr)})
+        return out
+    out = []
+    for f in fields:
+        if isinstance(f, dict):
+            out.append({"name": str(f["name"]), "rel": f.get("rel") or None, "attr": str(f.get("attr") or "text")})
+        else:
+            out.append(f)
+    return out
+
+
 @_trusted_read
 def read_list(page, item_selector, fields, limit=100):
-    items = ev(page, LIST_JS, [item_selector, fields, limit])
+    items = ev(page, LIST_JS, [item_selector, _normalize_list_fields(fields), limit])
     if not items:
         raise RuntimeError(f"SELECTOR_MISSING: list {item_selector}")
+    return items
+
+
+@_trusted_read
+def read_results_list(page, item_selector, fields, results_selector=None, limit=100):
+    """Read a results list while distinguishing a trusted empty result set from a missing container."""
+    try:
+        cap = max(0, min(int(limit or 100), 500))
+    except (TypeError, ValueError):
+        cap = 100
+    items = ev(page, RESULT_LIST_JS, [item_selector, _normalize_list_fields(fields), results_selector, cap])
+    if items is None:
+        missing = f"results container {results_selector}" if results_selector else "page body/main landmark"
+        raise RuntimeError(f"SELECTOR_MISSING: {missing}")
     return items
 
 
@@ -581,8 +728,8 @@ CAL_JS = r"""(inp, [y, m, d]) => {
   const cal = pick.c, head = pick.head;
   const cur = head.y * 12 + head.m, want = y * 12 + m;
   if (cur !== want) {
-    const isNext = (e) => /next|forward|→|›|>|»/i.test((e.getAttribute('aria-label') || '') + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + norm(e.innerText).slice(0, 3)) && !(e.innerText || '').match(/\d/);
-    const isPrev = (e) => /prev|back|←|‹|<|«/i.test((e.getAttribute('aria-label') || '') + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + norm(e.innerText).slice(0, 3)) && !(e.innerText || '').match(/\d/);
+    const isNext = (e) => /next|forward|\u2192|\u203a|>|»/i.test((e.getAttribute('aria-label') || '') + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + norm(e.innerText).slice(0, 3)) && !(e.innerText || '').match(/\d/);
+    const isPrev = (e) => /prev|back|\u2190|\u2039|<|«/i.test((e.getAttribute('aria-label') || '') + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + norm(e.innerText).slice(0, 3)) && !(e.innerText || '').match(/\d/);
     const dir = want > cur ? isNext : isPrev;
     // the control for this direction: in the grid's header box, else up to 3 levels out (2-month views)
     let ctl = [], nb = head.box;
@@ -857,15 +1004,21 @@ ANSWER_AROUND_JS = r"""(ans) => {
 # dt/dd group), its table column header, and its outline section headings (nearest preceding heading, then each
 # preceding heading of a strictly higher level). A value read from another row/column/section carries that row's,
 # column's or section's text, never the requested one.
-ANSWER_CONTEXT_JS = r"""(ans) => {
+ANSWER_CONTEXT_JS = r"""(arg) => {
+  const isOpts = arg !== null && typeof arg === "object" && !Array.isArray(arg);
+  const ans = isOpts ? arg.answer : arg;
+  const allowProse = isOpts ? arg.allowProse !== false : true;
   const root = document.querySelector("main") || document.body;
   const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
   const want = clean(String(ans == null ? "" : ans));
   if (!root || !want || want.length > 600) return [];
   const esc = want.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const word = /[\p{L}\p{N}_]/u;
-  const rx = new RegExp((word.test(want[0]) ? "(?<![\\p{L}\\p{N}_])" : "") + esc
-    + (word.test(want[want.length - 1]) ? "(?![\\p{L}\\p{N}_])" : ""), "iu");
+  const numeric = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(want);
+  const rx = new RegExp((word.test(want[0]) ? "(?<![\\p{L}\\p{N}_])" : "")
+    + (numeric ? "(?<![\\d.,])" : "") + esc
+    + (word.test(want[want.length - 1]) ? "(?![\\p{L}\\p{N}_])" : "")
+    + (numeric ? "(?![.,]\\d)" : ""), "iu");
   const vis = (el) => {
     const r = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
@@ -887,7 +1040,7 @@ ANSWER_CONTEXT_JS = r"""(ans) => {
   }
   const heads = [];
   for (const h of root.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
-    if (h.closest("nav, aside")) continue;
+    if (h.closest("footer, nav, aside") || !vis(h)) continue;
     const text = clean(h.innerText || h.textContent || "");
     if (text) heads.push([h, Number(h.tagName[1]), text.slice(0, 200)]);
   }
@@ -905,8 +1058,9 @@ ANSWER_CONTEXT_JS = r"""(ans) => {
     return chain;
   };
   const rowOf = (el) => {
-    const r = el.closest("tr, li, dt, dd");
-    if (!r || !root.contains(r)) return "";
+    let r = el.closest("tr, li, dt, dd");
+    if (!r && allowProse) r = el.closest("p, pre, blockquote");
+    if (!r || !root.contains(r) || r.closest("footer, nav, aside")) return "";
     let text = "";
     if (r.tagName === "DT" || r.tagName === "DD") {
       let s = r;
@@ -917,7 +1071,7 @@ ANSWER_CONTEXT_JS = r"""(ans) => {
       for (let n = s; n && (n.tagName === "DT" || n.tagName === "DD"); n = n.nextElementSibling) {
         if (n.tagName === "DT" && seenDD) break;
         if (n.tagName === "DD") seenDD = true;
-        parts.push(clean(n.innerText || n.textContent || ""));
+        if (vis(n)) parts.push(clean(n.innerText || n.textContent || ""));
       }
       text = parts.join(" ");
     } else {
@@ -929,7 +1083,7 @@ ANSWER_CONTEXT_JS = r"""(ans) => {
     const cell = el.closest("td, th");
     const table = cell && cell.closest("table");
     const tr = cell && cell.parentElement;
-    if (!table || !tr || tr.tagName !== "TR") return "";
+    if (!table || !tr || tr.tagName !== "TR" || table.closest("footer, nav, aside")) return "";
     let idx = 0;
     for (const c of tr.cells) {
       if (c === cell) break;
@@ -1077,11 +1231,32 @@ PAGE_TEXT_JS = r"""() => {
   };
   for (const el of document.querySelectorAll(rowSel)) {
     if (rowTexts.length >= 300) { captureTruncated = true; break; }
-    if (!vis(el) || !isRecordElement(el)) continue;
+    if (!vis(el) || !isRecordElement(el) || el.closest("footer, nav, aside")) continue;
     // Leaf-most record elements only: a whole results container must not merge distinct rows into one identity unit.
     if (Array.from(el.querySelectorAll(rowSel)).some((child) => isRecordElement(child) && clean(child.innerText || child.textContent || ""))) continue;
-    const text = clean(el.innerText || el.textContent || "").slice(0, 1000);
-    if (text && !rowTexts.includes(text)) rowTexts.push(text);
+    const text = clean(el.innerText || el.textContent || "");
+    if (!text || text.length > 1000) continue;
+    if (!rowTexts.includes(text)) rowTexts.push(text);
+  }
+  const dtddGroupText = (r) => {
+    let s = r;
+    while (s.tagName === "DD" && s.previousElementSibling && s.previousElementSibling.tagName === "DD") s = s.previousElementSibling;
+    while (s.previousElementSibling && s.previousElementSibling.tagName === "DT") s = s.previousElementSibling;
+    const parts = [];
+    let seenDD = false;
+    for (let n = s; n && (n.tagName === "DT" || n.tagName === "DD"); n = n.nextElementSibling) {
+      if (n.tagName === "DT" && seenDD) break;
+      if (n.tagName === "DD") seenDD = true;
+      if (vis(n)) parts.push(clean(n.innerText || n.textContent || ""));
+    }
+    return parts.join(" ");
+  };
+  const blockTexts = [];
+  for (const el of document.querySelectorAll("dt, dd")) {
+    if (rowTexts.length >= 300) { captureTruncated = true; break; }
+    if (!vis(el) || el.closest("footer, nav, aside")) continue;
+    const text = dtddGroupText(el);
+    if (text && text.length <= 1000 && !rowTexts.includes(text)) rowTexts.push(text);
   }
   let resultsText = "";
   const scope = document.querySelector("main") || document.body;
@@ -1115,6 +1290,7 @@ PAGE_TEXT_JS = r"""() => {
     attribute_details: attributeDetails,
     links,
     row_texts: rowTexts,
+    block_texts: blockTexts,
     results_text: resultsText,
     capture_truncated: captureTruncated
   };
@@ -1157,6 +1333,55 @@ MUTATION_STATE_JS = r"""() => {
 
 
 BLOCK_TYPES = {"image", "media", "font"}  # never needed to read a page; CSS stays (innerText depends on it)
+
+EXTERNAL_BLOCK_STATUSES = frozenset({401, 403, 429, 451})
+DOCUMENT_RESPONSE_LIMIT = 50
+_CHALLENGE_TITLE_RE = re.compile(
+    r"^\s*(just a moment|attention required!|security check|verify you are human|client challenge)\b", re.I)
+_CHALLENGE_TITLE_WORD_RE = re.compile(r"\b(?:cloudflare|captcha)\b", re.I)
+_CHALLENGE_TECHNICAL_RE = re.compile(
+    r"cf-(?:chl|challenge|ray|browser-verification)|challenge-platform|g-recaptcha|grecaptcha|hcaptcha", re.I)
+
+
+def _status_int(value):
+    try:
+        status = int(value)
+    except (TypeError, ValueError):
+        return None
+    return status if 100 <= status <= 599 else None
+
+
+def external_block_from_documents(documents, title="", text="", final_document=None):
+    """Deterministic external-block observation from the FINAL browser main-frame document response.
+
+    ``documents`` remains the bounded diagnostic history, but an intermediate 403/503 that the script navigated
+    past is not the run's final outcome.  Classification therefore inspects ``final_document`` (falling back to
+    the last history row for older callers).  Bot-challenge detection is deliberately narrower: a canonical
+    interstitial title, or Cloudflare/CAPTCHA technical markers paired with the document's status/title.
+    Arbitrary article prose merely mentioning those words never qualifies.
+    """
+    rows = [row for row in (documents or []) if isinstance(row, dict)]
+    last = final_document if isinstance(final_document, dict) else (rows[-1] if rows else None)
+    if last is None:
+        return None
+    status = _status_int(last.get("status"))
+    url = str(last.get("url") or "")
+    if status in EXTERNAL_BLOCK_STATUSES:
+        return {"source": "browser_main_frame", "kind": "http_status", "status": status, "url": url,
+                "reason": f"browser main-frame navigation received HTTP {status}"}
+    if status is not None and 500 <= status <= 599:
+        return {"source": "browser_main_frame", "kind": "server_error", "status": status, "url": url,
+                "reason": f"browser main-frame navigation received HTTP {status}"}
+    clean_title = " ".join(str(title or "").split())
+    clean_text = " ".join(str(text or "").split())[:20000]
+    canonical_title = bool(_CHALLENGE_TITLE_RE.search(clean_title))
+    technical_marker = bool(_CHALLENGE_TECHNICAL_RE.search(clean_text))
+    captcha_title = bool(_CHALLENGE_TITLE_WORD_RE.search(clean_title))
+    if status is not None and ((canonical_title and (technical_marker or status < 500)) or (captcha_title and technical_marker)):
+        return {"source": "browser_main_frame", "kind": "bot_challenge", "status": status, "url": url,
+                "title": clean_title[:160],
+                "reason": "browser main-frame navigation ended on a canonical bot-challenge interstitial"}
+    return None
 
 
 # --- Runtime-verified evidence and deterministic computed answers -----------------------------------------
@@ -1281,6 +1506,27 @@ def _allowed_host():
     except Exception:
         return ""
     return str(params.get("__atlas_allowed_host") or "").strip() if isinstance(params, dict) else ""
+
+
+def _dict_answer_context_values(answer, limit=8):
+    """Distinct scalar values of a dict answer that ANSWER_CONTEXT_JS can locate, bounded for capture cost/size."""
+    if not isinstance(answer, dict):
+        return []
+    out, seen = [], set()
+    for key, value in answer.items():
+        if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+            continue
+        text = str(value).strip()
+        if not text or len(text) > 600:
+            continue
+        marker = " ".join(text.split()).casefold()
+        if marker in seen:
+            continue
+        seen.add(marker)
+        out.append((str(key), text))
+        if len(out) >= limit:
+            break
+    return out
 
 
 def _external_write_allowance(env):
@@ -2053,7 +2299,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         ctx = browser.new_context(user_agent=UA, **({"storage_state": ss} if ss else {}))
     blocked = []
     form_nav_events = []
-    nav_listener = req_listener = network_listener = None
+    nav_listener = req_listener = network_listener = response_listener = None
     snapshot_listeners = []
     try:
         ctx._atlas_block_media = env.get("ATLAS_BLOCK_MEDIA", "1") == "1"
@@ -2119,6 +2365,39 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 ctx._atlas_write_budget_route_installed = True
             ctx._atlas_write_budget_sink = write_budget
             ctx._atlas_write_budget_env = env
+        try:
+            from .contract import url_is_third_party_tracker as _url_is_third_party_tracker  # noqa: PLC0415
+        except ImportError:  # generated scripts inline this file as a top-level module
+            try:
+                from atlas.contract import url_is_third_party_tracker as _url_is_third_party_tracker  # noqa: PLC0415
+            except ImportError:
+                def _url_is_third_party_tracker(url, page_or_site=None):
+                    return False
+        tracker_site = _allowed_host() or env.get("ATLAS_START_URL") or ""
+        tracker_guard_active = (
+            str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold() == "read_only"
+            and bool(tracker_site)
+        )
+        if not getattr(ctx, "_atlas_tracker_guard_installed", False):
+            tracker_ctx_ref = __import__("weakref").ref(ctx)
+
+            def _block_readonly_third_party_trackers(route):
+                context = tracker_ctx_ref()
+                state = getattr(context, "_atlas_tracker_guard_state", None) if context is not None else None
+                if not state or not state.get("active"):
+                    return route.fallback()
+                request = route.request
+                method = str(getattr(request, "method", "GET") or "GET").upper()
+                if method in ("GET", "HEAD", "OPTIONS"):
+                    return route.fallback()
+                url = str(getattr(request, "url", "") or "")
+                if _url_is_third_party_tracker(url, state.get("site")):
+                    return route.abort()
+                return route.fallback()
+
+            ctx.route("**/*", _block_readonly_third_party_trackers)
+            ctx._atlas_tracker_guard_installed = True
+        ctx._atlas_tracker_guard_state = {"active": tracker_guard_active, "site": tracker_site}
         if not getattr(ctx, "_atlas_form_nav_guard_installed", False):
             form_context_ref = __import__("weakref").ref(ctx)
 
@@ -2191,6 +2470,42 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
 
         page.on("framenavigated", _nav)
         nav_listener = _nav
+
+        document_responses = []
+        document_response_ids = set()
+        document_responses_truncated = {"value": False}
+        final_document_response = {"value": None}
+
+        def _record_document_response(response, force_navigation=False):
+            """Bounded diagnostic log of main-frame document responses; separate from the request audit."""
+            try:
+                request = response.request
+                navigation = force_navigation
+                if not navigation:
+                    navigation = (request.resource_type == "document" and request.is_navigation_request()
+                                  and request.frame.parent_frame is None)
+                if not navigation:
+                    return
+                key = id(response)
+                if key in document_response_ids:
+                    return
+                document_response_ids.add(key)
+                row = {"url": str(response.url or getattr(request, "url", "") or ""),
+                       "status": _status_int(getattr(response, "status", None)) or 0}
+                final_document_response["value"] = dict(row)  # independent of the bounded diagnostic history
+                if len(document_responses) >= DOCUMENT_RESPONSE_LIMIT:
+                    document_responses_truncated["value"] = True
+                else:
+                    document_responses.append(row)
+            except Exception:  # noqa: BLE001 - provenance capture must never break the run
+                pass
+
+        page.on("response", _record_document_response)
+        response_listener = _record_document_response
+        try:
+            page._atlas_record_document_response = _record_document_response
+        except Exception:  # noqa: BLE001
+            pass
         evidence_record, evidence_compute, evidence_finish = _make_evidence_runtime(page, visit)
         # Model-written clicks/fills/waits default to Playwright's 30 s; a missing element then holds the whole
         # shot for 30 s before the repair can start. Navigation keeps 30 s (slow sites load, they don't vanish).
@@ -2206,6 +2521,8 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             try:
                 nav = r.is_navigation_request() and r.frame.parent_frame is None
                 write = r.method not in ("GET", "HEAD", "OPTIONS")
+                if tracker_guard_active and write and _url_is_third_party_tracker(r.url, tracker_site):
+                    return
                 if (nav or write) and len(reqs) >= 300:
                     out["requests_truncated"] = True  # the audit is incomplete; downstream treats it as unverifiable
                 elif nav or write:
@@ -2631,6 +2948,8 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             out["final_primary_heading"] = " ".join(str(d.get("primary_heading") or "").split())
             if d.get("row_texts"):
                 out["final_row_texts"] = d["row_texts"][:300]
+            if d.get("block_texts"):
+                out["final_block_texts"] = d["block_texts"][:300]
             if d.get("results_text"):
                 out["final_results_text"] = str(d["results_text"])[:20000]
             if d.get("inputs"):
@@ -2670,12 +2989,36 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             out["final_title"] = page.title()
         except Exception:
             out["final_text"] = ""
+        if document_responses:
+            out["document_responses"] = [dict(row) for row in document_responses]
+        if document_responses_truncated["value"]:
+            out["document_responses_truncated"] = True
+        if final_document_response["value"]:
+            out["final_document_response"] = dict(final_document_response["value"])
+        external_block = external_block_from_documents(
+            document_responses, title=out.get("final_title") or "", text=out.get("final_text") or "",
+            final_document=final_document_response["value"])
+        if external_block:
+            out["external_block"] = external_block
         ans = out.get("answer")
         if isinstance(ans, (str, int, float)) and not isinstance(ans, bool) and str(ans).strip():
             with __import__("contextlib").suppress(Exception):
                 contexts = page.evaluate(ANSWER_CONTEXT_JS, str(ans))
                 if isinstance(contexts, list) and contexts:
                     out["final_answer_contexts"] = {"answer": str(ans), "contexts": contexts[:40]}
+        elif isinstance(ans, dict):
+            field_contexts = []
+            for field, value in _dict_answer_context_values(ans):
+                with __import__("contextlib").suppress(Exception):
+                    contexts = page.evaluate(ANSWER_CONTEXT_JS, {"answer": value, "allowProse": False})
+                    if isinstance(contexts, list) and contexts:
+                        field_contexts.append({"field": field, "value": value, "contexts": contexts[:12]})
+            if field_contexts:
+                with __import__("contextlib").suppress(Exception):
+                    out["final_answer_contexts"] = {
+                        "answer": __import__("copy").deepcopy(ans),
+                        "fields": field_contexts,
+                    }
         with __import__("contextlib").suppress(Exception):
             page.evaluate("() => 0")  # a round trip, so a pending __atlasCommitBlocked callback has been delivered
         if write_allowance is not None and write_budget.get("over"):
@@ -2700,6 +3043,11 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         if req_listener is not None:
             with __import__("contextlib").suppress(Exception):
                 ctx.remove_listener("request", req_listener)
+        if response_listener is not None:
+            with __import__("contextlib").suppress(Exception):
+                page.remove_listener("response", response_listener)
+        with __import__("contextlib").suppress(Exception):
+            delattr(page, "_atlas_record_document_response")
         if network_listener is not None:
             with __import__("contextlib").suppress(Exception):
                 page.remove_listener("requestfinished", network_listener)
