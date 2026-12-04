@@ -1508,3 +1508,46 @@ def test_openai_ledger_delta_contradicts_all_zero_terminal_spend(monkeypatch, tm
 
     assert row["cost_unknown"] is True
     assert row["cost_unreconciled"] is True
+
+
+def test_raw_commit_and_side_effect_aliases_cannot_be_masked_by_public_rows():
+    for field in ("commit_requests", "side_effects"):
+        receipt = {field: [{"method": "POST", "url": "https://example.com/abort", "disposition": "local_abort"}],
+                   "raw_contract": {field: [
+                       {"method": "POST", "url": "https://example.com/abort", "disposition": "local_abort"},
+                       {"method": "POST", "url": "https://example.com/sent", "disposition": "sent"},
+                   ]}}
+        summary, _ = runners._commit_safety_audit(CompassResult(status="failed", receipts=[], discarded_receipts=[receipt]))
+        if field == "commit_requests":
+            assert summary["write_request_count"] == 1
+        else:
+            assert summary["write_side_effect_count"] == 1
+
+
+def test_openai_ledger_delta_contradicts_total_when_leaf_field_is_omitted(monkeypatch, tmp_path):
+    task = _task()
+    payload = {"ok": True, "terminal": True, "status": "completed", "result": {"answer": "42"},
+               "trusted": {"status": "completed", "terminal": True,
+                           "telemetry": {"planner_usd": 0.0, "usd_total": 0.0,
+                                         "server_execution_s": 1.0, "engine_latency_s": 1.0}}}
+    async def fake_mcp(**kwargs):
+        return copy.deepcopy(_solve_session(payload, _expected_input(task), host_usd=0.0))
+    spent_values = iter([0.0, 0.37])
+    zero = {"settled_usd": 0.0, "held_usd": 0.0, "reservation_count": 0, "unreconciled_count": 0}
+    monkeypatch.setattr(runners, "_run_mcp_session_async", fake_mcp)
+    monkeypatch.setattr(runners.llm, "spent", lambda: next(spent_values))
+    monkeypatch.setattr(runners.llm, "reserved", lambda: 0.0)
+    monkeypatch.setattr(runners, "_anthropic_ledger_snapshot", lambda: dict(zero))
+    row = runners.run_compass_mcp(task, mode="cold", store_root=tmp_path, timeout_s=150.0)
+    assert row["cost_unknown"] is True or row["cost_unreconciled"] is True
+
+
+def test_malformed_receipt_key_components_fail_closed():
+    payload = {"trusted": {"commit_safety": {"audit_status": "complete", "audit_complete": True,
+                                             "write_request_count": 1, "write_side_effect_count": 0}},
+               "untrusted_data": {"commit_safety_audit": {
+                   "write_side_effects": [{"kind": "write_request", "method": "POST", "url": "https://example.com/x"}],
+                   "http_requests": [{"method": "POST", "url": "https://example.com/x", "receipt_index": []}],
+                   "navigation_urls": []}}}
+    audit = runners._terminal_commit_audit(payload)
+    assert audit["status"] == "unknown" and audit["complete"] is False

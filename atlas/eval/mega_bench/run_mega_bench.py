@@ -746,11 +746,17 @@ def build_compass_mcp_comparison(
         })
         persistent_valid = (solve_state == "valid" and solve_tool_s is not None and solve_tool_s > 0.0
                             and compass_solve_wall_s is not None and compass_solve_wall_s > 0.0)
+        engine_probe = _finite_float(mcp_row.get("engine_latency_s"))
         impossible_timing = (
             persistent_valid and server_state == "valid" and server_execution_s is not None
             and float(solve_tool_s) + 0.005 < float(server_execution_s)
         )
-        if impossible_timing:
+        impossible_engine_outer = (
+            persistent_valid and engine_probe is not None
+            and ((mcp_wall_s is not None and engine_probe > mcp_wall_s + 0.005)
+                 or engine_probe > float(solve_tool_s) + 0.005)
+        )
+        if impossible_timing or impossible_engine_outer:
             persistent_valid = False
         if persistent_valid:
             acc["persistent_items"].append({
@@ -761,6 +767,8 @@ def build_compass_mcp_comparison(
             acc["persistent_excluded_total"] += 1
             if impossible_timing:
                 reason = "impossible_solve_tool_before_server_execution"
+            elif impossible_engine_outer:
+                reason = "impossible_engine_latency_after_outer_timing"
             elif compass_solve_wall_s is None or compass_solve_wall_s <= 0.0:
                 reason = "missing_or_invalid_compass_solve_wall_s"
             else:
@@ -775,6 +783,12 @@ def build_compass_mcp_comparison(
             acc["diagnostic_excluded_total"] += 1
             acc["diagnostic_excluded_by_reason"][f"{server_state}_server_execution_s"] += 1
 
+    if unpairable_rows:
+        # Rows missing pair identity cannot be assigned to a task; conservatively invalidate
+        # certification for every mode rather than letting them bypass structural accounting.
+        for acc in accumulators.values():
+            acc["accuracy_structural_integrity_pairs"] += len(unpairable_rows)
+            acc["accuracy_excluded_by_reason"]["unpairable_row"] += len(unpairable_rows)
     ordered_modes = ["cold", "warm"]
     ordered_modes.extend(sorted(mode for mode in accumulators if mode not in {"cold", "warm"}))
     mode_results: dict[str, Any] = {}

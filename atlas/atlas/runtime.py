@@ -291,7 +291,13 @@ class _Worker:
             session_identity: str | None = None, existing_session: bool = False,
             deadline: float | None = None) -> dict | None:
         """Result dict, or None when a stateless script must use the cold path."""
-        with self.lock:
+        wait_left = float(deadline) - time.monotonic() if deadline is not None else None
+        acquired = self.lock.acquire() if wait_left is None else (wait_left > 0.0 and self.lock.acquire(timeout=wait_left))
+        if not acquired:
+            return {"answer": None, "error": "TIMEOUT: leaf deadline exhausted before worker dispatch",
+                    "requests": [], "not_dispatched": True, "infra_error": True,
+                    "infra_kind": "worker_queue_deadline"}
+        try:
             if not self.p or self.p.poll() is not None:
                 if existing_session:
                     return {"answer": None,
@@ -304,11 +310,15 @@ class _Worker:
                     return {"answer": None, "error": f"INFRA_WORKER_START_FAILED: {type(e).__name__}: {str(e)[:240]}",
                             "requests": [], "not_dispatched": True,
                             "infra_error": True, "infra_kind": "worker_start_failed"}
+            if deadline is not None and time.monotonic() >= float(deadline):
+                return {"answer": None, "error": "TIMEOUT: leaf deadline exhausted before worker dispatch",
+                        "requests": [], "not_dispatched": True, "infra_error": True,
+                        "infra_kind": "worker_queue_deadline"}
             request = {"path": path, "env": env, "session_id": session_id}
             if session_id:
                 request["session_identity"] = session_identity or ""
             try:
-                self.p.stdin.write(json.dumps(request) + "\n")
+                self.p.stdin.write(json.dumps(request) + chr(10))
                 self.p.stdin.flush()
                 line = self.q.get(timeout=_deadline_remaining(deadline, timeout))
             # requests_lost: the script may have navigated or written before it died, but its request log is gone
@@ -344,6 +354,8 @@ class _Worker:
                 out["infra_error"] = True
                 out.setdefault("infra_kind", "browser_disconnected_before_run")
             return out
+        finally:
+            self.lock.release()
 
     def close_session(self, session_id: str, timeout: float = 15.0) -> bool:
         with self.lock:
@@ -419,7 +431,8 @@ class _Pool:
 
         with self.cond:
             while True:
-                if session_id in self.dead_sessions or session_id in self.closed_sessions:
+                if (session_id in self.dead_sessions or session_id in self.closed_sessions
+                        or _session_close_tombstoned(session_id)):
                     return done(None, False)
                 w = self.session_workers.get(session_id)
                 if w is not None and w not in self.workers:
@@ -614,11 +627,19 @@ def close_session(session_id: str) -> bool:
     # beyond the caller's cleanup deadline or falsely claiming the session is gone.
     with _SESSION_HANDLES_LOCK:
         _SESSION_CLOSE_TOMBSTONES.add(session_id)
+    with WORKER.cond:
+        WORKER.cond.notify_all()
     lock = _session_lifecycle_lock(session_id)
     if not lock.acquire(blocking=False):
         return False
     try:
-        return WORKER.close_session(session_id)
+        closed = WORKER.close_session(session_id)
+        if closed:
+            with _SESSION_HANDLES_LOCK:
+                handle = _SESSION_HANDLES.get(session_id)
+            if handle is not None:
+                handle.opened = False
+        return closed
     finally:
         lock.release()
 
@@ -654,13 +675,18 @@ class SessionHandle:
         # Tombstone either way so a late worker cannot open the id after cleanup.
         with _SESSION_HANDLES_LOCK:
             _SESSION_CLOSE_TOMBSTONES.add(self.session_id)
+        with WORKER.cond:
+            WORKER.cond.notify_all()
         lock = _session_lifecycle_lock(self.session_id)
         if not lock.acquire(blocking=False):
             return False  # dispatch is in progress; disposal is unproven, not successful
         try:
             if not self.opened:
                 return True
-            return WORKER.close_session(self.session_id)
+            closed = WORKER.close_session(self.session_id)
+            if closed:
+                self.opened = False
+            return closed
         finally:
             lock.release()
 

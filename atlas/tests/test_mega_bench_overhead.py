@@ -470,3 +470,26 @@ def test_duplicate_mcp_row_invalidates_accuracy_certification():
     accuracy = comparison["modes"]["cold"]["accuracy_noninferiority"]
     assert accuracy["structural_integrity_pairs"] == 1
     assert comparison["modes"]["cold"]["target_evaluation"]["state"] != "met"
+
+
+def test_engine_latency_cannot_exceed_outer_wall_even_without_server_timer():
+    rows = []
+    for index in range(4):
+        pair = _pair(f"outer_{index}", compass_wall_s=2.0, mcp_wall_s=1.4, server_execution_s=None)
+        pair[1]["engine_latency_s"] = 40.0
+        rows += pair
+    comparison = _comparison(rows)
+    cold = comparison["modes"]["cold"]
+    assert cold["persistent_deployment_time"]["n"] == 0
+    assert cold["target_evaluation"]["state"] != "met"
+
+
+def test_unpairable_row_invalidates_target_certification():
+    rows = []
+    for index in range(4):
+        rows += _pair(f"valid_{index}", compass_wall_s=2.0, mcp_wall_s=1.4)
+    bad = dict(rows[1])
+    bad["task_id"] = None
+    rows.append(bad)
+    comparison = _comparison(rows)
+    assert comparison["modes"]["cold"]["target_evaluation"]["state"] != "met"

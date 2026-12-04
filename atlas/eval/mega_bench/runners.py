@@ -957,7 +957,7 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
 
     def occurrence_key(entry: dict[str, Any]) -> tuple[Any, ...]:
         return (
-            entry.get("receipt_source"), entry.get("receipt_index"), occurrence_identity(entry.get("occurrence_id")),
+            occurrence_identity(entry.get("receipt_source")), occurrence_identity(entry.get("receipt_index")), occurrence_identity(entry.get("occurrence_id")),
             str(entry.get("method") or "").upper(), str(entry.get("url") or ""),
         )
 
@@ -969,7 +969,8 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
         if not isinstance(entry, dict):
             malformed = True
             continue
-        if entry.get("occurrence_id") is not None and not isinstance(entry.get("occurrence_id"), (str, int, float, bool)):
+        if any(entry.get(field) is not None and not isinstance(entry.get(field), (str, int, float, bool))
+               for field in ("receipt_source", "receipt_index", "occurrence_id")):
             malformed = True
         kind = str(entry.get("kind") or entry.get("type") or "").lower()
         valid = add_request_entry(entry) == 1
@@ -989,7 +990,8 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
         if not isinstance(entry, dict) or not isinstance(entry.get("url"), str) or not entry["url"].startswith(("http://", "https://")):
             malformed = True
             continue
-        if entry.get("occurrence_id") is not None and not isinstance(entry.get("occurrence_id"), (str, int, float, bool)):
+        if any(entry.get(field) is not None and not isinstance(entry.get(field), (str, int, float, bool))
+               for field in ("receipt_source", "receipt_index", "occurrence_id")):
             malformed = True
         disposition = entry.get("disposition", "legacy")
         if disposition == "local_abort":
@@ -3132,7 +3134,7 @@ def _subscription_host_result_to_mcp_res(
             for observed_index, observed in enumerate(observed_payloads):
                 nav, requests = _tool_result_evidence(observed, "")
                 commit_audit = _terminal_commit_audit(observed)
-                if observed_index > 0 or not primary_solve_result:
+                if observed_index > 0 or not primary_solve_result or entry["is_error"]:
                     res["duplicate_commit_audits"].append(commit_audit)
                 for url in [*nav, *commit_audit.get("navigation_urls", [])]:
                     _append_url(res["navigation_urls"], url)
@@ -3760,11 +3762,15 @@ def run_compass_mcp(
         if telemetry.get("usd_total") is not None
         else round(planner_usd + float(leaf_usd or 0.0), 6)
     )
+    reported_openai_leaf = (
+        float(telemetry["leaf_usd"]) if telemetry.get("leaf_usd") is not None
+        else (float(trusted_leaf_usd) if trusted_leaf_usd is not None else 0.0)
+    )
     openai_reported = 0.0
     if _model_spec_provider(planner_model) == "openai":
         openai_reported += planner_usd
     if _model_spec_provider(mcp_leaf_model) == "openai":
-        openai_reported += float(leaf_usd or 0.0)
+        openai_reported += reported_openai_leaf
     if ledger_leaf_usd - round(openai_reported, 6) > 2e-6:
         telemetry["conflicting_spend"] = True
 

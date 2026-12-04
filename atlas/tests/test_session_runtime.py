@@ -826,3 +826,16 @@ def test_close_requested_during_dispatch_closes_worker_when_dispatch_settles(tmp
     result = runtime.run_script(str(script), session_id=session_id, timeout=5)
     assert result["answer"] == "done"
     assert closed == [session_id]
+
+
+def test_worker_lock_wait_deadline_prevents_ipc_write(monkeypatch):
+    worker = runtime._Worker()
+    writes = []
+    worker.p = SimpleNamespace(poll=lambda: None, stdin=SimpleNamespace(write=lambda value: writes.append(value), flush=lambda: None))
+    worker.lock.acquire()
+    try:
+        result = worker.run("x.py", {}, 5, deadline=time.monotonic() + 0.005)
+    finally:
+        worker.lock.release()
+    assert result["not_dispatched"] is True
+    assert writes == []

@@ -1370,16 +1370,18 @@ class CompassEngine:
     def _cleanup_execution_state(self, result: CompassResult | None) -> int:
         """Join workers, close browser sessions, and annotate a terminal result exactly once."""
         unjoined = self._stop_and_join_workers() if self._inflight else 0
-        with self._session_close_guard:
-            close_owned_elsewhere = bool(self._session_close_inprogress)
-        if close_owned_elsewhere:
-            # Never wait behind a blocking close after the worker-join grace has already been spent.
-            # Retry the remaining handles in a retained background closer; successful disposal still
-            # removes labels, while failures stay registered and capacity remains conservatively pinned.
-            threading.Thread(target=self._close_sessions, name="atlas-compass-session-close-retry", daemon=True).start()
-            unclosed_sessions = len(self._sessions)
-        else:
-            unclosed_sessions = self._close_sessions()
+        close_results: list[int] = []
+
+        def close_sessions_async() -> None:
+            close_results.append(self._close_sessions())
+
+        # Session close calls are host/browser operations and can block indefinitely.  Give normal
+        # fast disposal a tiny synchronous opportunity, but retain the closer in the background so
+        # cleanup itself honors its hard latency bound and never abandons a handle without a retry.
+        closer = threading.Thread(target=close_sessions_async, name="atlas-compass-session-close", daemon=True)
+        closer.start()
+        closer.join(timeout=0.005)
+        unclosed_sessions = close_results[0] if close_results else len(self._sessions)
         self._shutdown_pool(wait=unjoined == 0)
         if result is not None:
             result.metadata["sessions_closed"] = unclosed_sessions == 0

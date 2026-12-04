@@ -559,3 +559,22 @@ def test_second_solve_result_indeterminate_evidence_is_preserved_for_audit():
     assert adapted["duplicate_commit_audits"]
     assert adapted["duplicate_commit_audits"][0]["indeterminate_request_count"] == 1
     assert adapted["duplicate_commit_audits"][0]["indeterminate_requests"][0]["url"] == "https://example.com/save"
+
+
+def test_errored_primary_solve_retains_indeterminate_audit_evidence():
+    events = valid_events()
+    payload = {"terminal": True, "status": "completed",
+               "trusted": {"terminal": True, "status": "completed",
+                           "commit_safety": {"audit_status": "complete", "write_request_count": 0}},
+               "untrusted_data": {"commit_safety_audit": {
+                   "http_requests": [{"method": "POST", "url": "https://example.com/save",
+                                      "disposition": "indeterminate", "occurrence_id": "err-write"}],
+                   "write_side_effects": []}}}
+    block = events[2]["message"]["content"][0]
+    block["is_error"] = True
+    block["content"] = [{"type": "text", "text": json.dumps(payload)}]
+    result = host.parse_stream_json(ndjson(events))
+    adapted = runners._subscription_host_result_to_mcp_res(result, wall_s=1.0, returncode=0, stderr="", preflight=None)
+    assert adapted["status"] == "error"
+    assert adapted["duplicate_commit_audits"][0]["indeterminate_request_count"] == 1
+    assert adapted["duplicate_commit_audits"][0]["indeterminate_requests"][0]["occurrence_id"] == "err-write"

@@ -474,6 +474,12 @@ def _canonicalize_receipt_for_audit(receipt: Any) -> Any:
         (receipt, "requests", "requests"), (receipt, "request_log", "request_log"),
         (raw, "requests", "raw.requests"), (raw, "request_log", "raw.request_log"),
     )
+    out["commit_requests"] = merged_list(
+        (receipt, "commit_requests", "commit_requests"), (raw, "commit_requests", "raw.commit_requests"),
+    )
+    out["side_effects"] = merged_list(
+        (receipt, "side_effects", "side_effects"), (raw, "side_effects", "raw.side_effects"),
+    )
     # request_log is an alias of requests, not independent additional evidence.
     if "request_log" in receipt or "request_log" in raw:
         out["request_log"] = list(out["requests"])
