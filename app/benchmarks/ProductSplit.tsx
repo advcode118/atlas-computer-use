@@ -145,6 +145,13 @@ function ProductCard({ p }: { p: ProductView }) {
   const cold = p.arms.atlas_cold;
   const bu = p.arms.browser_use;
   const maxT = Math.max(...ARM_IDS.map((a) => p.arms[a].med_s));
+  const split =
+    p.key === "compass"
+      ? [
+          { label: "saved plan", s: summarize(p.tasks.filter((t) => t.results.atlas_warm.usd === 0), "atlas_warm") },
+          { label: "re-checked live", s: summarize(p.tasks.filter((t) => t.results.atlas_warm.usd > 0), "atlas_warm") },
+        ]
+      : [];
   return (
     <div
       className="flex flex-col rounded-lg border bg-surface p-5 sm:p-6"
@@ -163,16 +170,16 @@ function ProductCard({ p }: { p: ProductView }) {
         </span>
         <span className="text-sm text-warm-ink">faster than Browser-Use when a task is repeated</span>
       </div>
-      <p className="mt-1 text-xs text-stone">
-        The first visit is slower ({fmtS(cold.med_s)}) while {p.name} learns {p.key === "atlas" ? "the site" : "the sites"}; every repeat after that is a replay.
+      <p className="mt-1 text-sm text-stone">
+        Best when work repeats. The first visit is slower ({fmtS(cold.med_s)}) while {p.name} learns {p.key === "atlas" ? "the site" : "the sites"}.
       </p>
 
-      <div className="mt-5 grid grid-cols-[1fr_52px_48px_60px] items-center gap-x-3 gap-y-2 border-t border-stage-border pt-4 text-sm sm:grid-cols-[130px_1fr_52px_48px_60px]">
-        <span className="hidden font-mono text-[10px] uppercase text-stone sm:block">Agent</span>
-        <span className="font-mono text-[10px] uppercase text-stone">Median time</span>
-        <span className="text-right font-mono text-[10px] uppercase text-stone" />
-        <span className="text-right font-mono text-[10px] uppercase text-stone">Solved</span>
-        <span className="text-right font-mono text-[10px] uppercase text-stone">Cost</span>
+      <div className="mt-5 grid grid-cols-[1fr_52px_48px_64px] items-center gap-x-3 gap-y-2 border-t border-stage-border pt-4 text-sm sm:grid-cols-[140px_1fr_52px_48px_64px]">
+        <span className="hidden font-mono text-[11px] text-stone sm:block">Agent</span>
+        <span className="font-mono text-[11px] text-stone">Median time</span>
+        <span className="text-right font-mono text-[11px] uppercase text-stone" />
+        <span className="text-right font-mono text-[11px] text-stone">Solved</span>
+        <span className="text-right font-mono text-[11px] text-stone">Cost/task</span>
         {ARM_IDS.map((a) => {
           const s = p.arms[a];
           const mine = a === "atlas_warm";
@@ -185,6 +192,16 @@ function ProductCard({ p }: { p: ProductView }) {
               <span className="text-right font-mono text-xs" style={{ color: mine ? p.color : "#d6cec4" }}>{fmtS(s.med_s)}</span>
               <span className="text-right font-mono text-xs text-warm-ink">{s.passed}/{s.n}</span>
               <span className="text-right font-mono text-xs" style={{ color: mine ? p.color : "#a89f95" }}>{fmtUsd(s.usd_per_task)}</span>
+              {mine &&
+                split.map((x) => (
+                  <div key={x.label} className="contents">
+                    <span className="col-span-4 text-xs text-stone sm:col-span-1 sm:pl-3">↳ {x.label} ({x.s.n})</span>
+                    <span className="h-1.5 rounded-sm" style={{ width: `${Math.max(2, (x.s.med_s / maxT) * 100)}%`, background: `${p.color}99` }} />
+                    <span className="text-right font-mono text-xs text-stone">{fmtS(x.s.med_s)}</span>
+                    <span className="text-right font-mono text-xs text-stone">{x.s.passed}/{x.s.n}</span>
+                    <span className="text-right font-mono text-xs text-stone">{fmtUsd(x.s.usd_per_task)}</span>
+                  </div>
+                ))}
             </div>
           );
         })}
@@ -193,9 +210,8 @@ function ProductCard({ p }: { p: ProductView }) {
       <div className="mt-4 flex-1 text-xs leading-relaxed text-stone">
         {p.cached ? (
           <>
-            <span className="text-warm-ink">Cost:</span> a fully saved plan ({p.cached.n} of {w.n} tasks) replays in{" "}
-            <span style={{ color: p.color }}>{fmtS(p.cached.med_s)} for $0</span>. The rest cost more than Browser-Use on purpose: tasks asking
-            whether something is missing re-check the live sites instead of trusting an old answer.
+            <span className="text-warm-ink">Why it can cost more than Browser-Use:</span> saved plans are free, but tasks asking whether
+            something is <em>missing</em> re-check the live sites on purpose instead of trusting an old answer.
           </>
         ) : (
           <>
@@ -216,10 +232,10 @@ function ProductCard({ p }: { p: ProductView }) {
 /* -------------------------------------------------------------------------- */
 
 const TIER_HINT: Record<string, string> = {
-  Standard: "read one page",
-  Moderate: "search or page through",
-  Complex: "apps, traps, several sites",
-  Frontier: "hardest stress tests",
+  Standard: "one page",
+  Moderate: "search or paging",
+  Complex: "apps, traps, multi-site",
+  Frontier: "hardest tests",
 };
 
 export function WhoSolvedWhat({ products }: { products: ProductView[] }) {
@@ -233,11 +249,29 @@ export function WhoSolvedWhat({ products }: { products: ProductView[] }) {
         several sites, <span className="text-sage">Compass</span> takes it.
       </p>
 
-      <div className="mt-5 grid grid-cols-[60px_repeat(4,minmax(0,1fr))] gap-x-2 gap-y-3 sm:grid-cols-[84px_repeat(4,minmax(0,1fr))] sm:gap-x-3">
+      <div className="mt-5 flex flex-col gap-4 sm:hidden">
+        {TIERS.map((tier) => (
+          <div key={tier}>
+            <div className="font-mono text-[11px] font-semibold uppercase tracking-wide text-warm-ink">
+              {tier} <span className="font-normal normal-case text-stone">· {TIER_HINT[tier]}</span>
+            </div>
+            <div className="mt-1.5 flex flex-wrap gap-2">
+              {products.flatMap((p) =>
+                p.cats
+                  .filter((c) => c.complexity === tier)
+                  .flatMap((c) => c.tasks)
+                  .map((t) => <Square key={t.id} p={p} t={t} active={sel?.t.id === t.id} onSel={setSel} size={28} />),
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-5 hidden grid-cols-[84px_repeat(4,minmax(0,1fr))] gap-x-3 gap-y-3 sm:grid">
         <div />
         {TIERS.map((tier) => (
           <div key={tier} className="min-w-0">
-            <div className="truncate font-mono text-[10px] font-semibold uppercase tracking-wide text-warm-ink sm:text-[11px]">{tier}</div>
+            <div className="truncate font-mono text-[11px] font-semibold uppercase tracking-wide text-warm-ink sm:text-[11px]">{tier}</div>
             <div className="hidden truncate text-[11px] text-stone sm:block">{TIER_HINT[tier]}</div>
           </div>
         ))}
@@ -260,6 +294,7 @@ export function WhoSolvedWhat({ products }: { products: ProductView[] }) {
               <span style={{ color: sel.p.color }}>{sel.p.name}</span>
               <span className="text-stone">{sites(sel.t)}</span>
             </div>
+            <p className="text-stone">{sel.t.prompt.slice(0, 200)}{sel.t.prompt.length > 200 ? "…" : ""}</p>
             <ResultChips p={sel.p} t={sel.t} />
           </div>
         ) : (
@@ -275,37 +310,41 @@ function Row({ p, sel, onSel }: { p: ProductView; sel: { p: ProductView; t: Benc
     <>
       <div className="flex flex-col justify-center border-l-4 pl-2" style={{ borderColor: p.color }}>
         <span className="text-sm font-semibold" style={{ color: p.color }}>{p.name}</span>
-        <span className="font-mono text-[10px] text-stone">{p.tasks.length} tasks</span>
+        <span className="font-mono text-[11px] text-stone">{p.tasks.length} tasks</span>
       </div>
       {TIERS.map((tier) => {
         const tasks = p.cats.filter((c) => c.complexity === tier).flatMap((c) => c.tasks);
         return (
           <div key={tier} className="flex min-h-[52px] flex-wrap content-start gap-1.5 rounded p-1.5" style={{ background: tasks.length ? p.tint : "transparent" }}>
             {tasks.length === 0 && <span className="self-center font-mono text-[11px] text-[#5a5047]">none</span>}
-            {tasks.map((t) => {
-              const ok = t.results.atlas_warm.passed;
-              const active = sel?.t.id === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  aria-pressed={active}
-                  aria-label={`${shortId(t.id)}: ${p.name} ${ok ? "solved" : "not solved"}`}
-                  title={`${shortId(t.id)} · ${sites(t)}`}
-                  onClick={() => onSel({ p, t })}
-                  className="h-[22px] w-[22px] rounded-[3px] transition hover:scale-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-warm-ink"
-                  style={{
-                    background: ok ? p.color : "transparent",
-                    border: ok ? "none" : `2px solid ${p.color}`,
-                    boxShadow: active ? "0 0 0 2px #100d0b, 0 0 0 4px #f4efe8" : "none",
-                  }}
-                />
-              );
-            })}
+            {tasks.map((t) => (
+              <Square key={t.id} p={p} t={t} active={sel?.t.id === t.id} onSel={onSel} size={22} />
+            ))}
           </div>
         );
       })}
     </>
+  );
+}
+
+function Square({ p, t, active, onSel, size }: { p: ProductView; t: Bench60Task; active: boolean; onSel: (v: { p: ProductView; t: Bench60Task }) => void; size: number }) {
+  const ok = t.results.atlas_warm.passed;
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      aria-label={`${shortId(t.id)}: ${p.name} ${ok ? "solved" : "not solved"}`}
+      title={`${shortId(t.id)} · ${sites(t)}`}
+      onClick={() => onSel({ p, t })}
+      className="shrink-0 rounded-[3px] transition hover:scale-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-warm-ink"
+      style={{
+        width: size,
+        height: size,
+        background: ok ? p.color : "transparent",
+        border: ok ? "none" : `2px solid ${p.color}`,
+        boxShadow: active ? "0 0 0 2px #100d0b, 0 0 0 4px #f4efe8" : "none",
+      }}
+    />
   );
 }
 
@@ -384,15 +423,15 @@ export function ProductSection({ p, intro, children }: { p: ProductView; intro: 
                   type="button"
                   aria-expanded={isOpen}
                   onClick={() => setOpen(isOpen ? null : c.id)}
-                  className="grid w-full grid-cols-1 gap-2 py-3 text-left transition hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-warm-ink sm:grid-cols-[230px_1fr_110px] sm:items-center sm:gap-4 sm:px-2"
+                  className="grid w-full grid-cols-1 gap-2 py-3 text-left transition hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-warm-ink sm:grid-cols-[270px_1fr_110px] sm:items-center sm:gap-4 sm:px-2"
                 >
-                  <span className="flex items-baseline justify-between gap-2 sm:block">
+                  <span className="block">
                     <span className="block text-sm font-semibold text-warm-ink">
                       <span className="mr-1.5 inline-block w-3 text-stone">{isOpen ? "▾" : "▸"}</span>
                       {c.label}
                     </span>
-                    <span className="block whitespace-nowrap font-mono text-[11px] text-stone sm:ml-[18px]">
-                      {c.complexity} · {c.tasks.length} task{c.tasks.length > 1 ? "s" : ""}
+                    <span className="mt-0.5 block font-mono text-[11px] text-stone sm:ml-[18px]">
+                      {c.complexity} · {c.tasks.length} task{c.tasks.length > 1 ? "s" : ""} · first visit {fmtS(c.arms.atlas_cold.med_s)}
                     </span>
                   </span>
                   <span className="flex flex-col gap-1">

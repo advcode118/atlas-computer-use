@@ -39,15 +39,16 @@ export function Bench60Client({ data }: Props) {
         <section className="flex flex-col gap-6">
           <div className="max-w-3xl">
             <p className="font-mono text-xs tracking-wide text-copper">
-              60 LIVE WEB TASKS · 2 PRODUCTS · SAME MODELS FOR EVERY AGENT
+              60 LIVE WEB TASKS · 2 PRODUCTS · SAME MODEL FAMILY (CLAUDE 5.5) FOR EVERY AGENT
             </p>
             <h1 className="mt-3 text-4xl font-semibold tracking-tight text-warm-ink sm:text-6xl">
-              Ask once. Replay in under a second.
+              Learn a website once. Replay it in under a second.
             </h1>
             <p className="mt-4 text-base leading-relaxed text-stone sm:text-lg">
               Most browser agents start from scratch every time. <strong className="text-copper">Atlas</strong> learns a single website on the first
-              visit and replays the task after that. <strong className="text-sage">Compass</strong> plans tasks that need several websites and runs Atlas
-              on each. Each product is scored only on its own tasks, against Browser-Use and Playwright MCP on those same tasks.
+              visit, then repeats the task in about half a second. <strong className="text-sage">Compass</strong> handles tasks that need several
+              websites: a few seconds on repeat, or a third of a second when the whole plan is saved. Each product is scored only on its own tasks,
+              against Browser-Use and Playwright MCP on those same tasks.
             </p>
           </div>
           <ProductHeroCards products={products} />
@@ -83,49 +84,41 @@ export function Bench60Client({ data }: Props) {
           </div>
         </ProductSection>
 
-        {/* What Does This Mean? */}
         <section id="impact" className="flex flex-col gap-5">
           <div>
-            <p className="font-mono text-xs tracking-wide text-copper">WHAT DOES THIS MEAN?</p>
-            <h2 className="mt-1 text-2xl font-semibold tracking-tight text-warm-ink sm:text-3xl">
-              Browser automation stops being a slow LLM demo and becomes infrastructure.
-            </h2>
+            <p className="font-mono text-xs tracking-wide text-copper">WHERE THIS COULD BE USED</p>
+            <h2 className="mt-1 text-2xl font-semibold tracking-tight text-warm-ink sm:text-3xl">Best wherever the same web work repeats</h2>
             <p className="mt-2 max-w-3xl text-sm leading-relaxed text-stone">
-              When repeated browser tasks collapse from 7 seconds and $0.02 to <strong className="text-warm-ink">0.4–0.8 seconds and $0.00</strong> with{" "}
-              <strong className="text-warm-ink">0 false accepts</strong>, you can plug Atlas &amp; Compass underneath almost any agent or data system and outperform stateless browser agents by an order of magnitude.
+              These are use cases we expect, not results we measured. Each one rests on a number from the benchmark above.
             </p>
           </div>
-
           <div className="grid gap-4 md:grid-cols-3">
-            <div className="rounded-lg border border-stage-border bg-surface p-6">
-              <div className="font-mono text-xs text-copper">01 · AGENT HARNESSES &amp; MCP</div>
-              <h3 className="mt-2 text-lg font-semibold text-warm-ink">
-                Supercharge OpenClaw, Claude &amp; any AI agent
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-stone">
-                Drop Atlas + Compass underneath OpenClaw, Claude Desktop, or custom coding agents via MCP. Instead of burning vision tokens every time an agent checks a dashboard, pulls docs, or runs a workflow, the first run learns the verified route and every future call runs in sub-second time for $0.
-              </p>
-            </div>
-
-            <div className="rounded-lg border border-stage-border bg-surface p-6">
-              <div className="font-mono text-xs text-sage">02 · SELF-HEALING WEB CRAWLERS</div>
-              <h3 className="mt-2 text-lg font-semibold text-warm-ink">
-                HTTP speed with browser-grade resilience
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-stone">
-                Traditional scrapers break silently when a site changes markup; LLM browser agents are too slow and expensive to run at scale. Atlas compiles read-only routes to direct HTTP replay (~0.3s), detects layout drift automatically, and patches broken scripts on demand without returning unverified garbage.
-              </p>
-            </div>
-
-            <div className="rounded-lg border border-stage-border bg-surface p-6">
-              <div className="font-mono text-xs text-copper-soft">03 · ENTERPRISE OPS &amp; QA</div>
-              <h3 className="mt-2 text-lg font-semibold text-warm-ink">
-                Safe multi-site workflows at 10× scale
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-stone">
-                Compass coordinates stateful SPAs, multi-site reconciliation, and deterministic calculations while enforcing hard commit-safety gates (2/2 blocked unapproved orders where Playwright MCP and Browser-Use both failed). Run thousands of checks per day with full provenance and zero hallucinated writes.
-              </p>
-            </div>
+            {[
+              {
+                c: "text-copper",
+                tag: "Cheaper AI agents",
+                body: "An assistant that checks the same pages every day pays for the model once, then replays for free.",
+                proof: `Atlas: ${atlas.arms.atlas_warm.zero_cost_hits} of ${atlas.tasks.length} repeats cost $0.`,
+              },
+              {
+                c: "text-copper",
+                tag: "Automations that fail loudly",
+                body: "A data feed that checks every answer against the live page, so a site change gives no answer instead of a wrong one.",
+                proof: "0 wrong answers accepted across all 60 tasks.",
+              },
+              {
+                c: "text-sage",
+                tag: "Safer multi-site work",
+                body: "Cross-site checks and paperwork where nothing is bought or submitted without a person approving it.",
+                proof: "Compass refused 2 of 2 unapproved orders.",
+              },
+            ].map((u) => (
+              <div key={u.tag} className="rounded-lg border border-stage-border bg-surface p-6">
+                <h3 className={`text-lg font-semibold ${u.c}`}>{u.tag}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-stone">{u.body}</p>
+                <p className="mt-3 border-t border-stage-border pt-3 font-mono text-xs text-warm-ink">{u.proof}</p>
+              </div>
+            ))}
           </div>
         </section>
 
@@ -133,7 +126,7 @@ export function Bench60Client({ data }: Props) {
         <section id="method" className="rounded-lg border border-stage-border bg-surface p-6 sm:p-8">
           <h2 className="text-xl font-semibold text-warm-ink">Models, parity &amp; methodology</h2>
           <p className="mt-1.5 max-w-3xl text-sm text-stone">
-            All four arms ran on the exact same Anthropic Claude 5.5 model family over live, robots-allowed sites with deterministic regex and safety grading.
+            Every agent used the same Claude 5.5 model family on live, robots-allowed sites, graded by fixed rules. The products add structure on top: Atlas uses a writer plus a separate checker model, and Compass adds a planner. Browser-Use and Playwright MCP run one model with no memory between runs.
           </p>
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
             {Object.entries(data.models).map(([k, desc]) => (
