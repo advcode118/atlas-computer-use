@@ -1178,3 +1178,69 @@ def test_semantic_terminal_requires_both_server_identities(monkeypatch, tmp_path
     payload = {"terminal": True, "status": "completed", missing: None, "untrusted_data": {missing: "untrusted"}}
     row, _ = _run_with_fake_session(monkeypatch, tmp_path, _solve_session(payload, _expected_input(_task()), host_usd=0))
     assert row["status"] == "protocol_error" and row["answer"] is None
+
+
+def test_stdio_direct_backend_dispatches_exact_solve_without_host_llm(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    task = _task()
+    solve_input = _expected_input(task)
+    payload = {
+        "ok": True,
+        "terminal": True,
+        "status": "completed",
+        "result": {"answer": "42"},
+        "trusted": {
+            "status": "completed",
+            "terminal": True,
+            "telemetry": {
+                "server_execution_s": 6.4,
+                "engine_latency_s": 6.2,
+                "planner_calls": 0,
+                "leaf_llm_calls": 0,
+                "planner_usd": 0.0,
+                "leaf_usd": 0.0,
+                "usd_total": 0.0,
+            },
+            "compass_model": runners.COMPASS_PLANNER_MODEL,
+            "leaf_model": runners.COMPASS_LEAF_MODEL,
+        },
+    }
+    captured = {}
+
+    async def fake_direct(**kwargs):
+        captured.update(kwargs)
+        response = _solve_session(payload, solve_input, host_calls=0, host_usd=0.0)
+        response["host_llm_s"] = 0.0
+        response["mcp_host_first_dispatch_s"] = 0.0
+        return response
+
+    monkeypatch.setenv(runners.COMPASS_MCP_HOST_BACKEND_ENV, runners.COMPASS_MCP_HOST_BACKEND_STDIO_DIRECT)
+    monkeypatch.setattr(runners, "_run_compass_solve_direct_async", fake_direct)
+    monkeypatch.setattr(runners.llm, "spent", lambda: 0.0)
+    monkeypatch.setattr(runners.llm, "reserved", lambda: 0.0)
+    monkeypatch.setattr(runners, "_anthropic_ledger_snapshot", lambda: {
+        "settled_usd": 0.0, "held_usd": 0.0, "reservation_count": 0, "unreconciled_count": 0,
+    })
+
+    row = runners.run_compass_mcp(task, mode="cold", store_root=tmp_path, timeout_s=150.0)
+
+    assert captured["solve_input"] == solve_input
+    args = captured["args"]
+    assert json.loads(args[args.index("--expected-solve-input-json") + 1]) == solve_input
+    assert row["status"] == "completed"
+    assert row["host_backend"] == runners.COMPASS_MCP_HOST_BACKEND_STDIO_DIRECT
+    assert row["host_cost_basis"] == "none_deterministic_stdio_client"
+    assert row["host_llm_calls"] == 0
+    assert row["host_usd"] == 0.0
+    assert row["host_llm_s"] == 0.0
+    assert row["llm_calls"] == 0
+    assert row["usd_total"] == 0.0
+    assert row["mcp_solve_tool_s"] == 6.5
+
+
+def test_stdio_direct_backend_rejects_legacy_interactive_orchestration(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    monkeypatch.setenv(runners.COMPASS_MCP_HOST_BACKEND_ENV, runners.COMPASS_MCP_HOST_BACKEND_STDIO_DIRECT)
+    monkeypatch.setenv(runners.COMPASS_MCP_HOST_INTERACTIVE_ENV, "1")
+    row = runners.run_compass_mcp(_task(), mode="cold", store_root=tmp_path, timeout_s=150.0)
+    assert row["status"] == "error"
+    assert row["error_code"] == "host_backend_config"
+    assert row["host_backend"] == runners.COMPASS_MCP_HOST_BACKEND_STDIO_DIRECT

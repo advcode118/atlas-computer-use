@@ -78,6 +78,7 @@ def _pair(
 ) -> list[dict]:
     mcp_extra = {
         "server_execution_s": server_execution_s,
+        "mcp_solve_tool_s": mcp_wall_s,
         "mcp_fixed_overhead_s": fixed_overhead_s,
     }
     return [
@@ -258,9 +259,11 @@ def test_server_execution_diagnostic_is_separate_from_primary_raw_wall_time():
     assert target["meets_target"] is False
     assert target["raw_wall_time"]["meets_target"] is False
     assert target["raw_wall_time"]["state"] == "not_met"
-    assert target["raw_wall_time"]["primary"] is True
-    assert target["server_execution_diagnostic"]["state"] == "met"
-    assert target["server_execution_diagnostic"]["meets_target"] is True
+    assert target["persistent_deployment_time"]["primary"] is True
+    assert target["raw_wall_time"]["primary"] is False
+    assert target["raw_wall_time"]["diagnostic_only"] is True
+    assert target["server_execution_diagnostic"]["state"] == "not_met"
+    assert target["server_execution_diagnostic"]["meets_target"] is False
     assert target["server_execution_diagnostic"]["diagnostic_only"] is True
 
 
@@ -278,7 +281,7 @@ def test_target_not_met_and_insufficient_data_states():
     assert insufficient_target["n"] == 1
     assert insufficient_target["state"] == "insufficient_data"
     assert insufficient_target["meets_target"] is None
-    assert insufficient_target["median_at_or_below_threshold"] is True
+    assert insufficient_target["median_at_or_below_threshold"] is False
 
 
 def test_build_summary_adds_comparison_without_changing_existing_groups():
@@ -336,3 +339,28 @@ def test_regraded_parity_requires_actual_server_model(key, value):
     rows = _pair("missing_id")
     rows[1][key] = value
     assert not _comparison(rows)["modes"]["cold"]["correctness_valid_pairs"]
+
+
+def test_persistent_speed_and_paired_accuracy_are_primary_targets():
+    rows = []
+    for index in range(3):
+        rows += _pair(f"parity_{index}", compass_wall_s=2.0, mcp_wall_s=8.0)
+        rows[-1]["mcp_solve_tool_s"] = 1.8
+    rows[-1]["grade"] = _grade(False)
+
+    cold = _comparison(rows)["modes"]["cold"]
+    persistent = cold["persistent_deployment_time"]
+    assert persistent["primary"] is True
+    assert persistent["n"] == 2  # the failed MCP row is outside the speed correctness gate
+    assert persistent["median"] == pytest.approx(0.9)
+    assert cold["raw_wall_time"]["diagnostic_only"] is True
+
+    accuracy = cold["accuracy_noninferiority"]
+    assert accuracy["scored_pairs"] == 3
+    assert accuracy["compass_pass_rate"] == pytest.approx(1.0)
+    assert accuracy["compass_mcp_pass_rate"] == pytest.approx(2 / 3, rel=1e-5)
+    assert accuracy["mcp_minus_compass_pass_rate"] < 0.0
+    target_accuracy = cold["target_evaluation"]["accuracy_noninferiority"]
+    assert target_accuracy["primary"] is True
+    assert target_accuracy["state"] == "not_met"
+    assert target_accuracy["meets_target"] is False

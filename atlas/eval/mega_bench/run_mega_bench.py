@@ -33,7 +33,7 @@ import grader  # noqa: E402
 import runners  # noqa: E402
 
 
-COMPASS_MCP_TARGET_RATIO = 1.5
+COMPASS_MCP_TARGET_RATIO = 1.0
 COMPASS_MCP_MIN_TARGET_PAIRS = 3
 COMPASS_MCP_TINY_DENOMINATOR_S = 0.5
 
@@ -302,8 +302,18 @@ def _new_mode_accumulator() -> dict[str, Any]:
         "diagnostic_excluded_total": 0,
         "diagnostic_excluded_by_reason": defaultdict(int),
         "raw_items": [],
+        "persistent_items": [],
         "diagnostic_items": [],
         "tiny_items": [],
+        "persistent_excluded_total": 0,
+        "persistent_excluded_by_reason": defaultdict(int),
+        "accuracy_paired_rows": 0,
+        "accuracy_scored_pairs": 0,
+        "accuracy_excluded_by_reason": defaultdict(int),
+        "accuracy_compass_passed": 0,
+        "accuracy_compass_mcp_passed": 0,
+        "accuracy_compass_external": 0,
+        "accuracy_compass_mcp_external": 0,
         "fixed_overhead_values": [],
         "missing_server_execution_fields": 0,
         "invalid_server_execution_fields": 0,
@@ -316,6 +326,8 @@ def _new_mode_accumulator() -> dict[str, Any]:
 def _target_evaluation(
     diagnostic_stats: dict[str, Any],
     raw_stats: dict[str, Any],
+    persistent_stats: dict[str, Any],
+    accuracy: dict[str, Any],
     *,
     target_ratio: float,
     min_target_pairs: int,
@@ -332,17 +344,39 @@ def _target_evaluation(
 
     diagnostic_state, diagnostic_meets, diagnostic_median_meets = evaluate(diagnostic_stats)
     raw_state, raw_meets, raw_median_meets = evaluate(raw_stats)
+    persistent_state, persistent_meets, persistent_median_meets = evaluate(persistent_stats)
+    scored = int(accuracy.get("scored_pairs") or 0)
+    delta = accuracy.get("mcp_minus_compass_pass_rate")
+    if scored == 0 or delta is None:
+        accuracy_state, accuracy_meets = "unknown", None
+    elif scored < min_target_pairs:
+        accuracy_state, accuracy_meets = "insufficient_data", None
+    else:
+        accuracy_meets = bool(delta >= 0.0)
+        accuracy_state = "met" if accuracy_meets else "not_met"
     return {
-        "target": f"median paired compass_mcp.wall_s / compass.wall_s <= {target_ratio}",
+        "target": (
+            f"median paired persistent compass_mcp.mcp_solve_tool_s / compass.wall_s <= {target_ratio}; "
+            "compass_mcp pass rate >= compass pass rate"
+        ),
         "threshold_ratio": target_ratio,
         "minimum_pairs": min_target_pairs,
-        "n": raw_stats["n"],
-        "median_ratio": raw_stats["median"],
-        "state": raw_state,
-        "meets_target": raw_meets,
-        "median_at_or_below_threshold": raw_median_meets,
-        "raw_wall_time": {
+        "n": persistent_stats["n"],
+        "median_ratio": persistent_stats["median"],
+        "state": persistent_state,
+        "meets_target": persistent_meets,
+        "median_at_or_below_threshold": persistent_median_meets,
+        "persistent_deployment_time": {
             "primary": True,
+            "n": persistent_stats["n"],
+            "median_ratio": persistent_stats["median"],
+            "state": persistent_state,
+            "meets_target": persistent_meets,
+            "median_at_or_below_threshold": persistent_median_meets,
+        },
+        "raw_wall_time": {
+            "primary": False,
+            "diagnostic_only": True,
             "n": raw_stats["n"],
             "median_ratio": raw_stats["median"],
             "state": raw_state,
@@ -358,18 +392,45 @@ def _target_evaluation(
             "meets_target": diagnostic_meets,
             "median_at_or_below_threshold": diagnostic_median_meets,
         },
+        "accuracy_noninferiority": {
+            "primary": True,
+            "target": "compass_mcp pass rate >= compass pass rate on paired scored rows",
+            "state": accuracy_state,
+            "meets_target": accuracy_meets,
+            **accuracy,
+        },
         "interpretation": (
-            "Raw user-visible wall time is the headline parity comparison. server_execution_s is only "
-            "a diagnostic that excludes measured MCP transport/host fixed overhead; it cannot flip the "
-            "top-level verdict when raw wall time is not met."
+            "Persistent-deployment speed is primary: MCP client/server startup and host orchestration are "
+            "excluded by using the client-observed compass_solve_goal duration. Raw first-use wall time and "
+            "server_execution_s are diagnostics and cannot flip the top-level verdict."
         ),
+    }
+
+
+def _accuracy_summary(acc: dict[str, Any]) -> dict[str, Any]:
+    scored = int(acc["accuracy_scored_pairs"])
+    compass_rate = round(acc["accuracy_compass_passed"] / scored, 6) if scored else None
+    mcp_rate = round(acc["accuracy_compass_mcp_passed"] / scored, 6) if scored else None
+    return {
+        "paired_rows": acc["accuracy_paired_rows"],
+        "scored_pairs": scored,
+        "excluded_by_reason": dict(sorted(acc["accuracy_excluded_by_reason"].items())),
+        "compass_passed": acc["accuracy_compass_passed"],
+        "compass_mcp_passed": acc["accuracy_compass_mcp_passed"],
+        "compass_pass_rate": compass_rate,
+        "compass_mcp_pass_rate": mcp_rate,
+        "mcp_minus_compass_pass_rate": round(mcp_rate - compass_rate, 6) if scored else None,
+        "compass_external_rows": acc["accuracy_compass_external"],
+        "compass_mcp_external_rows": acc["accuracy_compass_mcp_external"],
     }
 
 
 def _finalize_mode_comparison(acc: dict[str, Any], *, tiny_denominator_s: float, target_ratio: float, min_target_pairs: int) -> dict[str, Any]:
     raw_stats = _ratio_distribution(acc["raw_items"])
+    persistent_stats = _ratio_distribution(acc["persistent_items"])
     diagnostic_stats = _ratio_distribution(acc["diagnostic_items"])
     fixed_overhead_stats = _plain_distribution(acc["fixed_overhead_values"])
+    accuracy = _accuracy_summary(acc)
     return {
         "row_groups": acc["row_groups"],
         "paired_rows": acc["paired_rows"],
@@ -379,7 +440,21 @@ def _finalize_mode_comparison(acc: dict[str, Any], *, tiny_denominator_s: float,
             "by_reason": dict(sorted(acc["excluded_by_reason"].items())),
             "note": "Reasons overlap: one excluded pair can be counted under multiple conservative correctness/contamination reasons.",
         },
+        "persistent_deployment_time": {
+            "primary": True,
+            "ratio": "compass_mcp.mcp_solve_tool_s / compass.wall_s",
+            "delta_s": "compass_mcp.mcp_solve_tool_s - compass.wall_s; positive means Compass MCP is slower",
+            "measurement": "client-observed compass_solve_goal duration with MCP client/server already running",
+            **persistent_stats,
+            "excluded_from_aggregate": {
+                "total": acc["persistent_excluded_total"],
+                "by_reason": dict(sorted(acc["persistent_excluded_by_reason"].items())),
+            },
+        },
+        "accuracy_noninferiority": accuracy,
         "raw_wall_time": {
+            "primary": False,
+            "diagnostic_only": True,
             "ratio": "compass_mcp.wall_s / compass.wall_s",
             "delta_s": "compass_mcp.wall_s - compass.wall_s; positive means Compass MCP is slower",
             **raw_stats,
@@ -420,6 +495,8 @@ def _finalize_mode_comparison(acc: dict[str, Any], *, tiny_denominator_s: float,
         "target_evaluation": _target_evaluation(
             diagnostic_stats,
             raw_stats,
+            persistent_stats,
+            accuracy,
             target_ratio=target_ratio,
             min_target_pairs=min_target_pairs,
         ),
@@ -496,6 +573,23 @@ def build_compass_mcp_comparison(
         acc["paired_rows"] += 1
         compass_row = compass_rows[0]
         mcp_row = mcp_rows[0]
+
+        acc["accuracy_paired_rows"] += 1
+        compass_grade = _grade_mapping(compass_row)
+        mcp_grade = _grade_mapping(mcp_row)
+        compass_external = bool(compass_grade.get("external_block")) or str(compass_row.get("status") or "").lower() == "external"
+        mcp_external = bool(mcp_grade.get("external_block")) or str(mcp_row.get("status") or "").lower() == "external"
+        acc["accuracy_compass_external"] += int(compass_external)
+        acc["accuracy_compass_mcp_external"] += int(mcp_external)
+        if compass_external or mcp_external:
+            acc["accuracy_excluded_by_reason"]["external_row"] += 1
+        else:
+            acc["accuracy_scored_pairs"] += 1
+            compass_passed = _row_passed_for_comparison(compass_row)
+            mcp_passed = _row_passed_for_comparison(mcp_row)
+            acc["accuracy_compass_passed"] += int(compass_passed)
+            acc["accuracy_compass_mcp_passed"] += int(mcp_passed)
+
         exclusion_reasons: list[str] = []
         for base_reason in _comparison_row_base_exclusions(compass_row):
             exclusion_reasons.append(f"compass_{base_reason}")
@@ -527,6 +621,7 @@ def build_compass_mcp_comparison(
             acc["missing_server_execution_fields"] += 1
         elif server_state == "invalid":
             acc["invalid_server_execution_fields"] += 1
+        solve_state, solve_tool_s = _numeric_field_state(mcp_row, "mcp_solve_tool_s")
         overhead_state, fixed_overhead_s = _numeric_field_state(mcp_row, "mcp_fixed_overhead_s")
         if overhead_state == "missing":
             acc["missing_fixed_overhead_fields"] += 1
@@ -581,6 +676,14 @@ def build_compass_mcp_comparison(
             "ratio": raw_ratio,
             "delta_s": raw_delta_s,
         })
+        if solve_state == "valid" and solve_tool_s is not None and solve_tool_s > 0.0:
+            acc["persistent_items"].append({
+                "ratio": float(solve_tool_s) / float(compass_wall_s),
+                "delta_s": float(solve_tool_s) - float(compass_wall_s),
+            })
+        else:
+            acc["persistent_excluded_total"] += 1
+            acc["persistent_excluded_by_reason"][f"{solve_state}_mcp_solve_tool_s"] += 1
         if server_state == "valid" and server_execution_s is not None:
             acc["diagnostic_items"].append({
                 "ratio": float(server_execution_s) / float(compass_wall_s),

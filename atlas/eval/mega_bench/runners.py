@@ -54,9 +54,11 @@ COMPASS_MCP_HOST_INTERACTIVE_ENV = "ATLAS_COMPASS_MCP_HOST_INTERACTIVE"
 COMPASS_MCP_HOST_BACKEND_ENV = "ATLAS_COMPASS_MCP_HOST_BACKEND"
 COMPASS_MCP_HOST_BACKEND_ANTHROPIC = "anthropic"
 COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION = "claude_cli_subscription"
+COMPASS_MCP_HOST_BACKEND_STDIO_DIRECT = "stdio_direct"
 COMPASS_MCP_HOST_BACKENDS = frozenset({
     COMPASS_MCP_HOST_BACKEND_ANTHROPIC,
     COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION,
+    COMPASS_MCP_HOST_BACKEND_STDIO_DIRECT,
 })
 COMPASS_MCP_HOST_COST_ACTUAL = "anthropic_api_actual_usd"
 COMPASS_MCP_HOST_COST_API_EQUIVALENT = "subscription_api_equivalent_allowance_not_actual_api_spend"
@@ -130,6 +132,8 @@ def _compass_mcp_host_cost_basis(backend: str) -> str:
         return COMPASS_MCP_HOST_COST_API_EQUIVALENT
     if backend == COMPASS_MCP_HOST_BACKEND_ANTHROPIC:
         return COMPASS_MCP_HOST_COST_ACTUAL
+    if backend == COMPASS_MCP_HOST_BACKEND_STDIO_DIRECT:
+        return "none_deterministic_stdio_client"
     return "invalid_no_host_dispatch"
 
 
@@ -142,7 +146,7 @@ def _compass_mcp_host_metadata(backend: str, orchestration: str) -> dict[str, An
         "host_llm_call_basis": (
             "logical_official_claude_cli_host_invocations"
             if subscription
-            else "anthropic_messages_api_calls"
+            else ("none_deterministic_stdio_client" if backend == COMPASS_MCP_HOST_BACKEND_STDIO_DIRECT else "anthropic_messages_api_calls")
         ),
         "subscription_cost_contract": {
             "api_equivalent_is_allowance_not_actual_api_spend": True,
@@ -2429,6 +2433,118 @@ async def _run_mcp_session_async_impl(
 
     return _result("max_turns", f"reached max_turns={max_turns}")
 
+async def _run_compass_solve_direct_async(
+    *,
+    command: str,
+    args: list[str],
+    env: dict[str, str],
+    solve_input: dict[str, Any],
+    timeout_s: float,
+    cwd: str | Path | None = None,
+) -> dict[str, Any]:
+    """Measure autonomous Compass MCP through a deterministic real stdio MCP client."""
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    t0 = time.perf_counter()
+    deadline = time.monotonic() + timeout_s
+    times: dict[str, float | None] = dict.fromkeys(
+        ("stdio", "initialize", "list_tools", "startup", "solve", "read_timeout")
+    )
+    tool_calls: list[dict[str, Any]] = []
+    terminal_tool = None
+    dispatch = False
+
+    def tv(value: float | None) -> float | None:
+        return round(value, 3) if value is not None else None
+
+    def result(status: str, error: str | None = None) -> dict[str, Any]:
+        return {
+            "status": status, "answer": None, "error": error, "wall_s": _elapsed_wall_s(t0),
+            "llm_calls": 0, "usd_host": 0.0,
+            "tokens": {"input_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 0},
+            "tool_calls": list(tool_calls), "tool_dispatch_possible": dispatch,
+            "possible_tool_dispatches": [{"tool": "compass_solve_goal", "input_keys": sorted(solve_input), "dispatch_recorded_before_await": True}] if dispatch else [],
+            "observed_urls": [], "navigation_urls": [], "committed_requests": [], "terminal_tool": terminal_tool,
+            "mcp_stdio_connect_s": tv(times["stdio"]), "mcp_initialize_s": tv(times["initialize"]),
+            "mcp_list_tools_s": tv(times["list_tools"]), "mcp_startup_s": tv(times["startup"]),
+            "host_llm_s": 0.0, "mcp_host_first_dispatch_s": 0.0,
+            "mcp_tool_s": tv(times["solve"]), "mcp_solve_tool_s": tv(times["solve"]),
+            "mcp_solve_read_timeout_s": tv(times["read_timeout"]),
+        }
+
+    try:
+        async with asyncio.timeout_at(deadline):
+            params = StdioServerParameters(command=command, args=args, env=env, cwd=cwd)
+            started = time.perf_counter()
+            async with stdio_client(params) as (read, write):
+                times["stdio"] = time.perf_counter() - started
+                async with ClientSession(read, write) as session:
+                    started = time.perf_counter()
+                    await asyncio.wait_for(session.initialize(), timeout=max(0.001, deadline - time.monotonic()))
+                    times["initialize"] = time.perf_counter() - started
+                    started = time.perf_counter()
+                    listed = await asyncio.wait_for(session.list_tools(), timeout=max(0.001, deadline - time.monotonic()))
+                    times["list_tools"] = time.perf_counter() - started
+                    times["startup"] = time.perf_counter() - t0
+                    if not any(tool.name == "compass_solve_goal" for tool in listed.tools):
+                        return result("error", "MCP server does not expose required tool compass_solve_goal")
+                    try:
+                        sig = inspect.signature(session.call_tool)
+                        accepts_timeout = "read_timeout_seconds" in sig.parameters or any(
+                            p.kind is inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+                    except (AttributeError, TypeError, ValueError):
+                        accepts_timeout = False
+                    times["read_timeout"] = max(0.5, deadline - time.monotonic() - COMPASS_SOLVE_READ_TIMEOUT_MARGIN_S)
+                    kwargs = {"read_timeout_seconds": times["read_timeout"]} if accepts_timeout else {}
+                    dispatch = True
+                    started = time.perf_counter()
+                    try:
+                        response = await session.call_tool("compass_solve_goal", copy.deepcopy(solve_input), **kwargs)
+                    except Exception as exc:
+                        times["solve"] = time.perf_counter() - started
+                        timeoutish = isinstance(exc, TimeoutError) or "timed out" in str(exc).lower() or "deadline" in str(exc).lower()
+                        tool_calls.append({"tool": "compass_solve_goal", "input": copy.deepcopy(solve_input), "input_keys": sorted(solve_input),
+                                           "is_error": True, "output_preview": f"MCP tool error ({type(exc).__name__}): {exc}"[:300]})
+                        return result("timeout" if timeoutish else "error", f"MCP tool error ({type(exc).__name__}): {exc}")
+                    times["solve"] = time.perf_counter() - started
+                    raw = "\n".join(str(getattr(item, "text", "")) for item in (response.content or []) if getattr(item, "text", None) is not None)
+                    is_error = bool(getattr(response, "is_error", getattr(response, "isError", False)))
+                    parsed = response.structured_content if isinstance(getattr(response, "structured_content", None), dict) else None
+                    if parsed is None:
+                        try:
+                            parsed = json.loads(raw)
+                        except Exception:
+                            parsed = None
+                    entry = {"tool": "compass_solve_goal", "input": copy.deepcopy(solve_input), "input_keys": sorted(solve_input),
+                             "is_error": is_error, "output_preview": raw[:300]}
+                    if isinstance(parsed, dict):
+                        if len(raw) <= 8000:
+                            entry["output_json"] = parsed
+                        structured = _compass_reuse_telemetry(parsed, is_error)
+                        if structured:
+                            entry["structured"] = structured
+                        leaf_calls, leaf_usd = _compass_trusted_spend(parsed)
+                        trusted = {}
+                        if leaf_calls is not None:
+                            trusted["leaf_llm_calls"] = leaf_calls
+                        if leaf_usd is not None:
+                            trusted["leaf_usd"] = leaf_usd
+                        if trusted:
+                            entry["trusted_spend"] = trusted
+                    tool_calls.append(entry)
+                    terminal_status = _compass_terminal_status(parsed) if isinstance(parsed, dict) and not is_error else None
+                    if terminal_status:
+                        terminal_tool = {"tool": "compass_solve_goal", "response": parsed, "terminal_status": terminal_status}
+                        return result("completed")
+                    return result("incomplete", "missing terminal compass_solve_goal response")
+    except TimeoutError:
+        return result("timeout", f"deadline exceeded ({timeout_s}s)")
+    except Exception as exc:
+        status, error = _flattened_status_error(exc)
+        return result(status, error)
+
+
 def _flattened_status_error(exc: BaseException) -> tuple[str, str]:
     leaves = _flatten_exceptions(exc)
     if any(isinstance(leaf, BudgetCapHit) for leaf in leaves):
@@ -3249,14 +3365,14 @@ def run_compass_mcp(
             backend="invalid",
             orchestration=orchestration,
         )
-    if host_backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION and orchestration != "server_autonomous":
+    if host_backend in {COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION, COMPASS_MCP_HOST_BACKEND_STDIO_DIRECT} and orchestration != "server_autonomous":
         return _compass_mcp_config_error_row(
             task,
             mode=mode,
             timeout_s=timeout_s,
             t0=t0,
             error=(
-                f"{COMPASS_MCP_HOST_BACKEND_ENV}=claude_cli_subscription requires server_autonomous mode; "
+                f"{COMPASS_MCP_HOST_BACKEND_ENV}={host_backend} requires server_autonomous mode; "
                 f"unset {COMPASS_MCP_HOST_INTERACTIVE_ENV} or use the anthropic host backend"
             ),
             backend=host_backend,
@@ -3330,7 +3446,19 @@ def run_compass_mcp(
             mcp_args.extend(_pinned_solve_args(solve_input))
         mcp_accounting: dict[str, Any] = {}
         try:
-            if host_backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION:
+            if host_backend == COMPASS_MCP_HOST_BACKEND_STDIO_DIRECT:
+                if solve_input is None:
+                    raise ValueError("stdio_direct backend requires autonomous solve input")
+                res = asyncio.run(
+                    _run_compass_solve_direct_async(
+                        command=sys.executable,
+                        args=mcp_args,
+                        env=env,
+                        solve_input=solve_input,
+                        timeout_s=timeout_s,
+                    )
+                )
+            elif host_backend == COMPASS_MCP_HOST_BACKEND_CLAUDE_CLI_SUBSCRIPTION:
                 subscription_server_env = _compass_mcp_subscription_server_env(store_env, mcp_leaf_model)
                 res = _run_compass_mcp_subscription_host(
                     server_env=subscription_server_env,
