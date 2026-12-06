@@ -232,6 +232,7 @@ class ExecutionReceipt:
     # evaluate-style calls (opaque page JS) kept apart: inconclusive, but auditable
     script_opaque_calls: list[str] = field(default_factory=list)
     evidence: dict = field(default_factory=dict)
+    record_identity: dict[str, Any] | None = None
     reuse_tier: str | None = None
     llm_calls: float = 0.0
     usd: float = 0.0
@@ -251,7 +252,10 @@ class ExecutionReceipt:
             raise ValueError(f"unknown receipt output_type {self.output_type!r}")
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        data = asdict(self)
+        if data.get("record_identity") is None:
+            data.pop("record_identity", None)
+        return data
 
     @classmethod
     def from_dict(cls, data: dict) -> "ExecutionReceipt":
@@ -2884,6 +2888,8 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         script_actions=definite_script_actions(view),
         script_opaque_calls=opaque_script_calls(view),
         evidence=evidence,
+        record_identity=(dict(out["record_identity"]) if isinstance(out.get("record_identity"), dict)
+                         else dict(view["record_identity"]) if isinstance(view.get("record_identity"), dict) else None),
         reuse_tier=out.get("reuse") or out.get("reuse_tier"),
         llm_calls=float(out.get("llm_calls") or 0.0),
         usd=float(out.get("usd") or 0.0),

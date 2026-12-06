@@ -67,8 +67,8 @@ def fast_crawl_config(cfg: dict, start_url: str | None = None) -> dict:
         "crawl_budget_s": float(os.environ.get("ATLAS_FAST_CRAWL_BUDGET_S", "5.0")),
         "mapping_budget_s": float(os.environ.get("ATLAS_FAST_MAP_BUDGET_S", os.environ.get("ATLAS_AUTOMAP_BUDGET_S", "8.0"))),
         "min_pages": 1,
-        "delay_s": min(cfg.get("delay_s", 0.7), 0.15),
-        "settle_ms": 800,
+        "delay_s": min(cfg.get("delay_s", 0.7), 0.1),
+        "settle_ms": int(os.environ.get("ATLAS_FAST_SETTLE_MS", "450")),
         "block_media": True,
         "probe_terms": [] if concrete else (cfg.get("probe_terms") or [])[:1],
         "probe_focus_wait_ms": int(os.environ.get("ATLAS_FAST_PROBE_FOCUS_WAIT_MS", "25")),
@@ -76,7 +76,7 @@ def fast_crawl_config(cfg: dict, start_url: str | None = None) -> dict:
         "probe_typing_wait_ms": int(os.environ.get("ATLAS_FAST_PROBE_TYPING_WAIT_MS", "100")),
         "probe_submit_wait_ms": int(os.environ.get("ATLAS_FAST_PROBE_SUBMIT_WAIT_MS", "100")),
         "verify_max_pages": 1,
-        "verify_settle_ms": 900,
+        "verify_settle_ms": int(os.environ.get("ATLAS_FAST_VERIFY_SETTLE_MS", "450")),
         "verify_block_media": True,
     })
     return fast
@@ -1128,6 +1128,37 @@ def _crawl_has_ok_page(site: str, start_url: str | None = None) -> bool:
     return False
 
 
+def _crawl_readonly_audit_clean(site: str) -> bool:
+    """True only when the crawl artifact positively records GET/HEAD/OPTIONS-only requests."""
+    try:
+        from . import mapper as mapper_mod
+        path = mapper_mod.DATA / f"crawl_{site}.json"
+        if not path.exists():
+            return False
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001 - malformed/absent audit metadata is fail-closed
+        return False
+    methods = []
+    for page in doc.get("pages") or []:
+        if isinstance(page, dict) and page.get("method"):
+            methods.append(str(page.get("method")).upper())
+        if isinstance(page, dict):
+            for key in ("requests", "request_log", "network", "typing_requests", "submit_requests", "document_requests"):
+                for req in page.get(key) or []:
+                    if isinstance(req, dict) and req.get("method"):
+                        methods.append(str(req.get("method")).upper())
+    for probe in doc.get("probes") or []:
+        if not isinstance(probe, dict):
+            continue
+        for key in ("typing_requests", "submit_requests", "document_requests"):
+            for req in probe.get(key) or []:
+                if isinstance(req, dict) and req.get("method"):
+                    methods.append(str(req.get("method")).upper())
+    if not methods:
+        return False
+    return set(methods) <= {"GET", "HEAD", "OPTIONS"} and not doc.get("writes") and not doc.get("mutations")
+
+
 def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: None,
                allow_mutating_seed: bool = False, force: bool = False,
                allowed_hosts: tuple[str, ...] | None = None) -> tuple[dict | None, dict]:
@@ -1239,6 +1270,7 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
                     site, cfg, pre, bootstrap_url, robots, envelope)
             if bootstrap_data is not None:
                 info["fast_bootstrap"] = "single_page_http"
+                info["readonly_audit_clean"] = True
             elif bootstrap_reason:
                 log(f"  fast bootstrap skipped: {bootstrap_reason}")
         if changed:
@@ -1284,6 +1316,8 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
             _remember_failure(key, info)
             return None, info
         m = store.get(site)
+        if _crawl_readonly_audit_clean(site):
+            info["readonly_audit_clean"] = True
         info["blocks"] = _crawl_blocks(site)
         info["mapped"] = bool(m)
         if force and isinstance(m, dict):

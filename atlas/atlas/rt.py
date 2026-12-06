@@ -120,6 +120,90 @@ LINKS_JS = r"""([sel]) => [...document.querySelectorAll(sel)].map((a) => ({
 # request contexts, navigation incl. reloads). The receipt carries them as `script_actions`, so a grader can tell a
 # reread that only read from one that reloaded or re-clicked. Harness-owned reads suspend recording per greenlet.
 _EFFECT = __import__("threading").local()
+_RECORD_OBS = __import__("threading").local()
+_RECORD_KINDS = frozenset({"url_path", "url_query", "hash_route", "dom_selector", "heading", "record_field"})
+_FORBIDDEN_RECORD_TOKENS = frozenset({"row", "donor_url"})
+_PAGINATION_QUERY_KEYS = frozenset({"limit", "per_page", "page_size", "offset", "cursor", "sort", "order", "dir", "page"})
+
+
+def _canonical_record_url(url):
+    """Stable record URL identity: normalized scheme/host, duplicate query parameters in their original order,
+    and hash routes preserved. Ordinary anchor fragments are not record identity."""
+    try:
+        parts = urllib.parse.urlsplit(str(url or ""))
+    except (TypeError, ValueError):
+        return ""
+    if not parts.scheme or not parts.netloc:
+        return ""
+    query = urllib.parse.urlencode(urllib.parse.parse_qsl(parts.query, keep_blank_values=True), doseq=True)
+    fragment = parts.fragment if parts.fragment.startswith(("/", "!/")) else ""
+    return urllib.parse.urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path or "/", query, fragment))
+
+
+def _clean_record_binding(row):
+    """One JSON-safe record binding that obeys the leaf contract's hard exclusions, or None."""
+    if not isinstance(row, dict):
+        return None
+    param = str(row.get("param") or "").strip()
+    kind = str(row.get("kind") or "").strip()
+    locator = str(row.get("locator") or "").strip()
+    if not param or not locator or kind not in _RECORD_KINDS:
+        return None
+    if kind in _FORBIDDEN_RECORD_TOKENS or locator.casefold() in _FORBIDDEN_RECORD_TOKENS:
+        return None
+    if kind in {"url_query", "hash_route"} and locator.casefold() in _PAGINATION_QUERY_KEYS:
+        return None
+    try:
+        value = json.loads(json.dumps(row.get("value")))
+    except (TypeError, ValueError, RecursionError):
+        return None
+    return {"param": param, "value": value, "kind": kind, "locator": locator[:240]}
+
+
+def _record_selector_locator(selector):
+    """The strongest stable selector token in a read helper's selector: its #id when present."""
+    text = " ".join(str(selector or "").split())
+    if not text:
+        return ""
+    match = re.search(r"#(-?[A-Za-z_][A-Za-z0-9_-]*)", text)
+    if match:
+        return "#" + match.group(1)
+    if "[data-" in text or re.search(r"(?:^|[\s>+~(])table(?:[\s>+~[.#:]|$)", text, re.I):
+        return text[:240]
+    return ""
+
+
+def _selector_param_match(selector, value):
+    """Whether a scalar slot value names the #id/data selector that was read (table1 -> #table1)."""
+    sel = str(selector or "")
+    raw = " ".join(str(value or "").split())
+    if not sel or not raw:
+        return False
+    words = re.findall(r"[a-z0-9]+", raw.casefold())
+    forms = {raw, raw.casefold(), "-".join(words), "_".join(words), "".join(words)}
+    forms = {x for x in forms if x}
+    for match in re.finditer(r"#(-?[A-Za-z_][A-Za-z0-9_-]*)", sel):
+        ident = match.group(1)
+        if ident in forms or ident.casefold() in forms:
+            return True
+    for attr, attr_value in re.findall(r"\[\s*(data-[A-Za-z0-9_-]+)(?:\s*=\s*['\"]?([^'\"]+)['\"]?)?\s*\]", sel):
+        if attr_value and (attr_value in forms or attr_value.casefold() in forms):
+            return True
+        if not attr_value and raw.casefold() == attr.casefold():
+            return True
+    return False
+
+
+def _note_dom_selector(selector):
+    """Record a successful targeted DOM read with the active run's collector, when one is installed."""
+    locator = _record_selector_locator(selector)
+    recorder = getattr(_RECORD_OBS, "dom_selector", None)
+    if locator and callable(recorder):
+        try:
+            recorder(str(selector), locator)
+        except Exception:  # noqa: BLE001 - record provenance must never break the script
+            pass
+
 READ_ONLY_CALLS = frozenset("""
 locator get_by_role get_by_text get_by_label get_by_placeholder get_by_alt_text get_by_title get_by_test_id
 frame_locator content_frame owner nth first last filter and_ or_ all count inner_text inner_html text_content
@@ -306,6 +390,7 @@ def read_field(page, selector, attr="text"):
     v = ev(page, READ_JS, [selector, attr, None])
     if v is None:
         raise RuntimeError(f"SELECTOR_MISSING: {selector}")
+    _note_dom_selector(selector)
     return v
 
 
@@ -362,6 +447,7 @@ def read_list(page, item_selector, fields, limit=100):
     items = ev(page, LIST_JS, [item_selector, _normalize_list_fields(fields), limit])
     if not items:
         raise RuntimeError(f"SELECTOR_MISSING: list {item_selector}")
+    _note_dom_selector(item_selector)
     return items
 
 
@@ -376,6 +462,7 @@ def read_results_list(page, item_selector, fields, results_selector=None, limit=
     if items is None:
         missing = f"results container {results_selector}" if results_selector else "page body/main landmark"
         raise RuntimeError(f"SELECTOR_MISSING: {missing}")
+    _note_dom_selector(results_selector or item_selector)
     return items
 
 
@@ -384,6 +471,7 @@ def read_kv(page, selector, key=None):
     kv = ev(page, KV_JS, [selector])
     if kv is None:
         raise RuntimeError(f"SELECTOR_MISSING: {selector}")
+    _note_dom_selector(selector)
     if key is None:
         return kv
     k = norm(key)
@@ -1866,6 +1954,14 @@ def network_json(page, url_contains=None, action=None, timeout_ms=10000):
     raise RuntimeError("NETWORK_JSON_RUNTIME_INACTIVE")
 
 
+def bind_record(selector=None, record_key=None, bindings=None):
+    """Record explicit leaf record identity with the active run's collector (no page object needed)."""
+    recorder = getattr(_RECORD_OBS, "bind_record", None)
+    if not callable(recorder):
+        raise RuntimeError("RECORD_IDENTITY_RUNTIME_INACTIVE")
+    return recorder(selector=selector, record_key=record_key, bindings=bindings)
+
+
 def record_evidence(page, label: str, quote: str, value=None):
     """Placeholder replaced by run_in_browser with the active run's closure-bound recorder."""
     raise RuntimeError("EVIDENCE_RUNTIME_INACTIVE")
@@ -2507,6 +2603,75 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         except Exception:  # noqa: BLE001
             pass
         evidence_record, evidence_compute, evidence_finish = _make_evidence_runtime(page, visit)
+        record_observations = []
+
+        def _finish_record_identity():
+            selector = record_key = ""
+            bindings = []
+            seen = set()
+            for obs in record_observations:
+                if not selector and obs.get("selector"):
+                    selector = obs["selector"]
+                if not record_key and obs.get("record_key"):
+                    record_key = obs["record_key"]
+                for row in obs.get("bindings") or []:
+                    key = (row.get("param"), json.dumps(row.get("value"), sort_keys=True, ensure_ascii=False),
+                           row.get("kind"), row.get("locator"))
+                    if key not in seen:
+                        seen.add(key)
+                        bindings.append(row)
+            if not (selector or record_key or bindings):
+                return None
+            final = str(page.url or "")
+            out_identity = {"schema": "atlas.record_identity/v1", "source_url": final,
+                            "canonical_url": _canonical_record_url(final), "bindings": bindings[:100]}
+            if selector:
+                out_identity["selector"] = selector
+            if record_key:
+                out_identity["record_key"] = record_key
+            return json.loads(json.dumps(out_identity, ensure_ascii=False))
+
+        def _bind_record_impl(selector=None, record_key=None, bindings=None):
+            obs = {}
+            locator = _record_selector_locator(selector)
+            if locator:
+                obs["selector"] = locator
+            if record_key is not None and str(record_key).strip():
+                obs["record_key"] = " ".join(str(record_key).split())[:240]
+            rows = []
+            for row in bindings if isinstance(bindings, (list, tuple)) else []:
+                clean = _clean_record_binding(row)
+                if clean is not None and clean not in rows:
+                    rows.append(clean)
+            if rows:
+                obs["bindings"] = rows[:100]
+            if not obs:
+                return None
+            record_observations.append(obs)
+            return len(record_observations) - 1
+
+        def _record_dom_selector(raw_selector, locator):
+            bindings = []
+            try:
+                slot_values = json.loads(env.get("ATLAS_PARAMS") or "{}")
+            except (TypeError, ValueError):
+                slot_values = {}
+            if isinstance(slot_values, dict):
+                for key, value in slot_values.items():
+                    if str(key).startswith("__") or isinstance(value, (dict, list, tuple, set)):
+                        continue
+                    if _selector_param_match(raw_selector, value):
+                        row = _clean_record_binding({"param": key, "value": value, "kind": "dom_selector",
+                                                     "locator": locator})
+                        if row is not None:
+                            bindings.append(row)
+            _bind_record_impl(selector=locator, bindings=bindings)
+
+        missing_record_state = object()
+        old_bind_record = getattr(_RECORD_OBS, "bind_record", missing_record_state)
+        old_dom_selector = getattr(_RECORD_OBS, "dom_selector", missing_record_state)
+        _RECORD_OBS.bind_record = _bind_record_impl
+        _RECORD_OBS.dom_selector = _record_dom_selector
         # Model-written clicks/fills/waits default to Playwright's 30 s; a missing element then holds the whole
         # shot for 30 s before the repair can start. Navigation keeps 30 s (slow sites load, they don't vanish).
         act_ms = int(env.get("ATLAS_ACTION_TIMEOUT_MS", "10000") or 0)
@@ -2858,6 +3023,16 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 run_globals.pop("network_json", None)
             else:
                 run_globals["network_json"] = old_network_json
+            if old_bind_record is missing_record_state:
+                with __import__("contextlib").suppress(Exception):
+                    delattr(_RECORD_OBS, "bind_record")
+            else:
+                _RECORD_OBS.bind_record = old_bind_record
+            if old_dom_selector is missing_record_state:
+                with __import__("contextlib").suppress(Exception):
+                    delattr(_RECORD_OBS, "dom_selector")
+            else:
+                _RECORD_OBS.dom_selector = old_dom_selector
 
             mutations = []
             after_cookies = None
@@ -2932,6 +3107,9 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             out["page_snapshots_truncated"] = True
         _finish_visited_urls()
         out["final_url"] = page.url
+        record_identity = _finish_record_identity()
+        if record_identity is not None:
+            out["record_identity"] = record_identity
         try:
             # Same page read as the CU harness (headings first, then main||body innerText, 200,000 chars =
             # PAGE_TEXT_GRADE_CAP) so both arms are graded on identical text. Prompts cap it themselves

@@ -62,6 +62,10 @@ CREATE TABLE IF NOT EXISTS action_interfaces(site TEXT, shape_key TEXT, contract
   updated_at TEXT, PRIMARY KEY(site, shape_key, contract_key));
 CREATE TABLE IF NOT EXISTS task_index(site TEXT, task_key TEXT, shape_key TEXT, params_json TEXT, map_version INTEGER,
   answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, task_text TEXT, contract_key TEXT NOT NULL DEFAULT '', PRIMARY KEY(site, task_key, contract_key));
+CREATE TABLE IF NOT EXISTS verified_param_bindings(site TEXT, shape_key TEXT, params_json TEXT,
+  contract_key TEXT NOT NULL DEFAULT '', answer_sig_json TEXT, final_template TEXT, map_version INTEGER,
+  record_identity_json TEXT, verifier_tightened INTEGER DEFAULT 0, verified_at TEXT,
+  PRIMARY KEY(site, shape_key, params_json, contract_key));
 -- Bench / eval result rows (one JSON row per task result), so runs can land in the shared DB, not only in JSONL.
 CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY AUTOINCREMENT, tag TEXT, ts TEXT, task_id TEXT, row_json TEXT);
 CREATE INDEX IF NOT EXISTS runs_tag ON runs(tag);
@@ -105,6 +109,10 @@ CREATE TABLE IF NOT EXISTS action_interfaces(site TEXT, shape_key TEXT, contract
   updated_at TEXT, PRIMARY KEY(site, shape_key, contract_key));
 CREATE TABLE IF NOT EXISTS task_index(site TEXT, task_key TEXT, shape_key TEXT, params_json TEXT, map_version INTEGER,
   answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, task_text TEXT, contract_key TEXT NOT NULL DEFAULT '', PRIMARY KEY(site, task_key, contract_key));
+CREATE TABLE IF NOT EXISTS verified_param_bindings(site TEXT, shape_key TEXT, params_json TEXT,
+  contract_key TEXT NOT NULL DEFAULT '', answer_sig_json TEXT, final_template TEXT, map_version INTEGER,
+  record_identity_json TEXT, verifier_tightened INTEGER DEFAULT 0, verified_at TEXT,
+  PRIMARY KEY(site, shape_key, params_json, contract_key));
 CREATE TABLE IF NOT EXISTS runs(id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tag TEXT, ts TEXT, task_id TEXT,
   row_json JSONB);
 CREATE INDEX IF NOT EXISTS runs_tag ON runs(tag);
@@ -113,7 +121,8 @@ CREATE INDEX IF NOT EXISTS runs_tag ON runs(tag);
 KEYS = {"versions": ("site", "version"), "active": ("site",), "scripts": ("site", "task_key"),
         "shapes": ("site", "shape_key"), "compiled": ("site", "task_key", "contract_key"),
         "compiled_bindings": ("site", "shape_key", "params_json", "contract_key"),
-        "action_interfaces": ("site", "shape_key", "contract_key"), "task_index": ("site", "task_key", "contract_key")}
+        "action_interfaces": ("site", "shape_key", "contract_key"), "task_index": ("site", "task_key", "contract_key"),
+        "verified_param_bindings": ("site", "shape_key", "params_json", "contract_key")}
 COLS = {t: tuple(v.split()) for t, v in {
     "versions": "site version parent status created_at sha map_json notes_json diff_json cost_usd",
     "active": "site version changed_at reason", "events": "ts site version event detail",
@@ -127,6 +136,7 @@ COLS = {t: tuple(v.split()) for t, v in {
               "canary_fail disabled code_sha answer_sig_json binding_sha task_key",
     "action_interfaces": "site shape_key contract_key interface_json updated_at",
     "task_index": "site task_key shape_key params_json map_version answer_sig_json verified_at code_sha task_text contract_key",
+    "verified_param_bindings": "site shape_key params_json contract_key answer_sig_json final_template map_version record_identity_json verifier_tightened verified_at",
     "runs": "tag ts task_id row_json"}.items()}
 
 _UNSET = object()
@@ -780,6 +790,8 @@ def activate(site: str, version: int, reason: str = "verified"):
         if prev and prev != version:
             c.execute("UPDATE versions SET status='retired' WHERE site=? AND version=?", (site, prev))
         c.execute("UPDATE versions SET status='active' WHERE site=? AND version=?", (site, version))
+        if prev != version:
+            c.execute("DELETE FROM verified_param_bindings WHERE site=? AND (map_version IS NULL OR map_version != ?)", (site, version))
         upsert(c, "active", {"site": site, "version": version, "changed_at": now(), "reason": reason})
         _event(c, site, version, "activated", reason)
     reindex(site, version)
@@ -795,6 +807,8 @@ def rollback(site: str, to_version: int, reason: str = "manual rollback"):
         if prev:
             c.execute("UPDATE versions SET status='rolled_back' WHERE site=? AND version=?", (site, prev))
         c.execute("UPDATE versions SET status='active' WHERE site=? AND version=?", (site, to_version))
+        if prev != to_version:
+            c.execute("DELETE FROM verified_param_bindings WHERE site=? AND (map_version IS NULL OR map_version != ?)", (site, to_version))
         upsert(c, "active", {"site": site, "version": to_version, "changed_at": now(), "reason": reason})
         _event(c, site, to_version, "rollback", f"from v{prev}: {reason}")
     reindex(site, to_version)
@@ -1081,6 +1095,7 @@ def save_shape(site: str, shape: str, template: str | None, slots: dict, path: s
                       "(SELECT task_key, contract_key FROM task_index WHERE site=? AND shape_key=?)",
                       (site, site, k))
             c.execute("DELETE FROM compiled_bindings WHERE site=? AND shape_key=?", (site, k))
+            c.execute("DELETE FROM verified_param_bindings WHERE site=? AND shape_key=?", (site, k))
         if (answer_sig or {}).get("requires_evidence") or (answer_sig or {}).get("computation_op"):
             c.execute("UPDATE compiled SET disabled=1 WHERE site=? AND task_key=?", (site, _task_key(task_text)))
             c.execute("UPDATE compiled_bindings SET disabled=1 WHERE site=? AND shape_key=?", (site, k))
@@ -1231,6 +1246,68 @@ def all_indexed() -> list[dict]:
              "contract_key": r[4] or ""} for r in rows]
 
 
+@_retry
+def save_verified_param_binding(site: str, shape_key: str, contract_key: str, params: dict,
+                                answer_sig: dict, final_template: str | None, map_version: int | None,
+                                record_identity: dict | None = None,
+                                verifier_tightened: bool = False) -> bool:
+    """Persist a non-donor parameter binding after it passed full verification."""
+    if not str(site or "").strip() or not str(shape_key or "").strip() or not isinstance(params, dict):
+        return False
+    identity_json = None
+    if isinstance(record_identity, dict):
+        try:
+            identity_json = json.dumps(record_identity, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        except (TypeError, ValueError, RecursionError):
+            identity_json = None
+    row = {"site": str(site), "shape_key": str(shape_key), "params_json": canonical_params_json(params),
+           "contract_key": str(contract_key or ""), "answer_sig_json": canonical_sig_json(answer_sig),
+           "final_template": final_template or None, "map_version": map_version,
+           "record_identity_json": identity_json, "verifier_tightened": 1 if verifier_tightened else 0,
+           "verified_at": now()}
+    with tx() as c:
+        upsert(c, "verified_param_bindings", row)
+    return True
+
+
+def get_verified_param_binding(site: str, shape_key: str, contract_key: str, params: dict,
+                               map_version: int | None = None) -> dict | None:
+    """Return the exact verified parameter binding only while its map version remains live."""
+    params_json = canonical_params_json(params)
+    site_s, key_s, contract_s = str(site or ""), str(shape_key or ""), str(contract_key or "")
+    c = conn()
+    row = c.execute(
+        "SELECT answer_sig_json, final_template, map_version, record_identity_json, verifier_tightened, verified_at "
+        "FROM verified_param_bindings WHERE site=? AND shape_key=? AND params_json=? AND contract_key=?",
+        (site_s, key_s, params_json, contract_s)).fetchone()
+    if not row:
+        return None
+    sig_json, final_template, row_mv, identity_json, tightened, verified_at = row
+    active = c.execute("SELECT version FROM active WHERE site=?", (site_s,)).fetchone()
+    active_mv = active[0] if active else None
+    if map_version is not None and row_mv != map_version:
+        return None
+    if row_mv is not None and active_mv is None:
+        return None
+    if row_mv is not None and active_mv is not None and row_mv != active_mv:
+        return None
+    if row_mv is None and active_mv is not None:
+        return None
+    try:
+        sig = json.loads(sig_json or "{}")
+    except (TypeError, ValueError):
+        sig = {}
+    try:
+        identity = json.loads(identity_json) if identity_json else None
+    except (TypeError, ValueError):
+        identity = None
+    return {"site": site_s, "shape_key": key_s, "contract_key": contract_s,
+            "params": _params_from_json(params_json), "answer_sig": sig if isinstance(sig, dict) else {},
+            "final_template": final_template, "map_version": row_mv,
+            "record_identity": identity if isinstance(identity, dict) else None,
+            "verifier_tightened": bool(tightened), "verified_at": verified_at}
+
+
 def shape_bindings(site: str) -> list[dict]:
     """Indexed exact-task bindings for one site's shapes, newest first (action-signature metadata).
 
@@ -1294,6 +1371,7 @@ def update_shape_script(site: str, key: str, path: str, expected_code_sha=_UNSET
                       "(SELECT task_key, contract_key FROM task_index WHERE site=? AND shape_key=?)",
                       (site, site, key))
             c.execute("DELETE FROM compiled_bindings WHERE site=? AND shape_key=?", (site, key))
+            c.execute("DELETE FROM verified_param_bindings WHERE site=? AND shape_key=?", (site, key))
         _event(c, site, None, "script_patched", json.dumps({"shape": key, "path": path}))
     return True
 
