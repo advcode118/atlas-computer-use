@@ -613,6 +613,7 @@ class EgressProxy:
             usable.append(info)
         if not usable:
             raise _Denied("ssrf_private_or_metadata" if saw_forbidden else "dns_resolution_failed")
+        usable.sort(key=lambda info: 0 if info[0] == socket.AF_INET else 1)
         return usable, None
 
     def _connect_target(self, host: str, port: int) -> socket.socket:
