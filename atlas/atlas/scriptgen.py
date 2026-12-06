@@ -98,6 +98,7 @@ Rules:
 - Start with goto(page, "<exact start URL string>") using the quoted URL string literal from the prompt (never an
   undefined variable name like START_URL) unless a known mapped URL goes straight to the target.
 - Never return an ellipsis-truncated title or name ending in "..." or "…"; read the element's `title` attribute or open its detail page for the full text.
+- For extract_records, every field value must be a single verbatim string or number from the page (never a list/dict and never synthetic delimiters like ";").
 - END ON THE PAGE SHOWING THE ANSWER (never navigate away after reading). A search-result URL is not that page: strip ?q=/?query=/?search= via goto() before reading.
 - Return the bare answer as str copied VERBATIM from that page (e.g. "1.8m", "v3.2.1"), never a composed/reformatted
   sentence. For a heading or section title, return ONLY the heading line itself (no following body text). For "how many..." counts return the numeric digit/integer (e.g. "4", not only a spelled-out word like "four"),

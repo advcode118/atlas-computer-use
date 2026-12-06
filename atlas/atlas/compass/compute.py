@@ -2584,6 +2584,15 @@ class ProvenanceEvaluator:
             return _all_of([left, right])
         sequences = (list, tuple)
         if not isinstance(left_value, sequences) and not isinstance(right_value, sequences):
+            if isinstance(node.op, ast.Add) and isinstance(left_value, str) and isinstance(right_value, str):
+                # Short connector literals (e.g. "_to_") can substring-match goal text and receive shape "L";
+                # when not a standalone goal contestant label, treat them like f-string constant separators ("C").
+                if (left == "L" and isinstance(node.left, ast.Constant)
+                        and not self._label_has_standalone_goal_occurrence(left_value.strip())):
+                    left = "C"
+                if (right == "L" and isinstance(node.right, ast.Constant)
+                        and not self._label_has_standalone_goal_occurrence(right_value.strip())):
+                    right = "C"
             return _derive([left, right])
         if isinstance(node.op, ast.Add) and isinstance(left_value, sequences) and isinstance(right_value, sequences):
             return _element_shapes(left, left_value) + _element_shapes(right, right_value)

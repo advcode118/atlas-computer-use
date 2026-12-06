@@ -20,7 +20,7 @@ def test_contract_constants_are_stable():
     assert TASK_KINDS == ("extract_value", "extract_records", "navigate", "mutate")
     assert EFFECT_CLASSES == ("read_only", "session_write", "external_commit")
     assert RECEIPT_STATUSES == ("ok", "failed", "abstained", "blocked_policy", "external", "needs_sign_in")
-    assert MAX_RECORDS == 100
+    assert MAX_RECORDS == 500
     assert MAX_RECORD_FIELDS == 12
 
 

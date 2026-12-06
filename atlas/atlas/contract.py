@@ -14,7 +14,7 @@ SCHEMA_VERSION = 1
 TASK_KINDS = ("extract_value", "extract_records", "navigate", "mutate")
 EFFECT_CLASSES = ("read_only", "session_write", "external_commit")
 RECEIPT_STATUSES = ("ok", "failed", "abstained", "blocked_policy", "external", "needs_sign_in")
-MAX_RECORDS = 100
+MAX_RECORDS = 500
 MAX_RECORD_FIELDS = 12
 
 _OUTPUT_TYPES = ("str", "dict", "records", "none")
@@ -2126,6 +2126,28 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                             "value associated with the row")
                 return (f"record {index} field {name!r} must be a non-empty string or number, "
                         f"got {type(value).__name__}")
+            if isinstance(value, list) and declared_type in {"list", "array"}:
+                if not value or len(value) > 50:
+                    return (f"record {index} field {name!r} list must contain 1..50 non-empty scalar items, "
+                            f"got {len(value)}")
+                for item_idx, item in enumerate(value):
+                    if isinstance(item, bool) or not isinstance(item, (str, int, float)):
+                        return (f"record {index} field {name!r}[{item_idx}] must be a non-empty string or number, "
+                                f"got {type(item).__name__}")
+                    item_text = item if isinstance(item, str) else str(item)
+                    if not item_text.strip():
+                        return f"record {index} field {name!r}[{item_idx}] is empty"
+                    item_num = _parse_numeric_value(item_text)
+                    item_ctx = f"record {index} field {name!r}[{item_idx}]"
+                    grounded, note = _value_grounding_in_pages(
+                        item_text, evidence_pages, downloads, quotes, item_ctx, network_rows, item_num,
+                        raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes,
+                        json_matches_out=json_matches_out)
+                    if not grounded:
+                        return f"{item_ctx} value {item_text[:120]!r} is not grounded verbatim"
+                    _append_grounding_note(grounding_notes, note)
+                non_empty += 1
+                continue
             if isinstance(value, str):
                 text = value
             elif isinstance(value, (int, float)):

@@ -87,6 +87,7 @@ Action types:
    an integer list index, replace accepts an optional count, and strip/lstrip/rstrip accept optional chars.
    extract_records output is a top-level list: reference it as @step.output, then index or aggregate its records in compute.
    To rank/order grounded items without list comprehensions, use pluck(sorted([{"v": a_name, "k": a_val}, ...], key="k", reverse=True), "v").
+   For derived strings or notes (e.g. composite labels or evidence_note), build them in compute with an f-string citing grounded values (e.g. f"{a}_to_{b}" or f"Absent; listing starts with {first}") so provenance stays grounded.
 7. {"type":"finish","id":"finish","result":<final JSON result>,"sources":["step-1","calc-1"]} — only when every web
    fact in result is grounded in successful verified receipts or computes derived from them.
 8. {"type":"abstain","id":"abstain","result":null,"reason":"<why>"} — when evidence is missing, blocked,

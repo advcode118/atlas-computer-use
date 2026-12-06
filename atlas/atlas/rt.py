@@ -460,7 +460,7 @@ def _normalize_list_fields(fields):
 
 
 @_trusted_read
-def read_list(page, item_selector, fields, limit=100):
+def read_list(page, item_selector, fields, limit=500):
     items = ev(page, LIST_JS, [item_selector, _normalize_list_fields(fields), limit])
     if not items:
         raise RuntimeError(f"SELECTOR_MISSING: list {item_selector}")
@@ -469,10 +469,10 @@ def read_list(page, item_selector, fields, limit=100):
 
 
 @_trusted_read
-def read_results_list(page, item_selector, fields, results_selector=None, limit=100):
+def read_results_list(page, item_selector, fields, results_selector=None, limit=500):
     """Read a results list while distinguishing a trusted empty result set from a missing container."""
     try:
-        cap = max(0, min(int(limit or 100), 500))
+        cap = max(0, min(int(limit or 500), 500))
     except (TypeError, ValueError):
         cap = 100
     items = ev(page, RESULT_LIST_JS, [item_selector, _normalize_list_fields(fields), results_selector, cap])
