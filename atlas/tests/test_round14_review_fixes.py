@@ -202,6 +202,7 @@ def test_round14_claude_postlaunch_io_failure_keeps_reservation(monkeypatch, tmp
 
 
 def test_round14_deadline_covers_worker_acquisition_and_reaches_executor(monkeypatch):
+    monkeypatch.setenv("ATLAS_WORKERS", "1")
     pool = runtime._Pool()
     worker = object()
     pool.workers = [worker]
