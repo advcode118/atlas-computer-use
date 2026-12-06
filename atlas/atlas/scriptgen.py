@@ -50,6 +50,7 @@ from . import auth, compiled, contract, drift, llm, lookup, siteprobe, store
 from . import rt as rt_impl
 from .actions import catalog
 from .codegen import classify
+from . import runtime as runtime_module
 from .runtime import forms_summary, run_script, site_of
 from .sites import registrable, same_host, spa_url_key
 from .tasktext import (
@@ -68,6 +69,7 @@ def _out_dir() -> Path:
 
 WRITER = """Write ONE Python function `run(page, params)` using Playwright (sync API) for a task on ONE mapped website.
 Top level must define ONLY `def run(page, params):` (put any helpers inside `run`; no top-level imports or globals).
+When asked for a date, identifier, method name, or number, return the clean atomic value: "2009-10-01" not "3rd Edition, Patched at 2009-10-01"; "zero?" not "zero? → true or false".
 Use the site map and start-page structure below; do not explore.
 Return JSON {"reasoning": "", "shape": "...", "params": {"name": "value"}, "code": "def run(page, params):\\n ..."}.
 Leave "reasoning" empty ("") unless debugging a repair.
@@ -745,7 +747,32 @@ def map_context(m: dict, task_text: str, start_url: str, *, live_preview: bool =
                          f"form={f.get('selector')!r} submit={f.get('submit')!r}; fields {'; '.join(selectors)}"
                          + ("; " + "; ".join(extras) if extras else ""))
 
+    visible_templates = None
+    if start_url:
+        try:
+            parsed = urllib.parse.urlparse(start_url)
+            path = urllib.parse.unquote(parsed.path) or "/"
+            if parsed.fragment.startswith(("/", "!")):
+                path += "#" + urllib.parse.unquote(parsed.fragment)
+            if parsed.netloc and parsed.netloc.lower() != m["site"].split("#")[0].lower():
+                path = "//" + parsed.netloc.lower() + path
+            start_path = path + (f"?{parsed.query}" if parsed.query else "")
+            concrete = bool((parsed.path or "/") not in ("", "/") or parsed.query or parsed.fragment.startswith(("/", "!/")))
+            direct = [t["id"] for t in m["templates"] if any(re.match(rx, start_path) for rx in t.get("regexes", []))]
+            if concrete and 1 <= len(direct) <= 2:
+                connected = []
+                for c in m.get("connectors", []):
+                    if c.get("from") in direct and c.get("to") not in direct + connected:
+                        connected.append(c.get("to"))
+                    elif c.get("to") in direct and c.get("from") not in direct + connected:
+                        connected.append(c.get("from"))
+                visible_templates = set(direct + connected[:4])
+        except (TypeError, ValueError, re.error):
+            visible_templates = None
+
     for t in m["templates"]:
+        if visible_templates is not None and t["id"] not in visible_templates:
+            continue  # concrete start page: keep only its 1-2 matched templates and their top connected kinds
         patterns = _bounded(t.get("patterns"), 12)
         examples = _bounded(t.get("examples"), 2)
         L.append(f"- {t['id']}: {t.get('purpose', '')[:110]} URL patterns [{patterns}]"
@@ -914,6 +941,80 @@ def _shown_prefix(text: str, limit: int) -> str:
     if (prefix[-1].isalnum() or prefix[-1] == "_") and (text[limit].isalnum() or text[limit] == "_"):
         prefix = re.sub(r"\w+$", "", prefix)
     return prefix
+
+
+def _focused_verify_excerpt(full_text: str, answer, task, max_chars: int = 12000) -> str:
+    """Bounded verbatim excerpt: header plus ±1500-char windows around answer/scalar/task-term hits."""
+    text = str(full_text or "")
+    if len(text) <= max_chars:
+        return text
+    max_chars = max(1000, int(max_chars or 12000))
+    vals = []
+
+    def add(x):
+        x = _flat_text(str(x or ""))
+        if x and x not in vals:
+            vals.append(x)
+
+    if isinstance(answer, dict):
+        for value in answer.values():
+            if not isinstance(value, (dict, list)):
+                add(value)
+    elif isinstance(answer, list):
+        for row in answer[:4]:
+            row_values = list(row.values())[:6] if isinstance(row, dict) else [row]
+            for value in row_values:
+                if not isinstance(value, (dict, list)):
+                    add(value)
+    else:
+        add(answer)
+    evidence_needles = len(vals)
+    task_text = task.get("task", "") if isinstance(task, dict) else str(task or "")
+    for token in sorted(_content_tokens(task_text), key=len, reverse=True)[:10]:
+        add(token)
+
+    def verbatim_hits(needle):
+        # Whitespace-flexible search, but the returned indices always delimit the original, unflattened page text.
+        pattern = re.escape(needle)
+        pattern = pattern.replace(r"\ ", r"\s+")
+        try:
+            rx = re.compile(pattern, re.I)
+        except re.error:
+            return []
+        return [(m.start(), m.end()) for m in rx.finditer(text)]
+
+    windows = [(0, min(len(text), min(1200, max_chars // 4)), -1)]
+    for index, needle in enumerate(vals):
+        priority = 0 if index < evidence_needles else 1
+        for hit_start, hit_end in verbatim_hits(needle):
+            windows.append((max(0, hit_start - 1500), min(len(text), hit_end + 1500), priority))
+    # Select evidence windows before keyword context. Do not merge first: chained keyword hits can otherwise
+    # become one document-sized window and evict the exact answer span. Overlaps are merged after selection.
+    chosen = []
+    used = 0
+    for start, end, _priority in sorted(windows, key=lambda row: (row[2], row[0])):
+        cost = end - start + (5 if chosen else 0)
+        if used + cost <= max_chars:
+            chosen.append((start, end))
+            used += cost
+    if not chosen and windows:
+        start, end, _priority = windows[0]
+        chosen.append((start, min(end, start + max_chars)))
+    chosen.sort()
+    merged = []
+    for start, end in chosen:
+        if merged and start <= merged[-1][1] + 4:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    out = ""
+    for start, end in merged:
+        piece = text[start:end]
+        extra = piece if not out else "\n...\n" + piece
+        if len(out) + len(extra) > max_chars:
+            break
+        out += extra
+    return (out or text[:max_chars])[:max_chars]
 
 
 def answer_window(res: dict, limit: int, width: int = 1500) -> str:
@@ -1627,6 +1728,18 @@ def _verified_exhaustive_absence_replay(res: dict, hit: dict, spec: contract.Ste
     if query and _absence_query_in_page_text(query, text):
         return None
     return dict(absence)
+
+
+def _verified_binding_absence_failure(res: dict, hit: dict, spec: contract.StepSpec | None) -> str | None:
+    """Zero-LLM verified-param reuse needs the same deterministic absence proof as exact-task replay."""
+    if not absence_candidate(res, spec):
+        return None
+    warm_absence = _verified_exhaustive_absence_replay(res, hit, spec)
+    if warm_absence:
+        res["verified_absence"] = dict(warm_absence)
+        res["verified_empty_results"] = True
+        return None
+    return "verified absence required: verified-param replay did not reproduce exhaustive-index evidence"
 
 
 def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> str | None:
@@ -3141,6 +3254,9 @@ def _target_identity_path(value, res: dict, bindings: dict | None = None, *, key
     """
     if _url_slot_reflected(value, res.get("final_url"), bindings or {}):
         return "url"
+    dom_path = _record_identity_slot_path(key, value, res) if key else None
+    if dom_path:
+        return dom_path
     if _donor_final_identity(value, res, donor, donor_final, start_urls, key=key):
         return "donor_url"
     recorded = any((bindings or {}).get(component) for component in ("query", "path", "fragment"))
@@ -3445,6 +3561,133 @@ def _note_identity_binding(res: dict, key: str, value, path: str | None) -> None
 def _url_target_reflected(value, url) -> bool:
     """Whether a URL carries this value as a whole path segment, query value or fragment."""
     return any(_url_value_match(value, component) == "exact" for _pos, component in _url_components(url))
+
+
+def _canonical_record_url(url: str) -> str:
+    """Record-identity URL: ordered duplicate query parameters and hash routes are preserved."""
+    return rt_impl._canonical_record_url(url)
+
+
+def _clean_record_binding(row: dict) -> dict | None:
+    return rt_impl._clean_record_binding(row)
+
+
+def _record_scalar_params(params: dict) -> dict:
+    return {str(k): v for k, v in (params or {}).items()
+            if not str(k).startswith("__") and not isinstance(v, (dict, list, tuple, set))}
+
+
+def _record_exact_component_match(component, value) -> bool:
+    """Literal whole-component equality for record identity; slug/case variants are not exact URL evidence."""
+    return " ".join(str(component or "").split()) == " ".join(str(value or "").split())
+
+
+def _url_record_bindings(final_url: str, params: dict) -> list[dict]:
+    """Exact, non-pagination bindings of scalar slot values in path, ordered query, or a hash route."""
+    out = []
+    try:
+        parts = urllib.parse.urlsplit(str(final_url or ""))
+    except (TypeError, ValueError):
+        return out
+    scalars = _record_scalar_params(params)
+
+    def add(param, value, kind, locator):
+        row = _clean_record_binding({"param": param, "value": value, "kind": kind, "locator": locator})
+        if row is not None and row not in out:
+            out.append(row)
+
+    for segment in [urllib.parse.unquote(x) for x in parts.path.split("/") if x]:
+        for param, value in scalars.items():
+            if _record_exact_component_match(segment, value):
+                add(param, value, "url_path", segment)
+    for key, raw_value in urllib.parse.parse_qsl(parts.query, keep_blank_values=True):
+        if key.casefold() in rt_impl._PAGINATION_QUERY_KEYS:
+            continue
+        for param, value in scalars.items():
+            if _record_exact_component_match(raw_value, value):
+                add(param, value, "url_query", key)
+    fragment = parts.fragment
+    if fragment.startswith(("!", "/")):
+        route = fragment[1:] if fragment.startswith("!") else fragment
+        route_path, _, route_query = route.partition("?")
+        for segment in [urllib.parse.unquote(x) for x in route_path.split("/") if x]:
+            for param, value in scalars.items():
+                if _record_exact_component_match(segment, value):
+                    add(param, value, "hash_route", segment)
+        for key, raw_value in urllib.parse.parse_qsl(route_query, keep_blank_values=True):
+            if key.casefold() in rt_impl._PAGINATION_QUERY_KEYS:
+                continue
+            for param, value in scalars.items():
+                if _record_exact_component_match(raw_value, value):
+                    add(param, value, "hash_route", key)
+    return out
+
+
+def _record_field_bindings(answer, params: dict) -> list[dict]:
+    out, rows = [], []
+    if isinstance(answer, dict):
+        rows = [answer]
+    elif isinstance(answer, list):
+        rows = [row for row in answer[:20] if isinstance(row, dict)]
+    for param, value in _record_scalar_params(params).items():
+        target = fold(value)
+        if not target or len(target) < 2:
+            continue
+        for row in rows:
+            for field, item in row.items():
+                if isinstance(item, (str, int, float, bool)) and fold(item) == target:
+                    candidate = _clean_record_binding({"param": param, "value": value, "kind": "record_field",
+                                                       "locator": str(field)})
+                    if candidate is not None and candidate not in out:
+                        out.append(candidate)
+    return out
+
+
+def _build_record_identity(res: dict, params: dict | None) -> dict:
+    """Clean verified leaf record identity from trusted runtime observations, URL matches, and headings."""
+    final_url = str(res.get("final_url") or "")
+    base = res.get("record_identity") if isinstance(res.get("record_identity"), dict) else {}
+    bindings = []
+    for row in base.get("bindings") or []:
+        clean = _clean_record_binding(row)
+        if clean is not None and clean not in bindings:
+            bindings.append(clean)
+    for row in _url_record_bindings(final_url, params or {}):
+        if row not in bindings:
+            bindings.append(row)
+    for row in _record_field_bindings(res.get("answer"), params or {}):
+        if row not in bindings:
+            bindings.append(row)
+    heading = _primary_heading(res) or str(res.get("final_title") or "")
+    target_text = _main_target_text(res)
+    for param, value in _record_scalar_params(params or {}).items():
+        if _target_text_reflected(value, target_text):
+            row = _clean_record_binding({"param": param, "value": value, "kind": "heading",
+                                         "locator": heading or target_text[:160]})
+            if row is not None and row not in bindings:
+                bindings.append(row)
+    identity = {"schema": "atlas.record_identity/v1", "source_url": final_url,
+                "canonical_url": _canonical_record_url(final_url), "bindings": bindings[:100]}
+    selector = str(base.get("selector") or "").strip()
+    if selector and selector not in {"row", "donor_url"}:
+        identity["selector"] = selector[:240]
+    record_key = str(base.get("record_key") or "").strip() or heading
+    if record_key:
+        identity["record_key"] = " ".join(record_key.split())[:240]
+    return json.loads(json.dumps(identity, ensure_ascii=False))
+
+
+def _record_identity_slot_path(key: str, value, res: dict) -> str | None:
+    identity = res.get("record_identity")
+    if not isinstance(identity, dict):
+        return None
+    target = fold(value)
+    for row in identity.get("bindings") or []:
+        clean = _clean_record_binding(row)
+        if (clean and clean.get("kind") == "dom_selector" and clean.get("param") == key
+                and fold(clean.get("value")) == target):
+            return "dom_selector"
+    return None
 
 
 def _canonical_final_url(url) -> str:
@@ -3951,10 +4194,16 @@ def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> 
     tw = (task_window(res, task["task"], limit, width=600)
           if (lean_tight and len(page_text(res)) > 12000)
           else ("" if lean_tight else task_window(res, task["task"], limit)))
+    verify_res = res
+    focused_long_page = len(page_text(res)) > 12000
+    if focused_long_page:
+        verify_res = {**res, "final_text": _focused_verify_excerpt(page_text(res), res.get("answer"), task, 12000),
+                      "full_text": ""}
+        limit = max(limit, 12000)
     vin = ("Task: " + str(task['task']) + chr(10)
            + (f"Start URL: {task['start_url']}" + chr(10) if task.get("start_url") else "")
            + (f"Answer format: {task['answer_format']}" + chr(10) if task.get("answer_format") else "")
-           + _contract_prompt(spec, verifier=True) + chr(10) + observe_text(res, limit=limit) + tw)
+           + _contract_prompt(spec, verifier=True) + chr(10) + observe_text(verify_res, limit=limit) + tw)
     max_out = 1200
     vj = {}
     for _ in range(2):
@@ -5575,7 +5824,13 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             refuse_unaudited(gate_why)
             return done() if finalize else out
         t = time.perf_counter()
+        try:
+            res["record_identity"] = _build_record_identity(res, params or {})
+        except Exception:
+            res["record_identity"] = {"schema": "atlas.record_identity/v1", "source_url": res.get("final_url") or "",
+                                      "canonical_url": _canonical_record_url(res.get("final_url") or ""), "bindings": []}
         out.update(answer=res["answer"], ok_run=True, verified=True, reuse=how)
+        out["record_identity"] = copy.deepcopy(res["record_identity"])
         if res.get("drift"):
             out["drift"] = res["drift"]
         if entry:
@@ -5617,6 +5872,15 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     base_sig = dict(parent_sig)
                 accepted_sig = answer_contract_sig(base_sig, res)
                 accepted_sig["_start_url"] = start or ""
+                donor_slots = entry.get("slots") or {}
+                non_donor = any(fold((params or {}).get(k)) != fold(v) for k, v in donor_slots.items())
+                if how in ("shape", "intent", "patched") and non_donor:
+                    store.save_verified_param_binding(
+                        site, entry["key"], exact_contract_key, params or {}, accepted_sig,
+                        (res.get("drift") or {}).get("template_got") or entry.get("template")
+                        or final_template(m, res.get("final_url")), entry.get("shape_map_version"),
+                        record_identity=res.get("record_identity"),
+                        verifier_tightened=bool((accepted_sig.get("fix") or {}).get("verify_always")))
                 indexed = store.index_task(site, task["task"], entry["key"], params or {}, accepted_sig, **expected,
                                         **exact_contract_kwargs)
                 if indexed is False:
@@ -5669,7 +5933,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             return forced_params_refusal(res, entry, params, forced_params, start_url=start)
         return shape_target_refusal(task["task"], res, entry, params, start_url=start)
 
-    def try_shape_http(hit, params):
+    def try_shape_http(hit, params, verified_binding=None):
         """Verified shape reuse over a shape-level compiled HTTP binding.
 
         Returns ("accept"/"stop", out), ("canary", metadata) when the browser must check this use, or
@@ -5682,7 +5946,12 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 or not _anonymous_compile_identity(site, spec.auth_state)):
             return "miss", None
         donor_params = {**(hit.get("slots") or {}), **(hit.get("fixed") or {})}
-        cx = _compiled_for_shape_binding(site, hit, donor_params, exact_contract_key)
+        binding_params = params if verified_binding else donor_params
+        cx = (_compiled_for_shape_binding(site, hit, binding_params, exact_contract_key)
+              if verified_binding else None)
+        if not cx:
+            binding_params = donor_params
+            cx = _compiled_for_shape_binding(site, hit, donor_params, exact_contract_key)
         if not cx or not _compiled_entry_hosts_allowed(cx, [site]):
             return "miss", None
         t = time.perf_counter()
@@ -5698,6 +5967,37 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                         shape_target_refusal(task["task"], hres, hit, params, start_url=start))
         why = (hres.get("error") or identity_why
                or reuse_check(hres, site, m, hit, exact=False, verifier_next=True, fixed=True, spec=spec))
+        if why is None and verified_binding and binding_params == params and not verified_binding.get("verifier_tightened"):
+            strict_hit = {**hit, "answer_sig": verified_binding.get("answer_sig") or hit.get("answer_sig"),
+                          "template": verified_binding.get("final_template") or hit.get("template")}
+            strict_why = (hres.get("error") or identity_why or reuse_check(
+                hres, site, m, strict_hit, exact=True, verifier_next=False, fixed=True, spec=spec)
+                or _verified_binding_absence_failure(hres, strict_hit, spec))
+            current_identity = _build_record_identity(hres, params)
+            stored_identity = verified_binding.get("record_identity") or {}
+            if strict_why is None and stored_identity.get("canonical_url") and stored_identity.get("canonical_url") != current_identity.get("canonical_url"):
+                strict_why = "record identity canonical URL changed"
+            if strict_why is None:
+                for field in ("selector", "record_key"):
+                    if stored_identity.get(field) and stored_identity.get(field) != current_identity.get(field):
+                        strict_why = f"record identity {field} changed"
+                        break
+            if strict_why is None:
+                current_keys = {(b.get("param"), b.get("kind"), b.get("locator")) for b in current_identity.get("bindings") or []}
+                if any((b.get("param"), b.get("kind"), b.get("locator")) not in current_keys for b in stored_identity.get("bindings") or []):
+                    strict_why = "record identity binding changed"
+            if strict_why is None:
+                if (int(cx.get("uses") or 0) + 1) % compiled.CANARY_EVERY == 0:
+                    out["canary"], out["canary_answer"] = False, hres["answer"]
+                    return "canary", {"answer": hres["answer"], "binding_params": binding_params}
+                gate_why = audit_refusal()
+                if gate_why:
+                    refuse_unaudited(gate_why)
+                    return "stop", done()
+                store.compiled_binding_used(site, hit["key"], binding_params,
+                                            **({"contract_key": exact_contract_key} if exact_contract_key else {}))
+                hres["record_identity"] = current_identity
+                return "accept", accept(hres, "verified_params_http", hit, params)
         if why is None:
             vj = _verify(task, hres, verify_model or model, spend, out, "shape http")
             bad = None
@@ -5707,12 +6007,12 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             if vj.get("verdict") == "pass" and bad is None:
                 if (int(cx.get("uses") or 0) + 1) % compiled.CANARY_EVERY == 0:
                     out["canary"], out["canary_answer"] = False, hres["answer"]
-                    return "canary", {"answer": hres["answer"], "binding_params": donor_params}
+                    return "canary", {"answer": hres["answer"], "binding_params": binding_params}
                 gate_why = audit_refusal()
                 if gate_why:
                     refuse_unaudited(gate_why)
                     return "stop", done()
-                store.compiled_binding_used(site, hit["key"], donor_params,
+                store.compiled_binding_used(site, hit["key"], binding_params,
                                             **({"contract_key": exact_contract_key} if exact_contract_key else {}))
                 return "accept", accept(hres, "shape_http", hit, params)
             why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
@@ -5895,7 +6195,15 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             return fast
         return model
 
+    prewarmed = [False]
+
     def write_call(extra: str = "", tag: str = ""):
+        if not prewarmed[0]:
+            prewarmed[0] = True
+            try:
+                getattr(runtime_module, "prewarm_worker", lambda: None)()
+            except Exception:
+                pass
         return _llm(write_model(), WRITER, write_ctx() + extra, what="write", max_out=3000, effort=write_effort(),
                     tag=f"script:{task.get('id', '')}{tag}")
 
@@ -6081,7 +6389,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             out["match"] = {"key": hit and hit["key"], "params": params, "reason": why, "by": by}
             if hit:
                 params = {**hit.get("fixed", {}), **params}
-                shape_http = try_shape_http(hit, params)
+                verified_binding = store.get_verified_param_binding(
+                    site, hit["key"], exact_contract_key, params, map_version=hit.get("shape_map_version"))
+                shape_http = try_shape_http(hit, params, verified_binding)
                 if shape_http[0] in ("accept", "stop"):
                     return shape_http[1]
                 shape_http_canary = shape_http[1] if shape_http[0] == "canary" else None
@@ -6100,6 +6410,34 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                                 shape_target_refusal(task["task"], res, hit, params, start_url=start))
                 why = identity_why or reuse_check(
                     res, site, m, hit, exact=False, verifier_next=True, spec=spec)
+                if verified_binding and not verified_binding.get("verifier_tightened"):
+                    strict_hit = {**hit, "answer_sig": verified_binding.get("answer_sig") or hit.get("answer_sig"),
+                                  "template": verified_binding.get("final_template") or hit.get("template")}
+                    strict_why = (identity_why or res.get("error") or reuse_check(
+                        res, site, m, strict_hit, exact=True, verifier_next=False, spec=spec)
+                        or _verified_binding_absence_failure(res, strict_hit, spec))
+                    current_identity = _build_record_identity(res, params)
+                    stored_identity = verified_binding.get("record_identity") or {}
+                    if strict_why is None and stored_identity.get("canonical_url") and stored_identity.get("canonical_url") != current_identity.get("canonical_url"):
+                        strict_why = "record identity canonical URL changed"
+                    if strict_why is None:
+                        for field in ("selector", "record_key"):
+                            if stored_identity.get(field) and stored_identity.get(field) != current_identity.get(field):
+                                strict_why = f"record identity {field} changed"
+                                break
+                    if strict_why is None:
+                        current_keys = {(b.get("param"), b.get("kind"), b.get("locator")) for b in current_identity.get("bindings") or []}
+                        if any((b.get("param"), b.get("kind"), b.get("locator")) not in current_keys for b in stored_identity.get("bindings") or []):
+                            strict_why = "record identity binding changed"
+                    if strict_why is None:
+                        if shape_http_canary is not None:
+                            agree = compiled.same_answer(shape_http_canary["answer"], res["answer"])
+                            store.compiled_binding_used(site, hit["key"], shape_http_canary["binding_params"], agree,
+                                                        **({"contract_key": exact_contract_key} if exact_contract_key else {}))
+                            out["canary"] = agree
+                            out.pop("canary_answer", None)
+                        res["record_identity"] = current_identity
+                        return accept(res, "verified_params", hit, params, raw_answer=raw)
                 if why is None:  # this slot value was never verified: the verifier checks this run
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
                     bad = None
