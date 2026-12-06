@@ -19,7 +19,6 @@ prints is captured; ATLAS_OBS lines are parsed as in the cold path.
 from __future__ import annotations
 
 import contextlib
-import functools
 import importlib.util
 import io
 import json
@@ -33,6 +32,24 @@ from typing import Any
 
 MAX_SESSIONS = 16
 CLOSED_SESSION_IDS_LIMIT = 1024
+
+
+def _install_local_contract() -> None:
+    root = Path(__file__).resolve().parent
+    package_spec = importlib.util.spec_from_file_location(
+        "atlas", root / "__init__.py", submodule_search_locations=[str(root)])
+    if package_spec is None or package_spec.loader is None:
+        raise RuntimeError("cannot load trusted atlas package")
+    package = importlib.util.module_from_spec(package_spec)
+    sys.modules["atlas"] = package
+    package_spec.loader.exec_module(package)
+    contract_path = root / "contract.py"
+    contract_spec = importlib.util.spec_from_file_location("atlas.contract", contract_path)
+    if contract_spec is None or contract_spec.loader is None:
+        raise RuntimeError(f"cannot load trusted contract helpers from {contract_path}")
+    contract = importlib.util.module_from_spec(contract_spec)
+    sys.modules["atlas.contract"] = contract
+    contract_spec.loader.exec_module(contract)
 
 
 def _load_trusted_rt():
@@ -55,6 +72,7 @@ def _load_trusted_sandbox():
     return mod
 
 
+_install_local_contract()
 TRUSTED_RT = _load_trusted_rt()
 TRUSTED_SANDBOX = _load_trusted_sandbox()
 
@@ -71,20 +89,11 @@ def _install_python_sandbox() -> None:
         )
 
 
-def _untrusted_exec_context():
-    return TRUSTED_SANDBOX.untrusted_script_guard() if _sandbox_on() else contextlib.nullcontext()
-
-
-def _guard_untrusted_runner(runner):
-    if not _sandbox_on() or not callable(runner):
-        return runner
-
-    @functools.wraps(runner)
-    def guarded(*args, **kwargs):
-        with TRUSTED_SANDBOX.untrusted_script_guard():
-            return runner(*args, **kwargs)
-
-    return guarded
+def _untrusted_exec_context(script_path: str | None = None, storage_state_path: str | None = None):
+    if _sandbox_on():
+        return TRUSTED_SANDBOX.untrusted_script_guard(
+            script_path=script_path, storage_state_path=storage_state_path)
+    return contextlib.nullcontext()
 
 
 def _set_network_allowlist_from_env() -> None:
@@ -94,7 +103,11 @@ def _set_network_allowlist_from_env() -> None:
         hosts = json.loads(os.environ.get("ATLAS_SANDBOX_ALLOWED_HOSTS") or "[]")
     except (TypeError, ValueError):
         hosts = []
-    TRUSTED_SANDBOX.set_network_allowlist(hosts)
+    try:
+        origins = json.loads(os.environ.get("ATLAS_SANDBOX_ALLOWED_ORIGINS") or "[]")
+    except (TypeError, ValueError):
+        origins = []
+    TRUSTED_SANDBOX.set_network_allowlist(hosts, origins=origins or None)
 
 
 def _chromium_proxy_kwargs() -> dict:
@@ -122,9 +135,11 @@ def _page_closed(page) -> bool:
         return True
 
 
-def _close_context(ctx) -> None:
-    with contextlib.suppress(Exception):
-        ctx.close()
+def _close_context(ctx, guarded: bool = False) -> None:
+    guard = _untrusted_exec_context() if guarded else contextlib.nullcontext()
+    with guard:
+        with contextlib.suppress(Exception):
+            ctx.close()
 
 
 def _remember_closed(closed_sessions: set[str], closed_order: deque[str], session_id: str) -> None:
@@ -140,14 +155,14 @@ def _drop_session(sessions: dict[str, tuple[Any, Any, str]], closed_sessions: se
                   closed_order: deque[str], session_id: str) -> bool:
     entry = sessions.pop(session_id, None)
     if entry:
-        _close_context(entry[0])
+        _close_context(entry[0], guarded=True)
     _remember_closed(closed_sessions, closed_order, session_id)
     return bool(entry)
 
 
-def _new_session(browser) -> tuple[Any, Any]:
-    ss = os.environ.get("ATLAS_STORAGE_STATE")
-    ctx = browser.new_context(user_agent=TRUSTED_RT.UA, **({"storage_state": ss} if ss else {}))
+def _new_session(browser, storage_state: str | None = None) -> tuple[Any, Any]:
+    ctx = browser.new_context(user_agent=TRUSTED_RT.UA,
+                              **({"storage_state": storage_state} if storage_state else {}))
     try:
         return ctx, ctx.new_page()
     except Exception:
@@ -157,6 +172,7 @@ def _new_session(browser) -> tuple[Any, Any]:
 
 def _serve() -> None:
     _install_python_sandbox()
+    os.environ.pop("ATLAS_STORAGE_STATE", None)
     from playwright.sync_api import sync_playwright
     proto = sys.stdout
     sys.stdout = sys.stderr  # nothing but replies goes to the protocol stream
@@ -225,40 +241,52 @@ def _serve() -> None:
                                 os.environ.pop(k, None)
                             else:
                                 os.environ[k] = v
+                        storage_state = os.environ.pop("ATLAS_STORAGE_STATE", "")
                         _set_network_allowlist_from_env()
                         src = open(req["path"], encoding="utf-8").read()
                         ns = {"__name__": "atlas_script", "__file__": req["path"]}
                         buf = io.StringIO()
                         with contextlib.redirect_stdout(buf):
-                            with _untrusted_exec_context():
+                            with _untrusted_exec_context(req["path"], storage_state):
                                 exec(compile(src, req["path"], "exec"), ns)  # noqa: S102 - guarded model code, see scriptgen.guard
                             trusted_names = {"download_file", "_dl_finish", "_DL_STATE", "record_evidence", "computed_answer"}
                             for helper_name, helper in vars(TRUSTED_RT).items():
                                 if helper_name in trusted_names or (callable(helper) and
                                                                     getattr(helper, "__module__", None) == TRUSTED_RT.__name__):
                                     ns[helper_name] = helper
-                            runner = _guard_untrusted_runner(ns.get("_run_obs") or ns.get("run"))
+                            runner = ns.get("_run_obs") or ns.get("run")
                             if not callable(runner):
                                 if session_id:
                                     reply = {"ok": False,
                                              "error": "SESSION_UNSUPPORTED_SCRIPT: saved script has no callable run()"}
                                 else:
                                     reply = {"ok": False, "cold": True}
-                            elif session_id:
-                                if entry is None:
-                                    ctx, page = _new_session(browser)
-                                    sessions[session_id] = (ctx, page, session_identity)
-                                else:
-                                    ctx, page, _bound_identity = entry
-                                res = TRUSTED_RT.run_in_browser(browser, runner, session_ctx=ctx, session_page=page,
-                                                                keep_open=True)
-                                res["session_id"] = session_id
-                                if _page_closed(page):
-                                    _drop_session(sessions, closed_sessions, closed_order, session_id)
-                                    res["session_alive"] = False
-                                reply = {"ok": True, "result": res}
                             else:
-                                res = TRUSTED_RT.run_in_browser(browser, runner)
+                                if session_id:
+                                    if entry is None:
+                                        ctx, page = _new_session(browser, storage_state)
+                                        sessions[session_id] = (ctx, page, session_identity)
+                                    else:
+                                        ctx, page, _bound_identity = entry
+                                    ephemeral_ctx = None
+                                else:
+                                    ctx, page = _new_session(browser, storage_state)
+                                    ephemeral_ctx = ctx
+                                try:
+                                    with _untrusted_exec_context(req["path"], storage_state):
+                                        res = TRUSTED_RT.run_in_browser(
+                                            browser, runner, session_ctx=ctx, session_page=page,
+                                            keep_open=bool(session_id))
+                                finally:
+                                    if ephemeral_ctx is not None:
+                                        _close_context(ephemeral_ctx, guarded=True)
+                                if session_id:
+                                    res["session_id"] = session_id
+                                    with _untrusted_exec_context(req["path"], storage_state):
+                                        page_closed = _page_closed(page)
+                                    if page_closed:
+                                        _drop_session(sessions, closed_sessions, closed_order, session_id)
+                                        res["session_alive"] = False
                                 reply = {"ok": True, "result": res}
                         obs = next((line_out for line_out in buf.getvalue().splitlines()
                                     if line_out.startswith("ATLAS_OBS ")), None)
@@ -287,7 +315,7 @@ def _serve() -> None:
                     break
         finally:
             for ctx, _page, _identity in sessions.values():
-                _close_context(ctx)
+                _close_context(ctx, guarded=True)
             sessions.clear()
             with contextlib.suppress(Exception):
                 browser.close()

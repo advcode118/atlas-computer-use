@@ -10,7 +10,6 @@ import ipaddress
 import json
 import os
 import queue
-import re
 import subprocess
 import sys
 import tempfile
@@ -132,75 +131,105 @@ def _external_commit_blocked(effect_class: str | None, commit_approved: bool) ->
     return str(effect_class or "").strip().casefold() == "external_commit" and not approved
 
 
-_SCRIPT_URL_RE = re.compile(
-    r"(?m)(?:^\s*#\s*start_url:\s*|^\s*START_URL\s*=\s*|page\.goto\s*\(\s*|goto\s*\(\s*page\s*,\s*)"
-    r"['\"]?(https?://[^\s'\")]+)"
-)
-
-
-def _coerce_host_list(value) -> list[str]:
+def _egress_values(value) -> list:
     if value is None:
         return []
     if isinstance(value, (str, bytes)):
-        values = [value]
-    else:
-        try:
-            values = list(value)
-        except TypeError:
-            values = [value]
-    out = []
-    for item in values:
-        host = sandbox_proxy.normalize_host(item)
-        if host and host not in out:
-            out.append(host)
-    return out
-
-
-def _params_allowed_hosts(params: dict | None) -> list[str]:
-    if not isinstance(params, dict):
-        return []
-    return _coerce_host_list(params.get("__atlas_allowed_host"))
-
-
-def _key_allowed_hosts(key: str | None) -> list[str]:
-    if not key:
-        return []
-    site = str(key).split(auth.SEP, 1)[0]
-    return _coerce_host_list(site)
-
-
-def _script_allowed_hosts(path: str) -> list[str]:
+        return [value]
+    if (isinstance(value, tuple) and len(value) == 2 and not isinstance(value[0], (list, tuple))
+            and (value[1] is None or isinstance(value[1], int) or str(value[1]).isdigit())):
+        return [value]
     try:
-        with open(path, encoding="utf-8", errors="ignore") as handle:
-            src = handle.read()
-    except OSError:
-        return []
+        return list(value)
+    except TypeError:
+        return [value]
+
+
+def _coerce_egress_origins(value) -> list[tuple[str, int | None]]:
+    origins = []
+    for item in _egress_values(value):
+        host, port = sandbox_proxy.normalize_origin(item)
+        if host and (host, port) not in origins:
+            origins.append((host, port))
+    return origins
+
+
+def _coerce_host_list(value) -> list[str]:
     hosts = []
-    for match in _SCRIPT_URL_RE.finditer(src):
-        host = sandbox_proxy.normalize_host(match.group(1))
-        if host and host not in hosts:
+    for host, _port in _coerce_egress_origins(value):
+        if host not in hosts:
             hosts.append(host)
     return hosts
 
 
-def _egress_hosts_for_script(path: str, key: str | None, params: dict | None, allowed_hosts) -> list[str]:
-    if allowed_hosts is not None:
-        return _coerce_host_list(allowed_hosts)
-    return (_params_allowed_hosts(params) or _key_allowed_hosts(key) or _script_allowed_hosts(path))
+def _params_allowed_hosts(params: dict | None) -> list[tuple[str, int | None]]:
+    if not isinstance(params, dict):
+        return []
+    return _coerce_egress_origins(params.get("__atlas_allowed_host"))
+
+
+def _key_allowed_hosts(key: str | None) -> list[tuple[str, int | None]]:
+    if not key:
+        return []
+    site = str(key).split(auth.SEP, 1)[0]
+    return _coerce_egress_origins(site)
+
+
+def _start_url_allowed_hosts(start_url: str | None) -> list[tuple[str, int | None]]:
+    return _coerce_egress_origins(start_url) if start_url else []
 
 
 def _host_is_loopback(host: str) -> bool:
     if host.lower() == "localhost":
         return True
     try:
-        return str(ipaddress.ip_address(host.strip("[]"))) in {"127.0.0.1", "::1"}
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
     except ValueError:
         return False
 
 
-def _egress_policy_for_script(path: str, key: str | None, params: dict | None, allowed_hosts) -> tuple[list[str], bool]:
-    hosts = _egress_hosts_for_script(path, key, params, allowed_hosts)
-    return hosts, any(_host_is_loopback(host) for host in hosts)
+def _merge_origins(*values) -> list[tuple[str, int | None]]:
+    merged = []
+    for value in values:
+        for origin in value or []:
+            if origin not in merged:
+                merged.append(origin)
+    return merged
+
+
+def _egress_hosts_for_script(path: str, key: str | None, params: dict | None, allowed_hosts,
+                             start_url: str | None = None) -> list[tuple[str, int | None]]:
+    del path  # egress is caller-derived, never parsed from untrusted script source
+    if allowed_hosts is not None:
+        return _coerce_egress_origins(allowed_hosts)
+    return _merge_origins(_params_allowed_hosts(params), _key_allowed_hosts(key), _start_url_allowed_hosts(start_url))
+
+
+def _egress_policy_for_script(path: str, key: str | None, params: dict | None, allowed_hosts,
+                              start_url: str | None = None) -> tuple[list[tuple[str, int | None]], set[tuple[str, int]]]:
+    origins = _egress_hosts_for_script(path, key, params, allowed_hosts, start_url=start_url)
+    loopback_origins = {(host, int(port)) for host, port in origins
+                        if port is not None and _host_is_loopback(host)}
+    return origins, loopback_origins
+
+
+def _egress_audit_hosts(origins) -> list[str]:
+    hosts = []
+    for item in origins or []:
+        host, _port = sandbox_proxy.normalize_origin(item)
+        if host and host not in hosts:
+            hosts.append(host)
+    return hosts
+
+
+def _egress_origin_env(origins) -> list[list]:
+    out = []
+    for item in origins or []:
+        host, port = sandbox_proxy.normalize_origin(item)
+        origin = [host, port]
+        if host and origin not in out:
+            out.append(origin)
+    return out
 
 
 def _accepts_kw(fn, keyword: str) -> bool:
@@ -214,7 +243,8 @@ def _accepts_kw(fn, keyword: str) -> bool:
 
 def run_script(path: str, timeout=90, key: str | None = None, params: dict | None = None,
                session_id: str | None = None, effect_class: str | None = None,
-               commit_approved: bool = False, deadline: float | None = None, allowed_hosts=None) -> dict:
+               commit_approved: bool = False, deadline: float | None = None, allowed_hosts=None,
+               start_url: str | None = None) -> dict:
     """key = map key ("<site>" or "<site>#<state>"): a signed-in state's cookies are handed to the script via a
     temporary file named in ATLAS_STORAGE_STATE (never written into the script). params = slot values for a
     parameterised script, passed as JSON in ATLAS_PARAMS. Safe to call from several threads (atlas/batch.py):
@@ -232,6 +262,8 @@ def run_script(path: str, timeout=90, key: str | None = None, params: dict | Non
             extra["allowed_hosts"] = allowed_hosts
         if key is not None and _accepts_kw(_run_script, "auth_key"):
             extra["auth_key"] = key
+        if start_url is not None and _accepts_kw(_run_script, "start_url"):
+            extra["start_url"] = start_url
         if session_id is None and effect_class is None and not commit_approved:
             return _run_script(path, timeout, params, ss, **extra)
         return _run_script(path, timeout, params, ss, session_id=session_id, effect_class=effect_class,
@@ -454,7 +486,7 @@ class _Worker:
 
     def run(self, path: str, env: dict, timeout: float, session_id: str | None = None,
             session_identity: str | None = None, existing_session: bool = False,
-            deadline: float | None = None, allowed_hosts=None, allow_loopback: bool = False) -> dict | None:
+            deadline: float | None = None, allowed_hosts=None, allow_loopback_origins=None) -> dict | None:
         """Result dict, or None when a stateless script must use the cold path."""
         blocked_since = 0
 
@@ -483,17 +515,21 @@ class _Worker:
                                    "requests": [], "not_dispatched": True,
                                    "infra_error": True, "infra_kind": "worker_start_failed"})
             if self.proxy is not None and self.proxy.running:
-                if allowed_hosts is None:
-                    try:
-                        params = json.loads(env.get("ATLAS_PARAMS") or "{}")
-                    except (TypeError, ValueError):
-                        params = {}
-                    allowed_hosts, allow_loopback = _egress_policy_for_script(path, None, params, None)
-                self.proxy.set_allowed_hosts(allowed_hosts or (), allow_loopback=allow_loopback)
+                try:
+                    params = json.loads(env.get("ATLAS_PARAMS") or "{}")
+                except (TypeError, ValueError):
+                    params = {}
+                policy_hosts, policy_loopbacks = _egress_policy_for_script(
+                    path, None, params if allowed_hosts is None else {}, allowed_hosts)
+                allowed_hosts = policy_hosts
+                if allow_loopback_origins is None:
+                    allow_loopback_origins = policy_loopbacks
+                self.proxy.set_allowed_hosts(allowed_hosts or (), allow_loopback_origins=allow_loopback_origins)
                 blocked_since = max((int(entry.get("seq") or 0) for entry in self.proxy.blocked_requests()), default=0)
             request_env = dict(env)
             if self.proxy is not None and self.proxy.running:
-                request_env["ATLAS_SANDBOX_ALLOWED_HOSTS"] = json.dumps(list(allowed_hosts or []))
+                request_env["ATLAS_SANDBOX_ALLOWED_HOSTS"] = json.dumps(_egress_audit_hosts(allowed_hosts or []))
+                request_env["ATLAS_SANDBOX_ALLOWED_ORIGINS"] = json.dumps(_egress_origin_env(allowed_hosts or []))
             request = {"path": path, "env": request_env, "session_id": session_id}
             if session_id:
                 request["session_identity"] = session_identity or ""
@@ -704,7 +740,7 @@ class _Pool:
 
     def run(self, path: str, env: dict, timeout: float, session_id: str | None = None,
             session_identity: str | None = None, report_restarts: bool = False,
-            deadline: float | None = None, allowed_hosts=None, allow_loopback: bool = False) -> dict | None:
+            deadline: float | None = None, allowed_hosts=None, allow_loopback_origins=None) -> dict | None:
         try:
             if session_id:
                 w, existing_session = self._take_session(session_id, with_state=True, **({"deadline": deadline} if deadline is not None else {}))
@@ -737,7 +773,7 @@ class _Pool:
                         return self._session_lost(session_id)
                 result = w.run(path, env, timeout, session_id=session_id, session_identity=session_identity,
                                existing_session=existing_session, deadline=deadline,
-                               allowed_hosts=allowed_hosts, allow_loopback=allow_loopback)
+                               allowed_hosts=allowed_hosts, allow_loopback_origins=allow_loopback_origins)
                 result = self._finish_run_result(w, result, generation, report_restarts)
                 if not existing_session and result is not None:
                     with self.cond:
@@ -746,7 +782,7 @@ class _Pool:
                 return result
             return self._finish_run_result(
                 w, w.run(path, env, timeout, deadline=deadline, allowed_hosts=allowed_hosts,
-                         allow_loopback=allow_loopback), generation, report_restarts)
+                         allow_loopback_origins=allow_loopback_origins), generation, report_restarts)
         finally:
             cur_gen = getattr(w, "generation", generation)
             restarted = bool(generation) and generation != cur_gen
@@ -865,10 +901,33 @@ def open_session(session_id: str | None = None) -> SessionHandle:
     return SessionHandle(session_id)
 
 
+def _sandbox_no_runner_result(t0: float, infra_restarts: int = 0) -> dict:
+    return {"answer": None, "error": "SANDBOX_FAIL_CLOSED: script has no callable run()",
+            "wall_s": round(time.perf_counter() - t0, 2), "infra_restarts": infra_restarts}
+
+
+def _run_cold_script_sandboxed(path: str, env: dict, timeout: float, deadline: float,
+                               allowed_hosts, allow_loopback_origins, t0: float) -> dict:
+    worker = _Worker()
+    try:
+        try:
+            res = worker.run(path, env, timeout, deadline=deadline, allowed_hosts=allowed_hosts,
+                             allow_loopback_origins=allow_loopback_origins)
+        except Exception as e:  # noqa: BLE001
+            res = {"answer": None, "error": f"INFRA_WORKER_START_FAILED: {type(e).__name__}: {str(e)[:240]}",
+                   "requests": [], "not_dispatched": True, "infra_error": True,
+                   "infra_kind": "worker_start_failed"}
+    finally:
+        worker.kill()
+    if res is None:
+        return _sandbox_no_runner_result(t0)
+    return res
+
+
 def _run_script(path: str, timeout=90, params: dict | None = None, state: str | None = None,
                 session_id: str | None = None, effect_class: str | None = None,
                 commit_approved: bool = False, auth_key: str | None = None,
-                deadline: float | None = None, allowed_hosts=None) -> dict:
+                deadline: float | None = None, allowed_hosts=None, start_url: str | None = None) -> dict:
     if _external_commit_blocked(effect_class, commit_approved):
         return _commit_blocked()
     t0 = time.perf_counter()
@@ -881,7 +940,8 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         effect_env["ATLAS_COMMIT_APPROVED"] = "1" if commit_approved is True else "0"
     elif commit_approved is True:
         effect_env["ATLAS_COMMIT_APPROVED"] = "1"
-    if os.environ.get("ATLAS_WORKER", "1") == "1":  # on: replay_bench 20 Nov, median 2.2 s -> 0.94 s, same answers
+    worker_mode = os.environ.get("ATLAS_WORKER", "1") == "1"
+    if worker_mode:  # on: replay_bench 20 Nov, median 2.2 s -> 0.94 s, same answers
         env = {k: os.environ.get(k) for k in WORKER_ENV} | effect_env | {"ATLAS_PARAMS": json.dumps(params or {}),
                                                                          "ATLAS_STORAGE_STATE": state or ""}
         session_identity = _session_identity(auth_key, state) if session_id else ""
@@ -891,11 +951,12 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         restart_credit = False
         attempt_audit = []
         script_path = str(Path(path).resolve())
-        egress_hosts, egress_loopback = _egress_policy_for_script(script_path, auth_key, params, allowed_hosts)
+        egress_hosts, egress_loopback_origins = _egress_policy_for_script(
+            script_path, auth_key, params, allowed_hosts, start_url=start_url)
         while True:
             res = WORKER.run(script_path, env, timeout, session_id=session_id,
                              session_identity=session_identity, report_restarts=True, deadline=deadline,
-                             allowed_hosts=egress_hosts, allow_loopback=egress_loopback)
+                             allowed_hosts=egress_hosts, allow_loopback_origins=egress_loopback_origins)
             if res is None:
                 break
             if res.pop("_worker_restarted", False):
@@ -936,6 +997,19 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         if session_id:
             return {"answer": None, "error": "persistent session_id cannot fall back to cold execution",
                     "wall_s": round(time.perf_counter() - t0, 2), "infra_restarts": infra_restarts}
+        if sandbox.sandbox_enabled():
+            return _sandbox_no_runner_result(t0, infra_restarts)
+    if sandbox.sandbox_enabled():
+        env = {k: os.environ.get(k) for k in WORKER_ENV} | effect_env | {"ATLAS_PARAMS": json.dumps(params or {}),
+                                                                         "ATLAS_STORAGE_STATE": state or ""}
+        script_path = str(Path(path).resolve())
+        egress_hosts, egress_loopback_origins = _egress_policy_for_script(
+            script_path, auth_key, params, allowed_hosts, start_url=start_url)
+        res = _run_cold_script_sandboxed(script_path, env, timeout, deadline, egress_hosts,
+                                         egress_loopback_origins, t0)
+        res.setdefault("infra_restarts", 0)
+        res["wall_s"] = round(time.perf_counter() - t0, 2)
+        return res
     try:
         env = {**os.environ, **effect_env, "PYTHONIOENCODING": "utf-8", "ATLAS_PARAMS": json.dumps(params or {}),
                "ATLAS_STORAGE_STATE": state or ""}

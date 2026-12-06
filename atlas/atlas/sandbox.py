@@ -11,12 +11,12 @@ import threading
 from pathlib import Path
 
 _SECRET_ENV_EXACT = {
-    "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ATLAS_OPENAI_KEY_FILE", "ATLAS_ANTHROPIC_KEY_FILE",
+    "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ATLAS_OPENAI_KEY_FILE", "ATLAS_ANTHROPIC_KEY_FILE", "ATLAS_STORAGE_STATE",
     "GITHUB_TOKEN", "GH_TOKEN", "SPIDER_SESSION_KEY", "CLAUDE_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN",
 }
 _SECRET_ENV_PREFIXES = ("AWS_", "CLAUDE_")
 _ATLAS_EXECUTION_ENV = {
-    "ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_COMMIT_GUARD",
+    "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_COMMIT_GUARD",
     "ATLAS_DOWNLOAD_EGRESS_NETS", "ATLAS_ACTION_TIMEOUT_MS", "ATLAS_EFFECT_CLASS", "ATLAS_COMMIT_APPROVED",
     "ATLAS_PARAMS", "ATLAS_ALLOWED_HOST", "ATLAS_START_URL", "ATLAS_WORKER", "ATLAS_WORKERS",
     "ATLAS_INFRA_RESTARTS", "ATLAS_SANDBOX", "ATLAS_SANDBOX_BACKEND", "ATLAS_SANDBOX_MAX_MEM_MB",
@@ -269,7 +269,10 @@ def _make_audit_system():
     state = {"depth": 0}
     install_lock = threading.RLock()
     config_lock = threading.RLock()
-    config = {"scratch": "", "proxy_port": 0}
+    config = {
+        "scratch": "", "proxy_port": 0, "script_path": "", "read_roots": (),
+        "playwright_roots": (), "rt_path": "", "denied_paths": set(), "loopback_origins": set(), "network_origins": set(),
+    }
     trusted_ipc_ports: set[int] = set()
     network_allowlist: set[str] = set()
     installed = False
@@ -279,7 +282,15 @@ def _make_audit_system():
             return int(state["depth"])
 
     @contextlib.contextmanager
-    def guard():
+    def guard(script_path: str | os.PathLike | None = None,
+              storage_state_path: str | os.PathLike | None = None):
+        with state_lock:
+            outermost = state["depth"] == 0
+        if outermost:
+            with config_lock:
+                config["script_path"] = canonical(str(script_path)) if script_path else ""
+                if storage_state_path:
+                    config["denied_paths"].add(canonical(str(storage_state_path)))
         with state_lock:
             state["depth"] += 1
         try:
@@ -287,6 +298,10 @@ def _make_audit_system():
         finally:
             with state_lock:
                 state["depth"] = max(0, state["depth"] - 1)
+                now_outermost = state["depth"] == 0
+            if now_outermost:
+                with config_lock:
+                    config["script_path"] = ""
 
     def blocked(reason: str) -> None:
         raise PermissionError(f"SANDBOX_BLOCKED: {reason}")
@@ -305,32 +320,59 @@ def _make_audit_system():
         except (OSError, ValueError):
             return os.path.normcase(os.path.abspath(path))
 
+    def canonical_parts(path: str) -> list[str]:
+        return [part.lower() for part in canonical(path).replace("\\", "/").split("/") if part not in ("", ".")]
+
     def sensitive_path(path: str) -> bool:
         if not path:
             return False
-        normalized = canonical(path).replace("\\", "/")
-        parts = [part.lower() for part in normalized.split("/") if part not in ("", ".")]
+        parts = canonical_parts(path)
         if not parts:
             return False
         name = parts[-1]
-        return (any(part in _SECRET_DIRS for part in parts)
+        denied_dirs = set(_SECRET_DIRS) | {"maps_private"}
+        return (any(part in denied_dirs for part in parts)
                 or name == ".env" or name.startswith(".env.") or name.endswith(".key")
                 or name in {"openai.key", "anthropic.key"})
+
+    def inside_root(path: str, root: str) -> bool:
+        try:
+            return os.path.commonpath([path, root]) == root
+        except (OSError, ValueError):
+            return False
 
     def inside_scratch(path: str) -> bool:
         with config_lock:
             root = config.get("scratch") or ""
         if not root or not path:
             return False
-        try:
-            target = canonical(path)
-            root_canonical = canonical(root)
-            return os.path.commonpath([target, root_canonical]) == root_canonical
-        except (OSError, ValueError):
+        return inside_root(canonical(path), root)
+
+    def configured_denied(path: str) -> bool:
+        if not path:
             return False
+        target = canonical(path)
+        with config_lock:
+            denied = set(config.get("denied_paths") or ())
+        return target in denied
+
+    def read_allowed(path: str) -> bool:
+        if not path:
+            return True
+        target = canonical(path)
+        if sensitive_path(target) or configured_denied(target):
+            return False
+        if inside_scratch(target):
+            return True
+        with config_lock:
+            script_path = config.get("script_path") or ""
+            roots = tuple(config.get("read_roots") or ())
+        if script_path and target == script_path:
+            return True
+        return any(inside_root(target, root) for root in roots)
 
     def mutation_allowed(path: str) -> bool:
-        if sensitive_path(path):
+        if sensitive_path(path) or configured_denied(path):
             return False
         return inside_scratch(path)
 
@@ -350,15 +392,25 @@ def _make_audit_system():
             return
         mode = args[1] if len(args) > 1 else None
         flags = args[2] if len(args) > 2 else 0
-        if sensitive_path(path):
+        if sensitive_path(path) or configured_denied(path):
             blocked(f"sensitive file access: {path}")
-        if write_mode(mode, flags) and not inside_scratch(path):
-            blocked(f"file write outside worker scratch: {path}")
+        if write_mode(mode, flags):
+            if not inside_scratch(path):
+                blocked(f"file write outside worker scratch: {path}")
+        elif not read_allowed(path):
+            blocked(f"file read outside sandbox allowlist: {path}")
 
     def check_listing(args) -> None:
         path = path_text(args[0] if args else None) or "."
-        if sensitive_path(path):
+        if sensitive_path(path) or configured_denied(path):
             blocked(f"sensitive directory access: {path}")
+        if not read_allowed(path):
+            blocked(f"directory read outside sandbox allowlist: {path}")
+
+    def check_chdir(args) -> None:
+        path = path_text(args[0] if args else None)
+        if path and not inside_scratch(path):
+            blocked(f"working directory change outside worker scratch: {path}")
 
     def check_mutation(args) -> None:
         for value in args:
@@ -388,27 +440,118 @@ def _make_audit_system():
         except ValueError:
             return False
 
-    def normalized_host(host: str) -> str:
-        value = str(host or "").strip().lower().rstrip(".")
-        if value.startswith("[") and value.endswith("]"):
-            value = value[1:-1]
-        return value
+    def normalized_host(host: object) -> str:
+        text = str(host or "").strip().lower().rstrip(".")
+        if not text:
+            return ""
+        if "://" in text:
+            try:
+                import urllib.parse
+                text = urllib.parse.urlsplit(text).hostname or ""
+            except ValueError:
+                return ""
+        elif text.startswith("[") and "]" in text:
+            text = text[1:text.index("]")]
+        elif text.count(":") == 1:
+            maybe_host, maybe_port = text.rsplit(":", 1)
+            if maybe_port.isdigit():
+                text = maybe_host
+        return text.strip("[]") if text.startswith("[") and text.endswith("]") else text
+
+    def host_match(value: str, pattern: str) -> bool:
+        return value == pattern or (pattern.startswith("*.") and value.endswith("." + pattern[2:]))
 
     def host_allowed(host: str) -> bool:
         value = normalized_host(host)
         with config_lock:
             allowed = set(network_allowlist)
-        return any(value == pattern or (pattern.startswith("*.") and value.endswith("." + pattern[2:]))
-                   for pattern in allowed)
+        return any(host_match(value, pattern) for pattern in allowed)
+
+    def normalized_origin(value) -> tuple[str, int | None]:
+        if isinstance(value, (list, tuple)) and len(value) == 2:
+            host = normalized_host(value[0])
+            if value[1] in (None, ""):
+                return host, None
+            try:
+                port = int(value[1])
+            except (TypeError, ValueError):
+                return "", None
+            return (host, port) if host and 1 <= port <= 65535 else ("", None)
+        text = str(value or "").strip()
+        if not text:
+            return "", None
+        port = None
+        if "://" in text:
+            try:
+                import urllib.parse
+                parts = urllib.parse.urlsplit(text)
+                text = parts.hostname or ""
+                port = parts.port or {"http": 80, "https": 443}.get(parts.scheme.lower())
+            except ValueError:
+                return "", None
+        elif text.count(":") == 1:
+            host_text, port_text = text.rsplit(":", 1)
+            if port_text.isdigit():
+                text, port = host_text, int(port_text)
+        host = normalized_host(text)
+        return (host, port) if host else ("", None)
+
+    def origin_allowed(host: str, port: int) -> bool:
+        value = normalized_host(host)
+        with config_lock:
+            origins = set(config.get("network_origins") or ())
+        return any((origin_port is None or int(origin_port) == int(port)) and host_match(value, pattern)
+                   for pattern, origin_port in origins)
+
+    def loopback_origin_allowed(host: str, port: int) -> bool:
+        value = normalized_host(host)
+        with config_lock:
+            origins = set(config.get("loopback_origins") or ())
+        return (value, int(port)) in origins
 
     def trusted_rt_peer_check() -> bool:
+        with config_lock:
+            rt_path = config.get("rt_path") or ""
         frame = sys._getframe()
         while frame is not None:
             code = frame.f_code
-            if code.co_name == "_checked_connection" and code.co_filename.replace("\\", "/").endswith("atlas/rt.py"):
+            try:
+                filename = canonical(code.co_filename)
+            except Exception:  # noqa: BLE001
+                filename = ""
+            if rt_path and filename == rt_path and code.co_name in {
+                "_checked_connection", "_resolve_public", "download_file",
+            }:
                 return True
             frame = frame.f_back
         return False
+
+    def trusted_playwright_peer_check() -> bool:
+        with config_lock:
+            roots = tuple(config.get("playwright_roots") or ())
+        if not roots:
+            return False
+        frame = sys._getframe()
+        while frame is not None:
+            try:
+                filename = canonical(frame.f_code.co_filename)
+            except Exception:  # noqa: BLE001
+                filename = ""
+            if filename and any(inside_root(filename, root) for root in roots):
+                return True
+            frame = frame.f_back
+        return False
+
+    def outbound_allowed(host: str, port: int) -> bool:
+        if loopback_host(host):
+            with config_lock:
+                proxy_port = int(config.get("proxy_port") or 0)
+            if int(port) == proxy_port:
+                return True
+            if int(port) in trusted_ipc_ports and trusted_playwright_peer_check():
+                return True
+            return bool(trusted_rt_peer_check() and loopback_origin_allowed(host, port))
+        return bool(origin_allowed(host, port) and trusted_rt_peer_check())
 
     def check_socket(args) -> None:
         parsed = socket_host_port(args[1] if len(args) > 1 else None)
@@ -417,24 +560,65 @@ def _make_audit_system():
                 blocked("non-IP socket connect")
             return
         host, port = parsed
-        with config_lock:
-            proxy_port = int(config.get("proxy_port") or 0)
-        if loopback_host(host):
-            if depth() == 0:
+        if depth() == 0:
+            if loopback_host(host):
                 trusted_ipc_ports.add(port)
-                return
-            if port == proxy_port or port in trusted_ipc_ports:
-                return
-        if depth() > 0:
-            if host_allowed(host) and trusted_rt_peer_check():
-                return
+            return
+        if not outbound_allowed(host, port):
             blocked(f"unauthorized network connect to {host}:{port}")
+
+    def check_http_client_connect(args) -> None:
+        if len(args) < 3:
+            if depth() > 0:
+                blocked("unparseable http.client.connect")
+            return
+        try:
+            host, port = str(args[1]), int(args[2])
+        except (TypeError, ValueError):
+            if depth() > 0:
+                blocked("unparseable http.client.connect")
+            return
+        if depth() > 0 and not outbound_allowed(host, port):
+            blocked(f"unauthorized http.client connection to {host}:{port}")
+
+    def check_getaddrinfo(args) -> None:
+        if depth() <= 0 or not args:
+            return
+        host = normalized_host(args[0])
+        if not host:
+            blocked("unparseable DNS resolution")
+        if loopback_host(host) or host_allowed(host) or trusted_rt_peer_check():
+            return
+        blocked(f"unauthorized DNS resolution for {host}")
+
+    def check_urllib_request(args) -> None:
+        if depth() <= 0 or not args:
+            return
+        try:
+            import urllib.parse
+            parts = urllib.parse.urlsplit(str(args[0] or ""))
+        except (TypeError, ValueError):
+            blocked("unparseable urllib.Request")
+            return
+        host = normalized_host(parts.hostname)
+        if parts.scheme.lower() not in {"http", "https"} or not host:
+            blocked(f"unsupported urllib.Request target {parts.scheme!r}")
+        if not host_allowed(host) and not trusted_rt_peer_check():
+            blocked(f"unauthorized urllib.Request host {host}")
 
     def audit_hook(event: str, args) -> None:
         if event == "socket.connect":
             check_socket(args)
+        elif event == "http.client.connect":
+            check_http_client_connect(args)
+        elif event == "socket.getaddrinfo":
+            check_getaddrinfo(args)
+        elif event == "urllib.Request":
+            check_urllib_request(args)
         if depth() <= 0:
             return
+        if event in {"socket.bind", "socket.sendto", "socket.sendmsg"}:
+            blocked(f"unauthorized socket operation: {event}")
         if event == "subprocess.Popen" or event == "os.system" or event.startswith("os.spawn") \
                 or event.startswith("os.exec") or event in {"os.fork", "os.posix_spawn", "os.popen"}:
             blocked(f"process spawning: {event}")
@@ -446,17 +630,23 @@ def _make_audit_system():
             check_open(args)
         elif event in {"os.listdir", "os.scandir"}:
             check_listing(args)
+        elif event == "os.chdir":
+            check_chdir(args)
         elif event in {"os.remove", "os.unlink", "os.rmdir", "os.mkdir", "os.rename", "os.replace",
                        "os.link", "os.symlink", "os.chmod", "os.chown", "os.truncate"}:
             check_mutation(args)
 
-    def set_network_allowlist(hosts) -> None:
+    def set_network_allowlist(hosts, origins=None) -> None:
         if depth() > 0:
             blocked("sandbox network allowlist reconfiguration from untrusted code")
         if isinstance(hosts, (str, bytes)) or not hasattr(hosts, "__iter__"):
             hosts = [hosts]
-        normalized = {normalized_host(host) for host in hosts if normalized_host(host)}
+        origin_values = list(origins) if origins is not None else list(hosts)
+        normalized_origins = {normalized_origin(value) for value in origin_values}
+        normalized_origins = {(host, port) for host, port in normalized_origins if host}
+        normalized = {host for host, _port in normalized_origins}
         resolved = set(normalized)
+        resolved_origins = set(normalized_origins)
         import ipaddress
         import socket
         for host in normalized:
@@ -473,10 +663,57 @@ def _make_audit_system():
                 continue
             for info in infos:
                 with contextlib.suppress(ValueError):
-                    resolved.add(str(ipaddress.ip_address(str(info[4][0]).split("%")[0])))
+                    ip_text = str(ipaddress.ip_address(str(info[4][0]).split("%")[0]))
+                    resolved.add(ip_text)
+                    for origin_host, origin_port in normalized_origins:
+                        if origin_host == host:
+                            resolved_origins.add((ip_text, origin_port))
         with config_lock:
             network_allowlist.clear()
             network_allowlist.update(resolved)
+            config["network_origins"] = set(resolved_origins)
+            config["loopback_origins"] = {(host, int(port)) for host, port in normalized_origins
+                                          if port is not None and loopback_host(host)}
+
+    def add_read_root(roots: list[str], value) -> None:
+        if not value:
+            return
+        try:
+            root = canonical(str(value))
+        except (OSError, ValueError):
+            return
+        if root and root not in roots:
+            roots.append(root)
+
+    def compute_read_roots() -> tuple[tuple[str, ...], tuple[str, ...]]:
+        roots: list[str] = []
+        playwright_roots: list[str] = []
+        for value in {
+            getattr(sys, "prefix", ""), getattr(sys, "base_prefix", ""),
+            getattr(sys, "exec_prefix", ""), getattr(sys, "base_exec_prefix", ""),
+            str(Path(sys.executable).resolve().parent) if sys.executable else "",
+        }:
+            add_read_root(roots, value)
+        with contextlib.suppress(Exception):
+            import sysconfig
+            for key in ("stdlib", "platstdlib", "purelib", "platlib"):
+                add_read_root(roots, sysconfig.get_paths().get(key))
+        with contextlib.suppress(Exception):
+            import site
+            for value in getattr(site, "getsitepackages", lambda: [])():
+                add_read_root(roots, value)
+            add_read_root(roots, site.getusersitepackages())
+        with contextlib.suppress(Exception):
+            import importlib.util
+            spec = importlib.util.find_spec("playwright")
+            locations = list(getattr(spec, "submodule_search_locations", None) or []) if spec else []
+            for value in locations:
+                add_read_root(roots, value)
+                add_read_root(playwright_roots, value)
+            if spec is not None and spec.origin and not locations:
+                add_read_root(roots, Path(spec.origin).resolve().parent)
+                add_read_root(playwright_roots, Path(spec.origin).resolve().parent)
+        return tuple(roots), tuple(playwright_roots)
 
     def install(scratch_dir: str | os.PathLike | None = None, proxy_port: int | str | None = None):
         nonlocal installed
@@ -486,12 +723,16 @@ def _make_audit_system():
             if not installed:
                 scratch = scratch_dir if scratch_dir is not None else os.environ.get("ATLAS_WORKER_SCRATCH")
                 port = proxy_port if proxy_port is not None else os.environ.get("ATLAS_SANDBOX_PROXY_PORT")
+                read_roots, playwright_roots = compute_read_roots()
                 with config_lock:
-                    config["scratch"] = os.path.realpath(str(scratch)) if scratch else ""
+                    config["scratch"] = canonical(str(scratch)) if scratch else ""
                     try:
                         config["proxy_port"] = int(port or 0)
                     except (TypeError, ValueError):
                         config["proxy_port"] = 0
+                    config["read_roots"] = read_roots
+                    config["playwright_roots"] = playwright_roots
+                    config["rt_path"] = canonical(str(Path(__file__).with_name("rt.py")))
                 sys.addaudithook(audit_hook)
                 installed = True
         return guard

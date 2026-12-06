@@ -5,6 +5,7 @@ import base64
 import contextlib
 import ipaddress
 import json
+import re
 import secrets
 import select
 import socket
@@ -15,7 +16,11 @@ from collections.abc import Iterable
 
 _PROXY_USER = "atlas"
 _UNSET = object()
-_HOP_BY_HOP = {"proxy-authorization", "proxy-connection"}
+_HOP_BY_HOP = {
+    "connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection",
+    "te", "trailer", "transfer-encoding", "upgrade",
+}
+_TOKEN_RE = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 
 
 def normalize_host(host: object) -> str:
@@ -36,6 +41,65 @@ def normalize_host(host: object) -> str:
     return text.strip().rstrip(".").lower()
 
 
+def _valid_port(port: object) -> int | None:
+    try:
+        value = int(port)
+    except (TypeError, ValueError):
+        return None
+    return value if 1 <= value <= 65535 else None
+
+
+def _split_optional_host_port(text: str) -> tuple[str, int | None]:
+    value = text.strip()
+    if not value:
+        return "", None
+    if value.startswith("["):
+        end = value.find("]")
+        if end < 0:
+            return "", None
+        host = value[1:end]
+        rest = value[end + 1:]
+        if not rest:
+            return host, None
+        if not rest.startswith(":") or not rest[1:].isdigit():
+            return "", None
+        return host, _valid_port(rest[1:])
+    if value.count(":") == 1:
+        host, port_text = value.rsplit(":", 1)
+        if not host or not port_text.isdigit():
+            return "", None
+        return host, _valid_port(port_text)
+    return value, None
+
+
+def normalize_origin(value: object) -> tuple[str, int | None]:
+    """Normalize an allowlist entry to (host-or-wildcard, optional exact port)."""
+    if isinstance(value, (list, tuple)) and len(value) == 2:
+        host = normalize_host(value[0])
+        if value[1] in (None, ""):
+            return (host, None) if host else ("", None)
+        port = _valid_port(value[1])
+        return (host, port) if host and port is not None else ("", None)
+    text = str(value or "").strip()
+    if not text:
+        return "", None
+    if "://" in text:
+        try:
+            parts = urllib.parse.urlsplit(text)
+            host = parts.hostname or ""
+            port = parts.port
+        except ValueError:
+            return "", None
+        if port is None:
+            scheme = parts.scheme.lower()
+            port = {"http": 80, "https": 443}.get(scheme)
+        host = normalize_host(host)
+        return (host, port) if host and port is not None else ("", None)
+    host, port = _split_optional_host_port(text)
+    host = normalize_host(host)
+    return (host, port) if host else ("", None)
+
+
 def _host_matches(host: str, pattern: str) -> bool:
     if pattern == host:
         return True
@@ -44,21 +108,44 @@ def _host_matches(host: str, pattern: str) -> bool:
 
 def _split_host_port(authority: str, default_port: int) -> tuple[str, int]:
     value = authority.strip()
+    if not value:
+        raise ValueError("empty authority")
     if value.startswith("["):
         end = value.find("]")
         if end < 0:
             raise ValueError("bad IPv6 authority")
         host = value[1:end]
         rest = value[end + 1:]
-        port = int(rest[1:]) if rest.startswith(":") and rest[1:].isdigit() else default_port
+        if not rest:
+            port = default_port
+        elif rest.startswith(":") and rest[1:].isdigit():
+            port = int(rest[1:])
+        else:
+            raise ValueError("bad IPv6 authority port")
     elif value.count(":") == 1:
         host, port_text = value.rsplit(":", 1)
-        port = int(port_text) if port_text.isdigit() else default_port
+        if not host or not port_text or not port_text.isdigit():
+            raise ValueError("bad authority port")
+        port = int(port_text)
+    elif value.count(":") > 1:
+        raise ValueError("bare IPv6 authority")
     else:
         host, port = value, default_port
-    if not 1 <= int(port) <= 65535:
-        raise ValueError("bad port")
-    return normalize_host(host), int(port)
+    port = _valid_port(port)
+    host = normalize_host(host)
+    if not host or port is None:
+        raise ValueError("bad authority")
+    return host, port
+
+
+def _loopback_host(host: str) -> bool:
+    value = normalize_host(host)
+    if value == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(value.strip("[]")).is_loopback
+    except ValueError:
+        return False
 
 
 def _ip_blocked_reason(ip: ipaddress.IPv4Address | ipaddress.IPv6Address, allow_loopback: bool) -> str | None:
@@ -85,6 +172,218 @@ class _Denied(Exception):
         self.reason = reason
 
 
+class _StreamBuffer:
+    def __init__(self, sock: socket.socket):
+        self.sock = sock
+        self.data = bytearray()
+
+    def _fill(self) -> None:
+        chunk = self.sock.recv(4096)
+        if not chunk:
+            raise EOFError("peer closed")
+        self.data.extend(chunk)
+
+    def read_exact(self, count: int) -> bytes:
+        while len(self.data) < count:
+            self._fill()
+        out = bytes(self.data[:count])
+        del self.data[:count]
+        return out
+
+    def read_line(self, limit: int = 8192) -> bytes:
+        while True:
+            end = self.data.find(b"\r\n")
+            if end >= 0:
+                out = bytes(self.data[:end + 2])
+                del self.data[:end + 2]
+                return out
+            if len(self.data) > limit:
+                raise ValueError("line too large")
+            self._fill()
+
+    def read_headers(self, limit: int = 65536) -> bytes:
+        while True:
+            end = self.data.find(b"\r\n\r\n")
+            if end >= 0:
+                out = bytes(self.data[:end + 4])
+                del self.data[:end + 4]
+                return out
+            if len(self.data) > limit:
+                raise ValueError("proxy request headers too large")
+            self._fill()
+
+    def peek(self) -> bytes:
+        return bytes(self.data)
+
+    def take_rest(self) -> bytes:
+        out = bytes(self.data)
+        self.data.clear()
+        return out
+
+    def read_to_eof(self):
+        if self.data:
+            out = bytes(self.data)
+            self.data.clear()
+            yield out
+        while True:
+            try:
+                chunk = self.sock.recv(65536)
+            except socket.timeout:
+                return
+            if not chunk:
+                return
+            yield chunk
+
+
+def _validate_crlf_header(raw: bytes) -> None:
+    for index, value in enumerate(raw):
+        if value == 10 and (index == 0 or raw[index - 1] != 13):
+            raise ValueError("bare LF in HTTP header")
+        if value == 13 and (index + 1 >= len(raw) or raw[index + 1] != 10):
+            raise ValueError("bare CR in HTTP header")
+
+
+def _header_lines(raw: bytes) -> list[str]:
+    _validate_crlf_header(raw)
+    if not raw.endswith(b"\r\n\r\n"):
+        raise ValueError("unterminated HTTP header")
+    try:
+        text = raw[:-4].decode("latin-1")
+    except UnicodeError as e:
+        raise ValueError("bad HTTP header encoding") from e
+    lines = text.split("\r\n")
+    if any(not line for line in lines):
+        raise ValueError("empty HTTP header line")
+    return lines
+
+
+def _parse_headers(lines: list[str]) -> list[tuple[str, str]]:
+    headers = []
+    counts = {}
+    for line in lines:
+        if line[0] in " \t" or ":" not in line:
+            raise ValueError("bad HTTP header line")
+        name, value = line.split(":", 1)
+        name = name.strip()
+        if not _TOKEN_RE.fullmatch(name):
+            raise ValueError("bad HTTP header name")
+        value = value.strip(" \t")
+        if "\x00" in value:
+            raise ValueError("NUL in HTTP header")
+        lower = name.lower()
+        counts[lower] = counts.get(lower, 0) + 1
+        headers.append((lower, value))
+    for singular in ("host", "content-length", "proxy-authorization"):
+        if counts.get(singular, 0) > 1:
+            raise ValueError(f"duplicate {singular} header")
+    if "transfer-encoding" in counts:
+        raise ValueError("transfer-encoding is not accepted")
+    return headers
+
+
+def _values(headers: list[tuple[str, str]], name: str) -> list[str]:
+    return [value for lower, value in headers if lower == name]
+
+
+def _parse_request_head(raw: bytes) -> tuple[str, str, str, list[tuple[str, str]]]:
+    lines = _header_lines(raw)
+    parts = lines[0].split(" ")
+    if len(parts) != 3 or not all(parts):
+        raise ValueError("bad proxy request line")
+    method, target, version = parts[0].upper(), parts[1], parts[2]
+    if not _TOKEN_RE.fullmatch(method) or version not in {"HTTP/1.0", "HTTP/1.1"}:
+        raise ValueError("bad proxy request method or version")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in target):
+        raise ValueError("control character in proxy target")
+    return method, target, version, _parse_headers(lines[1:])
+
+
+def _canonical_authority(host: str, port: int) -> str:
+    shown = f"[{host}]" if ":" in host and not host.startswith("[") else host
+    return f"{shown}:{port}" if int(port) != 80 else shown
+
+
+def _request_target(target: str, headers: list[tuple[str, str]]) -> tuple[str, int, str]:
+    host_values = _values(headers, "host")
+    host_header = host_values[0] if host_values else ""
+    try:
+        parts = urllib.parse.urlsplit(target)
+    except ValueError as e:
+        raise ValueError("bad proxy target") from e
+    if parts.scheme.lower() or target.startswith("//"):
+        if parts.scheme.lower() != "http" or not parts.hostname or parts.username or parts.password:
+            raise ValueError("unsupported absolute proxy target")
+        host = normalize_host(parts.hostname)
+        try:
+            port = parts.port or 80
+        except ValueError as e:
+            raise ValueError("bad proxy target port") from e
+        path = urllib.parse.urlunsplit(("", "", parts.path or "/", parts.query, ""))
+        if host_header:
+            header_host, header_port = _split_host_port(host_header, 80)
+            if header_host != host or header_port != port:
+                raise ValueError("Host header does not match request target")
+    elif target.startswith("/") and not target.startswith("//"):
+        if not host_header:
+            raise ValueError("origin-form request requires Host")
+        host, port = _split_host_port(host_header, 80)
+        path = target or "/"
+    else:
+        raise ValueError("unsupported proxy request target")
+    port = _valid_port(port)
+    if not host or port is None:
+        raise ValueError("bad proxy target host")
+    return host, port, path
+
+
+def _content_length(headers: list[tuple[str, str]]) -> int:
+    values = _values(headers, "content-length")
+    if not values:
+        return 0
+    value = values[0]
+    if not value.isdigit():
+        raise ValueError("bad Content-Length")
+    return int(value)
+
+
+def _forwarding_headers(headers: list[tuple[str, str]], host: str, port: int, body_len: int,
+                        had_content_length: bool) -> list[str]:
+    connection_tokens = set()
+    for value in _values(headers, "connection"):
+        connection_tokens.update(token.strip().lower() for token in value.split(",") if token.strip())
+    lines = []
+    for lower, value in headers:
+        if lower in _HOP_BY_HOP or lower in connection_tokens or lower in {"host", "content-length"}:
+            continue
+        lines.append(f"{lower}: {value}")
+    lines.insert(0, f"Host: {_canonical_authority(host, port)}")
+    if body_len or had_content_length:
+        lines.append(f"Content-Length: {body_len}")
+    lines.append("Connection: close")
+    return lines
+
+
+def _parse_response_headers(lines: list[str]) -> list[tuple[str, str]]:
+    headers = []
+    for line in lines:
+        if line[0] in " \t" or ":" not in line:
+            raise ValueError("bad upstream header line")
+        name, value = line.split(":", 1)
+        name = name.strip()
+        if not _TOKEN_RE.fullmatch(name):
+            raise ValueError("bad upstream header name")
+        headers.append((name.lower(), value.strip(" \t")))
+    return headers
+
+
+def _parse_response_head(raw: bytes) -> tuple[int, list[tuple[str, str]]]:
+    lines = _header_lines(raw)
+    parts = lines[0].split(" ", 2)
+    if len(parts) < 2 or not parts[0].startswith("HTTP/") or not parts[1].isdigit():
+        raise ValueError("bad upstream response line")
+    return int(parts[1]), _parse_response_headers(lines[1:])
+
+
 class EgressProxy:
     """A small threaded HTTP/CONNECT proxy owned by the trusted harness process."""
 
@@ -97,8 +396,8 @@ class EgressProxy:
         self._accept_thread: threading.Thread | None = None
         self._stopping = threading.Event()
         self._policy_lock = threading.RLock()
-        self._allowed_hosts = frozenset()
-        self._allow_loopback = False
+        self._allowed_origins = frozenset()
+        self._allow_loopback_origins = frozenset()
         self._blocked_lock = threading.RLock()
         self._blocked: list[dict] = []
         self._blocked_seq = 0
@@ -142,13 +441,43 @@ class EgressProxy:
         self._accept_thread.start()
         return self
 
-    def set_allowed_hosts(self, hosts: Iterable[object] | object, allow_loopback: bool = False) -> None:
-        if isinstance(hosts, (str, bytes)) or not isinstance(hosts, Iterable):
-            hosts = [hosts]
-        normalized = frozenset(h for h in (normalize_host(host) for host in hosts) if h)
+    @staticmethod
+    def _items(value) -> list:
+        if value is None:
+            return []
+        if isinstance(value, (str, bytes)):
+            return [value]
+        if (isinstance(value, tuple) and len(value) == 2 and not isinstance(value[0], (list, tuple))
+                and (isinstance(value[1], int) or str(value[1]).isdigit())):
+            return [value]
+        if not isinstance(value, Iterable):
+            return [value]
+        return list(value)
+
+    @staticmethod
+    def _loopback_items(value) -> frozenset[tuple[str, int]]:
+        out = set()
+        for item in EgressProxy._items(value):
+            if isinstance(item, (list, tuple)) and len(item) == 2:
+                host, port = normalize_host(item[0]), _valid_port(item[1])
+            else:
+                host, port = normalize_origin(item)
+            if host and port is not None:
+                out.add((host, int(port)))
+        return frozenset(out)
+
+    def set_allowed_hosts(self, hosts: Iterable[object] | object,
+                          allow_loopback_origins: Iterable[object] | object = None) -> None:
+        origins = set()
+        for item in self._items(hosts):
+            host, port = normalize_origin(item)
+            if host:
+                origins.add((host, port))
+        loopback_origins = self._loopback_items(allow_loopback_origins)
         with self._policy_lock:
-            self._allowed_hosts = normalized
-            self._allow_loopback = bool(allow_loopback)
+            self._allowed_origins = frozenset(origins)
+            self._allow_loopback_origins = loopback_origins
+        self._close_active_connections()
 
     def blocked_requests(self) -> list[dict]:
         with self._blocked_lock:
@@ -161,10 +490,7 @@ class EgressProxy:
         if sock is not None:
             with contextlib.suppress(OSError):
                 sock.close()
-        with self._sockets_lock:
-            sockets = list(self._open_sockets)
-        for open_sock in sockets:
-            self._close_socket(open_sock)
+        self._close_active_connections()
         accept = self._accept_thread
         if accept is not None and accept is not threading.current_thread():
             accept.join(timeout=1.0)
@@ -209,13 +535,30 @@ class EgressProxy:
         with contextlib.suppress(OSError):
             sock.close()
 
-    def _policy(self) -> tuple[frozenset[str], bool]:
-        with self._policy_lock:
-            return self._allowed_hosts, self._allow_loopback
+    def _close_active_connections(self) -> None:
+        with self._sockets_lock:
+            sockets = list(self._open_sockets)
+        for open_sock in sockets:
+            self._close_socket(open_sock)
 
-    def _allowed(self, host: str) -> bool:
-        allowed, _ = self._policy()
-        return any(_host_matches(host, pattern) for pattern in allowed)
+    def _policy(self) -> tuple[frozenset[tuple[str, int | None]], frozenset[tuple[str, int]]]:
+        with self._policy_lock:
+            return self._allowed_origins, self._allow_loopback_origins
+
+    def _loopback_origin_allowed(self, host: str, port: int, resolved_ip: str | None = None) -> bool:
+        candidates = {normalize_host(host)}
+        if resolved_ip:
+            candidates.add(normalize_host(resolved_ip))
+        _allowed_origins, loopback_origins = self._policy()
+        return any((candidate, int(port)) in loopback_origins for candidate in candidates)
+
+    def _allowed(self, host: str, port: int) -> bool:
+        host = normalize_host(host)
+        if _loopback_host(host):
+            return self._loopback_origin_allowed(host, int(port))
+        allowed, _loopback_origins = self._policy()
+        return any((origin_port is None or int(origin_port) == int(port)) and _host_matches(host, pattern)
+                   for pattern, origin_port in allowed)
 
     def _record_blocked(self, *, kind: str, host: str, port: int, reason: str, client: object,
                         method: str = "", target: str = "") -> None:
@@ -243,21 +586,7 @@ class EgressProxy:
         with contextlib.suppress(OSError):
             conn.sendall(head + body)
 
-    def _read_request(self, conn: socket.socket) -> tuple[bytes, bytes]:
-        data = b""
-        while b"\r\n\r\n" not in data:
-            if len(data) > 65536:
-                raise ValueError("proxy request headers too large")
-            chunk = conn.recv(4096)
-            if not chunk:
-                raise EOFError("client closed")
-            data += chunk
-        end = data.index(b"\r\n\r\n") + 4
-        return data[:end], data[end:]
-
     def _check_target(self, host: str, port: int) -> tuple[list[tuple], str | None]:
-        _allowed, allow_loopback = self._policy()
-        permit_loopback = allow_loopback and host in {"localhost", "127.0.0.1", "::1"}
         try:
             infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
         except OSError as e:
@@ -267,7 +596,7 @@ class EgressProxy:
         seen = set()
         for info in infos:
             family, _socktype, _proto, _canon, sockaddr = info
-            ip_text = str(sockaddr[0])
+            ip_text = str(sockaddr[0]).split("%")[0]
             key = (family, ip_text, int(sockaddr[1]))
             if key in seen:
                 continue
@@ -277,7 +606,8 @@ class EgressProxy:
             except ValueError:
                 saw_forbidden = True
                 continue
-            if _ip_blocked_reason(ip, permit_loopback):
+            allow_this_loopback = self._loopback_origin_allowed(host, int(port), resolved_ip=str(ip))
+            if _ip_blocked_reason(ip, allow_this_loopback):
                 saw_forbidden = True
                 continue
             usable.append(info)
@@ -306,61 +636,115 @@ class EgressProxy:
         supplied = headers.get("proxy-authorization", "")
         return bool(supplied) and secrets.compare_digest(supplied, self.auth_header)
 
+    def _plain_http_request(self, reader: _StreamBuffer, method: str, target: str, version: str,
+                            headers: list[tuple[str, str]]) -> tuple[str, int, bytes]:
+        host, port, path = _request_target(target, headers)
+        body_len = _content_length(headers)
+        body = reader.read_exact(body_len) if body_len else b""
+        if reader.peek():
+            raise ValueError("pipelined or trailing request bytes")
+        had_content_length = bool(_values(headers, "content-length"))
+        lines = [f"{method} {path} HTTP/1.1"]
+        lines.extend(_forwarding_headers(headers, host, port, len(body), had_content_length))
+        rebuilt = ("\r\n".join(lines) + "\r\n\r\n").encode("latin-1") + body
+        return host, port, rebuilt
+
+    def _relay_exact(self, client: socket.socket, reader: _StreamBuffer, count: int) -> None:
+        remaining = int(count)
+        while remaining > 0:
+            chunk = reader.read_exact(min(65536, remaining))
+            client.sendall(chunk)
+            remaining -= len(chunk)
+
+    def _relay_chunked(self, client: socket.socket, reader: _StreamBuffer) -> None:
+        while True:
+            line = reader.read_line()
+            client.sendall(line)
+            try:
+                size = int(line[:-2].split(b";", 1)[0].strip(), 16)
+            except ValueError as e:
+                raise ValueError("bad chunk size") from e
+            if size:
+                data = reader.read_exact(size + 2)
+                if not data.endswith(b"\r\n"):
+                    raise ValueError("bad chunk terminator")
+                client.sendall(data)
+            if size == 0:
+                while True:
+                    trailer = reader.read_line()
+                    client.sendall(trailer)
+                    if trailer == b"\r\n":
+                        return
+
+    def _relay_response(self, client: socket.socket, upstream: socket.socket, method: str) -> None:
+        reader = _StreamBuffer(upstream)
+        while True:
+            head = reader.read_headers()
+            status, headers = _parse_response_head(head)
+            client.sendall(head)
+            if 100 <= status < 200 and status != 101:
+                continue
+            transfer_values = ",".join(_values(headers, "transfer-encoding")).lower()
+            lengths = _values(headers, "content-length")
+            if method == "HEAD" or status in {204, 304}:
+                return
+            transfer_tokens = [token.strip() for token in transfer_values.split(",") if token.strip()]
+            if lengths and transfer_tokens:
+                raise ValueError("ambiguous upstream response framing")
+            if "chunked" in transfer_tokens:
+                if transfer_tokens[-1] != "chunked":
+                    raise ValueError("chunked upstream response is not final")
+                self._relay_chunked(client, reader)
+                return
+            if lengths:
+                if len(lengths) != 1 or not lengths[0].isdigit():
+                    raise ValueError("bad upstream Content-Length")
+                self._relay_exact(client, reader, int(lengths[0]))
+                return
+            for chunk in reader.read_to_eof():
+                client.sendall(chunk)
+            return
+
     def _handle_client(self, conn: socket.socket, addr: object) -> None:
         upstream: socket.socket | None = None
         self._track(conn)
         try:
-            conn.settimeout(0.5)
-            header, rest = self._read_request(conn)
+            conn.settimeout(8.0)
+            reader = _StreamBuffer(conn)
             try:
-                text = header.decode("latin-1")
-                lines = text.split("\r\n")
-                method, target, version = lines[0].split(" ", 2)
-                method = method.upper()
-                headers = {}
-                for line in lines[1:]:
-                    if not line or ":" not in line:
-                        continue
-                    name, value = line.split(":", 1)
-                    headers[name.strip().lower()] = value.strip()
+                raw_head = reader.read_headers()
+                method, target, version, headers = _parse_request_head(raw_head)
             except (ValueError, UnicodeError):
                 self._send_response(conn, 400, "bad proxy request")
                 return
-            if not self._authenticated(headers):
+            header_map = {name: value for name, value in headers}
+            if not self._authenticated(header_map):
                 self._send_response(conn, 407, "proxy authentication required",
                                     "Proxy-Authenticate: Basic realm=\"atlas\"\r\n")
                 return
 
             if method == "CONNECT":
                 kind = "CONNECT"
-                rewrite = None
+                request_bytes = None
+                if _values(headers, "content-length"):
+                    self._send_response(conn, 400, "bad CONNECT framing")
+                    return
                 try:
                     host, port = _split_host_port(target, 443)
                 except ValueError:
                     self._send_response(conn, 400, "bad CONNECT authority")
                     return
+                initial = reader.take_rest()
             else:
                 kind = "HTTP"
-                host = port = 0
-                rewrite = None
                 try:
-                    parts = urllib.parse.urlsplit(target)
-                    if parts.scheme.lower() in ("http", "https") and parts.hostname:
-                        host = normalize_host(parts.hostname)
-                        port = parts.port or (443 if parts.scheme.lower() == "https" else 80)
-                        path = urllib.parse.urlunsplit(("", "", parts.path or "/", parts.query, ""))
-                    else:
-                        host, port = _split_host_port(headers.get("host", ""), 80)
-                        path = target or "/"
-                    if not host:
-                        raise ValueError("missing target host")
-                    kept = [line for line in lines[1:] if line and line.split(":", 1)[0].strip().lower() not in _HOP_BY_HOP]
-                    rewrite = ("\r\n".join([f"{method} {path} {version}"] + kept) + "\r\n\r\n").encode("latin-1") + rest
-                except (ValueError, UnicodeError):
+                    host, port, request_bytes = self._plain_http_request(reader, method, target, version, headers)
+                except (ValueError, UnicodeError, EOFError, TimeoutError):
                     self._send_response(conn, 400, "bad proxy target")
                     return
+                initial = b""
 
-            if not self._allowed(host):
+            if not self._allowed(host, int(port)):
                 self._record_blocked(kind=kind, host=host, port=port, reason="host_not_allowed", client=addr,
                                      method=method, target=target)
                 self._send_response(conn, 403, "egress host blocked")
@@ -376,13 +760,13 @@ class EgressProxy:
             try:
                 if method == "CONNECT":
                     conn.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
-                    initial = rest
+                    if initial:
+                        upstream.sendall(initial)
+                    self._tunnel(conn, upstream)
                 else:
-                    initial = rewrite or rest
-                if initial:
-                    upstream.sendall(initial)
-                self._tunnel(conn, upstream)
-            except (OSError, TimeoutError):
+                    upstream.sendall(request_bytes or b"")
+                    self._relay_response(conn, upstream, method)
+            except (OSError, TimeoutError, ValueError, EOFError):
                 return
         except (EOFError, OSError, ValueError, TimeoutError):
             return

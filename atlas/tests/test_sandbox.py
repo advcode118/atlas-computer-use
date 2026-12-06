@@ -23,19 +23,32 @@ class SandboxPageHandler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         body = b"<html><body><h1>sandbox fixture</h1><button id='mark'>mark</button></body></html>"
+        self.server.requests.append(("GET", self.path, dict(self.headers), b""))
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(length)
+        self.server.requests.append(("POST", self.path, dict(self.headers), body))
+        payload = b"post fixture"
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
 
 @pytest.fixture
 def sandbox_http_server():
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), SandboxPageHandler) as server:
+        server.requests = []
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
-        yield SimpleNamespace(port=server.server_port, url=f"http://127.0.0.1:{server.server_port}")
+        yield SimpleNamespace(port=server.server_port, url=f"http://127.0.0.1:{server.server_port}",
+                              requests=server.requests)
         server.shutdown()
         thread.join(timeout=2)
 
@@ -55,7 +68,8 @@ def proxy_get(proxy: sandbox_proxy.EgressProxy, url: str) -> tuple[int, bytes]:
 def test_egress_proxy_allows_allowlisted_loopback_and_blocks_disallowed_and_ssrf(sandbox_http_server):
     proxy = sandbox_proxy.EgressProxy().start()
     try:
-        proxy.set_allowed_hosts(["127.0.0.1"], allow_loopback=True)
+        proxy.set_allowed_hosts([("127.0.0.1", sandbox_http_server.port)],
+                                allow_loopback_origins={("127.0.0.1", sandbox_http_server.port)})
         status, body = proxy_get(proxy, f"{sandbox_http_server.url}/")
         assert status == 200 and b"sandbox fixture" in body
 
@@ -80,7 +94,8 @@ def test_egress_proxy_allows_allowlisted_loopback_and_blocks_disallowed_and_ssrf
 def test_connect_tunnel_and_proxy_authentication(sandbox_http_server):
     proxy = sandbox_proxy.EgressProxy().start()
     try:
-        proxy.set_allowed_hosts(["127.0.0.1"], allow_loopback=True)
+        proxy.set_allowed_hosts([("127.0.0.1", sandbox_http_server.port)],
+                                allow_loopback_origins={("127.0.0.1", sandbox_http_server.port)})
         unauthenticated = socket.create_connection(("127.0.0.1", proxy.port), timeout=3)
         unauthenticated.sendall(f"CONNECT 127.0.0.1:{sandbox_http_server.port} HTTP/1.1\r\n\r\n".encode("ascii"))
         assert b" 407 " in unauthenticated.recv(4096)
@@ -107,24 +122,139 @@ def test_connect_tunnel_and_proxy_authentication(sandbox_http_server):
         proxy.stop()
 
 
+def _raw_proxy_response(proxy: sandbox_proxy.EgressProxy, payload: bytes) -> bytes:
+    conn = socket.create_connection(("127.0.0.1", proxy.port), timeout=3)
+    try:
+        conn.sendall(payload)
+        conn.settimeout(1)
+        out = b""
+        while True:
+            try:
+                chunk = conn.recv(4096)
+            except (socket.timeout, ConnectionResetError):
+                break
+            if not chunk:
+                break
+            out += chunk
+        return out
+    finally:
+        conn.close()
+
+
+def test_http_proxy_rejects_ambiguous_framing_host_mismatch_and_pipelining(sandbox_http_server):
+    proxy = sandbox_proxy.EgressProxy().start()
+    try:
+        proxy.set_allowed_hosts([("127.0.0.1", sandbox_http_server.port)],
+                                allow_loopback_origins={("127.0.0.1", sandbox_http_server.port)})
+        target = f"http://127.0.0.1:{sandbox_http_server.port}/"
+        auth = proxy.auth_header
+
+        mismatch = (f"GET {target} HTTP/1.1\r\nHost: evil.example\r\n"
+                    f"Proxy-Authorization: {auth}\r\n\r\n").encode("ascii")
+        assert b" 400 " in _raw_proxy_response(proxy, mismatch)
+
+        duplicate_host = (f"GET {target} HTTP/1.1\r\nHost: 127.0.0.1:{sandbox_http_server.port}\r\n"
+                          f"Host: 127.0.0.1:{sandbox_http_server.port}\r\n"
+                          f"Proxy-Authorization: {auth}\r\n\r\n").encode("ascii")
+        assert b" 400 " in _raw_proxy_response(proxy, duplicate_host)
+
+        smuggle = (f"POST {target}submit HTTP/1.1\r\nHost: 127.0.0.1:{sandbox_http_server.port}\r\n"
+                   f"Proxy-Authorization: {auth}\r\nContent-Length: 4\r\n"
+                   "Transfer-Encoding: chunked\r\n\r\nabcd").encode("ascii")
+        assert b" 400 " in _raw_proxy_response(proxy, smuggle)
+
+        pipelined = (f"GET {target} HTTP/1.1\r\nHost: 127.0.0.1:{sandbox_http_server.port}\r\n"
+                     f"Proxy-Authorization: {auth}\r\n\r\n"
+                     f"GET {target}second HTTP/1.1\r\nHost: 127.0.0.1:{sandbox_http_server.port}\r\n"
+                     f"Proxy-Authorization: {auth}\r\n\r\n").encode("ascii")
+        _raw_proxy_response(proxy, pipelined)
+        assert not any(path == "/second" for _method, path, _headers, _body in sandbox_http_server.requests)
+    finally:
+        proxy.stop()
+
+
+def test_http_proxy_rewrites_canonical_host_and_close_and_forwards_exact_body(sandbox_http_server):
+    proxy = sandbox_proxy.EgressProxy().start()
+    try:
+        proxy.set_allowed_hosts([("127.0.0.1", sandbox_http_server.port)],
+                                allow_loopback_origins={("127.0.0.1", sandbox_http_server.port)})
+        target = f"http://127.0.0.1:{sandbox_http_server.port}/submit"
+        payload = (f"POST {target} HTTP/1.1\r\nHost: 127.0.0.1:{sandbox_http_server.port}\r\n"
+                   f"Proxy-Authorization: {proxy.auth_header}\r\nConnection: keep-alive\r\n"
+                   "Content-Length: 4\r\n\r\nabcd").encode("ascii")
+        response = _raw_proxy_response(proxy, payload)
+        assert b" 200 " in response
+        method, path, headers, body = sandbox_http_server.requests[-1]
+        assert (method, path, body) == ("POST", "/submit", b"abcd")
+        assert headers["Host"] == f"127.0.0.1:{sandbox_http_server.port}"
+        assert headers["Connection"] == "close"
+    finally:
+        proxy.stop()
+
+
+def test_loopback_policy_is_exact_port_scoped(sandbox_http_server):
+    proxy = sandbox_proxy.EgressProxy().start()
+    try:
+        proxy.set_allowed_hosts([("127.0.0.1", sandbox_http_server.port)],
+                                allow_loopback_origins={("127.0.0.1", sandbox_http_server.port)})
+        assert proxy_get(proxy, f"{sandbox_http_server.url}/")[0] == 200
+        other_port = 1 if sandbox_http_server.port != 1 else 2
+        status, body = proxy_get(proxy, f"http://127.0.0.1:{other_port}/")
+        assert status == 403 and b"egress host blocked" in body
+        assert any(entry["host"] == "127.0.0.1" and entry["port"] == other_port
+                   and entry["reason"] == "host_not_allowed" for entry in proxy.blocked_requests())
+    finally:
+        proxy.stop()
+
+
+def test_policy_update_force_closes_active_connect_tunnel(sandbox_http_server):
+    proxy = sandbox_proxy.EgressProxy().start()
+    try:
+        proxy.set_allowed_hosts([("127.0.0.1", sandbox_http_server.port)],
+                                allow_loopback_origins={("127.0.0.1", sandbox_http_server.port)})
+        conn = socket.create_connection(("127.0.0.1", proxy.port), timeout=3)
+        try:
+            conn.sendall((f"CONNECT 127.0.0.1:{sandbox_http_server.port} HTTP/1.1\r\n"
+                          f"Proxy-Authorization: {proxy.auth_header}\r\n\r\n").encode("ascii"))
+            response = b""
+            while b"\r\n\r\n" not in response:
+                response += conn.recv(4096)
+            assert response.startswith(b"HTTP/1.1 200")
+            proxy.set_allowed_hosts([], allow_loopback_origins=set())
+            try:
+                conn.sendall(b"GET / HTTP/1.1\r\n\r\n")
+                conn.settimeout(0.5)
+                tail = conn.recv(1024)
+            except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError, socket.timeout):
+                tail = b""
+            assert tail == b""
+        finally:
+            conn.close()
+    finally:
+        proxy.stop()
+
+
 def test_dynamic_allowlist_update_switches_hosts_with_sub_5ms_overhead(sandbox_http_server):
     proxy = sandbox_proxy.EgressProxy().start()
     try:
-        proxy.set_allowed_hosts(["127.0.0.1"], allow_loopback=True)
+        proxy.set_allowed_hosts([("127.0.0.1", sandbox_http_server.port)],
+                                allow_loopback_origins={("127.0.0.1", sandbox_http_server.port)})
         assert proxy_get(proxy, f"{sandbox_http_server.url}/")[0] == 200
 
-        proxy.set_allowed_hosts(["169.254.169.254"], allow_loopback=True)
+        proxy.set_allowed_hosts(["169.254.169.254"], allow_loopback_origins=set())
         assert proxy_get(proxy, f"{sandbox_http_server.url}/")[0] == 403
 
         samples = []
         for _ in range(100):
             start = time.perf_counter()
-            proxy.set_allowed_hosts(["127.0.0.1"], allow_loopback=True)
+            proxy.set_allowed_hosts([("127.0.0.1", sandbox_http_server.port)],
+                                allow_loopback_origins={("127.0.0.1", sandbox_http_server.port)})
             samples.append(time.perf_counter() - start)
-            proxy.set_allowed_hosts(["169.254.169.254"], allow_loopback=True)
+            proxy.set_allowed_hosts(["169.254.169.254"], allow_loopback_origins=set())
         assert max(samples) < 0.005
 
-        proxy.set_allowed_hosts(["localhost"], allow_loopback=True)
+        proxy.set_allowed_hosts([("localhost", sandbox_http_server.port)],
+                                allow_loopback_origins={("localhost", sandbox_http_server.port)})
         localhost_url = f"http://localhost:{sandbox_http_server.port}/"
         assert proxy_get(proxy, localhost_url)[0] == 200
     finally:
@@ -147,13 +277,14 @@ def test_scrub_worker_env_strips_credentials_and_preserves_execution_parameters(
         "GH_TOKEN": "gh-secret",
         "CLAUDE_API_KEY": "claude-secret",
         "SPIDER_SESSION_KEY": "spider-secret",
+        "ATLAS_STORAGE_STATE": r"C:\secrets\state.json",
         "ATLAS_EFFECT_CLASS": "read_only",
         "ATLAS_SANDBOX_PROXY_PORT": "12345",
     }
     scrubbed = sandbox.scrub_worker_env(source, scratch_dir=tmp_path)
     for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ATLAS_OPENAI_KEY_FILE", "ATLAS_ANTHROPIC_KEY_FILE",
                 "AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY_ID", "GITHUB_TOKEN", "GH_TOKEN", "CLAUDE_API_KEY",
-                "SPIDER_SESSION_KEY"):
+                "SPIDER_SESSION_KEY", "ATLAS_STORAGE_STATE"):
         assert key not in scrubbed
     assert scrubbed["ATLAS_EFFECT_CLASS"] == "read_only"
     assert scrubbed["ATLAS_SANDBOX_PROXY_PORT"] == "12345"
@@ -191,6 +322,20 @@ def test_python_audit_hook_blocks_process_network_secret_and_file_escape(install
             open(tmp_path / "outside.txt", "w", encoding="utf-8")
         with pytest.raises(PermissionError, match="SANDBOX_BLOCKED"):
             socket.create_connection(("127.0.0.1", 9), timeout=0.2)
+        with pytest.raises(PermissionError, match="SANDBOX_BLOCKED"):
+            socket.getaddrinfo("example.invalid", 80)
+        udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            with pytest.raises(PermissionError, match="SANDBOX_BLOCKED"):
+                udp.sendto(b"x", ("127.0.0.1", 9))
+        finally:
+            udp.close()
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            with pytest.raises(PermissionError, match="SANDBOX_BLOCKED"):
+                listener.bind(("127.0.0.1", 0))
+        finally:
+            listener.close()
 
         inside = open(scratch / "inside.txt", "w", encoding="utf-8")
         inside.write("allowed")
@@ -258,6 +403,84 @@ def test_prewarm_worker_is_nonblocking_and_idempotent(monkeypatch):
     pool.kill()
 
 
+def test_strict_read_roots_allow_script_and_stdlib_but_deny_repo_and_storage_state(installed_audit_sandbox, tmp_path):
+    script = tmp_path / "generated_script.py"
+    script.write_text("def run(page): return 'ok'", encoding="utf-8")
+    state = tmp_path / "state.json"
+    state.write_text('{"cookies":[],"origins":[]}', encoding="utf-8")
+    repo_file = Path(runtime.__file__).resolve()
+
+    with sandbox.untrusted_script_guard(script_path=str(script), storage_state_path=str(state)):
+        assert open(script, encoding="utf-8").read()
+        assert open(os.__file__, encoding="utf-8", errors="ignore").read(1) is not None
+        with pytest.raises(PermissionError, match="SANDBOX_BLOCKED"):
+            open(state, encoding="utf-8")
+        with pytest.raises(PermissionError, match="SANDBOX_BLOCKED"):
+            open(repo_file, encoding="utf-8")
+
+
+def test_egress_policy_ignores_script_source_and_preserves_exact_loopback_ports(tmp_path):
+    script = tmp_path / "untrusted.py"
+    script.write_text("def run(page): page.goto('http://127.0.0.1:54321/')", encoding="utf-8")
+
+    origins, loopbacks = runtime._egress_policy_for_script(str(script), None, {}, None)
+    assert origins == [] and loopbacks == set()
+
+    origins, loopbacks = runtime._egress_policy_for_script(
+        str(script), None, {}, ["http://127.0.0.1:54321/fixture"])
+    assert ("127.0.0.1", 54321) in origins
+    assert loopbacks == {("127.0.0.1", 54321)}
+
+    origins, loopbacks = runtime._egress_policy_for_script(str(script), None, {}, ["127.0.0.1"])
+    assert ("127.0.0.1", None) in origins
+    assert loopbacks == set()
+
+    origins, loopbacks = runtime._egress_policy_for_script(
+        str(script), None, {}, None, start_url="https://localhost:8443/start")
+    assert ("localhost", 8443) in origins
+    assert loopbacks == {("localhost", 8443)}
+
+
+def test_missing_callable_run_fails_closed_without_cold_parent_subprocess(monkeypatch, tmp_path):
+    monkeypatch.setenv("ATLAS_WORKER", "1")
+    monkeypatch.setenv("ATLAS_SANDBOX", "1")
+    script = tmp_path / "no_runner.py"
+    script.write_text("answer = 'top-level-only'", encoding="utf-8")
+
+    class NoRunnerPool:
+        def run(self, *args, **kwargs):
+            return None
+
+    def forbidden_run(*args, **kwargs):
+        raise AssertionError("unsandboxed parent subprocess used")
+
+    monkeypatch.setattr(runtime, "WORKER", NoRunnerPool())
+    monkeypatch.setattr(runtime.subprocess, "run", forbidden_run)
+    result = runtime.run_script(str(script), timeout=3)
+    assert result["answer"] is None
+    assert "SANDBOX_FAIL_CLOSED" in result["error"]
+
+
+def test_cold_atlas_worker_zero_uses_isolated_sandboxed_worker(monkeypatch, tmp_path):
+    monkeypatch.setenv("ATLAS_WORKER", "0")
+    monkeypatch.setenv("ATLAS_SANDBOX", "1")
+    monkeypatch.setenv("ATLAS_WORKERS", "1")
+
+    def forbidden_run(*args, **kwargs):
+        raise AssertionError("unsandboxed parent subprocess used")
+
+    monkeypatch.setattr(runtime.subprocess, "run", forbidden_run)
+    script = write_simple_script(tmp_path, "cold_worker.py", """
+import os
+return {"proxy": bool(os.environ.get("ATLAS_SANDBOX_PROXY_URL")),
+        "state_env": bool(os.environ.get("ATLAS_STORAGE_STATE"))}
+""".strip())
+    result = runtime.run_script(script, timeout=20)
+    assert result["error"] is None
+    assert result["answer"] == {"proxy": True, "state_env": False}
+    assert result.get("warm") is not True
+
+
 @pytest.fixture
 def fresh_worker_pool(monkeypatch):
     monkeypatch.setenv("ATLAS_WORKER", "1")
@@ -288,7 +511,7 @@ return page.evaluate(\"\"\"async url => {{
 }}\"\"\", {bad!r})
 """.strip())
 
-    first = runtime.run_script(script, timeout=10)
+    first = runtime.run_script(script, timeout=10, allowed_hosts=[base])
     assert first["error"] is None
     assert first["warm"] is True
     assert str(first["answer"]).startswith(("err:", "status:403"))
@@ -296,7 +519,7 @@ return page.evaluate(\"\"\"async url => {{
     assert first["final_url"] == base
 
     worker_pid = fresh_worker_pool.workers[0].p.pid
-    second = runtime.run_script(script, timeout=10)
+    second = runtime.run_script(script, timeout=10, allowed_hosts=[base])
     assert second["error"] is None
     assert fresh_worker_pool.workers[0].p.pid == worker_pid
     assert "127.0.0.2" in second["sandbox_blocked_hosts"]
