@@ -1899,6 +1899,42 @@ class ProvenanceEvaluator:
             ]
             return operands[0] if len(operands) == 1 else None
 
+        def unwrap_arith(expr: ast.AST) -> ast.AST:
+            while isinstance(expr, ast.UnaryOp) and isinstance(expr.op, ast.UAdd):
+                expr = expr.operand
+            return expr
+
+        def is_zero(expr: ast.AST) -> bool:
+            expr = unwrap_arith(expr)
+            return isinstance(expr, ast.Constant) and not isinstance(expr.value, bool) and expr.value == 0
+
+        def canonical_compare_key(cmp_node: ast.Compare) -> str | None:
+            if len(cmp_node.ops) != 1 or len(cmp_node.comparators) != 1:
+                return None
+            op = cmp_node.ops[0]
+            left = unwrap_arith(cmp_node.left)
+            right = unwrap_arith(cmp_node.comparators[0])
+            # Normalize `a - b <op> 0` and `0 <op> a - b` to direct comparisons between `a` and `b`.
+            if isinstance(left, ast.BinOp) and isinstance(left.op, ast.Sub) and is_zero(right):
+                left, right = unwrap_arith(left.left), unwrap_arith(left.right)
+            elif is_zero(left) and isinstance(right, ast.BinOp) and isinstance(right.op, ast.Sub):
+                left, right = unwrap_arith(right.right), unwrap_arith(right.left)
+            ld = ast.dump(left, include_attributes=False)
+            rd = ast.dump(right, include_attributes=False)
+            if isinstance(op, (ast.Gt, ast.LtE)):
+                return f"cmp:gt:{ld}:{rd}"
+            if isinstance(op, (ast.Lt, ast.GtE)):
+                return f"cmp:gt:{rd}:{ld}"
+            if isinstance(op, (ast.Eq, ast.NotEq)):
+                a, b = sorted((ld, rd))
+                return f"cmp:eq:{a}:{b}"
+            if isinstance(op, (ast.Is, ast.IsNot)):
+                a, b = sorted((ld, rd))
+                return f"cmp:is:{a}:{b}"
+            if isinstance(op, (ast.In, ast.NotIn)):
+                return f"cmp:in:{ld}:{rd}"
+            return None
+
         node = test
         while True:
             if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
@@ -1913,15 +1949,32 @@ class ProvenanceEvaluator:
                 node = identity_operand
                 continue
             break
+        if isinstance(node, ast.Compare):
+            cmp_key = canonical_compare_key(node)
+            if cmp_key is not None:
+                return cmp_key
         return ast.dump(node, include_attributes=False)
 
     @classmethod
     def _has_repeated_ancestor_guard(cls, node: ast.IfExp) -> bool:
         """Whether a nested conditional retests a predicate already decided by an ancestor."""
 
+        def implied_by_ancestors(key: str, ancestors: frozenset[str]) -> bool:
+            if key in ancestors:
+                return True
+            if key.startswith("cmp:eq:"):
+                # Once both `a > b` and `b > a` were decided above, `a == b` is already determined.
+                rest = key[len("cmp:eq:"):]
+                for idx in range(1, len(rest)):
+                    if rest[idx] == ":":
+                        a, b = rest[:idx], rest[idx + 1:]
+                        if f"cmp:gt:{a}:{b}" in ancestors and f"cmp:gt:{b}:{a}" in ancestors:
+                            return True
+            return False
+
         def walk(if_node: ast.IfExp, ancestors: frozenset[str]) -> bool:
             key = cls._conditional_guard_key(if_node.test)
-            if key in ancestors:
+            if implied_by_ancestors(key, ancestors):
                 return True
             child_ancestors = ancestors | {key}
             return any(

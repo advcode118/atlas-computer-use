@@ -5923,7 +5923,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 accepted_sig["_start_url"] = start or ""
                 donor_slots = entry.get("slots") or {}
                 non_donor = any(fold((params or {}).get(k)) != fold(v) for k, v in donor_slots.items())
-                if how in ("shape", "intent", "patched") and non_donor:
+                if how in ("shape", "shape_http", "intent", "patched") and non_donor:
                     store.save_verified_param_binding(
                         site, entry["key"], exact_contract_key, params or {}, accepted_sig,
                         (res.get("drift") or {}).get("template_got") or entry.get("template")
@@ -6062,8 +6062,11 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     return "stop", done()
                 store.compiled_binding_used(site, hit["key"], binding_params,
                                             **({"contract_key": exact_contract_key} if exact_contract_key else {}))
-                fresh_hit = {**hit, "answer_sig": accepted_answer_sig(
-                    hit.get("answer_sig") or {}, hres, http_raw_answer)}
+                parent_sig = hit.get("answer_sig") or {}
+                fresh_sig = accepted_answer_sig(parent_sig, hres, http_raw_answer)
+                if (parent_sig.get("fix") or {}).get("verify_always"):
+                    fresh_sig["fix"] = {**(fresh_sig.get("fix") or {}), "verify_always": True}
+                fresh_hit = {**hit, "answer_sig": fresh_sig}
                 if spec_write is not None:
                     out["spec"]["write_used"] = False
                     _charge_late(spec_write, out, spend)

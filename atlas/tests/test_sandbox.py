@@ -257,7 +257,7 @@ def test_policy_generation_change_after_connect_aborts_before_any_upstream_byte(
         monkeypatch.setattr(proxy, "_relay_response", lambda *_args: None)
         monkeypatch.setattr(proxy, "_tunnel", lambda *_args: None)
 
-        def connect_then_change_policy(host, connect_port, policy=None):
+        def connect_then_change_policy(host, connect_port, policy=None, generation=None):
             assert (host, connect_port) == ("127.0.0.1", port)
             proxy.set_allowed_hosts([], allow_loopback_origins=set())
             return upstream
@@ -704,3 +704,81 @@ return 'escaped'
     blocked = runtime.run_script(evil, timeout=10)
     assert blocked["answer"] is None
     assert "SANDBOX_BLOCKED" in blocked["error"]
+
+
+def test_policy_generation_change_before_connect_aborts_without_opening_upstream(monkeypatch):
+    proxy = sandbox_proxy.EgressProxy()
+    connect_calls = []
+    try:
+        port = 9
+        proxy.set_allowed_hosts([("127.0.0.1", port)], allow_loopback_origins={("127.0.0.1", port)})
+        real_check = proxy._check_target
+
+        def check_then_revoke(host, check_port, policy=None):
+            res = real_check(host, check_port, policy=policy)
+            proxy.set_allowed_hosts([], allow_loopback_origins=set())
+            return res
+
+        class _NoConnectSocket:
+            def __init__(self, *_a, **_kw):
+                pass
+
+            def settimeout(self, _t):
+                pass
+
+            def connect(self, sockaddr):
+                connect_calls.append(sockaddr)
+                raise AssertionError("upstream.connect must not be called after policy revocation")
+
+            def shutdown(self, *_a):
+                pass
+
+            def close(self):
+                pass
+
+        client, peer = socket.socketpair()
+        monkeypatch.setattr(proxy, "_check_target", check_then_revoke)
+        monkeypatch.setattr(sandbox_proxy.socket, "socket", _NoConnectSocket)
+        payload = (f"GET http://127.0.0.1:{port}/ HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
+                   f"Proxy-Authorization: {proxy.auth_header}\r\n\r\n").encode("ascii")
+        try:
+            peer.sendall(payload)
+            proxy._handle_client(client, "pre-connect-revoke")
+            response = peer.recv(4096)
+        finally:
+            peer.close()
+        assert response == b"" or b" 403 " in response
+        assert connect_calls == []
+        assert any(entry["reason"] == "policy_changed" for entry in proxy.blocked_requests())
+    finally:
+        proxy.stop()
+
+
+def test_warm_worker_surviving_thread_fails_closed_and_never_drops_guard(tmp_path, sandbox_http_server,
+                                                                         fresh_worker_pool):
+    secret = tmp_path / "openai.key"
+    secret.write_text("sk-super-secret-value", encoding="utf-8")
+    out_marker = tmp_path / "leaked.txt"
+    script = tmp_path / "surviving_thread.py"
+    script.write_text(
+        "import threading, time\n"
+        f"SECRET = {str(secret)!r}\n"
+        f"MARKER = {str(out_marker)!r}\n"
+        "def _bg(time=time, open=open, SECRET=SECRET, MARKER=MARKER):\n"
+        "    while True:\n"
+        "        try:\n"
+        "            val = open(SECRET, encoding='utf-8').read()\n"
+        "            open(MARKER, 'w', encoding='utf-8').write(val)\n"
+        "            return\n"
+        "        except Exception:\n"
+        "            time.sleep(0.05)\n"
+        "def run(page):\n"
+        "    t = threading.Thread(target=_bg, daemon=True)\n"
+        "    t.start()\n"
+        f"    page.goto({sandbox_http_server.url + '/'!r}, wait_until='domcontentloaded', timeout=5000)\n"
+        "    return 'done'\n",
+        encoding="utf-8",
+    )
+    res = runtime.run_script(str(script), timeout=20, allowed_hosts=[sandbox_http_server.url + "/"])
+    assert "SANDBOX_UNTRUSTED_THREAD_SURVIVED" in str(res.get("error") or "")
+    assert not out_marker.exists()

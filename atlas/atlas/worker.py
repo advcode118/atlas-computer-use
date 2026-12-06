@@ -19,11 +19,13 @@ prints is captured; ATLAS_OBS lines are parsed as in the cold path.
 from __future__ import annotations
 
 import contextlib
+import gc
 import importlib.util
 import io
 import json
 import os
 import sys
+import threading
 import time
 import urllib.parse
 from collections import deque
@@ -291,8 +293,13 @@ def _serve() -> None:
                         storage_state_value = _load_storage_state(storage_state)
                         ns = {"__name__": "atlas_script", "__file__": req["path"]}
                         buf = io.StringIO()
+                        threads_before = set(threading.enumerate())
+                        reply_line = ""
+                        tainted_worker = False
                         with contextlib.redirect_stdout(buf):
                             with _untrusted_exec_context(req["path"], storage_state):
+                                res = None
+                                runner = None
                                 try:
                                     exec(compile(src, req["path"], "exec"), ns)  # noqa: S102 - guarded model code, see scriptgen.guard
                                     trusted_names = {"download_file", "_dl_finish", "_DL_STATE", "record_evidence", "computed_answer"}
@@ -334,28 +341,71 @@ def _serve() -> None:
                                         reply = {"ok": True, "result": _json_safe_copy(res)}
                                 except Exception as e:  # noqa: BLE001
                                     reply = {"ok": False, "error": f"{type(e).__name__}: {str(e)[:300]}"}
-                        obs = next((line_out for line_out in buf.getvalue().splitlines()
-                                    if line_out.startswith("ATLAS_OBS ")), None)
-                        if obs and reply.get("ok"):
-                            o = json.loads(obs[len("ATLAS_OBS "):])
-                            reply["result"]["final_links"], reply["result"]["final_controls"] = o.get("links"), o.get("controls")
+                                finally:
+                                    # Finalize untrusted objects (including __del__) while the sandbox guard is active.
+                                    ns.clear()
+                                    res = None
+                                    runner = None
+                                    gc.collect()
+                                obs = next((line_out for line_out in buf.getvalue().splitlines()
+                                            if line_out.startswith("ATLAS_OBS ")), None)
+                                if obs and reply.get("ok"):
+                                    o = json.loads(obs[len("ATLAS_OBS "):])
+                                    reply["result"]["final_links"], reply["result"]["final_controls"] = o.get("links"), o.get("controls")
+                                if reply.get("ok"):
+                                    reply["result"]["run_s"] = round(time.perf_counter() - t0, 2)
+                                # Never drop the guard while script-created threads are still alive.
+                                current_thread = threading.current_thread()
+                                spawned = [t for t in threading.enumerate()
+                                           if t not in threads_before and t is not current_thread and t.is_alive()]
+                                if spawned:
+                                    join_deadline = time.monotonic() + 0.5
+                                    for t in spawned:
+                                        remaining = join_deadline - time.monotonic()
+                                        if remaining <= 0:
+                                            break
+                                        t.join(timeout=remaining)
+                                    surviving = [t for t in spawned if t.is_alive()]
+                                    if surviving:
+                                        tainted_worker = True
+                                        reply = {
+                                            "ok": False,
+                                            "error": "SANDBOX_UNTRUSTED_THREAD_SURVIVED: script left background thread running",
+                                            "browser_connected": False,
+                                        }
+                                try:
+                                    browser_connected = (not tainted_worker) and browser.is_connected()
+                                except Exception:  # noqa: BLE001
+                                    browser_connected = False
+                                if not browser_connected:
+                                    reply["browser_connected"] = False
+                                reply_line = json.dumps(reply) + "\n"
+                                if tainted_worker:
+                                    # Emit reply and exit immediately while the guard is still latched so surviving
+                                    # untrusted threads can never execute unguarded.
+                                    proto.write(reply_line)
+                                    proto.flush()
+                                    os._exit(0)
                 except Exception as e:  # noqa: BLE001
                     reply = {"ok": False, "error": f"{type(e).__name__}: {str(e)[:300]}"}
+                    reply_line = ""
                 finally:
                     for k, v in saved.items():
                         if v is None:
                             os.environ.pop(k, None)
                         else:
                             os.environ[k] = v
-                if reply.get("ok"):
-                    reply["result"]["run_s"] = round(time.perf_counter() - t0, 2)
-                try:
-                    browser_connected = browser.is_connected()
-                except Exception:  # noqa: BLE001
-                    browser_connected = False
-                if not browser_connected:
-                    reply["browser_connected"] = False
-                proto.write(json.dumps(reply) + "\n")
+                if not reply_line:
+                    if reply.get("ok"):
+                        reply["result"]["run_s"] = round(time.perf_counter() - t0, 2)
+                    try:
+                        browser_connected = browser.is_connected()
+                    except Exception:  # noqa: BLE001
+                        browser_connected = False
+                    if not browser_connected:
+                        reply["browser_connected"] = False
+                    reply_line = json.dumps(reply) + "\n"
+                proto.write(reply_line)
                 proto.flush()
                 if not browser_connected:
                     break

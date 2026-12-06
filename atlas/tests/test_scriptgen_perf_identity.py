@@ -231,12 +231,42 @@ def test_static_http_bootstrap_marks_readonly_audit_clean(monkeypatch, tmp_path)
                                     "created_at": store.now(), "templates": [], "connectors": [],
                                     "site_actions": [], "pages": [], "links": []}, None, [], 0.0)
         store.activate(site, version, reason="test")
-        return {"cost": 0.0}
+        return {"cost": 0.0, "verify_audit": {"complete": True, "write_requests": 0, "clean": True}}
 
     _m, info = automap.ensure_map("static-bootstrap.test", "https://static-bootstrap.test/start",
                                   mapper=fake_mapper, log=lambda *a: None)
     assert info["fast_bootstrap"] == "single_page_http"
     assert info["readonly_audit_clean"] is True
+
+
+def test_live_template_verification_write_blocks_readonly_audit_clean(monkeypatch, tmp_path):
+    monkeypatch.setenv("ATLAS_AUTOMAP_FAST", "1")
+    monkeypatch.setattr(store, "DB", tmp_path / "store.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    monkeypatch.setattr(store, "EXPORT", tmp_path / "maps")
+    monkeypatch.setattr(store, "EXPORT_PRIVATE", tmp_path / "maps_private")
+    from atlas import mapper as mapper_mod, sites
+    monkeypatch.setattr(mapper_mod, "DATA", tmp_path)
+    monkeypatch.setattr(sites, "_AUTO_DIR", tmp_path / "sites_auto")
+    site = "verify-write.test"
+    clean_crawl = {"pages": [{"method": "GET", "url": f"https://{site}/"}],
+                   "crawl_audit": {"complete": True, "total_requests": 2, "write_requests": 0}}
+    (tmp_path / f"crawl_{site}.json").write_text(__import__("json").dumps(clean_crawl), encoding="utf-8")
+    monkeypatch.setattr(automap.siteprobe, "probe", lambda url, **kw: {
+        "url": url, "final_url": url, "status": 200, "verdict": "ok", "error": "",
+        "body_text": "<html><body><p>ok</p></body></html>", "content_type": "text/html"})
+    monkeypatch.setattr(automap._crawl.Robots, "allowed", lambda self, url: True)
+    monkeypatch.setattr(automap._crawl.Robots, "delay", lambda self, url: 0.0)
+
+    def dirty_verify_mapper(site_name):
+        version = store.save(site_name, {"schema": "atlas/0.1", "site": site_name, "base_url": f"https://{site_name}/",
+                                         "created_at": store.now(), "templates": [], "connectors": [],
+                                         "site_actions": [], "pages": [], "links": []}, None, [], 0.0)
+        store.activate(site_name, version, reason="test")
+        return {"cost": 0.0, "verify_audit": {"complete": True, "write_requests": 1, "clean": False}}
+
+    _m, info = automap.ensure_map(site, f"https://{site}/start", mapper=dirty_verify_mapper, log=lambda *a: None)
+    assert info.get("readonly_audit_clean") is not True
 
 
 def test_crawl_readonly_audit_is_positive_and_fail_closed(tmp_path, monkeypatch):
@@ -685,3 +715,170 @@ def test_reasoning_writer_effort_escalates_after_a_guard_rejected_first_attempt(
     out = sg.solve_script(task, "gpt-6.1-sol", reuse=False, legacy=False)
     assert out["verified"] is True and out["shots"] == 1
     assert efforts == ["low", "medium"]
+
+
+def test_shape_http_non_donor_saves_verified_binding_and_preserves_verify_always(monkeypatch, tmp_path):
+    from atlas import scriptgen
+
+    monkeypatch.setattr(store, "DB", tmp_path / "store.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    monkeypatch.setattr(store, "EXPORT", tmp_path / "maps")
+    monkeypatch.setattr(store, "EXPORT_PRIVATE", tmp_path / "maps_private")
+    monkeypatch.setattr(scriptgen, "OUT", tmp_path / "gen")
+    monkeypatch.setenv("ATLAS_HTTP", "1")
+
+    site = "books.test"
+    m = {
+        "schema": "atlas/0.1", "site": site, "base_url": f"https://{site}/", "version": 1,
+        "templates": [{"id": "item", "name": "item", "patterns": [f"https://{site}/items/{{slug}}"],
+                       "regexes": [rf"^https://{site}/items/[^/]+$"], "examples": [], "fields": [], "lists": [], "kv": []}],
+        "connectors": [], "site_actions": [], "pages": [], "links": [],
+    }
+    store.save(site, m, None, [], 0.0)
+    store.activate(site, 1, reason="test")
+    script_path = tmp_path / "gen" / "item.py"
+    script_path.parent.mkdir(parents=True, exist_ok=True)
+    script_path.write_text(
+        "def run(page, params=None):\n    return (params or {}).get('item')\n",
+        encoding="utf-8",
+    )
+    parent_sig = {
+        **scriptgen.answer_sig("$19.99"), "fix": {"verify_always": True},
+        "_final_url": f"https://{site}/items/alpha", "_start_url": f"https://{site}/items/alpha",
+    }
+    step_contract = {"effect_class": "read_only", "task_kind": "extract_value", "auth_state": "anon"}
+    shape_key = store.save_shape(
+        site, "Read price of {item}", "item", {"item": "alpha"}, str(script_path),
+        parent_sig, "Read price of alpha", expected_map_version=1, step_contract=step_contract,
+    )
+    assert shape_key
+    monkeypatch.setattr(
+        scriptgen, "_compiled_for_shape_binding",
+        lambda *_a, **_kw: {"key": shape_key, "uses": 0, "hosts": [site], "compiled": {"url": f"https://{site}/items/{{item}}"}},
+    )
+    monkeypatch.setattr(scriptgen, "_compiled_entry_hosts_allowed", lambda *_a, **_kw: True)
+    monkeypatch.setattr(scriptgen, "_replay_compiled_entry", lambda _cx, params, _s: {
+        "answer": "$19.99", "error": None, "final_url": f"https://{site}/items/{params['item']}",
+        "final_title": f"{params['item']} price",
+        "final_text": f"{params['item']} price is $19.99",
+        "full_text": f"{params['item']} price is $19.99",
+        "page_excerpt": f"{params['item']} price is $19.99",
+        "final_links": [], "evidence": [], "downloads": [], "run_s": 0.01,
+        "requests": [["GET", f"https://{site}/items/{params['item']}", True, False]],
+        "record_identity": {
+            "schema": "atlas.record_identity/v1",
+            "source_url": f"https://{site}/items/{params['item']}",
+            "canonical_url": f"https://{site}/items/{params['item']}",
+            "bindings": [{"param": "item", "value": params["item"], "kind": "url_path", "locator": params["item"]}],
+        },
+    })
+    monkeypatch.setattr(scriptgen, "_verify", lambda *_a, **_kw: {"verdict": "pass", "answer_span": "$19.99"})
+    monkeypatch.setattr(store, "compiled_binding_used", lambda *_a, **_kw: None)
+    monkeypatch.setattr(
+        scriptgen, "execute",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("browser execute should not run on shape_http")),
+    )
+
+    out = scriptgen.solve_script(
+        {"id": "t1", "site": site, "task": "Read price of beta", "start_url": f"https://{site}/items/beta",
+         "task_kind": "extract_value", "forced_params": {"item": "beta"}},
+        "gpt-6.1-sol",
+        reuse=True,
+        legacy=False,
+        shape_id=shape_key,
+    )
+    assert out["ok_run"] is True and out["reuse"] == "shape_http"
+    binding = store.get_verified_param_binding(
+        site, shape_key, "", {"item": "beta"}, map_version=1,
+        expected_code_sha256=scriptgen._file_sha(str(script_path)),
+    )
+    assert binding is not None
+    assert binding["final_template"] == "item"
+    assert binding["verifier_tightened"] is True
+    ix = store.indexed_task(site, "Read price of beta")
+    assert ix is not None
+    assert (ix["answer_sig"].get("fix") or {}).get("verify_always") is True
+
+
+def test_record_identity_drops_stale_dom_proof_after_same_url_record_change(monkeypatch):
+    from atlas import rt
+
+    class _FakePage:
+        def __init__(self):
+            self.url = "https://app.test/record"
+            self.dom = {"#card": "Record Alpha"}
+
+        def on(self, *_a, **_kw):
+            pass
+
+        def off(self, *_a, **_kw):
+            pass
+
+        def remove_listener(self, *_a, **_kw):
+            pass
+
+        def set_default_timeout(self, *_a, **_kw):
+            pass
+
+        def set_default_navigation_timeout(self, *_a, **_kw):
+            pass
+
+        def evaluate(self, js, arg=None):
+            if isinstance(arg, str) and arg in self.dom:
+                return self.dom[arg]
+            if isinstance(js, str) and "innerText" in js:
+                return {"url": self.url, "title": "Record", "text": self.dom["#card"], "links": [], "attributes": []}
+            return None
+
+        def content(self):
+            return f"<html><body><div id='card'>{self.dom['#card']}</div></body></html>"
+
+        def title(self):
+            return "Record"
+
+        def is_closed(self):
+            return False
+
+    class _FakeCtx:
+        def cookies(self):
+            return []
+
+        def route(self, *_a, **_kw):
+            pass
+
+        def expose_binding(self, *_a, **_kw):
+            pass
+
+        def expose_function(self, *_a, **_kw):
+            pass
+
+        def add_init_script(self, *_a, **_kw):
+            pass
+
+        def on(self, *_a, **_kw):
+            pass
+
+        def off(self, *_a, **_kw):
+            pass
+
+        def remove_listener(self, *_a, **_kw):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setenv("ATLAS_BLOCK_MEDIA", "0")
+
+    page = _FakePage()
+    ctx = _FakeCtx()
+    monkeypatch.setenv("ATLAS_PARAMS", '{"record": "Alpha"}')
+
+    def run(p):
+        rt.bind_record(p, "#card", record_key="Alpha",
+                       bindings=[{"param": "record", "value": "Alpha", "kind": "dom_selector", "locator": "#card"}])
+        # Mutate the same URL in place to a different record; stale Alpha proof must be dropped.
+        p.dom["#card"] = "Record Beta"
+        return "Beta"
+
+    res = rt.run_in_browser(None, run, session_ctx=ctx, session_page=page, keep_open=True)
+    assert res.get("record_identity") is None

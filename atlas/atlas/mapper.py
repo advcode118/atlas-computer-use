@@ -603,11 +603,24 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
     final.sort(key=lambda t: -max(cluster.specificity(p) for p in t["patterns"]))
     # Sum this run's own calls (a ledger delta would include other processes running at the same time).
     cost = sum(labels[t["id"]]["usd"] for t in todo) + sa.get("usd", 0.0)
+    crawl_audit = crawl_data.get("crawl_audit") if isinstance(crawl_data, dict) else None
+    crawl_audit_clean = bool(
+        isinstance(crawl_audit, dict)
+        and crawl_audit.get("complete") is True
+        and int(crawl_audit.get("write_requests") or 0) == 0
+    )
+    verify_audits = [verified[t["id"]].get("verify_audit") for t in todo]
+    verify_audit_complete = all(isinstance(a, dict) and a.get("complete") is True for a in verify_audits)
+    verify_write_requests = sum(int(a.get("write_requests") or 0) for a in verify_audits if isinstance(a, dict))
+    verify_audit_clean = verify_audit_complete and verify_write_requests == 0
+    readonly_audit_clean = crawl_audit_clean and verify_audit_clean
     m = {"schema": "atlas/0.1", "site": site, "base_url": cfg["base_url"], "created_at": store.now(),
          **({"auth": {"state": auth.split(site)[1], "private": True}} if auth.SEP in site else {}),
          "mapper": {"model": model, "crawl_pages": len(crawl_data["pages"]), "cost_usd": round(cost, 4),
                     "timing_s": {"crawl": round(t_crawl, 1), "label": round(t_label, 1), "verify": round(t_verify, 1)},
-                    "partial": only or None},
+                    "partial": only or None,
+                    "verify_audit": {"complete": verify_audit_complete, "write_requests": verify_write_requests,
+                                     "clean": verify_audit_clean}},
          "templates": final, "connectors": conns, "site_actions": sa["actions"],
          "probes": [{"input": p.get("input_sel"), "landed": p.get("landed_url"),
                      "endpoints": [r["url"] for r in p.get("typing_requests", []) if "shape" in r]} for p in crawl_data.get("probes", [])]}
@@ -636,7 +649,10 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
     log(f"saved {site} v{v} ({'active' if activate and ok else 'candidate'}), {len(final)} templates, "
         f"{sum(len(t['fields']) + len(t['lists']) + len(t['kv']) for t in final)} elements, {len(conns)} connectors, "
         f"{len(m['site_actions'])} site actions, ${cost:.4f}, {len(notes)} notes")
-    return {"version": v, "map": m, "notes": notes, "cost": cost, "active": activate and ok}
+    return {"version": v, "map": m, "notes": notes, "cost": cost, "active": activate and ok,
+            "readonly_audit_clean": readonly_audit_clean,
+            "verify_audit": {"complete": verify_audit_complete, "write_requests": verify_write_requests,
+                             "clean": verify_audit_clean}}
 
 
 def clean_terminal_artifact(artifact: dict) -> dict | None:

@@ -1331,7 +1331,14 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
             _remember_failure(key, info)
             return None, info
         m = store.get(site)
-        if info.get("fast_bootstrap") == "single_page_http" or _crawl_readonly_audit_clean(site):
+        verify_audit = r.get("verify_audit") if isinstance(r, dict) else None
+        verify_clean = bool(
+            isinstance(verify_audit, dict)
+            and verify_audit.get("complete") is True
+            and int(verify_audit.get("write_requests") or 0) == 0
+        )
+        crawl_clean = bool(info.get("fast_bootstrap") == "single_page_http" or _crawl_readonly_audit_clean(site))
+        if crawl_clean and verify_clean:
             info["readonly_audit_clean"] = True
         else:
             info.pop("readonly_audit_clean", None)

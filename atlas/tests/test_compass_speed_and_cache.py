@@ -201,7 +201,7 @@ def test_clean_automap_first_contact_plan_is_saved_and_replayed(isolated_store, 
 
     def fake_automap(site, start_url, mapper=None, log=lambda *a: None, force=False, allowed_hosts=None):
         mapped.append(site)
-        return {"version": 1, "host": site}, {"mapped": True, "map_version": 1, "cost": 0.0}
+        return {"version": 1, "host": site}, {"mapped": True, "map_version": 1, "cost": 0.0, "readonly_audit_clean": True}
 
     monkeypatch.setattr(automap, "ensure_map", fake_automap)
     plan = {"actions": [

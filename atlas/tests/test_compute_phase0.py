@@ -364,17 +364,38 @@ def test_bool_dispatch_winner_labels_keep_contestant_comparison_validation():
     "'low' if x > y else ('mid' if not (x > y) else 'low')",
     "'low' if x > y else ('mid' if bool(x > y) else 'low')",
     "'low' if x > y else ('mid' if True and (x > y) else 'low')",
+    "'low' if x > y else ('mid' if y < x else 'low')",
+    "'low' if x > y else ('mid' if x <= y else 'low')",
+    "'low' if x > y else ('mid' if y >= x else 'low')",
+    "'low' if x == y else ('mid' if y != x else 'low')",
+    "'low' if x > y else ('mid' if x - y > 0 else 'low')",
+    "'low' if x > y else ('mid' if x < y else ('low' if x == y else 'other'))",
 ])
 def test_nested_ifexp_repeated_ancestor_guard_fails_closed(expression):
-    analysis = analyze(
-        expression,
-        {"x": 2, "y": 1},
-        {"x": frozenset({"read.x"}), "y": frozenset({"read.y"})},
-        "Return branch_taken (string exactly 'low' or 'mid').",
-    )
-    assert analysis.value == "low"
-    assert analysis.provenance != "G"
-    assert analysis.origin_shape != frozenset({"read.x", "read.y"})
+    for inputs in ({"x": 2, "y": 1}, {"x": 1, "y": 2}, {"x": 1, "y": 1}):
+        analysis = analyze(
+            expression,
+            inputs,
+            {"x": frozenset({"read.x"}), "y": frozenset({"read.y"})},
+            "Return branch_taken (string exactly 'low', 'mid', or 'other').",
+        )
+        assert analysis.provenance != "G"
+        assert analysis.origin_shape != frozenset({"read.x", "read.y"})
+
+
+def test_nested_ifexp_three_way_trichotomy_stays_grounded():
+    expression = "'above' if x > y else ('below' if x < y else 'equal')"
+    goal = "Return cmp_result (string exactly 'above', 'below', or 'equal')."
+    for inputs, expected in (({"x": 5, "y": 2}, "above"), ({"x": 2, "y": 5}, "below"), ({"x": 3, "y": 3}, "equal")):
+        analysis = analyze(
+            expression,
+            inputs,
+            {"x": frozenset({"read.x"}), "y": frozenset({"read.y"})},
+            goal,
+        )
+        assert analysis.value == expected
+        assert analysis.provenance == "G"
+        assert analysis.origin_shape == frozenset({"read.x", "read.y"})
 
 
 @pytest.mark.parametrize("expression", [

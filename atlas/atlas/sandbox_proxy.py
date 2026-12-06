@@ -385,6 +385,10 @@ def _parse_response_head(raw: bytes) -> tuple[int, list[tuple[str, str]]]:
     return int(parts[1]), _parse_response_headers(lines[1:])
 
 
+class _PolicyChanged(Exception):
+    pass
+
+
 class EgressProxy:
     """A small threaded HTTP/CONNECT proxy owned by the trusted harness process."""
 
@@ -397,6 +401,9 @@ class EgressProxy:
         self._accept_thread: threading.Thread | None = None
         self._stopping = threading.Event()
         self._policy_lock = threading.RLock()
+        self._policy_cond = threading.Condition(self._policy_lock)
+        self._active_policy_ops = 0
+        self._policy_updating = False
         self._allowed_origins = frozenset()
         self._allow_loopback_origins = frozenset()
         self._policy_generation = 0
@@ -476,20 +483,38 @@ class EgressProxy:
             if host:
                 origins.add((host, port))
         loopback_origins = self._loopback_items(allow_loopback_origins)
-        with self._policy_lock:
+        with self._policy_cond:
+            self._policy_updating = True
             self._allowed_origins = frozenset(origins)
             self._allow_loopback_origins = loopback_origins
             self._policy_generation += 1
-        self._close_active_connections()
+            self._close_active_connections()
+            try:
+                while self._active_policy_ops > 0:
+                    self._policy_cond.wait(timeout=0.05)
+                    self._close_active_connections()
+            finally:
+                self._policy_updating = False
+                self._policy_cond.notify_all()
 
     def blocked_requests(self) -> list[dict]:
         with self._blocked_lock:
             return [dict(item) for item in self._blocked]
 
     def stop(self) -> None:
-        with self._policy_lock:
-            self._policy_generation += 1
         self._stopping.set()
+        with self._policy_cond:
+            self._policy_updating = True
+            self._policy_generation += 1
+            self._close_active_connections()
+            try:
+                deadline = time.monotonic() + 1.5
+                while self._active_policy_ops > 0 and time.monotonic() < deadline:
+                    self._policy_cond.wait(timeout=0.05)
+                    self._close_active_connections()
+            finally:
+                self._policy_updating = False
+                self._policy_cond.notify_all()
         sock = self._sock
         self._sock = None
         if sock is not None:
@@ -556,7 +581,24 @@ class EgressProxy:
 
     def _policy_generation_current(self, generation: int) -> bool:
         with self._policy_lock:
-            return self._policy_generation == generation
+            return (not self._policy_updating) and self._policy_generation == generation
+
+    @contextlib.contextmanager
+    def _policy_op(self, generation: int, track: socket.socket | None = None):
+        """Gate an egress socket operation against policy updates so revocation is atomic."""
+        with self._policy_cond:
+            if self._policy_updating or self._policy_generation != generation:
+                raise _PolicyChanged()
+            if track is not None:
+                self._track(track)
+            self._active_policy_ops += 1
+        try:
+            yield
+        finally:
+            with self._policy_cond:
+                self._active_policy_ops -= 1
+                if self._active_policy_ops == 0:
+                    self._policy_cond.notify_all()
 
     def _loopback_origin_allowed(self, host: str, port: int, resolved_ip: str | None = None,
                                  policy: tuple[frozenset[tuple[str, int | None]], frozenset[tuple[str, int]]] | None = None) -> bool:
@@ -634,19 +676,31 @@ class EgressProxy:
         return usable, None
 
     def _connect_target(self, host: str, port: int,
-                        policy: tuple[frozenset[tuple[str, int | None]], frozenset[tuple[str, int]]] | None = None) -> socket.socket:
+                        policy: tuple[frozenset[tuple[str, int | None]], frozenset[tuple[str, int]]] | None = None,
+                        generation: int | None = None) -> socket.socket:
         infos, _ = self._check_target(host, port, policy=policy)
         last_error: OSError | None = None
         for family, _socktype, _proto, _canon, sockaddr in infos:
             upstream = socket.socket(family, socket.SOCK_STREAM)
             try:
                 upstream.settimeout(8.0)
-                upstream.connect(sockaddr)
+                if generation is not None:
+                    with self._policy_op(generation, track=upstream):
+                        upstream.connect(sockaddr)
+                else:
+                    self._track(upstream)
+                    upstream.connect(sockaddr)
                 return upstream
+            except _PolicyChanged:
+                self._untrack(upstream)
+                self._close_socket(upstream)
+                raise
             except OSError as e:
                 last_error = e
-                with contextlib.suppress(OSError):
-                    upstream.close()
+                self._untrack(upstream)
+                self._close_socket(upstream)
+                if generation is not None and not self._policy_generation_current(generation):
+                    raise _PolicyChanged() from e
         raise _Denied("connect_failed") from last_error
 
     def _authenticated(self, headers: dict[str, str]) -> bool:
@@ -784,46 +838,40 @@ class EgressProxy:
                 except (ValueError, UnicodeError, EOFError, TimeoutError):
                     self._send_response(conn, 400, "bad proxy target")
                     return
+            def abort_policy_change() -> None:
+                if upstream is not None:
+                    self._untrack(upstream)
+                    self._close_socket(upstream)
+                self._record_blocked(kind=kind, host=host, port=port, reason="policy_changed", client=addr,
+                                     method=method, target=target)
+                self._send_response(conn, 403, "egress policy changed")
+
             try:
-                upstream = self._connect_target(host, int(port), policy=policy)
+                upstream = self._connect_target(host, int(port), policy=policy, generation=generation)
+            except _PolicyChanged:
+                abort_policy_change()
+                return
             except _Denied as e:
                 self._record_blocked(kind=kind, host=host, port=port, reason=e.reason, client=addr,
                                      method=method, target=target)
                 self._send_response(conn, 403, "egress target blocked")
                 return
 
-            def abort_policy_change() -> None:
-                self._close_socket(upstream)
-                self._record_blocked(kind=kind, host=host, port=port, reason="policy_changed", client=addr,
-                                     method=method, target=target)
-                self._send_response(conn, 403, "egress policy changed")
-
-            if not self._policy_generation_current(generation):
-                abort_policy_change()
-                return
-            with self._policy_lock:
-                generation_current = self._policy_generation == generation
-                if generation_current:
-                    self._track(upstream)
-            if not generation_current:
-                abort_policy_change()
-                return
             try:
                 if method == "CONNECT":
-                    if not self._policy_generation_current(generation):
-                        abort_policy_change()
-                        return
-                    conn.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
-                    initial = reader.take_rest()
-                    if initial:
-                        upstream.sendall(initial)
+                    with self._policy_op(generation):
+                        conn.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                        initial = reader.take_rest()
+                        if initial:
+                            upstream.sendall(initial)
                     self._tunnel(conn, upstream)
                 else:
-                    if not self._policy_generation_current(generation):
-                        abort_policy_change()
-                        return
-                    upstream.sendall(request_bytes or b"")
+                    with self._policy_op(generation):
+                        upstream.sendall(request_bytes or b"")
                     self._relay_response(conn, upstream, method)
+            except _PolicyChanged:
+                abort_policy_change()
+                return
             except (OSError, TimeoutError, ValueError, EOFError):
                 return
         except (EOFError, OSError, ValueError, TimeoutError):

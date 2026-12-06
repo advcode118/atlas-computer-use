@@ -2636,17 +2636,11 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
 
         def _observe_selector(raw_selector, use_cache=True):
             """Live Playwright proof that a selector matches, plus a bounded trusted excerpt."""
+            del use_cache  # always query the live DOM so reloads/in-place updates never reuse stale proofs
             selector = _ws(raw_selector)
             if not selector or len(selector) > 500:
                 return None
             key = selector
-            current_url = str(page.url or "")
-            current_canonical = _canonical_record_url(current_url)
-            if use_cache and key in trusted_dom_reads:
-                cached = trusted_dom_reads[key]
-                if (current_canonical and cached.get("url")
-                        and _canonical_record_url(cached.get("url")) == current_canonical):
-                    return cached
             js = """(sel) => { let e = null; try { e = document.querySelector(sel); } catch (x) { return null; }
                 if (!e) return null; const attrs = [];
                 for (const a of Array.from(e.attributes || [])) if (a.name === 'id' || a.name.startsWith('data-')) attrs.push(String(a.value));
@@ -2661,7 +2655,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             if not isinstance(text, str):
                 return None
             proof = {"url": url, "selector": key[:240], "matched_text_excerpt": _ws(text, 500), "_text": _ws(text, 4000)}
-            if use_cache and len(trusted_dom_reads) < 100:
+            if len(trusted_dom_reads) < 100:
                 trusted_dom_reads[key] = proof
             return proof
 
@@ -2694,23 +2688,51 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             bindings, proofs, seen, seen_proofs = [], [], set(), set()
             final = str(page.url or "")
             final_canonical = _canonical_record_url(final)
+            final_live_proofs = {}
+
+            def _live_final_proof(sel: str):
+                if not sel:
+                    return None
+                if sel not in final_live_proofs:
+                    final_live_proofs[sel] = _observe_selector(sel, use_cache=False)
+                return final_live_proofs[sel]
+
             for obs in record_observations:
-                final_proofs = [proof for proof in (obs.get("proofs") or [])
-                                if final_canonical and proof.get("url")
-                                and _canonical_record_url(proof.get("url")) == final_canonical]
-                if not final_proofs:
+                raw_final_proofs = [proof for proof in (obs.get("proofs") or [])
+                                    if final_canonical and proof.get("url")
+                                    and _canonical_record_url(proof.get("url")) == final_canonical]
+                if not raw_final_proofs:
                     continue
+                live_matches = []
+                for proof in raw_final_proofs:
+                    live = _live_final_proof(str(proof.get("selector") or ""))
+                    if (live is None or not live.get("url")
+                            or _canonical_record_url(live.get("url")) != final_canonical):
+                        continue
+                    if live.get("matched_text_excerpt") != proof.get("matched_text_excerpt"):
+                        continue
+                    live_matches.append((proof, live))
+                if not live_matches:
+                    continue
+                live_proof_objs = [live for _proof, live in live_matches]
                 if not selector and obs.get("selector"):
                     selector = obs["selector"]
-                if not record_key and obs.get("record_key"):
-                    record_key = obs["record_key"]
+                obs_key = obs.get("record_key")
+                if not record_key and obs_key and any(_value_in_proof(obs_key, live) for live in live_proof_objs):
+                    record_key = obs_key
                 for row in obs.get("bindings") or []:
+                    kind = str(row.get("kind") or "")
+                    if kind in {"url_path", "url_query", "hash_route"}:
+                        if not _url_binding_observed(row):
+                            continue
+                    elif not any(_value_in_proof(row.get("value"), live) for live in live_proof_objs):
+                        continue
                     key = (row.get("param"), json.dumps(row.get("value"), sort_keys=True, ensure_ascii=False),
                            row.get("kind"), row.get("locator"))
                     if key not in seen:
                         seen.add(key)
                         bindings.append(row)
-                for proof in final_proofs:
+                for proof, _live in live_matches:
                     key = (proof.get("url"), proof.get("selector"), proof.get("matched_text_excerpt"))
                     if key not in seen_proofs:
                         seen_proofs.add(key)
@@ -2788,8 +2810,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             selector_text = _ws(selector)
             if not selector_text:
                 return None
-            proof = (_observe_selector(selector_text, use_cache=False) if page is not None
-                     else trusted_dom_reads.get(selector_text))
+            proof = _observe_selector(selector_text, use_cache=False)
             if proof is None or not proof.get("url") or _canonical_record_url(proof.get("url")) != _canonical_record_url(runtime_page.url):
                 return None
             rows = []

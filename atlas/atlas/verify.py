@@ -242,6 +242,7 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
         res["verified_on"] = 0
         res["held_out"] = 0
         res["truncated"] = "budget"
+        res["verify_audit"] = {"complete": True, "total_requests": 0, "write_requests": 0, "requests": []}
         return res
     fast_crawl_evidence_only = crawl_evidence_only(t, shown, max_pages=max_pages, fast=fast)
     if fast_crawl_evidence_only:
@@ -278,6 +279,7 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
         res["browser_verified"] = False
         res["evidence_only"] = True
         res["verification"] = "crawl_evidence"
+        res["verify_audit"] = {"complete": True, "total_requests": 0, "write_requests": 0, "requests": []}
         return res
     if not held_out:
         notes.append("no held-out instance: verified only on pages the sub-agent saw")
@@ -296,8 +298,11 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
             finally:
                 owned_browser.close()
     budget_stop = False
+    from .crawl import CrawlRequestAudit
+    verify_audit = CrawlRequestAudit(urls[0] if urls else "")
     ctx = browser.new_context(user_agent=UA, **ctx_kwargs(anonymous=anonymous))
     try:
+        verify_audit.attach(ctx)
         if block_media:
             install_block_media(ctx)
         from . import simulate
@@ -488,6 +493,7 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
     res["notes"] = notes
     res["verified_on"] = len(pages)
     res["held_out"] = sum(1 for u in loaded_urls if u not in shown)
+    res["verify_audit"] = verify_audit.summary()
     if budget_stop:
         res["truncated"] = "budget"
     return res
