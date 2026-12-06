@@ -5,18 +5,22 @@ from __future__ import annotations
 import atexit
 import contextlib
 import hashlib
+import inspect
+import ipaddress
 import json
 import os
 import queue
+import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import auth, llm, lookup, store
+from . import auth, llm, lookup, sandbox, sandbox_proxy, store
 from .actions import catalog
 from .codegen import PlanError, generate
 
@@ -128,9 +132,89 @@ def _external_commit_blocked(effect_class: str | None, commit_approved: bool) ->
     return str(effect_class or "").strip().casefold() == "external_commit" and not approved
 
 
+_SCRIPT_URL_RE = re.compile(
+    r"(?m)(?:^\s*#\s*start_url:\s*|^\s*START_URL\s*=\s*|page\.goto\s*\(\s*|goto\s*\(\s*page\s*,\s*)"
+    r"['\"]?(https?://[^\s'\")]+)"
+)
+
+
+def _coerce_host_list(value) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, (str, bytes)):
+        values = [value]
+    else:
+        try:
+            values = list(value)
+        except TypeError:
+            values = [value]
+    out = []
+    for item in values:
+        host = sandbox_proxy.normalize_host(item)
+        if host and host not in out:
+            out.append(host)
+    return out
+
+
+def _params_allowed_hosts(params: dict | None) -> list[str]:
+    if not isinstance(params, dict):
+        return []
+    return _coerce_host_list(params.get("__atlas_allowed_host"))
+
+
+def _key_allowed_hosts(key: str | None) -> list[str]:
+    if not key:
+        return []
+    site = str(key).split(auth.SEP, 1)[0]
+    return _coerce_host_list(site)
+
+
+def _script_allowed_hosts(path: str) -> list[str]:
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as handle:
+            src = handle.read()
+    except OSError:
+        return []
+    hosts = []
+    for match in _SCRIPT_URL_RE.finditer(src):
+        host = sandbox_proxy.normalize_host(match.group(1))
+        if host and host not in hosts:
+            hosts.append(host)
+    return hosts
+
+
+def _egress_hosts_for_script(path: str, key: str | None, params: dict | None, allowed_hosts) -> list[str]:
+    if allowed_hosts is not None:
+        return _coerce_host_list(allowed_hosts)
+    return (_params_allowed_hosts(params) or _key_allowed_hosts(key) or _script_allowed_hosts(path))
+
+
+def _host_is_loopback(host: str) -> bool:
+    if host.lower() == "localhost":
+        return True
+    try:
+        return str(ipaddress.ip_address(host.strip("[]"))) in {"127.0.0.1", "::1"}
+    except ValueError:
+        return False
+
+
+def _egress_policy_for_script(path: str, key: str | None, params: dict | None, allowed_hosts) -> tuple[list[str], bool]:
+    hosts = _egress_hosts_for_script(path, key, params, allowed_hosts)
+    return hosts, any(_host_is_loopback(host) for host in hosts)
+
+
+def _accepts_kw(fn, keyword: str) -> bool:
+    try:
+        signature = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return True
+    return (keyword in signature.parameters
+            or any(param.kind is inspect.Parameter.VAR_KEYWORD for param in signature.parameters.values()))
+
+
 def run_script(path: str, timeout=90, key: str | None = None, params: dict | None = None,
                session_id: str | None = None, effect_class: str | None = None,
-               commit_approved: bool = False, deadline: float | None = None) -> dict:
+               commit_approved: bool = False, deadline: float | None = None, allowed_hosts=None) -> dict:
     """key = map key ("<site>" or "<site>#<state>"): a signed-in state's cookies are handed to the script via a
     temporary file named in ATLAS_STORAGE_STATE (never written into the script). params = slot values for a
     parameterised script, passed as JSON in ATLAS_PARAMS. Safe to call from several threads (atlas/batch.py):
@@ -143,10 +227,15 @@ def run_script(path: str, timeout=90, key: str | None = None, params: dict | Non
     if _external_commit_blocked(effect_class, commit_approved):
         return _commit_blocked()
     with auth.state_file(key) if key else contextlib.nullcontext(os.environ.get("ATLAS_STORAGE_STATE")) as ss:
+        extra = {"deadline": deadline} if deadline is not None else {}
+        if allowed_hosts is not None and _accepts_kw(_run_script, "allowed_hosts"):
+            extra["allowed_hosts"] = allowed_hosts
+        if key is not None and _accepts_kw(_run_script, "auth_key"):
+            extra["auth_key"] = key
         if session_id is None and effect_class is None and not commit_approved:
-            return _run_script(path, timeout, params, ss, **({"deadline": deadline} if deadline is not None else {}))
+            return _run_script(path, timeout, params, ss, **extra)
         return _run_script(path, timeout, params, ss, session_id=session_id, effect_class=effect_class,
-                           commit_approved=commit_approved, auth_key=key, **({"deadline": deadline} if deadline is not None else {}))
+                           commit_approved=commit_approved, **extra)
 
 
 WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_COMMIT_GUARD",
@@ -265,11 +354,78 @@ class _Worker:
         self.lock = threading.Lock()
         self.dead = False
         self.generation = 0
+        self.proxy = None
+        self.job = None
+        self.scratch = None
+
+    def _close_job(self) -> None:
+        job, self.job = self.job, None
+        if job is not None:
+            with contextlib.suppress(Exception):
+                job.close()
+
+    def _cleanup_scratch(self) -> None:
+        scratch, self.scratch = self.scratch, None
+        if scratch is None:
+            return
+        for attempt in range(20):
+            try:
+                scratch.cleanup()
+                return
+            except Exception:  # noqa: BLE001 - Windows browser processes can release profile locks a little late
+                if attempt == 19:
+                    return
+                time.sleep(0.05)
 
     def _start(self, deadline: float | None = None):
-        self.p = subprocess.Popen([sys.executable, "-I", self.script],
-                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                  text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+        use_sandbox = sandbox.sandbox_enabled()
+        self._close_job()
+        self._cleanup_scratch()
+        job = scratch = None
+        preexec_fn = None
+        cwd = None
+        if use_sandbox:
+            if self.proxy is None or not self.proxy.running:
+                self.proxy = sandbox_proxy.EgressProxy().start()
+            scratch = tempfile.TemporaryDirectory(prefix="atlas-worker-", ignore_cleanup_errors=True)
+            cwd = scratch.name
+            env = sandbox.scrub_worker_env(scratch_dir=cwd, extra={
+                "PYTHONIOENCODING": "utf-8",
+                "ATLAS_WORKER_SCRATCH": cwd,
+                "ATLAS_SANDBOX_PROXY_URL": self.proxy.proxy_url,
+                "ATLAS_SANDBOX_PROXY_PORT": str(self.proxy.port),
+                "HTTP_PROXY": self.proxy.proxy_url,
+                "HTTPS_PROXY": self.proxy.proxy_url,
+                "http_proxy": self.proxy.proxy_url,
+                "https_proxy": self.proxy.proxy_url,
+            })
+            if sys.platform == "win32":
+                job = sandbox.create_windows_job()
+            elif os.name == "posix":
+                preexec_fn = sandbox.posix_resource_limits
+        else:
+            env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+        try:
+            popen_kwargs = {"preexec_fn": preexec_fn} if preexec_fn is not None else {}
+            self.p = subprocess.Popen([sys.executable, "-I", self.script],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                      text=True, encoding="utf-8", env=env, cwd=cwd, **popen_kwargs)
+            if job is not None:
+                job.assign_pid(self.p.pid)
+        except Exception:
+            with contextlib.suppress(Exception):
+                if self.p is not None:
+                    self.p.kill()
+            self.p = None
+            if job is not None:
+                with contextlib.suppress(Exception):
+                    job.close()
+            if scratch is not None:
+                with contextlib.suppress(Exception):
+                    scratch.cleanup()
+            raise
+        self.job = job
+        self.scratch = scratch
         self.q = queue.Queue()
         threading.Thread(target=lambda p=self.p, q=self.q: [q.put(line_out) for line_out in p.stdout] + [q.put(None)],
                          daemon=True).start()
@@ -281,29 +437,64 @@ class _Worker:
 
     def kill(self):
         self.dead = True
-        if self.p:
+        p = self.p
+        if p:
             with contextlib.suppress(Exception):
-                self.p.kill()
+                p.kill()
+        self._close_job()
+        if p:
+            with contextlib.suppress(Exception):
+                p.wait(timeout=2)
+        self._cleanup_scratch()
+        if self.proxy is not None:
+            with contextlib.suppress(Exception):
+                self.proxy.stop()
+            self.proxy = None
         self.p = None
 
     def run(self, path: str, env: dict, timeout: float, session_id: str | None = None,
             session_identity: str | None = None, existing_session: bool = False,
-            deadline: float | None = None) -> dict | None:
+            deadline: float | None = None, allowed_hosts=None, allow_loopback: bool = False) -> dict | None:
         """Result dict, or None when a stateless script must use the cold path."""
+        blocked_since = 0
+
+        def finish(out):
+            if out is None:
+                return None
+            proxy = self.proxy
+            if proxy is not None:
+                blocked = [entry for entry in proxy.blocked_requests() if int(entry.get("seq") or 0) > blocked_since]
+                hosts = sorted({str(entry.get("host") or "") for entry in blocked if entry.get("host")})
+                if hosts:
+                    out["sandbox_blocked_hosts"] = hosts
+            return out
+
         with self.lock:
             if not self.p or self.p.poll() is not None:
                 if existing_session:
-                    return {"answer": None,
-                            "error": f"SESSION_LOST: worker holding session {session_id!r} exited",
-                            "session_alive": False}
+                    return finish({"answer": None,
+                                   "error": f"SESSION_LOST: worker holding session {session_id!r} exited",
+                                   "session_alive": False})
                 try:
                     self._start(deadline=deadline)
                 except Exception as e:  # noqa: BLE001 - no script request was written yet: provably zero dispatch
                     self.kill()
-                    return {"answer": None, "error": f"INFRA_WORKER_START_FAILED: {type(e).__name__}: {str(e)[:240]}",
-                            "requests": [], "not_dispatched": True,
-                            "infra_error": True, "infra_kind": "worker_start_failed"}
-            request = {"path": path, "env": env, "session_id": session_id}
+                    return finish({"answer": None, "error": f"INFRA_WORKER_START_FAILED: {type(e).__name__}: {str(e)[:240]}",
+                                   "requests": [], "not_dispatched": True,
+                                   "infra_error": True, "infra_kind": "worker_start_failed"})
+            if self.proxy is not None and self.proxy.running:
+                if allowed_hosts is None:
+                    try:
+                        params = json.loads(env.get("ATLAS_PARAMS") or "{}")
+                    except (TypeError, ValueError):
+                        params = {}
+                    allowed_hosts, allow_loopback = _egress_policy_for_script(path, None, params, None)
+                self.proxy.set_allowed_hosts(allowed_hosts or (), allow_loopback=allow_loopback)
+                blocked_since = max((int(entry.get("seq") or 0) for entry in self.proxy.blocked_requests()), default=0)
+            request_env = dict(env)
+            if self.proxy is not None and self.proxy.running:
+                request_env["ATLAS_SANDBOX_ALLOWED_HOSTS"] = json.dumps(list(allowed_hosts or []))
+            request = {"path": path, "env": request_env, "session_id": session_id}
             if session_id:
                 request["session_identity"] = session_identity or ""
             try:
@@ -313,25 +504,25 @@ class _Worker:
             # requests_lost: the script may have navigated or written before it died, but its request log is gone
             except _WorkerWaitTimedOut:
                 self.kill()
-                return {"answer": None, "error": "TIMEOUT: leaf deadline exhausted", "requests_lost": True,
-                        "infra_error": True, "infra_kind": "worker_timeout"}
+                return finish({"answer": None, "error": "TIMEOUT: leaf deadline exhausted", "requests_lost": True,
+                               "infra_error": True, "infra_kind": "worker_timeout"})
             except queue.Empty:
                 self.kill()
-                return {"answer": None, "error": f"TIMEOUT after {timeout}s", "requests_lost": True}
+                return finish({"answer": None, "error": f"TIMEOUT after {timeout}s", "requests_lost": True})
             except (BrokenPipeError, OSError, ValueError):
                 self.kill()
-                return {"answer": None, "error": "worker crashed", "requests_lost": True,
-                        "infra_error": True, "infra_kind": "worker_crashed"}
+                return finish({"answer": None, "error": "worker crashed", "requests_lost": True,
+                               "infra_error": True, "infra_kind": "worker_crashed"})
             if line is None:
                 self.kill()
-                return {"answer": None, "error": "worker crashed", "requests_lost": True,
-                        "infra_error": True, "infra_kind": "worker_crashed"}
+                return finish({"answer": None, "error": "worker crashed", "requests_lost": True,
+                               "infra_error": True, "infra_kind": "worker_crashed"})
             try:
                 reply = json.loads(line)
             except json.JSONDecodeError:
                 self.kill()
-                return {"answer": None, "error": "malformed worker reply", "requests_lost": True,
-                        "infra_error": True, "infra_kind": "worker_protocol_error"}
+                return finish({"answer": None, "error": "malformed worker reply", "requests_lost": True,
+                               "infra_error": True, "infra_kind": "worker_protocol_error"})
             if reply.get("cold"):
                 return None
             out = reply["result"] if reply.get("ok") else {"answer": None, "error": reply.get("error")}
@@ -342,7 +533,7 @@ class _Worker:
                 out.setdefault("requests", [])
                 out["infra_error"] = True
                 out.setdefault("infra_kind", "browser_disconnected_before_run")
-            return out
+            return finish(out)
 
     def close_session(self, session_id: str, timeout: float = 15.0) -> bool:
         with self.lock:
@@ -366,10 +557,11 @@ class _Worker:
 
 
 class _Pool:
-    """ATLAS_WORKERS=N warm workers (default 1: one Chromium, as before). A run takes a free worker (started on
-    first need, up to N) and hands it back; each worker is still killed and respawned on its own timeout/crash.
-    Separate processes, not one browser with N contexts: worker.py sets the script's env vars process-wide while
-    it runs (ATLAS_PARAMS, cookies), and a timeout kills the whole process, which must not take other tasks down."""
+    """ATLAS_WORKERS=N warm workers (default min(4, max(2, cpu_count)): parallel leaves do not serialize behind
+    one Chromium). A run takes a free worker (started on first need, up to N) and hands it back; each worker is
+    still killed and respawned on its own timeout/crash. Separate processes, not one browser with N contexts:
+    worker.py sets the script's env vars process-wide while it runs (ATLAS_PARAMS, cookies), and a timeout kills
+    the whole process, which must not take other tasks down."""
 
     def __init__(self, factory=_Worker):
         self.factory = factory
@@ -383,10 +575,14 @@ class _Pool:
         self.closed_sessions: set[str] = set()
 
     def _limit(self) -> int:
+        default = min(4, max(2, os.cpu_count() or 2))
+        explicit = os.environ.get("ATLAS_WORKERS")
+        if explicit is None or explicit == "":
+            return default
         try:
-            return max(1, int(os.environ.get("ATLAS_WORKERS") or 1))
+            return max(1, int(explicit))
         except (TypeError, ValueError):
-            return 1
+            return default
 
     def _free_locked(self):
         for w in self.workers:
@@ -508,7 +704,7 @@ class _Pool:
 
     def run(self, path: str, env: dict, timeout: float, session_id: str | None = None,
             session_identity: str | None = None, report_restarts: bool = False,
-            deadline: float | None = None) -> dict | None:
+            deadline: float | None = None, allowed_hosts=None, allow_loopback: bool = False) -> dict | None:
         try:
             if session_id:
                 w, existing_session = self._take_session(session_id, with_state=True, **({"deadline": deadline} if deadline is not None else {}))
@@ -540,14 +736,17 @@ class _Pool:
                             self.dead_sessions.add(session_id)
                         return self._session_lost(session_id)
                 result = w.run(path, env, timeout, session_id=session_id, session_identity=session_identity,
-                               existing_session=existing_session, deadline=deadline)
+                               existing_session=existing_session, deadline=deadline,
+                               allowed_hosts=allowed_hosts, allow_loopback=allow_loopback)
                 result = self._finish_run_result(w, result, generation, report_restarts)
                 if not existing_session and result is not None:
                     with self.cond:
                         if self.session_workers.get(session_id) is w and not self._dead(w):
                             self.session_generations[session_id] = getattr(w, "generation", 0)
                 return result
-            return self._finish_run_result(w, w.run(path, env, timeout, deadline=deadline), generation, report_restarts)
+            return self._finish_run_result(
+                w, w.run(path, env, timeout, deadline=deadline, allowed_hosts=allowed_hosts,
+                         allow_loopback=allow_loopback), generation, report_restarts)
         finally:
             cur_gen = getattr(w, "generation", generation)
             restarted = bool(generation) and generation != cur_gen
@@ -590,6 +789,58 @@ class _Pool:
 
 WORKER = _Pool()
 atexit.register(WORKER.kill)
+_PREWARM_LOCK = threading.Lock()
+_PREWARM_THREAD = None
+
+
+def _prewarm_worker_once(pool) -> None:
+    global _PREWARM_THREAD
+    worker = None
+    try:
+        with pool.cond:
+            if pool.workers:
+                return
+            worker = pool.factory()
+            pool.workers.append(worker)
+        start = getattr(worker, "_start", None)
+        lock = getattr(worker, "lock", None)
+        if callable(start) and lock is not None:
+            with lock:
+                process = getattr(worker, "p", None)
+                try:
+                    stopped = process is None or process.poll() is not None
+                except Exception:  # noqa: BLE001
+                    stopped = True
+                if stopped:
+                    start()
+    except Exception:  # noqa: BLE001 - prewarm is an optimization; the first real run owns any surfaced error
+        if worker is not None:
+            with contextlib.suppress(Exception):
+                worker.kill()
+            with pool.cond:
+                with contextlib.suppress(ValueError):
+                    pool.workers.remove(worker)
+    finally:
+        with _PREWARM_LOCK:
+            if _PREWARM_THREAD is threading.current_thread():
+                _PREWARM_THREAD = None
+
+
+def prewarm_worker() -> None:
+    """Start one warm worker in the background so its Chromium launch overlaps the first model call."""
+    global _PREWARM_THREAD
+    if os.environ.get("ATLAS_WORKER", "1") == "0":
+        return
+    pool = WORKER
+    with _PREWARM_LOCK:
+        if _PREWARM_THREAD is not None and _PREWARM_THREAD.is_alive():
+            return
+        with pool.cond:
+            if pool.workers:
+                return
+        thread = threading.Thread(target=_prewarm_worker_once, args=(pool,), name="atlas-worker-prewarm", daemon=True)
+        _PREWARM_THREAD = thread
+        thread.start()
 
 
 def close_session(session_id: str) -> bool:
@@ -617,7 +868,7 @@ def open_session(session_id: str | None = None) -> SessionHandle:
 def _run_script(path: str, timeout=90, params: dict | None = None, state: str | None = None,
                 session_id: str | None = None, effect_class: str | None = None,
                 commit_approved: bool = False, auth_key: str | None = None,
-                deadline: float | None = None) -> dict:
+                deadline: float | None = None, allowed_hosts=None) -> dict:
     if _external_commit_blocked(effect_class, commit_approved):
         return _commit_blocked()
     t0 = time.perf_counter()
@@ -639,9 +890,12 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         infra_restarts = 0
         restart_credit = False
         attempt_audit = []
+        script_path = str(Path(path).resolve())
+        egress_hosts, egress_loopback = _egress_policy_for_script(script_path, auth_key, params, allowed_hosts)
         while True:
-            res = WORKER.run(str(Path(path).resolve()), env, timeout, session_id=session_id,
-                             session_identity=session_identity, report_restarts=True, deadline=deadline)
+            res = WORKER.run(script_path, env, timeout, session_id=session_id,
+                             session_identity=session_identity, report_restarts=True, deadline=deadline,
+                             allowed_hosts=egress_hosts, allow_loopback=egress_loopback)
             if res is None:
                 break
             if res.pop("_worker_restarted", False):
@@ -724,6 +978,7 @@ def solve(task: dict, model: str, max_calls: int = 2) -> dict:
         f"\n\nTask: {task['task']}\nThe user is on: {task.get('start_url', m['base_url'])}" + \
         (f"\nAnswer format: {task['answer_format']}" if task.get("answer_format") else "")
     feedback = ""
+    prewarm_worker()
     while out["llm_calls"] < max_calls:
         r = llm.call(model, PLANNER, base + feedback, max_out=2500, tag=f"plan:{task.get('id', '')}")
         out["llm_calls"] += 1
