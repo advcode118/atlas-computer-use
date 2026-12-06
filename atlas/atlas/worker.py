@@ -19,12 +19,14 @@ prints is captured; ATLAS_OBS lines are parsed as in the cold path.
 from __future__ import annotations
 
 import contextlib
+import functools
 import importlib.util
 import io
 import json
 import os
 import sys
 import time
+import urllib.parse
 from collections import deque
 from pathlib import Path
 from typing import Any
@@ -43,7 +45,74 @@ def _load_trusted_rt():
     return mod
 
 
+def _load_trusted_sandbox():
+    path = Path(__file__).with_name("sandbox.py")
+    spec = importlib.util.spec_from_file_location("atlas_trusted_sandbox", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load trusted sandbox helpers from {path}")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 TRUSTED_RT = _load_trusted_rt()
+TRUSTED_SANDBOX = _load_trusted_sandbox()
+
+
+def _sandbox_on() -> bool:
+    return TRUSTED_SANDBOX.sandbox_enabled()
+
+
+def _install_python_sandbox() -> None:
+    if _sandbox_on():
+        TRUSTED_SANDBOX.install_python_sandbox_hook(
+            scratch_dir=os.environ.get("ATLAS_WORKER_SCRATCH"),
+            proxy_port=os.environ.get("ATLAS_SANDBOX_PROXY_PORT"),
+        )
+
+
+def _untrusted_exec_context():
+    return TRUSTED_SANDBOX.untrusted_script_guard() if _sandbox_on() else contextlib.nullcontext()
+
+
+def _guard_untrusted_runner(runner):
+    if not _sandbox_on() or not callable(runner):
+        return runner
+
+    @functools.wraps(runner)
+    def guarded(*args, **kwargs):
+        with TRUSTED_SANDBOX.untrusted_script_guard():
+            return runner(*args, **kwargs)
+
+    return guarded
+
+
+def _set_network_allowlist_from_env() -> None:
+    if not _sandbox_on():
+        return
+    try:
+        hosts = json.loads(os.environ.get("ATLAS_SANDBOX_ALLOWED_HOSTS") or "[]")
+    except (TypeError, ValueError):
+        hosts = []
+    TRUSTED_SANDBOX.set_network_allowlist(hosts)
+
+
+def _chromium_proxy_kwargs() -> dict:
+    proxy_url = os.environ.get("ATLAS_SANDBOX_PROXY_URL")
+    if not proxy_url:
+        return {}
+    try:
+        parts = urllib.parse.urlsplit(proxy_url)
+        host = parts.hostname or "127.0.0.1"
+        port = parts.port or 80
+        server = urllib.parse.urlunsplit((parts.scheme or "http", f"{host}:{port}", "", "", ""))
+        proxy = {"server": server, "bypass": "<-loopback>"}
+        if parts.username:
+            proxy["username"] = urllib.parse.unquote(parts.username)
+            proxy["password"] = urllib.parse.unquote(parts.password or "")
+        return {"proxy": proxy}
+    except ValueError:
+        return {"proxy": {"server": proxy_url, "bypass": "<-loopback>"}}
 
 
 def _page_closed(page) -> bool:
@@ -87,11 +156,12 @@ def _new_session(browser) -> tuple[Any, Any]:
 
 
 def _serve() -> None:
+    _install_python_sandbox()
     from playwright.sync_api import sync_playwright
     proto = sys.stdout
     sys.stdout = sys.stderr  # nothing but replies goes to the protocol stream
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
+        browser = pw.chromium.launch(headless=True, **_chromium_proxy_kwargs())
         sessions: dict[str, tuple[Any, Any, str]] = {}
         closed_sessions: set[str] = set()
         closed_order: deque[str] = deque()
@@ -155,17 +225,19 @@ def _serve() -> None:
                                 os.environ.pop(k, None)
                             else:
                                 os.environ[k] = v
+                        _set_network_allowlist_from_env()
                         src = open(req["path"], encoding="utf-8").read()
                         ns = {"__name__": "atlas_script", "__file__": req["path"]}
                         buf = io.StringIO()
                         with contextlib.redirect_stdout(buf):
-                            exec(compile(src, req["path"], "exec"), ns)  # noqa: S102 - guarded model code, see scriptgen.guard
+                            with _untrusted_exec_context():
+                                exec(compile(src, req["path"], "exec"), ns)  # noqa: S102 - guarded model code, see scriptgen.guard
                             trusted_names = {"download_file", "_dl_finish", "_DL_STATE", "record_evidence", "computed_answer"}
                             for helper_name, helper in vars(TRUSTED_RT).items():
                                 if helper_name in trusted_names or (callable(helper) and
                                                                     getattr(helper, "__module__", None) == TRUSTED_RT.__name__):
                                     ns[helper_name] = helper
-                            runner = ns.get("_run_obs") or ns.get("run")
+                            runner = _guard_untrusted_runner(ns.get("_run_obs") or ns.get("run"))
                             if not callable(runner):
                                 if session_id:
                                     reply = {"ok": False,
