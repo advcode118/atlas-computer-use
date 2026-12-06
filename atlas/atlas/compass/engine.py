@@ -42,6 +42,7 @@ from .safety import GrantedScope, check_scope, classify_effect
 
 
 _SITE_REGISTRY_ENSURE_MAP = SiteRegistry.ensure_map
+DEFAULT_MAX_PARALLEL = 4
 
 PLANNER_SYSTEM = """You are the planning and reasoning stage of Atlas Compass.
 Atlas executes browser leaf steps separately and returns verified execution receipts. You do not browse directly,
@@ -1066,7 +1067,7 @@ class CompassEngine:
         session_factory: Callable | None = None,
         close_session: Callable | None = None,
         commit_approved: bool = False,
-        max_parallel: int = 4,
+        max_parallel: int = DEFAULT_MAX_PARALLEL,
         max_writes: int = 3,
         planner_timeout_s: float = 180.0,
         late_join_grace_s: float = _DEFAULT_LATE_JOIN_GRACE_S,
@@ -7156,7 +7157,7 @@ def triage(goal: str | GoalSpec, *, compass_model: Any = None, triager_model: An
            registry: SiteRegistry | None = None, max_turns: int | None = None, max_steps: int | None = None,
            no_progress_turns: int = 4, max_time_s: float = 600.0, hard_max_time_s: float = 1500.0,
            mapping_allowance_s: float = 300.0, progress_credit_s: float = 45.0,
-           max_parallel: int = 4, metadata: dict | None = None,
+           max_parallel: int = DEFAULT_MAX_PARALLEL, metadata: dict | None = None,
            granted_hosts: list[str] | None = None, granted_auth_states: list[str] | None = None,
            plan_reuse: bool | None = None, approved_commit_count: int | None = None,
            max_finish_repairs: int | None = None) -> CompassResult:

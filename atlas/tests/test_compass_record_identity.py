@@ -1,5 +1,6 @@
 """Regression tests for leaf-owned record identity and Compass speed/cost engine contracts."""
 
+import argparse
 import json
 from pathlib import Path
 
@@ -7,7 +8,8 @@ import pytest
 
 import atlas.compass.plan_cache as plan_cache
 from atlas import automap, store
-from atlas.compass.engine import _COMPUTE_INPUT_FUNCTIONS, PLANNER_SYSTEM, CompassEngine
+from atlas.compass import cli as compass_cli
+from atlas.compass.engine import _COMPUTE_INPUT_FUNCTIONS, DEFAULT_MAX_PARALLEL, PLANNER_SYSTEM, CompassEngine
 from atlas.compass.models import GoalSpec, receipt_public_dict
 from atlas.compass.site_registry import SiteRegistry
 from atlas.contract import ExecutionReceipt
@@ -48,14 +50,14 @@ def _identity(url: str, *, param: str = "item", value: str = "42", kind: str = "
     }
 
 
-def _receipt(spec, *, output=None, identity=None, final_url=None, requests=None) -> ExecutionReceipt:
+def _receipt(spec, *, output=None, identity=None, evidence_identity=None, final_url=None, requests=None) -> ExecutionReceipt:
     evidence = {
         "requests": requests if requests is not None else [
             {"method": "GET", "url": final_url or spec.start_url, "resource_type": "document"}
         ]
     }
-    if identity is not None:
-        evidence["record_identity"] = identity
+    if evidence_identity is not None:
+        evidence["record_identity"] = evidence_identity
     output_value = {"answer": "answer-42"} if output is None else output
     return ExecutionReceipt(
         task_id=spec.id,
@@ -71,6 +73,7 @@ def _receipt(spec, *, output=None, identity=None, final_url=None, requests=None)
         latency_s=0.1,
         final_url=final_url or spec.start_url,
         evidence=evidence,
+        record_identity=identity,
     )
 
 
@@ -175,18 +178,65 @@ def test_stable_hash_route_is_not_stripped_and_replays_when_it_matches():
     )
 
 
+def test_hash_route_query_is_canonicalized_and_hash_pagination_binding_is_rejected():
+    url = "https://one.test/#/items/42?lang=en&tag=a&tag=b"
+    canonical = plan_cache.canonical_record_identity_url(url)
+    assert canonical == "https://one.test/#/items/42?lang=en&tag=a&tag=b"
+    route_binding = _identity(url, kind="hash_route", locator="42")
+    assert plan_cache.validate_record_identity(route_binding, expected_params={"item": "42"}, final_url=url) is not None
+
+    limited_url = "https://one.test/#/items?limit=20&item=42"
+    pagination = _identity(limited_url, value="20", kind="hash_route", locator="limit")
+    assert plan_cache.validate_record_identity(pagination, expected_params={"item": "20"}, final_url=limited_url) is None
+    item = _identity(limited_url, kind="hash_route", locator="item")
+    assert plan_cache.validate_record_identity(item, expected_params={"item": "42"}, final_url=limited_url) is not None
+
+
+def test_ordinary_page_anchor_is_dropped_but_hash_routes_are_preserved():
+    assert plan_cache.canonical_record_identity_url("https://one.test/items/42#description") == "https://one.test/items/42"
+    assert "#/items/42" in plan_cache.canonical_record_identity_url("https://one.test/#/items/42")
+    assert "#!/items/42" in plan_cache.canonical_record_identity_url("https://one.test/#!/items/42")
+
+
+def test_corroborating_bindings_for_same_value_are_accepted_and_conflicts_rejected():
+    url = "https://one.test/items/42"
+    corroborated = _identity(url)
+    corroborated["bindings"].append({"param": "item", "value": "42", "kind": "heading", "locator": "Item 42"})
+    validated = plan_cache.validate_record_identity(corroborated, expected_params={"item": "42"}, final_url=url)
+    assert validated is not None
+    assert [(row["param"], row["kind"]) for row in validated["bindings"]] == [
+        ("item", "url_path"), ("item", "heading")
+    ]
+
+    conflicted = _identity(url)
+    conflicted["bindings"].append({"param": "item", "value": "43", "kind": "heading", "locator": "Item 43"})
+    assert plan_cache.validate_record_identity(conflicted, expected_params={"item": "42"}, final_url=url) is None
+
+
 def test_receipt_public_dict_preserves_record_identity_outside_untrusted_page_evidence():
     contract = _identity("https://one.test/items/42")
     contract["untrusted_extra"] = "drop me"
     receipt = ExecutionReceipt(
         status="ok", verified=True, output={"answer": "42"}, output_type="dict",
-        final_url="https://one.test/items/42", evidence={"record_identity": contract, "quote": "42"},
+        final_url="https://one.test/items/42", evidence={"quote": "42"}, record_identity=contract,
     )
     public = receipt_public_dict(receipt)
     assert public["record_identity"]["schema"] == plan_cache.RECORD_IDENTITY_SCHEMA
     assert "untrusted_extra" not in public["record_identity"]
     assert "record_identity" not in public["evidence"]
     assert public["evidence"]["quote"] == ["42"]
+
+
+def test_receipt_public_dict_never_promotes_evidence_record_identity():
+    receipt = ExecutionReceipt(
+        status="ok", verified=True, output={"answer": "42"}, output_type="dict",
+        final_url="https://one.test/items/42",
+        evidence={"record_identity": _identity("https://one.test/items/42"), "quote": "42"},
+    )
+    public = receipt_public_dict(receipt)
+    assert public["record_identity"] is None
+    assert "record_identity" not in public["raw_contract"]
+    assert "record_identity" not in public["evidence"]
 
 
 def _seed_fresh_read_plan(isolated_store, clean_readonly_automap, url, actions):
@@ -223,6 +273,36 @@ def test_uncallable_create_action_without_identity_remains_ineligible(isolated_s
 
     def solve(spec, _session, **_kwargs):
         return _receipt(spec, final_url=url)
+
+    result = _engine(solve, _planner(_create_action_plan(url))).run(_goal(url))
+    assert result.status == "completed"
+    assert result.metadata["plan_save"] == "ineligible:create_action_not_callable"
+    assert _cache_files() == []
+
+
+def test_plan_admission_never_promotes_evidence_record_identity(isolated_store, clean_readonly_automap):
+    url = "http://one.test/items/42"
+
+    def solve(spec, _session, **_kwargs):
+        return _receipt(spec, evidence_identity=_identity(url), final_url=url)
+
+    result = _engine(solve, _planner(_create_action_plan(url))).run(_goal(url))
+    assert result.status == "completed"
+    assert result.metadata["plan_save"] == "ineligible:create_action_not_callable"
+    assert _cache_files() == []
+
+
+@pytest.mark.parametrize("field", ["kind", "path", "locator"])
+@pytest.mark.parametrize("token", ["row", "donor_url"])
+def test_plan_admission_rejects_raw_row_or_donor_url_binding_fields(
+    isolated_store, clean_readonly_automap, field, token
+):
+    url = "http://one.test/items/42"
+    contract = _identity(url)
+    contract["bindings"][0][field] = token
+
+    def solve(spec, _session, **_kwargs):
+        return _receipt(spec, identity=contract, final_url=url)
 
     result = _engine(solve, _planner(_create_action_plan(url))).run(_goal(url))
     assert result.status == "completed"
@@ -384,6 +464,15 @@ def test_engine_defaults_to_four_way_parallelism_and_explicit_override_wins():
     assert engine.max_parallel == 4
     explicit = CompassEngine(complete=lambda *a, **k: ("[]", {}), solve_step=lambda *_a, **_k: None, max_parallel=2)
     assert explicit.max_parallel == 2
+
+
+def test_cli_max_parallel_default_uses_shared_engine_constant():
+    parser = argparse.ArgumentParser()
+    subparsers = parser.add_subparsers()
+    compass_cli.add_parser(subparsers)
+    args = parser.parse_args(["compass", "read item"])
+    assert DEFAULT_MAX_PARALLEL == 4
+    assert args.max_parallel == DEFAULT_MAX_PARALLEL
 
 
 def test_planner_contract_includes_compute_normalization_and_binary_helpers():

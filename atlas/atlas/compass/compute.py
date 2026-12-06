@@ -459,6 +459,7 @@ def _regex_ops_nullable(ops) -> bool:
 
 
 def _regex_case_variants(char: str) -> set[str]:
+    """Exact ASCII-case variants; Python lower/upper are a partition under ``re.ASCII``."""
     return {char, char.lower(), char.upper()}
 
 
@@ -469,6 +470,39 @@ def _regex_in_literal_chars(items) -> set[str] | None:
             return None
         chars.update(_regex_case_variants(chr(arg)))
     return chars
+
+
+def _regex_in_chars(items) -> set[str] | None:
+    """Small explicit character-class expansion used only for static disjointness proofs."""
+    chars: set[str] = set()
+    for op, arg in items:
+        name = str(op)
+        if name == "LITERAL":
+            chars.update(_regex_case_variants(chr(arg)))
+        elif name == "RANGE":
+            first, last = arg
+            if last < first or last - first > 128:
+                return None
+            for codepoint in range(first, last + 1):
+                chars.update(_regex_case_variants(chr(codepoint)))
+        else:
+            return None
+    return chars
+
+
+def _regex_simple_repeat_chars(ops, depth: int = 0) -> set[str] | None:
+    """Characters for a one-token repeated unit, or None when not statically exact."""
+    if depth > 4 or len(ops) != 1:
+        return None
+    op, arg = ops[0]
+    name = str(op)
+    if name == "LITERAL":
+        return _regex_case_variants(chr(arg))
+    if name == "IN":
+        return _regex_in_chars(arg)
+    if name == "SUBPATTERN":
+        return _regex_simple_repeat_chars(arg[-1], depth + 1)
+    return None
 
 
 def _regex_leading_chars(ops, depth: int = 0) -> set[str] | None:
@@ -493,7 +527,57 @@ def _regex_leading_chars(ops, depth: int = 0) -> set[str] | None:
     return None
 
 
-def _validate_regex_branch(branch_ops, sre_parse: Any, in_repeat: bool, state: dict[str, int]) -> None:
+def _regex_subpattern_flag_bits(arg: Any) -> tuple[int, int]:
+    """``(add_flags, del_flags)`` for scoped subpatterns across supported parser versions."""
+    if isinstance(arg, tuple) and len(arg) >= 4:
+        return int(arg[1] or 0), int(arg[2] or 0)
+    return 0, 0
+
+
+def _regex_has_scoped_ignorecase(ops, depth: int = 0) -> bool:
+    if depth > 12:
+        return True
+    for op, arg in ops:
+        name = str(op)
+        if name == "SUBPATTERN":
+            add_flags, _del_flags = _regex_subpattern_flag_bits(arg)
+            if add_flags & int(re.IGNORECASE):
+                return True
+            if _regex_has_scoped_ignorecase(arg[-1], depth + 1):
+                return True
+        elif name == "BRANCH" and any(
+            _regex_has_scoped_ignorecase(branch, depth + 1) for branch in arg[1]
+        ):
+            return True
+        elif name in _REGEX_REPEAT_OPS and _regex_has_scoped_ignorecase(arg[-1], depth + 1):
+            return True
+    return False
+
+
+def _regex_quantified_choice(ops, depth: int = 0) -> bool:
+    """Whether a repeated unit contains an alternation or alternation-like literal choice."""
+    if depth > 12:
+        return True
+    for op, arg in ops:
+        name = str(op)
+        if name == "BRANCH":
+            return True
+        if name == "IN":
+            literal_choices = sum(1 for item_op, _item_arg in arg if str(item_op) == "LITERAL")
+            if literal_choices > 1:
+                # The parser compresses both ``[kx]`` and ``(?:k|x)`` to this same node.
+                # Under ignorecase Unicode folding they cannot be distinguished safely here,
+                # so the restricted dialect rejects the alternation-shaped form conservatively.
+                return True
+        if name == "SUBPATTERN" and _regex_quantified_choice(arg[-1], depth + 1):
+            return True
+        if name in _REGEX_REPEAT_OPS and _regex_quantified_choice(arg[-1], depth + 1):
+            return True
+    return False
+
+
+def _validate_regex_branch(branch_ops, sre_parse: Any, in_repeat: bool, state: dict[str, int],
+                           ignorecase: bool) -> None:
     first_sets: list[set[str]] = []
     for branch in branch_ops:
         if _regex_ops_nullable(branch):
@@ -504,13 +588,14 @@ def _validate_regex_branch(branch_ops, sre_parse: Any, in_repeat: bool, state: d
         if any(first & earlier for earlier in first_sets):
             raise ComputeError("re_extract alternation branches must have disjoint leading literals")
         first_sets.append(first)
-        _validate_regex_ops(branch, sre_parse, in_repeat, state)
+        _validate_regex_ops(branch, sre_parse, in_repeat, state, ignorecase)
 
 
-def _validate_regex_ops(ops, sre_parse: Any, in_repeat: bool = False, state: dict[str, int] | None = None) -> None:
+def _validate_regex_ops(ops, sre_parse: Any, in_repeat: bool = False, state: dict[str, int] | None = None,
+                        ignorecase: bool = False) -> None:
     if state is None:
         state = {"variable_repeats": 0}
-    for op, arg in ops:
+    for index, (op, arg) in enumerate(ops):
         name = str(op)
         if name not in _REGEX_ALLOWED_OPS:
             raise ComputeError(f"re_extract regex construct {name} is not allowed")
@@ -519,7 +604,7 @@ def _validate_regex_ops(ops, sre_parse: Any, in_repeat: bool = False, state: dic
         if name in {"ASSERT", "ASSERT_NOT"}:
             raise ComputeError("re_extract lookaround assertions are not allowed")
         if name == "BRANCH":
-            _validate_regex_branch(arg[1], sre_parse, in_repeat, state)
+            _validate_regex_branch(arg[1], sre_parse, in_repeat, state, ignorecase)
         elif name in _REGEX_REPEAT_OPS:
             if in_repeat:
                 raise ComputeError("re_extract nested quantifiers are not allowed")
@@ -528,34 +613,65 @@ def _validate_regex_ops(ops, sre_parse: Any, in_repeat: bool = False, state: dic
                 raise ComputeError("re_extract repeat count exceeds safety limit")
             if _regex_ops_nullable(subops):
                 raise ComputeError("re_extract quantified pattern must not match the empty string")
-            if maximum == sre_parse.MAXREPEAT or minimum != maximum:
+            if ignorecase and _regex_quantified_choice(subops):
+                raise ComputeError("re_extract ignorecase quantified alternations are not allowed")
+            variable = maximum == sre_parse.MAXREPEAT or minimum != maximum
+            count_variable = variable
+            if variable and minimum == 0 and maximum == 1 and index == len(ops) - 1 and index > 0:
+                # ``[A-Za-z0-9_]+[?!]?`` is linear: the final optional token cannot consume
+                # a character belonging to the preceding repeated token, so there is no boundary
+                # backtracking choice.  Only exact small literal/range units receive this exception.
+                current_chars = _regex_simple_repeat_chars(subops)
+                previous_op, previous_arg = ops[index - 1]
+                previous_chars = None
+                if str(previous_op) in _REGEX_REPEAT_OPS:
+                    previous_min, previous_max, previous_subops = previous_arg
+                    if previous_max == sre_parse.MAXREPEAT or previous_min != previous_max:
+                        previous_chars = _regex_simple_repeat_chars(previous_subops)
+                if (current_chars is not None and previous_chars is not None
+                        and not (current_chars & previous_chars)):
+                    count_variable = False
+            if count_variable:
                 state["variable_repeats"] += 1
                 if state["variable_repeats"] > _MAX_REGEX_VARIABLE_REPEATS:
                     raise ComputeError("re_extract allows at most one variable-width quantifier")
-            _validate_regex_ops(subops, sre_parse, True, state)
+            _validate_regex_ops(subops, sre_parse, True, state, ignorecase)
         elif name == "SUBPATTERN":
-            _validate_regex_ops(arg[-1], sre_parse, in_repeat, state)
+            add_flags, del_flags = _regex_subpattern_flag_bits(arg)
+            child_ignorecase = ignorecase
+            if add_flags & int(re.IGNORECASE):
+                child_ignorecase = True
+            if del_flags & int(re.IGNORECASE):
+                child_ignorecase = False
+            if child_ignorecase and add_flags & int(re.UNICODE):
+                raise ComputeError("re_extract cannot re-enable Unicode case folding under ignorecase")
+            _validate_regex_ops(arg[-1], sre_parse, in_repeat, state, child_ignorecase)
 
 
-def _validate_re_extract_pattern(pattern: Any) -> str:
+def _validate_re_extract_pattern(pattern: Any) -> tuple[str, int]:
     if not isinstance(pattern, str):
         raise ComputeError("re_extract pattern must be a string")
     if len(pattern) > _MAX_REGEX_PATTERN:
         raise ComputeError("re_extract pattern exceeds safety length limit")
     sre_parse, parsed = _parse_re_extract_pattern(pattern)
-    _validate_regex_ops(list(parsed), sre_parse)
-    return pattern
+    parsed_ops = list(parsed)
+    global_ignorecase = bool(parsed.state.flags & int(re.IGNORECASE))
+    _validate_regex_ops(parsed_ops, sre_parse, ignorecase=global_ignorecase)
+    any_ignorecase = global_ignorecase or _regex_has_scoped_ignorecase(parsed_ops)
+    # ASCII case folding is the exact lower/upper partition used by the disjointness proof.
+    # Unicode mode can additionally equate characters such as ſ, ß, k, and the Kelvin sign.
+    return pattern, int(re.ASCII) if any_ignorecase else 0
 
 
 def re_extract(text: Any, pattern: Any, group: Any = 0) -> str:
     """Extract one group with a deliberately restricted, backtracking-safe regex subset."""
     value = _text_value(text, "re_extract")
-    pattern = _validate_re_extract_pattern(pattern)
+    pattern, compile_flags = _validate_re_extract_pattern(pattern)
     if not _plain_int(group):
         raise ComputeError("re_extract group must be an integer")
     try:
-        match = re.search(pattern, value)
-    except re.error as e:
+        match = re.compile(pattern, compile_flags).search(value)
+    except (re.error, ValueError) as e:
         raise ComputeError(f"invalid re_extract pattern: {e}") from e
     if match is None:
         raise ComputeError("re_extract pattern did not match")
@@ -1701,6 +1817,41 @@ class ProvenanceEvaluator:
         walk(node)
         return tests, terminals
 
+    @staticmethod
+    def _constant_outcome_key(node: ast.AST | None) -> tuple[str, str] | None:
+        """Type-aware identity of a literal outcome; ``None`` means a non-literal expression."""
+        if node is not None and not isinstance(node, ast.Constant):
+            return None
+        value = None if node is None else node.value
+        return (type(value).__name__, repr(value))
+
+    @classmethod
+    def _meaningful_choice_outcomes(cls, nodes: list[ast.AST | None]) -> bool:
+        """A grounded choice must be able to produce at least two distinct literal outcomes.
+
+        A non-literal terminal already carries its own input provenance, so it is a variable
+        outcome rather than a constant-output dispatch.  Literal terminals are compared across
+        the whole nested conditional/dispatch table; otherwise ``'A' if cond else 'A'`` would
+        acquire the condition's receipt provenance even though the receipt cannot change the result.
+        """
+        literal_outcomes = set()
+        for node in nodes:
+            key = cls._constant_outcome_key(node)
+            if key is None:
+                return True
+            literal_outcomes.add(key)
+        return len(literal_outcomes) >= 2
+
+    @staticmethod
+    def _self_comparison(test: ast.AST) -> bool:
+        if not isinstance(test, ast.Compare) or len(test.ops) != 1 or len(test.comparators) != 1:
+            return False
+        try:
+            return ast.unparse(test.left) == ast.unparse(test.comparators[0])
+        except Exception:  # noqa: BLE001 - unparsable comparisons fail closed below
+            return True
+        return False
+
     def _selected_conditional_terminal(self, node: ast.IfExp) -> tuple[ast.AST | None, list[ast.AST], bool]:
         guards: list[ast.AST] = []
         current: ast.AST = node
@@ -1713,9 +1864,63 @@ class ProvenanceEvaluator:
             current = current.body if take_body else current.orelse
         return current, guards, True
 
+    def _comparison_requires_contestant_validation(self, test: ast.AST, labels: list[str]) -> bool:
+        """Whether two labels are winner/candidate evidence rather than category outcomes."""
+        if not all(isinstance(label, str) and label.strip() for label in labels):
+            return False
+        if not isinstance(test, ast.Compare) or len(test.ops) != 1 or len(test.comparators) != 1:
+            return False
+        if self._requested_order_direction() is not None:
+            return True
+        if self.label_binding is None:
+            return False
+        labels = [label.strip() for label in labels]
+        contestants = frozenset(labels)
+        operands = ((test.left, test.comparators[0]), (test.comparators[0], test.left))
+        return any(
+            self._operand_binds_label(operand, label, peer, contestants)
+            for operand, peer in operands
+            for label in labels
+        )
+
+    def _requires_contestant_comparison_validation(self, node: ast.IfExp) -> bool:
+        """Whether a two-label conditional is winner/candidate evidence rather than a category gate.
+
+        Category gates such as ``'high' if x > 10 else 'low'`` may inherit a grounded guard.
+        Winner labels are different: the label names the entity whose measurement won, so the
+        strict comparison/binding validator must decide.  Explicit extremum language is winner
+        evidence by itself; otherwise binding evidence that associates either label with either
+        compared operand is enough to invoke that stricter path (including swapped bindings, which
+        must be rejected rather than bypassed).
+        """
+        if not (isinstance(node.body, ast.Constant) and isinstance(node.orelse, ast.Constant)):
+            return False
+        return self._comparison_requires_contestant_validation(node.test, [node.body.value, node.orelse.value])
+
+    @staticmethod
+    def _nested_ifexp_nodes(node: ast.IfExp) -> list[ast.IfExp]:
+        nodes: list[ast.IfExp] = []
+
+        def walk(expr: ast.AST) -> None:
+            if isinstance(expr, ast.IfExp):
+                nodes.append(expr)
+                walk(expr.body)
+                walk(expr.orelse)
+
+        walk(node)
+        return nodes
+
     def _grounded_conditional_tree(self, node: ast.IfExp) -> bool:
         tests, terminals = self._conditional_parts(node)
-        if any(not _shape_grounded(self.shape(test)) for test in tests):
+        if not self._meaningful_choice_outcomes(terminals):
+            return False
+        if self._requires_contestant_comparison_validation(node):
+            return False
+        for nested in self._nested_ifexp_nodes(node)[1:]:
+            if (self._requires_contestant_comparison_validation(nested)
+                    and not self._valid_goal_label_if(nested)):
+                return False
+        if any(self._self_comparison(test) or not _shape_grounded(self.shape(test)) for test in tests):
             return False
         for terminal in terminals:
             terminal_shape = self.shape(terminal)
@@ -1849,6 +2054,19 @@ class ProvenanceEvaluator:
         entries = _inline_dispatch_entry_nodes(table_node)
         if entries is None:
             return "U"
+
+        true_node = entries.get(True)
+        false_node = entries.get(False)
+        if false_node is None and default_node is not None:
+            false_node = default_node
+        if (isinstance(true_node, ast.Constant) and isinstance(true_node.value, str)
+                and isinstance(false_node, ast.Constant) and isinstance(false_node.value, str)):
+            comparison_labels = [true_node.value.strip(), false_node.value.strip()]
+            if (self._comparison_requires_contestant_validation(key_node, comparison_labels)
+                    and (not all(self._label_has_standalone_goal_occurrence(label) for label in comparison_labels)
+                         or not self._valid_contestant_comparison(key_node, comparison_labels))):
+                return "U"
+
         key_shape = self.shape(key_node)
         constant_key = isinstance(key_node, ast.Constant) and isinstance(key_node.value, (str, bool))
         if not constant_key and not _shape_grounded(key_shape):
@@ -1867,10 +2085,28 @@ class ProvenanceEvaluator:
         if constant_key:
             return "C" if selected_node is None else self.shape(selected_node)
 
-        value_nodes = list(entries.values())
-        if default_node is not None:
-            value_nodes.append(default_node)
+        boolean_key = isinstance(key_value, bool) or isinstance(key_node, ast.Compare) or (
+            isinstance(key_node, ast.UnaryOp) and isinstance(key_node.op, ast.Not)
+        )
+        if boolean_key:
+            # A comparison/not selector can only look up True or False.  Unreachable table entries
+            # (and a default hidden behind a complete True/False table) cannot make the choice
+            # meaningful merely by containing a different literal.
+            value_nodes = [entries[key] for key in (True, False) if key in entries]
+            default_reachable = True not in entries or False not in entries
+        else:
+            value_nodes = list(entries.values())
+            default_reachable = True
+        if default_reachable:
+            if default_node is not None:
+                value_nodes.append(default_node)
+            elif has_default:
+                value_nodes.append(None)  # ``dict.get`` can fall through to its implicit None
+        if not self._meaningful_choice_outcomes(value_nodes):
+            return "U"
         for value_node in value_nodes:
+            if value_node is None:
+                continue
             value_shape = self.shape(value_node)
             if _shape_grounded(value_shape) or self._control_or_goal_option_constant(value_node):
                 continue
@@ -2073,6 +2309,9 @@ class ProvenanceEvaluator:
         return None
 
     def _valid_label_comparison(self, node: ast.AST, labels: list[str]) -> bool:
+        return self._valid_contestant_comparison(node, labels)
+
+    def _valid_contestant_comparison(self, node: ast.AST, labels: list[str]) -> bool:
         if not isinstance(node, ast.Compare) or len(node.ops) != 1 or len(node.comparators) != 1:
             return False
         if not isinstance(node.ops[0], (ast.Lt, ast.LtE, ast.Gt, ast.GtE)):

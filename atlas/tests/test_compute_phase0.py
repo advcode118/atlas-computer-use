@@ -66,6 +66,28 @@ def test_re_extract_rejects_backtracking_or_oversized_patterns(pattern):
         evaluate(f're_extract("aaaaaaaa", r"{pattern}")', {})
 
 
+@pytest.mark.parametrize("pattern", [
+    r"(?i)(foo|bar)+",
+    r"(?i)(ab|cd){2,4}",
+    r"(?i)(k|x)+",
+    r"(?i)(?u:(foo|bar)+)",
+])
+def test_re_extract_rejects_ignorecase_quantified_alternation(pattern):
+    with pytest.raises(ComputeError):
+        evaluate(f're_extract("foobar", r"{pattern}")', {})
+
+
+def test_re_extract_safe_non_ignorecase_patterns_pass():
+    assert evaluate(
+        r're_extract(text, r"(\d{4}-\d{2}-\d{2})", 1)',
+        {"text": "released 2024-02-03"},
+    ) == "2024-02-03"
+    assert evaluate(
+        r're_extract(text, r"^([A-Za-z0-9_]+[?!]?)", 1)',
+        {"text": "zero? → true or false"},
+    ) == "zero?"
+
+
 def test_re_extract_rejects_nonstring_and_oversized_patterns_and_text():
     with pytest.raises(ComputeError):
         evaluate('re_extract("abc", 1)')
@@ -166,6 +188,143 @@ def test_simple_ifexp_with_grounded_boolean_comparison_and_goal_labels_is_ground
     assert analysis.origin_shape == frozenset({"read.bmp", "read.gzip"})
 
 
+def test_distinct_binary_and_nested_goal_labels_are_grounded():
+    binary = analyze(
+        "'A' if x > y else 'B'",
+        {"x": 2, "y": 1},
+        {"x": frozenset({"read.x"}), "y": frozenset({"read.y"})},
+        "Return branch_taken (string exactly 'A' or 'B').",
+    )
+    assert binary.value == "A"
+    assert binary.provenance == "G"
+    assert binary.origin_shape == frozenset({"read.x", "read.y"})
+
+    nested = analyze(
+        "'high' if x > 10 else ('mid' if x > 5 else 'low')",
+        {"x": 7},
+        {"x": frozenset({"read.x"})},
+        "Return band (string exactly 'high' or 'mid' or 'low').",
+    )
+    assert nested.value == "mid"
+    assert nested.provenance == "G"
+    assert nested.origin_shape == frozenset({"read.x"})
+
+
+def test_quoted_winner_labels_keep_contestant_comparison_validation():
+    goal = "Which of 'Alpha' or 'Beta' is larger?"
+    inputs = {"left": 2, "right": 1}
+    origins = {"left": frozenset({"left.output.n"}), "right": frozenset({"right.output.n"})}
+
+    def binding(swapped=False):
+        expected = {
+            "Alpha": {"right.output.n" if swapped else "left.output.n"},
+            "Beta": {"left.output.n" if swapped else "right.output.n"},
+        }
+        return lambda paths, label, _peer, _contestants: set(paths) == expected.get(label, set())
+
+    legitimate = evaluate_with_provenance(
+        "'Alpha' if left > right else 'Beta'",
+        inputs,
+        input_origins=origins,
+        goal_text=goal,
+        label_binding=binding(),
+    )
+    assert legitimate.value == "Alpha"
+    assert legitimate.provenance == "G"
+
+    swapped = evaluate_with_provenance(
+        "'Alpha' if left > right else 'Beta'",
+        inputs,
+        input_origins=origins,
+        goal_text=goal,
+        label_binding=binding(swapped=True),
+    )
+    assert swapped.provenance == "U"
+
+    tied = evaluate_with_provenance(
+        "'Alpha' if left > right else 'Beta'",
+        {"left": 1, "right": 1},
+        input_origins=origins,
+        goal_text=goal,
+        label_binding=binding(),
+    )
+    assert tied.provenance == "U"
+
+    nested_expression = "'none' if x < 0 else ('Alpha' if left > right else 'Beta')"
+    nested_inputs = {"x": 1, **inputs}
+    nested_origins = {"x": frozenset({"read.x"}), **origins}
+    nested_valid = evaluate_with_provenance(
+        nested_expression,
+        nested_inputs,
+        input_origins=nested_origins,
+        goal_text="Pick exactly 'none', 'Alpha', or 'Beta'; which of 'Alpha' or 'Beta' is larger?",
+        label_binding=binding(),
+    )
+    assert nested_valid.value == "Alpha"
+    assert nested_valid.provenance == "G"
+
+    nested_swapped = evaluate_with_provenance(
+        nested_expression,
+        nested_inputs,
+        input_origins=nested_origins,
+        goal_text="Pick exactly 'none', 'Alpha', or 'Beta'; which of 'Alpha' or 'Beta' is larger?",
+        label_binding=binding(swapped=True),
+    )
+    assert nested_swapped.provenance == "U"
+
+
+def test_bool_dispatch_winner_labels_keep_contestant_comparison_validation():
+    goal = "Which of 'Alpha' or 'Beta' is larger?"
+    inputs = {"left": 2, "right": 1}
+    origins = {"left": frozenset({"left.output.n"}), "right": frozenset({"right.output.n"})}
+
+    def binding(swapped=False):
+        expected = {
+            "Alpha": {"right.output.n" if swapped else "left.output.n"},
+            "Beta": {"left.output.n" if swapped else "right.output.n"},
+        }
+        return lambda paths, label, _peer, _contestants: set(paths) == expected.get(label, set())
+
+    for expression in (
+        "{True: 'Alpha', False: 'Beta'}[left > right]",
+        "{True: 'Alpha', False: 'Beta'}.get(left > right)",
+    ):
+        legitimate = evaluate_with_provenance(
+            expression,
+            inputs,
+            input_origins=origins,
+            goal_text=goal,
+            label_binding=binding(),
+        )
+        assert legitimate.value == "Alpha"
+        assert legitimate.provenance == "G"
+
+        swapped = evaluate_with_provenance(
+            expression,
+            inputs,
+            input_origins=origins,
+            goal_text=goal,
+            label_binding=binding(swapped=True),
+        )
+        assert swapped.provenance == "U"
+
+
+@pytest.mark.parametrize("expression", [
+    "'A' if x > 0 else 'A'",
+    "'A' if x > 0 else ('A' if x > 10 else 'A')",
+])
+def test_vacuous_ifexp_with_identical_quoted_labels_fails_closed(expression):
+    analysis = analyze(
+        expression,
+        {"x": 7},
+        {"x": frozenset({"read.x"})},
+        "Return branch_taken (string exactly 'A' or 'B').",
+    )
+    assert analysis.value == "A"
+    assert analysis.provenance != "G"
+    assert analysis.origin_shape != frozenset({"read.x"})
+
+
 def test_legacy_label_validator_entrypoint_also_supports_nested_conditionals():
     expression = "'low' if x < 0 else ('middle' if y < 10 else 'high')"
     inputs = {"x": 5, "y": 6}
@@ -256,6 +415,23 @@ def test_bool_dict_dispatch_with_grounded_key_and_goal_labels_is_grounded():
     assert analysis.origin_shape == frozenset({"read.counts_equal"})
 
 
+@pytest.mark.parametrize("expression", [
+    "{True: 'equal_counts_last_page', False: 'equal_counts_last_page'}[counts_equal]",
+    "{True: 'equal_counts_last_page', False: 'equal_counts_last_page'}.get(counts_equal, 'equal_counts_last_page')",
+    "{True: 'equal_counts_last_page', False: 'equal_counts_last_page'}.get(counts_equal, 'unequal_counts_page_two')",
+])
+def test_constant_output_dict_dispatch_fails_closed(expression):
+    analysis = analyze(
+        expression,
+        {"counts_equal": True},
+        {"counts_equal": frozenset({"read.counts_equal"})},
+        DISPATCH_GOAL,
+    )
+    assert analysis.value == "equal_counts_last_page"
+    assert analysis.provenance != "G"
+    assert analysis.origin_shape != frozenset({"read.counts_equal"})
+
+
 def test_string_key_dict_dispatch_and_get_with_default_are_grounded():
     goal = "Return size_band (string exactly 'lower_band' or 'upper_band')."
     direct = analyze(
@@ -312,6 +488,27 @@ def test_dict_dispatch_invented_or_ungrounded_values_fail_closed(expression, inp
     )
     assert analysis.provenance != "G"
     assert analysis.origin_shape is None
+
+
+def test_bool_comparison_dispatch_ignores_unreachable_entries_and_defaults():
+    goal = "Return size_band (string exactly 'lower_band' or 'upper_band')."
+    unreachable_entries = analyze(
+        "{'small': 'lower_band', 'large': 'upper_band'}.get(left > right)",
+        {"left": 2, "right": 1},
+        {"left": frozenset({"read.left"}), "right": frozenset({"read.right"})},
+        goal,
+    )
+    assert unreachable_entries.value is None
+    assert unreachable_entries.provenance != "G"
+
+    unreachable_default = analyze(
+        "{True: 'lower_band', False: 'lower_band'}.get(left > right, 'upper_band')",
+        {"left": 2, "right": 1},
+        {"left": frozenset({"read.left"}), "right": frozenset({"read.right"})},
+        goal,
+    )
+    assert unreachable_default.value == "lower_band"
+    assert unreachable_default.provenance != "G"
 
 
 def test_dict_dispatch_ungrounded_key_fails_closed_even_with_goal_labels():
