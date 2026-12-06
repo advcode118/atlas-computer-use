@@ -285,10 +285,11 @@ def diagnose_finish_refusal(
             fast_fail_external=False,
             summary="finish result contains literal or ungrounded values",
             repair_hint=(
-                f"Replace raw literal(s) at {path_text} with @<step>.output... refs or a compute action over "
-                "verified outputs. Derive conditional labels/winners/branches in compute via a ternary "
-                "(e.g. a['name'] if x > y else b['name'], or 'label_a' if cond else 'label_b' using verbatim "
-                f"goal labels) and reference @calc.output. Available refs: {refs_text}."
+                f"At {path_text}, use @<step>.output... or compute derived labels/values from verified outputs; "
+                "never retype literals. Reference @calc.output in finish.result. Use grounded IfExp (ternary) "
+                "('label_a' if cond else 'label_b', exact goal-quoted labels), date_iso(x), "
+                "re_extract(x, pattern), ascii_hex(x), or split(x, ' ')[0]. "
+                f"Refs: {refs_text}."
             ),
             details=details,
         )

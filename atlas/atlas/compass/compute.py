@@ -10,6 +10,7 @@ import ast
 import math
 import operator
 import re
+import warnings
 from dataclasses import dataclass
 from datetime import date, datetime
 from email.utils import parsedate_to_datetime
@@ -290,6 +291,34 @@ def _text_value(value: Any, caller: str) -> str:
     return value
 
 
+def _inline_dispatch_entry_nodes(table_node: ast.Dict) -> dict[Any, ast.AST] | None:
+    if len(table_node.keys) > _MAX_ITEMS:
+        return None
+    entries: dict[Any, ast.AST] = {}
+    for key_node, value_node in zip(table_node.keys, table_node.values):
+        if key_node is None or not isinstance(key_node, ast.Constant):
+            return None
+        key = key_node.value
+        if not isinstance(key, (str, bool)):
+            return None
+        entries[key] = value_node
+    return entries
+
+
+def _dict_dispatch_parts(node: ast.AST) -> tuple[ast.Dict, ast.AST, ast.AST | None, bool] | None:
+    if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Dict):
+        return node.value, node.slice, None, False
+    if not isinstance(node, ast.Call):
+        return None
+    func = node.func
+    if not (isinstance(func, ast.Attribute) and func.attr == "get" and isinstance(func.value, ast.Dict)):
+        return None
+    if node.keywords or len(node.args) not in (1, 2):
+        return None
+    default_node = node.args[1] if len(node.args) == 2 else None
+    return func.value, node.args[0], default_node, True
+
+
 def get(obj: Any, path: Any, default: Any = None) -> Any:
     """Read a bounded field path, returning ``default`` for a missing key, index, or None object."""
     if _plain_int(path):
@@ -381,6 +410,171 @@ def split(x: Any, sep: Any = None) -> list[str]:
     if predicted > _MAX_ITEMS:
         raise ComputeError("split output exceeds safety size limit")
     return _check_size(text.split(sep))
+
+
+_MAX_REGEX_PATTERN = 160
+_MAX_REGEX_REPEAT = 256
+_MAX_REGEX_VARIABLE_REPEATS = 1
+_REGEX_REPEAT_OPS = {"MAX_REPEAT", "MIN_REPEAT", "POSSESSIVE_REPEAT"}
+_REGEX_ALLOWED_OPS = {
+    "LITERAL", "NOT_LITERAL", "ANY", "ANY_ALL", "IN", "CATEGORY", "AT",
+    "SUBPATTERN", "BRANCH", "MAX_REPEAT", "MIN_REPEAT", "POSSESSIVE_REPEAT",
+    "GROUPREF", "GROUPREF_EXISTS", "ASSERT", "ASSERT_NOT",
+}
+
+
+def _parse_re_extract_pattern(pattern: str):
+    try:
+        from re import _parser as regex_parser
+    except ImportError:  # pragma: no cover - compatibility with older supported interpreters
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            import sre_parse as regex_parser
+    try:
+        return regex_parser, regex_parser.parse(pattern)
+    except re.error as e:
+        raise ComputeError(f"invalid re_extract pattern: {e}") from e
+
+
+def _regex_ops_nullable(ops) -> bool:
+    for op, arg in ops:
+        name = str(op)
+        if name == "AT":
+            continue
+        if name in _REGEX_REPEAT_OPS:
+            minimum, _maximum, subops = arg
+            if minimum == 0:
+                continue
+            if not _regex_ops_nullable(subops):
+                return False
+        elif name == "SUBPATTERN":
+            if not _regex_ops_nullable(arg[-1]):
+                return False
+        elif name == "BRANCH":
+            if not any(_regex_ops_nullable(branch) for branch in arg[1]):
+                return False
+        else:
+            return False
+    return True
+
+
+def _regex_case_variants(char: str) -> set[str]:
+    return {char, char.lower(), char.upper()}
+
+
+def _regex_in_literal_chars(items) -> set[str] | None:
+    chars: set[str] = set()
+    for op, arg in items:
+        if str(op) != "LITERAL":
+            return None
+        chars.update(_regex_case_variants(chr(arg)))
+    return chars
+
+
+def _regex_leading_chars(ops, depth: int = 0) -> set[str] | None:
+    if depth > 12:
+        return None
+    for op, arg in ops:
+        name = str(op)
+        if name == "AT":
+            continue
+        if name == "LITERAL":
+            return _regex_case_variants(chr(arg))
+        if name == "IN":
+            return _regex_in_literal_chars(arg)
+        if name == "SUBPATTERN":
+            return _regex_leading_chars(arg[-1], depth + 1)
+        if name in _REGEX_REPEAT_OPS:
+            minimum, _maximum, subops = arg
+            if minimum > 0:
+                return _regex_leading_chars(subops, depth + 1)
+            return None
+        return None
+    return None
+
+
+def _validate_regex_branch(branch_ops, sre_parse: Any, in_repeat: bool, state: dict[str, int]) -> None:
+    first_sets: list[set[str]] = []
+    for branch in branch_ops:
+        if _regex_ops_nullable(branch):
+            raise ComputeError("re_extract alternation with an empty branch is not allowed")
+        first = _regex_leading_chars(branch)
+        if not first:
+            raise ComputeError("re_extract alternation is too ambiguous to execute safely")
+        if any(first & earlier for earlier in first_sets):
+            raise ComputeError("re_extract alternation branches must have disjoint leading literals")
+        first_sets.append(first)
+        _validate_regex_ops(branch, sre_parse, in_repeat, state)
+
+
+def _validate_regex_ops(ops, sre_parse: Any, in_repeat: bool = False, state: dict[str, int] | None = None) -> None:
+    if state is None:
+        state = {"variable_repeats": 0}
+    for op, arg in ops:
+        name = str(op)
+        if name not in _REGEX_ALLOWED_OPS:
+            raise ComputeError(f"re_extract regex construct {name} is not allowed")
+        if name in {"GROUPREF", "GROUPREF_EXISTS"}:
+            raise ComputeError("re_extract backreferences are not allowed")
+        if name in {"ASSERT", "ASSERT_NOT"}:
+            raise ComputeError("re_extract lookaround assertions are not allowed")
+        if name == "BRANCH":
+            _validate_regex_branch(arg[1], sre_parse, in_repeat, state)
+        elif name in _REGEX_REPEAT_OPS:
+            if in_repeat:
+                raise ComputeError("re_extract nested quantifiers are not allowed")
+            minimum, maximum, subops = arg
+            if maximum != sre_parse.MAXREPEAT and maximum > _MAX_REGEX_REPEAT:
+                raise ComputeError("re_extract repeat count exceeds safety limit")
+            if _regex_ops_nullable(subops):
+                raise ComputeError("re_extract quantified pattern must not match the empty string")
+            if maximum == sre_parse.MAXREPEAT or minimum != maximum:
+                state["variable_repeats"] += 1
+                if state["variable_repeats"] > _MAX_REGEX_VARIABLE_REPEATS:
+                    raise ComputeError("re_extract allows at most one variable-width quantifier")
+            _validate_regex_ops(subops, sre_parse, True, state)
+        elif name == "SUBPATTERN":
+            _validate_regex_ops(arg[-1], sre_parse, in_repeat, state)
+
+
+def _validate_re_extract_pattern(pattern: Any) -> str:
+    if not isinstance(pattern, str):
+        raise ComputeError("re_extract pattern must be a string")
+    if len(pattern) > _MAX_REGEX_PATTERN:
+        raise ComputeError("re_extract pattern exceeds safety length limit")
+    sre_parse, parsed = _parse_re_extract_pattern(pattern)
+    _validate_regex_ops(list(parsed), sre_parse)
+    return pattern
+
+
+def re_extract(text: Any, pattern: Any, group: Any = 0) -> str:
+    """Extract one group with a deliberately restricted, backtracking-safe regex subset."""
+    value = _text_value(text, "re_extract")
+    pattern = _validate_re_extract_pattern(pattern)
+    if not _plain_int(group):
+        raise ComputeError("re_extract group must be an integer")
+    try:
+        match = re.search(pattern, value)
+    except re.error as e:
+        raise ComputeError(f"invalid re_extract pattern: {e}") from e
+    if match is None:
+        raise ComputeError("re_extract pattern did not match")
+    if group < 0 or group > (match.re.groups or 0):
+        raise ComputeError("re_extract group is out of range")
+    extracted = match.group(group)
+    if extracted is None:
+        raise ComputeError("re_extract group did not participate in the match")
+    return _check_size(extracted)
+
+
+def ascii_hex(text: Any) -> str:
+    """Encode a short pure-ASCII string as contiguous lowercase hexadecimal bytes."""
+    value = _text_value(text, "ascii_hex")
+    if len(value) > 256:
+        raise ComputeError("ascii_hex input exceeds safety size limit")
+    if not value.isascii():
+        raise ComputeError("ascii_hex input must contain only ASCII characters")
+    return value.encode("ascii").hex()
 
 
 def _any(values: Any) -> bool:
@@ -641,6 +835,8 @@ _FUNCTIONS = {
     "startswith": startswith,
     "endswith": endswith,
     "split": split,
+    "re_extract": re_extract,
+    "ascii_hex": ascii_hex,
     "any": _any,
     "all": _all,
     "zip": _zip_values,
@@ -888,6 +1084,85 @@ class OriginEvaluator:
     def _value(self, node: ast.AST) -> Any:
         return evaluate(ast.unparse(node), self.inputs)
 
+    def _selected_conditional_terminal(self, node: ast.IfExp) -> tuple[ast.AST | None, list[ast.AST], bool]:
+        guards: list[ast.AST] = []
+        current: ast.AST = node
+        while isinstance(current, ast.IfExp):
+            guards.append(current.test)
+            try:
+                take_body = bool(self._value(current.test))
+            except Exception:  # noqa: BLE001 - unresolved control flow is conservative
+                return None, guards, False
+            current = current.body if take_body else current.orelse
+        return current, guards, True
+
+    def _ifexp_shape(self, node: ast.IfExp) -> Any:
+        terminal, guards, resolved = self._selected_conditional_terminal(node)
+        if not resolved or terminal is None:
+            return _merge_origin_shapes([self.shape(node.body), self.shape(node.orelse)])
+        terminal_shape = self.shape(terminal)
+        guard_shapes = [self.shape(guard) for guard in guards]
+        guards_grounded = bool(guard_shapes) and all(
+            _origin_shape_state(shape) == "G" for shape in guard_shapes
+        )
+        control_literal = (isinstance(terminal, ast.Constant)
+                           and (terminal.value is None or isinstance(terminal.value, bool)))
+        validated_label = False
+        if isinstance(terminal, ast.Constant) and isinstance(terminal.value, str) and self.label_if_validator is not None:
+            try:
+                validated_label = bool(self.label_if_validator(node))
+            except Exception:  # noqa: BLE001 - label evidence fails closed
+                validated_label = False
+        if (control_literal or validated_label) and guards_grounded:
+            return _merge_origin_shapes(guard_shapes)
+        return terminal_shape
+
+    def _dict_dispatch_shape(self, node: ast.AST) -> Any:
+        parts = _dict_dispatch_parts(node)
+        if parts is None:
+            return None
+        table_node, key_node, default_node, has_default = parts
+        entries = _inline_dispatch_entry_nodes(table_node)
+        if entries is None:
+            return None
+        key_shape = self.shape(key_node)
+        constant_key = isinstance(key_node, ast.Constant) and isinstance(key_node.value, (str, bool))
+        if not constant_key and _origin_shape_state(key_shape) != "G":
+            return None
+        try:
+            key_value = self._value(key_node)
+            selected_node = entries.get(key_value)
+            found = key_value in entries
+        except Exception:  # noqa: BLE001 - dispatch key behavior cannot be proven
+            return None
+        if not found:
+            if not has_default:
+                return None
+            selected_node = default_node
+        if constant_key:
+            return frozenset() if selected_node is None else self.shape(selected_node)
+
+        validated = False
+        if self.label_if_validator is not None:
+            try:
+                validated = bool(self.label_if_validator(node))
+            except Exception:  # noqa: BLE001 - label evidence fails closed
+                validated = False
+        value_nodes = list(entries.values())
+        if default_node is not None:
+            value_nodes.append(default_node)
+        for value_node in value_nodes:
+            value_shape = self.shape(value_node)
+            if _origin_shape_state(value_shape) == "G":
+                continue
+            if isinstance(value_node, ast.Constant) and (value_node.value is None or isinstance(value_node.value, bool)):
+                continue
+            if validated and isinstance(value_node, ast.Constant) and isinstance(value_node.value, str):
+                continue
+            return None
+        selected_shape = frozenset() if selected_node is None else self.shape(selected_node)
+        return _merge_origin_shapes([key_shape, selected_shape])
+
     def shape(self, node: ast.AST) -> Any:
         if isinstance(node, ast.Expression):
             return self.shape(node.body)
@@ -905,25 +1180,7 @@ class OriginEvaluator:
                 out[key.value] = self.shape(child)
             return out
         if isinstance(node, ast.IfExp):
-            test_shape = self.shape(node.test)
-            try:
-                branch = node.body if self._value(node.test) else node.orelse
-                self._value(branch)
-            except Exception:  # noqa: BLE001 - unknown branch: use the conservative union
-                return _merge_origin_shapes([self.shape(node.body), self.shape(node.orelse)])
-            branch_shape = self.shape(branch)
-            if _origin_shape_state(test_shape) == "G":
-                control_literal = (isinstance(branch, ast.Constant)
-                                   and (branch.value is None or isinstance(branch.value, bool)))
-                validated_label = False
-                if isinstance(branch, ast.Constant) and isinstance(branch.value, str) and self.label_if_validator is not None:
-                    try:
-                        validated_label = bool(self.label_if_validator(node))
-                    except Exception:  # noqa: BLE001 - label evidence fails closed
-                        validated_label = False
-                if control_literal or validated_label:
-                    return _merge_origin_shapes([test_shape])
-            return branch_shape
+            return self._ifexp_shape(node)
         if isinstance(node, ast.BoolOp):
             try:
                 for index, value_node in enumerate(node.values):
@@ -936,6 +1193,8 @@ class OriginEvaluator:
                 pass
             return _merge_origin_shapes([self.shape(value) for value in node.values])
         if isinstance(node, ast.Subscript):
+            if _dict_dispatch_parts(node) is not None:
+                return self._dict_dispatch_shape(node)
             base = self.shape(node.value)
             try:
                 index = self._value(node.slice)
@@ -959,6 +1218,8 @@ class OriginEvaluator:
                 return base.get(node.attr)
             return base if isinstance(base, (set, frozenset)) else None
         if isinstance(node, ast.Call):
+            if _dict_dispatch_parts(node) is not None:
+                return self._dict_dispatch_shape(node)
             return self._call_shape(node)
         if isinstance(node, ast.BinOp):
             left, right = self.shape(node.left), self.shape(node.right)
@@ -1259,7 +1520,7 @@ _SELECTOR_HELPERS = {"first", "min", "max", "sorted"}
 _AGGREGATE_HELPERS = {"sum", "len", "round", "abs", "int", "float", "str", "bool", "list", "join", "pluck", "where"}
 _TRANSFORM_HELPERS = {
     "lower", "upper", "strip", "lstrip", "rstrip", "removeprefix", "removesuffix",
-    "startswith", "endswith", "split", "any", "all", "replace",
+    "startswith", "endswith", "split", "re_extract", "ascii_hex", "any", "all", "replace",
     "date_iso", "parse_date", "fromisoformat", "strptime", "date_diff_days", "days_between",
 }
 
@@ -1408,6 +1669,85 @@ class ProvenanceEvaluator:
     def _value(self, node: ast.AST) -> Any:
         return evaluate(ast.unparse(node), self.inputs)
 
+    def _goal_quoted_option_label(self, label: str) -> bool:
+        normalized = " ".join(label.split())
+        if not normalized or normalized != label or not _label_core_match_spans(label, self.goal_text):
+            return False
+        for quoted in re.finditer(r"(['\"])(.*?)\1", self.goal_text, flags=re.S):
+            if " ".join(quoted.group(2).split()) == normalized:
+                return True
+        return False
+
+    def _control_or_goal_option_constant(self, node: ast.AST) -> bool:
+        if not isinstance(node, ast.Constant):
+            return False
+        if node.value is None or isinstance(node.value, bool):
+            return True
+        return isinstance(node.value, str) and self._goal_quoted_option_label(node.value)
+
+    @staticmethod
+    def _conditional_parts(node: ast.IfExp) -> tuple[list[ast.AST], list[ast.AST]]:
+        tests: list[ast.AST] = []
+        terminals: list[ast.AST] = []
+
+        def walk(if_node: ast.IfExp) -> None:
+            tests.append(if_node.test)
+            for branch in (if_node.body, if_node.orelse):
+                if isinstance(branch, ast.IfExp):
+                    walk(branch)
+                else:
+                    terminals.append(branch)
+
+        walk(node)
+        return tests, terminals
+
+    def _selected_conditional_terminal(self, node: ast.IfExp) -> tuple[ast.AST | None, list[ast.AST], bool]:
+        guards: list[ast.AST] = []
+        current: ast.AST = node
+        while isinstance(current, ast.IfExp):
+            guards.append(current.test)
+            try:
+                take_body = bool(self._value(current.test))
+            except Exception:  # noqa: BLE001 - unresolved control flow is conservative
+                return None, guards, False
+            current = current.body if take_body else current.orelse
+        return current, guards, True
+
+    def _grounded_conditional_tree(self, node: ast.IfExp) -> bool:
+        tests, terminals = self._conditional_parts(node)
+        if any(not _shape_grounded(self.shape(test)) for test in tests):
+            return False
+        for terminal in terminals:
+            terminal_shape = self.shape(terminal)
+            if _shape_grounded(terminal_shape) or self._control_or_goal_option_constant(terminal):
+                continue
+            return False
+        return True
+
+    def _ifexp_shape(self, node: ast.IfExp) -> Any:
+        terminal, guards, resolved = self._selected_conditional_terminal(node)
+        if not resolved or terminal is None:
+            test_shape = self.shape(node.test)
+            body = self._label_selection_shape(node, node.body, test_shape)
+            orelse = self._label_selection_shape(node, node.orelse, test_shape)
+            return "G" if _shape_grounded(body) and _shape_grounded(orelse) else "U"
+
+        terminal_shape = self.shape(terminal)
+        if self._grounded_conditional_tree(node):
+            if isinstance(terminal, ast.Constant):
+                return "G"
+            return _shape_replace_goal_labels(terminal_shape, "G")
+
+        guard_shapes = [self.shape(guard) for guard in guards]
+        guards_grounded = bool(guard_shapes) and all(_shape_grounded(shape) for shape in guard_shapes)
+        if self.inherit_grounded_literals and guards_grounded and isinstance(terminal, ast.Constant):
+            return _derive(guard_shapes)
+        if len(guards) == 1:
+            return self._label_selection_shape(node, terminal, guard_shapes[0])
+        if _shape_has_goal_label(terminal_shape):
+            return _shape_replace_goal_labels(terminal_shape, "U")
+        return terminal_shape
+
     def shape(self, node: ast.AST) -> Any:
         if isinstance(node, ast.Expression):
             return self.shape(node.body)
@@ -1428,21 +1768,7 @@ class ProvenanceEvaluator:
                 out[key.value] = self.shape(value)
             return out
         if isinstance(node, ast.IfExp):
-            test_shape = self.shape(node.test)
-            try:
-                branch = node.body if self._value(node.test) else node.orelse
-                self._value(branch)
-            except Exception:  # noqa: BLE001 - unknown branch: grounded only if both branches are
-                body = self._label_selection_shape(node, node.body, test_shape)
-                orelse = self._label_selection_shape(node, node.orelse, test_shape)
-                return "G" if _shape_grounded(body) and _shape_grounded(orelse) else "U"
-            if _shape_grounded(test_shape):
-                control_literal = (isinstance(branch, ast.Constant)
-                                   and (branch.value is None or isinstance(branch.value, bool)))
-                selected_literal = self.inherit_grounded_literals and isinstance(branch, ast.Constant)
-                if control_literal or selected_literal:
-                    return _derive([test_shape])
-            return self._label_selection_shape(node, branch, test_shape)
+            return self._ifexp_shape(node)
         if isinstance(node, ast.BoolOp):
             try:
                 for i, value_node in enumerate(node.values):
@@ -1456,6 +1782,8 @@ class ProvenanceEvaluator:
             shapes = [self.shape(v) for v in node.values]
             return "G" if all(_shape_grounded(s) for s in shapes) else "U"
         if isinstance(node, ast.Subscript):
+            if _dict_dispatch_parts(node) is not None:
+                return self._dict_dispatch_shape(node)
             base = self.shape(node.value)
             index_node = node.slice
             constant_index = isinstance(index_node, ast.Constant) and isinstance(index_node.value, (str, int))
@@ -1484,6 +1812,8 @@ class ProvenanceEvaluator:
                 return "U"
             return base
         if isinstance(node, ast.Call):
+            if _dict_dispatch_parts(node) is not None:
+                return self._dict_dispatch_shape(node)
             return self._call_shape(node)
         if isinstance(node, ast.JoinedStr):
             formatted = []
@@ -1510,6 +1840,55 @@ class ProvenanceEvaluator:
             if isinstance(child, ast.expr):
                 children.append(self.shape(child))
         return _derive(children)
+
+    def _dict_dispatch_shape(self, node: ast.AST) -> Any:
+        parts = _dict_dispatch_parts(node)
+        if parts is None:
+            return "U"
+        table_node, key_node, default_node, has_default = parts
+        entries = _inline_dispatch_entry_nodes(table_node)
+        if entries is None:
+            return "U"
+        key_shape = self.shape(key_node)
+        constant_key = isinstance(key_node, ast.Constant) and isinstance(key_node.value, (str, bool))
+        if not constant_key and not _shape_grounded(key_shape):
+            return "U"
+
+        try:
+            key_value = self._value(key_node)
+            selected_node = entries.get(key_value)
+            found = key_value in entries
+        except Exception:  # noqa: BLE001 - an unhashable or unevaluable key cannot ground a dispatch
+            return "U"
+        if not found:
+            if not has_default:
+                return "U"
+            selected_node = default_node
+        if constant_key:
+            return "C" if selected_node is None else self.shape(selected_node)
+
+        value_nodes = list(entries.values())
+        if default_node is not None:
+            value_nodes.append(default_node)
+        for value_node in value_nodes:
+            value_shape = self.shape(value_node)
+            if _shape_grounded(value_shape) or self._control_or_goal_option_constant(value_node):
+                continue
+            return "U"
+
+        if selected_node is None:
+            return "G"
+        selected_shape = self.shape(selected_node)
+        if isinstance(selected_node, ast.Constant):
+            return "G"
+        return _shape_replace_goal_labels(selected_shape, "G")
+
+    def _valid_grounded_choice(self, node: ast.AST) -> bool:
+        if isinstance(node, ast.IfExp):
+            return self._grounded_conditional_tree(node) or self._valid_goal_label_if(node)
+        if _dict_dispatch_parts(node) is not None:
+            return self._dict_dispatch_shape(node) == "G"
+        return False
 
     def _label_selection_shape(self, if_node: ast.IfExp, branch: ast.AST, test_shape: Any) -> Any:
         """A goal label is evidence only for a valid candidate choice and comparison."""
@@ -1558,7 +1937,13 @@ class ProvenanceEvaluator:
                 return True
         return False
 
-    def _valid_goal_label_if(self, node: ast.IfExp) -> bool:
+    def _valid_goal_label_if(self, node: ast.AST) -> bool:
+        if isinstance(node, ast.IfExp) and self._grounded_conditional_tree(node):
+            return True
+        if _dict_dispatch_parts(node) is not None:
+            return self._dict_dispatch_shape(node) == "G"
+        if not isinstance(node, ast.IfExp):
+            return False
         cache_key = id(node)
         if cache_key in self._valid_goal_label_if_cache:
             return self._valid_goal_label_if_cache[cache_key]
@@ -2276,7 +2661,7 @@ def evaluate_with_provenance(expression: str, inputs: dict[str, Any] | None = No
     origin_shape = OriginEvaluator(
         input_origins,
         inputs,
-        label_if_validator=provenance_evaluator._valid_goal_label_if,
+        label_if_validator=provenance_evaluator._valid_grounded_choice,
     ).shape(tree)
     return ComputeAnalysis(value=value, provenance=provenance, origin_shape=origin_shape)
 
@@ -2525,6 +2910,22 @@ class _Evaluator:
             _validate_input_value(value, name)
         self.inputs = inputs
 
+    def _eval_inline_dict_dispatch(self, table_node: ast.Dict, key: Any, default: Any,
+                                   has_default: bool) -> Any:
+        entries = _inline_dispatch_entry_nodes(table_node)
+        if entries is None:
+            raise ComputeError("dict keys must be strings or booleans in dict-dispatch")
+        try:
+            value_node = entries.get(key, None)
+            found = key in entries
+        except TypeError as e:
+            raise ComputeError("dict-dispatch key is not hashable") from e
+        if found:
+            return _check_size(self.eval(value_node))
+        if has_default:
+            return _check_size(default)
+        raise ComputeError("dict-dispatch key is missing")
+
     def eval(self, node: ast.AST) -> Any:
         if isinstance(node, ast.Expression):
             return self.eval(node.body)
@@ -2622,6 +3023,9 @@ class _Evaluator:
                 parts.append(piece)
             return "".join(parts)
         if isinstance(node, ast.Subscript):
+            if isinstance(node.value, ast.Dict):
+                index = self.eval(node.slice)
+                return self._eval_inline_dict_dispatch(node.value, index, None, False)
             value = self.eval(node.value)
             index = self.eval(node.slice)
             try:
@@ -2638,6 +3042,15 @@ class _Evaluator:
                 return _check_size(value[node.attr])
             raise ComputeError("attribute access is allowed only on dict values")
         if isinstance(node, ast.Call):
+            if (isinstance(node.func, ast.Attribute) and node.func.attr == "get"
+                    and isinstance(node.func.value, ast.Dict)):
+                if node.keywords:
+                    raise ComputeError("dict-dispatch get does not accept keywords")
+                if len(node.args) not in (1, 2):
+                    raise ComputeError("dict-dispatch get expects a key and optional default")
+                key = self.eval(node.args[0])
+                default = self.eval(node.args[1]) if len(node.args) == 2 else None
+                return self._eval_inline_dict_dispatch(node.func.value, key, default, True)
             if isinstance(node.func, ast.Attribute) and node.func.attr == "join":
                 if node.keywords:
                     raise ComputeError("join method does not accept keywords")
@@ -2677,7 +3090,7 @@ class _Evaluator:
                     args.append(self.eval(arg_node))
             kwargs = {}
             for kw in node.keywords:
-                if kw.arg is None or kw.arg not in ("key", "reverse", "start", "ndigits", "sep", "default", "count", "chars", "prefix", "suffix"):
+                if kw.arg is None or kw.arg not in ("key", "reverse", "start", "ndigits", "sep", "default", "count", "chars", "prefix", "suffix", "group"):
                     raise ComputeError(f"keyword {kw.arg!r} is not allowed")
                 kwargs[kw.arg] = self.eval(kw.value)
             if fn is round:
