@@ -14,6 +14,7 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, unquote, urlencode, urlparse, urlunparse
 
 from .. import store
 from .safety import normalize_host
@@ -42,6 +43,276 @@ def _root_for_domain(root: Path | None, trust_domain: str | None) -> Path:
 
 def _canonical_json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=repr)
+
+
+RECORD_IDENTITY_SCHEMA = "atlas.record_identity/v1"
+_RECORD_BINDING_KINDS = frozenset({"url_path", "url_query", "hash_route", "dom_selector", "heading", "record_field"})
+# Pagination, result-window, ordering and generic filtering keys describe a view, never the record
+# addressed by that view. A binding on one of these keys is not record identity even when its value
+# happens to equal an item id (for example ``?limit=20`` does not address item 20).
+_NON_RECORD_QUERY_KEYS = frozenset({
+    "limit", "per_page", "perpage", "page_size", "pagesize", "results_per_page", "count",
+    "max_results", "maxresults", "offset", "cursor", "page", "p", "paged", "page_number",
+    "pagenum", "page_index", "pageindex", "sort", "sort_by", "sortby", "order", "order_by",
+    "orderby", "dir", "direction", "filter", "filters", "filtering",
+})
+
+
+def _identity_scalar_text(value: Any) -> str | None:
+    if value is None or isinstance(value, (bool, dict, list, tuple, set)):
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _identity_token(value: Any) -> str:
+    return "-".join(re.findall(r"[a-z0-9]+", str(value or "").casefold()))
+
+
+def _identity_values_match(left: Any, right: Any) -> bool:
+    left_text = _identity_scalar_text(left)
+    right_text = _identity_scalar_text(right)
+    if left_text is None or right_text is None:
+        return False
+    if left_text == right_text:
+        return True
+    left_token = _identity_token(left_text)
+    return bool(left_token) and left_token == _identity_token(right_text)
+
+
+def canonical_record_identity_url(value: Any) -> str:
+    """Canonical scheme/host/path/ordered-query/hash-route spelling for a record-identity URL.
+
+    ``parse_qsl(..., keep_blank_values=True)`` is deliberately kept as an ordered list of pairs:
+    duplicate keys and their value sequence remain significant. Fragments are never dropped, so
+    stable ``#/items/42`` and ``#!/section/a`` routes remain part of record identity.
+    """
+    text = str(value or "").strip()
+    try:
+        parsed = urlparse(text)
+        port = parsed.port
+    except ValueError as e:
+        raise ValueError(f"record-identity URL is invalid: {e}") from e
+    scheme = parsed.scheme.lower()
+    if scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("record-identity URL must be an absolute http(s) URL without userinfo")
+    host = parsed.hostname.lower().rstrip(".")
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    if port is not None and not (scheme == "http" and port == 80) and not (scheme == "https" and port == 443):
+        host = f"{host}:{port}"
+    path = parsed.path or "/"
+    query_pairs = parse_qsl(parsed.query, keep_blank_values=True)
+    query = urlencode(query_pairs, doseq=True)
+    return urlunparse((scheme, host, path, "", query, parsed.fragment))
+
+
+def _canonical_record_identity_parts(value: Any) -> tuple[Any, ...] | None:
+    try:
+        canonical = canonical_record_identity_url(value)
+    except (TypeError, ValueError):
+        return None
+    parsed = urlparse(canonical)
+    return (
+        parsed.scheme,
+        parsed.netloc,
+        parsed.path or "/",
+        tuple(parse_qsl(parsed.query, keep_blank_values=True)),
+        parsed.fragment,
+    )
+
+
+def sanitize_record_identity(value: Any) -> dict[str, Any] | None:
+    """Copy only the leaf-owned record-identity contract fields, dropping all provenance extras."""
+    if not isinstance(value, dict) or value.get("schema") != RECORD_IDENTITY_SCHEMA:
+        return None
+    source = value.get("source_url")
+    canonical = value.get("canonical_url")
+    if not isinstance(source, str) or not source.strip() or not isinstance(canonical, str) or not canonical.strip():
+        return None
+    out: dict[str, Any] = {
+        "schema": RECORD_IDENTITY_SCHEMA,
+        "source_url": source.strip(),
+        "canonical_url": canonical.strip(),
+    }
+    selector = value.get("selector")
+    if isinstance(selector, str) and selector.strip():
+        out["selector"] = selector.strip()
+    record_key = value.get("record_key")
+    if _identity_scalar_text(record_key) is not None:
+        out["record_key"] = record_key
+    bindings: list[dict[str, Any]] = []
+    for row in value.get("bindings") if isinstance(value.get("bindings"), list) else []:
+        if not isinstance(row, dict):
+            continue
+        copied: dict[str, Any] = {}
+        param = row.get("param")
+        if isinstance(param, str) and param.strip():
+            copied["param"] = param.strip()
+        if _identity_scalar_text(row.get("value")) is not None:
+            copied["value"] = row.get("value")
+        kind = row.get("kind")
+        if isinstance(kind, str) and kind.strip():
+            copied["kind"] = kind.strip()
+        locator = row.get("locator")
+        if isinstance(locator, str) and locator.strip():
+            copied["locator"] = locator.strip()
+        elif isinstance(locator, int) and not isinstance(locator, bool):
+            copied["locator"] = str(locator)
+        if copied:
+            bindings.append(copied)
+    out["bindings"] = bindings
+    return out
+
+
+def receipt_record_identity(receipt: Any) -> dict[str, Any] | None:
+    """Read the leaf-owned contract from a receipt object/dict, including the pre-field evidence bridge."""
+    candidate = None
+    if isinstance(receipt, dict):
+        candidate = receipt.get("record_identity")
+        if candidate is None and isinstance(receipt.get("raw_contract"), dict):
+            candidate = receipt["raw_contract"].get("record_identity")
+    else:
+        candidate = getattr(receipt, "record_identity", None)
+    evidence = receipt.get("evidence") if isinstance(receipt, dict) else getattr(receipt, "evidence", None)
+    if candidate is None and isinstance(evidence, dict):
+        candidate = evidence.get("record_identity")
+    return sanitize_record_identity(candidate)
+
+
+def _query_binding_consistent(pairs: tuple[tuple[str, str], ...], locator: str, value: Any) -> bool:
+    matches = [item_value for key, item_value in pairs if key == locator]
+    return bool(matches) and any(_identity_values_match(value, item_value) for item_value in matches)
+
+
+def _path_binding_consistent(path: str, value: Any) -> bool:
+    segments = [unquote(segment) for segment in path.split("/") if segment]
+    return any(_identity_values_match(value, segment) for segment in segments)
+
+
+def _hash_binding_consistent(fragment: str, value: Any) -> bool:
+    route = unquote(fragment[1:] if fragment.startswith("!") else fragment)
+    pieces = [piece for piece in re.split(r"[/=]", route) if piece]
+    return bool(fragment) and (_identity_values_match(value, route) or any(
+        _identity_values_match(value, piece) for piece in pieces
+    ))
+
+
+def validate_record_identity(value: Any, *, expected_params: dict[str, Any] | None = None,
+                             final_url: Any = None) -> dict[str, Any] | None:
+    """Validate and normalize one explicit leaf-level record-identity contract.
+
+    This never infers identity from a URL or page text. It verifies only that the leaf's declared
+    contract is structurally explicit, internally consistent with its declared URL locations, and
+    complete for the exact create-action params being pinned.
+    """
+    if isinstance(value, dict) and isinstance(value.get("bindings"), list):
+        for raw_row in value["bindings"]:
+            if isinstance(raw_row, dict) and raw_row.get("path") is not None:
+                if str(raw_row.get("path")).strip() != str(raw_row.get("kind") or ""):
+                    return None
+    identity = sanitize_record_identity(value)
+    if identity is None:
+        return None
+    if final_url is not None and identity["source_url"] != str(final_url or ""):
+        return None
+    source_parts = _canonical_record_identity_parts(identity["source_url"])
+    canonical_parts = _canonical_record_identity_parts(identity["canonical_url"])
+    if source_parts is None or canonical_parts is None or source_parts != canonical_parts:
+        return None
+    _scheme, _host, path, query_pairs, fragment = source_parts
+    rows = identity.get("bindings")
+    if not isinstance(rows, list) or not rows:
+        return None
+    validated: list[dict[str, Any]] = []
+    for row in rows:
+        param = row.get("param")
+        kind = row.get("kind")
+        locator = row.get("locator")
+        val = row.get("value")
+        if not isinstance(param, str) or not param.strip():
+            return None
+        if kind not in _RECORD_BINDING_KINDS:  # row/donor_url and every inferred path are rejected here
+            return None
+        binding_path = row.get("path")
+        if binding_path is not None and str(binding_path).strip() != str(kind):
+            # ``path`` is a legacy/alternate spelling of the binding kind.  Rejecting a mismatch (and
+            # therefore row/donor_url spellings too) prevents an inference-side channel around kind.
+            return None
+        if _identity_scalar_text(val) is None or _identity_scalar_text(locator) is None:
+            return None
+        locator_text = str(locator).strip()
+        if kind == "url_query":
+            query_key = locator_text.casefold()
+            if query_key in _NON_RECORD_QUERY_KEYS or query_key.startswith(("filter[", "filter_")):
+                return None
+            if not _query_binding_consistent(query_pairs, locator_text, val):
+                return None
+        elif kind == "url_path" and not _path_binding_consistent(path, val):
+            return None
+        elif kind == "hash_route" and not _hash_binding_consistent(fragment, val):
+            return None
+        validated.append({
+            "param": param.strip(),
+            "value": val,
+            "kind": kind,
+            "locator": locator_text,
+        })
+    if expected_params is not None:
+        expected: dict[str, str] = {}
+        if not isinstance(expected_params, dict) or not expected_params:
+            return None
+        for name, param_value in expected_params.items():
+            if not isinstance(name, str):
+                return None
+            text = _identity_scalar_text(param_value)
+            if text is None:
+                return None
+            expected[name] = text
+        by_param: dict[str, dict[str, Any]] = {}
+        for row in validated:
+            if row["param"] in by_param:
+                return None
+            by_param[row["param"]] = row
+        if set(by_param) != set(expected):
+            return None
+        for name, expected_value in expected.items():
+            if not _identity_values_match(by_param[name]["value"], expected_value):
+                return None
+    out = dict(identity)
+    out["canonical_url"] = canonical_record_identity_url(identity["source_url"])
+    out["bindings"] = validated
+    return out
+
+
+def _record_identity_key(identity: dict[str, Any]) -> Any:
+    parts = _canonical_record_identity_parts(identity.get("source_url"))
+    bindings = sorted(
+        (
+            str(row.get("param")),
+            str(row.get("value")),
+            str(row.get("kind")),
+            str(row.get("locator")),
+        )
+        for row in identity.get("bindings") or []
+    )
+    record_key = _identity_scalar_text(identity.get("record_key"))
+    return (
+        parts,
+        str(identity.get("selector") or ""),
+        record_key,
+        tuple(bindings),
+    )
+
+
+def record_identity_matches(pinned: Any, current: Any, *, expected_params: dict[str, Any] | None = None,
+                            final_url: Any = None) -> bool:
+    """Strict equality of two validated record-identity contracts for the same exact params."""
+    expected = validate_record_identity(pinned, expected_params=expected_params)
+    if expected is None:
+        return False
+    observed = validate_record_identity(current, expected_params=expected_params, final_url=final_url)
+    return observed is not None and _record_identity_key(expected) == _record_identity_key(observed)
 
 
 def cache_root() -> Path:

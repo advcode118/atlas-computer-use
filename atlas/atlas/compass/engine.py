@@ -80,7 +80,7 @@ Action types:
    len, sum, min, max, sorted, round, abs, int (including int(s, base) such as int(s, 16)), float, str, bool, list,
    pluck, where, first, join, get, replace, lower, upper, strip, lstrip, rstrip, removeprefix, removesuffix,
    startswith, endswith, split, any, all, zip, enumerate, date_iso,
-   date_diff_days, parse_date, fromisoformat, strptime, days_between.
+   date_diff_days, parse_date, fromisoformat, strptime, days_between, re_extract, ascii_hex.
    For sorted/min/max/sum, key may be a field-path string; pluck(rows, "field") extracts a field list,
    where(rows, "field", "<", value) filters, and get(row, "field", None) reads an optional field cleanly. get also accepts
    an integer list index, replace accepts an optional count, and strip/lstrip/rstrip accept optional chars.
@@ -101,7 +101,8 @@ References and dependencies:
 - A reference may only point to a successful earlier action. If it cannot resolve, the action will not execute.
 
 Planning rules:
-- Prefer callable verified actions shown by inspect_site. Use call_action when one fits, create_action when no action fits but the capability is reusable, and run_step only for one-off leaf work. For an unmapped read-only host where start_url is already known, emit run_step directly in Turn 1 (Atlas auto-bootstraps the map in <0.5s) instead of spending a separate ensure_map turn first.
+- Turn 1 context may include preloaded_site_capabilities/site_inventory for goal hosts, read synchronously from Atlas's local store with no network I/O. When a host is covered there, do not emit a redundant inspect_site for it; dispatch independent call_action/create_action/run_step work directly.
+- Prefer callable verified actions shown by inspect_site or the preloaded capabilities. Use call_action when one fits, create_action when no action fits but the capability is reusable, and run_step only for one-off leaf work. For an unmapped read-only host where start_url is already known, emit run_step directly in Turn 1 (Atlas auto-bootstraps the map in <0.5s) instead of spending a separate ensure_map turn first.
 - Batch work aggressively: emit every independent leaf step in the same turn. Use dependencies only when a later
   action genuinely needs an earlier output or browser state. Do not spend extra turns on independent reads.
 - Check "already_verified_facts" before planning a leaf. Never ask again for data already verified there.
@@ -113,6 +114,9 @@ Planning rules:
 - To name a winner or group label, prefer selecting a field of the winning verified record (for example,
   rowA["title"] if a > b else rowB["title"]); that form stays grounded through receipt origins. Quoted labels
   that appear verbatim in the goal are a fallback for a two-way comparison, never a substitute for evidence.
+- Normalize decorated dates with date_iso(...), and strip trailing signature/prose decorations in compute with
+  re_extract(...) or split(...) so every returned field is a clean atomic value. Use compute (IfExp, re_extract,
+  ascii_hex, date_iso) for every derived branch/winner/label field, then reference @calc.output in finish.result.
 - For comparative, date-gap, arithmetic, or multi-field answers, extract the underlying facts first, then use one
   compute action (e.g. date_iso/date_diff_days) to calculate the derived value, and ALWAYS return a structured JSON object in finish containing BOTH
   the extracted source values (e.g. both underlying release dates or counts) AND the computed result (e.g. days_between or diff)
@@ -182,6 +186,7 @@ _COMPUTE_INPUT_FUNCTIONS = {
     "pluck", "where", "first", "join", "get", "replace", "lower", "upper", "strip", "lstrip", "rstrip",
     "removeprefix", "removesuffix", "startswith", "endswith", "split", "any", "all",
     "zip", "enumerate", "date_iso", "date_diff_days", "parse_date", "fromisoformat", "strptime", "days_between",
+    "re_extract", "ascii_hex",
 }
 
 
@@ -1061,7 +1066,7 @@ class CompassEngine:
         session_factory: Callable | None = None,
         close_session: Callable | None = None,
         commit_approved: bool = False,
-        max_parallel: int = 3,
+        max_parallel: int = 4,
         max_writes: int = 3,
         planner_timeout_s: float = 180.0,
         late_join_grace_s: float = _DEFAULT_LATE_JOIN_GRACE_S,
@@ -2069,28 +2074,48 @@ class CompassEngine:
                     rec_for_create = self.values.get(parsed.id) or {}
                     created = rec_for_create.get("action") if isinstance(rec_for_create.get("action"), dict) else {}
                     created_action_id = str(created.get("action_id") or "")
-                    if not created_action_id:
-                        self._plan_save_ineligibility = "create_action_not_callable"
-                        return False
-                    converted = {
-                        "type": "call_action",
-                        "id": parsed.id,
-                        "action_id": created_action_id,
-                        "params": copy.deepcopy(parsed.params or self._create_action_params.get(parsed.id) or {}),
-                        "task_kind": "extract_value",
-                        "effect_class": "read_only",
-                    }
-                    created_sig = created.get("signature") if isinstance(created.get("signature"), dict) else {}
-                    if isinstance(created_sig.get("param_aliases"), dict) and created_sig.get("param_aliases"):
-                        converted["param_aliases"] = copy.deepcopy(created_sig["param_aliases"])
-                        converted["fixed_params"] = copy.deepcopy(created_sig.get("fixed_params") or {})
-                    converted["contract_key"] = str(created_sig.get("contract_key") or "")
-                    if parsed.auth_state:
-                        # The auth-qualified action_id alone is not enough: call_action validates that
-                        # its explicit auth_state agrees with that key before execution.
-                        converted["auth_state"] = parsed.auth_state
-                    if payload.get("depends_on"):
-                        converted["depends_on"] = list(payload.get("depends_on") or [])
+                    if created_action_id:
+                        converted = {
+                            "type": "call_action",
+                            "id": parsed.id,
+                            "action_id": created_action_id,
+                            "params": copy.deepcopy(parsed.params or self._create_action_params.get(parsed.id) or {}),
+                            "task_kind": "extract_value",
+                            "effect_class": "read_only",
+                        }
+                        created_sig = created.get("signature") if isinstance(created.get("signature"), dict) else {}
+                        if isinstance(created_sig.get("param_aliases"), dict) and created_sig.get("param_aliases"):
+                            converted["param_aliases"] = copy.deepcopy(created_sig["param_aliases"])
+                            converted["fixed_params"] = copy.deepcopy(created_sig.get("fixed_params") or {})
+                        converted["contract_key"] = str(created_sig.get("contract_key") or "")
+                        if parsed.auth_state:
+                            # The auth-qualified action_id alone is not enough: call_action validates that
+                            # its explicit auth_state agrees with that key before execution.
+                            converted["auth_state"] = parsed.auth_state
+                        if payload.get("depends_on"):
+                            converted["depends_on"] = list(payload.get("depends_on") or [])
+                    else:
+                        # A fresh read is cacheable only through the leaf's explicit record-identity
+                        # contract. Compass deliberately does not infer identity from URLs or page text.
+                        receipt_probe = trace.receipt if isinstance(trace.receipt, dict) else {}
+                        expected_params = copy.deepcopy(self._create_action_params.get(parsed.id) or parsed.params or {})
+                        pinned_identity = plan_cache.validate_record_identity(
+                            receipt_probe.get("record_identity"),
+                            expected_params=expected_params,
+                            final_url=receipt_probe.get("final_url"),
+                        )
+                        if pinned_identity is None:
+                            self._plan_save_ineligibility = "create_action_not_callable"
+                            return False
+                        if self._unaudited_physical_map:
+                            self._plan_save_ineligibility = "unaudited_physical_map"
+                            return False
+                        converted = copy.deepcopy(payload)
+                        converted["type"] = "run_step"
+                        converted.pop("action_id", None)
+                        converted["fresh_read_replay"] = True
+                        converted["pinned_record_identity"] = copy.deepcopy(pinned_identity)
+                        converted["expected_params"] = copy.deepcopy(expected_params)
                     payload = converted
                     try:
                         parsed = CompassAction.from_dict(payload)
@@ -2237,6 +2262,22 @@ class CompassEngine:
             rewritten.append(action)
         return rewritten[:-1], rewritten[-1]
 
+    @staticmethod
+    def _fresh_read_record_identity_mismatch(action: CompassAction, public: dict[str, Any]) -> bool:
+        """Whether a replayed fresh read failed to re-prove the pinned leaf-owned record identity."""
+        if action.type != "run_step" or not isinstance(action.raw, dict) or action.raw.get("fresh_read_replay") is not True:
+            return False
+        expected_params = action.raw.get("expected_params")
+        if not isinstance(expected_params, dict) or not expected_params:
+            return True
+        public = public if isinstance(public, dict) else {}
+        return not plan_cache.record_identity_matches(
+            action.raw.get("pinned_record_identity"),
+            public.get("record_identity"),
+            expected_params=expected_params,
+            final_url=public.get("final_url"),
+        )
+
     def _replay_action_ok(self, action: CompassAction) -> bool:
         rec = self.values.get(action.id)
         if not isinstance(rec, dict) or rec.get("status") != "ok":
@@ -2367,6 +2408,19 @@ class CompassEngine:
                     if (public or self._replay_action_ok(action)) and self._receipt_replay_write_or_audit_unsafe(public):
                         raise PlanReplayError(
                             f"replayed read-only leaf {action.id} observed a write side effect or an incomplete request audit",
+                            action=action, spec=spec, receipt=public,
+                        )
+                # Astra round-3 ordering rule: every receipt in this parallel batch has passed the
+                # write/request-audit check above before any target-identity mismatch may fall back.
+                for action in ready:
+                    if action.type not in LEAF_ACTION_TYPES:
+                        continue
+                    trace = next((t for t in reversed(self.traces) if t.action_id == action.id), None)
+                    public = trace.receipt if trace is not None and isinstance(trace.receipt, dict) else {}
+                    if self._fresh_read_record_identity_mismatch(action, public):
+                        spec = prepared_specs.get(action.id)
+                        raise PlanReplayError(
+                            f"replayed fresh-read leaf {action.id} resolved to a different record; falling back to planning",
                             action=action, spec=spec, receipt=public,
                         )
                 for action in ready:
@@ -3138,14 +3192,22 @@ class CompassEngine:
         return json.dumps({"context_truncated": True, "observations_newest_last": [], "already_verified_facts": []})
 
     def _turn1_site_inventory(self, spec: GoalSpec) -> dict[str, Any]:
-        """Compact local host detail available before the first planner round-trip."""
+        """Compact local host detail available before the first planner round-trip.
+
+        ``inspect_site`` is a local store/catalog read by contract.  This preload never calls
+        ``ensure_map`` and never performs network I/O; it covers at most six explicitly in-scope
+        goal hosts and uses the anonymous key only (planner-selected auth states are not guessed).
+        """
         if self.planner_calls or self.traces:
             return {}
         inventory: dict[str, Any] = {}
-        for host in sorted(goal_hosts(spec.goal))[:16]:
+        scope = self._granted_scope
+        for host in sorted(goal_hosts(spec.goal))[:6]:
+            if (not self._reads_unrestricted and scope is not None and scope.hosts is not None
+                    and host not in scope.hosts):
+                continue
             try:
-                inspect_kwargs = {"refresh": True} if _callable_accepts_kwarg(self.registry.inspect_site, "refresh") else {}
-                report = self.registry.inspect_site(host, **inspect_kwargs)
+                report = self.registry.inspect_site(host)
                 if hasattr(report, "to_dict"):
                     body = report.to_dict()
                 elif isinstance(report, dict):
@@ -3154,6 +3216,7 @@ class CompassEngine:
                     body = {"output": report}
                 compact = self._compact_inspect_site_output(body)
                 if compact:
+                    compact["auth_state"] = compact.get("auth_state") or "anon"
                     inventory[host] = compact
             except Exception as exc:  # noqa: BLE001 - inventory is advisory; planning remains the authority
                 inventory[host] = {"inspect_error": type(exc).__name__}
@@ -3265,7 +3328,10 @@ class CompassEngine:
             "planner_errors_to_correct": self._planner_parse_errors[-4:],
         }
         if site_inventory:
+            # Keep the legacy inventory spelling for prompt compatibility while making the zero-network
+            # Turn-1 preload explicit to planners and prompt-cache consumers.
             ctx["site_inventory"] = site_inventory
+            ctx["preloaded_site_capabilities"] = site_inventory
         return self._serialize_planner_context(ctx)
 
     def _diagnostic_host(self, host: Any) -> str | None:
@@ -3603,6 +3669,24 @@ class CompassEngine:
         page_or_site = info.get("final_url") or info.get("site") or info.get("cache_key")
         return any(request_is_write_for_read_only(req, page_or_site) for req in requests)
 
+    @staticmethod
+    def _mapping_info_explicit_write_or_audit_unsafe(info: Any) -> bool:
+        """Contradicting hard evidence that even a clean-readonly attestation cannot override."""
+        if not isinstance(info, dict):
+            return True
+        if any(bool(info.get(key)) for key in (
+            "write_observed", "writes_observed", "mutation_observed", "mutating", "unsafe",
+            "audit_incomplete", "unaudited",
+        )):
+            return True
+        effect = str(info.get("effect_class") or "read_only").strip().casefold()
+        if effect != "read_only":
+            return True
+        evidence = info.get("evidence") if isinstance(info.get("evidence"), dict) else {}
+        requests = info.get("requests") or evidence.get("requests") or []
+        page_or_site = info.get("final_url") or info.get("site") or info.get("cache_key")
+        return any(request_is_write_for_read_only(req, page_or_site) for req in requests)
+
     def _prepare_ensure_map_action(self, action: CompassAction) -> dict[str, Any]:
         host = self._resolve_refs(action.host or action.site)
         if not host:
@@ -3756,10 +3840,13 @@ class CompassEngine:
             duration = time.monotonic() - t0
         m, info = result
         cache_hit = id(result) in cache_tokens or bool((info or {}).get("cached") or (info or {}).get("reused"))
-        if not cache_hit and (
-            not self._registry_uses_verified_readonly_automap()
-            or self._mapping_info_write_or_audit_unsafe(info)
-        ):
+        verified_readonly_automap = self._registry_uses_verified_readonly_automap()
+        readonly_audit_clean = isinstance(info, dict) and info.get("readonly_audit_clean") is True
+        explicit_write_or_audit_issue = self._mapping_info_explicit_write_or_audit_unsafe(info)
+        clean_physical_readonly_map = verified_readonly_automap and not explicit_write_or_audit_issue and (
+            readonly_audit_clean or not self._mapping_info_write_or_audit_unsafe(info)
+        )
+        if not cache_hit and not clean_physical_readonly_map:
             self._unaudited_physical_map = True
         return m, info or {}, duration, cache_hit
 
@@ -3976,9 +4063,13 @@ class CompassEngine:
                 str(name): str(value) for name, value in (params or {}).items()
                 if str(value) != str((donor or {}).get(name, ""))
             }
-            # contract.StepSpec has no declared field for this yet; the leaf-side binding change reads
-            # the attribute duck-typed here, just as it does for max_external_operations.
+            # contract.StepSpec has no declared fields for these yet; the leaf-side binding path reads
+            # them duck-typed here, just as it does for max_external_operations.  Keep the exact
+            # (shape key, canonical params, contract key) triple together so warm replay can reuse the
+            # previously verified binding without paying verifier/model cost for already pinned inputs.
             spec.forced_params = copy.deepcopy(forced_params)
+            spec.shape_id = shape_key
+            spec.contract_key = current_contract_key
             return spec, None
         except (ResolutionError, ValueError, TypeError) as e:
             self._forced_action_shapes.pop(action.id, None)
@@ -4197,6 +4288,10 @@ class CompassEngine:
             self._postprocess_leaf(action, spec, None, f"{type(e).__name__}: {str(e)[:240]}",
                                    time.perf_counter() - t0, tracker=tracker, call_exception=e)
 
+    @staticmethod
+    def _bypasses_read_dedupe(action: CompassAction) -> bool:
+        return action.type == "create_action" or (isinstance(action.raw, dict) and action.raw.get("fresh_read_replay") is True)
+
     def _admit_run(self, action: CompassAction, spec: StepSpec, tracker: BudgetTracker) -> bool:
         """The one admission gate every leaf passes before it is submitted, sequential or parallel.
 
@@ -4248,7 +4343,7 @@ class CompassEngine:
             self._record_simple_trace(action, "blocked_policy", error=scope_error, host=spec.site)
             return False
 
-        read_key = self._read_dedupe_key(spec) if action.type != "create_action" else None
+        read_key = self._read_dedupe_key(spec) if not self._bypasses_read_dedupe(action) else None
         if read_key:
             cached = self._read_receipt_cache.get(read_key)
             if cached is not None:
@@ -4941,7 +5036,7 @@ class CompassEngine:
             # @<create>.action rather than anywhere under @<create>.output.
             self.values[action.id]["action"] = create_metadata
 
-        read_key = self._read_dedupe_key(spec) if action.type != "create_action" else None
+        read_key = self._read_dedupe_key(spec) if not self._bypasses_read_dedupe(action) else None
         if read_key:
             if grounded:
                 self._read_receipt_cache[read_key] = {
@@ -7061,7 +7156,7 @@ def triage(goal: str | GoalSpec, *, compass_model: Any = None, triager_model: An
            registry: SiteRegistry | None = None, max_turns: int | None = None, max_steps: int | None = None,
            no_progress_turns: int = 4, max_time_s: float = 600.0, hard_max_time_s: float = 1500.0,
            mapping_allowance_s: float = 300.0, progress_credit_s: float = 45.0,
-           max_parallel: int = 3, metadata: dict | None = None,
+           max_parallel: int = 4, metadata: dict | None = None,
            granted_hosts: list[str] | None = None, granted_auth_states: list[str] | None = None,
            plan_reuse: bool | None = None, approved_commit_count: int | None = None,
            max_finish_repairs: int | None = None) -> CompassResult:

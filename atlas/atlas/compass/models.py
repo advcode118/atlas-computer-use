@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from ..contract import ExecutionReceipt
+from . import plan_cache
 
 ACTION_TYPES = (
     "inspect_site",
@@ -530,6 +531,13 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
     quotes = _verifier_quotes(page_evidence)
     # Network/request data lives only in the dedicated safety fields, not in the raw contract copy.
     base["evidence"] = dict(page_evidence)
+    record_identity = plan_cache.receipt_record_identity(receipt)
+    if record_identity is not None:
+        # This is a leaf-owned execution contract, not untrusted page evidence.  Keep it as a
+        # dedicated receipt field and never fold it into ``evidence``/provenance.
+        base["record_identity"] = dict(record_identity)
+    else:
+        base.pop("record_identity", None)
     held = receipt_usd_held(receipt)
     if held:
         base["usd_held"] = held
@@ -561,6 +569,7 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
         "page_text_excerpt": final_text[:20000],
         "verifier_quote": " | ".join(quotes) or None,
         "evidence": page_evidence,
+        "record_identity": record_identity,
         "side_effects": receipt.side_effects,
         "script_actions": receipt.script_actions,
         "script_opaque_calls": receipt.script_opaque_calls,
