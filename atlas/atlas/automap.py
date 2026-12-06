@@ -1331,8 +1331,10 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
             _remember_failure(key, info)
             return None, info
         m = store.get(site)
-        if _crawl_readonly_audit_clean(site):
+        if info.get("fast_bootstrap") == "single_page_http" or _crawl_readonly_audit_clean(site):
             info["readonly_audit_clean"] = True
+        else:
+            info.pop("readonly_audit_clean", None)
         info["blocks"] = _crawl_blocks(site)
         info["mapped"] = bool(m)
         if force and isinstance(m, dict):

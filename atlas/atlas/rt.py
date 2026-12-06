@@ -2640,8 +2640,13 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             if not selector or len(selector) > 500:
                 return None
             key = selector
+            current_url = str(page.url or "")
+            current_canonical = _canonical_record_url(current_url)
             if use_cache and key in trusted_dom_reads:
-                return trusted_dom_reads[key]
+                cached = trusted_dom_reads[key]
+                if (current_canonical and cached.get("url")
+                        and _canonical_record_url(cached.get("url")) == current_canonical):
+                    return cached
             js = """(sel) => { let e = null; try { e = document.querySelector(sel); } catch (x) { return null; }
                 if (!e) return null; const attrs = [];
                 for (const a of Array.from(e.attributes || [])) if (a.name === 'id' || a.name.startsWith('data-')) attrs.push(String(a.value));
@@ -2687,7 +2692,14 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         def _finish_record_identity():
             selector = record_key = ""
             bindings, proofs, seen, seen_proofs = [], [], set(), set()
+            final = str(page.url or "")
+            final_canonical = _canonical_record_url(final)
             for obs in record_observations:
+                final_proofs = [proof for proof in (obs.get("proofs") or [])
+                                if final_canonical and proof.get("url")
+                                and _canonical_record_url(proof.get("url")) == final_canonical]
+                if not final_proofs:
+                    continue
                 if not selector and obs.get("selector"):
                     selector = obs["selector"]
                 if not record_key and obs.get("record_key"):
@@ -2698,14 +2710,13 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                     if key not in seen:
                         seen.add(key)
                         bindings.append(row)
-                for proof in obs.get("proofs") or []:
+                for proof in final_proofs:
                     key = (proof.get("url"), proof.get("selector"), proof.get("matched_text_excerpt"))
                     if key not in seen_proofs:
                         seen_proofs.add(key)
                         proofs.append(dict(proof))
             if not (selector or record_key or bindings):
                 return None
-            final = str(page.url or "")
             out_identity = {"schema": "atlas.record_identity/v1", "source_url": final,
                             "canonical_url": _canonical_record_url(final), "bindings": bindings[:100]}
             if selector:
@@ -2762,8 +2773,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             if kind in {"url_path", "url_query", "hash_route"}:
                 return _url_binding_observed(row)
             if kind == "dom_selector":
-                return (_selector_param_match(str(row.get("locator") or selector), value)
-                        or _selector_param_match(selector, value) or _value_in_proof(value, proof))
+                return _value_in_proof(value, proof)
             if kind in {"record_field", "heading"}:
                 return _value_in_proof(value, proof)
             return False
@@ -2792,17 +2802,24 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                                     record_key=key, bindings=rows, proofs=[proof])
 
         def _record_dom_selector(raw_selector, locator):
-            proofs = [x for x in (_observe_selector(raw_selector), _observe_selector(locator)) if x]
+            raw_proof = _observe_selector(raw_selector)
+            locator_proof = raw_proof if locator == raw_selector else _observe_selector(locator)
+            proofs = []
+            for proof in (raw_proof, locator_proof):
+                if proof is not None and _ws(proof.get("_text")) and proof not in proofs:
+                    proofs.append(proof)
+            if not proofs:
+                return None
             bindings = []
             for key, value in _slot_values().items():
                 if str(key).startswith("__") or isinstance(value, (dict, list, tuple, set)):
                     continue
-                if _selector_param_match(raw_selector, value):
+                if any(_value_in_proof(value, proof) for proof in proofs):
                     row = _clean_record_binding({"param": key, "value": value, "kind": "dom_selector",
                                                  "locator": locator})
                     if row is not None:
                         bindings.append(row)
-            _append_identity(selector=locator, bindings=bindings, proofs=proofs)
+            return _append_identity(selector=locator, bindings=bindings, proofs=proofs)
 
         missing_record_state = object()
         old_bind_record = getattr(_RECORD_OBS, "bind_record", missing_record_state)

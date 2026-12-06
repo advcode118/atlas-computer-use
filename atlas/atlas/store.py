@@ -1290,7 +1290,8 @@ def save_verified_param_binding(site: str, shape_key: str, contract_key: str, pa
 
 
 def get_verified_param_binding(site: str, shape_key: str, contract_key: str, params: dict,
-                               map_version: int | None = None) -> dict | None:
+                               map_version: int | None = None,
+                               expected_code_sha256: str | None = None) -> dict | None:
     """Return a binding only while its exact shape code hash and map version remain current."""
     params_json = canonical_params_json(params)
     site_s, key_s, contract_s = str(site or ""), str(shape_key or ""), str(contract_key or "")
@@ -1303,7 +1304,8 @@ def get_verified_param_binding(site: str, shape_key: str, contract_key: str, par
         return None
     sig_json, final_template, row_mv, identity_json, tightened, verified_at, row_sha = row
     shape = c.execute("SELECT code, map_version FROM shapes WHERE site=? AND shape_key=?", (site_s, key_s)).fetchone()
-    if not shape or not row_sha or row_sha != _code_sha(shape[0]) or row_mv != shape[1]:
+    if (not shape or not row_sha or row_sha != _code_sha(shape[0]) or row_mv != shape[1]
+            or (expected_code_sha256 is not None and row_sha != expected_code_sha256)):
         return None
     active = c.execute("SELECT version FROM active WHERE site=?", (site_s,)).fetchone()
     active_mv = active[0] if active else None

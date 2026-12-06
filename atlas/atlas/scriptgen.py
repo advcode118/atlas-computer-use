@@ -5150,7 +5150,7 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
             _prune_compile_threads_locked()
 
 def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = None, audit=None,
-                 attempt_stop=None):
+                 attempt_stop=None, verified_binding=None):
     contract_key = contract.output_contract_key(spec) if spec is not None else ""
     contract_kwargs = {"contract_key": contract_key} if contract_key else {}
     """Exact repeat over plain HTTP. Returns an accepted result, or None (browser path follows). Every
@@ -5184,6 +5184,11 @@ def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = 
     why = (res.get("error")
            or identity_why
            or reuse_check(res, site, m, ix, exact=True, fixed=True, spec=spec))
+    if why is None and verified_binding:
+        why = _verified_binding_template_why(res, m, verified_binding)
+        if why is None:
+            why = _validated_record_identity_match(verified_binding.get("record_identity") or {},
+                                                   _build_record_identity(res, ix.get("params") or {}))
     if why is None and (out.get("requests_truncated") or res.get("requests_truncated")):
         why = contract.REQUEST_AUDIT_TRUNCATED  # an incomplete audit is never credited or accepted
     if why is None and absence_candidate(res, spec):
@@ -5208,6 +5213,16 @@ def _code_of(path: str) -> str:
 def _file_sha(path: str | Path) -> str | None:
     src = store.read_code(str(path))
     return hashlib.sha256(src.encode("utf-8")).hexdigest() if src is not None else None
+
+
+def _verified_param_binding_for_hit(site: str, hit: dict, contract_key: str, params: dict) -> dict | None:
+    """Verified slot binding pinned to the digest of the exact script this run will execute."""
+    expected = hit.get("shape_code_sha")
+    if not expected and hit.get("path"):
+        expected = _file_sha(hit["path"])
+    return store.get_verified_param_binding(
+        site, hit["key"], contract_key, params, map_version=hit.get("shape_map_version"),
+        expected_code_sha256=expected)
 
 
 # --- overlap and parallel writes (21 Nov experiment; all off by default) ------------------------------------------
@@ -5822,6 +5837,31 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
 
     _RAW_UNSET = object()
 
+    def accepted_answer_sig(parent_sig: dict, res: dict, raw_answer=_RAW_UNSET) -> dict:
+        """Signature of the answer actually accepted now, with verifier-only provenance preserved."""
+        base_sig = answer_sig(res["answer"])
+        if raw_answer is not _RAW_UNSET:
+            base_sig["fix"] = answer_fix(raw_answer, res["answer"])
+        elif "fix" in parent_sig:
+            base_sig["fix"] = parent_sig["fix"]
+        if base_sig.get("records"):
+            # Donor count bounds belong to the donor's exact task, not to a new target. This task's
+            # exact row carries only ITS schema bounds (or no count bounds when it declares none).
+            schema = spec.output_schema or {}
+            for bound_k, schema_k in (("min_count", "min_items"), ("max_count", "max_items")):
+                value = schema.get(schema_k)
+                if isinstance(value, int) and not isinstance(value, bool):
+                    base_sig[bound_k] = value
+                else:
+                    base_sig.pop(bound_k, None)
+        if parent_sig.get("requires_evidence"):
+            base_sig["requires_evidence"] = True
+        if parent_sig.get("computation_op"):
+            base_sig["computation_op"] = parent_sig["computation_op"]
+        if parent_sig.get("exact_json_required"):
+            base_sig["exact_json_required"] = True
+        return base_sig
+
     def audit_refusal() -> str | None:
         """Finalize the step's request audit (speculative runs included) BEFORE anything is saved, indexed or
         credited. An incomplete audit makes the step's network side effects unverifiable, so it is never
@@ -5876,27 +5916,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     expected["expected_map_version"] = entry["shape_map_version"]
                 parent_sig = entry.get("answer_sig") or {}
                 if how in ("shape", "intent", "patched"):
-                    base_sig = answer_sig(res["answer"])
-                    if raw_answer is not _RAW_UNSET:
-                        base_sig["fix"] = answer_fix(raw_answer, res["answer"])
-                    elif "fix" in parent_sig:
-                        base_sig["fix"] = parent_sig["fix"]
-                    if base_sig.get("records"):
-                        # Donor count bounds belong to the donor's exact task, not to a new target. This task's
-                        # exact row carries only ITS schema bounds (or no count bounds when it declares none).
-                        schema = spec.output_schema or {}
-                        for bound_k, schema_k in (("min_count", "min_items"), ("max_count", "max_items")):
-                            value = schema.get(schema_k)
-                            if isinstance(value, int) and not isinstance(value, bool):
-                                base_sig[bound_k] = value
-                            else:
-                                base_sig.pop(bound_k, None)
-                    if parent_sig.get("requires_evidence"):
-                        base_sig["requires_evidence"] = True
-                    if parent_sig.get("computation_op"):
-                        base_sig["computation_op"] = parent_sig["computation_op"]
-                    if parent_sig.get("exact_json_required"):
-                        base_sig["exact_json_required"] = True
+                    base_sig = accepted_answer_sig(parent_sig, res, raw_answer)
                 else:
                     base_sig = dict(parent_sig)
                 accepted_sig = answer_contract_sig(base_sig, res)
@@ -6026,6 +6046,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     _charge_late(spec_write, out, spend)
                 return "accept", accept(strict_res, "verified_params_http", strict_hit, params)
         if why is None:
+            http_raw_answer = copy.deepcopy(hres.get("answer"))
             vj = _verify(task, hres, verify_model or model, spend, out, "shape http")
             bad = None
             if vj.get("verdict") == "pass":
@@ -6041,7 +6062,12 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     return "stop", done()
                 store.compiled_binding_used(site, hit["key"], binding_params,
                                             **({"contract_key": exact_contract_key} if exact_contract_key else {}))
-                return "accept", accept(hres, "shape_http", hit, params)
+                fresh_hit = {**hit, "answer_sig": accepted_answer_sig(
+                    hit.get("answer_sig") or {}, hres, http_raw_answer)}
+                if spec_write is not None:
+                    out["spec"]["write_used"] = False
+                    _charge_late(spec_write, out, spend)
+                return "accept", accept(hres, "shape_http", fresh_hit, params)
             why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
         out["errors"].append(f"shape http replay refused: {why}")
         return "miss", None
@@ -6209,14 +6235,14 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             tick("map_context", t)
         return ctx_box[0]
 
-    def write_effort() -> str:
+    def write_effort(attempt_number: int) -> str:
         explicit = os.environ.get("ATLAS_WRITE_EFFORT")
         if explicit and explicit.strip():
             return explicit.strip()
-        if out.get("shots", 0) == 0:
+        if attempt_number <= 1:
             writer = str(write_model() or "").strip().lower()
             if re.fullmatch(r"gpt-6\.(?:1|2)-sol(?:[-_.][a-z0-9]+)?", writer):
-                return "low"  # cheap first shot; repairs below escalate to medium automatically
+                return "low"  # cheap first shot; every later writer call escalates to medium
             if "Start-page live structure:" in write_ctx():
                 return "low"
         return "medium"
@@ -6228,16 +6254,21 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         return model
 
     prewarmed = [False]
+    write_attempt_count = [0]
+    write_attempt_lock = threading.Lock()
 
     def write_call(extra: str = "", tag: str = ""):
+        with write_attempt_lock:
+            write_attempt_count[0] += 1
+            attempt_number = write_attempt_count[0]
         if not prewarmed[0]:
             prewarmed[0] = True
             try:
                 getattr(runtime_module, "prewarm_worker", lambda: None)()
             except Exception:
                 pass
-        return _llm(write_model(), WRITER, write_ctx() + extra, what="write", max_out=3000, effort=write_effort(),
-                    tag=f"script:{task.get('id', '')}{tag}")
+        return _llm(write_model(), WRITER, write_ctx() + extra, what="write", max_out=3000,
+                    effort=write_effort(attempt_number), tag=f"script:{task.get('id', '')}{tag}")
 
     feedback = ""
     spec_write: Future | None = None
@@ -6268,8 +6299,10 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                         ix = None
         if ix and Path(ix["path"]).exists():  # exact repeat: stored slot values, code checks only
             always_verify = (ix["answer_sig"].get("fix") or {}).get("verify_always")
+            exact_verified_binding = _verified_param_binding_for_hit(site, ix, exact_contract_key,
+                                                                      ix.get("params") or {})
             hres = (_http_replay(task, site, m, ix, out, tick, spec=spec, audit=note_request_audit,
-                                 attempt_stop=stop_for_attempt_audit)
+                                 attempt_stop=stop_for_attempt_audit, verified_binding=exact_verified_binding)
                     if HTTP_ON() and not always_verify and not stateful_step else None)
             if hres is not None:
                 return accept(hres, "exact_http", ix, ix["params"], index=False)
@@ -6290,6 +6323,12 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             verify_this_run = bool(always_verify) or (absence_candidate(res, spec) and not warm_absence)
             why = (identity_why
                    or reuse_check(res, site, m, ix, exact=True, verifier_next=verify_this_run, spec=spec))
+            if why is None and exact_verified_binding:
+                why = _verified_binding_template_why(res, m, exact_verified_binding)
+                if why is None:
+                    why = _validated_record_identity_match(
+                        exact_verified_binding.get("record_identity") or {},
+                        _build_record_identity(res, ix.get("params") or {}))
             if why is None and verify_this_run:
                 vj = _verify(task, res, verify_model or model, spend, out, "exact")
                 why = None if vj.get("verdict") == "pass" else f"verifier: {vj.get('reason', 'fail')}"
@@ -6421,8 +6460,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             out["match"] = {"key": hit and hit["key"], "params": params, "reason": why, "by": by}
             if hit:
                 params = {**hit.get("fixed", {}), **params}
-                verified_binding = store.get_verified_param_binding(
-                    site, hit["key"], exact_contract_key, params, map_version=hit.get("shape_map_version"))
+                verified_binding = _verified_param_binding_for_hit(site, hit, exact_contract_key, params)
                 shape_http = try_shape_http(hit, params, verified_binding)
                 if shape_http[0] in ("accept", "stop"):
                     return shape_http[1]

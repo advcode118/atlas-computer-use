@@ -425,15 +425,12 @@ class CrawlRequestAudit:
     def _telemetry(url, site_url):
         try:
             from .contract import url_is_third_party_tracker
-            if url_is_third_party_tracker(url, site_url):
-                return True
+            return bool(url_is_third_party_tracker(url, site_url))
         except Exception:
-            pass
-        return bool(re.search(r"(?i)(?:^|[/?&._=-])(?:collect|analytics?|beacon|telemetry|pixel|metrics?)(?:[/?&._=-]|$)",
-                              str(url or "")))
+            return False
 
-    def attach(self, page):
-        page.on("request", self._on_request)
+    def attach(self, ctx):
+        ctx.on("request", self._on_request)
 
     def _on_request(self, req):
         try:
@@ -1125,6 +1122,7 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
                                     **ctx_kwargs(anonymous=anonymous))
             if block_media:
                 install_block_media(c)
+            request_audit.attach(c)
             return c
 
         while queue and len(pages) < max_pages:
@@ -1138,7 +1136,6 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
             ctx = new_context()
             page = ctx.new_page()
             navigation_guards.append(_navigation_guard(page))
-            request_audit.attach(page)
             rec = Recorder(page)
             # Prefer the single next-page candidate, then the URL whose shape we've seen least.
             queue.sort(key=lambda u: (0 if priority_next and u == priority_next else 1, shape_n[shape(u)]))
@@ -1296,7 +1293,6 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
                     ctx = new_context()
                     page = ctx.new_page()
                     navigation_guards.append(_navigation_guard(page))
-                    request_audit.attach(page)
                     rec = Recorder(page)
                     d = visit_throttled(page, rec, u)
                     if d is None:
