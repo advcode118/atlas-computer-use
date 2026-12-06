@@ -629,6 +629,9 @@ def read_code(path: str | None) -> str | None:
         return None
 
 
+_SCRIPT_CACHE_LOCK = threading.Lock()
+
+
 def local_script(path: str | None, code: str | None) -> str | None:
     """The immutable content-addressed local copy of the verified source stored in the DB. Even when the
     stored path currently matches, callers execute the SCRIPT_CACHE file: a generated/ path is mutable, so
@@ -639,15 +642,41 @@ def local_script(path: str | None, code: str | None) -> str | None:
         return None
     want = code.encode("utf-8")
     f = SCRIPT_CACHE / hashlib.sha256(want).hexdigest()
-    try:
-        fresh = f.exists() and f.read_bytes() == want
-    except (OSError, ValueError):
-        fresh = False
-    if not fresh:
-        f.parent.mkdir(parents=True, exist_ok=True)
-        tmp = f.with_name(f"{f.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-        tmp.write_bytes(want)
-        os.replace(tmp, f)
+    with _SCRIPT_CACHE_LOCK:
+        try:
+            fresh = f.exists() and f.read_bytes() == want
+        except (OSError, ValueError):
+            fresh = False
+        if not fresh:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            tmp = f.with_name(f"{f.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+            try:
+                tmp.write_bytes(want)
+                last_err: OSError | None = None
+                for attempt in range(8):
+                    try:
+                        os.replace(tmp, f)
+                        last_err = None
+                        break
+                    except PermissionError as exc:
+                        # On Windows, another reader (or antivirus) holding the same immutable content-addressed
+                        # file can cause WinError 5 on replace; if the target already matches `want`, reuse it.
+                        try:
+                            if f.exists() and f.read_bytes() == want:
+                                last_err = None
+                                break
+                        except OSError:
+                            pass
+                        last_err = exc
+                        time.sleep(0.02 * (attempt + 1))
+                if last_err is not None:
+                    raise last_err
+            finally:
+                try:
+                    if tmp.exists():
+                        tmp.unlink()
+                except OSError:
+                    pass
     return str(f)
 
 

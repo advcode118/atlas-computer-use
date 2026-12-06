@@ -86,6 +86,7 @@ Action types:
    where(rows, "field", "<", value) filters, and get(row, "field", None) reads an optional field cleanly. get also accepts
    an integer list index, replace accepts an optional count, and strip/lstrip/rstrip accept optional chars.
    extract_records output is a top-level list: reference it as @step.output, then index or aggregate its records in compute.
+   To rank/order grounded items without list comprehensions, use pluck(sorted([{"v": a_name, "k": a_val}, ...], key="k", reverse=True), "v").
 7. {"type":"finish","id":"finish","result":<final JSON result>,"sources":["step-1","calc-1"]} — only when every web
    fact in result is grounded in successful verified receipts or computes derived from them.
 8. {"type":"abstain","id":"abstain","result":null,"reason":"<why>"} — when evidence is missing, blocked,

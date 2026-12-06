@@ -97,6 +97,7 @@ plus re, json, time, and Playwright `page` (get_by_role, get_by_text, locator, .
 Rules:
 - Start with goto(page, "<exact start URL string>") using the quoted URL string literal from the prompt (never an
   undefined variable name like START_URL) unless a known mapped URL goes straight to the target.
+- Never return an ellipsis-truncated title or name ending in "..." or "…"; read the element's `title` attribute or open its detail page for the full text.
 - END ON THE PAGE SHOWING THE ANSWER (never navigate away after reading). A search-result URL is not that page: strip ?q=/?query=/?search= via goto() before reading.
 - Return the bare answer as str copied VERBATIM from that page (e.g. "1.8m", "v3.2.1"), never a composed/reformatted
   sentence. For a heading or section title, return ONLY the heading line itself (no following body text). For "how many..." counts return the numeric digit/integer (e.g. "4", not only a spelled-out word like "four"),
@@ -129,7 +130,7 @@ Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "n
 - answer_span: verbatim value from page text matching the task format (bare value, not label/sentence; a label the task
   quotes only to say where the value sits is not part of the value; empty for computations). For a JSON dict answer,
   verify EVERY field and return "answer_fields": {"<field>": "<verbatim span>"}; fail if any field is wrong or missing.
-- Fail if a chosen item is the wrong kind (part/accessory/adapter/other category); name the right item in `next`.
+- Fail if a chosen item is the wrong kind (part/accessory/adapter/other category), or if a returned title/name is truncated with "..." or "…" (tell the writer in `next` to read the `title` attribute or open the detail page); name the right item in `next`.
 - Verified absence (extract_records or found:false): pass with scope="results_region" on explicit 0-results/404 pages,
   OR scope="exhaustive_index" on an authoritative index/table/history page listing all existing items where the target
   never appears and evidence_span quotes a verbatim heading or table row from the page. Blank pages/errors never qualify.
@@ -4242,7 +4243,7 @@ def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> 
         vj = v["json"] if isinstance(v["json"], dict) and v["json"].get("verdict") in ("pass", "fail") else {}
         if vj:
             break
-        out["errors"].append(f"{label}: unreadable verdict: {(v.get('text') or '')[:200]!r}")
+        out.setdefault("errors", []).append(f"{label}: unreadable verdict: {(v.get('text') or '')[:200]!r}")
     if not vj:
         vj = {"verdict": "error", "reason": "unreadable verifier verdict"}
     out.setdefault("verdicts", []).append(vj)
@@ -5364,7 +5365,7 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
         if attempt_stop is not None and attempt_stop(res2):
             errs.append("refusing redispatch after unsafe/incomplete patched-attempt audit")
         return None
-    vj = _verify(task, res2, verify_model or model, spend, {}, label)
+    vj = _verify(task, res2, verify_model or model, spend, {"errors": errs}, label)
     if vj.get("verdict") != "pass":
         errs.append(f"patched run: verifier: {vj.get('reason', 'fail')}")
         if attempt_stop is not None and attempt_stop(res2):

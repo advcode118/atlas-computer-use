@@ -129,7 +129,10 @@ _SEARCH_SUBMISSION_RE = re.compile(
     r"(?:search|filter)(?:\s+(?:form|query))?\b",
     re.I,
 )
-_SEARCH_PRONOUN_SUBMIT_RE = re.compile(r"\bsubmit\s+(?:it|the\s+form)\b", re.I)
+_SEARCH_PRONOUN_SUBMIT_RE = re.compile(
+    r"\bsubmit(?:\s+(?:it|the\s+form))?(?=\s*(?:$|[.!?;:,\n]|\b(?:and|then|to)\b))",
+    re.I,
+)
 _SEARCH_ANTECEDENT_RE = re.compile(r"\b(?:search|filter)\s+(?:form|box|query|bar|input)\b", re.I)
 _NON_SEARCH_COMMIT_NOUN_RE = re.compile(
     r"\b(?:order|booking|reservation|purchase|payment|checkout|account|registration|"
