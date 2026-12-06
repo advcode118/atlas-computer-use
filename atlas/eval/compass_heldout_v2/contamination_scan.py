@@ -471,13 +471,15 @@ def main() -> int:
             for _, tok in distinct_numeric
         )
         numeric_res = {
-            key: re.compile(r"(?<![0-9A-Za-z])" + re.escape(tok) + r"(?![0-9A-Za-z])")
+            (key, tok): re.compile(
+                r"(?<![0-9A-Za-z])" + re.escape(tok) + r"(?![0-9A-Za-z])"
+            )
             for key, tok in distinct_numeric
         }
         for ln in git_grep(["-n", "-P", pat]):
             body = ln.split(":", 2)[-1]
             for key, tok in distinct_numeric:
-                if numeric_res[key].search(body):
+                if numeric_res[(key, tok)].search(body):
                     hits.append(f"{key} distinctive {tok!r}: {ln[:260]}")
 
     if generic:
