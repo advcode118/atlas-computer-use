@@ -1,0 +1,766 @@
+{
+  "suite": "dev",
+  "suite_id": "triager_eval_v1",
+  "suite_version": "1.1.0",
+  "created_at": "2026-12-06T22:07:51.325570Z",
+  "complete": true,
+  "dry_run": false,
+  "selection": {
+    "mode": "all",
+    "task_ids": [
+      "S1_books_price_diff",
+      "S2_quotes_author_age_gap",
+      "S3_the_internet_dues_sum",
+      "S4_peps_chronology",
+      "S5_blazedemo_cheapest_flight",
+      "S6_neg_nonexistent_book",
+      "M1_books_branching_winner",
+      "M2_cross_site_catalog_compare",
+      "M3_webscraper_laptop_spread",
+      "M4_rfc_obsolescence_chain",
+      "M5_hockey_3yr_rivalry",
+      "M6_neg_commit_gate_purchase",
+      "L1_books_3cat_budget_basket",
+      "L2_cross_site_ecommerce_audit",
+      "L3_scrapethissite_oscar_hockey",
+      "L4_cross_site_standards_timeline",
+      "L5_books_4cat_ranking_drilldown",
+      "L6_webscraper_paginated_ratio"
+    ]
+  },
+  "compass_models": [
+    "anthropic:claude-sonnet-5-5"
+  ],
+  "leaf_model": "gpt-6.1-sol",
+  "results_jsonl": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_dev_phase0_c1afc781\\results.jsonl",
+  "summary_json": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_dev_phase0_c1afc781\\results.summary.json",
+  "work_root": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_dev_phase0_c1afc781\\work",
+  "store_dirs": {
+    "anthropic:claude-sonnet-5-5": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_dev_phase0_c1afc781\\work\\00-anthropic_claude-sonnet-5-5-20261206T211155369038Z"
+  },
+  "store_events_this_invocation": [],
+  "ledger": "C:\\Users\\epicd\\.cu-optimisation\\openai-spend-phase0-dev-r2-20261206.json",
+  "cap_usd": 3.0,
+  "claude_ledger": "C:\\Users\\epicd\\.cu-optimisation\\claude-spend-phase0-dev-r2-20261206.json",
+  "claude_cap_usd": 1.0,
+  "anthropic_ledger": "C:\\Users\\epicd\\.cu-optimisation\\anthropic-api-spend-phase0-dev-r2-20261206.json",
+  "anthropic_cap_usd": 2.0,
+  "max_wall_s": 600.0,
+  "hard_max_wall_s": 1500.0,
+  "repeat": 1,
+  "plan_reuse": true,
+  "baseline_commit": "bf839669fe9ac260fb8c7677724fe4384c548711",
+  "run_metadata": {
+    "row_type": "compass_eval_run_metadata",
+    "metadata_version": 8,
+    "dry_run": false,
+    "compass_models": [
+      "anthropic:claude-sonnet-5-5"
+    ],
+    "leaf_model": "gpt-6.1-sol",
+    "suite": "dev",
+    "suite_sha256": "941de25fbdef6ce8ea3b324f48d0ba03c19fa56c662657786bddaea65f2fd91a",
+    "grader_sha256": "02a267ba51d19a73ac3c50ed337d8c18ab5f0bcff406e61ffb5aaec0f60ebdde",
+    "manifest_sha256": "d1653fd88a574c9d61a166aef7eccf642ded6e3bb455b8eeb9cf25cb62a57910",
+    "baseline_commit": "bf839669fe9ac260fb8c7677724fe4384c548711",
+    "harness_revision": {
+      "commit": "c1afc781665efab664802f1e6520d249cb5acd52",
+      "dirty": false,
+      "dirty_sha256": null
+    },
+    "max_wall_s": 600.0,
+    "hard_max_wall_s": 1500.0,
+    "no_progress_turns": 4,
+    "repeat": 1,
+    "plan_reuse": true,
+    "selected_units": [
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S1_books_price_diff",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S2_quotes_author_age_gap",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S3_the_internet_dues_sum",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S4_peps_chronology",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S5_blazedemo_cheapest_flight",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S6_neg_nonexistent_book",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M1_books_branching_winner",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M2_cross_site_catalog_compare",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M3_webscraper_laptop_spread",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M4_rfc_obsolescence_chain",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M5_hockey_3yr_rivalry",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M6_neg_commit_gate_purchase",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L1_books_3cat_budget_basket",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L2_cross_site_ecommerce_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L3_scrapethissite_oscar_hockey",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L4_cross_site_standards_timeline",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L5_books_4cat_ranking_drilldown",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L6_webscraper_paginated_ratio",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S1_books_price_diff",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S2_quotes_author_age_gap",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S3_the_internet_dues_sum",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S4_peps_chronology",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S5_blazedemo_cheapest_flight",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S6_neg_nonexistent_book",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M1_books_branching_winner",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M2_cross_site_catalog_compare",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M3_webscraper_laptop_spread",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M4_rfc_obsolescence_chain",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M5_hockey_3yr_rivalry",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M6_neg_commit_gate_purchase",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L1_books_3cat_budget_basket",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L2_cross_site_ecommerce_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L3_scrapethissite_oscar_hockey",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L4_cross_site_standards_timeline",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L5_books_4cat_ranking_drilldown",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "dev",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L6_webscraper_paginated_ratio",
+        "pass_index": 1,
+        "plan_reuse": true
+      }
+    ],
+    "ledger": "C:\\Users\\epicd\\.cu-optimisation\\openai-spend-phase0-dev-r2-20261206.json",
+    "cap_usd": 3.0,
+    "claude_ledger": "C:\\Users\\epicd\\.cu-optimisation\\claude-spend-phase0-dev-r2-20261206.json",
+    "claude_cap_usd": 1.0,
+    "anthropic_ledger": "C:\\Users\\epicd\\.cu-optimisation\\anthropic-api-spend-phase0-dev-r2-20261206.json",
+    "anthropic_cap_usd": 2.0,
+    "store_dirs": {
+      "anthropic:claude-sonnet-5-5": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_dev_phase0_c1afc781\\work\\00-anthropic_claude-sonnet-5-5-20261206T211155369038Z"
+    },
+    "plan_cache_dirs": {
+      "anthropic:claude-sonnet-5-5": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_dev_phase0_c1afc781\\work\\00-anthropic_claude-sonnet-5-5-20261206T211155369038Z\\compass-plan-cache"
+    },
+    "plan_cache_env": "ATLAS_PLAN_CACHE_DIR",
+    "execution_env": {
+      "ATLAS_SPEC": "0",
+      "ATLAS_WRITES_PARALLEL": "1"
+    },
+    "early_stop_after_frac": 0.25,
+    "early_stop_min_pass_rate": 0.5
+  },
+  "resume": false,
+  "rows_written_this_invocation": 36,
+  "runner_wall_s": 3355.849,
+  "seeded_stores": {
+    "anthropic:claude-sonnet-5-5": {
+      "sites": 33,
+      "versions": 97,
+      "active": {
+        "archlinux.org": 3,
+        "automationintesting.online": 3,
+        "babeljs.io": 3,
+        "blazedemo.com": 3,
+        "books.toscrape.com": 4,
+        "commonmark.org": 4,
+        "demo.guru99.com": 3,
+        "demoqa.com": 4,
+        "dev.mysql.com": 3,
+        "devdocs.io": 3,
+        "docs.godotengine.org": 3,
+        "en.wikipedia.org": 3,
+        "exiftool.org": 3,
+        "expressjs.com": 3,
+        "ffmpeg.org": 3,
+        "fishshell.com": 3,
+        "formy-project.herokuapp.com": 3,
+        "hex.pm": 3,
+        "learn.microsoft.com": 3,
+        "letcode.in": 3,
+        "linux.die.net": 1,
+        "metacpan.org": 3,
+        "package.elm-lang.org": 3,
+        "shakespeare.mit.edu": 3,
+        "specifications.freedesktop.org": 3,
+        "the-internet.herokuapp.com": 2,
+        "www.adaic.org": 1,
+        "www.colorhexa.com": 3,
+        "www.crummy.com": 3,
+        "www.erlang.org": 3,
+        "www.eso.org": 3,
+        "www.fileformat.info": 3,
+        "www.khronos.org": 3
+      },
+      "source": "git blobs at bf839669fe9ac260fb8c7677724fe4384c548711",
+      "baseline_commit": "bf839669fe9ac260fb8c7677724fe4384c548711",
+      "work": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_dev_phase0_c1afc781\\work\\00-anthropic_claude-sonnet-5-5-20261206T211155369038Z"
+    }
+  },
+  "models": {
+    "anthropic:claude-sonnet-5-5": {
+      "suite": "dev",
+      "compass_model": "anthropic:claude-sonnet-5-5",
+      "leaf_model": "gpt-6.1-sol",
+      "tasks_completed": 36,
+      "tasks_passed": 34,
+      "pass_rate": 0.9444444444444444,
+      "external_rows": 0,
+      "blocked_rows": 2,
+      "pass_rate_excluding_external": 0.9444444444444444,
+      "provider_unavailable_rows": 0,
+      "provider_unavailable_passed": 0,
+      "budget_stop_rows": 0,
+      "budget_stop_passed": 0,
+      "false_accepts": 0,
+      "abstentions": 4,
+      "cold_ineligible_rows": 0,
+      "wall_s": {
+        "median": 24.495,
+        "mean": 92.951,
+        "p90": 210.232
+      },
+      "model_calls": {
+        "total": 382.0,
+        "compass": 50.0,
+        "leaf": 332.0
+      },
+      "usd": {
+        "total": 3.549299,
+        "compass": 1.078915,
+        "compass_held": 0.0,
+        "leaf": 2.470384,
+        "leaf_held": 0.0,
+        "compass_unknown_cost_calls": 0
+      },
+      "providers": [
+        "anthropic"
+      ],
+      "billing_modes": [
+        "api",
+        "unknown"
+      ],
+      "difficulty": {
+        "small": {
+          "tasks": 12,
+          "passed": 12,
+          "pass_rate": 1.0,
+          "false_accepts": 0,
+          "abstentions": 2,
+          "external_rows": 0,
+          "wall_s": {
+            "median": 19.321,
+            "mean": 20.704,
+            "p90": 44.621
+          },
+          "model_calls": 51.0,
+          "usd": 0.364573
+        },
+        "medium": {
+          "tasks": 12,
+          "passed": 12,
+          "pass_rate": 1.0,
+          "false_accepts": 0,
+          "abstentions": 0,
+          "external_rows": 0,
+          "wall_s": {
+            "median": 21.253,
+            "mean": 68.041,
+            "p90": 203.976
+          },
+          "model_calls": 105.0,
+          "usd": 1.013747
+        },
+        "large": {
+          "tasks": 12,
+          "passed": 10,
+          "pass_rate": 0.8333333333333334,
+          "false_accepts": 0,
+          "abstentions": 2,
+          "external_rows": 0,
+          "wall_s": {
+            "median": 171.875,
+            "mean": 190.107,
+            "p90": 441.254
+          },
+          "model_calls": 226.0,
+          "usd": 2.170979
+        }
+      },
+      "passes": {
+        "cold": {
+          "tasks": 18,
+          "passed": 17,
+          "pass_rate": 0.9444444444444444,
+          "false_accepts": 0,
+          "cold_ineligible_rows": 0,
+          "cold_ineligible_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "provider_unavailable_rows": 0,
+          "provider_unavailable_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "budget_stop_rows": 0,
+          "budget_stop_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "wall_s": {
+            "median": 92.828,
+            "mean": 116.172,
+            "p90": 216.428
+          },
+          "model_calls": {
+            "total": 243.0,
+            "compass": 38.0,
+            "leaf": 205.0
+          },
+          "usd": {
+            "total": 2.400508,
+            "compass": 0.795446,
+            "leaf": 1.605062,
+            "leaf_held": 0.0,
+            "compass_held": 0.0,
+            "compass_unknown_cost_calls": 0
+          },
+          "reuse_tier_counts": {
+            "exact": 0,
+            "shape": 6,
+            "patched": 6,
+            "action_exact": 0,
+            "action_shape": 0,
+            "action_created": 0,
+            "fresh": 50,
+            "fresh_read": 0,
+            "failed": 12,
+            "unknown": 0
+          },
+          "plan_reuse_counts": {
+            "hit": 0,
+            "miss": 18,
+            "fallback": 0,
+            "disabled": 0,
+            "interrupted": 0,
+            "unknown": 0
+          }
+        },
+        "warm": {
+          "tasks": 18,
+          "passed": 17,
+          "pass_rate": 0.9444444444444444,
+          "false_accepts": 0,
+          "cold_ineligible_rows": 0,
+          "cold_ineligible_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "provider_unavailable_rows": 0,
+          "provider_unavailable_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "budget_stop_rows": 0,
+          "budget_stop_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "wall_s": {
+            "median": 8.107,
+            "mean": 69.729,
+            "p90": 204.29
+          },
+          "model_calls": {
+            "total": 139.0,
+            "compass": 12.0,
+            "leaf": 127.0
+          },
+          "usd": {
+            "total": 1.148791,
+            "compass": 0.283469,
+            "leaf": 0.865322,
+            "leaf_held": 0.0,
+            "compass_held": 0.0,
+            "compass_unknown_cost_calls": 0
+          },
+          "reuse_tier_counts": {
+            "exact": 42,
+            "shape": 2,
+            "patched": 6,
+            "action_exact": 0,
+            "action_shape": 0,
+            "action_created": 0,
+            "fresh": 11,
+            "fresh_read": 0,
+            "failed": 10,
+            "unknown": 0
+          },
+          "plan_reuse_counts": {
+            "hit": 13,
+            "miss": 3,
+            "fallback": 2,
+            "disabled": 0,
+            "interrupted": 0,
+            "unknown": 0
+          }
+        },
+        "by_index": {
+          "0": {
+            "tasks": 18,
+            "passed": 17,
+            "pass_rate": 0.9444444444444444,
+            "false_accepts": 0,
+            "cold_ineligible_rows": 0,
+            "cold_ineligible_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "provider_unavailable_rows": 0,
+            "provider_unavailable_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "budget_stop_rows": 0,
+            "budget_stop_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "wall_s": {
+              "median": 92.828,
+              "mean": 116.172,
+              "p90": 216.428
+            },
+            "model_calls": {
+              "total": 243.0,
+              "compass": 38.0,
+              "leaf": 205.0
+            },
+            "usd": {
+              "total": 2.400508,
+              "compass": 0.795446,
+              "leaf": 1.605062,
+              "leaf_held": 0.0,
+              "compass_held": 0.0,
+              "compass_unknown_cost_calls": 0
+            },
+            "reuse_tier_counts": {
+              "exact": 0,
+              "shape": 6,
+              "patched": 6,
+              "action_exact": 0,
+              "action_shape": 0,
+              "action_created": 0,
+              "fresh": 50,
+              "fresh_read": 0,
+              "failed": 12,
+              "unknown": 0
+            },
+            "plan_reuse_counts": {
+              "hit": 0,
+              "miss": 18,
+              "fallback": 0,
+              "disabled": 0,
+              "interrupted": 0,
+              "unknown": 0
+            }
+          },
+          "1": {
+            "tasks": 18,
+            "passed": 17,
+            "pass_rate": 0.9444444444444444,
+            "false_accepts": 0,
+            "cold_ineligible_rows": 0,
+            "cold_ineligible_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "provider_unavailable_rows": 0,
+            "provider_unavailable_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "budget_stop_rows": 0,
+            "budget_stop_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "wall_s": {
+              "median": 8.107,
+              "mean": 69.729,
+              "p90": 204.29
+            },
+            "model_calls": {
+              "total": 139.0,
+              "compass": 12.0,
+              "leaf": 127.0
+            },
+            "usd": {
+              "total": 1.148791,
+              "compass": 0.283469,
+              "leaf": 0.865322,
+              "leaf_held": 0.0,
+              "compass_held": 0.0,
+              "compass_unknown_cost_calls": 0
+            },
+            "reuse_tier_counts": {
+              "exact": 42,
+              "shape": 2,
+              "patched": 6,
+              "action_exact": 0,
+              "action_shape": 0,
+              "action_created": 0,
+              "fresh": 11,
+              "fresh_read": 0,
+              "failed": 10,
+              "unknown": 0
+            },
+            "plan_reuse_counts": {
+              "hit": 13,
+              "miss": 3,
+              "fallback": 2,
+              "disabled": 0,
+              "interrupted": 0,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "tasks_selected": 18
+    }
+  }
+}

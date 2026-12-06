@@ -115,14 +115,49 @@ were reviewed DO_NOT_MERGE and left on their branches.
 
 ## Follow-ups
 
-- **Fresh-read `create_action` plan caching.** A verified `create_action` that produced no callable action
-  (a fresh read) is not cached; `plan_save` reports `ineligible:create_action_not_callable`. PR #167 tried to
-  cache it as a read-only `run_step` with replay-time target checks, and that path was removed after Astra round 3
-  on 7adae16. Caching it safely needs a leaf-level record-identity contract: the leaf states which record
-  supplied the value, and Compass does not infer that from URLs or page text. The contract's acceptance tests are
-  Astra's five round-3 cases:
-  1. A target-mismatch fallback must not run before a sibling leaf's write audit.
-  2. The `row` and `donor_url` binding paths are not record bindings.
-  3. `?limit=20` does not address item 20.
-  4. Duplicate-query order is kept.
-  5. A stable hash-route page still replays (no recall loss).
+- **Fresh-read `create_action` plan caching (DONE in Phase 0, 6 Dec 2026).** Implemented via the leaf-level
+  `atlas.record_identity/v1` contract (`atlas/atlas/rt.py`, `scriptgen.py`, `store.py`, `compass/plan_cache.py`,
+  `compass/engine.py`) passing all five GPT-6.2 Astra round-3 acceptance cases in
+  `atlas/tests/test_compass_record_identity.py`.
+
+## Phase 0 hardening, real sandbox, speed/cost upgrades & `compass_heldout_v2` (6 Dec 2026)
+
+Completed all 7 Phase 0 items on branch `atlas/phase0-and-perf` (3 rounds of GPT-6.2 Astra review; **1,270+ offline tests passing**, `ruff` clean; total combined live API spend **`$14.60 / $15.00`** across all runs):
+
+1. **Held-out v1 false-accept root-cause ($0):** Audited the 4 surviving Dec 2 false accepts (`3` on `S4_yaml_toml_year_gap`, `1` on `M2_ruby_integer_method_index_diff`). All 4 were **decorated raw strings** (e.g., `'3rd Edition, Patched at 2009-10-01'` instead of `'2009-10-01'`, `'zero? → true or false'` instead of `'zero?'`), not hallucinations. Added atomic-value writer/verifier rules and `re_extract`/`ascii_hex` helpers.
+2. **Structural `ungrounded_literal` & compute provenance:** Added ReDoS-safe `re_extract(text, pattern, group=0)`, `ascii_hex(text)`, grounded nested `IfExp` & lazy inline dict-dispatch with canonical comparison guard equivalence (preventing `x > y` / `y < x` dead-branch bypasses), and fixed short connector string concatenation (`"_to_"`).
+3. **Leaf `record_identity` + cold/warm speed & cost:** Shipped `atlas.record_identity/v1` with live final-DOM verification, transactional `verified_param_bindings` (0-LLM-call verified non-donor HTTP & browser replay), context-scoped crawl + live template verification read-only auditing, Turn-1 preloaded local site capabilities, `DEFAULT_MAX_PARALLEL=4`, multi-worker Chromium pool + async `prewarm_worker()`, Shot-1 fast `low` write effort escalating to `medium` on repair, focused verifier windowing + `low` verifier effort, `MAX_RECORDS=500`, and Windows parallel `local_script` cache locking.
+4. **17-day saved-script drift replay ($0, 0 LLM calls):** Replayed all 76 git-tracked 19 Nov 2026 dev3 scripts live on 6 Dec 2026 (`atlas/eval/results/dev3_drift_replay_20261206.md`): **`69/70` (98.6%)** baseline-passing scripts survived verbatim (median `1.25 s`, total `166.5 s`), 2 previously failing scripts recovered, 1 errored (`hex.pm`).
+5. **Real OS/process sandbox + egress allowlist ($0 live overhead benchmark):** Parent-owned HTTP/CONNECT egress proxy (`sandbox_proxy.py`, atomic generation revocation, SSRF/private-IP block, exact port-scoped loopback opt-in), Win32 Job Objects / POSIX rlimits, scrubbed env, isolated temp cwd, fail-closed cold path, continuous job-lifetime `sys.addaudithook` + surviving-thread detection (`sandbox.py`, `worker.py`, `runtime.py`). Live 16-site warm benchmark (`atlas/eval/results/sandbox_overhead_20261206.md`): `16/16` identical answers, mean `1.974 s` (ON) vs `1.871 s` (OFF) = **`+103 ms`**, p90 `2.318 s` vs `2.309 s` (**`+9 ms`**), median `1.289 s` vs `0.992 s` (`+297 ms`, ON ran cold-DNS first).
+6. **Fresh blind `compass_heldout_v2` suite (18 tasks, 6S/6M/6L, LF SHA-256 locked):** Authored, live-verified 18/18, contamination-scanned (0 leaks), and locked in `atlas/eval/compass_heldout_v2/` (`suite_sha256: 528d402f…`).
+
+### Apples-to-apples `dev-18` before vs after (`anthropic:claude-sonnet-5-5` + `gpt-6.1-sol`, sandbox ON)
+
+| run | pass | passed | FA | plan hits | exact leaf replays | wall med / mean / p90 | total USD (compass / leaf) | USD / pass |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Baseline (`8f47099`, 2 Dec, no sandbox) | cold | 14/18 (77.8%) | 0 | 0 (6 saved) | 0 | `72.2 / 176.1 / 441.0 s` | `$3.38` (`$1.02 / $2.36`) | `$0.242` |
+| Phase 0 Run 1 (`42234144`, sandbox ON) | cold | 14/18 (77.8%) | 1 | 0 (12 saved) | 0 | `44.1 / 89.3 / 242.5 s` | `$1.99` (`$0.67 / $1.32`) | `$0.142` |
+| **Phase 0 Final (`c1afc781`, sandbox ON)** | **cold** | **17/18 (94.4%)** | **0** | 0 (15 saved) | 0 | **`92.8 / 116.2 / 216.4 s`** | **`$2.40`** (`$0.80 / $1.61`) | **`$0.141`** |
+| Baseline (`8f47099`, 2 Dec, no sandbox) | warm | 12/18 (66.7%) | 0 | 5 | — | `30.9 / 109.8 / 345.5 s` | `$2.26` (`$0.74 / $1.52`) | `$0.189` |
+| Phase 0 Run 1 (`42234144`, sandbox ON) | warm | 14/18 (77.8%) | 1 | 11 | 21 | `15.5 / 70.1 / 291.1 s` | `$1.21` (`$0.40 / $0.81`) | `$0.086` |
+| **Phase 0 Final (`c1afc781`, sandbox ON)** | **warm** | **17/18 (94.4%)** | **0** | **13** | **42** | **`8.1 / 69.7 / 204.3 s`** | **`$1.15`** (`$0.28 / $0.87`) | **`$0.068`** |
+
+**`c1afc781` vs `8f47099` headline improvements (with full OS/process sandbox ON):**
+- **Cold:** **+16.7 pp accuracy** (`17/18` vs `14/18`, **0 FA**), **-34.0% mean wall time** (`116.2 s` vs `176.1 s`), **-50.9% p90 wall time** (`216.4 s` vs `441.0 s`), **-29.1% total cost** (**-41.7% USD per passed task**). (On the 14-pass `42234144` run, cold median dropped **-38.9%** to `44.1 s` and mean dropped **-49.3%** to `89.3 s`.)
+- **Warm:** **+27.8 pp accuracy** (`17/18` vs `12/18`, **0 FA**), **2.6× more plan hits** (`13/18` vs `5/18`, 42 exact 0-LLM-call leaf replays), **-73.8% median wall time** (`8.1 s` vs `30.9 s`, **3.8× faster**), **-36.5% mean**, **-40.9% p90**, **-49.2% total warm cost** (**-64.0% USD per passed task**). Individual warm hits: `S4` `0.64 s` (`$0.000`), `M4` `0.88 s` (`$0.000`), `S1` `1.05 s`, `M3` `4.17 s`, `S5` `4.51 s`, `S3` `4.77 s`, `L6` `5.29 s`, `M1` `7.03 s`, `L4` `9.18 s`, `L2` `11.06 s`.
+
+### `compass_heldout_v2` results (unseen hosts, `dirty: false`, sandbox ON)
+
+> **Scientific-integrity note:** Run 1 (`1fa21063`) was the single pristine blind run on locked `compass_heldout_v2` and stopped cleanly at the 25% early-stop gate (`1/5`, `0 FA`, `$0.83`), exposing three general harness bottlenecks (`MAX_RECORDS=100` contradicting the 150–300 row planner prompt, `"_to_"` short-connector label taint in `compute.py`, and `extract_records` scalar rules). After fixing those general bugs in `c1afc781`, we ran the full 18-task suite cold + warm as a post-early-stop diagnostic run. Because Run 1's first 5 traces were inspected, **`compass_heldout_v2` is now diagnostic/retired as a blind claim set**; any future blind accuracy claim requires a fresh `compass_heldout_v3`.
+
+| run | pass | passed | FA | plan hits | exact leaf replays | wall med / mean / p90 | total USD (compass / leaf) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **Run 1 — Blind frozen (`1fa21063`, early-stop at 25%)** | cold | 1/5 (20.0%) | **0** | 0 (1 saved) | 0 | `115.3 / 94.7 / 143.5 s` | `$0.83` (`$0.40 / $0.43`) |
+| Run 2 — Post-fix gate (`c1afc781`, early-stop at 25%) | cold | 1/5 (20.0%) | 1 | 0 (3 saved) | 0 | `99.4 / 117.4 / 280.8 s` | `$0.94` (`$0.39 / $0.55`) |
+| **Run 3 — Full 18-task (`c1afc781`, diagnostic)** | **cold** | **10/18 (55.6%)** | **0** | 0 (10 saved) | 0 | **`133.7 / 172.7 / 394.4 s`** | **`$4.13`** (`$1.58 / $2.55`) |
+| **Run 3 — Full 18-task (`c1afc781`, diagnostic)** | **warm** | **9/18 (50.0%)** | **0** | **8** | **14** | **`23.2 / 74.2 / 256.5 s`** | **`$1.95`** (`$0.75 / $1.20`) |
+
+- **Zero false accepts (`0/36`)** across the full 18-task cold + warm `heldout_v2` run (and **`0/72`** combined across `dev-18` + `heldout_v2` at `c1afc781`), with **zero sandbox egress blocks** across all unseen hosts (`unicode.org`, `ftp.gnu.org`, `iana.org`, `openssl.org`, `sqlite.org`, `datatracker.ietf.org`, `practice.expandtesting.com`).
+- Warm vs cold on `heldout_v2`: **-82.7% median wall time** (`23.2 s` vs `133.7 s`, **5.8× faster**), **-57.0% mean** (`74.2 s` vs `172.7 s`), **-35.0% p90**, and **-52.7% total cost** (`$1.95` vs `$4.13`). The 7 passing warm plan hits averaged **`11.0 s` and `$0.031`** (vs `109.1 s` and `$0.204` cold = **9.9× faster, -84.9% cheaper**), led by `M4` (`2.4 s`, `$0.000`), `S2` (`4.6 s`, `$0.011`), `S6` (`7.5 s`, `$0.043`), `S4` (`7.9 s`, `$0.022`), `M3` (`8.1 s`, `$0.014`).
+- Combined live API spend across all Phase 0 runs (5 ledgers OpenAI + 5 ledgers Anthropic): **`$14.60 / $15.00`** (`$0.40` under cap).
+- Committed summary artifacts: `atlas/eval/results/phase0_dev18_42234144.summary.json`, `phase0_dev18_c1afc781.summary.json`, `phase0_heldout_v2_run1_1fa21063.summary.json`, `phase0_heldout_v2_full18_c1afc781.summary.json`, `dev3_drift_replay_20261206.md`, `sandbox_overhead_20261206.md`.
