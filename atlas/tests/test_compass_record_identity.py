@@ -178,6 +178,18 @@ def test_stable_hash_route_is_not_stripped_and_replays_when_it_matches():
     )
 
 
+def test_percent_encoded_hash_route_segment_matches_decoded_runtime_value():
+    url = "https://one.test/#/items/Blue%20Moon"
+    contract = _identity(url, value="Blue Moon")
+    validated = plan_cache.validate_record_identity(
+        contract,
+        expected_params={"item": "Blue Moon"},
+        final_url=url,
+    )
+    assert validated is not None
+    assert validated["bindings"][0]["kind"] == "hash_route"
+
+
 def test_hash_route_query_is_canonicalized_and_hash_pagination_binding_is_rejected():
     url = "https://one.test/#/items/42?lang=en&tag=a&tag=b"
     canonical = plan_cache.canonical_record_identity_url(url)
@@ -426,6 +438,33 @@ def test_clean_readonly_automap_does_not_make_plan_save_ineligible(isolated_stor
     result = _engine(solve, _planner(actions)).run(_goal(url))
     assert result.status == "completed"
     assert result.metadata["plan_save"] == "saved"
+
+
+def test_physical_automap_without_positive_readonly_audit_sets_unaudited_physical_map(isolated_store, monkeypatch):
+    def fake_ensure_map(_host, _start_url, **_kwargs):
+        return (
+            {"version": 1, "base_url": _start_url, "templates": []},
+            {"mapped": True, "cost": 0.0, "map_version": 1},
+        )
+
+    monkeypatch.setattr(automap, "ensure_map", fake_ensure_map)
+    url = "http://one.test/items/42"
+
+    def solve(spec, _session, **_kwargs):
+        return _receipt(spec, final_url=url)
+
+    actions = [
+        {"type": "ensure_map", "id": "map", "host": "one.test", "start_url": url},
+        {"type": "run_step", "id": "read", "host": "one.test", "start_url": url,
+         "task": "Read item 42", "task_kind": "extract_records", "effect_class": "read_only",
+         "postcondition": "answer", "depends_on": ["map"]},
+        {"type": "finish", "id": "done", "result": {"answer": "@read.output.answer"}, "depends_on": ["read"]},
+    ]
+    engine = _engine(solve, _planner(actions))
+    result = engine.run(_goal(url))
+    assert result.status == "completed"
+    assert engine._unaudited_physical_map is True
+    assert result.metadata["plan_save"] == "ineligible:unaudited_physical_map"
 
 
 class _CustomMappingRegistry:

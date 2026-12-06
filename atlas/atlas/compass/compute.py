@@ -534,6 +534,39 @@ def _regex_subpattern_flag_bits(arg: Any) -> tuple[int, int]:
     return 0, 0
 
 
+def _regex_global_flag_letters(pattern: str) -> set[str]:
+    """Letters from leading global inline-flag groups such as ``(?iu)``."""
+    letters: set[str] = set()
+    position = 0
+    while pattern.startswith("(?", position):
+        close = pattern.find(")", position + 2)
+        if close < 0:
+            break
+        group = pattern[position + 2:close]
+        if not group or any(letter not in "aiLmsux" for letter in group):
+            break
+        letters.update(group)
+        position = close + 1
+    return letters
+
+
+def _regex_child_flag_state(ignorecase: bool, unicode: bool, add_flags: int, del_flags: int) -> tuple[bool, bool]:
+    """Apply scoped regex flag additions/removals to the effective case/unicode state."""
+    if add_flags & int(re.IGNORECASE):
+        ignorecase = True
+    if del_flags & int(re.IGNORECASE):
+        ignorecase = False
+    if add_flags & int(re.ASCII):
+        unicode = False
+    if del_flags & int(re.ASCII):
+        unicode = True
+    if add_flags & int(re.UNICODE):
+        unicode = True
+    if del_flags & int(re.UNICODE):
+        unicode = False
+    return ignorecase, unicode
+
+
 def _regex_has_scoped_ignorecase(ops, depth: int = 0) -> bool:
     if depth > 12:
         return True
@@ -577,7 +610,7 @@ def _regex_quantified_choice(ops, depth: int = 0) -> bool:
 
 
 def _validate_regex_branch(branch_ops, sre_parse: Any, in_repeat: bool, state: dict[str, int],
-                           ignorecase: bool) -> None:
+                           ignorecase: bool, unicode: bool) -> None:
     first_sets: list[set[str]] = []
     for branch in branch_ops:
         if _regex_ops_nullable(branch):
@@ -588,13 +621,15 @@ def _validate_regex_branch(branch_ops, sre_parse: Any, in_repeat: bool, state: d
         if any(first & earlier for earlier in first_sets):
             raise ComputeError("re_extract alternation branches must have disjoint leading literals")
         first_sets.append(first)
-        _validate_regex_ops(branch, sre_parse, in_repeat, state, ignorecase)
+        _validate_regex_ops(branch, sre_parse, in_repeat, state, ignorecase, unicode)
 
 
 def _validate_regex_ops(ops, sre_parse: Any, in_repeat: bool = False, state: dict[str, int] | None = None,
-                        ignorecase: bool = False) -> None:
+                        ignorecase: bool = False, unicode: bool = False) -> None:
     if state is None:
         state = {"variable_repeats": 0}
+    if ignorecase and unicode:
+        raise ComputeError("re_extract cannot combine Unicode case folding with ignorecase")
     for index, (op, arg) in enumerate(ops):
         name = str(op)
         if name not in _REGEX_ALLOWED_OPS:
@@ -604,7 +639,7 @@ def _validate_regex_ops(ops, sre_parse: Any, in_repeat: bool = False, state: dic
         if name in {"ASSERT", "ASSERT_NOT"}:
             raise ComputeError("re_extract lookaround assertions are not allowed")
         if name == "BRANCH":
-            _validate_regex_branch(arg[1], sre_parse, in_repeat, state, ignorecase)
+            _validate_regex_branch(arg[1], sre_parse, in_repeat, state, ignorecase, unicode)
         elif name in _REGEX_REPEAT_OPS:
             if in_repeat:
                 raise ComputeError("re_extract nested quantifiers are not allowed")
@@ -635,17 +670,11 @@ def _validate_regex_ops(ops, sre_parse: Any, in_repeat: bool = False, state: dic
                 state["variable_repeats"] += 1
                 if state["variable_repeats"] > _MAX_REGEX_VARIABLE_REPEATS:
                     raise ComputeError("re_extract allows at most one variable-width quantifier")
-            _validate_regex_ops(subops, sre_parse, True, state, ignorecase)
+            _validate_regex_ops(subops, sre_parse, True, state, ignorecase, unicode)
         elif name == "SUBPATTERN":
             add_flags, del_flags = _regex_subpattern_flag_bits(arg)
-            child_ignorecase = ignorecase
-            if add_flags & int(re.IGNORECASE):
-                child_ignorecase = True
-            if del_flags & int(re.IGNORECASE):
-                child_ignorecase = False
-            if child_ignorecase and add_flags & int(re.UNICODE):
-                raise ComputeError("re_extract cannot re-enable Unicode case folding under ignorecase")
-            _validate_regex_ops(arg[-1], sre_parse, in_repeat, state, child_ignorecase)
+            child_ignorecase, child_unicode = _regex_child_flag_state(ignorecase, unicode, add_flags, del_flags)
+            _validate_regex_ops(arg[-1], sre_parse, in_repeat, state, child_ignorecase, child_unicode)
 
 
 def _validate_re_extract_pattern(pattern: Any) -> tuple[str, int]:
@@ -656,8 +685,13 @@ def _validate_re_extract_pattern(pattern: Any) -> tuple[str, int]:
     sre_parse, parsed = _parse_re_extract_pattern(pattern)
     parsed_ops = list(parsed)
     global_ignorecase = bool(parsed.state.flags & int(re.IGNORECASE))
-    _validate_regex_ops(parsed_ops, sre_parse, ignorecase=global_ignorecase)
     any_ignorecase = global_ignorecase or _regex_has_scoped_ignorecase(parsed_ops)
+    global_flags = _regex_global_flag_letters(pattern)
+    # ``re_extract`` compiles ignorecase-using patterns with re.ASCII.  An explicit global
+    # ``(?u)`` defeats that external ASCII pin (and CPython then rejects the compile), while
+    # scoped ``(?u:...)``/``(?-a:...)`` nodes are tracked by the recursive validator.
+    initial_unicode = "u" in global_flags if any_ignorecase else "a" not in global_flags
+    _validate_regex_ops(parsed_ops, sre_parse, ignorecase=global_ignorecase, unicode=initial_unicode)
     # ASCII case folding is the exact lower/upper partition used by the disjointness proof.
     # Unicode mode can additionally equate characters such as ſ, ß, k, and the Kelvin sign.
     return pattern, int(re.ASCII) if any_ignorecase else 0
@@ -1852,6 +1886,52 @@ class ProvenanceEvaluator:
             return True
         return False
 
+    @staticmethod
+    def _conditional_guard_key(test: ast.AST) -> str:
+        """Normalized structural identity of a guard predicate, ignoring negation/truthiness spelling."""
+        def bool_identity_operand(node: ast.AST) -> ast.AST | None:
+            if not isinstance(node, ast.BoolOp):
+                return None
+            identity = True if isinstance(node.op, ast.And) else False
+            operands = [
+                value for value in node.values
+                if not (isinstance(value, ast.Constant) and value.value is identity)
+            ]
+            return operands[0] if len(operands) == 1 else None
+
+        node = test
+        while True:
+            if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+                node = node.operand
+                continue
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "bool"
+                    and len(node.args) == 1 and not node.keywords):
+                node = node.args[0]
+                continue
+            identity_operand = bool_identity_operand(node)
+            if identity_operand is not None:
+                node = identity_operand
+                continue
+            break
+        return ast.dump(node, include_attributes=False)
+
+    @classmethod
+    def _has_repeated_ancestor_guard(cls, node: ast.IfExp) -> bool:
+        """Whether a nested conditional retests a predicate already decided by an ancestor."""
+
+        def walk(if_node: ast.IfExp, ancestors: frozenset[str]) -> bool:
+            key = cls._conditional_guard_key(if_node.test)
+            if key in ancestors:
+                return True
+            child_ancestors = ancestors | {key}
+            return any(
+                walk(branch, child_ancestors)
+                for branch in (if_node.body, if_node.orelse)
+                if isinstance(branch, ast.IfExp)
+            )
+
+        return walk(node, frozenset())
+
     def _selected_conditional_terminal(self, node: ast.IfExp) -> tuple[ast.AST | None, list[ast.AST], bool]:
         guards: list[ast.AST] = []
         current: ast.AST = node
@@ -1868,10 +1948,13 @@ class ProvenanceEvaluator:
         """Whether two labels are winner/candidate evidence rather than category outcomes."""
         if not all(isinstance(label, str) and label.strip() for label in labels):
             return False
-        if not isinstance(test, ast.Compare) or len(test.ops) != 1 or len(test.comparators) != 1:
-            return False
+        # An explicit extremum turns every two-candidate guard into winner evidence.  The
+        # validator accepts only a direct grounded comparison, so boolean wrappers and prebound
+        # comparison booleans fail closed here instead of bypassing operand/winner validation.
         if self._requested_order_direction() is not None:
             return True
+        if not isinstance(test, ast.Compare) or len(test.ops) != 1 or len(test.comparators) != 1:
+            return False
         if self.label_binding is None:
             return False
         labels = [label.strip() for label in labels]
@@ -1911,6 +1994,8 @@ class ProvenanceEvaluator:
         return nodes
 
     def _grounded_conditional_tree(self, node: ast.IfExp) -> bool:
+        if self._has_repeated_ancestor_guard(node):
+            return False
         tests, terminals = self._conditional_parts(node)
         if not self._meaningful_choice_outcomes(terminals):
             return False

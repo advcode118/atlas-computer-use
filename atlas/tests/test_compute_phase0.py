@@ -77,6 +77,16 @@ def test_re_extract_rejects_ignorecase_quantified_alternation(pattern):
         evaluate(f're_extract("foobar", r"{pattern}")', {})
 
 
+@pytest.mark.parametrize("pattern", [
+    r"(?u:(?i:k))",
+    r"(?i:(?u:k))",
+    r"(?u)(?i:k)",
+])
+def test_re_extract_rejects_unicode_ignorecase_in_any_nested_flag_scope(pattern):
+    with pytest.raises(ComputeError):
+        evaluate(f're_extract(text, r"{pattern}")', {"text": chr(0x212A)})
+
+
 def test_re_extract_safe_non_ignorecase_patterns_pass():
     assert evaluate(
         r're_extract(text, r"(\d{4}-\d{2}-\d{2})", 1)',
@@ -210,6 +220,46 @@ def test_distinct_binary_and_nested_goal_labels_are_grounded():
     assert nested.origin_shape == frozenset({"read.x"})
 
 
+@pytest.mark.parametrize("guard", [
+    "not (left > right)",
+    "(left > right) and True",
+    "True and (left > right)",
+    "bool(left > right)",
+])
+def test_non_compare_winner_guard_does_not_bypass_contestant_validation(guard):
+    goal = "Which of 'Alpha' or 'Beta' is larger?"
+    inputs = {"left": 2, "right": 1}
+    origins = {"left": frozenset({"left.output.n"}), "right": frozenset({"right.output.n"})}
+
+    def binding(paths, label, _peer, _contestants):
+        expected = {
+            "Alpha": {"left.output.n"},
+            "Beta": {"right.output.n"},
+        }
+        return set(paths) == expected.get(label, set())
+
+    analysis = evaluate_with_provenance(
+        f"'Alpha' if {guard} else 'Beta'",
+        inputs,
+        input_origins=origins,
+        goal_text=goal,
+        label_binding=binding,
+    )
+    assert analysis.provenance == "U"
+
+
+def test_prebound_boolean_winner_guard_does_not_bypass_contestant_validation():
+    analysis = evaluate_with_provenance(
+        "'Alpha' if left_gt_right else 'Beta'",
+        {"left_gt_right": True},
+        input_origins={"left_gt_right": frozenset({"comparison.output"})},
+        goal_text="Which of 'Alpha' or 'Beta' is larger?",
+        label_binding=lambda *_args: True,
+    )
+    assert analysis.value == "Alpha"
+    assert analysis.provenance == "U"
+
+
 def test_quoted_winner_labels_keep_contestant_comparison_validation():
     goal = "Which of 'Alpha' or 'Beta' is larger?"
     inputs = {"left": 2, "right": 1}
@@ -307,6 +357,24 @@ def test_bool_dispatch_winner_labels_keep_contestant_comparison_validation():
             label_binding=binding(swapped=True),
         )
         assert swapped.provenance == "U"
+
+
+@pytest.mark.parametrize("expression", [
+    "'low' if x > y else ('mid' if x > y else 'low')",
+    "'low' if x > y else ('mid' if not (x > y) else 'low')",
+    "'low' if x > y else ('mid' if bool(x > y) else 'low')",
+    "'low' if x > y else ('mid' if True and (x > y) else 'low')",
+])
+def test_nested_ifexp_repeated_ancestor_guard_fails_closed(expression):
+    analysis = analyze(
+        expression,
+        {"x": 2, "y": 1},
+        {"x": frozenset({"read.x"}), "y": frozenset({"read.y"})},
+        "Return branch_taken (string exactly 'low' or 'mid').",
+    )
+    assert analysis.value == "low"
+    assert analysis.provenance != "G"
+    assert analysis.origin_shape != frozenset({"read.x", "read.y"})
 
 
 @pytest.mark.parametrize("expression", [

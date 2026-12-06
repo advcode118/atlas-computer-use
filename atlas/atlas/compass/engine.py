@@ -3844,8 +3844,11 @@ class CompassEngine:
         verified_readonly_automap = self._registry_uses_verified_readonly_automap()
         readonly_audit_clean = isinstance(info, dict) and info.get("readonly_audit_clean") is True
         explicit_write_or_audit_issue = self._mapping_info_explicit_write_or_audit_unsafe(info)
-        clean_physical_readonly_map = verified_readonly_automap and not explicit_write_or_audit_issue and (
-            readonly_audit_clean or not self._mapping_info_write_or_audit_unsafe(info)
+        clean_physical_readonly_map = (
+            verified_readonly_automap
+            and readonly_audit_clean
+            and not explicit_write_or_audit_issue
+            and not self._mapping_info_write_or_audit_unsafe(info)
         )
         if not cache_hit and not clean_physical_readonly_map:
             self._unaudited_physical_map = True

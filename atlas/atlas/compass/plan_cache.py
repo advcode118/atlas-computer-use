@@ -245,9 +245,10 @@ def _hash_binding_consistent(fragment: str, locator: str, value: Any) -> bool:
         return False
 
     segments = [unquote(segment) for segment in route_path.split("/") if segment]
-    pieces = [piece for piece in re.split(r"[/=]", route_path) if piece]
+    pieces = [unquote(piece) for piece in re.split(r"[/=]", route_path) if piece]
+    route_path_text = unquote(route_path)
     locator_text = unquote(str(locator or "").strip())
-    if locator_text != route_path and locator_text not in segments and locator_text not in pieces:
+    if locator_text != route_path_text and locator_text not in segments and locator_text not in pieces:
         return False
     return any(_identity_values_match(value, piece) for piece in pieces)
 
