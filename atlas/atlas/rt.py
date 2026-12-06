@@ -127,17 +127,34 @@ _PAGINATION_QUERY_KEYS = frozenset({"limit", "per_page", "page_size", "offset", 
 
 
 def _canonical_record_url(url):
-    """Stable record URL identity: normalized scheme/host, duplicate query parameters in their original order,
-    and hash routes preserved. Ordinary anchor fragments are not record identity."""
+    """Stable record URL identity aligned with compass.plan_cache, except non-route anchors are omitted.
+
+    Query parameters stay ordered (duplicates included), hash-route queries are parsed the same way, and
+    ordinary ``#section`` anchors are view state rather than record identity.
+    """
     try:
-        parts = urllib.parse.urlsplit(str(url or ""))
+        parts = urllib.parse.urlparse(str(url or "").strip())
+        port = parts.port
     except (TypeError, ValueError):
         return ""
-    if not parts.scheme or not parts.netloc:
+    scheme = parts.scheme.lower()
+    if scheme not in {"http", "https"} or not parts.hostname or parts.username or parts.password:
         return ""
+    host = parts.hostname.lower().rstrip(".")
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    if port is not None and not (scheme == "http" and port == 80) and not (scheme == "https" and port == 443):
+        host = f"{host}:{port}"
     query = urllib.parse.urlencode(urllib.parse.parse_qsl(parts.query, keep_blank_values=True), doseq=True)
-    fragment = parts.fragment if parts.fragment.startswith(("/", "!/")) else ""
-    return urllib.parse.urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path or "/", query, fragment))
+    fragment = ""
+    raw_fragment = parts.fragment
+    if raw_fragment.startswith(("/", "!/")):
+        route_path, sep, route_query = raw_fragment.partition("?")
+        fragment = route_path
+        if sep:
+            fragment += "?" + urllib.parse.urlencode(
+                urllib.parse.parse_qsl(route_query, keep_blank_values=True), doseq=True)
+    return urllib.parse.urlunparse((scheme, host, parts.path or "/", "", query, fragment))
 
 
 def _clean_record_binding(row):
@@ -1954,12 +1971,19 @@ def network_json(page, url_contains=None, action=None, timeout_ms=10000):
     raise RuntimeError("NETWORK_JSON_RUNTIME_INACTIVE")
 
 
-def bind_record(selector=None, record_key=None, bindings=None):
-    """Record explicit leaf record identity with the active run's collector (no page object needed)."""
+def bind_record(page=None, selector=None, record_key=None, bindings=None):
+    """Record explicit leaf record identity with the active run's collector.
+
+    A caller may pass the live Playwright ``page`` for a fresh runtime-owned selector check.  Without it,
+    only a selector already proven by this run's trusted read_field/read_list/read_kv helpers is eligible;
+    script-declared values alone are never promoted into record identity.
+    """
+    if isinstance(page, str) and selector is None:  # backwards-compatible bind_record("#selector")
+        page, selector = None, page
     recorder = getattr(_RECORD_OBS, "bind_record", None)
     if not callable(recorder):
         raise RuntimeError("RECORD_IDENTITY_RUNTIME_INACTIVE")
-    return recorder(selector=selector, record_key=record_key, bindings=bindings)
+    return recorder(page=page, selector=selector, record_key=record_key, bindings=bindings)
 
 
 def record_evidence(page, label: str, quote: str, value=None):
@@ -2604,11 +2628,65 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             pass
         evidence_record, evidence_compute, evidence_finish = _make_evidence_runtime(page, visit)
         record_observations = []
+        trusted_dom_reads = {}
+
+        def _ws(value, cap=0):
+            text = " ".join(str(value or "").split())
+            return text[:cap] if cap else text
+
+        def _observe_selector(raw_selector, use_cache=True):
+            """Live Playwright proof that a selector matches, plus a bounded trusted excerpt."""
+            selector = _ws(raw_selector)
+            if not selector or len(selector) > 500:
+                return None
+            key = selector
+            if use_cache and key in trusted_dom_reads:
+                return trusted_dom_reads[key]
+            js = """(sel) => { let e = null; try { e = document.querySelector(sel); } catch (x) { return null; }
+                if (!e) return null; const attrs = [];
+                for (const a of Array.from(e.attributes || [])) if (a.name === 'id' || a.name.startsWith('data-')) attrs.push(String(a.value));
+                const t = (((e.innerText || e.textContent || '') + ' ' + (e.value || '') + ' ' + attrs.join(' ')).replace(/\\s+/g, ' ')).trim();
+                return t.slice(0, 4000); }"""
+            try:
+                with _effect_suspended():
+                    text = page.evaluate(js, selector)
+                    url = str(page.url or "")
+            except Exception:  # noqa: BLE001
+                return None
+            if not isinstance(text, str):
+                return None
+            proof = {"url": url, "selector": key[:240], "matched_text_excerpt": _ws(text, 500), "_text": _ws(text, 4000)}
+            if use_cache and len(trusted_dom_reads) < 100:
+                trusted_dom_reads[key] = proof
+            return proof
+
+        def _public_proof(proof):
+            return {"url": proof.get("url") or "", "selector": proof.get("selector") or "",
+                    "matched_text_excerpt": proof.get("matched_text_excerpt") or ""}
+
+        def _append_identity(selector=None, record_key=None, bindings=None, proofs=None):
+            obs = {}
+            if selector:
+                obs["selector"] = str(selector)[:240]
+            if record_key:
+                obs["record_key"] = _ws(record_key, 240)
+            rows = []
+            for row in bindings if isinstance(bindings, (list, tuple)) else []:
+                clean = _clean_record_binding(row)
+                if clean is not None and clean not in rows:
+                    rows.append(clean)
+            if rows:
+                obs["bindings"] = rows[:100]
+            if proofs:
+                obs["proofs"] = [_public_proof(x) for x in proofs if x]
+            if not obs:
+                return None
+            record_observations.append(obs)
+            return len(record_observations) - 1
 
         def _finish_record_identity():
             selector = record_key = ""
-            bindings = []
-            seen = set()
+            bindings, proofs, seen, seen_proofs = [], [], set(), set()
             for obs in record_observations:
                 if not selector and obs.get("selector"):
                     selector = obs["selector"]
@@ -2620,6 +2698,11 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                     if key not in seen:
                         seen.add(key)
                         bindings.append(row)
+                for proof in obs.get("proofs") or []:
+                    key = (proof.get("url"), proof.get("selector"), proof.get("matched_text_excerpt"))
+                    if key not in seen_proofs:
+                        seen_proofs.add(key)
+                        proofs.append(dict(proof))
             if not (selector or record_key or bindings):
                 return None
             final = str(page.url or "")
@@ -2629,43 +2712,97 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 out_identity["selector"] = selector
             if record_key:
                 out_identity["record_key"] = record_key
+            if proofs:
+                out_identity["observations"] = proofs[:100]
             return json.loads(json.dumps(out_identity, ensure_ascii=False))
 
-        def _bind_record_impl(selector=None, record_key=None, bindings=None):
-            obs = {}
-            locator = _record_selector_locator(selector)
-            if locator:
-                obs["selector"] = locator
-            if record_key is not None and str(record_key).strip():
-                obs["record_key"] = " ".join(str(record_key).split())[:240]
+        def _slot_values():
+            try:
+                values = json.loads(env.get("ATLAS_PARAMS") or "{}")
+            except (TypeError, ValueError):
+                return {}
+            return values if isinstance(values, dict) else {}
+
+        def _same_value(a, b):
+            return _ws(a).casefold() == _ws(b).casefold()
+
+        def _value_in_proof(value, proof):
+            needle = _ws(value).casefold()
+            return bool(needle and proof and needle in str(proof.get("_text") or "").casefold())
+
+        def _url_binding_observed(row):
+            try:
+                parts = urllib.parse.urlsplit(str(page.url or ""))
+            except (TypeError, ValueError):
+                return False
+            value, locator, kind = row.get("value"), str(row.get("locator") or ""), row.get("kind")
+            def exact(a, b):
+                return _ws(a) == _ws(b)
+
+            if kind == "url_path":
+                return any(exact(seg, value) and exact(seg, locator) for seg in
+                           [urllib.parse.unquote(x) for x in parts.path.split("/") if x])
+            if kind == "url_query":
+                return any(k == locator and exact(v, value) for k, v in
+                           urllib.parse.parse_qsl(parts.query, keep_blank_values=True))
+            if kind != "hash_route" or not parts.fragment.startswith(("/", "!/")):
+                return False
+            route = parts.fragment[1:] if parts.fragment.startswith("!") else parts.fragment
+            route_path, _, route_query = route.partition("?")
+            return (any(exact(seg, value) and exact(seg, locator) for seg in
+                        [urllib.parse.unquote(x) for x in route_path.split("/") if x])
+                    or any(k == locator and exact(v, value) for k, v in
+                           urllib.parse.parse_qsl(route_query, keep_blank_values=True)))
+
+        def _binding_verified(row, selector, proof):
+            param, value, kind = str(row.get("param") or ""), row.get("value"), str(row.get("kind") or "")
+            slots = _slot_values()
+            if param not in slots or not _same_value(slots.get(param), value):
+                return False
+            if kind in {"url_path", "url_query", "hash_route"}:
+                return _url_binding_observed(row)
+            if kind == "dom_selector":
+                return (_selector_param_match(str(row.get("locator") or selector), value)
+                        or _selector_param_match(selector, value) or _value_in_proof(value, proof))
+            if kind in {"record_field", "heading"}:
+                return _value_in_proof(value, proof)
+            return False
+
+        runtime_page = page
+
+        def _bind_record_impl(page=None, selector=None, record_key=None, bindings=None):
+            if isinstance(page, str) and selector is None:
+                page, selector = None, page
+            if page is not None and page is not runtime_page:
+                return None
+            selector_text = _ws(selector)
+            if not selector_text:
+                return None
+            proof = (_observe_selector(selector_text, use_cache=False) if page is not None
+                     else trusted_dom_reads.get(selector_text))
+            if proof is None or not proof.get("url") or _canonical_record_url(proof.get("url")) != _canonical_record_url(runtime_page.url):
+                return None
             rows = []
             for row in bindings if isinstance(bindings, (list, tuple)) else []:
                 clean = _clean_record_binding(row)
-                if clean is not None and clean not in rows:
+                if clean is not None and _binding_verified(clean, selector_text, proof) and clean not in rows:
                     rows.append(clean)
-            if rows:
-                obs["bindings"] = rows[:100]
-            if not obs:
-                return None
-            record_observations.append(obs)
-            return len(record_observations) - 1
+            key = _ws(record_key, 240) if record_key is not None and _value_in_proof(record_key, proof) else ""
+            return _append_identity(selector=_record_selector_locator(selector_text) or selector_text[:240],
+                                    record_key=key, bindings=rows, proofs=[proof])
 
         def _record_dom_selector(raw_selector, locator):
+            proofs = [x for x in (_observe_selector(raw_selector), _observe_selector(locator)) if x]
             bindings = []
-            try:
-                slot_values = json.loads(env.get("ATLAS_PARAMS") or "{}")
-            except (TypeError, ValueError):
-                slot_values = {}
-            if isinstance(slot_values, dict):
-                for key, value in slot_values.items():
-                    if str(key).startswith("__") or isinstance(value, (dict, list, tuple, set)):
-                        continue
-                    if _selector_param_match(raw_selector, value):
-                        row = _clean_record_binding({"param": key, "value": value, "kind": "dom_selector",
-                                                     "locator": locator})
-                        if row is not None:
-                            bindings.append(row)
-            _bind_record_impl(selector=locator, bindings=bindings)
+            for key, value in _slot_values().items():
+                if str(key).startswith("__") or isinstance(value, (dict, list, tuple, set)):
+                    continue
+                if _selector_param_match(raw_selector, value):
+                    row = _clean_record_binding({"param": key, "value": value, "kind": "dom_selector",
+                                                 "locator": locator})
+                    if row is not None:
+                        bindings.append(row)
+            _append_identity(selector=locator, bindings=bindings, proofs=proofs)
 
         missing_record_state = object()
         old_bind_record = getattr(_RECORD_OBS, "bind_record", missing_record_state)

@@ -3624,23 +3624,12 @@ def _url_record_bindings(final_url: str, params: dict) -> list[dict]:
 
 
 def _record_field_bindings(answer, params: dict) -> list[dict]:
-    out, rows = [], []
-    if isinstance(answer, dict):
-        rows = [answer]
-    elif isinstance(answer, list):
-        rows = [row for row in answer[:20] if isinstance(row, dict)]
-    for param, value in _record_scalar_params(params).items():
-        target = fold(value)
-        if not target or len(target) < 2:
-            continue
-        for row in rows:
-            for field, item in row.items():
-                if isinstance(item, (str, int, float, bool)) and fold(item) == target:
-                    candidate = _clean_record_binding({"param": param, "value": value, "kind": "record_field",
-                                                       "locator": str(field)})
-                    if candidate is not None and candidate not in out:
-                        out.append(candidate)
-    return out
+    """Record fields echoed by the script's own answer are not independent identity evidence.
+
+    Runtime-owned DOM reads may still produce explicit trusted bindings in rt.py; this helper deliberately
+    emits nothing for answer text alone.
+    """
+    return []
 
 
 def _build_record_identity(res: dict, params: dict | None) -> dict:
@@ -3674,7 +3663,47 @@ def _build_record_identity(res: dict, params: dict | None) -> dict:
     record_key = str(base.get("record_key") or "").strip() or heading
     if record_key:
         identity["record_key"] = " ".join(record_key.split())[:240]
+    if isinstance(base.get("observations"), list) and base["observations"]:
+        identity["observations"] = base["observations"][:100]
     return json.loads(json.dumps(identity, ensure_ascii=False))
+
+
+def _identity_binding_key(row: dict) -> tuple | None:
+    clean = _clean_record_binding(row)
+    if clean is None:
+        return None
+    return (clean.get("param"), fold(clean.get("value")), clean.get("kind"), clean.get("locator"))
+
+
+def _validated_record_identity_match(stored, current) -> str | None:
+    """Fail-closed comparison of the pinned and current leaf record identity for a zero-call replay."""
+    if not isinstance(stored, dict) or not isinstance(current, dict):
+        return "record identity missing"
+    if stored.get("schema") != "atlas.record_identity/v1" or current.get("schema") != "atlas.record_identity/v1":
+        return "record identity schema missing"
+    stored_bindings = [_identity_binding_key(x) for x in stored.get("bindings") or []]
+    current_bindings = [_identity_binding_key(x) for x in current.get("bindings") or []]
+    stored_bindings = [x for x in stored_bindings if x]
+    current_bindings = [x for x in current_bindings if x]
+    if not stored_bindings or not current_bindings:
+        return "record identity bindings missing"
+    if not stored.get("canonical_url") or stored.get("canonical_url") != current.get("canonical_url"):
+        return "record identity canonical URL changed"
+    for field in ("selector", "record_key"):
+        if stored.get(field) and stored.get(field) != current.get(field):
+            return f"record identity {field} changed"
+    current_keys = set(current_bindings)
+    if any(row not in current_keys for row in stored_bindings):
+        return "record identity binding changed"
+    return None
+
+
+def _verified_binding_template_why(res: dict, m: dict | None, verified_binding: dict) -> str | None:
+    want = str((verified_binding or {}).get("final_template") or "")
+    got = final_template(m, res.get("final_url"))
+    if not want or not got or got != want:
+        return "verified binding final template missing or changed"
+    return None
 
 
 def _record_identity_slot_path(key: str, value, res: dict) -> str | None:
@@ -5879,8 +5908,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                         site, entry["key"], exact_contract_key, params or {}, accepted_sig,
                         (res.get("drift") or {}).get("template_got") or entry.get("template")
                         or final_template(m, res.get("final_url")), entry.get("shape_map_version"),
-                        record_identity=res.get("record_identity"),
-                        verifier_tightened=bool((accepted_sig.get("fix") or {}).get("verify_always")))
+                        record_identity=_build_record_identity(res, params or {}),
+                        verifier_tightened=bool((accepted_sig.get("fix") or {}).get("verify_always")),
+                        expected_code_sha256=entry.get("shape_code_sha"))
                 indexed = store.index_task(site, task["task"], entry["key"], params or {}, accepted_sig, **expected,
                                         **exact_contract_kwargs)
                 if indexed is False:
@@ -5965,39 +5995,36 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         identity_why = (forced_params_refusal(hres, hit, params, forced_params, start_url=start)
                         if shape_id and forced_params is not None else
                         shape_target_refusal(task["task"], hres, hit, params, start_url=start))
+        untrimmed_hres = copy.deepcopy(hres)
         why = (hres.get("error") or identity_why
                or reuse_check(hres, site, m, hit, exact=False, verifier_next=True, fixed=True, spec=spec))
         if why is None and verified_binding and binding_params == params and not verified_binding.get("verifier_tightened"):
             strict_hit = {**hit, "answer_sig": verified_binding.get("answer_sig") or hit.get("answer_sig"),
                           "template": verified_binding.get("final_template") or hit.get("template")}
-            strict_why = (hres.get("error") or identity_why or reuse_check(
-                hres, site, m, strict_hit, exact=True, verifier_next=False, fixed=True, spec=spec)
-                or _verified_binding_absence_failure(hres, strict_hit, spec))
-            current_identity = _build_record_identity(hres, params)
+            strict_res = copy.deepcopy(untrimmed_hres)  # strict validation must not trim one answer twice
+            strict_why = (strict_res.get("error") or identity_why or reuse_check(
+                strict_res, site, m, strict_hit, exact=True, verifier_next=False, fixed=True, spec=spec)
+                or _verified_binding_absence_failure(strict_res, strict_hit, spec)
+                or _verified_binding_template_why(strict_res, m, verified_binding))
+            current_identity = _build_record_identity(strict_res, params)
             stored_identity = verified_binding.get("record_identity") or {}
-            if strict_why is None and stored_identity.get("canonical_url") and stored_identity.get("canonical_url") != current_identity.get("canonical_url"):
-                strict_why = "record identity canonical URL changed"
             if strict_why is None:
-                for field in ("selector", "record_key"):
-                    if stored_identity.get(field) and stored_identity.get(field) != current_identity.get(field):
-                        strict_why = f"record identity {field} changed"
-                        break
-            if strict_why is None:
-                current_keys = {(b.get("param"), b.get("kind"), b.get("locator")) for b in current_identity.get("bindings") or []}
-                if any((b.get("param"), b.get("kind"), b.get("locator")) not in current_keys for b in stored_identity.get("bindings") or []):
-                    strict_why = "record identity binding changed"
+                strict_why = _validated_record_identity_match(stored_identity, current_identity)
             if strict_why is None:
                 if (int(cx.get("uses") or 0) + 1) % compiled.CANARY_EVERY == 0:
-                    out["canary"], out["canary_answer"] = False, hres["answer"]
-                    return "canary", {"answer": hres["answer"], "binding_params": binding_params}
+                    out["canary"], out["canary_answer"] = False, strict_res["answer"]
+                    return "canary", {"answer": strict_res["answer"], "binding_params": binding_params}
                 gate_why = audit_refusal()
                 if gate_why:
                     refuse_unaudited(gate_why)
                     return "stop", done()
                 store.compiled_binding_used(site, hit["key"], binding_params,
                                             **({"contract_key": exact_contract_key} if exact_contract_key else {}))
-                hres["record_identity"] = current_identity
-                return "accept", accept(hres, "verified_params_http", hit, params)
+                strict_res["record_identity"] = current_identity
+                if spec_write is not None:
+                    out["spec"]["write_used"] = False
+                    _charge_late(spec_write, out, spend)
+                return "accept", accept(strict_res, "verified_params_http", strict_hit, params)
         if why is None:
             vj = _verify(task, hres, verify_model or model, spend, out, "shape http")
             bad = None
@@ -6186,8 +6213,13 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         explicit = os.environ.get("ATLAS_WRITE_EFFORT")
         if explicit and explicit.strip():
             return explicit.strip()
-        has_start_context = "Start-page live structure:" in write_ctx()
-        return "low" if out.get("shots", 0) == 0 and has_start_context else "medium"
+        if out.get("shots", 0) == 0:
+            writer = str(write_model() or "").strip().lower()
+            if re.fullmatch(r"gpt-6\.(?:1|2)-sol(?:[-_.][a-z0-9]+)?", writer):
+                return "low"  # cheap first shot; repairs below escalate to medium automatically
+            if "Start-page live structure:" in write_ctx():
+                return "low"
+        return "medium"
 
     def write_model() -> str:
         fast = (os.environ.get("ATLAS_FAST_WRITE_MODEL") or "").strip()
@@ -6405,6 +6437,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 if external_stop(res, "shape replay"):
                     return done()
                 raw = dict(res["answer"]) if isinstance(res.get("answer"), dict) else res.get("answer")
+                untrimmed_res = copy.deepcopy(res)
                 identity_why = (forced_params_refusal(res, hit, params, forced_params, start_url=start)
                                 if shape_id and forced_params is not None else
                                 shape_target_refusal(task["task"], res, hit, params, start_url=start))
@@ -6413,31 +6446,27 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 if verified_binding and not verified_binding.get("verifier_tightened"):
                     strict_hit = {**hit, "answer_sig": verified_binding.get("answer_sig") or hit.get("answer_sig"),
                                   "template": verified_binding.get("final_template") or hit.get("template")}
-                    strict_why = (identity_why or res.get("error") or reuse_check(
-                        res, site, m, strict_hit, exact=True, verifier_next=False, spec=spec)
-                        or _verified_binding_absence_failure(res, strict_hit, spec))
-                    current_identity = _build_record_identity(res, params)
+                    strict_res = copy.deepcopy(untrimmed_res)  # binding validation must not trim one answer twice
+                    strict_why = (identity_why or strict_res.get("error") or reuse_check(
+                        strict_res, site, m, strict_hit, exact=True, verifier_next=False, spec=spec)
+                        or _verified_binding_absence_failure(strict_res, strict_hit, spec)
+                        or _verified_binding_template_why(strict_res, m, verified_binding))
+                    current_identity = _build_record_identity(strict_res, params)
                     stored_identity = verified_binding.get("record_identity") or {}
-                    if strict_why is None and stored_identity.get("canonical_url") and stored_identity.get("canonical_url") != current_identity.get("canonical_url"):
-                        strict_why = "record identity canonical URL changed"
                     if strict_why is None:
-                        for field in ("selector", "record_key"):
-                            if stored_identity.get(field) and stored_identity.get(field) != current_identity.get(field):
-                                strict_why = f"record identity {field} changed"
-                                break
-                    if strict_why is None:
-                        current_keys = {(b.get("param"), b.get("kind"), b.get("locator")) for b in current_identity.get("bindings") or []}
-                        if any((b.get("param"), b.get("kind"), b.get("locator")) not in current_keys for b in stored_identity.get("bindings") or []):
-                            strict_why = "record identity binding changed"
+                        strict_why = _validated_record_identity_match(stored_identity, current_identity)
                     if strict_why is None:
                         if shape_http_canary is not None:
-                            agree = compiled.same_answer(shape_http_canary["answer"], res["answer"])
+                            agree = compiled.same_answer(shape_http_canary["answer"], strict_res["answer"])
                             store.compiled_binding_used(site, hit["key"], shape_http_canary["binding_params"], agree,
                                                         **({"contract_key": exact_contract_key} if exact_contract_key else {}))
                             out["canary"] = agree
                             out.pop("canary_answer", None)
-                        res["record_identity"] = current_identity
-                        return accept(res, "verified_params", hit, params, raw_answer=raw)
+                        strict_res["record_identity"] = current_identity
+                        if spec_write is not None:
+                            out["spec"]["write_used"] = False
+                            _charge_late(spec_write, out, spend)
+                        return accept(strict_res, "verified_params", strict_hit, params, raw_answer=raw)
                 if why is None:  # this slot value was never verified: the verifier checks this run
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
                     bad = None

@@ -31,6 +31,37 @@ _LOCKS: dict[str, threading.Lock] = {}
 _GUARD = threading.RLock()
 MAX_SEEDS = 8
 _FAILED: dict[tuple, tuple[float, dict]] = {}  # (site, sorted seeds) -> (when, info) of the last failed attempt
+_STATIC_BOOTSTRAP_CACHE: dict[str, tuple[float, dict]] = {}
+_STATIC_BOOTSTRAP_LOCK = threading.Lock()
+
+
+def _bootstrap_cache_key(url: str) -> str:
+    return str(url or "").split("#", 1)[0].rstrip("/")
+
+
+def _remember_static_bootstrap(body: str, final_url: str, requested_url: str, content_type: str) -> None:
+    if not body or not final_url:
+        return
+    entry = {"body_text": body, "final_url": final_url, "requested_url": requested_url,
+             "content_type": content_type, "status": 200}
+    with _STATIC_BOOTSTRAP_LOCK:
+        for url in dict.fromkeys([_bootstrap_cache_key(final_url), _bootstrap_cache_key(requested_url)]):
+            if url:
+                _STATIC_BOOTSTRAP_CACHE[url] = (time.time(), dict(entry))
+
+
+def fresh_static_bootstrap(url: str, ttl_s: float = siteprobe.TTL_S) -> dict | None:
+    """A fresh static GET body already obtained for automap bootstrap, keyed by requested/final URL."""
+    key = _bootstrap_cache_key(url)
+    now = time.time()
+    with _STATIC_BOOTSTRAP_LOCK:
+        for cache_key, (ts, entry) in list(_STATIC_BOOTSTRAP_CACHE.items()):
+            if now - ts >= ttl_s:
+                _STATIC_BOOTSTRAP_CACHE.pop(cache_key, None)
+        hit = _STATIC_BOOTSTRAP_CACHE.get(key)
+        if hit and now - hit[0] < ttl_s:
+            return dict(hit[1])
+    return None
 
 
 def ON() -> bool:
@@ -881,6 +912,7 @@ def _single_page_bootstrap(site: str, cfg: dict, probe: dict, requested_url: str
     delay = robots.delay(final_url) if robots is not None else 0.0
     now = time.monotonic()
     artifacts = [{**a, "source": final_url} for a in (page.get("terminal_artifacts") or [])]
+    _remember_static_bootstrap(body, final_url, requested_url, ctype)
     payload = {"site": site, "base_url": cfg.get("base_url"), "pages": [page], "probes": [], "errors": [],
                "blocks": [], "terminal_artifacts": artifacts, "robot_delay_s": delay,
                "robot_delays_by_origin": {origin: delay} if delay else {},
@@ -1129,7 +1161,7 @@ def _crawl_has_ok_page(site: str, start_url: str | None = None) -> bool:
 
 
 def _crawl_readonly_audit_clean(site: str) -> bool:
-    """True only when the crawl artifact positively records GET/HEAD/OPTIONS-only requests."""
+    """True only when the crawl artifact carries a complete all-request audit with zero writes."""
     try:
         from . import mapper as mapper_mod
         path = mapper_mod.DATA / f"crawl_{site}.json"
@@ -1138,25 +1170,8 @@ def _crawl_readonly_audit_clean(site: str) -> bool:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except Exception:  # noqa: BLE001 - malformed/absent audit metadata is fail-closed
         return False
-    methods = []
-    for page in doc.get("pages") or []:
-        if isinstance(page, dict) and page.get("method"):
-            methods.append(str(page.get("method")).upper())
-        if isinstance(page, dict):
-            for key in ("requests", "request_log", "network", "typing_requests", "submit_requests", "document_requests"):
-                for req in page.get(key) or []:
-                    if isinstance(req, dict) and req.get("method"):
-                        methods.append(str(req.get("method")).upper())
-    for probe in doc.get("probes") or []:
-        if not isinstance(probe, dict):
-            continue
-        for key in ("typing_requests", "submit_requests", "document_requests"):
-            for req in probe.get(key) or []:
-                if isinstance(req, dict) and req.get("method"):
-                    methods.append(str(req.get("method")).upper())
-    if not methods:
-        return False
-    return set(methods) <= {"GET", "HEAD", "OPTIONS"} and not doc.get("writes") and not doc.get("mutations")
+    audit = doc.get("crawl_audit") if isinstance(doc, dict) else None
+    return bool(isinstance(audit, dict) and audit.get("complete") is True and int(audit.get("write_requests") or 0) == 0)
 
 
 def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: None,

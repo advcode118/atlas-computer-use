@@ -405,6 +405,65 @@ def response_redirect_chain(resp) -> list[str]:
     return chain
 
 
+
+class CrawlRequestAudit:
+    """Complete dispatched-request audit for one browser crawl, fail-closed on listener/capture gaps."""
+
+    LIMIT = 5000
+    READ_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+    def __init__(self, site_url=""):
+        self.site_url = site_url
+        self.total_requests = 0
+        self.write_requests = 0
+        self.requests = []
+        self.write_samples = []
+        self.truncated = False
+        self.error = ""
+
+    @staticmethod
+    def _telemetry(url, site_url):
+        try:
+            from .contract import url_is_third_party_tracker
+            if url_is_third_party_tracker(url, site_url):
+                return True
+        except Exception:
+            pass
+        return bool(re.search(r"(?i)(?:^|[/?&._=-])(?:collect|analytics?|beacon|telemetry|pixel|metrics?)(?:[/?&._=-]|$)",
+                              str(url or "")))
+
+    def attach(self, page):
+        page.on("request", self._on_request)
+
+    def _on_request(self, req):
+        try:
+            method = str(getattr(req, "method", "") or "").upper()
+            url = str(getattr(req, "url", "") or "")
+            self.total_requests += 1
+            if len(self.requests) < self.LIMIT:
+                self.requests.append({"method": method, "url": url})
+            else:
+                self.truncated = True
+            if method and method not in self.READ_METHODS and not self._telemetry(url, self.site_url):
+                self.write_requests += 1
+                if len(self.write_samples) < 20:
+                    self.write_samples.append({"method": method, "url": url})
+        except Exception as e:  # noqa: BLE001
+            self.error = f"{type(e).__name__}: {str(e)[:120]}"
+
+    def summary(self):
+        out = {"complete": not self.truncated and not self.error,
+               "total_requests": self.total_requests, "write_requests": self.write_requests,
+               "requests": list(self.requests)}
+        if self.truncated:
+            out["truncated"] = True
+        if self.error:
+            out["error"] = self.error
+        if self.write_samples:
+            out["write_samples"] = list(self.write_samples)
+        return out
+
+
 class Recorder:
     """Collects JSON/XHR responses for one page load."""
 
@@ -813,6 +872,7 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
     last_navigation_by_origin: dict[str, float] = {}
     last_navigation_at = None
     current_navigation_start = None
+    request_audit = CrawlRequestAudit(root_url)
 
     def _budget_left():
         return max(0.0, end_deadline - time.monotonic())
@@ -1078,6 +1138,7 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
             ctx = new_context()
             page = ctx.new_page()
             navigation_guards.append(_navigation_guard(page))
+            request_audit.attach(page)
             rec = Recorder(page)
             # Prefer the single next-page candidate, then the URL whose shape we've seen least.
             queue.sort(key=lambda u: (0 if priority_next and u == priority_next else 1, shape_n[shape(u)]))
@@ -1235,6 +1296,7 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
                     ctx = new_context()
                     page = ctx.new_page()
                     navigation_guards.append(_navigation_guard(page))
+                    request_audit.attach(page)
                     rec = Recorder(page)
                     d = visit_throttled(page, rec, u)
                     if d is None:
@@ -1294,7 +1356,8 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
            "robot_delays_by_origin": dict(delays_by_origin),
            "last_navigation_monotonic": last_navigation_at,
            "last_navigation_by_origin": dict(last_navigation_by_origin),
-           "crawl_s": round(time.perf_counter() - t0, 1)}
+           "crawl_s": round(time.perf_counter() - t0, 1),
+           "crawl_audit": request_audit.summary()}
     if budget_cut:
         out["truncated"] = "budget"
     return out

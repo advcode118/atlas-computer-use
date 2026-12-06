@@ -31,6 +31,9 @@ def test_record_identity_rules_duplicate_query_and_hash_route():
                    for b in identity["bindings"])
     assert not any(b["kind"] == "url_query" and b["locator"] == "limit" for b in identity["bindings"])
     assert any(b["kind"] == "hash_route" for b in identity["bindings"])
+    assert rt._canonical_record_url("HTTPS://X.TEST.:443/items/42?a=1&a=2#/items/42?lang=en&x=1&x=2") == (
+        "https://x.test/items/42?a=1&a=2#/items/42?lang=en&x=1&x=2")
+    assert rt._canonical_record_url("https://x.test/items/42?a=1#description") == "https://x.test/items/42?a=1"
 
 
 def test_dom_selector_binding_satisfies_slot_reflection():
@@ -44,13 +47,18 @@ def test_verified_param_binding_round_trip_and_map_invalidation(tmp_path, monkey
     monkeypatch.setattr(store, "DB", tmp_path / "store.db")
     monkeypatch.setattr(store, "DB_URL", None)
     params = {"category": "Science"}
-    assert store.save_verified_param_binding("x.test", "shape1", "", params, {"kind": "text"}, "tpl", None)
-    row = store.get_verified_param_binding("x.test", "shape1", "", params)
+    script = tmp_path / "shape.py"
+    script.write_text("def run(page, params):\n    return '42'\n", encoding="utf-8")
+    key = store.save_shape("x.test", "count {category} books", None, {"category": "Mystery"}, str(script),
+                           {"kind": "text"}, "count Mystery books")
+    assert key
+    assert store.save_verified_param_binding("x.test", key, "", params, {"kind": "text"}, "tpl", None)
+    row = store.get_verified_param_binding("x.test", key, "", params)
     assert row and row["answer_sig"] == {"kind": "text"} and row["verifier_tightened"] is False
     version = store.save("x.test", {"schema": "atlas/0.1", "site": "x.test", "base_url": "https://x.test/", "created_at": store.now(),
                           "templates": [], "connectors": [], "site_actions": [], "pages": [], "links": []}, None, [], 0.0)
     store.activate("x.test", version, reason="test")
-    assert store.get_verified_param_binding("x.test", "shape1", "", params) is None
+    assert store.get_verified_param_binding("x.test", key, "", params) is None
 
 
 def test_focused_verify_excerpt_preserves_answer_span_bounded():
@@ -70,8 +78,9 @@ def test_verified_non_donor_shape_replay_becomes_zero_llm(monkeypatch, tmp_path)
     script = tmp_path / "shape.py"
     script.write_text("def run(page, params):\n    return '42'\n", encoding="utf-8")
     version = store.save("x.test", {"schema": "atlas/0.1", "site": "x.test", "base_url": "https://x.test/",
-                                    "created_at": store.now(), "templates": [], "connectors": [],
-                                    "site_actions": [], "pages": [], "links": []}, None, [], 0.0)
+                                    "created_at": store.now(),
+                                    "templates": [{"id": "category", "name": "category", "purpose": "record", "patterns": ["/category/{category}"], "regexes": [r"^/category/[^/]+$"]}],
+                                    "connectors": [], "site_actions": [], "pages": [], "links": []}, None, [], 0.0)
     store.activate("x.test", version, reason="test")
     key = store.save_shape("x.test", "count {category} books", None, {"category": "Mystery"}, str(script),
                            {**sg.answer_sig("42"), "_final_url": "https://x.test/category/Mystery"},
@@ -219,14 +228,14 @@ def test_crawl_readonly_audit_is_positive_and_fail_closed(tmp_path, monkeypatch)
     from atlas import mapper as mapper_mod
     monkeypatch.setattr(mapper_mod, "DATA", tmp_path)
     site = "audit.test"
-    clean = {"pages": [{"method": "GET", "url": f"https://{site}/"}], "probes": [
-        {"document_requests": [{"method": "GET"}, {"method": "HEAD"}]}]}
+    clean = {"pages": [{"method": "GET", "url": f"https://{site}/"}],
+             "crawl_audit": {"complete": True, "total_requests": 2, "write_requests": 0}}
     (tmp_path / f"crawl_{site}.json").write_text(__import__("json").dumps(clean), encoding="utf-8")
     assert automap._crawl_readonly_audit_clean(site) is True
-    dirty = {"pages": [{"method": "GET", "network": [{"method": "POST"}]}]}
+    dirty = {"crawl_audit": {"complete": True, "total_requests": 2, "write_requests": 1}}
     (tmp_path / f"crawl_{site}.json").write_text(__import__("json").dumps(dirty), encoding="utf-8")
     assert automap._crawl_readonly_audit_clean(site) is False
-    (tmp_path / f"crawl_{site}.json").write_text('{"pages": []}', encoding="utf-8")
+    (tmp_path / f"crawl_{site}.json").write_text('{"crawl_audit": {"complete": false, "total_requests": 2, "write_requests": 0}}', encoding="utf-8")
     assert automap._crawl_readonly_audit_clean(site) is False
 
 
@@ -282,3 +291,74 @@ def test_verified_param_sig_mismatch_falls_back_to_verifier(monkeypatch, tmp_pat
                              reuse=True, legacy=False, shape_id=key)
     assert second["verified"] is True and second["reuse"] == "shape"
     assert len(calls) == 1
+
+
+def test_verified_param_binding_is_pinned_to_shape_code_hash(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DB", tmp_path / "store.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    script = tmp_path / "shape.py"
+    script.write_text("def run(page, params):\n    return '42'\n", encoding="utf-8")
+    key = store.save_shape("x.test", "count {category} books", None, {"category": "Mystery"}, str(script),
+                           {"kind": "text"}, "count Mystery books")
+    old_sha = store._code_sha(store.read_code(str(script)))
+    params = {"category": "Science"}
+    assert store.save_verified_param_binding("x.test", key, "", params, {"kind": "text"}, "tpl", None,
+                                             expected_code_sha256=old_sha)
+    script.write_text("def run(page, params):\n    return '43'\n", encoding="utf-8")
+    assert store.save_shape("x.test", "count {category} books", None, {"category": "Mystery"}, str(script),
+                            {"kind": "text"}, "count Mystery books") == key
+    assert store.get_verified_param_binding("x.test", key, "", params) is None
+    assert not store.save_verified_param_binding("x.test", key, "", params, {"kind": "text"}, "tpl", None,
+                                                 expected_code_sha256=old_sha)
+
+
+def test_compiled_build_reuses_fresh_siteprobe_get_and_replay_fetches_live(monkeypatch):
+    import time
+    from atlas import compiled, siteprobe
+    url = "https://cache.test/item/42"
+    html_text = '<html><body><main><p>Answer</p></main></body></html>'
+    siteprobe._CACHE.clear()
+    siteprobe._CACHE[url] = (time.time(), {"url": url, "final_url": url, "status": 200,
+                                           "content_type": "text/html", "body_text": html_text})
+    calls = []
+
+    def counting_fetch(u, *a, **kw):
+        calls.append(u)
+        return html_text, u, 200
+
+    monkeypatch.setattr(compiled, "fetch", counting_fetch)
+    code = "def run(page, params):\n    return read_field(page, 'main')\n"
+    entry, why = compiled.compile_one(code, url, "Answer", requests=[["GET", url, True, False]],
+                                      site="cache.test", allowed_hosts=["cache.test"], auth_state="anon",
+                                      effect_class="read_only")
+    assert why == "ok" and entry and calls == []
+    assert compiled.replay(entry)["answer"] == "Answer"
+    assert calls == [url]
+    siteprobe._CACHE.clear()
+
+
+def test_reasoning_writer_effort_low_first_shot_and_medium_repair(monkeypatch, tmp_path):
+    efforts = []
+
+    def fake_llm(model, system, user, **kw):
+        if system == sg.WRITER:
+            efforts.append(kw.get("effort"))
+            return {"json": {"shape": "read value", "params": {},
+                             "code": "def run(page, params):\n    return '42'\n"},
+                    "text": "{}", "usd": 0, "latency_s": 0}
+        return {"json": {"verdict": "fail", "why": "try again"}, "text": "{}", "usd": 0, "latency_s": 0}
+
+    monkeypatch.delenv("ATLAS_WRITE_EFFORT", raising=False)
+    monkeypatch.setenv("ATLAS_WRITE_RETRIES", "2")
+    monkeypatch.setattr(sg, "OUT", tmp_path / "gen")
+    monkeypatch.setattr(sg.llm, "call", fake_llm)
+    monkeypatch.setattr(sg, "execute", lambda path, **kw: {
+        "answer": "42", "error": None, "final_url": "https://x.test/", "final_text": "42", "full_text": "42",
+        "final_links": [], "requests": [], "evidence": [], "downloads": [], "run_s": 0.01})
+    monkeypatch.setattr(sg, "map_context", lambda *a, **k: "map")
+    monkeypatch.setattr(sg.store, "get", lambda site, version=None: {"site": site, "version": 1, "templates": [],
+                                                                     "pages": [], "links": [], "connectors": [],
+                                                                     "site_actions": []})
+    sg.solve_script({"id": "effort", "site": "x.test", "start_url": "https://x.test/", "task": "read value"},
+                    "gpt-6.2-sol", reuse=False)
+    assert efforts[:2] == ["low", "medium"]

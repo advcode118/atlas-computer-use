@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS task_index(site TEXT, task_key TEXT, shape_key TEXT, 
   answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, task_text TEXT, contract_key TEXT NOT NULL DEFAULT '', PRIMARY KEY(site, task_key, contract_key));
 CREATE TABLE IF NOT EXISTS verified_param_bindings(site TEXT, shape_key TEXT, params_json TEXT,
   contract_key TEXT NOT NULL DEFAULT '', answer_sig_json TEXT, final_template TEXT, map_version INTEGER,
-  record_identity_json TEXT, verifier_tightened INTEGER DEFAULT 0, verified_at TEXT,
+  record_identity_json TEXT, verifier_tightened INTEGER DEFAULT 0, verified_at TEXT, code_sha256 TEXT,
   PRIMARY KEY(site, shape_key, params_json, contract_key));
 -- Bench / eval result rows (one JSON row per task result), so runs can land in the shared DB, not only in JSONL.
 CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY AUTOINCREMENT, tag TEXT, ts TEXT, task_id TEXT, row_json TEXT);
@@ -111,7 +111,7 @@ CREATE TABLE IF NOT EXISTS task_index(site TEXT, task_key TEXT, shape_key TEXT, 
   answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, task_text TEXT, contract_key TEXT NOT NULL DEFAULT '', PRIMARY KEY(site, task_key, contract_key));
 CREATE TABLE IF NOT EXISTS verified_param_bindings(site TEXT, shape_key TEXT, params_json TEXT,
   contract_key TEXT NOT NULL DEFAULT '', answer_sig_json TEXT, final_template TEXT, map_version INTEGER,
-  record_identity_json TEXT, verifier_tightened INTEGER DEFAULT 0, verified_at TEXT,
+  record_identity_json TEXT, verifier_tightened INTEGER DEFAULT 0, verified_at TEXT, code_sha256 TEXT,
   PRIMARY KEY(site, shape_key, params_json, contract_key));
 CREATE TABLE IF NOT EXISTS runs(id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tag TEXT, ts TEXT, task_id TEXT,
   row_json JSONB);
@@ -136,7 +136,7 @@ COLS = {t: tuple(v.split()) for t, v in {
               "canary_fail disabled code_sha answer_sig_json binding_sha task_key",
     "action_interfaces": "site shape_key contract_key interface_json updated_at",
     "task_index": "site task_key shape_key params_json map_version answer_sig_json verified_at code_sha task_text contract_key",
-    "verified_param_bindings": "site shape_key params_json contract_key answer_sig_json final_template map_version record_identity_json verifier_tightened verified_at",
+    "verified_param_bindings": "site shape_key params_json contract_key answer_sig_json final_template map_version record_identity_json verifier_tightened verified_at code_sha256",
     "runs": "tag ts task_id row_json"}.items()}
 
 _UNSET = object()
@@ -262,7 +262,8 @@ def _pg(url: str) -> PG:
                             ("task_index", "code_sha TEXT"), ("compiled", "code_sha TEXT"),
                             ("compiled", "shape_key TEXT"), ("compiled", "params_json TEXT"),
                             ("compiled", "binding_sha TEXT"), ("task_index", "task_text TEXT"),
-                            ("scripts", "task_text TEXT"), ("shapes", "step_contract_json TEXT")):
+                            ("scripts", "task_text TEXT"), ("shapes", "step_contract_json TEXT"),
+                            ("verified_param_bindings", "code_sha256 TEXT")):
                         _pg_add_column_if_missing(c, table, definition)
                     for table, pk_cols in (
                             ("task_index", ["site", "task_key", "contract_key"]),
@@ -442,14 +443,14 @@ def _migrate_sqlite(c: sqlite3.Connection) -> None:
             ("task_index", "task_text TEXT"), ("scripts", "task_text TEXT"),
             ("task_index", "contract_key TEXT NOT NULL DEFAULT ''"),
             ("compiled", "contract_key TEXT NOT NULL DEFAULT ''"),
-            ("shapes", "step_contract_json TEXT")):
+            ("shapes", "step_contract_json TEXT"), ("verified_param_bindings", "code_sha256 TEXT")):
         _add_sqlite_column(c, table, definition)
     for table, pk_cols in _CONTRACT_PKS.items():
         _migrate_contract_pk(c, table, pk_cols)
-    c.execute("PRAGMA user_version=2")
+    c.execute("PRAGMA user_version=3")
 
 
-_SQLITE_SCHEMA_VERSION = 2
+_SQLITE_SCHEMA_VERSION = 3
 _sqlite_ready: dict[str, tuple] = {}
 _sqlite_lock = threading.Lock()
 
@@ -1250,8 +1251,10 @@ def all_indexed() -> list[dict]:
 def save_verified_param_binding(site: str, shape_key: str, contract_key: str, params: dict,
                                 answer_sig: dict, final_template: str | None, map_version: int | None,
                                 record_identity: dict | None = None,
-                                verifier_tightened: bool = False) -> bool:
-    """Persist a non-donor parameter binding after it passed full verification."""
+                                verifier_tightened: bool = False,
+                                expected_code_sha256: str | None = None,
+                                expected_code_sha: str | None = None) -> bool:
+    """Persist a verified non-donor binding only while the exact shape row it verified is still current."""
     if not str(site or "").strip() or not str(shape_key or "").strip() or not isinstance(params, dict):
         return False
     identity_json = None
@@ -1260,38 +1263,53 @@ def save_verified_param_binding(site: str, shape_key: str, contract_key: str, pa
             identity_json = json.dumps(record_identity, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         except (TypeError, ValueError, RecursionError):
             identity_json = None
-    row = {"site": str(site), "shape_key": str(shape_key), "params_json": canonical_params_json(params),
-           "contract_key": str(contract_key or ""), "answer_sig_json": canonical_sig_json(answer_sig),
-           "final_template": final_template or None, "map_version": map_version,
-           "record_identity_json": identity_json, "verifier_tightened": 1 if verifier_tightened else 0,
-           "verified_at": now()}
+    if expected_code_sha256 is None:
+        expected_code_sha256 = expected_code_sha
+    site_s, key_s = str(site), str(shape_key)
     with tx() as c:
-        upsert(c, "verified_param_bindings", row)
+        q = "SELECT code, map_version FROM shapes WHERE site=? AND shape_key=?"
+        if isinstance(c, PG):
+            shape = c.execute(q + " FOR UPDATE", (site_s, key_s)).fetchone()
+        else:
+            c.execute("BEGIN IMMEDIATE")
+            shape = c.execute(q, (site_s, key_s)).fetchone()
+        if not shape:
+            return False
+        code, shape_mv = shape
+        code_sha256 = _code_sha(code)
+        if (not code_sha256 or shape_mv != map_version
+                or (expected_code_sha256 is not None and code_sha256 != expected_code_sha256)):
+            return False
+        upsert(c, "verified_param_bindings", {
+            "site": site_s, "shape_key": key_s, "params_json": canonical_params_json(params),
+            "contract_key": str(contract_key or ""), "answer_sig_json": canonical_sig_json(answer_sig),
+            "final_template": final_template or None, "map_version": map_version,
+            "record_identity_json": identity_json, "verifier_tightened": 1 if verifier_tightened else 0,
+            "verified_at": now(), "code_sha256": code_sha256})
     return True
 
 
 def get_verified_param_binding(site: str, shape_key: str, contract_key: str, params: dict,
                                map_version: int | None = None) -> dict | None:
-    """Return the exact verified parameter binding only while its map version remains live."""
+    """Return a binding only while its exact shape code hash and map version remain current."""
     params_json = canonical_params_json(params)
     site_s, key_s, contract_s = str(site or ""), str(shape_key or ""), str(contract_key or "")
     c = conn()
     row = c.execute(
-        "SELECT answer_sig_json, final_template, map_version, record_identity_json, verifier_tightened, verified_at "
-        "FROM verified_param_bindings WHERE site=? AND shape_key=? AND params_json=? AND contract_key=?",
+        "SELECT answer_sig_json, final_template, map_version, record_identity_json, verifier_tightened, verified_at, "
+        "code_sha256 FROM verified_param_bindings WHERE site=? AND shape_key=? AND params_json=? AND contract_key=?",
         (site_s, key_s, params_json, contract_s)).fetchone()
     if not row:
         return None
-    sig_json, final_template, row_mv, identity_json, tightened, verified_at = row
+    sig_json, final_template, row_mv, identity_json, tightened, verified_at, row_sha = row
+    shape = c.execute("SELECT code, map_version FROM shapes WHERE site=? AND shape_key=?", (site_s, key_s)).fetchone()
+    if not shape or not row_sha or row_sha != _code_sha(shape[0]) or row_mv != shape[1]:
+        return None
     active = c.execute("SELECT version FROM active WHERE site=?", (site_s,)).fetchone()
     active_mv = active[0] if active else None
-    if map_version is not None and row_mv != map_version:
-        return None
-    if row_mv is not None and active_mv is None:
-        return None
-    if row_mv is not None and active_mv is not None and row_mv != active_mv:
-        return None
-    if row_mv is None and active_mv is not None:
+    if ((map_version is not None and row_mv != map_version) or (row_mv is not None and active_mv is None)
+            or (row_mv is not None and active_mv is not None and row_mv != active_mv)
+            or (row_mv is None and active_mv is not None)):
         return None
     try:
         sig = json.loads(sig_json or "{}")
@@ -1305,7 +1323,7 @@ def get_verified_param_binding(site: str, shape_key: str, contract_key: str, par
             "params": _params_from_json(params_json), "answer_sig": sig if isinstance(sig, dict) else {},
             "final_template": final_template, "map_version": row_mv,
             "record_identity": identity if isinstance(identity, dict) else None,
-            "verifier_tightened": bool(tightened), "verified_at": verified_at}
+            "verifier_tightened": bool(tightened), "verified_at": verified_at, "code_sha256": row_sha}
 
 
 def shape_bindings(site: str) -> list[dict]:
