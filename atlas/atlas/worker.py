@@ -75,10 +75,47 @@ def _load_trusted_sandbox():
 _install_local_contract()
 TRUSTED_RT = _load_trusted_rt()
 TRUSTED_SANDBOX = _load_trusted_sandbox()
+_SANDBOX_ON = TRUSTED_SANDBOX.make_sandbox_enabled_latch()
 
 
 def _sandbox_on() -> bool:
-    return TRUSTED_SANDBOX.sandbox_enabled()
+    return _SANDBOX_ON()
+
+
+def _json_safe_copy(value, depth=0, seen=None):
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if depth > 80:
+        return None
+    if seen is None:
+        seen = set()
+    if isinstance(value, dict):
+        marker = id(value)
+        if marker in seen:
+            return None
+        seen.add(marker)
+        try:
+            out = {}
+            for key, child in value.items():
+                safe_key = key if isinstance(key, str) else str(key)
+                out[safe_key] = _json_safe_copy(child, depth + 1, seen)
+            return out
+        except Exception:  # noqa: BLE001
+            return None
+        finally:
+            seen.discard(marker)
+    if isinstance(value, (list, tuple)):
+        marker = id(value)
+        if marker in seen:
+            return None
+        seen.add(marker)
+        try:
+            return [_json_safe_copy(child, depth + 1, seen) for child in value]
+        except Exception:  # noqa: BLE001
+            return None
+        finally:
+            seen.discard(marker)
+    return None
 
 
 def _install_python_sandbox() -> None:
@@ -142,6 +179,13 @@ def _close_context(ctx, guarded: bool = False) -> None:
             ctx.close()
 
 
+def _load_storage_state(storage_state_path: str):
+    if not storage_state_path:
+        return None
+    with open(storage_state_path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
 def _remember_closed(closed_sessions: set[str], closed_order: deque[str], session_id: str) -> None:
     if not session_id or session_id in closed_sessions:
         return
@@ -160,7 +204,7 @@ def _drop_session(sessions: dict[str, tuple[Any, Any, str]], closed_sessions: se
     return bool(entry)
 
 
-def _new_session(browser, storage_state: str | None = None) -> tuple[Any, Any]:
+def _new_session(browser, storage_state: str | dict | None = None) -> tuple[Any, Any]:
     ctx = browser.new_context(user_agent=TRUSTED_RT.UA,
                               **({"storage_state": storage_state} if storage_state else {}))
     try:
@@ -244,50 +288,52 @@ def _serve() -> None:
                         storage_state = os.environ.pop("ATLAS_STORAGE_STATE", "")
                         _set_network_allowlist_from_env()
                         src = open(req["path"], encoding="utf-8").read()
+                        storage_state_value = _load_storage_state(storage_state)
                         ns = {"__name__": "atlas_script", "__file__": req["path"]}
                         buf = io.StringIO()
                         with contextlib.redirect_stdout(buf):
                             with _untrusted_exec_context(req["path"], storage_state):
-                                exec(compile(src, req["path"], "exec"), ns)  # noqa: S102 - guarded model code, see scriptgen.guard
-                            trusted_names = {"download_file", "_dl_finish", "_DL_STATE", "record_evidence", "computed_answer"}
-                            for helper_name, helper in vars(TRUSTED_RT).items():
-                                if helper_name in trusted_names or (callable(helper) and
-                                                                    getattr(helper, "__module__", None) == TRUSTED_RT.__name__):
-                                    ns[helper_name] = helper
-                            runner = ns.get("_run_obs") or ns.get("run")
-                            if not callable(runner):
-                                if session_id:
-                                    reply = {"ok": False,
-                                             "error": "SESSION_UNSUPPORTED_SCRIPT: saved script has no callable run()"}
-                                else:
-                                    reply = {"ok": False, "cold": True}
-                            else:
-                                if session_id:
-                                    if entry is None:
-                                        ctx, page = _new_session(browser, storage_state)
-                                        sessions[session_id] = (ctx, page, session_identity)
-                                    else:
-                                        ctx, page, _bound_identity = entry
-                                    ephemeral_ctx = None
-                                else:
-                                    ctx, page = _new_session(browser, storage_state)
-                                    ephemeral_ctx = ctx
                                 try:
-                                    with _untrusted_exec_context(req["path"], storage_state):
-                                        res = TRUSTED_RT.run_in_browser(
-                                            browser, runner, session_ctx=ctx, session_page=page,
-                                            keep_open=bool(session_id))
-                                finally:
-                                    if ephemeral_ctx is not None:
-                                        _close_context(ephemeral_ctx, guarded=True)
-                                if session_id:
-                                    res["session_id"] = session_id
-                                    with _untrusted_exec_context(req["path"], storage_state):
-                                        page_closed = _page_closed(page)
-                                    if page_closed:
-                                        _drop_session(sessions, closed_sessions, closed_order, session_id)
-                                        res["session_alive"] = False
-                                reply = {"ok": True, "result": res}
+                                    exec(compile(src, req["path"], "exec"), ns)  # noqa: S102 - guarded model code, see scriptgen.guard
+                                    trusted_names = {"download_file", "_dl_finish", "_DL_STATE", "record_evidence", "computed_answer"}
+                                    for helper_name, helper in vars(TRUSTED_RT).items():
+                                        if helper_name in trusted_names or (callable(helper) and
+                                                                            getattr(helper, "__module__", None) == TRUSTED_RT.__name__):
+                                            ns[helper_name] = helper
+                                    runner = ns.get("_run_obs") or ns.get("run")
+                                    if not callable(runner):
+                                        if session_id:
+                                            reply = {"ok": False,
+                                                     "error": "SESSION_UNSUPPORTED_SCRIPT: saved script has no callable run()"}
+                                        else:
+                                            reply = {"ok": False, "cold": True}
+                                    else:
+                                        if session_id:
+                                            if entry is None:
+                                                ctx, page = _new_session(browser, storage_state_value)
+                                                sessions[session_id] = (ctx, page, session_identity)
+                                            else:
+                                                ctx, page, _bound_identity = entry
+                                            ephemeral_ctx = None
+                                        else:
+                                            ctx, page = _new_session(browser, storage_state_value)
+                                            ephemeral_ctx = ctx
+                                        try:
+                                            res = TRUSTED_RT.run_in_browser(
+                                                browser, runner, session_ctx=ctx, session_page=page,
+                                                keep_open=bool(session_id))
+                                        finally:
+                                            if ephemeral_ctx is not None:
+                                                _close_context(ephemeral_ctx)
+                                        if session_id:
+                                            res["session_id"] = session_id
+                                            page_closed = _page_closed(page)
+                                            if page_closed:
+                                                _drop_session(sessions, closed_sessions, closed_order, session_id)
+                                                res["session_alive"] = False
+                                        reply = {"ok": True, "result": _json_safe_copy(res)}
+                                except Exception as e:  # noqa: BLE001
+                                    reply = {"ok": False, "error": f"{type(e).__name__}: {str(e)[:300]}"}
                         obs = next((line_out for line_out in buf.getvalue().splitlines()
                                     if line_out.startswith("ATLAS_OBS ")), None)
                         if obs and reply.get("ok"):

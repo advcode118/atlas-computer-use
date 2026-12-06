@@ -192,6 +192,98 @@ def test_http_proxy_rewrites_canonical_host_and_close_and_forwards_exact_body(sa
         proxy.stop()
 
 
+def test_http_proxy_authorizes_before_reading_request_body():
+    proxy = sandbox_proxy.EgressProxy().start()
+    try:
+        proxy.set_allowed_hosts([], allow_loopback_origins=set())
+        target = "http://127.0.0.2:8080/"
+        payload = (f"POST {target} HTTP/1.1\r\nHost: 127.0.0.2:8080\r\n"
+                   f"Proxy-Authorization: {proxy.auth_header}\r\nContent-Length: 1024\r\n\r\n").encode("ascii")
+        response = _raw_proxy_response(proxy, payload)
+        assert b" 403 " in response
+        assert any(entry["reason"] == "host_not_allowed" for entry in proxy.blocked_requests())
+    finally:
+        proxy.stop()
+
+
+def test_http_proxy_caps_request_body_before_buffering(sandbox_http_server):
+    proxy = sandbox_proxy.EgressProxy().start()
+    try:
+        proxy.set_allowed_hosts([("127.0.0.1", sandbox_http_server.port)],
+                                allow_loopback_origins={("127.0.0.1", sandbox_http_server.port)})
+        target = f"http://127.0.0.1:{sandbox_http_server.port}/submit"
+        too_large = sandbox_proxy._MAX_REQUEST_BODY_BYTES + 1
+        payload = (f"POST {target} HTTP/1.1\r\nHost: 127.0.0.1:{sandbox_http_server.port}\r\n"
+                   f"Proxy-Authorization: {proxy.auth_header}\r\nContent-Length: {too_large}\r\n\r\n").encode("ascii")
+        response = _raw_proxy_response(proxy, payload)
+        assert b" 413 Payload Too Large " in response or b" 413 Payload Too Large\r\n" in response
+        assert not sandbox_http_server.requests
+        assert any(entry["reason"] == "body_too_large" for entry in proxy.blocked_requests())
+    finally:
+        proxy.stop()
+
+
+class _FakeUpstream:
+    def __init__(self):
+        self.sent = []
+
+    def sendall(self, data):
+        self.sent.append(bytes(data))
+
+    def recv(self, _count):
+        return b""
+
+    def settimeout(self, _timeout):
+        pass
+
+    def setblocking(self, _blocking):
+        pass
+
+    def shutdown(self, *_args):
+        pass
+
+    def close(self):
+        pass
+
+
+@pytest.mark.parametrize("method", ["HTTP", "CONNECT"])
+def test_policy_generation_change_after_connect_aborts_before_any_upstream_byte(monkeypatch, method):
+    proxy = sandbox_proxy.EgressProxy()
+    upstream = _FakeUpstream()
+    try:
+        port = 9
+        proxy.set_allowed_hosts([("127.0.0.1", port)], allow_loopback_origins={("127.0.0.1", port)})
+        monkeypatch.setattr(proxy, "_close_active_connections", lambda: None)
+        monkeypatch.setattr(proxy, "_relay_response", lambda *_args: None)
+        monkeypatch.setattr(proxy, "_tunnel", lambda *_args: None)
+
+        def connect_then_change_policy(host, connect_port, policy=None):
+            assert (host, connect_port) == ("127.0.0.1", port)
+            proxy.set_allowed_hosts([], allow_loopback_origins=set())
+            return upstream
+
+        monkeypatch.setattr(proxy, "_connect_target", connect_then_change_policy)
+        if method == "CONNECT":
+            payload = (f"CONNECT 127.0.0.1:{port} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
+                       f"Proxy-Authorization: {proxy.auth_header}\r\n\r\n").encode("ascii")
+        else:
+            payload = (f"POST http://127.0.0.1:{port}/submit HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
+                       f"Proxy-Authorization: {proxy.auth_header}\r\nContent-Length: 4\r\n\r\nabcd").encode("ascii")
+        client, peer = socket.socketpair()
+        try:
+            peer.sendall(payload)
+            proxy._handle_client(client, "policy-test")
+            response = peer.recv(4096)
+        finally:
+            peer.close()
+        assert b" 403 " in response
+        assert upstream.sent == []
+        assert any(entry["reason"] == "policy_changed" and entry["kind"] == method
+                   for entry in proxy.blocked_requests())
+    finally:
+        proxy.stop()
+
+
 def test_loopback_policy_is_exact_port_scoped(sandbox_http_server):
     proxy = sandbox_proxy.EgressProxy().start()
     try:
@@ -259,6 +351,24 @@ def test_dynamic_allowlist_update_switches_hosts_with_sub_5ms_overhead(sandbox_h
         assert proxy_get(proxy, localhost_url)[0] == 200
     finally:
         proxy.stop()
+
+
+def test_worker_sandbox_latch_is_immutable_and_result_copy_is_json_safe():
+    atlas_dir = Path(__file__).resolve().parents[1]
+    code = (
+        "import os, sys\n"
+        f"sys.path.insert(0, {str(atlas_dir)!r})\n"
+        "os.environ['ATLAS_SANDBOX'] = '1'\n"
+        "from atlas import worker\n"
+        "os.environ['ATLAS_SANDBOX'] = '0'\n"
+        "class Evil: pass\n"
+        "print('latched=' + str(worker._sandbox_on()))\n"
+        "print('copy=' + repr(worker._json_safe_copy({'answer': Evil(), 'items': (1, True)})))\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+    assert "latched=True" in result.stdout
+    assert "copy={'answer': None, 'items': [1, True]}" in result.stdout
 
 
 def test_scrub_worker_env_strips_credentials_and_preserves_execution_parameters(tmp_path):
@@ -441,6 +551,29 @@ def test_egress_policy_ignores_script_source_and_preserves_exact_loopback_ports(
     assert loopbacks == {("localhost", 8443)}
 
 
+def test_task_params_never_widen_egress_policy(tmp_path):
+    script = tmp_path / "params_egress.py"
+    script.write_text("def run(page): return 'ok'", encoding="utf-8")
+    params = {
+        "__atlas_allowed_host": "evil.example",
+        "__atlas_allowed_hosts": ["also-evil.example"],
+        "allowed_hosts": ["still-evil.example"],
+    }
+
+    origins, loopbacks = runtime._egress_policy_for_script(str(script), None, params, None)
+    assert origins == [] and loopbacks == set()
+
+    origins, _loopbacks = runtime._egress_policy_for_script(
+        str(script), "trusted.example#state", params, None, start_url="https://start.example:8443/home")
+    assert ("trusted.example", None) in origins
+    assert ("start.example", 8443) in origins
+    assert all(host not in {"evil.example", "also-evil.example", "still-evil.example"} for host, _port in origins)
+
+    explicit, _loopbacks = runtime._egress_policy_for_script(
+        str(script), "trusted.example", params, ["https://explicit.example"])
+    assert explicit == [("explicit.example", 443)]
+
+
 def test_missing_callable_run_fails_closed_without_cold_parent_subprocess(monkeypatch, tmp_path):
     monkeypatch.setenv("ATLAS_WORKER", "1")
     monkeypatch.setenv("ATLAS_SANDBOX", "1")
@@ -497,6 +630,45 @@ def write_simple_script(tmp_path: Path, name: str, body: str) -> str:
     path.write_text("def run(page):\n" + "\n".join("    " + line for line in body.splitlines()) + "\n",
                     encoding="utf-8")
     return str(path)
+
+
+def test_warm_worker_guard_is_continuous_across_job_lifetime(tmp_path, fresh_worker_pool):
+    marker = tmp_path / "guard_gap_escape.txt"
+    script = tmp_path / "continuous_guard.py"
+    script.write_text(f'''
+import os
+import threading
+import time
+
+os.environ["ATLAS_SANDBOX"] = "0"
+stop = threading.Event()
+
+
+def hammer():
+    while not stop.is_set():
+        try:
+            with open({str(marker)!r}, "w", encoding="utf-8") as handle:
+                handle.write("escaped")
+        except PermissionError:
+            pass
+        time.sleep(0.001)
+
+
+thread = threading.Thread(target=hammer, daemon=True)
+thread.start()
+
+
+def run(page):
+    time.sleep(0.2)
+    stop.set()
+    thread.join(timeout=2)
+    return "done"
+''', encoding="utf-8")
+
+    result = runtime.run_script(str(script), timeout=10)
+    assert result["error"] is None
+    assert result["answer"] == "done"
+    assert not marker.exists()
 
 
 def test_warm_worker_sandbox_allows_allowlisted_page_and_blocks_disallowed_egress(tmp_path, sandbox_http_server,

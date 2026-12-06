@@ -30,6 +30,15 @@ def sandbox_enabled() -> bool:
     return os.environ.get("ATLAS_SANDBOX", "1") != "0"
 
 
+def make_sandbox_enabled_latch():
+    enabled = os.environ.get("ATLAS_SANDBOX", "1") != "0"
+
+    def latched() -> bool:
+        return enabled
+
+    return latched
+
+
 def requested_backend() -> str:
     value = (os.environ.get("ATLAS_SANDBOX_BACKEND") or "auto").strip().lower()
     return value if value in {"auto", "process", "docker", "bwrap"} else "auto"

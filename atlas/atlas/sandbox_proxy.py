@@ -21,6 +21,7 @@ _HOP_BY_HOP = {
     "te", "trailer", "transfer-encoding", "upgrade",
 }
 _TOKEN_RE = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
+_MAX_REQUEST_BODY_BYTES = 8 * 1024 * 1024
 
 
 def normalize_host(host: object) -> str:
@@ -398,6 +399,7 @@ class EgressProxy:
         self._policy_lock = threading.RLock()
         self._allowed_origins = frozenset()
         self._allow_loopback_origins = frozenset()
+        self._policy_generation = 0
         self._blocked_lock = threading.RLock()
         self._blocked: list[dict] = []
         self._blocked_seq = 0
@@ -477,6 +479,7 @@ class EgressProxy:
         with self._policy_lock:
             self._allowed_origins = frozenset(origins)
             self._allow_loopback_origins = loopback_origins
+            self._policy_generation += 1
         self._close_active_connections()
 
     def blocked_requests(self) -> list[dict]:
@@ -484,6 +487,8 @@ class EgressProxy:
             return [dict(item) for item in self._blocked]
 
     def stop(self) -> None:
+        with self._policy_lock:
+            self._policy_generation += 1
         self._stopping.set()
         sock = self._sock
         self._sock = None
@@ -545,18 +550,28 @@ class EgressProxy:
         with self._policy_lock:
             return self._allowed_origins, self._allow_loopback_origins
 
-    def _loopback_origin_allowed(self, host: str, port: int, resolved_ip: str | None = None) -> bool:
+    def _policy_snapshot(self) -> tuple[frozenset[tuple[str, int | None]], frozenset[tuple[str, int]], int]:
+        with self._policy_lock:
+            return self._allowed_origins, self._allow_loopback_origins, self._policy_generation
+
+    def _policy_generation_current(self, generation: int) -> bool:
+        with self._policy_lock:
+            return self._policy_generation == generation
+
+    def _loopback_origin_allowed(self, host: str, port: int, resolved_ip: str | None = None,
+                                 policy: tuple[frozenset[tuple[str, int | None]], frozenset[tuple[str, int]]] | None = None) -> bool:
         candidates = {normalize_host(host)}
         if resolved_ip:
             candidates.add(normalize_host(resolved_ip))
-        _allowed_origins, loopback_origins = self._policy()
+        _allowed_origins, loopback_origins = policy or self._policy()
         return any((candidate, int(port)) in loopback_origins for candidate in candidates)
 
-    def _allowed(self, host: str, port: int) -> bool:
+    def _allowed(self, host: str, port: int,
+                 policy: tuple[frozenset[tuple[str, int | None]], frozenset[tuple[str, int]]] | None = None) -> bool:
         host = normalize_host(host)
         if _loopback_host(host):
-            return self._loopback_origin_allowed(host, int(port))
-        allowed, _loopback_origins = self._policy()
+            return self._loopback_origin_allowed(host, int(port), policy=policy)
+        allowed, _loopback_origins = policy or self._policy()
         return any((origin_port is None or int(origin_port) == int(port)) and _host_matches(host, pattern)
                    for pattern, origin_port in allowed)
 
@@ -580,13 +595,15 @@ class EgressProxy:
     @staticmethod
     def _send_response(conn: socket.socket, status: int, text: str, extra_headers: str = "") -> None:
         body = json.dumps({"error": text}, separators=(",", ":")).encode("utf-8")
-        reason = {403: "Forbidden", 407: "Proxy Authentication Required", 400: "Bad Request", 502: "Bad Gateway"}.get(status, "Error")
+        reason = {403: "Forbidden", 407: "Proxy Authentication Required", 400: "Bad Request",
+                  413: "Payload Too Large", 502: "Bad Gateway"}.get(status, "Error")
         head = (f"HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {len(body)}\r\n"
                 f"Connection: close\r\n{extra_headers}\r\n").encode("ascii")
         with contextlib.suppress(OSError):
             conn.sendall(head + body)
 
-    def _check_target(self, host: str, port: int) -> tuple[list[tuple], str | None]:
+    def _check_target(self, host: str, port: int,
+                      policy: tuple[frozenset[tuple[str, int | None]], frozenset[tuple[str, int]]] | None = None) -> tuple[list[tuple], str | None]:
         try:
             infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
         except OSError as e:
@@ -606,7 +623,7 @@ class EgressProxy:
             except ValueError:
                 saw_forbidden = True
                 continue
-            allow_this_loopback = self._loopback_origin_allowed(host, int(port), resolved_ip=str(ip))
+            allow_this_loopback = self._loopback_origin_allowed(host, int(port), resolved_ip=str(ip), policy=policy)
             if _ip_blocked_reason(ip, allow_this_loopback):
                 saw_forbidden = True
                 continue
@@ -616,8 +633,9 @@ class EgressProxy:
         usable.sort(key=lambda info: 0 if info[0] == socket.AF_INET else 1)
         return usable, None
 
-    def _connect_target(self, host: str, port: int) -> socket.socket:
-        infos, _ = self._check_target(host, port)
+    def _connect_target(self, host: str, port: int,
+                        policy: tuple[frozenset[tuple[str, int | None]], frozenset[tuple[str, int]]] | None = None) -> socket.socket:
+        infos, _ = self._check_target(host, port, policy=policy)
         last_error: OSError | None = None
         for family, _socktype, _proto, _canon, sockaddr in infos:
             upstream = socket.socket(family, socket.SOCK_STREAM)
@@ -637,18 +655,21 @@ class EgressProxy:
         supplied = headers.get("proxy-authorization", "")
         return bool(supplied) and secrets.compare_digest(supplied, self.auth_header)
 
-    def _plain_http_request(self, reader: _StreamBuffer, method: str, target: str, version: str,
-                            headers: list[tuple[str, str]]) -> tuple[str, int, bytes]:
+    @staticmethod
+    def _plain_http_request_head(target: str, headers: list[tuple[str, str]]) -> tuple[str, int, str, int]:
         host, port, path = _request_target(target, headers)
-        body_len = _content_length(headers)
+        return host, port, path, _content_length(headers)
+
+    @staticmethod
+    def _plain_http_request(reader: _StreamBuffer, method: str, host: str, port: int, path: str,
+                            headers: list[tuple[str, str]], body_len: int) -> bytes:
         body = reader.read_exact(body_len) if body_len else b""
         if reader.peek():
             raise ValueError("pipelined or trailing request bytes")
         had_content_length = bool(_values(headers, "content-length"))
         lines = [f"{method} {path} HTTP/1.1"]
         lines.extend(_forwarding_headers(headers, host, port, len(body), had_content_length))
-        rebuilt = ("\r\n".join(lines) + "\r\n\r\n").encode("latin-1") + body
-        return host, port, rebuilt
+        return ("\r\n".join(lines) + "\r\n\r\n").encode("latin-1") + body
 
     def _relay_exact(self, client: socket.socket, reader: _StreamBuffer, count: int) -> None:
         remaining = int(count)
@@ -714,7 +735,7 @@ class EgressProxy:
             reader = _StreamBuffer(conn)
             try:
                 raw_head = reader.read_headers()
-                method, target, version, headers = _parse_request_head(raw_head)
+                method, target, _version, headers = _parse_request_head(raw_head)
             except (ValueError, UnicodeError):
                 self._send_response(conn, 400, "bad proxy request")
                 return
@@ -727,6 +748,8 @@ class EgressProxy:
             if method == "CONNECT":
                 kind = "CONNECT"
                 request_bytes = None
+                body_len = 0
+                path = ""
                 if _values(headers, "content-length"):
                     self._send_response(conn, 400, "bad CONNECT framing")
                     return
@@ -735,36 +758,70 @@ class EgressProxy:
                 except ValueError:
                     self._send_response(conn, 400, "bad CONNECT authority")
                     return
-                initial = reader.take_rest()
             else:
                 kind = "HTTP"
                 try:
-                    host, port, request_bytes = self._plain_http_request(reader, method, target, version, headers)
-                except (ValueError, UnicodeError, EOFError, TimeoutError):
+                    host, port, path, body_len = self._plain_http_request_head(target, headers)
+                except (ValueError, UnicodeError):
                     self._send_response(conn, 400, "bad proxy target")
                     return
-                initial = b""
 
-            if not self._allowed(host, int(port)):
+            allowed_origins, loopback_origins, generation = self._policy_snapshot()
+            policy = (allowed_origins, loopback_origins)
+            if not self._allowed(host, int(port), policy=policy):
                 self._record_blocked(kind=kind, host=host, port=port, reason="host_not_allowed", client=addr,
                                      method=method, target=target)
                 self._send_response(conn, 403, "egress host blocked")
                 return
+            if method != "CONNECT" and body_len > _MAX_REQUEST_BODY_BYTES:
+                self._record_blocked(kind=kind, host=host, port=port, reason="body_too_large", client=addr,
+                                     method=method, target=target)
+                self._send_response(conn, 413, "request body too large")
+                return
+            if method != "CONNECT":
+                try:
+                    request_bytes = self._plain_http_request(reader, method, host, int(port), path, headers, body_len)
+                except (ValueError, UnicodeError, EOFError, TimeoutError):
+                    self._send_response(conn, 400, "bad proxy target")
+                    return
             try:
-                upstream = self._connect_target(host, int(port))
+                upstream = self._connect_target(host, int(port), policy=policy)
             except _Denied as e:
                 self._record_blocked(kind=kind, host=host, port=port, reason=e.reason, client=addr,
                                      method=method, target=target)
                 self._send_response(conn, 403, "egress target blocked")
                 return
-            self._track(upstream)
+
+            def abort_policy_change() -> None:
+                self._close_socket(upstream)
+                self._record_blocked(kind=kind, host=host, port=port, reason="policy_changed", client=addr,
+                                     method=method, target=target)
+                self._send_response(conn, 403, "egress policy changed")
+
+            if not self._policy_generation_current(generation):
+                abort_policy_change()
+                return
+            with self._policy_lock:
+                generation_current = self._policy_generation == generation
+                if generation_current:
+                    self._track(upstream)
+            if not generation_current:
+                abort_policy_change()
+                return
             try:
                 if method == "CONNECT":
+                    if not self._policy_generation_current(generation):
+                        abort_policy_change()
+                        return
                     conn.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                    initial = reader.take_rest()
                     if initial:
                         upstream.sendall(initial)
                     self._tunnel(conn, upstream)
                 else:
+                    if not self._policy_generation_current(generation):
+                        abort_policy_change()
+                        return
                     upstream.sendall(request_bytes or b"")
                     self._relay_response(conn, upstream, method)
             except (OSError, TimeoutError, ValueError, EOFError):

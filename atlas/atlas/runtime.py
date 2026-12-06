@@ -162,12 +162,6 @@ def _coerce_host_list(value) -> list[str]:
     return hosts
 
 
-def _params_allowed_hosts(params: dict | None) -> list[tuple[str, int | None]]:
-    if not isinstance(params, dict):
-        return []
-    return _coerce_egress_origins(params.get("__atlas_allowed_host"))
-
-
 def _key_allowed_hosts(key: str | None) -> list[tuple[str, int | None]]:
     if not key:
         return []
@@ -200,9 +194,10 @@ def _merge_origins(*values) -> list[tuple[str, int | None]]:
 def _egress_hosts_for_script(path: str, key: str | None, params: dict | None, allowed_hosts,
                              start_url: str | None = None) -> list[tuple[str, int | None]]:
     del path  # egress is caller-derived, never parsed from untrusted script source
+    del params
     if allowed_hosts is not None:
         return _coerce_egress_origins(allowed_hosts)
-    return _merge_origins(_params_allowed_hosts(params), _key_allowed_hosts(key), _start_url_allowed_hosts(start_url))
+    return _merge_origins(_key_allowed_hosts(key), _start_url_allowed_hosts(start_url))
 
 
 def _egress_policy_for_script(path: str, key: str | None, params: dict | None, allowed_hosts,
@@ -515,12 +510,7 @@ class _Worker:
                                    "requests": [], "not_dispatched": True,
                                    "infra_error": True, "infra_kind": "worker_start_failed"})
             if self.proxy is not None and self.proxy.running:
-                try:
-                    params = json.loads(env.get("ATLAS_PARAMS") or "{}")
-                except (TypeError, ValueError):
-                    params = {}
-                policy_hosts, policy_loopbacks = _egress_policy_for_script(
-                    path, None, params if allowed_hosts is None else {}, allowed_hosts)
+                policy_hosts, policy_loopbacks = _egress_policy_for_script(path, None, {}, allowed_hosts)
                 allowed_hosts = policy_hosts
                 if allow_loopback_origins is None:
                     allow_loopback_origins = policy_loopbacks
