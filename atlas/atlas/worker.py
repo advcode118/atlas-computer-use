@@ -257,6 +257,8 @@ def _serve() -> None:
 
                 t0 = time.perf_counter()
                 reply = {"ok": False}
+                reply_line = ""
+                browser_connected = True
                 saved = {}
                 session_id = str(req.get("session_id") or "") or None
                 session_identity = req.get("session_identity", "")
