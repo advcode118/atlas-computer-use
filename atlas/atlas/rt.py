@@ -1104,6 +1104,91 @@ ANSWER_AROUND_JS = r"""(ans) => {
 }"""
 
 
+# Batched long-page provenance: one DOM read and one IPC round trip for every missing answer value.  Matching is
+# case-insensitive with whitespace folded, while the returned windows are verbatim slices of the original innerText.
+ANSWER_AROUND_BATCH_JS = r"""(needles) => {
+  const root = document.body || document.documentElement;
+  const raw = root ? (root.innerText || root.textContent || "") : "";
+  if (!raw || !Array.isArray(needles)) return {snippets: [], found: [], text_length: raw.length};
+  const foldOne = (s) => String(s == null ? "" : s).replace(/\s+/g, " ").trim().toLowerCase();
+  const wants = [];
+  const seen = new Set();
+  for (const item of needles) {
+    const original = String(item == null ? "" : item).trim();
+    const folded = foldOne(original);
+    if (!original || !folded || seen.has(folded)) continue;
+    seen.add(folded);
+    wants.push({original, folded});
+    if (wants.length >= 120) break;
+  }
+  const chars = [];
+  const starts = [];
+  const ends = [];
+  let pendingSpace = false;
+  let pos = 0;
+  const push = (out, at, width) => {
+    chars.push(out);
+    starts.push(at);
+    ends.push(at + width);
+  };
+  for (const ch of raw) {
+    const width = ch.length;
+    if (/\s/u.test(ch)) {
+      pendingSpace = chars.length > 0;
+    } else {
+      if (pendingSpace) {
+        push(" ", pos, 0);
+        pendingSpace = false;
+      }
+      const lower = ch.toLowerCase();
+      for (let j = 0; j < lower.length; j++) push(lower[j], pos, width);
+    }
+    pos += width;
+  }
+  const flat = chars.join("");
+  const ranges = [];
+  const found = [];
+  for (const want of wants) {
+    const at = flat.indexOf(want.folded);
+    if (at < 0) continue;
+    const last = Math.min(at + want.folded.length - 1, starts.length - 1);
+    const hitStart = starts[at];
+    const hitEnd = ends[last];
+    const start = Math.max(0, hitStart - 260);
+    const end = Math.min(raw.length, hitEnd + 260);
+    if (end <= start) continue;
+    ranges.push({start, end, values: [want.original]});
+    if (!found.includes(want.original)) found.push(want.original);
+  }
+  ranges.sort((a, b) => a.start - b.start || a.end - b.end);
+  const merged = [];
+  for (const row of ranges) {
+    const lastRow = merged[merged.length - 1];
+    if (lastRow && row.start <= lastRow.end) {
+      lastRow.end = Math.max(lastRow.end, row.end);
+      for (const value of row.values) if (!lastRow.values.includes(value)) lastRow.values.push(value);
+    } else {
+      merged.push({start: row.start, end: row.end, values: row.values.slice()});
+    }
+  }
+  const snippets = [];
+  let total = 0;
+  for (const row of merged) {
+    let text = raw.slice(row.start, row.end).replace(/^\s+|\s+$/g, "");
+    if (!text) continue;
+    if (total + text.length > 100000) {
+      const room = 100000 - total;
+      if (room < 80) break;
+      text = text.slice(0, room);
+    }
+    snippets.push({text, values: row.values});
+    total += text.length;
+    if (total >= 100000) break;
+  }
+  return {snippets, found, text_length: raw.length};
+}"""
+
+
 # Target-identity evidence local to where a scalar answer sits on the final page (scriptgen._answer_context_identity):
 # for each deepest visible element holding the answer as a whole-word match, its record (table row, list item or
 # dt/dd group), its table column header, and its outline section headings (nearest preceding heading, then each
@@ -1634,6 +1719,76 @@ def _dict_answer_context_values(answer, limit=8):
     return out
 
 
+def _fold_answer_text(value) -> str:
+    return " ".join(str(value or "").split()).casefold()
+
+
+def _answer_batch_values(answer, final_text, limit=120):
+    """Unique scalar/dict/record answer values absent from the visible final_text head, capped for IPC cost."""
+    head = _fold_answer_text(final_text)
+    out, seen = [], set()
+
+    def add(value):
+        if len(out) >= limit or isinstance(value, bool) or value is None:
+            return
+        if not isinstance(value, (str, int, float)):
+            return
+        text = str(value).strip()
+        marker = _fold_answer_text(text)
+        if not text or not marker or marker in seen or marker in head:
+            return
+        seen.add(marker)
+        out.append(text)
+
+    def walk(value):
+        if len(out) >= limit:
+            return
+        if isinstance(value, dict):
+            for child in value.values():
+                walk(child)
+        elif isinstance(value, (list, tuple)):
+            for child in value:
+                walk(child)
+        else:
+            add(value)
+
+    walk(answer)
+    return out
+
+
+def _large_document_needs_answer_batch(data, body) -> bool:
+    def length(key):
+        try:
+            return int(data.get(key) or 0) if isinstance(data, dict) else 0
+        except (TypeError, ValueError):
+            return 0
+
+    return (length("text_length") > 200000 or length("all_text_length") > 200000
+            or len(body or "") >= 200000)
+
+
+def _batched_answer_around_text(page, answer, final_text, data, body) -> str:
+    """One bounded batch capture of long-page answer provenance; empty when the page is small or nothing is missing."""
+    if not _large_document_needs_answer_batch(data, body):
+        return ""
+    needles = _answer_batch_values(answer, final_text)
+    if not needles:
+        return ""
+    try:
+        result = page.evaluate(ANSWER_AROUND_BATCH_JS, needles)
+    except Exception:  # noqa: BLE001 - provenance capture is optional and must never break the run
+        return ""
+    rows = result.get("snippets") if isinstance(result, dict) else result
+    if not isinstance(rows, (list, tuple)):
+        return ""
+    snippets = []
+    for row in rows:
+        text = row.get("text") if isinstance(row, dict) else row
+        if isinstance(text, str) and text and text not in snippets:
+            snippets.append(text)
+    return "\n...\n".join(snippets)[:100000]
+
+
 def _external_write_allowance(env):
     try:
         params = json.loads(env.get("ATLAS_PARAMS") or "{}")
@@ -1678,6 +1833,28 @@ _FORM_COMMIT_RX = re.compile(
     r"(?=$|[\s/?&._=+:-])")
 _READ_METHOD_NAMES = frozenset({"GET", "HEAD", "OPTIONS"})
 _ANALYTICS_PAYLOAD_MAX_CHARS = 2048
+_PASSIVE_INFRA_BEACON_PAYLOAD_MAX_CHARS = 65536
+_PASSIVE_INFRA_BEACON_RESOURCE_TYPES = frozenset({"fetch", "xhr", "beacon", "ping", "other"})
+_PASSIVE_INFRA_BEACON_PATH_RX = re.compile(
+    r"(?i)^(?:"
+    r"/cdn-cgi/(?:challenge-platform/|bm/cv/)"
+    r"|/cdn-cgi/rum(?:/|$)"
+    r"|/cdn-cgi/trace(?:/|$)"
+    r"|/_sec/cp_challenge/"
+    r"|/akam/"
+    r"|/_vercel/(?:insights|speed-insights)/"
+    r"|/csp-report(?:/|$)"
+    r"|/report-uri(?:/|$)"
+    r")"
+)
+# A positively matched infrastructure path is still not passive when its own route shape looks like an application
+# mutation. These words keep the exemption narrow; ordinary commit/session vocabulary is checked separately.
+_PASSIVE_INFRA_BEACON_DENY_RX = re.compile(
+    r"(?i)(?:^|[/?&._=-])(?:api|submit|login|sign[-_]?in|form|mutation|graphql)(?:[/?&._=-]|$)"
+)
+_PASSIVE_INFRA_COOKIE_NAMES = frozenset({
+    "__cf_bm", "cf_clearance", "_cfuvid", "_abck", "bm_sz", "ak_bmsc", "aws-waf-token",
+})
 _FORM_NAV_EVENT_MAX_AGE_S = 15.0
 
 
@@ -1769,6 +1946,34 @@ def _main_frame_document_navigation(request) -> bool:
     return navigation and main
 
 
+def _passive_infra_beacon(request, path: str, body: str, carries_slot: bool, resource_type: str) -> bool:
+    """Whether a same-host POST is a positively identified passive CDN/WAF/RUM/CSP endpoint.
+
+    The exemption is intentionally narrower than analytics telemetry: the endpoint path, subresource transport and
+    bounded payload must all match, a task slot value always fails closed, and application-shaped mutation routes
+    remain writes even below an infrastructure prefix.
+    """
+    if carries_slot or not _PASSIVE_INFRA_BEACON_PATH_RX.search(path or ""):
+        return False
+    if body == "\0" or len(body or "") > _PASSIVE_INFRA_BEACON_PAYLOAD_MAX_CHARS:
+        return False  # an unreadable/unknown or oversized body cannot be proven passive
+    if resource_type not in _PASSIVE_INFRA_BEACON_RESOURCE_TYPES:
+        return False
+    if _main_frame_document_navigation(request):
+        return False
+    if _SESSION_OPERATION_RX.search(path or "") or _PASSIVE_INFRA_BEACON_DENY_RX.search(path or ""):
+        return False
+    return True
+
+
+def _write_relevant_cookie_names(names, effect: str):
+    """Cookie mutations relevant to effect auditing; passive bot-manager cookies are page-load noise on reads."""
+    rows = list(names or [])
+    if str(effect or "").strip().casefold() == "read_only":
+        rows = [name for name in rows if name not in _PASSIVE_INFRA_COOKIE_NAMES]
+    return rows
+
+
 def _form_nav_url_key(url: str) -> str:
     try:
         parts = urllib.parse.urlsplit(str(url or ""))
@@ -1835,7 +2040,8 @@ def _write_request_class(request, env, form_events=None):
     except Exception:  # noqa: BLE001
         resource_type = ""
     target = urllib.parse.urlsplit(url)
-    pathish = (target.path or "") + (("?" + target.query) if target.query else "")
+    path = target.path or "/"
+    pathish = path + (("?" + target.query) if target.query else "")
     effect = str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold()
     if _STRONG_COMMIT_WRITE_RX.search(pathish):
         return "external_commit"  # commit vocabulary always wins over a telemetry-looking suffix
@@ -1851,6 +2057,8 @@ def _write_request_class(request, env, form_events=None):
         return "session_operation"
     if carries_slot:
         return "external_write"  # a request carrying task slot values is never passive telemetry
+    if _passive_infra_beacon(request, path, body, carries_slot, resource_type):
+        return "telemetry"
     try:
         content_type = str((getattr(request, "headers", {}) or {}).get("content-type") or "").casefold()
     except Exception:  # noqa: BLE001
@@ -3209,6 +3417,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             else:
                 _RECORD_OBS.dom_selector = old_dom_selector
 
+            effect = str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold()
             mutations = []
             after_cookies = None
             try:
@@ -3218,6 +3427,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             if before_cookies is not None and after_cookies is not None:
                 changed_names = sorted({key[0] for key in set(before_cookies) | set(after_cookies)
                                         if before_cookies.get(key) != after_cookies.get(key)})
+                changed_names = _write_relevant_cookie_names(changed_names, effect)
                 if changed_names:
                     mutations.append({"kind": "cookie_change", "names": changed_names})
 
@@ -3256,7 +3466,6 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             except Exception:  # noqa: BLE001
                 pass
 
-            effect = str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold()
             if (effect in ("session_write", "external_commit") and before_url and after_url == before_url
                     and after_text is not None and (after_text != before_text or after_controls != before_controls)):
                 mutations.append({"kind": "dom_change", "url": page.url})
@@ -3313,32 +3522,12 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 out["final_attribute_details"] = d["attribute_details"]
             if d.get("links"):
                 out["final_links"] = d["links"]
-            # Long pages: the answer can sit past the 200,000-char read. Keep the body text around it for Atlas's own
-            # grounding (full_text). Graders keep using final_text, so grading is unchanged.
+            # Long pages: answer rows can sit past the 200,000-char read. Capture all missing scalar/dict/record
+            # values in one JS round trip for Atlas's own grounding (full_text); small pages pay no extra IPC cost.
             ans = out.get("answer")
-            if isinstance(ans, dict):
-                raw_vals = list(ans.values())
-            elif isinstance(ans, list):
-                raw_vals = []
-                for rec in ans:
-                    if isinstance(rec, dict):
-                        raw_vals.extend(v for v in rec.values() if isinstance(v, str))
-                    elif isinstance(rec, str):
-                        raw_vals.append(rec)
-            else:
-                raw_vals = [ans]
-            vals = [str(v).strip() for v in raw_vals if v is not None]
-
-            def fold(x):
-                return " ".join(x.split()).casefold()
-            arounds = []
-            for v in vals[:12]:
-                if v and len(body) >= 200000 and fold(v) not in fold(out["final_text"]):
-                    around = page.evaluate(ANSWER_AROUND_JS, v)
-                    if around:
-                        arounds.append(around)
-            if arounds:
-                out["full_text"] = "\n...\n".join(arounds)
+            around = _batched_answer_around_text(page, ans, out["final_text"], d, body)
+            if around:
+                out["full_text"] = around
             out["final_title"] = page.title()
         except Exception:
             out["final_text"] = ""

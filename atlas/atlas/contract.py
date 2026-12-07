@@ -268,12 +268,43 @@ class ExecutionReceipt:
     def ok(self) -> bool:
         return self.status == "ok" and self.verified
 
+    @property
+    def page_excerpt(self) -> str | None:
+        """Bounded page-text provenance export, including matched answer windows when truncation required them."""
+        if isinstance(self.evidence, dict) and isinstance(self.evidence.get("page_excerpt"), str):
+            return self.evidence["page_excerpt"]
+        if isinstance(self.final_text, str):
+            return self.final_text[:FINAL_TEXT_EXPORT_CHARS]
+        return None
+
 
 def check_policy(spec: StepSpec) -> str | None:
     """Fail-closed commit policy; None means the step may execute."""
     if spec.effect_class == "external_commit" and not spec.approved_commit:
         return POLICY_REFUSAL
     return None
+
+
+_PASSIVE_INFRA_COOKIE_NAMES = frozenset({
+    "__cf_bm", "cf_clearance", "_cfuvid", "_abck", "bm_sz", "ak_bmsc", "aws-waf-token",
+})
+
+
+def _mutation_without_passive_infra_cookies(mutation: dict) -> dict | None:
+    """Drop passive CDN/WAF bot-manager cookie noise while preserving every real cookie mutation."""
+    if str(mutation.get("kind") or "") != "cookie_change":
+        return mutation
+    names = mutation.get("names")
+    if not isinstance(names, (list, tuple)):
+        return mutation  # malformed audit rows fail closed and remain visible
+    kept = [name for name in names if str(name) not in _PASSIVE_INFRA_COOKIE_NAMES]
+    if len(kept) == len(names):
+        return mutation
+    if not kept:
+        return None
+    out = dict(mutation)
+    out["names"] = kept
+    return out
 
 
 def observed_side_effects(res: dict | None) -> list[dict]:
@@ -303,7 +334,9 @@ def observed_side_effects(res: dict | None) -> list[dict]:
             out.append(effect)
     for mutation in res.get("mutations") or []:
         if isinstance(mutation, dict):
-            out.append(dict(mutation))
+            clean = _mutation_without_passive_infra_cookies(mutation)
+            if clean is not None:
+                out.append(dict(clean))
     return out
 
 
@@ -2423,6 +2456,88 @@ def _merge_visited_urls(*values: Any, limit: int = 50) -> list[str]:
 
 
 FINAL_TEXT_EXPORT_CHARS = 20000
+PAGE_EXCERPT_ANSWER_WINDOW_CHARS = 180
+
+
+def _folded_answer_rx(value: Any):
+    tokens = [part for part in re.split(r"\s+", str(value or "").strip()) if part]
+    if not tokens:
+        return None
+    return re.compile(r"\s+".join(re.escape(part) for part in tokens), re.I)
+
+
+def _folded_answer_in_text(text: Any, value: Any) -> bool:
+    rx = _folded_answer_rx(value)
+    return bool(rx is not None and rx.search(str(text or "")))
+
+
+def _verbatim_answer_window(text: Any, value: Any, radius: int = PAGE_EXCERPT_ANSWER_WINDOW_CHARS) -> str:
+    """Compact verbatim line/window around one folded answer match in *text*, or empty when absent."""
+    source = str(text or "")
+    rx = _folded_answer_rx(value)
+    if not source or rx is None:
+        return ""
+    match = rx.search(source)
+    if match is None:
+        return ""
+    start, end = match.span()
+    line_start = source.rfind("\n", 0, start) + 1
+    line_end = source.find("\n", end)
+    if line_end < 0:
+        line_end = len(source)
+    # A table row/prose line is the most useful provenance unit, but a minified or very long line is bounded to
+    # the requested ±radius character window around the verbatim hit.
+    if 0 < line_end - line_start <= (end - start) + (2 * radius):
+        snippet = source[line_start:line_end]
+    else:
+        snippet = source[max(0, start - radius):min(len(source), end + radius)]
+    return snippet.strip(" \t\r\n")
+
+
+def _final_text_with_answer_provenance(answer: Any, final_text: Any, full_text: Any,
+                                       budget: int = FINAL_TEXT_EXPORT_CHARS) -> str | None:
+    """Bounded receipt page text whose tail carries verbatim windows for answers outside the head slice.
+
+    The export is byte-for-byte the existing head slice whenever every scalar answer value is already visible
+    there. Only missing values are searched, case-insensitively with whitespace folded, first in the full final
+    page capture and then in the long-page full_text snippets.
+    """
+    if not isinstance(final_text, str):
+        return None
+    base = final_text[:budget]
+    if len(final_text) <= budget and not str(full_text or ""):
+        return base  # short pages keep the existing export untouched and do no provenance search
+    values = _answer_scalar_texts(answer)
+    if not values:
+        return base
+
+    separator = "\n...\n"
+    chosen: list[str] = []
+    seen: set[str] = set()
+    used = len(separator)
+    for value in values:
+        if _folded_answer_in_text(base, value):
+            continue
+        snippet = ""
+        for source in (final_text, full_text):
+            snippet = _verbatim_answer_window(source, value)
+            if snippet:
+                break
+        if not snippet or snippet in seen:
+            continue
+        extra = len(snippet) + (len(separator) if chosen else 0)
+        if used + extra > budget:
+            break
+        seen.add(snippet)
+        chosen.append(snippet)
+        used += extra
+    if not chosen:
+        return base
+    suffix = separator + separator.join(chosen)
+    head_keep = max(0, budget - len(suffix))
+    return base[:head_keep] + suffix
+
+
 MAX_REQUEST_EVIDENCE = 200
 _MAX_REQUEST_EVIDENCE = MAX_REQUEST_EVIDENCE
 REQUEST_AUDIT_TRUNCATED = ("request audit truncated: more requests or redirects than the evidence cap were "
@@ -2890,6 +3005,14 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
     timing = out.get("timing_s")
     external = out.get("external")
 
+    final_text_export = None
+    if isinstance(view.get("final_text"), str):
+        final_text_base = str(view["final_text"])[:FINAL_TEXT_EXPORT_CHARS]
+        final_text_export = _final_text_with_answer_provenance(
+            output, view.get("final_text"), view.get("full_text"))
+        if final_text_export != final_text_base:
+            evidence["page_excerpt"] = final_text_export
+
     return ExecutionReceipt(
         task_id=step.id,
         site=site or step.site or "",
@@ -2901,7 +3024,7 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         output_type=infer_output_type(output),
         final_url=view.get("final_url"),
         final_title=view.get("final_title"),
-        final_text=(str(view["final_text"])[:FINAL_TEXT_EXPORT_CHARS] if isinstance(view.get("final_text"), str) else None),
+        final_text=final_text_export,
         final_template=view.get("final_template") or view.get("shape_template"),
         mapped=bool((out.get("automap") or {}).get("mapped") or out.get("mapped")),
         session_id=view.get("session_id") or step.session_id,
