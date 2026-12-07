@@ -253,6 +253,18 @@ def test_absence_note_rejects_arbitrary_non_absence_claims_urls_nested_and_dotte
     assert non_ascii.status == "abstained"
     assert "$.evidence_note" in (non_ascii.reason or "")
 
+    # Whitespace-padded (>300 chars) and NBSP notes fail raw length/ASCII checks before normalization.
+    padded = run_finish(absence_result(" " * 305 + "target absent"))
+    assert padded.status == "abstained"
+    nbsp = run_finish(absence_result("target\u00a0absent"))
+    assert nbsp.status == "abstained"
+
+    # Substring identifier mismatch ("hello" vs "hello-1.0-1.1.diff.gz") must not pass; trailing period must pass.
+    substr = run_finish(absence_result("hello-1.0 absent"))
+    assert substr.status == "abstained"
+    with_period = run_finish(absence_result("target absent."))
+    assert with_period.status == "completed"
+
     # URLs/emails in absence notes must be rejected.
     outcome_url = run_finish(absence_result("target absent; see https://evil.example/claim"))
     assert outcome_url.status == "abstained"

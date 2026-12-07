@@ -477,6 +477,32 @@ def test_mutation_bearing_timeout_is_terminal_even_when_patch_and_writes_are_ena
     assert out["verified"] is False
 
 
+def test_mutation_on_retry_timeout_is_terminal_and_never_reaches_repair(monkeypatch, tmp_path):
+    site, start = _exact_replay_world(monkeypatch, tmp_path)
+    monkeypatch.setenv("ATLAS_PATCH", "1")
+    calls = []
+    llm_calls = []
+
+    def fake_execute(path, **kwargs):
+        calls.append((path, kwargs))
+        if len(calls) == 1:
+            return _run_result(start, answer=None, error="TimeoutError: Timeout 15000ms exceeded.")
+        return {
+            **_run_result(start, answer=None, error="TimeoutError: Timeout 15000ms exceeded."),
+            "mutations": [{"kind": "storage_change", "keys": ["draft"]}],
+        }
+
+    monkeypatch.setattr(sg, "execute", fake_execute)
+    monkeypatch.setattr(sg.llm, "call", lambda *a, **k: llm_calls.append(a) or {"text": "", "usd": 0.0})
+    task = {"id": "exact-retry-mutation-terminal", "site": site, "start_url": start, "task": "Read the answer",
+            "task_kind": "extract_value", "effect_class": "read_only"}
+    out = sg.solve_script(task, "model", max_writes=1, reuse=True, legacy=False)
+    assert len(calls) == 2
+    assert llm_calls == []
+    assert out.get("audit_hard_stop")
+    assert out["verified"] is False
+
+
 def _verified_params_world(monkeypatch, tmp_path):
     monkeypatch.setenv("ATLAS_HTTP", "0")
     monkeypatch.setenv("ATLAS_PATCH", "0")

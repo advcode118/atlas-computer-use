@@ -6238,8 +6238,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     return True
         return False
 
-    def retry_readonly_timeout_once(path, params, res: dict) -> dict:
-        """One same-script retry for a transient timeout on a provably read-only replay, with no model call."""
+    def _mark_timeout_mutation_terminal(res: dict) -> bool:
         if (isinstance(res, dict) and _transient_playwright_timeout_error(res.get("error"))
                 and replay_write_observed(res)):
             msg = "mutation or write observed in timed-out replay; refusing retry or repair"
@@ -6247,6 +6246,12 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             out["audit_hard_stop"] = msg
             if msg not in out["errors"]:
                 out["errors"].append(msg)
+            return True
+        return False
+
+    def retry_readonly_timeout_once(path, params, res: dict) -> dict:
+        """One same-script retry for a transient timeout on a provably read-only replay, with no model call."""
+        if _mark_timeout_mutation_terminal(res):
             return res
         if (spec.effect_class != "read_only" or is_mutating or stateful_step or out.get("audit_hard_stop")
                 or not isinstance(res, dict) or not _transient_playwright_timeout_error(res.get("error"))
@@ -6268,6 +6273,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             prior_list = list(retried.get("prior_attempts") or [])
             prior_list.append(prior_attempt)
             retried["prior_attempts"] = prior_list
+        _mark_timeout_mutation_terminal(retried)
         return retried
 
     def external_stop(res: dict, label: str) -> bool:

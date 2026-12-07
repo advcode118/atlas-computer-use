@@ -6674,8 +6674,11 @@ class CompassEngine:
     def _absence_note_value_allowed(self, value: Any, numeric_corpus: str) -> bool:
         if not isinstance(value, str):
             return False
+        # Validate length and pure ASCII on the original returned value before normalizing whitespace.
+        if not value or len(value) > _ABSENCE_NOTE_MAX_CHARS or not value.isascii():
+            return False
         text = " ".join(value.strip().split())
-        if not text or len(text) > _ABSENCE_NOTE_MAX_CHARS or not text.isascii():
+        if not text:
             return False
         if _ABSENCE_NOTE_NEGATED_ABSENCE_RE.search(text):
             return False
@@ -6688,11 +6691,19 @@ class CompassEngine:
         }
         if text.casefold() in goal_quotes and _ABSENCE_NOTE_PHRASE_RE.search(text):
             return True
-        # Path B: strict single-clause canonical absence grammar with every non-grammar identifier grounded.
+        # Path B: strict single-clause canonical absence grammar with every non-grammar identifier grounded
+        # against complete source identifier tokens (never substring matching).
         if not _ABSENCE_NOTE_GRAMMAR_RE.fullmatch(text):
             return False
-        corpus_lower = numeric_corpus.casefold()
-        for token in re.findall(r"[A-Za-z0-9_./-]{2,64}", text):
+        corpus_tokens = {
+            tok.strip(".").casefold()
+            for tok in re.findall(r"[A-Za-z0-9_./-]+", numeric_corpus)
+            if tok.strip(".")
+        }
+        for raw_token in re.findall(r"[A-Za-z0-9_./-]+", text.rstrip(".")):
+            token = raw_token.strip(".")
+            if not token or token.isdigit():
+                continue
             low = token.casefold()
             if low in {
                 "checked", "inspected", "searched", "row", "rows", "entry", "entries", "file", "files",
@@ -6702,9 +6713,7 @@ class CompassEngine:
                 "directory", "listing", "index", "page",
             }:
                 continue
-            if token.isdigit():
-                continue
-            if low not in corpus_lower:
+            if low not in corpus_tokens:
                 return False
         return True
 
