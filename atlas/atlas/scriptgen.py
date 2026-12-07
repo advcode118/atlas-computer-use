@@ -46,7 +46,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import auth, compiled, contract, drift, llm, lookup, siteprobe, store
+from . import auth, compiled, contract, drift, llm, lookup, sandbox_proxy, siteprobe, store
 from . import rt as rt_impl
 from .actions import catalog
 from .codegen import classify
@@ -852,11 +852,7 @@ def _www_twin_host_envelope(allowed_hosts):
         if parts is None:
             continue
         host, port = parts
-        twin = ""
-        if host.startswith("www.") and len(host) > 4 and "." in host[4:]:
-            twin = host[4:]
-        elif "." in host and not host.startswith("www."):
-            twin = "www." + host
+        twin = sandbox_proxy.www_apex_twin(host)
         if twin:
             out.add(twin + (f":{port}" if port is not None else ""))
     return tuple(sorted(out))
@@ -875,6 +871,9 @@ def _direct_text_body_probe(url: str, timeout: float, allowed_hosts=None) -> dic
             with client.stream("GET", url) as response:
                 if response.status_code != 200:
                     return {"status": response.status_code, "error": f"HTTP {response.status_code}"}
+                content_disposition = str(response.headers.get("content-disposition") or "")
+                if "attachment" in content_disposition.casefold():
+                    return {"status": response.status_code, "content_disposition": content_disposition}
                 chunks = []
                 remaining = siteprobe.PROBE_BODY_MAX_CHARS
                 for chunk in response.iter_bytes():
@@ -933,6 +932,8 @@ def _live_start_page_digest(start_url: str, site: str | None = None, allowed_hos
         return None
     probe = _preview_probe(url, remaining, allowed_hosts=envelope)
     if probe.get("policy_blocked") or probe.get("verdict") != "ok" or probe.get("status") != 200:
+        return None
+    if "attachment" in str(probe.get("content_disposition") or "").casefold():
         return None
     body = probe.get("body_text") or ""
     ctype = _content_type_base(probe.get("content_type") or "")
@@ -6193,23 +6194,36 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         return res
 
     def replay_write_observed(res: dict) -> bool:
-        if not isinstance(res, dict) or res.get("write_observed") or out.get("write_observed"):
+        if (not isinstance(res, dict) or res.get("write_observed") or out.get("write_observed")
+                or res.get("requests_truncated") or res.get("request_audit_lost")):
             return True
         raw_attempts = res.get("attempts")
         units = ([a for a in raw_attempts if isinstance(a, dict)]
                  if isinstance(raw_attempts, (list, tuple)) and raw_attempts else [res])
+        if isinstance(raw_attempts, (list, tuple)) and len(units) != len(raw_attempts):
+            return True
         for unit in units:
-            if unit.get("write_observed"):
+            if unit.get("write_observed") or unit.get("requests_truncated") or unit.get("request_audit_lost"):
                 return True
             log = unit.get("requests")
-            for req in log if isinstance(log, (list, tuple)) else ():
+            if log is not None and not isinstance(log, (list, tuple)):
+                return True
+            for req in log or ():
                 if isinstance(req, dict) and req.get("kind") == "http_write":
                     return True
                 parts = contract._raw_request_parts(req)
                 if parts is None:
-                    continue
+                    return True  # malformed request audit rows fail closed
                 method, _url, _navigation = parts
                 if method not in contract._READ_METHODS:
+                    return True
+            mutations = unit.get("mutations")
+            if mutations is not None and not isinstance(mutations, (list, tuple)):
+                return True
+            for mutation in mutations or ():
+                if not isinstance(mutation, dict):
+                    return True
+                if contract._mutation_without_passive_infra_cookies(mutation, read_only=True) is not None:
                     return True
         return False
 
@@ -6220,8 +6234,21 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 or res.get("external_block") or res.get("policy_blocked") or res.get("infra_error")
                 or replay_write_observed(res) or attempt_audit_problem(res)):
             return res
+        first_error = str(res.get("error") or "")
+        if first_error:
+            out.setdefault("transient_timeout_errors", []).append(first_error)
+        prior_attempt = {
+            "error": first_error,
+            "final_url": res.get("final_url"),
+            "run_s": res.get("run_s"),
+        }
         retried = run(path, params)
         out["transient_timeout_retries"] = int(out.get("transient_timeout_retries") or 0) + 1
+        if isinstance(retried, dict):
+            retried["prior_timeout_error"] = first_error
+            prior_list = list(retried.get("prior_attempts") or [])
+            prior_list.append(prior_attempt)
+            retried["prior_attempts"] = prior_list
         return retried
 
     def external_stop(res: dict, label: str) -> bool:

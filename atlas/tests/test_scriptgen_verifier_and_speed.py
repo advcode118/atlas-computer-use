@@ -127,9 +127,9 @@ def test_live_start_page_digest_text_csv_and_json_direct_body_fallback(monkeypat
         return {"status": 200, "body_text": body, "content_type": content_type, "final_url": url}
 
     monkeypatch.setattr(sg, "_direct_text_body_probe", direct)
-    digest = sg._live_start_page_digest("https://data-preview.test/download", site="data-preview.test",
-                                        allowed_hosts=["data-preview.test"])
-    assert direct_calls and direct_calls[0][1] == ("data-preview.test", "www.data-preview.test")
+    digest = sg._live_start_page_digest("https://data-preview.org/download", site="data-preview.org",
+                                        allowed_hosts=["data-preview.org"])
+    assert direct_calls and direct_calls[0][1] == ("data-preview.org", "www.data-preview.org")
     assert digest["content_type"] == content_type
     for key, value in expected.items():
         assert digest[key] == value
@@ -236,42 +236,61 @@ def _install_redirect_client(monkeypatch, responses):
 
 
 def test_live_start_page_digest_allows_www_apex_redirect_twin_but_not_arbitrary_hosts(monkeypatch):
-    assert sg._www_twin_host_envelope(["unicode.test"]) == ("unicode.test", "www.unicode.test")
-    assert sg._www_twin_host_envelope(["www.unicode.test"]) == ("unicode.test", "www.unicode.test")
-    assert sg._www_twin_host_envelope(["unicode.test:8443"]) == ("unicode.test:8443", "www.unicode.test:8443")
-    assert sg._www_twin_host_envelope(["*.unicode.test"]) == ("*.unicode.test",)
+    assert sg._www_twin_host_envelope(["unicode.org"]) == ("unicode.org", "www.unicode.org")
+    assert sg._www_twin_host_envelope(["www.unicode.org"]) == ("unicode.org", "www.unicode.org")
+    assert sg._www_twin_host_envelope(["unicode.org:8443"]) == ("unicode.org:8443", "www.unicode.org:8443")
+    assert sg._www_twin_host_envelope(["*.unicode.org"]) == ("*.unicode.org",)
+    # IP literals, local names, and special-use TLDs must never receive a www. twin.
+    assert sg._www_twin_host_envelope(["127.0.0.1"]) == ("127.0.0.1",)
+    assert sg._www_twin_host_envelope(["printer.local"]) == ("printer.local",)
+    assert sg._www_twin_host_envelope(["unicode.test"]) == ("unicode.test",)
     body = "# Blocks.txt\n0000..007F; Basic Latin\n0080..00FF; Latin-1 Supplement\n"
 
     def ok_responses(url):
         if url.endswith("/robots.txt"):
             return _ProbeResponse(404, "")
-        if url == "https://unicode-twin.test/Blocks.txt":
-            return _ProbeResponse(301, "", {"location": "https://www.unicode-twin.test/Blocks.txt"})
-        if url == "https://www.unicode-twin.test/Blocks.txt":
+        if url == "https://unicode-twin.org/Blocks.txt":
+            return _ProbeResponse(301, "", {"location": "https://www.unicode-twin.org/Blocks.txt"})
+        if url == "https://www.unicode-twin.org/Blocks.txt":
             return _ProbeResponse(200, body, {"content-type": "text/plain"})
         raise AssertionError(f"unexpected fetch {url}")
 
     monkeypatch.setattr(siteprobe, "probe", _REAL_SITE_PROBE)
     requests = _install_redirect_client(monkeypatch, ok_responses)
-    digest = sg._live_start_page_digest("https://unicode-twin.test/Blocks.txt", site="unicode-twin.test",
-                                        allowed_hosts=["unicode-twin.test"])
+    digest = sg._live_start_page_digest("https://unicode-twin.org/Blocks.txt", site="unicode-twin.org",
+                                        allowed_hosts=["unicode-twin.org"])
     assert digest["content_type"] == "text/plain"
     assert digest["content_lines"][0]["text"] == "0000..007F; Basic Latin"
-    assert "https://www.unicode-twin.test/Blocks.txt" in requests
+    assert "https://www.unicode-twin.org/Blocks.txt" in requests
 
     def evil_responses(url):
         if url.endswith("/robots.txt"):
             return _ProbeResponse(404, "")
-        if url == "https://safe-twin.test/Blocks.txt":
+        if url == "https://safe-twin.org/Blocks.txt":
             return _ProbeResponse(301, "", {"location": "https://evil-example.invalid/Blocks.txt"})
         if url == "https://evil-example.invalid/Blocks.txt":
             return _ProbeResponse(200, body, {"content-type": "text/plain"})
         raise AssertionError(f"unexpected fetch {url}")
 
     requests = _install_redirect_client(monkeypatch, evil_responses)
-    assert sg._live_start_page_digest("https://safe-twin.test/Blocks.txt", site="safe-twin.test",
-                                      allowed_hosts=["safe-twin.test"]) is None
+    assert sg._live_start_page_digest("https://safe-twin.org/Blocks.txt", site="safe-twin.org",
+                                      allowed_hosts=["safe-twin.org"]) is None
     assert "https://evil-example.invalid/Blocks.txt" not in requests
+
+
+def test_live_start_page_digest_skips_attachment_content_disposition(monkeypatch):
+    monkeypatch.setattr(sg, "_robots_allows_preview", lambda *a, **k: True)
+    monkeypatch.setattr(sg, "_preview_probe", lambda *a, **k: {
+        "verdict": "ok", "status": 200, "body_text": "", "content_type": "text/csv",
+        "content_disposition": 'attachment; filename="export.csv"',
+        "final_url": "https://data-preview.org/export.csv",
+    })
+    direct_called = []
+    monkeypatch.setattr(sg, "_direct_text_body_probe", lambda *a, **k: direct_called.append(a) or {})
+    assert sg._live_start_page_digest(
+        "https://data-preview.org/export.csv", site="data-preview.org", allowed_hosts=["data-preview.org"]
+    ) is None
+    assert not direct_called
 
 
 def test_verify_max_output_is_scalar_500_and_structured_900(monkeypatch):
@@ -397,6 +416,30 @@ def test_mutating_task_never_replays_or_retries_cached_script(monkeypatch, tmp_p
     out = sg.solve_script(task, "model", max_writes=0, reuse=True, legacy=False)
     assert calls == []
     assert out.get("transient_timeout_retries") is None
+
+
+@pytest.mark.parametrize("extra_fields", [
+    {"mutations": [{"kind": "cookie_change", "names": ["cart_id"]}]},
+    {"mutations": [{"kind": "storage_change", "keys": ["draft"]}]},
+    {"requests": [{"malformed": True}]},
+])
+def test_exact_replay_timeout_never_retries_when_mutations_or_malformed_requests_occurred(
+    monkeypatch, tmp_path, extra_fields
+):
+    site, start = _exact_replay_world(monkeypatch, tmp_path)
+    calls = []
+
+    def fake_execute(path, **kwargs):
+        calls.append((path, kwargs))
+        return {**_run_result(start, answer=None, error="TimeoutError: Timeout 15000ms exceeded."), **extra_fields}
+
+    monkeypatch.setattr(sg, "execute", fake_execute)
+    task = {"id": "exact-mutation-no-retry", "site": site, "start_url": start, "task": "Read the answer",
+            "task_kind": "extract_value", "effect_class": "read_only"}
+    out = sg.solve_script(task, "model", max_writes=0, reuse=True, legacy=False)
+    assert len(calls) == 1
+    assert out.get("transient_timeout_retries") is None
+    assert out["verified"] is False
 
 
 def _verified_params_world(monkeypatch, tmp_path):

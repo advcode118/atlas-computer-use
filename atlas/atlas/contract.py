@@ -290,9 +290,9 @@ _PASSIVE_INFRA_COOKIE_NAMES = frozenset({
 })
 
 
-def _mutation_without_passive_infra_cookies(mutation: dict) -> dict | None:
-    """Drop passive CDN/WAF bot-manager cookie noise while preserving every real cookie mutation."""
-    if str(mutation.get("kind") or "") != "cookie_change":
+def _mutation_without_passive_infra_cookies(mutation: dict, *, read_only: bool = True) -> dict | None:
+    """Drop passive CDN/WAF bot-manager cookie noise on read-only steps while preserving write-step audits."""
+    if not read_only or str(mutation.get("kind") or "") != "cookie_change":
         return mutation
     names = mutation.get("names")
     if not isinstance(names, (list, tuple)):
@@ -307,7 +307,7 @@ def _mutation_without_passive_infra_cookies(mutation: dict) -> dict | None:
     return out
 
 
-def observed_side_effects(res: dict | None) -> list[dict]:
+def observed_side_effects(res: dict | None, *, read_only: bool = True) -> list[dict]:
     """Normalize non-read HTTP requests and runtime-recorded mutations."""
     if not isinstance(res, dict):
         return []
@@ -334,7 +334,7 @@ def observed_side_effects(res: dict | None) -> list[dict]:
             out.append(effect)
     for mutation in res.get("mutations") or []:
         if isinstance(mutation, dict):
-            clean = _mutation_without_passive_infra_cookies(mutation)
+            clean = _mutation_without_passive_infra_cookies(mutation, read_only=read_only)
             if clean is not None:
                 out.append(dict(clean))
     return out
@@ -432,7 +432,7 @@ def check_postcondition(spec: StepSpec, res: dict) -> str | None:
         if isinstance(answer, list) and len(answer) > maximum:
             return f"postcondition max_items failed: {len(answer)} items is more than {maximum}"
 
-    if post.get("require_side_effect") and not observed_side_effects(res):
+    if post.get("require_side_effect") and not observed_side_effects(res, read_only=(spec.effect_class == "read_only")):
         return "postcondition require_side_effect failed: no side effect was observed"
     return None
 
@@ -2515,24 +2515,44 @@ def _final_text_with_answer_provenance(answer: Any, final_text: Any, full_text: 
     chosen: list[str] = []
     seen: set[str] = set()
     used = len(separator)
-    for value in values:
-        if _folded_answer_in_text(base, value):
-            continue
+
+    def _append_snippet_for(value: str) -> bool:
+        nonlocal used
         snippet = ""
         for source in (final_text, full_text):
             snippet = _verbatim_answer_window(source, value)
             if snippet:
                 break
         if not snippet or snippet in seen:
-            continue
+            return False
         extra = len(snippet) + (len(separator) if chosen else 0)
         if used + extra > budget:
-            break
+            return False
         seen.add(snippet)
         chosen.append(snippet)
         used += extra
+        return True
+
+    for value in values:
+        if _folded_answer_in_text(base, value):
+            continue
+        _append_snippet_for(value)
     if not chosen:
         return base
+    # Re-check coverage against the shortened head so appending late windows never evicts an earlier answer.
+    for _ in range(len(values)):
+        suffix = separator + separator.join(chosen)
+        head_keep = max(0, budget - len(suffix))
+        combined = base[:head_keep] + suffix
+        evicted = [value for value in values if not _folded_answer_in_text(combined, value)]
+        if not evicted:
+            return combined
+        added = False
+        for value in evicted:
+            if _append_snippet_for(value):
+                added = True
+        if not added:
+            return combined
     suffix = separator + separator.join(chosen)
     head_keep = max(0, budget - len(suffix))
     return base[:head_keep] + suffix
@@ -2969,7 +2989,9 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         overrun_error = "approval overrun: max_external_operations reached; further external writes were aborted"
         if overrun_error not in errors:
             errors.insert(0, overrun_error)
-    if bool(view.get("write_observed") or any(e.get("kind") == "http_write" for e in observed_side_effects(view))):
+    is_read_only_step = step.effect_class == "read_only"
+    side_effects = observed_side_effects(view, read_only=is_read_only_step)
+    if bool(view.get("write_observed") or any(e.get("kind") == "http_write" for e in side_effects)):
         evidence["write_observed"] = True
     identity = view.get("identity_evidence")
     if out.get("verified") and out.get("ok_run") and isinstance(identity, dict) and identity.get("bound"):
@@ -3029,7 +3051,7 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         mapped=bool((out.get("automap") or {}).get("mapped") or out.get("mapped")),
         session_id=view.get("session_id") or step.session_id,
         session_alive=bool(view.get("session_alive")),
-        side_effects=observed_side_effects(view),
+        side_effects=side_effects,
         script_actions=definite_script_actions(view),
         script_opaque_calls=opaque_script_calls(view),
         evidence=evidence,

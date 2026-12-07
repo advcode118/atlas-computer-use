@@ -163,11 +163,17 @@ def expand_origin_aliases(origins) -> list[tuple[str, int | None]]:
         twin = www_apex_twin(host)
         if not twin:
             continue
-        add(twin, port)
-        if port in (80, 443):
+        if port is None:
+            # Never widen an inferred www./apex twin to all 65535 ports; restrict inferred twins to web ports 80/443.
+            add(twin, 80)
+            add(twin, 443)
+        elif port in (80, 443):
             other = 443 if port == 80 else 80
             add(host, other)
+            add(twin, port)
             add(twin, other)
+        else:
+            add(twin, port)
     return expanded
 
 

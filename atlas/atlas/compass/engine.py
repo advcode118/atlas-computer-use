@@ -185,6 +185,11 @@ _REF_FULL_TEMPLATE_RE = re.compile(r"^\{\{\s*@?([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_\-
 _ABSENCE_NOTE_KEYS = frozenset({"evidence_note", "absence_note", "note", "reason", "explanation", "summary"})
 _ABSENCE_NOTE_MAX_CHARS = 300
 _ABSENCE_NOTE_NUMBER_RE = re.compile(r"\d+(?:\.\d+)*")
+_ABSENCE_NOTE_PHRASE_RE = re.compile(
+    r"(?i)\b(?:absent|not\s+found|missing|no\s+(?:match(?:es|ing)?|entr(?:y|ies)|results?|records?|rows?|items?|files?)|"
+    r"does\s+not\s+exist|not\s+present|not\s+listed|unavailable|none\s+found|0\s+results?|zero\s+results?)\b"
+)
+_ABSENCE_NOTE_FORBIDDEN_RE = re.compile(r"(?i)(?:https?://|mailto:|@[\w.-]+\.[a-z]{2,})")
 _CLAUDE_LEAF_IDS = {"claude-opus-5-5": "claude-opus", "claude-sonnet-5-5": "claude-sonnet"}
 LEAF_ACTION_TYPES = frozenset({"run_step", "call_action", "create_action"})
 REPLAYABLE_ACTION_TYPES = frozenset({"inspect_site", "ensure_map", "run_step", "call_action", "compute"})
@@ -6655,6 +6660,8 @@ class CompassEngine:
             isinstance(value, str)
             and bool(value.strip())
             and len(value) <= _ABSENCE_NOTE_MAX_CHARS
+            and bool(_ABSENCE_NOTE_PHRASE_RE.search(value))
+            and not _ABSENCE_NOTE_FORBIDDEN_RE.search(value)
             and self._absence_note_numbers_grounded(value, numeric_corpus)
         )
 
@@ -6693,8 +6700,8 @@ class CompassEngine:
         return False
 
     def _verified_absence_note_paths(self, planner_result: Any, resolved_result: Any,
-                                     sources: frozenset[str] | set[str] | None) -> set[str]:
-        """Paths of narrowly constrained explanatory notes in a verified negative-control result."""
+                                     sources: frozenset[str] | set[str] | None) -> set[tuple[str | int, ...]]:
+        """Top-level typed tuple paths of narrowly constrained absence notes in a verified negative-control result."""
         if not isinstance(planner_result, dict) or not isinstance(resolved_result, dict):
             return set()
         if resolved_result.get("found") is not False:
@@ -6705,25 +6712,14 @@ class CompassEngine:
         ):
             return set()
         numeric_corpus = self._verified_receipt_numeric_corpus(sources)
-        paths: set[str] = set()
-
-        def walk(planner_node: Any, resolved_node: Any, path: str) -> None:
-            if isinstance(planner_node, dict) and isinstance(resolved_node, dict):
-                for key, child in planner_node.items():
-                    if not isinstance(key, str) or key not in resolved_node:
-                        continue
-                    child_path = f"{path}.{key}"
-                    if key in _ABSENCE_NOTE_KEYS and self._absence_note_value_allowed(
-                        resolved_node.get(key), numeric_corpus
-                    ):
-                        paths.add(child_path)
-                    walk(child, resolved_node.get(key), child_path)
-            elif isinstance(planner_node, (list, tuple)) and isinstance(resolved_node, (list, tuple)):
-                for index, child in enumerate(planner_node):
-                    if index < len(resolved_node):
-                        walk(child, resolved_node[index], f"{path}[{index}]")
-
-        walk(planner_result, resolved_result, "$")
+        paths: set[tuple[str | int, ...]] = set()
+        for key in planner_result:
+            if not isinstance(key, str) or key not in resolved_result:
+                continue
+            if key in _ABSENCE_NOTE_KEYS and self._absence_note_value_allowed(
+                resolved_result.get(key), numeric_corpus
+            ):
+                paths.add(("$", key))
         return paths
 
     @staticmethod
@@ -6803,13 +6799,14 @@ class CompassEngine:
     def _provenance_detail(self, value: Any, path: str = "$",
                            finish_sources: frozenset[str] | set[str] | None = None,
                            allow_absence_literals: bool = True,
-                           absence_note_paths: set[str] | None = None) -> tuple[str, list[str]]:
+                           absence_note_paths: set[tuple[str | int, ...]] | None = None,
+                           path_tuple: tuple[str | int, ...] = ("$",)) -> tuple[str, list[str]]:
         """Classify a planner JSON value as grounded, constant, mixed, or unsupported.
 
         Only structural references count. A copied literal is never provenance, even if it happens
         to match page evidence. Dict keys are request shape/labels and are not treated as values.
         """
-        if absence_note_paths and path in absence_note_paths:
+        if absence_note_paths and path_tuple in absence_note_paths:
             return "grounded", []
         token = self._reference_token(value)
         if token is not None:
@@ -6823,7 +6820,8 @@ class CompassEngine:
             bad: list[str] = []
             for key, child in value.items():
                 kind, child_bad = self._provenance_detail(
-                    child, f"{path}.{key}", finish_sources, allow_absence_literals, absence_note_paths)
+                    child, f"{path}.{key}", finish_sources, allow_absence_literals,
+                    absence_note_paths, path_tuple + (key,))
                 kinds.append(kind)
                 bad.extend(child_bad)
         elif isinstance(value, (list, tuple)):
@@ -6833,7 +6831,8 @@ class CompassEngine:
             bad = []
             for i, child in enumerate(value):
                 kind, child_bad = self._provenance_detail(
-                    child, f"{path}[{i}]", finish_sources, allow_absence_literals, absence_note_paths)
+                    child, f"{path}[{i}]", finish_sources, allow_absence_literals,
+                    absence_note_paths, path_tuple + (i,))
                 kinds.append(kind)
                 bad.extend(child_bad)
         else:

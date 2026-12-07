@@ -13,12 +13,13 @@ from atlas.contract import receipt_from_solve
 
 
 class Req:
-    def __init__(self, url, resource_type="fetch", body="{}", navigation=False):
-        self.method = "POST"
+    def __init__(self, url, resource_type="fetch", body="{}", navigation=False, method="POST",
+                 content_type="application/json"):
+        self.method = method
         self.url = url
         self.resource_type = resource_type
         self.post_data = body
-        self.headers = {"content-type": "application/json"}
+        self.headers = {"content-type": content_type} if content_type is not None else {}
         self.navigation = navigation
         self.frame = SimpleNamespace(parent_frame=None)
 
@@ -46,8 +47,27 @@ def write_env(effect="read_only", slots=None):
 ])
 def test_passive_cdn_waf_beacons_are_telemetry_on_read_only(path, resource_type):
     body = "x" * 8192  # Cloudflare challenge telemetry is commonly several KB, larger than analytics events.
-    req = Req("https://example.test" + path, resource_type=resource_type, body=body)
+    req = Req("https://example.test" + path, resource_type=resource_type, body=body, content_type="text/plain")
     assert rt._write_request_class(req, write_env()) == "telemetry"
+
+
+def test_passive_infra_beacon_rejects_non_post_cross_host_and_malformed_json():
+    env = write_env()
+    # DELETE/PUT/PATCH must never be excused as passive beacons even on /cdn-cgi/*
+    for method in ("DELETE", "PUT", "PATCH"):
+        req = Req("https://example.test/cdn-cgi/rum", method=method, body='{"ok":1}')
+        assert rt._write_request_class(req, env) == "external_write"
+    # Cross-host /cdn-cgi/* POST must fail closed
+    cross = Req("https://other.test/cdn-cgi/challenge-platform/h/g/x", body='{"ok":1}')
+    assert rt._write_request_class(cross, env) == "external_write"
+    # Malformed JSON claiming application/json or commit vocabulary in payload must fail closed
+    bad_json = Req("https://example.test/cdn-cgi/rum", body="not-json", content_type="application/json")
+    assert rt._write_request_class(bad_json, env) == "external_write"
+    commit_body = Req("https://example.test/cdn-cgi/rum", body='{"action":"checkout"}', content_type="application/json")
+    assert rt._write_request_class(commit_body, env) == "external_write"
+    # Multipart form uploads on /cdn-cgi/* must fail closed
+    upload = Req("https://example.test/cdn-cgi/rum", body="--boundary", content_type="multipart/form-data")
+    assert rt._write_request_class(upload, env) == "external_write"
 
 
 @pytest.mark.parametrize("url,expected", [
@@ -73,11 +93,36 @@ def test_infra_beacon_never_carries_task_slot_values():
 
 def test_infra_beacon_payload_bound_and_transport_are_fail_closed():
     url = "https://example.test/cdn-cgi/challenge-platform/h/g/x"
-    assert rt._write_request_class(Req(url, body="x" * 65536), write_env()) == "telemetry"
-    assert rt._write_request_class(Req(url, body="x" * 65537), write_env()) == "external_write"
+    assert rt._write_request_class(Req(url, body="x" * 65536, content_type="text/plain"), write_env()) == "telemetry"
+    assert rt._write_request_class(Req(url, body="x" * 65537, content_type="text/plain"), write_env()) == "external_write"
     navigation = Req(url, resource_type="document", navigation=True)
     assert rt._write_request_class(navigation, write_env()) == "external_write"
     assert rt._write_request_class(Req(url, resource_type="script"), write_env()) == "external_write"
+
+
+def test_passive_waf_cookie_carrying_slot_or_on_write_step_is_preserved():
+    assert rt._write_relevant_cookie_names([("__cf_bm", "token-needle-123")], "read_only", ["needle-123"]) == ["__cf_bm"]
+    assert rt._write_relevant_cookie_names([("__cf_bm", "opaque")], "session_write", ["needle-123"]) == ["__cf_bm"]
+    write_effects = contract.observed_side_effects(
+        {"mutations": [{"kind": "cookie_change", "names": ["__cf_bm"]}]},
+        read_only=False,
+    )
+    assert write_effects == [{"kind": "cookie_change", "names": ["__cf_bm"]}]
+
+
+def test_page_excerpt_enrichment_never_evicts_earlier_answer_when_appending_later_row():
+    early = "ALPHA_EARLY_MARKER_111"
+    late = "OMEGA_LATE_MARKER_999"
+    # Place early answer near the tail of the first 24 KB so trimming head to make room for late would evict it
+    prefix = ("pad " * 5600) + early + (" filler " * 400)
+    assert len(prefix) > 22000
+    full_text = prefix + (" middle " * 2000) + late + " end"
+    final_text = full_text[:24000]
+    assert early in final_text and late not in final_text
+    enriched = contract._final_text_with_answer_provenance({"a": early, "b": late}, final_text, full_text)
+    assert early in enriched
+    assert late in enriched
+    assert len(enriched) <= contract.FINAL_TEXT_EXPORT_CHARS
 
 
 @pytest.mark.parametrize("name", ["__cf_bm", "cf_clearance", "_cfuvid", "_abck", "bm_sz", "ak_bmsc", "aws-waf-token"])

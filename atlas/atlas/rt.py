@@ -1686,13 +1686,13 @@ def _host_key(value):
     return host, port
 
 
-def _allowed_host():
-    env = __import__("os").environ
-    host = str(env.get("ATLAS_ALLOWED_HOST") or "").strip()
+def _allowed_host(env=None):
+    source = __import__("os").environ if env is None else env
+    host = str(source.get("ATLAS_ALLOWED_HOST") or "").strip()
     if host:
         return host
     try:
-        params = json.loads(env.get("ATLAS_PARAMS") or "{}")
+        params = json.loads(source.get("ATLAS_PARAMS") or "{}")
     except Exception:
         return ""
     return str(params.get("__atlas_allowed_host") or "").strip() if isinstance(params, dict) else ""
@@ -1803,11 +1803,11 @@ def _external_write_allowance(env):
     return max(0, value)
 
 
-def _url_on_allowed_host(url):
+def _url_on_allowed_host(url, env=None):
     p = urllib.parse.urlsplit(str(url or ""))
     if p.scheme not in ("http", "https") or not p.netloc:
         return False
-    allowed = _allowed_host()
+    allowed = _allowed_host(env)
     return bool(allowed) and _host_key(p.netloc) == _host_key(allowed)
 
 
@@ -1946,17 +1946,56 @@ def _main_frame_document_navigation(request) -> bool:
     return navigation and main
 
 
-def _passive_infra_beacon(request, path: str, body: str, carries_slot: bool, resource_type: str) -> bool:
+_PASSIVE_INFRA_BEACON_BODY_DENY_RX = re.compile(
+    r"(?i)\b(?:checkout|check[-_]?out|orders?|purchase|payments?|pay|confirm|confirmation)\b"
+)
+_PASSIVE_INFRA_BEACON_CONTENT_TYPES = (
+    "",
+    "application/json",
+    "text/plain",
+    "application/csp-report",
+    "application/reports+json",
+    "application/octet-stream",
+    "application/x-www-form-urlencoded",
+)
+
+
+def _passive_infra_beacon_payload_ok(body: str, content_type: str) -> bool:
+    if body == "\0" or len(body or "") > _PASSIVE_INFRA_BEACON_PAYLOAD_MAX_CHARS:
+        return False
+    base_ctype = str(content_type or "").split(";", 1)[0].strip().casefold()
+    if base_ctype not in _PASSIVE_INFRA_BEACON_CONTENT_TYPES and not base_ctype.endswith("+json"):
+        return False
+    text = (body or "").strip()
+    if not text:
+        return True
+    if _PASSIVE_INFRA_BEACON_BODY_DENY_RX.search(text):
+        return False
+    if base_ctype in ("application/json", "application/csp-report", "application/reports+json") or base_ctype.endswith("+json"):
+        try:
+            parsed = json.loads(text)
+        except (TypeError, ValueError):
+            return False
+        return isinstance(parsed, (dict, list))
+    return True
+
+
+def _passive_infra_beacon(request, env, method: str, url: str, path: str, body: str,
+                          carries_slot: bool, resource_type: str, content_type: str = "") -> bool:
     """Whether a same-host POST is a positively identified passive CDN/WAF/RUM/CSP endpoint.
 
-    The exemption is intentionally narrower than analytics telemetry: the endpoint path, subresource transport and
-    bounded payload must all match, a task slot value always fails closed, and application-shaped mutation routes
-    remain writes even below an infrastructure prefix.
+    The exemption requires POST, same-host origin, a matching passive infrastructure endpoint,
+    subresource transport, a bounded telemetry-shaped payload, no task slot values, and no
+    commit/session vocabulary.
     """
+    if str(method or "").upper() != "POST":
+        return False
+    if _allowed_host(env) and not _url_on_allowed_host(url, env):
+        return False
     if carries_slot or not _PASSIVE_INFRA_BEACON_PATH_RX.search(path or ""):
         return False
-    if body == "\0" or len(body or "") > _PASSIVE_INFRA_BEACON_PAYLOAD_MAX_CHARS:
-        return False  # an unreadable/unknown or oversized body cannot be proven passive
+    if not _passive_infra_beacon_payload_ok(body, content_type):
+        return False  # an unreadable/unknown, oversized, or non-telemetry body cannot be proven passive
     if resource_type not in _PASSIVE_INFRA_BEACON_RESOURCE_TYPES:
         return False
     if _main_frame_document_navigation(request):
@@ -1966,12 +2005,24 @@ def _passive_infra_beacon(request, path: str, body: str, carries_slot: bool, res
     return True
 
 
-def _write_relevant_cookie_names(names, effect: str):
-    """Cookie mutations relevant to effect auditing; passive bot-manager cookies are page-load noise on reads."""
-    rows = list(names or [])
-    if str(effect or "").strip().casefold() == "read_only":
-        rows = [name for name in rows if name not in _PASSIVE_INFRA_COOKIE_NAMES]
-    return rows
+def _write_relevant_cookie_names(changed_entries, effect: str, slot_values=()):
+    """Cookie mutations relevant to effect auditing; passive bot-manager cookies are noise only on reads
+    when their value does not carry any task slot value."""
+    is_read_only = str(effect or "").strip().casefold() == "read_only"
+    slots = [str(v).casefold() for v in (slot_values or ()) if str(v).strip()]
+    kept = []
+    for item in changed_entries or ():
+        if isinstance(item, tuple) and len(item) >= 2:
+            name, new_val = str(item[0]), str(item[1] or "")
+        else:
+            name, new_val = str(item), ""
+        if is_read_only and name in _PASSIVE_INFRA_COOKIE_NAMES:
+            folded = urllib.parse.unquote_plus(new_val).casefold()
+            if not any(slot in folded for slot in slots):
+                continue
+        if name not in kept:
+            kept.append(name)
+    return kept
 
 
 def _form_nav_url_key(url: str) -> str:
@@ -2057,12 +2108,12 @@ def _write_request_class(request, env, form_events=None):
         return "session_operation"
     if carries_slot:
         return "external_write"  # a request carrying task slot values is never passive telemetry
-    if _passive_infra_beacon(request, path, body, carries_slot, resource_type):
-        return "telemetry"
     try:
         content_type = str((getattr(request, "headers", {}) or {}).get("content-type") or "").casefold()
     except Exception:  # noqa: BLE001
         content_type = ""
+    if _passive_infra_beacon(request, env, method, url, path, body, carries_slot, resource_type, content_type):
+        return "telemetry"
     beacon_transport = resource_type in {"ping", "beacon"}
     analytics_endpoint = bool(_TELEMETRY_WRITE_RX.search(pathish))
     if beacon_transport or (analytics_endpoint and _small_analytics_payload(body, content_type)):
@@ -3425,9 +3476,12 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             except Exception:  # noqa: BLE001
                 pass
             if before_cookies is not None and after_cookies is not None:
-                changed_names = sorted({key[0] for key in set(before_cookies) | set(after_cookies)
-                                        if before_cookies.get(key) != after_cookies.get(key)})
-                changed_names = _write_relevant_cookie_names(changed_names, effect)
+                changed_entries = sorted(
+                    ((key[0], after_cookies.get(key)) for key in set(before_cookies) | set(after_cookies)
+                     if before_cookies.get(key) != after_cookies.get(key)),
+                    key=lambda item: item[0],
+                )
+                changed_names = _write_relevant_cookie_names(changed_entries, effect, _write_slot_values(env))
                 if changed_names:
                     mutations.append({"kind": "cookie_change", "names": changed_names})
 

@@ -691,14 +691,42 @@ def _regex_charsets_disjoint(first: set[str], second: set[str]) -> bool:
     return not (first & second)
 
 
+def _regex_single_char_atom_charset(subops, depth: int = 0) -> set[str] | None:
+    """Charset when a repeated subpattern matches exactly one atomic character, else None."""
+    if depth > 8:
+        return None
+    items = list(subops)
+    if len(items) != 1:
+        return None
+    op, arg = items[0]
+    name = str(op)
+    if name == "SUBPATTERN":
+        return _regex_single_char_atom_charset(arg[-1], depth + 1)
+    if name in {"LITERAL", "IN", "CATEGORY"}:
+        chars = _regex_atomic_charset(op, arg)
+        return None if "<any>" in chars else chars
+    if name == "BRANCH":
+        chars: set[str] = set()
+        for branch in arg[1]:
+            part = _regex_single_char_atom_charset(branch, depth + 1)
+            if not part:
+                return None
+            chars.update(part)
+        return chars or None
+    return None
+
+
 def _regex_surface_alternatives(op: Any, arg: Any, sre_parse: Any, depth: int) -> list[list[dict[str, Any]]]:
     name = str(op)
     if name in _REGEX_REPEAT_OPS:
         minimum, maximum, subops = arg
+        variable = maximum == sre_parse.MAXREPEAT or minimum != maximum
+        atom_charset = _regex_single_char_atom_charset(subops) if variable else None
         item = {
-            "variable": maximum == sre_parse.MAXREPEAT or minimum != maximum,
+            "variable": variable,
             "first": _regex_edge_charset(subops, trailing=False),
             "last": _regex_edge_charset(subops, trailing=True),
+            "atom": atom_charset,
             "nullable": minimum == 0 or _regex_ops_nullable(subops),
         }
         return [[item]]
@@ -712,7 +740,7 @@ def _regex_surface_alternatives(op: Any, arg: Any, sre_parse: Any, depth: int) -
     if name == "AT":
         return [[]]
     chars = _regex_atomic_charset(op, arg)
-    return [[{"variable": False, "first": chars, "last": chars, "nullable": False}]]
+    return [[{"variable": False, "first": chars, "last": chars, "atom": None, "nullable": False}]]
 
 
 def _regex_surface_paths(ops, sre_parse: Any, depth: int = 0) -> list[list[dict[str, Any]]]:
@@ -749,15 +777,22 @@ def _regex_surface_nullable_variants(path: list[dict[str, Any]]) -> list[list[di
 
 def _regex_validate_surface_boundaries(path: list[dict[str, Any]]) -> None:
     repeat_indexes = [index for index, item in enumerate(path) if item["variable"]]
+    if len(repeat_indexes) < 2:
+        return
+    for index in repeat_indexes:
+        if not path[index].get("atom"):
+            raise ComputeError(
+                "re_extract multi-segment variable-width quantifiers must wrap single-character atoms"
+            )
     for left_index, right_index in zip(repeat_indexes, repeat_indexes[1:]):
         left = path[left_index]
         right = path[right_index]
         between = path[left_index + 1:right_index]
         if between:
             separator = between[0]
-            safe = _regex_charsets_disjoint(left["last"], separator["first"])
+            safe = _regex_charsets_disjoint(left["atom"], separator["first"])
         else:
-            safe = _regex_charsets_disjoint(left["last"], right["first"])
+            safe = _regex_charsets_disjoint(left["atom"], right["atom"])
         if not safe:
             raise ComputeError(
                 "re_extract variable-width quantifiers must be disjoint or separated by a non-empty literal"

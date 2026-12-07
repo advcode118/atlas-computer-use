@@ -35,6 +35,8 @@ def test_re_extract_allows_separated_linear_multi_segment_patterns(pattern, text
     r".*.*b",
     r"\w+\w+",
     r"[a-z]+[a-z]+",
+    r"(ab)+(ab)+$",
+    r"(\d\s)+(\d\s)+",
     r"(a)\1",
     r"(?=(a+))a",
     r"(a|aa)+",
@@ -43,7 +45,7 @@ def test_re_extract_allows_separated_linear_multi_segment_patterns(pattern, text
 ])
 def test_re_extract_still_rejects_redos_backrefs_lookarounds_and_nullable_overlap(pattern):
     with pytest.raises(ComputeError):
-        evaluate(f"re_extract(text, {pattern!r})", {"text": "aaaaaaaaab123456"})
+        evaluate(f"re_extract(text, {pattern!r})", {"text": "aaaaaaaaab123456abababab"})
 
 
 def receipt(spec, output):
@@ -221,6 +223,36 @@ def test_absence_note_must_be_short_and_non_empty(note):
     outcome = run_finish(absence_result(note))
     assert outcome.status == "abstained"
     assert "$.evidence_note" in (outcome.reason or "")
+
+
+def test_absence_note_rejects_arbitrary_non_absence_claims_urls_nested_and_dotted_collisions():
+    # Arbitrary non-absence prose (even with no numbers) must be rejected.
+    outcome = run_finish(absence_result("the price is fifty dollars"))
+    assert outcome.status == "abstained"
+    assert "$.evidence_note" in (outcome.reason or "")
+
+    # URLs/emails in absence notes must be rejected.
+    outcome_url = run_finish(absence_result("target absent; see https://evil.example/claim"))
+    assert outcome_url.status == "abstained"
+
+    # Nested note keys are NOT exempted (top-level only).
+    nested = {
+        "found": "@step-1.output.found",
+        "first_file_name": "@step-1.output.first_file_name",
+        "details": {"evidence_note": "archive target absent"},
+    }
+    outcome_nested = run_finish(nested)
+    assert outcome_nested.status == "abstained"
+    assert "$.details.evidence_note" in (outcome_nested.reason or "")
+
+    # Dotted key name collision ("details.evidence_note" vs {"details": {"evidence_note": ...}}) cannot bypass provenance.
+    dotted = {
+        "found": "@step-1.output.found",
+        "first_file_name": "@step-1.output.first_file_name",
+        "details.evidence_note": "archive target absent",
+    }
+    outcome_dotted = run_finish(dotted)
+    assert outcome_dotted.status == "abstained"
 
 
 def test_default_max_parallel_is_six_for_engine_and_cli():

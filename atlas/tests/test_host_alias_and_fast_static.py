@@ -207,14 +207,15 @@ def test_json_bootstrap_end_to_end_is_readonly_clean_and_launches_no_browser(iso
     assert crawl_doc["pages"][0]["content_type"] == "application/json"
 
 
-def test_automap_threads_the_expanded_public_twin_envelope_to_probe(isolated_automap, monkeypatch):
+def test_automap_allows_public_twin_by_default_and_keeps_explicit_operator_cap_exact(isolated_automap, monkeypatch):
     seen = []
     html = "<html><body><main><h1>Static</h1><p>" + "visible static text " * 12 + "</p></main></body></html>"
 
     def fake_probe(url, **kwargs):
         seen.append((url, kwargs.get("allowed_hosts")))
         return {"url": url, "final_url": url, "status": 200, "verdict": "ok", "error": "",
-                "body_text": html, "content_type": "text/html"}
+                "body_text": html, "content_type": "text/html",
+                "redirect_chain": ["https://www.unicode.org/Public/Blocks.txt"]}
 
     def fake_mapper(site):
         version = store.save(site, {"schema": "atlas/0.1", "site": site, "base_url": f"https://{site}/",
@@ -226,8 +227,39 @@ def test_automap_threads_the_expanded_public_twin_envelope_to_probe(isolated_aut
     monkeypatch.setattr(siteprobe, "probe", fake_probe)
     monkeypatch.setattr(automap._crawl.Robots, "allowed", lambda self, url: True)
     monkeypatch.setattr(automap._crawl.Robots, "delay", lambda self, url: 0.0)
-    m, info = automap.ensure_map("www.unicode.org", "https://unicode.org/Public/Blocks.txt",
-                                 mapper=fake_mapper, log=QUIET, allowed_hosts=["www.unicode.org"])
+    # Explicit operator cap must stay exact (never silently expanded to apex twin).
+    m_denied, info_denied = automap.ensure_map(
+        "www.unicode.org", "https://unicode.org/Public/Blocks.txt",
+        mapper=fake_mapper, log=QUIET, allowed_hosts=["www.unicode.org"],
+    )
+    assert m_denied is None or info_denied.get("operator_blocked_seeds") == ["https://unicode.org/Public/Blocks.txt"]
+    assert all(call[1] == ("www.unicode.org",) for call in seen)
+
+    # Without an explicit operator cap, site twin is naturally accepted and redirect count is audited.
+    seen.clear()
+    m, info = automap.ensure_map("www.unicode-fresh.org", "https://unicode-fresh.org/Public/Blocks.txt",
+                                 mapper=fake_mapper, log=QUIET)
     assert m is not None
-    assert seen == [("https://unicode.org/Public/Blocks.txt", ("unicode.org", "www.unicode.org"))]
-    assert "operator_blocked_seeds" not in info
+    assert seen == [("https://unicode-fresh.org/Public/Blocks.txt", None)]
+    assert info["fast_bootstrap"] == "single_page_http"
+
+    cfg = sites.auto_config("https://www.unicode-fresh.org/")
+    boot, why = automap._single_page_bootstrap(
+        "www.unicode-fresh.org", cfg,
+        {"url": "https://unicode-fresh.org/Public/Blocks.txt",
+         "final_url": "https://www.unicode-fresh.org/Public/Blocks.txt",
+         "status": 200, "verdict": "ok", "error": "",
+         "body_text": html, "content_type": "text/html",
+         "redirect_chain": ["https://www.unicode-fresh.org/Public/Blocks.txt"]},
+        "https://unicode-fresh.org/Public/Blocks.txt", None, None,
+    )
+    assert boot is not None and not why
+    assert boot["crawl_audit"]["total_requests"] == 2
+
+
+def test_sandbox_proxy_portless_origin_infers_only_web_ports_on_twin():
+    expanded = sandbox_proxy.expand_origin_aliases(["unicode.org"])
+    assert ("unicode.org", None) in expanded
+    assert ("www.unicode.org", 80) in expanded
+    assert ("www.unicode.org", 443) in expanded
+    assert ("www.unicode.org", None) not in expanded

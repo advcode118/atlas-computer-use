@@ -944,13 +944,14 @@ def _single_page_bootstrap(site: str, cfg: dict, probe: dict, requested_url: str
     now = time.monotonic()
     artifacts = [{**a, "source": final_url} for a in (page.get("terminal_artifacts") or [])]
     _remember_static_bootstrap(body, final_url, requested_url, ctype)
+    probe_requests = 1 + len(probe.get("redirect_chain") or []) if isinstance(probe, dict) else 1
     payload = {"site": site, "base_url": cfg.get("base_url"), "pages": [page], "probes": [], "errors": [],
                "blocks": [], "terminal_artifacts": artifacts, "robot_delay_s": delay,
                "robot_delays_by_origin": {origin: delay} if delay else {},
                "last_navigation_monotonic": now,
                "last_navigation_by_origin": {origin: now} if delay else {},
                "crawl_s": 0.0, "bootstrap": "single_page_http",
-               "crawl_audit": {"complete": True, "total_requests": 1, "write_requests": 0}}
+               "crawl_audit": {"complete": True, "total_requests": probe_requests, "write_requests": 0}}
     return payload, ""
 
 
@@ -1215,7 +1216,8 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
     allow_mutating_seed is an explicit escape hatch for callers that intentionally accept that side effect.
     force=True attempts a fresh map even when an active map exists; callers use it only with staleness evidence."""
     info = {"mapped": False, "external": None, "external_detail": None, "blocks": [], "error": None, "cost": 0.0}
-    envelope = _crawl.expand_allowed_host_aliases(allowed_hosts)
+    # Explicit operator host caps stay exact (never silently widened before probe/crawl).
+    envelope = siteprobe.normalize_allowed_hosts(allowed_hosts)
     if envelope is not None and not siteprobe.host_allowed(site.split("#", 1)[0], envelope):
         info["error"] = "host outside operator allowed host scope"
         info["denied"] = True
