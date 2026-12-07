@@ -2215,6 +2215,23 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                 text, evidence_pages, downloads, quotes, context, network_rows, parsed_number,
                 raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes,
                 json_matches_out=json_matches_out)
+            if not grounded and "|" in text:
+                pipe_parts = [p.strip() for p in text.split("|") if p.strip()]
+                if len(pipe_parts) >= 2 and all(len(re.findall(r"\w", p)) >= 2 for p in pipe_parts):
+                    part_ok = True
+                    for part in pipe_parts:
+                        p_ground, p_note = _value_grounding_in_pages(
+                            part, evidence_pages, downloads, quotes, context, network_rows,
+                            _parse_numeric_value(part),
+                            raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes,
+                            json_matches_out=json_matches_out)
+                        if not p_ground:
+                            part_ok = False
+                            break
+                        _append_grounding_note(grounding_notes, p_note)
+                    if part_ok:
+                        grounded = True
+                        note = None
             if not grounded:
                 return f"record {index} field {name!r} value {text[:120]!r} is not grounded verbatim"
             _append_grounding_note(grounding_notes, note)

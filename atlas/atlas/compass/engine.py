@@ -82,7 +82,9 @@ Action types:
    len, sum, min, max, sorted, round, abs, int (including int(s, base) such as int(s, 16)), float, str, bool, list,
    pluck, where, first, join, get, replace, lower, upper, strip, lstrip, rstrip, removeprefix, removesuffix,
    startswith, endswith, split, any, all, zip, enumerate, date_iso,
-   date_diff_days, parse_date, fromisoformat, strptime, days_between, re_extract, ascii_hex.
+   date_diff_days(later, earlier) and days_between(later, earlier) return (later - earlier).days (use abs(...) for unsigned gaps),
+   parse_date, fromisoformat, strptime, re_extract, ascii_hex.
+   join(items, sep) joins a list of strings with sep.
    For sorted/min/max/sum, key may be a field-path string; pluck(rows, "field") extracts a field list,
    where(rows, "field", "<", value) filters, and get(row, "field", None) reads an optional field cleanly. get also accepts
    an integer list index, replace accepts an optional count, and strip/lstrip/rstrip accept optional chars.
@@ -126,7 +128,7 @@ Planning rules:
   the extracted source values (e.g. both underlying release dates or counts) AND the computed result (e.g. days_between or diff)
   — never return only a bare scalar without the underlying verified source values. Finish by referencing @step/@calc
   outputs, never by retyping any of those values as literals.
-- When a field is present only on some records, do not make it a required typed field on every record; extract the always-present fields and ask for the sparse marker as a separate list or an optional string field.
+- When a field is present only on some records, do not make it a required typed field on every record; extract the always-present fields and ask for the sparse marker as a separate list (an empty list [] is valid when a record legitimately has zero items, such as obsoletes or updates) or an optional string field.
 - For an absent item on a reachable HTTP-200 index/listing, prefer one extract_records step for the complete raw
   rows followed by compute membership/filtering (for example len(where(rows, "version", "==", target)) > 0).
   Do not ask the leaf to guess existence in the target's wording, and do not include the target in the raw-row
@@ -5584,7 +5586,8 @@ class CompassEngine:
         if provenance != "grounded":
             detail = ", ".join(bad_paths[:6]) or "$"
             reason = ("finish refused: final result contains literal or ungrounded values at " + detail +
-                      "; use references to verified leaf output or grounded compute results")
+                      "; use references to verified leaf output or grounded compute results "
+                      "(for composite/interval labels like 'a_to_b', build them in compute with an f-string citing grounded values)")
             return self._finish_refusal(action, reason, "ungrounded_literal", bad_paths=bad_paths,
                                         has_ok_leaf=bool(ok_leaf), allow_repair=allow_finish_repair)
         subject_mismatch = self._finish_subject_mismatch(action.result)
@@ -6562,6 +6565,59 @@ class CompassEngine:
                 matches.append(target["key"])
         return matches[0] if len(matches) == 1 else None
 
+    def _compute_membership_absence_grounded(self, sources: frozenset[str] | set[str] | None) -> bool:
+        """True when a cited grounded compute proves a goal-named item is absent from a verified leaf listing."""
+        trace_by_id = {trace.action_id: trace for trace in self.traces}
+        goal_lower = str(self._goal_text or "").casefold()
+        if not goal_lower:
+            return False
+        for source in sources or ():
+            rec = self.values.get(str(source)) or {}
+            if rec.get("type") != "compute" or rec.get("status") != "ok" or rec.get("grounded") is not True:
+                continue
+            output = rec.get("output")
+            if not self._false_flag_paths(output):
+                continue
+            compute_trace = trace_by_id.get(str(source))
+            compute_action = (compute_trace.action if compute_trace is not None and isinstance(compute_trace.action, dict)
+                              else {})
+            expr = str(compute_action.get("expression") or "")
+            raw_inputs = compute_action.get("inputs") if isinstance(compute_action.get("inputs"), dict) else {}
+            try:
+                tree = ast.parse(expr, mode="eval")
+            except (SyntaxError, ValueError):
+                continue
+            # Require a membership/where equality check against a literal that appears verbatim in the goal.
+            goal_literal_found = False
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "where":
+                    if len(node.args) >= 4 and isinstance(node.args[2], ast.Constant) and node.args[2].value == "==":
+                        lit = node.args[3]
+                        if isinstance(lit, ast.Constant) and isinstance(lit.value, str) and len(lit.value) >= 3:
+                            if lit.value.casefold() in goal_lower:
+                                goal_literal_found = True
+                                break
+                elif isinstance(node, ast.Compare) and any(isinstance(op, ast.In) for op in node.ops):
+                    lit = node.left
+                    if isinstance(lit, ast.Constant) and isinstance(lit.value, str) and len(lit.value) >= 3:
+                        if lit.value.casefold() in goal_lower:
+                            goal_literal_found = True
+                            break
+            if not goal_literal_found:
+                continue
+            # Confirm at least one referenced input root is an ok, verified non-empty leaf listing.
+            for ref in raw_inputs.values():
+                if not isinstance(ref, str) or not ref.startswith("@"):
+                    continue
+                root = ref.lstrip("@").split(".", 1)[0]
+                leaf_trace = trace_by_id.get(root)
+                if leaf_trace is None or leaf_trace.action_type not in LEAF_ACTION_TYPES or leaf_trace.status != "ok":
+                    continue
+                receipt = leaf_trace.receipt if isinstance(leaf_trace.receipt, dict) else {}
+                if receipt.get("ok") is True and receipt.get("verified") is True and isinstance(receipt.get("output"), list) and len(receipt["output"]) > 0:
+                    return True
+        return False
+
     def _untargeted_absence_evidence(self, sources: frozenset[str] | set[str] | None) -> bool:
         """Legacy verified-absence verdict when the goal exposes no parseable distinct target."""
         for _action, receipt in self._cited_leaf_evidence(sources):
@@ -6572,7 +6628,7 @@ class CompassEngine:
                 evidence.update(raw_contract["evidence"])
             if self._verified_absence_output(output, str(receipt.get("status") or ""), evidence):
                 return True
-        return False
+        return self._compute_membership_absence_grounded(sources)
 
     def _literal_absence_allowed(self, path: str, sources: frozenset[str] | set[str] | None = None) -> bool:
         targets, covered = self._absence_target_coverage(sources)

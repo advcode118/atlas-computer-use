@@ -207,3 +207,64 @@ def test_capability_09_verifier_budgets_parallel_six_and_unicode_url_safety(monk
     url = "https://www.unicode.org/Public/UCD/latest/ucd/DerivedGeneralCategory.txt?q=%E2%9C%93"
     assert siteprobe.host_allowed(url, ("www.unicode.org",))
     assert not siteprobe.host_allowed("https://evil.org/Public/UCD?next=https://www.unicode.org", ("www.unicode.org",))
+
+
+def test_capability_10_empty_optional_lists_pipe_joins_join_order_and_listing_absence():
+    # 1. join() accepts both (list, sep) and Pythonic (sep, list) with grounded provenance
+    r1 = compute.evaluate_with_provenance("join(items, ',')", {"items": ["a", "b"]},
+                                          input_origins={"items": frozenset({"s1.output"})})
+    r2 = compute.evaluate_with_provenance("join(',', items)", {"items": ["a", "b"]},
+                                          input_origins={"items": frozenset({"s1.output"})})
+    assert r1.value == "a,b" and r1.provenance == "G"
+    assert r2.value == "a,b" and r2.provenance == "G"
+
+    # 2. Multi-field dict grounding allows empty list [] for optional list fields (e.g. RFC obsoletes/updates)
+    #    and pipe-joined values while still rejecting all-empty dicts.
+    page_res = {
+        "error": None, "final_url": "https://datatracker.ietf.org/doc/html/rfc2181",
+        "final_title": "RFC 2181",
+        "final_text": "RFC 2181 Clarifications to the DNS Specification Updates: RFC 1034 RFC 1035",
+        "full_text": "", "final_links": [], "requests": [],
+    }
+    assert sg.grounding({**page_res, "answer": {"rfc": "RFC 2181", "obsoletes": [], "updates": "RFC 1034 | RFC 1035"}},
+                        "datatracker.ietf.org") is None
+    assert sg.grounding({**page_res, "answer": {"obsoletes": [], "updates": []}},
+                        "datatracker.ietf.org") is not None
+
+    # 3. Record table pipe-joined aliases ground verbatim when each part is on the page.
+    rec_err = contract.validate_records_grounding(
+        [{"name": "KOI8-R", "aliases": "csKOI8R | KOI8-R"}],
+        {**page_res, "final_text": "KOI8-R 2084 csKOI8R"},
+    )
+    assert rec_err is None
+
+    # 4. Untargeted listing absence via compute membership check (S5 pattern: complete listing + where == target)
+    goal = (
+        "On ftp.gnu.org, inspect /gnu/hello/ and determine whether exact file hello-99.0.0.tar.gz exists. "
+        "Return JSON keys: found, file_name, first_file_name, evidence_note."
+    )
+    leaf = {"type": "run_step", "id": "step-1", "task": "list all files in /gnu/hello/",
+            "site": "ftp.gnu.org", "start_url": "https://ftp.gnu.org/gnu/hello/", "task_kind": "extract_records"}
+    calc_found = {"type": "compute", "id": "c1", "expression": "len(where(rows, 'name', '==', 'hello-99.0.0.tar.gz')) > 0",
+                  "inputs": {"rows": "@step-1.output"}, "depends_on": ["step-1"]}
+    calc_first = {"type": "compute", "id": "c2", "expression": "get(first(rows), 'name', None)",
+                  "inputs": {"rows": "@step-1.output"}, "depends_on": ["step-1"]}
+    finish = {"type": "finish", "id": "finish",
+              "result": {"found": "@c1.output", "file_name": None, "first_file_name": "@c2.output",
+                         "evidence_note": "archive target absent"},
+              "sources": ["step-1", "c1", "c2"], "depends_on": ["c1", "c2"]}
+    out = engine.triage(
+        goal,
+        complete=lambda *a, **k: {"json": {"actions": [leaf, calc_found, calc_first, finish]},
+                                  "text": "", "usd": 0.0, "latency_s": 0.0, "attempts": 1},
+        solve_step=lambda spec, model, **kw: contract.ExecutionReceipt(
+            task_id=spec.id, site=spec.site or "", task_kind=spec.task_kind, effect_class=spec.effect_class,
+            status="ok", verified=True, output=[{"name": "hello-1.0-1.1.diff.gz"}],
+            output_type=contract.infer_output_type([{"name": "hello-1.0-1.1.diff.gz"}]),
+            final_url=spec.start_url, final_text="hello-1.0-1.1.diff.gz", session_id=spec.session_id,
+            evidence={"requests": [{"method": "GET", "url": spec.start_url}]}, errors=[],
+        ),
+        plan_reuse=False, max_finish_repairs=0,
+    )
+    assert out.status == "completed", out.reason
+    assert out.result["found"] is False and out.result["evidence_note"] == "archive target absent"

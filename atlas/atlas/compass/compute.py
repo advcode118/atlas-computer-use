@@ -240,7 +240,12 @@ def first(values, default=None):
 
 
 def join(values, sep=""):
-    """Join a bounded list of strings after predicting the output length."""
+    """Join a bounded list of strings after predicting the output length.
+
+    Accepts both join(items, sep) and Python's join(sep, items) argument order.
+    """
+    if isinstance(values, str) and isinstance(sep, (list, tuple)):
+        values, sep = sep, values
     values = _bounded_sequence(values, "join")
     if not isinstance(sep, str):
         raise ComputeError("join separator must be a string")
@@ -2953,6 +2958,12 @@ class ProvenanceEvaluator:
         if name in _AGGREGATE_HELPERS and args:
             if name == "sum":
                 return self._sum_shape(args, keyword_nodes, func_inputs)
+            if name == "join" and isinstance(node.func, ast.Name) and len(args) == 2:
+                try:
+                    if isinstance(self._value(args[0]), str) and isinstance(self._value(args[1]), (list, tuple)):
+                        args = [args[1], args[0]]
+                except Exception:  # noqa: BLE001
+                    pass
             params = [self._parameter_shape(a) for a in args[1:] + keywords] + func_inputs
             if any(_derive([p]) == "U" for p in params):
                 return "U"

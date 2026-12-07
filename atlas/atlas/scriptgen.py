@@ -1811,11 +1811,12 @@ def _scalar_quote_replacement(current, quote: str, schema: dict | None):
 
 
 MAX_LIST_FIELD_ITEMS = 50
-_JOIN_SPLIT = re.compile(r"\s*[,;]\s*|\s+(?:and|&)\s+")
+_JOIN_SPLIT = re.compile(r"\s*[,;|]\s*|\s+(?:and|&)\s+")
 
 
-def _list_field_grounding_error(k: str, items: list, page: str, value_kwargs: dict, notes: list) -> str | None:
-    if not items or len(items) > MAX_LIST_FIELD_ITEMS:
+def _list_field_grounding_error(k: str, items: list, page: str, value_kwargs: dict, notes: list,
+                                *, allow_empty: bool = False) -> str | None:
+    if len(items) > MAX_LIST_FIELD_ITEMS or (not items and not allow_empty):
         return f"list field {k!r} needs 1-{MAX_LIST_FIELD_ITEMS} items, got {len(items)}"
     for i, item in enumerate(items):
         if isinstance(item, (int, float)) and not isinstance(item, bool):
@@ -2244,13 +2245,17 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
             remember_notes()
             return postcondition_error()
         field_types = contract.schema_field_types(schema)
+        schema_props = (schema.get("properties") if isinstance(schema, dict) and isinstance(schema.get("properties"), dict)
+                        else {})
         page = page_text(res)
         controls = res.get("final_control_states") or res.get("control_states")
+        non_empty_grounded = 0
         for k, v in ans.items():
             if not isinstance(k, str) or not k.strip():
                 return "a structured answer field has no name"
             token_value = contract.boolean_token_value(v) if field_types.get(k) == "boolean" else None
             if k in absence_boolean_fields(ans, schema):
+                non_empty_grounded += 1
                 continue  # false found/exists is decided only by the machine-checked verifier absence gate
             if isinstance(v, bool) or token_value is not None:
                 # bound to THIS field: `Delivery: no` then `Returns: yes` never grounds {"delivery": true}
@@ -2258,25 +2263,36 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
                         v if isinstance(v, bool) else token_value, k, page, control_states=controls):
                     return (f"field {k!r} is a boolean without a schema declaration and a true/false/yes/no "
                             "token bound to the field's label, column or control on the page")
+                non_empty_grounded += 1
                 continue
             if isinstance(v, list):
-                # A list field (authors, tags): every element must itself be a grounded non-empty scalar.
-                why = _list_field_grounding_error(k, v, page, value_kwargs, notes)
+                # A list field (authors, tags, obsoletes, updates): every element must be a grounded scalar.
+                # Empty list [] is allowed inside a multi-field object when other fields are grounded and the
+                # field schema does not explicitly require minItems >= 1.
+                prop_schema = schema_props.get(k) if isinstance(schema_props.get(k), dict) else {}
+                min_items = prop_schema.get("minItems")
+                allow_empty_list = len(ans) > 1 and not (isinstance(min_items, int) and min_items >= 1)
+                why = _list_field_grounding_error(k, v, page, value_kwargs, notes, allow_empty=allow_empty_list)
                 if why:
                     return why
+                if v:
+                    non_empty_grounded += 1
                 continue
             if not isinstance(v, str) or not v.strip():
                 return f"field {k!r} is empty or not text ({type(v).__name__})"
             grounded, note = contract.validate_value_grounding(
                 v, page, context=f"field {k!r}", **value_kwargs)
             if not grounded:
-                # A joined list ("A, B, C") whose separately displayed parts are each grounded on the page.
+                # A joined list ("A, B, C" or "A | B | C") whose separately displayed parts are each grounded on the page.
                 grounded, note = _joined_parts_grounding(k, v, page, value_kwargs)
             if not grounded:
                 suffix = ", in a recorded download, or in verified evidence" if quotes else " or in a recorded download"
                 return f"field {k!r} value {v[:120]!r} is not verbatim on the final page{suffix}"
             if note and note not in notes and len(notes) < contract.GROUNDING_NOTE_MAX_ITEMS:
                 notes.append(note)
+            non_empty_grounded += 1
+        if non_empty_grounded == 0:
+            return "answer object has no non-empty grounded fields"
         remember_notes()
         contract.coerce_records_schema_types(ans, schema)  # object answers get the same declared JSON types
         schema_bad = contract.validate_output_contract(ans, schema)
