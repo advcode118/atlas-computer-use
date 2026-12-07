@@ -331,3 +331,22 @@ def test_canonical_month_lookup_dict_dispatch_stays_grounded():
     )
     assert bad.provenance != "G"
     assert bad.origin_shape is None
+
+
+def test_constant_in_grounded_list_equality_and_dynamic_key_dedup_dict_len_stay_grounded():
+    rows = [{"protocol": "tcp", "date": "2008-03-06"}, {"protocol": "udp", "date": "2008-03-06"}]
+    origins = {"rows": [{"protocol": frozenset({"r1"}), "date": frozenset({"r1"})},
+                        {"protocol": frozenset({"r1"}), "date": frozenset({"r1"})}]}
+    goal = "Count how many services have both tcp and udp pairs and distinct registration dates."
+
+    a = analyze("int('tcp' in pluck(rows, 'protocol') and 'udp' in pluck(rows, 'protocol'))",
+                {"rows": rows}, origins, goal_text=goal)
+    assert a.value == 1 and a.provenance == "G" and a.origin_shape == frozenset({"r1"})
+
+    b = analyze("int(sorted(pluck(rows, 'protocol')) == ['tcp', 'udp'])",
+                {"rows": rows}, origins, goal_text=goal)
+    assert b.value == 1 and b.provenance == "G" and b.origin_shape == frozenset({"r1"})
+
+    c = analyze("len({rows[0]['date']: True, rows[1]['date']: True})",
+                {"rows": rows}, origins, goal_text=goal)
+    assert c.value == 1 and c.provenance == "G" and c.origin_shape == frozenset({"r1"})

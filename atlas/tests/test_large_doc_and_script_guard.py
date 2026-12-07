@@ -282,10 +282,21 @@ def test_captcha_wall_stops_on_first_shot_without_verifier_or_repair(monkeypatch
 
 
 def test_show_bounds_large_record_lists_and_page_text_captures_forms_and_over_300_links():
-    big = [{"range": f"{i:04X}", "age": "17.0"} for i in range(2000)]
+    import time
+    from atlas import contract
+
+    big = [{"range": f"{i:04X}", "age": f"{(i % 20) + 1}.0"} for i in range(2000)]
     rendered = sg._show(big)
     assert len(rendered) <= 10050
-    assert '"total_records": 2000' in rendered
+    assert "complete JSON list of 2000 records" in rendered
+    assert not rendered.lstrip().startswith("{")
+
+    doc = "\n".join(f"{r['range']} ; {r['age']} # comment padding " + ("x" * 50) for r in big)
+    t0 = time.perf_counter()
+    why = contract.validate_records_grounding(big, doc, notes_out=[])
+    elapsed = time.perf_counter() - t0
+    assert why is None
+    assert elapsed < 1.5, f"2000-row grounding took too long: {elapsed:.2f}s"
 
     pw = pytest.importorskip("playwright.sync_api")
     links_html = "".join(f"<a href='/item-{i}'>Item {i}</a> " for i in range(420))

@@ -902,10 +902,9 @@ _CURRENCY_ISO = frozenset(
     "ZMW ZWL".split()
 )
 _CURRENCY_SYMBOLS = frozenset("$£€¥₹₽₩₪₺฿₫₦₴")
-_CURRENCY_PATTERN = (
-    "(?:" + "|".join(sorted((re.escape(c) for c in _CURRENCY_SYMBOLS), key=len, reverse=True))
-    + "|" + "|".join(sorted(_CURRENCY_ISO, reverse=True)) + ")"
-)
+_CURRENCY_SYMBOL_PATTERN = "(?:" + "|".join(sorted((re.escape(c) for c in _CURRENCY_SYMBOLS), key=len, reverse=True)) + ")"
+_CURRENCY_ISO_PATTERN = "(?:(?<![A-Za-z0-9_])(?:" + "|".join(sorted(_CURRENCY_ISO, reverse=True)) + "))"
+_CURRENCY_PATTERN = f"(?:{_CURRENCY_SYMBOL_PATTERN}|{_CURRENCY_ISO_PATTERN})"
 _NUMERIC_CORE = r"(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?"
 # A complete currency-aware numeric scalar. The numeric part includes sign context, exponents and leading
 # decimal points; a following letter always makes the whole thing one malformed token rather than a shorter number.
@@ -974,7 +973,8 @@ def _currency_compatible(required: str | None, found: str | None) -> bool:
 
 def _leading_iso_before(match) -> str | None:
     """An ISO code immediately beside a symbol-led numeric token (``CAD $12``)."""
-    before = match.string[:match.start()]
+    start = match.start()
+    before = match.string[max(0, start - 16):start]
     lead = re.search(r"(?<![A-Za-z0-9_])([A-Za-z]{3})\s+$", before)
     if lead and lead.group(1).upper() in _CURRENCY_ISO:
         return lead.group(1)
@@ -1070,14 +1070,47 @@ def _iter_date_year_tokens(text: Any):
 
 
 def _numeric_in_text(value: _NumericValue, text: str) -> bool:
-    """True when a complete numeric token in text is the same quantity with a compatible currency.
-
-    A plain integer may also be a complete year component of a date token on the page (``2001`` in
-    ``05-Jul-2001``); digit boundaries still apply, so ``200`` or ``001`` never match inside it."""
+    """True when a complete numeric token in text is the same quantity with a compatible currency."""
     if any(got.value == value.value and _currency_compatible(value.currency, got.currency)
            for got, _start, _end in _iter_numeric_tokens(text)):
         return True
     return _year_value(value) and any(got.value == value.value for got, _s, _e in _iter_date_year_tokens(text))
+
+
+def _numeric_in_evidence_page(value: _NumericValue, evidence: dict) -> tuple[bool, str | None]:
+    """Indexed O(1) numeric lookup + excerpt on one evidence page, built lazily once per page."""
+    index = evidence.get("_numeric_index")
+    if index is None:
+        raw_text = str(evidence.get("text_raw") or evidence["text"])
+        folded_text = evidence["text"]
+        num_map: dict[Decimal, list[tuple[str | None, str]]] = {}
+        for got, start, end in _iter_numeric_tokens(folded_text):
+            bucket = num_map.setdefault(got.value, [])
+            if not any(cur == got.currency for cur, _ex in bucket):
+                bucket.append((got.currency, folded_text[start:end].strip()))
+        years: dict[Decimal, str] = {}
+        for got, start, end in _iter_date_year_tokens(folded_text):
+            years.setdefault(got.value, folded_text[start:end].strip())
+        # Keep raw-case excerpts for small pages where raw scan is cheap.
+        if len(raw_text) <= 20000:
+            raw_map: dict[tuple[Decimal, str | None], str] = {}
+            for got, start, end in _iter_numeric_tokens(raw_text):
+                raw_map.setdefault((got.value, got.currency), raw_text[start:end].strip())
+            for val_dec, entries in num_map.items():
+                for idx, (cur, ex) in enumerate(entries):
+                    if (val_dec, cur) in raw_map:
+                        entries[idx] = (cur, raw_map[(val_dec, cur)])
+        evidence["_numeric_index"] = num_map
+        evidence["_year_index"] = years
+        index = num_map
+    entries = index.get(value.value)
+    if entries:
+        for found_cur, excerpt in entries:
+            if _currency_compatible(value.currency, found_cur):
+                return True, excerpt
+    if _year_value(value) and value.value in evidence["_year_index"]:
+        return True, evidence["_year_index"][value.value]
+    return False, None
 
 
 def _year_value(value: _NumericValue) -> bool:
@@ -1618,7 +1651,8 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
                               context: str, network_rows: list[dict] | None = None,
                               parsed_number: Any = _PARSE_UNSET, raw_downloads: Any = None,
                               raw_quotes: Any = None, matches_out: list[dict] | None = None,
-                              json_matches_out: list[dict] | None = None) -> tuple[bool, str | None]:
+                              json_matches_out: list[dict] | None = None,
+                              need_note: bool = True) -> tuple[bool, str | None]:
     """Ground one scalar and, when the verifier cannot see that source directly, explain it.
 
     A URL claim is compared case-preserving against EVERY source (visible text, hrefs, attributes, input values,
@@ -1655,8 +1689,9 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
 
     for evidence in evidence_pages:
         where = evidence["url"] or "the final page"
+        indexed_num_excerpt: str | None = None
         if parsed_number is not None:
-            text_hit = _numeric_in_text(parsed_number, evidence["text"])
+            text_hit, indexed_num_excerpt = _numeric_in_evidence_page(parsed_number, evidence)
         elif url_claim:
             text_hit = _visible_url_text_match(text, evidence["text_raw"], evidence["url"] or None)
         elif folded in ("true", "false", "yes", "no"):
@@ -1665,9 +1700,13 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
             text_hit = folded in evidence["text"]
         if text_hit:
             if parsed_number is not None:
-                excerpt = _numeric_excerpt(parsed_number, evidence["text_raw"]) or str(text)
+                if matches_out is None and not need_note:
+                    return True, None
+                excerpt = indexed_num_excerpt or _numeric_excerpt(parsed_number, evidence["text_raw"]) or str(text)
                 _append_page_match(matches_out, evidence, excerpt, "text")
                 return True, _grounding_note(context, f'numeric value {text!r} matched "{excerpt}" on page {where}')
+            if matches_out is None and (evidence["final"] or not need_note):
+                return True, None
             excerpt = _text_excerpt(evidence["text_raw"], text)
             _append_page_match(matches_out, evidence, excerpt, "text")
             if not evidence["final"]:
@@ -2121,6 +2160,24 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
     network_rows = network_json_scalars(network_json, final_url)
     field_types = schema_field_types(schema)
     grounding_notes: list[str] = []
+    # Memoize verified scalar strings across large tables (e.g. 1,800+ rows repeating 25 category/age tokens)
+    # so repeated values do not re-run full-document regex scans thousands of times.
+    scalar_ground_cache: dict[str, tuple[bool, str | None]] = {}
+
+    def check_scalar(val_text: str, ctx: str, num: Any) -> tuple[bool, str | None]:
+        want_note = (notes_out is not None and len(grounding_notes) < GROUNDING_NOTE_MAX_ITEMS)
+        cached = scalar_ground_cache.get(val_text)
+        if cached is not None and (not want_note or cached[1] is None or not cached[0]):
+            return cached[0], None
+        res_grounded, res_note = _value_grounding_in_pages(
+            val_text, evidence_pages, downloads, quotes, ctx, network_rows, num,
+            raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes,
+            json_matches_out=json_matches_out, need_note=want_note)
+        if val_text not in scalar_ground_cache and json_matches_out is None:
+            scalar_ground_cache[val_text] = (res_grounded, res_note)
+        elif val_text not in scalar_ground_cache and not (res_note and "json_exact_match:" in res_note):
+            scalar_ground_cache[val_text] = (res_grounded, res_note)
+        return res_grounded, res_note
 
     first_keys: set[str] | None = None
     for index, record in enumerate(records):
@@ -2179,10 +2236,7 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                         return f"record {index} field {name!r}[{item_idx}] is empty"
                     item_num = _parse_numeric_value(item_text)
                     item_ctx = f"record {index} field {name!r}[{item_idx}]"
-                    grounded, note = _value_grounding_in_pages(
-                        item_text, evidence_pages, downloads, quotes, item_ctx, network_rows, item_num,
-                        raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes,
-                        json_matches_out=json_matches_out)
+                    grounded, note = check_scalar(item_text, item_ctx, item_num)
                     if not grounded:
                         return f"{item_ctx} value {item_text[:120]!r} is not grounded verbatim"
                     _append_grounding_note(grounding_notes, note)
@@ -2211,20 +2265,13 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                         "it to the field's label, column or control")
             parsed_number = _parse_numeric_value(text)
             context = f"record {index} field {name!r}"
-            grounded, note = _value_grounding_in_pages(
-                text, evidence_pages, downloads, quotes, context, network_rows, parsed_number,
-                raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes,
-                json_matches_out=json_matches_out)
+            grounded, note = check_scalar(text, context, parsed_number)
             if not grounded and "|" in text:
                 pipe_parts = [p.strip() for p in text.split("|") if p.strip()]
                 if len(pipe_parts) >= 2 and all(len(re.findall(r"\w", p)) >= 2 for p in pipe_parts):
                     part_ok = True
                     for part in pipe_parts:
-                        p_ground, p_note = _value_grounding_in_pages(
-                            part, evidence_pages, downloads, quotes, context, network_rows,
-                            _parse_numeric_value(part),
-                            raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes,
-                            json_matches_out=json_matches_out)
+                        p_ground, p_note = check_scalar(part, context, _parse_numeric_value(part))
                         if not p_ground:
                             part_ok = False
                             break

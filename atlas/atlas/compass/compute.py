@@ -1576,14 +1576,26 @@ def _constant_membership_container_node(node: ast.AST) -> bool:
     return all(_constant_literal_node(element) for element in node.elts)
 
 
-def _constant_membership_compare_left(node: ast.AST) -> ast.AST | None:
+def _constant_compare_grounded_operand(node: ast.AST) -> ast.AST | None:
+    """Return the non-constant operand for membership/equality comparisons against constant literals/containers."""
     if not isinstance(node, ast.Compare) or len(node.ops) != 1 or len(node.comparators) != 1:
         return None
-    if not isinstance(node.ops[0], (ast.In, ast.NotIn)):
+    op = node.ops[0]
+    right = node.comparators[0]
+    if isinstance(op, (ast.In, ast.NotIn)):
+        if _constant_membership_container_node(right):
+            return node.left
+        if _constant_literal_node(node.left):
+            return right
         return None
-    if not _constant_membership_container_node(node.comparators[0]):
-        return None
-    return node.left
+    if isinstance(op, (ast.Eq, ast.NotEq)):
+        left_const = _constant_literal_node(node.left)
+        right_const = _constant_literal_node(right)
+        if right_const and not left_const:
+            return node.left
+        if left_const and not right_const:
+            return right
+    return None
 
 
 def _binary_indicator_ifexp(node: ast.AST) -> bool:
@@ -1835,9 +1847,9 @@ class OriginEvaluator:
         if isinstance(node, ast.IfExp):
             return self._ifexp_shape(node)
         if isinstance(node, ast.Compare):
-            membership_left = _constant_membership_compare_left(node)
-            if membership_left is not None:
-                return _merge_origin_shapes([self.shape(membership_left)])
+            grounded_operand = _constant_compare_grounded_operand(node)
+            if grounded_operand is not None:
+                return _merge_origin_shapes([self.shape(grounded_operand)])
         if isinstance(node, ast.BoolOp):
             try:
                 for index, value_node in enumerate(node.values):
@@ -1966,6 +1978,9 @@ class OriginEvaluator:
             return self._zip_shape(node)
         if name == "enumerate" and args:
             return self._enumerate_shape(node, args)
+        if name == "len" and len(args) == 1 and isinstance(args[0], ast.Dict):
+            if args[0].keys and all(key is not None for key in args[0].keys):
+                return _merge_origin_shapes([self.shape(key) for key in args[0].keys])
         if name == "list" and args:
             shape = self.shape(args[0])
             try:
@@ -2634,10 +2649,10 @@ class ProvenanceEvaluator:
         if isinstance(node, ast.IfExp):
             return self._ifexp_shape(node)
         if isinstance(node, ast.Compare):
-            membership_left = _constant_membership_compare_left(node)
-            if membership_left is not None:
-                left_shape = _shape_replace_goal_labels(self.shape(membership_left), "C")
-                return _derive([left_shape])
+            grounded_operand = _constant_compare_grounded_operand(node)
+            if grounded_operand is not None:
+                operand_shape = _shape_replace_goal_labels(self.shape(grounded_operand), "C")
+                return _derive([operand_shape])
         if isinstance(node, ast.BoolOp):
             try:
                 for i, value_node in enumerate(node.values):
@@ -3213,6 +3228,10 @@ class ProvenanceEvaluator:
         if name in _AGGREGATE_HELPERS and args:
             if name == "sum":
                 return self._sum_shape(args, keyword_nodes, func_inputs)
+            if name == "len" and len(args) == 1 and not keywords and not func_inputs and isinstance(args[0], ast.Dict):
+                if args[0].keys and all(key is not None for key in args[0].keys):
+                    key_shapes = [self.shape(key) for key in args[0].keys]
+                    return "G" if all(_shape_grounded(s) for s in key_shapes) else _all_of(key_shapes)
             if name == "join" and isinstance(node.func, ast.Name) and len(args) == 2:
                 try:
                     if isinstance(self._value(args[0]), str) and isinstance(self._value(args[1]), (list, tuple)):

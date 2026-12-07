@@ -121,6 +121,7 @@ Planning rules:
   same turn. Never re-extract a field that is already verified; use the receipt already in context.
 - A leaf/action should extract raw page data at medium grain: all needed records on a list page, or all needed metadata fields for one detail page. Do arithmetic, filtering, comparisons and ranking in a compute action, never inside an action.
 - Once compute over verified receipts is enough to answer, emit finish immediately in that same planning turn.
+- In compute expressions, do NOT use list comprehensions (`[x for x in ...]`) or Python slicing (`rows[1:]`); use `where(rows, field, op, val)`, `pluck(rows, field)`, `len(...)`, `sum(...)`, `first(...)`, and `sorted(...)`.
 - To name a winner or group label, prefer selecting a field of the winning verified record (for example,
   rowA["title"] if a > b else rowB["title"]); that form stays grounded through receipt origins. Quoted labels
   that appear verbatim in the goal are a fallback for a two-way comparison, never a substitute for evidence.

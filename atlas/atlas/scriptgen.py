@@ -131,9 +131,10 @@ Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "n
 - pass ONLY if the final page matches the task AND shows the requested value. Exceptions: "Deterministic computation"
   (verify evidence quotes & computation match the task), "Recorded evidence" (exact earlier-page quote), or grounding
   notes (attributes, links, earlier pages, same-site JSON, "Downloads", or "Deterministic record check PASSED" where
-  Atlas already matched every record and field verbatim against the complete captured document — in that case verify
-  task alignment, column mapping, completeness of extraction, and sample rows rather than failing only because the
-  prompt excerpt is truncated).
+  Atlas already matched every record and field verbatim against the complete captured document — in that case, even if
+  Answer returned shows an "[Atlas display preview ...]" sample of a full JSON list and the page text is truncated, the
+  script DID return the complete JSON list of all N records; verify task alignment, column mapping, completeness, and
+  sample rows rather than failing for preview/excerpt truncation).
 - answer_span: verbatim value from page text matching the task format (bare value, not label/sentence; a label the task
   quotes only to say where the value sits is not part of the value; empty for computations). For a JSON dict answer,
   verify EVERY field and return "answer_fields": {"<field>": "<verbatim span>"}; fail if any field is wrong or missing.
@@ -1556,13 +1557,18 @@ def _show(ans) -> str:
         mid_start = max(10, n // 2 - 2)
         mid = ans[mid_start:mid_start + 5] if n > 25 else []
         tail = ans[-10:] if n > 20 else []
-        sample = {"total_records": n, "first_records": head}
+        lines = [
+            f"[Atlas display preview — the script returned a complete JSON list of {n} records; "
+            "full list is preserved intact, showing representative slices below]",
+            f"First {len(head)} records: {json.dumps(head, ensure_ascii=False)}",
+        ]
         if mid:
-            sample["middle_records"] = mid
+            lines.append(f"Middle {len(mid)} records (index {mid_start}..{mid_start + len(mid) - 1}): "
+                         f"{json.dumps(mid, ensure_ascii=False)}")
         if tail:
-            sample["last_records"] = tail
-        text = json.dumps(sample, ensure_ascii=False)
-        return text if len(text) <= 10000 else text[:10000] + "... [truncated]"
+            lines.append(f"Last {len(tail)} records: {json.dumps(tail, ensure_ascii=False)}")
+        text = "\n".join(lines)
+        return text if len(text) <= 10000 else text[:10000] + "\n... [preview truncated]"
     if isinstance(ans, dict):
         raw = json.dumps(ans, ensure_ascii=False)
         if len(raw) <= 12000:
