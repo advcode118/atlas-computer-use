@@ -11,6 +11,7 @@ import time
 from concurrent.futures import (FIRST_COMPLETED, Future, ThreadPoolExecutor, TimeoutError as FutureTimeoutError,
                                 wait)
 from dataclasses import replace as dataclass_replace
+from decimal import Decimal, InvalidOperation
 from typing import Any, Callable
 from urllib.parse import urlparse
 
@@ -42,7 +43,7 @@ from .safety import GrantedScope, check_scope, classify_effect
 
 
 _SITE_REGISTRY_ENSURE_MAP = SiteRegistry.ensure_map
-DEFAULT_MAX_PARALLEL = 4
+DEFAULT_MAX_PARALLEL = 6
 
 PLANNER_SYSTEM = """You are the planning and reasoning stage of Atlas Compass.
 Atlas executes browser leaf steps separately and returns verified execution receipts. You do not browse directly,
@@ -181,6 +182,9 @@ class PlanReplayError(RuntimeError):
 _REF_TEMPLATE_RE = re.compile(r"\{\{\s*@?([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_\-]+)*)\s*\}\}")
 _REF_EXACT_RE = re.compile(r"^@([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_\-]+)*)$")
 _REF_FULL_TEMPLATE_RE = re.compile(r"^\{\{\s*@?([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_\-]+)*)\s*\}\}$")
+_ABSENCE_NOTE_KEYS = frozenset({"evidence_note", "absence_note", "note", "reason", "explanation", "summary"})
+_ABSENCE_NOTE_MAX_CHARS = 300
+_ABSENCE_NOTE_NUMBER_RE = re.compile(r"\d+(?:\.\d+)*")
 _CLAUDE_LEAF_IDS = {"claude-opus-5-5": "claude-opus", "claude-sonnet-5-5": "claude-sonnet"}
 LEAF_ACTION_TYPES = frozenset({"run_step", "call_action", "create_action"})
 REPLAYABLE_ACTION_TYPES = frozenset({"inspect_site", "ensure_map", "run_step", "call_action", "compute"})
@@ -5549,7 +5553,13 @@ class CompassEngine:
             reason = "finish refused: no successful verified leaf receipt grounds the answer"
             return self._finish_refusal(action, reason, "no_ok_leaf", has_ok_leaf=False,
                                         allow_repair=allow_finish_repair)
-        provenance, bad_paths = self._provenance_detail(action.result, finish_sources=set(action.sources))
+        finish_source_ids = set(action.sources)
+        absence_note_paths = self._verified_absence_note_paths(action.result, result, finish_source_ids)
+        provenance, bad_paths = self._provenance_detail(
+            action.result,
+            finish_sources=finish_source_ids,
+            absence_note_paths=absence_note_paths,
+        )
         if provenance != "grounded":
             detail = ", ".join(bad_paths[:6]) or "$"
             reason = ("finish refused: final result contains literal or ungrounded values at " + detail +
@@ -6553,6 +6563,169 @@ class CompassEngine:
     def _literal_false_allowed(self, path: str, sources: frozenset[str] | set[str] | None = None) -> bool:
         return self._false_flag_key(path) and self._literal_absence_allowed(path, sources)
 
+    def _cited_receipt_supports_absence_note(self, sources: frozenset[str] | set[str] | None) -> bool:
+        """Whether a cited verified receipt explicitly carries successful/absence execution evidence."""
+        for _action, receipt in self._cited_leaf_evidence(sources):
+            if receipt.get("ok") is True:
+                return True
+            containers = [receipt]
+            evidence = receipt.get("evidence") if isinstance(receipt.get("evidence"), dict) else None
+            raw_contract = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else None
+            if evidence is not None:
+                containers.append(evidence)
+            if raw_contract is not None:
+                containers.append(raw_contract)
+                raw_evidence = raw_contract.get("evidence")
+                if isinstance(raw_evidence, dict):
+                    containers.append(raw_evidence)
+            for container in containers:
+                if container.get("verified_empty_results") is True or container.get("empty_results_verified") is True:
+                    return True
+                verified_absence = container.get("verified_absence")
+                if verified_absence is True or (isinstance(verified_absence, dict) and bool(verified_absence)):
+                    return True
+        return False
+
+    @staticmethod
+    def _absence_note_number_tokens(text: str) -> set[str]:
+        return set(_ABSENCE_NOTE_NUMBER_RE.findall(text))
+
+    @staticmethod
+    def _decimal_number_values(tokens: set[str]) -> set[Decimal]:
+        values: set[Decimal] = set()
+        for token in tokens:
+            if token.count(".") > 1:
+                continue
+            try:
+                values.add(Decimal(token))
+            except InvalidOperation:
+                continue
+        return values
+
+    def _verified_receipt_numeric_corpus(self, sources: frozenset[str] | set[str] | None) -> str:
+        """Goal plus cited verified page/output text used to validate numeric absence-note claims."""
+        parts = [str(self._goal_text or "")]
+        for _action, receipt in self._cited_leaf_evidence(sources):
+            values = [
+                receipt.get("output"),
+                receipt.get("final_url"),
+                receipt.get("final_title"),
+                receipt.get("page_excerpt"),
+                receipt.get("page_text_excerpt"),
+                receipt.get("verifier_quote"),
+                receipt.get("evidence"),
+            ]
+            raw_contract = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
+            values.extend((
+                raw_contract.get("output"),
+                raw_contract.get("final_url"),
+                raw_contract.get("final_text"),
+                raw_contract.get("evidence"),
+            ))
+            for value in values:
+                if value is None or value == "":
+                    continue
+                try:
+                    text = json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
+                except (TypeError, ValueError):
+                    text = str(value)
+                parts.append(text)
+        return "\n".join(parts)
+
+    def _absence_note_numbers_grounded(self, note: str, corpus: str) -> bool:
+        note_tokens = self._absence_note_number_tokens(note)
+        if not note_tokens:
+            return True
+        source_tokens = self._absence_note_number_tokens(corpus)
+        source_values = self._decimal_number_values(source_tokens)
+        for token in note_tokens:
+            if token in source_tokens:
+                continue
+            if token.count(".") <= 1:
+                try:
+                    if Decimal(token) in source_values:
+                        continue
+                except InvalidOperation:
+                    pass
+            return False
+        return True
+
+    def _absence_note_value_allowed(self, value: Any, numeric_corpus: str) -> bool:
+        return (
+            isinstance(value, str)
+            and bool(value.strip())
+            and len(value) <= _ABSENCE_NOTE_MAX_CHARS
+            and self._absence_note_numbers_grounded(value, numeric_corpus)
+        )
+
+    def _result_value_reference_roots(self, value: Any) -> set[str]:
+        roots: set[str] = set()
+        token = self._reference_token(value)
+        if token is not None:
+            parts = token.strip().lstrip("@").split(".")
+            if parts and parts[0]:
+                roots.add(parts[0])
+        if isinstance(value, dict):
+            for child in value.values():
+                roots.update(self._result_value_reference_roots(child))
+        elif isinstance(value, (list, tuple)):
+            for child in value:
+                roots.update(self._result_value_reference_roots(child))
+        return roots
+
+    def _other_absence_field_grounded(self, planner_result: dict[str, Any],
+                                      sources: frozenset[str] | set[str] | None) -> bool:
+        """Whether a non-note sibling field is structurally grounded through a cited action."""
+        source_ids = {str(source) for source in sources or ()}
+        if not source_ids:
+            return False
+        for key, child in planner_result.items():
+            if key == "found" or key in _ABSENCE_NOTE_KEYS:
+                continue
+            kind, _bad = self._provenance_detail(
+                child,
+                f"$.{key}",
+                finish_sources=sources,
+                allow_absence_literals=False,
+            )
+            if kind == "grounded" and self._result_value_reference_roots(child) & source_ids:
+                return True
+        return False
+
+    def _verified_absence_note_paths(self, planner_result: Any, resolved_result: Any,
+                                     sources: frozenset[str] | set[str] | None) -> set[str]:
+        """Paths of narrowly constrained explanatory notes in a verified negative-control result."""
+        if not isinstance(planner_result, dict) or not isinstance(resolved_result, dict):
+            return set()
+        if resolved_result.get("found") is not False:
+            return set()
+        if not (
+            self._cited_receipt_supports_absence_note(sources)
+            or self._other_absence_field_grounded(planner_result, sources)
+        ):
+            return set()
+        numeric_corpus = self._verified_receipt_numeric_corpus(sources)
+        paths: set[str] = set()
+
+        def walk(planner_node: Any, resolved_node: Any, path: str) -> None:
+            if isinstance(planner_node, dict) and isinstance(resolved_node, dict):
+                for key, child in planner_node.items():
+                    if not isinstance(key, str) or key not in resolved_node:
+                        continue
+                    child_path = f"{path}.{key}"
+                    if key in _ABSENCE_NOTE_KEYS and self._absence_note_value_allowed(
+                        resolved_node.get(key), numeric_corpus
+                    ):
+                        paths.add(child_path)
+                    walk(child, resolved_node.get(key), child_path)
+            elif isinstance(planner_node, (list, tuple)) and isinstance(resolved_node, (list, tuple)):
+                for index, child in enumerate(planner_node):
+                    if index < len(resolved_node):
+                        walk(child, resolved_node[index], f"{path}[{index}]")
+
+        walk(planner_result, resolved_result, "$")
+        return paths
+
     @staticmethod
     def _reference_value_path_parts(token: str) -> list[str]:
         parts = token.strip().lstrip("@").split(".")
@@ -6629,12 +6802,15 @@ class CompassEngine:
 
     def _provenance_detail(self, value: Any, path: str = "$",
                            finish_sources: frozenset[str] | set[str] | None = None,
-                           allow_absence_literals: bool = True) -> tuple[str, list[str]]:
+                           allow_absence_literals: bool = True,
+                           absence_note_paths: set[str] | None = None) -> tuple[str, list[str]]:
         """Classify a planner JSON value as grounded, constant, mixed, or unsupported.
 
         Only structural references count. A copied literal is never provenance, even if it happens
         to match page evidence. Dict keys are request shape/labels and are not treated as values.
         """
+        if absence_note_paths and path in absence_note_paths:
+            return "grounded", []
         token = self._reference_token(value)
         if token is not None:
             if self._reference_is_grounded(token):
@@ -6647,7 +6823,7 @@ class CompassEngine:
             bad: list[str] = []
             for key, child in value.items():
                 kind, child_bad = self._provenance_detail(
-                    child, f"{path}.{key}", finish_sources, allow_absence_literals)
+                    child, f"{path}.{key}", finish_sources, allow_absence_literals, absence_note_paths)
                 kinds.append(kind)
                 bad.extend(child_bad)
         elif isinstance(value, (list, tuple)):
@@ -6657,7 +6833,7 @@ class CompassEngine:
             bad = []
             for i, child in enumerate(value):
                 kind, child_bad = self._provenance_detail(
-                    child, f"{path}[{i}]", finish_sources, allow_absence_literals)
+                    child, f"{path}[{i}]", finish_sources, allow_absence_literals, absence_note_paths)
                 kinds.append(kind)
                 bad.extend(child_bad)
         else:

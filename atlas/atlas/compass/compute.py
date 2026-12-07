@@ -414,7 +414,8 @@ def split(x: Any, sep: Any = None) -> list[str]:
 
 _MAX_REGEX_PATTERN = 160
 _MAX_REGEX_REPEAT = 256
-_MAX_REGEX_VARIABLE_REPEATS = 1
+_MAX_REGEX_VARIABLE_REPEATS = 4
+_MAX_REGEX_SURFACE_PATHS = 64
 _REGEX_REPEAT_OPS = {"MAX_REPEAT", "MIN_REPEAT", "POSSESSIVE_REPEAT"}
 _REGEX_ALLOWED_OPS = {
     "LITERAL", "NOT_LITERAL", "ANY", "ANY_ALL", "IN", "CATEGORY", "AT",
@@ -488,21 +489,6 @@ def _regex_in_chars(items) -> set[str] | None:
         else:
             return None
     return chars
-
-
-def _regex_simple_repeat_chars(ops, depth: int = 0) -> set[str] | None:
-    """Characters for a one-token repeated unit, or None when not statically exact."""
-    if depth > 4 or len(ops) != 1:
-        return None
-    op, arg = ops[0]
-    name = str(op)
-    if name == "LITERAL":
-        return _regex_case_variants(chr(arg))
-    if name == "IN":
-        return _regex_in_chars(arg)
-    if name == "SUBPATTERN":
-        return _regex_simple_repeat_chars(arg[-1], depth + 1)
-    return None
 
 
 def _regex_leading_chars(ops, depth: int = 0) -> set[str] | None:
@@ -609,6 +595,182 @@ def _regex_quantified_choice(ops, depth: int = 0) -> bool:
     return False
 
 
+def _regex_char_tokens(char: str) -> set[str]:
+    """A deliberately over-approximate character partition for static disjointness proofs."""
+    if char == "_":
+        return {"underscore"}
+    if char.isdigit():
+        return {"digit"}
+    if char.isspace():
+        return {"space"}
+    if char.isalnum():
+        return {"alpha"}
+    return {f"char:{ord(char)}"}
+
+
+def _regex_category_charset(category: Any) -> set[str]:
+    name = str(category)
+    if name == "CATEGORY_DIGIT":
+        return {"digit"}
+    if name == "CATEGORY_SPACE":
+        return {"space"}
+    if name == "CATEGORY_WORD":
+        return {"digit", "alpha", "underscore"}
+    return {"<any>"}
+
+
+def _regex_in_charset(items) -> set[str]:
+    chars: set[str] = set()
+    for op, arg in items:
+        name = str(op)
+        if name == "NEGATE":
+            return {"<any>"}
+        if name == "LITERAL":
+            chars.update(_regex_char_tokens(chr(arg)))
+        elif name == "RANGE":
+            first, last = arg
+            if last < first or last - first > 128:
+                return {"<any>"}
+            for codepoint in range(first, last + 1):
+                chars.update(_regex_char_tokens(chr(codepoint)))
+        elif name == "CATEGORY":
+            chars.update(_regex_category_charset(arg))
+        else:
+            return {"<any>"}
+    return chars or {"<any>"}
+
+
+def _regex_atomic_charset(op: Any, arg: Any) -> set[str]:
+    name = str(op)
+    if name == "LITERAL":
+        return _regex_char_tokens(chr(arg))
+    if name == "IN":
+        return _regex_in_charset(arg)
+    if name == "CATEGORY":
+        return _regex_category_charset(arg)
+    return {"<any>"}
+
+
+def _regex_edge_charset(ops, *, trailing: bool, depth: int = 0) -> set[str]:
+    """Over-approximate leading/trailing characters of a concatenated regex fragment."""
+    if depth > 12:
+        return {"<any>"}
+    ordered = list(ops)
+    if trailing:
+        ordered.reverse()
+    chars: set[str] = set()
+    for op, arg in ordered:
+        name = str(op)
+        if name == "AT":
+            continue
+        if name in _REGEX_REPEAT_OPS:
+            minimum, _maximum, subops = arg
+            own = _regex_edge_charset(subops, trailing=trailing, depth=depth + 1)
+            nullable = minimum == 0 or _regex_ops_nullable(subops)
+        elif name == "SUBPATTERN":
+            own = _regex_edge_charset(arg[-1], trailing=trailing, depth=depth + 1)
+            nullable = _regex_ops_nullable(arg[-1])
+        elif name == "BRANCH":
+            own = set()
+            nullable = False
+            for branch in arg[1]:
+                own.update(_regex_edge_charset(branch, trailing=trailing, depth=depth + 1))
+                nullable = nullable or _regex_ops_nullable(branch)
+        else:
+            own = _regex_atomic_charset(op, arg)
+            nullable = False
+        chars.update(own)
+        if not nullable:
+            return chars or {"<any>"}
+    return chars
+
+
+def _regex_charsets_disjoint(first: set[str], second: set[str]) -> bool:
+    if not first or not second or "<any>" in first or "<any>" in second:
+        return False
+    return not (first & second)
+
+
+def _regex_surface_alternatives(op: Any, arg: Any, sre_parse: Any, depth: int) -> list[list[dict[str, Any]]]:
+    name = str(op)
+    if name in _REGEX_REPEAT_OPS:
+        minimum, maximum, subops = arg
+        item = {
+            "variable": maximum == sre_parse.MAXREPEAT or minimum != maximum,
+            "first": _regex_edge_charset(subops, trailing=False),
+            "last": _regex_edge_charset(subops, trailing=True),
+            "nullable": minimum == 0 or _regex_ops_nullable(subops),
+        }
+        return [[item]]
+    if name == "SUBPATTERN":
+        return _regex_surface_paths(arg[-1], sre_parse, depth + 1)
+    if name == "BRANCH":
+        alternatives: list[list[dict[str, Any]]] = []
+        for branch in arg[1]:
+            alternatives.extend(_regex_surface_paths(branch, sre_parse, depth + 1))
+        return alternatives
+    if name == "AT":
+        return [[]]
+    chars = _regex_atomic_charset(op, arg)
+    return [[{"variable": False, "first": chars, "last": chars, "nullable": False}]]
+
+
+def _regex_surface_paths(ops, sre_parse: Any, depth: int = 0) -> list[list[dict[str, Any]]]:
+    """Linearize groups/alternation into bounded pseudo-token paths for repeat-boundary analysis."""
+    if depth > 12:
+        raise ComputeError("re_extract pattern is too deeply nested to execute safely")
+    paths: list[list[dict[str, Any]]] = [[]]
+    for op, arg in ops:
+        alternatives = _regex_surface_alternatives(op, arg, sre_parse, depth)
+        combined: list[list[dict[str, Any]]] = []
+        for prefix in paths:
+            for alternative in alternatives:
+                combined.append(prefix + alternative)
+                if len(combined) > _MAX_REGEX_SURFACE_PATHS:
+                    raise ComputeError("re_extract pattern is too ambiguous to execute safely")
+        paths = combined
+    return paths
+
+
+def _regex_surface_nullable_variants(path: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """Cover every optional pseudo-token as both present and absent."""
+    nullable_positions = [index for index, item in enumerate(path) if item["nullable"]]
+    if len(nullable_positions) > 6:
+        raise ComputeError("re_extract pattern is too ambiguous to execute safely")
+    variants: list[list[dict[str, Any]]] = []
+    for mask in range(1 << len(nullable_positions)):
+        dropped = {
+            position for bit, position in enumerate(nullable_positions)
+            if mask & (1 << bit)
+        }
+        variants.append([item for index, item in enumerate(path) if index not in dropped])
+    return variants
+
+
+def _regex_validate_surface_boundaries(path: list[dict[str, Any]]) -> None:
+    repeat_indexes = [index for index, item in enumerate(path) if item["variable"]]
+    for left_index, right_index in zip(repeat_indexes, repeat_indexes[1:]):
+        left = path[left_index]
+        right = path[right_index]
+        between = path[left_index + 1:right_index]
+        if between:
+            separator = between[0]
+            safe = _regex_charsets_disjoint(left["last"], separator["first"])
+        else:
+            safe = _regex_charsets_disjoint(left["last"], right["first"])
+        if not safe:
+            raise ComputeError(
+                "re_extract variable-width quantifiers must be disjoint or separated by a non-empty literal"
+            )
+
+
+def _validate_regex_variable_layout(ops, sre_parse: Any) -> None:
+    """Reject adjacent overlapping variable-width repeats across transparent group boundaries."""
+    for path in _regex_surface_paths(ops, sre_parse):
+        for variant in _regex_surface_nullable_variants(path):
+            _regex_validate_surface_boundaries(variant)
+
+
 def _validate_regex_branch(branch_ops, sre_parse: Any, in_repeat: bool, state: dict[str, int],
                            ignorecase: bool, unicode: bool) -> None:
     first_sets: list[set[str]] = []
@@ -630,7 +792,7 @@ def _validate_regex_ops(ops, sre_parse: Any, in_repeat: bool = False, state: dic
         state = {"variable_repeats": 0}
     if ignorecase and unicode:
         raise ComputeError("re_extract cannot combine Unicode case folding with ignorecase")
-    for index, (op, arg) in enumerate(ops):
+    for op, arg in ops:
         name = str(op)
         if name not in _REGEX_ALLOWED_OPS:
             raise ComputeError(f"re_extract regex construct {name} is not allowed")
@@ -651,25 +813,10 @@ def _validate_regex_ops(ops, sre_parse: Any, in_repeat: bool = False, state: dic
             if ignorecase and _regex_quantified_choice(subops):
                 raise ComputeError("re_extract ignorecase quantified alternations are not allowed")
             variable = maximum == sre_parse.MAXREPEAT or minimum != maximum
-            count_variable = variable
-            if variable and minimum == 0 and maximum == 1 and index == len(ops) - 1 and index > 0:
-                # ``[A-Za-z0-9_]+[?!]?`` is linear: the final optional token cannot consume
-                # a character belonging to the preceding repeated token, so there is no boundary
-                # backtracking choice.  Only exact small literal/range units receive this exception.
-                current_chars = _regex_simple_repeat_chars(subops)
-                previous_op, previous_arg = ops[index - 1]
-                previous_chars = None
-                if str(previous_op) in _REGEX_REPEAT_OPS:
-                    previous_min, previous_max, previous_subops = previous_arg
-                    if previous_max == sre_parse.MAXREPEAT or previous_min != previous_max:
-                        previous_chars = _regex_simple_repeat_chars(previous_subops)
-                if (current_chars is not None and previous_chars is not None
-                        and not (current_chars & previous_chars)):
-                    count_variable = False
-            if count_variable:
+            if variable:
                 state["variable_repeats"] += 1
                 if state["variable_repeats"] > _MAX_REGEX_VARIABLE_REPEATS:
-                    raise ComputeError("re_extract allows at most one variable-width quantifier")
+                    raise ComputeError("re_extract allows at most four variable-width quantifiers")
             _validate_regex_ops(subops, sre_parse, True, state, ignorecase, unicode)
         elif name == "SUBPATTERN":
             add_flags, del_flags = _regex_subpattern_flag_bits(arg)
@@ -692,6 +839,7 @@ def _validate_re_extract_pattern(pattern: Any) -> tuple[str, int]:
     # scoped ``(?u:...)``/``(?-a:...)`` nodes are tracked by the recursive validator.
     initial_unicode = "u" in global_flags if any_ignorecase else "a" not in global_flags
     _validate_regex_ops(parsed_ops, sre_parse, ignorecase=global_ignorecase, unicode=initial_unicode)
+    _validate_regex_variable_layout(parsed_ops, sre_parse)
     # ASCII case folding is the exact lower/upper partition used by the disjointness proof.
     # Unicode mode can additionally equate characters such as ſ, ß, k, and the Kelvin sign.
     return pattern, int(re.ASCII) if any_ignorecase else 0
