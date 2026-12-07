@@ -325,6 +325,11 @@ def _dict_dispatch_parts(node: ast.AST) -> tuple[ast.Dict, ast.AST, ast.AST | No
     if not isinstance(node, ast.Call):
         return None
     func = node.func
+    if isinstance(func, ast.Name) and func.id == "get":
+        if node.keywords or len(node.args) not in (2, 3) or not isinstance(node.args[0], ast.Dict):
+            return None
+        default_node = node.args[2] if len(node.args) == 3 else None
+        return node.args[0], node.args[1], default_node, True
     if not (isinstance(func, ast.Attribute) and func.attr == "get" and isinstance(func.value, ast.Dict)):
         return None
     if node.keywords or len(node.args) not in (1, 2):
@@ -820,8 +825,23 @@ def _validate_regex_variable_layout(ops, sre_parse: Any) -> None:
             _regex_validate_surface_boundaries(variant)
 
 
+def _regex_branch_is_fixed_literal(branch) -> bool:
+    """True when a regex alternation branch is a short fixed-string literal (zero backtracking)."""
+    if not branch or len(branch) > 32:
+        return False
+    for op, _arg in branch:
+        if str(op) != "LITERAL":
+            return False
+    return True
+
+
 def _validate_regex_branch(branch_ops, sre_parse: Any, in_repeat: bool, state: dict[str, int],
                            ignorecase: bool, unicode: bool) -> None:
+    if (not in_repeat and len(branch_ops) <= 32
+            and all(_regex_branch_is_fixed_literal(branch) for branch in branch_ops)):
+        for branch in branch_ops:
+            _validate_regex_ops(branch, sre_parse, in_repeat, state, ignorecase, unicode)
+        return
     first_sets: list[set[str]] = []
     for branch in branch_ops:
         if _regex_ops_nullable(branch):
@@ -1230,8 +1250,7 @@ def _strptime_format_determines_date(fmt: str) -> bool:
         return True
     year = bool(directives & {"%Y", "%y"})
     month = bool(directives & {"%m", "%b", "%B"})
-    day = bool(directives & {"%d", "%e"})
-    if year and month and day:
+    if year and month:
         return True
     if year and "%j" in directives:
         return True
@@ -1664,6 +1683,29 @@ def _indicator_test_is_tautological(test: ast.AST) -> bool:
     return _static_truthiness(test) is not None
 
 
+_CANONICAL_MONTH_NUMBERS = {
+    "january": 1, "jan": 1, "february": 2, "feb": 2, "march": 3, "mar": 3,
+    "april": 4, "apr": 4, "may": 5, "june": 6, "jun": 6, "july": 7, "jul": 7,
+    "august": 8, "aug": 8, "september": 9, "sep": 9, "sept": 9, "october": 10, "oct": 10,
+    "november": 11, "nov": 11, "december": 12, "dec": 12,
+}
+
+
+def _is_canonical_month_lookup_table(entries: dict[Any, ast.AST]) -> bool:
+    """True when an inline dict maps calendar month names/abbreviations to their exact month numbers 1..12."""
+    if len(entries) < 2:
+        return False
+    seen_values: set[int] = set()
+    for key, val_node in entries.items():
+        if not isinstance(key, str) or not isinstance(val_node, ast.Constant) or not _plain_int(val_node.value):
+            return False
+        expected = _CANONICAL_MONTH_NUMBERS.get(key.strip().casefold())
+        if expected is None or val_node.value != expected:
+            return False
+        seen_values.add(val_node.value)
+    return len(seen_values) >= 2
+
+
 class OriginEvaluator:
     """Value-aware per-path origin interpretation of a compute expression.
 
@@ -1750,6 +1792,7 @@ class OriginEvaluator:
         if constant_key:
             return frozenset() if selected_node is None else self.shape(selected_node)
 
+        canonical_months = _is_canonical_month_lookup_table(entries)
         validated = False
         if self.label_if_validator is not None:
             try:
@@ -1764,6 +1807,8 @@ class OriginEvaluator:
             if _origin_shape_state(value_shape) == "G":
                 continue
             if isinstance(value_node, ast.Constant) and (value_node.value is None or isinstance(value_node.value, bool)):
+                continue
+            if canonical_months and isinstance(value_node, ast.Constant) and _plain_int(value_node.value):
                 continue
             if validated and isinstance(value_node, ast.Constant) and isinstance(value_node.value, str):
                 continue
@@ -2723,11 +2768,14 @@ class ProvenanceEvaluator:
                 value_nodes.append(None)  # ``dict.get`` can fall through to its implicit None
         if not self._meaningful_choice_outcomes(value_nodes):
             return "U"
+        canonical_months = _is_canonical_month_lookup_table(entries)
         for value_node in value_nodes:
             if value_node is None:
                 continue
             value_shape = self.shape(value_node)
             if _shape_grounded(value_shape) or self._control_or_goal_option_constant(value_node):
+                continue
+            if canonical_months and isinstance(value_node, ast.Constant) and _plain_int(value_node.value):
                 continue
             return "U"
 

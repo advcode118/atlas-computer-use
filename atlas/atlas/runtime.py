@@ -1013,7 +1013,17 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         obs = next((line_out for line_out in p.stdout.splitlines() if line_out.startswith("ATLAS_OBS ")), None)
         if obs:  # model-written scripts also report the final page's links and buttons
             o = json.loads(obs[len("ATLAS_OBS "):])
-            res["final_links"], res["final_controls"] = o.get("links"), o.get("controls")
+            obs_links = o.get("links") or []
+            page_links = res.get("final_links") or []
+            if page_links:
+                seen = {tuple(x) for x in obs_links if isinstance(x, (list, tuple)) and len(x) == 2}
+                res["final_links"] = list(obs_links) + [
+                    x for x in page_links
+                    if not (isinstance(x, (list, tuple)) and len(x) == 2 and tuple(x) in seen)
+                ]
+            else:
+                res["final_links"] = obs_links
+            res["final_controls"] = o.get("controls")
     except subprocess.TimeoutExpired:
         res = {"answer": None, "error": f"TIMEOUT after {timeout}s", "requests_lost": True}
     res.setdefault("infra_restarts", 0)

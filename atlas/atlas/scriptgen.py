@@ -130,7 +130,10 @@ Be strict: a wrong "pass" is much worse than a "fail".
 Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "next": "...", "absence": {"verified": true, "query": "...", "evidence_span": "...", "scope": "results_region|exhaustive_index"}}. The absence object is optional and only for verified negative/empty results.
 - pass ONLY if the final page matches the task AND shows the requested value. Exceptions: "Deterministic computation"
   (verify evidence quotes & computation match the task), "Recorded evidence" (exact earlier-page quote), or grounding
-  notes (attributes, links, earlier pages, same-site JSON, or "Downloads").
+  notes (attributes, links, earlier pages, same-site JSON, "Downloads", or "Deterministic record check PASSED" where
+  Atlas already matched every record and field verbatim against the complete captured document — in that case verify
+  task alignment, column mapping, completeness of extraction, and sample rows rather than failing only because the
+  prompt excerpt is truncated).
 - answer_span: verbatim value from page text matching the task format (bare value, not label/sentence; a label the task
   quotes only to say where the value sits is not part of the value; empty for computations). For a JSON dict answer,
   verify EVERY field and return "answer_fields": {"<field>": "<verbatim span>"}; fail if any field is wrong or missing.
@@ -1543,12 +1546,40 @@ def task_window(res: dict, task_text: str, limit: int, width: int = 1400) -> str
 
 
 def _show(ans) -> str:
-    """Render an answer for verifier/repair prompts without wrapping plain strings in Python repr() quotes."""
-    if isinstance(ans, (dict, list)):
-        return json.dumps(ans, ensure_ascii=False)
+    """Render an answer for verifier/repair prompts without blowing up token budgets on large tables."""
+    if isinstance(ans, list):
+        raw = json.dumps(ans, ensure_ascii=False)
+        if len(raw) <= 10000:
+            return raw
+        n = len(ans)
+        head = ans[:10]
+        mid_start = max(10, n // 2 - 2)
+        mid = ans[mid_start:mid_start + 5] if n > 25 else []
+        tail = ans[-10:] if n > 20 else []
+        sample = {"total_records": n, "first_records": head}
+        if mid:
+            sample["middle_records"] = mid
+        if tail:
+            sample["last_records"] = tail
+        text = json.dumps(sample, ensure_ascii=False)
+        return text if len(text) <= 10000 else text[:10000] + "... [truncated]"
+    if isinstance(ans, dict):
+        raw = json.dumps(ans, ensure_ascii=False)
+        if len(raw) <= 12000:
+            return raw
+        compact = {}
+        for k, v in ans.items():
+            if isinstance(v, str) and len(v) > 2000:
+                compact[k] = v[:1000] + f"\n... [{len(v)} chars total] ...\n" + v[-800:]
+            else:
+                compact[k] = v
+        text = json.dumps(compact, ensure_ascii=False)
+        return text if len(text) <= 12000 else text[:12000] + "... [truncated]"
     if ans is None:
         return "None"
     if isinstance(ans, str):
+        if len(ans) > 10000:
+            return ans[:4500] + f"\n... [{len(ans)} chars total] ...\n" + ans[-4500:]
         return ans if ("\n" not in ans and "\r" not in ans and ans == ans.strip()) else json.dumps(ans, ensure_ascii=False)
     return repr(ans)
 
@@ -1626,6 +1657,36 @@ def _grounding_notes_text(res: dict) -> str:
             + "\n".join(f"  - {note[:200]}" for note in notes) + "\n")
 
 
+def _forms_text(res: dict) -> str:
+    forms = [f for f in (res.get("final_forms") or [])[:10] if isinstance(f, dict)]
+    if not forms:
+        return ""
+    rows = []
+    for f in forms:
+        inps = ", ".join(str(x) for x in (f.get("inputs") or [])[:12])
+        rows.append(f"  method={f.get('method', 'GET')} action={f.get('action')!r} resolved={f.get('resolved_action')!r} inputs=[{inps}]")
+    return "Forms on the page:\n" + "\n".join(rows) + "\n"
+
+
+def _records_summary_text(res: dict) -> str:
+    summary = str(res.get("records_grounding_summary") or "").strip()
+    if not summary:
+        return ""
+    out = summary + "\n"
+    full_text = str(res.get("full_text") or "")
+    if full_text:
+        parts = [p.strip() for p in full_text.split("\n...\n") if p.strip()]
+        if parts:
+            picks = [parts[0]]
+            if len(parts) > 2:
+                picks.append(parts[len(parts) // 2])
+            if len(parts) > 1:
+                picks.append(parts[-1])
+            previews = "\n---\n".join(p[:1100] for p in picks)
+            out += f"Matched document excerpts from full_text ({len(parts)} region(s)):\n{previews}\n"
+    return out
+
+
 def observe_text(res: dict, limit: int = 6000) -> str:
     tight = limit <= 1800
     link_cap = 6 if tight else 60
@@ -1634,13 +1695,15 @@ def observe_text(res: dict, limit: int = 6000) -> str:
     ctl = ", ".join((res.get("final_controls") or [])[:ctl_cap])
     inputs = _inputs_lines(res)
     inputs_block = ("Form input values:\n" + "\n".join(f"  {row}" for row in inputs) + "\n") if inputs else ""
+    forms_block = _forms_text(res)
+    rec_summary_block = _records_summary_text(res)
     win = answer_window(res, limit, width=900 if tight else 1500)
     text_prefix = (res.get("final_text") or "")[:(700 if (tight and win) else limit)]
     links_block = f"Links on the page:\n{links}\n" if links else ""
     ctl_block = f"Buttons/tabs: {ctl}\n" if ctl else ""
     return (f"Final URL: {res.get('final_url')}\nTitle: {res.get('final_title')}\nError: {res.get('error')}\n"
-            f"Answer returned: {_show(res.get('answer'))}\n{_evidence_text(res)}{_downloads_text(res)}"
-            f"{_grounding_notes_text(res)}{inputs_block}"
+            f"Answer returned: {_show(res.get('answer'))}\n{rec_summary_block}{_evidence_text(res)}{_downloads_text(res)}"
+            f"{_grounding_notes_text(res)}{inputs_block}{forms_block}"
             f"{links_block}{ctl_block}"
             f"Page text (headings first):\n{text_prefix}" + win)
 
@@ -2235,6 +2298,13 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
         if why:
             return why
         remember_notes()
+        if len(ans) > 15:
+            field_count = sum(len(row) for row in ans if isinstance(row, dict))
+            doc_len = len(page_text(res))
+            res["records_grounding_summary"] = (
+                f"Deterministic record check PASSED: all {len(ans)} records ({field_count} fields) "
+                f"matched verbatim against captured page evidence ({doc_len} chars)."
+            )
         contract.coerce_records_schema_types(ans, schema)  # the verifier sees the schema-declared JSON types
         schema_bad = contract.validate_output_contract(ans, schema)
         if schema_bad:

@@ -972,3 +972,62 @@ def test_generic_http_status_gate_with_captcha_detected_true_sets_user_action_re
     assert result.status == "abstained"
     assert result.metadata["external"] is True
     assert result.metadata["user_action_required"] is True
+
+
+def test_verified_output_url_grants_read_only_linked_host_scope():
+    plans = [
+        {"actions": [
+            leaf("iana", "read registration text", host="www.iana.org",
+                 url="https://www.iana.org/assignments/charset-reg/windows-1252", task_kind="extract_value"),
+        ]},
+        {"actions": [
+            leaf("uni", "read linked mapping table", host="www.unicode.org",
+                 url="@iana.output.mapping_url", task_kind="extract_value"),
+        ]},
+        {"actions": [
+            {"type": "finish", "id": "done", "result": {"table": "@uni.output"}},
+        ]},
+    ]
+
+    def solve(spec, model, **kw):
+        if spec.id == "iana":
+            return receipt(spec, {"mapping_url": "https://www.unicode.org/Public/MAPPINGS/CP1252.TXT"})
+        return receipt(spec, "0x80 0x20AC")
+
+    result = triage(
+        "On www.iana.org read the registration and follow its linked Unicode mapping table.",
+        complete=planner(plans),
+        solve_step=solve,
+        plan_reuse=False,
+    )
+    assert result.status == "completed", result.reason
+    assert result.result == {"table": "0x80 0x20AC"}
+
+
+def test_distinct_hex_range_slices_on_same_url_do_not_collide_in_failure_tracking():
+    plans = [
+        {"actions": [leaf("s1", "Extract rows in interval A720-A76F", host="unicode.org",
+                          url="https://unicode.org/Public/17.0.0/ucd/UnicodeData.txt")]},
+        {"actions": [leaf("s2", "Extract rows in interval A720-A76F again", host="unicode.org",
+                          url="https://unicode.org/Public/17.0.0/ucd/UnicodeData.txt")]},
+        {"actions": [leaf("s3", "Extract rows in interval A770-A7BF", host="unicode.org",
+                          url="https://unicode.org/Public/17.0.0/ucd/UnicodeData.txt")]},
+        {"actions": [{"type": "finish", "id": "done", "result": {"rows": "@s3.output"}}]},
+    ]
+    calls = []
+
+    def solve(spec, model, **kw):
+        calls.append(spec.id)
+        if spec.id in ("s1", "s2"):
+            return receipt(spec, status="abstained", verified=False, errors=["abstained"])
+        return receipt(spec, [{"code": "A770", "cat": "Lm"}])
+
+    result = triage(
+        "Inspect UnicodeData.txt ranges on unicode.org",
+        complete=planner(plans),
+        solve_step=solve,
+        plan_reuse=False,
+        no_progress_turns=4,
+    )
+    assert calls == ["s1", "s2", "s3"]
+    assert result.status == "completed", result.reason

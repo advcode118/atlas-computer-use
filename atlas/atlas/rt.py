@@ -1412,12 +1412,43 @@ PAGE_TEXT_JS = r"""() => {
   }
   const links = [];
   for (const a of document.querySelectorAll("a[href]")) {
-    if (links.length >= 300) { captureTruncated = true; break; }
+    if (links.length >= 2500) { captureTruncated = true; break; }
     if (!vis(a)) continue;
     const href = a.href || a.getAttribute("href") || "";
     if (!href) continue;
     if (href.length > 1200) { captureTruncated = true; continue; }
     links.push([clean(a.innerText || a.textContent || "").slice(0, 80), href]);
+  }
+  const forms = [];
+  for (const form of document.querySelectorAll("form")) {
+    if (forms.length >= 10) break;
+    if (!vis(form)) continue;
+    const rawAction = form.getAttribute("action") || "";
+    const resolvedAction = form.action || "";
+    const method = (form.getAttribute("method") || "GET").toUpperCase();
+    const formInputs = [];
+    for (const inp of form.querySelectorAll("input, select, textarea")) {
+      const itype = (inp.getAttribute("type") || "text").toLowerCase();
+      if (itype === "password" || itype === "hidden") continue;
+      const iname = inp.getAttribute("name") || "";
+      if (iname) {
+        formInputs.push(iname);
+        const dk = "input\u0000name\u0000" + iname;
+        if (!attrDetailSeen.has(dk)) { attrDetailSeen.add(dk); attributeDetails.push(["input", "name", iname]); }
+        if (!attrSeen.has(iname)) { attrSeen.add(iname); attributes.push(iname); }
+      }
+    }
+    if (rawAction) {
+      const dk = "form\u0000action\u0000" + rawAction;
+      if (!attrDetailSeen.has(dk)) { attrDetailSeen.add(dk); attributeDetails.push(["form", "action", rawAction]); }
+      if (!attrSeen.has(rawAction)) { attrSeen.add(rawAction); attributes.push(rawAction); }
+    }
+    if (resolvedAction && resolvedAction !== rawAction && resolvedAction.length <= 500) {
+      const dk = "form\u0000action\u0000" + resolvedAction;
+      if (!attrDetailSeen.has(dk)) { attrDetailSeen.add(dk); attributeDetails.push(["form", "action", resolvedAction]); }
+      if (!attrSeen.has(resolvedAction)) { attrSeen.add(resolvedAction); attributes.push(resolvedAction); }
+    }
+    forms.push({action: rawAction || resolvedAction, resolved_action: resolvedAction, method, inputs: formInputs.slice(0, 12)});
   }
   const rowTexts = [];
   const rowSel = "tr, li, article, [class*='card'], [class*='result'], [class*='product'], [class*='item'], [class*='row']";
@@ -1502,6 +1533,7 @@ PAGE_TEXT_JS = r"""() => {
     attributes,
     attribute_details: attributeDetails,
     links,
+    forms,
     row_texts: rowTexts,
     block_texts: blockTexts,
     results_text: resultsText,
@@ -3673,6 +3705,8 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 out["final_attribute_details"] = d["attribute_details"]
             if d.get("links"):
                 out["final_links"] = d["links"]
+            if d.get("forms"):
+                out["final_forms"] = d["forms"]
             # Long pages: answer rows can sit past the 200,000-char read. Capture all missing scalar/dict/record
             # values in one JS round trip for Atlas's own grounding (full_text); small pages pay no extra IPC cost.
             ans = out.get("answer")

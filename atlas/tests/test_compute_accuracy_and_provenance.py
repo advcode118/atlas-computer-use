@@ -295,3 +295,39 @@ def test_whitespace_replace_merges_grounded_count_origin():
     assert analysis.value == "a b\u00a0c"
     assert analysis.provenance == "G"
     assert analysis.origin_shape == frozenset({"step-a", "step-b"})
+
+
+def test_re_extract_allows_finite_fixed_literal_month_alternation():
+    pat = "(January|February|March|April|May|June|July|August|September|October|November|December) [0-9]{4}"
+    assert evaluate(f"re_extract(text, {pat!r})", {"text": "Published: November 1987 (RFC 1035)"}) == "November 1987"
+    assert evaluate(f"re_extract(text, {pat!r})", {"text": "Published: July 1997"}) == "July 1997"
+
+
+def test_strptime_accepts_month_year_formats():
+    assert evaluate('strptime("November 1987", "%B %Y")') == "1987-11-01"
+    assert evaluate('strptime("Jul 1997", "%b %Y")') == "1997-07-01"
+
+
+def test_canonical_month_lookup_dict_dispatch_stays_grounded():
+    expr = (
+        "get({'January':1,'February':2,'March':3,'April':4,'May':5,'June':6,"
+        "'July':7,'August':8,'September':9,'October':10,'November':11,'December':12}, "
+        "split(doc['publication_month'], ' ')[0])"
+    )
+    analysis = analyze(
+        expr,
+        {"doc": {"publication_month": "July 1997"}},
+        {"doc": {"publication_month": frozenset({"read-2181"})}},
+    )
+    assert analysis.value == 7
+    assert analysis.provenance == "G"
+    assert analysis.origin_shape == frozenset({"read-2181"})
+
+    # Arbitrary non-calendar numeric dict lookup still fails closed.
+    bad = analyze(
+        "get({'alpha': 42, 'beta': 99}, doc['kind'])",
+        {"doc": {"kind": "alpha"}},
+        {"doc": {"kind": frozenset({"read-1"})}},
+    )
+    assert bad.provenance != "G"
+    assert bad.origin_shape is None

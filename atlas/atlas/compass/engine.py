@@ -5268,15 +5268,36 @@ class CompassEngine:
         return True
 
     def _note_linked_hosts(self, public: dict[str, Any]) -> None:
-        """Hosts navigated to on a verified page become readable (never writable) in this run."""
+        """Hosts navigated to or linked verbatim in a verified receipt become readable (never writable) in this run."""
         if public.get("ok") is not True or public.get("verified") is not True:
             return
-        for url in list(public.get("visited_urls") or []) + [public.get("final_url")]:
-            if isinstance(url, str) and url:
-                try:
-                    self._linked_hosts.add(canonical_site(url))
-                except ValueError:
-                    continue
+        urls: list[str] = [u for u in list(public.get("visited_urls") or []) + [public.get("final_url")]
+                           if isinstance(u, str) and u]
+        # Verified receipt outputs (e.g. a registration document naming an external Unicode mapping URL)
+        # were already grounded verbatim on the verified page, so their http(s) hosts are readable.
+        url_re = re.compile(r"https?://[^\s<>'\"`)\]]+", re.I)
+
+        def collect_urls(val: Any) -> None:
+            if len(urls) >= 200:
+                return
+            if isinstance(val, str):
+                for m in url_re.finditer(val):
+                    if len(urls) >= 200:
+                        break
+                    urls.append(m.group(0).rstrip(".,;:"))
+            elif isinstance(val, dict):
+                for child in val.values():
+                    collect_urls(child)
+            elif isinstance(val, (list, tuple)):
+                for child in val:
+                    collect_urls(child)
+
+        collect_urls(public.get("output"))
+        for url in urls:
+            try:
+                self._linked_hosts.add(canonical_site(url))
+            except ValueError:
+                continue
 
     def _receipt_reason(self, receipt: ExecutionReceipt) -> str | None:
         """Best available leaf failure/abstention reason, verbatim apart from bounded truncation."""
@@ -5332,6 +5353,11 @@ class CompassEngine:
             # is only evidence when attached to an entity by the versioned extraction above.
             if len(normalized) >= 3 and not re.fullmatch(r"v?(?:\d+(?:-\d+)*)", normalized):
                 targets.add(normalized)
+        # Distinct hex/codepoint/numeric interval slices on the same large document (e.g. A720-A76F vs A770-A7BF)
+        # are distinct read targets and must not collide in failure tracking.
+        for lo, hi in re.findall(r"\b(?:0x)?([0-9A-Fa-f]{3,6})\s*(?:-|\u2013|\u2014|\.\.)\s*(?:0x)?([0-9A-Fa-f]{3,6})\b",
+                                 spec.task or ""):
+            targets.add(f"range:{lo.lower()}-{hi.lower()}")
         site = spec.site or normalize_host(spec.start_url) or ""
         start_url = (spec.start_url or "").strip()
         if not targets:

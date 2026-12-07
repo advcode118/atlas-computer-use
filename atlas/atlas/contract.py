@@ -14,7 +14,7 @@ SCHEMA_VERSION = 1
 TASK_KINDS = ("extract_value", "extract_records", "navigate", "mutate")
 EFFECT_CLASSES = ("read_only", "session_write", "external_commit")
 RECEIPT_STATUSES = ("ok", "failed", "abstained", "blocked_policy", "external", "needs_sign_in")
-MAX_RECORDS = 500
+MAX_RECORDS = 5000
 MAX_RECORD_FIELDS = 12
 
 _OUTPUT_TYPES = ("str", "dict", "records", "none")

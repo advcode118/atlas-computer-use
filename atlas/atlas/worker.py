@@ -353,7 +353,18 @@ def _serve() -> None:
                                             if line_out.startswith("ATLAS_OBS ")), None)
                                 if obs and reply.get("ok"):
                                     o = json.loads(obs[len("ATLAS_OBS "):])
-                                    reply["result"]["final_links"], reply["result"]["final_controls"] = o.get("links"), o.get("controls")
+                                    obs_links = o.get("links") or []
+                                    page_links = reply["result"].get("final_links") or []
+                                    if page_links:
+                                        seen = {tuple(x) for x in obs_links if isinstance(x, (list, tuple)) and len(x) == 2}
+                                        merged = list(obs_links) + [
+                                            x for x in page_links
+                                            if not (isinstance(x, (list, tuple)) and len(x) == 2 and tuple(x) in seen)
+                                        ]
+                                        reply["result"]["final_links"] = merged
+                                    else:
+                                        reply["result"]["final_links"] = obs_links
+                                    reply["result"]["final_controls"] = o.get("controls")
                                 if reply.get("ok"):
                                     reply["result"]["run_s"] = round(time.perf_counter() - t0, 2)
                                 # Never drop the guard while script-created threads are still alive.

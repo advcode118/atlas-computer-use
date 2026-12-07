@@ -279,3 +279,32 @@ def test_captcha_wall_stops_on_first_shot_without_verifier_or_repair(monkeypatch
     assert len(calls["write"]) == 1
     assert calls["verify"] == []
     assert any("external block; no repair" in err for err in out["errors"])
+
+
+def test_show_bounds_large_record_lists_and_page_text_captures_forms_and_over_300_links():
+    big = [{"range": f"{i:04X}", "age": "17.0"} for i in range(2000)]
+    rendered = sg._show(big)
+    assert len(rendered) <= 10050
+    assert '"total_records": 2000' in rendered
+
+    pw = pytest.importorskip("playwright.sync_api")
+    links_html = "".join(f"<a href='/item-{i}'>Item {i}</a> " for i in range(420))
+    html = (
+        "<html><head><title>Registry</title></head><body><main>"
+        "<form action='?' method='get'><input name='search' type='text'><button>Go</button></form>"
+        + links_html + "</main></body></html>"
+    )
+    with pw.sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.set_content(html)
+            data = page.evaluate(rt.PAGE_TEXT_JS)
+        finally:
+            browser.close()
+
+    assert len(data["links"]) >= 420
+    assert data["forms"] and data["forms"][0]["action"] == "?"
+    assert "search" in data["forms"][0]["inputs"]
+    assert ["form", "action", "?"] in data["attribute_details"]
+    assert ["input", "name", "search"] in data["attribute_details"]
