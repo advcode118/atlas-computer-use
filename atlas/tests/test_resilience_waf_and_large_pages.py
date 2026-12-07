@@ -251,12 +251,12 @@ def test_large_document_batch_capture_has_zero_ipc_on_small_pages_or_visible_ans
     assert page.calls == []
 
 
-def test_answer_batch_needles_are_unique_and_capped_at_120():
-    answer = [{"code": f"REC-{i:03d}"} for i in range(1, 140)]
+def test_answer_batch_needles_are_unique_and_capped_at_600():
+    answer = [{"code": f"REC-{i:03d}"} for i in range(1, 640)]
     answer.append({"code": "REC-001"})  # exact duplicates do not consume another slot
     needles = rt._answer_batch_values(answer, "visible head")
-    assert len(needles) == 120
-    assert needles[0] == "REC-001" and needles[-1] == "REC-120"
+    assert len(needles) == 600
+    assert needles[0] == "REC-001" and needles[-1] == "REC-600"
 
 
 class LargeDocumentHandler(http.server.BaseHTTPRequestHandler):
