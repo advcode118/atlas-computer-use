@@ -143,15 +143,20 @@ _SEARCH_PRONOUN_SUBMIT_RE = re.compile(
 )
 _SEARCH_ANTECEDENT_RE = re.compile(r"\b(?:search|filter)\s+(?:form|box|query|bar|input)\b", re.I)
 # After the last search/filter antecedent in a sentence, a pronoun submission ("submit it" /
-# "submit the form") is unambiguous ONLY when no intervening clause introduces another object/action.
+# "submit the form") is unambiguous ONLY when no intervening clause or action verb introduces
+# another object/action.
 _SEARCH_PRONOUN_TAIL_RE = re.compile(
     r"^\s*(?:"
-    r"(?:to\s+(?:search|filter|look\s*up|query|find|type|enter)|for|with)\s+"
+    r"to\s+(?:search|filter|look\s*up|query|find)\s+"
     r"(?:(?:for|by)\s+)?"
-    r"(?:['\"][^'\"]{1,120}['\"]|[A-Za-z0-9][\w+.-]*(?:\s+[A-Za-z0-9][\w+.-]*){0,5})"
-    r"(?:\s+(?:in|into)\s+(?:it|the\s+(?:search|filter|lookup|query)\s+(?:form|box|bar|input|field)))?"
+    r"(?:['\"][^'\"]{1,120}['\"]|[A-Za-z0-9][\w+.-]*(?:\s+[A-Za-z0-9][\w+.-]*){0,3})"
     r"\s*)?"
     r"(?:,\s*)?(?:and\s+|then\s+|and\s+then\s+)?$",
+    re.I,
+)
+_INTERVENING_NON_SEARCH_VERB_RE = re.compile(
+    r"\b(?:fill|complete|write|compose|draft|create|open|click|select|choose|upload|attach|"
+    r"edit|update|add|send|post|pay|buy|book|place|delete|cancel|confirm|vote|cast|apply|enter|type)\b",
     re.I,
 )
 _NON_SEARCH_COMMIT_NOUN_RE = re.compile(
@@ -219,10 +224,13 @@ def _search_form_submission(text: str, start: int) -> bool:
         matches = list(_SEARCH_ANTECEDENT_RE.finditer(antecedent_span))
         if not matches:
             return False
-        # Require an unambiguous search-form antecedent with no intervening clause or commit noun.
+        # Require an unambiguous search-form antecedent with no intervening clause, verb, or commit noun.
         if _NON_SEARCH_COMMIT_NOUN_RE.search(antecedent_span):
             return False
-        if not _SEARCH_PRONOUN_TAIL_RE.match(antecedent_span[matches[-1].end():]):
+        tail = antecedent_span[matches[-1].end():]
+        if _INTERVENING_NON_SEARCH_VERB_RE.search(tail):
+            return False
+        if not _SEARCH_PRONOUN_TAIL_RE.match(tail):
             return False
     # The exemption is narrow even when broad wording matches: any non-search commit noun in
     # the same clause makes the action fail closed. Parentheses are separate clauses here, so

@@ -119,6 +119,9 @@ def test_slot_literals_ignore_generic_single_digit_index_but_keep_embedded_ident
     select_code = 'def run(page, params):\n    page.select_option("#qty", "2")\n    return params["qty"]\n'
     assert sg.slot_literals(select_code, {"qty": "2"}) == ["2"]
 
+    press_code = 'def run(page, params):\n    page.locator("#qty").press("2")\n    return params["qty"]\n'
+    assert sg.slot_literals(press_code, {"qty": "2"}) == ["2"]
+
     hard = 'def run(page, params):\n    return "https://site/doc-8"\n'
     assert sg.slot_literals(hard, {"n": "8"}) == ["https://site/doc-8"]
 
@@ -217,6 +220,9 @@ def test_ordinary_short_page_with_background_recaptcha_script_or_form_widget_is_
     assert rt.external_block_from_documents(
         [{"url": "https://example.test/faq", "status": 200}],
         title="FAQ", text="Why do sites ask I am not a robot?", dom_markers=[]) is None
+    assert rt.external_block_from_documents(
+        [{"url": "https://example.test/faq", "status": 200}],
+        title="reCAPTCHA FAQ", text="Why do sites ask I am not a robot?", dom_markers=[]) is None
 
 
 def payload(obj):

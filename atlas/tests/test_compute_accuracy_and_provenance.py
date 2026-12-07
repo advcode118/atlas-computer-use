@@ -273,6 +273,10 @@ def test_binary_indicator_with_constant_test_remains_constant():
     "1 if row in [] else 0",
     "1 if row not in [] else 0",
     "1 if not (row and False) else 0",
+    "1 if row or not row else 0",
+    "1 if row and not row else 0",
+    "1 if row in () else 0",
+    "1 if row in {} else 0",
 ])
 def test_binary_indicator_rejects_tautological_guards(expr):
     for row_val in ("alpha", ""):

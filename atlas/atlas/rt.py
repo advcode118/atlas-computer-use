@@ -1554,6 +1554,10 @@ _CHALLENGE_TITLE_RE = re.compile(
     r"^\s*(just a moment|attention required!|security check|verify you are human|client challenge|"
     r"human verification|checking your browser|robot check|are you a robot)\b", re.I)
 _CHALLENGE_TITLE_WORD_RE = re.compile(r"\b(?:cloudflare|captcha|turnstile|recaptcha|hcaptcha|altcha)\b", re.I)
+_INFO_TITLE_RE = re.compile(
+    r"\b(?:faq|docs?|documentation|guide|help|about|blog|wiki|tutorial|overview|notes?|integration|how\s+to)\b",
+    re.I,
+)
 _CHALLENGE_TECHNICAL_RE = re.compile(
     r"cf-(?:chl|challenge|ray|browser-verification|turnstile)|challenge-platform|challenges\.cloudflare\.com|"
     r"g-recaptcha|grecaptcha|h-captcha|altcha-widget", re.I)
@@ -1591,13 +1595,13 @@ def external_block_from_documents(documents, title="", text="", final_document=N
     canonical_title = bool(_CHALLENGE_TITLE_RE.search(clean_title))
     dom_marker = bool(dom_markers)
     technical_marker = dom_marker or bool(_CHALLENGE_TECHNICAL_RE.search(clean_text))
-    captcha_title = bool(_CHALLENGE_TITLE_WORD_RE.search(clean_title))
+    captcha_title = bool(_CHALLENGE_TITLE_WORD_RE.search(clean_title)) and not bool(_INFO_TITLE_RE.search(clean_title))
     human_text = bool(_CHALLENGE_TEXT_RE.search(clean_text))
     sparse = len(clean_text) <= 2500
     empty_shell = len(clean_text) == 0
     bot_challenge = (
         (canonical_title and (sparse or technical_marker or human_text))
-        or (sparse and human_text and (technical_marker or captcha_title or status in EXTERNAL_BLOCK_STATUSES))
+        or (sparse and human_text and (technical_marker or status in EXTERNAL_BLOCK_STATUSES))
         or (sparse and technical_marker and (
             captcha_title or human_text or status in EXTERNAL_BLOCK_STATUSES
             or (dom_marker and empty_shell)

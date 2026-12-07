@@ -2726,7 +2726,8 @@ def slot_literals(code: str, params: dict | None, start_url: str | None = None,
             parent_map[id(child)] = parent
 
     _INTERACTION_CALL_NAMES = frozenset({
-        "fill", "type", "press_sequentially", "select_option", "click", "dblclick", "check", "uncheck",
+        "fill", "type", "press", "press_sequentially", "select_option", "set_input_files",
+        "click", "dblclick", "tap", "check", "uncheck",
         "goto", "locator", "query_selector", "query_selector_all", "wait_for_selector",
         "get_by_text", "get_by_label", "get_by_role", "get_by_placeholder", "get_by_title",
         "get_by_alt_text", "get_by_test_id", "filter",

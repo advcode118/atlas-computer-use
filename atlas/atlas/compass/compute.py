@@ -1597,14 +1597,29 @@ def _static_truthiness(expr: ast.AST) -> bool | None:
         return None if inner is None else (not inner)
     if isinstance(expr, ast.BoolOp):
         states = [_static_truthiness(value) for value in expr.values]
+        # Detect syntactic complements (`x or not x` -> always True; `x and not x` -> always False).
+        pos_keys: set[str] = set()
+        neg_keys: set[str] = set()
+        for value in expr.values:
+            negated = False
+            inner = value
+            while isinstance(inner, ast.UnaryOp) and isinstance(inner.op, ast.Not):
+                negated = not negated
+                inner = inner.operand
+            try:
+                key = ast.unparse(inner)
+            except Exception:  # noqa: BLE001
+                continue
+            (neg_keys if negated else pos_keys).add(key)
+        has_complement = bool(pos_keys & neg_keys)
         if isinstance(expr.op, ast.And):
-            if any(state is False for state in states):
+            if has_complement or any(state is False for state in states):
                 return False
             if states and all(state is True for state in states):
                 return True
             return None
         if isinstance(expr.op, ast.Or):
-            if any(state is True for state in states):
+            if has_complement or any(state is True for state in states):
                 return True
             if states and all(state is False for state in states):
                 return False
