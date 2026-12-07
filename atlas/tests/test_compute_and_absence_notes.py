@@ -245,6 +245,14 @@ def test_absence_note_rejects_arbitrary_non_absence_claims_urls_nested_and_dotte
     assert smuggled.status == "abstained"
     assert "$.evidence_note" in (smuggled.reason or "")
 
+    # Contradictory negated-absence wording and non-ASCII smuggling must be rejected.
+    contradicted = run_finish(absence_result("The target is not absent"))
+    assert contradicted.status == "abstained"
+    assert "$.evidence_note" in (contradicted.reason or "")
+    non_ascii = run_finish(absence_result("archive target absent Привет"))
+    assert non_ascii.status == "abstained"
+    assert "$.evidence_note" in (non_ascii.reason or "")
+
     # URLs/emails in absence notes must be rejected.
     outcome_url = run_finish(absence_result("target absent; see https://evil.example/claim"))
     assert outcome_url.status == "abstained"

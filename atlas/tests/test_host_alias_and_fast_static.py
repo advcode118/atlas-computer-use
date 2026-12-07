@@ -49,9 +49,19 @@ def test_reserved_test_host_scope_keeps_legacy_fixture_behavior():
     assert check_scope({"start_url": "http://app.upper-service.test:8081/x"}, scoped_port) is not None
 
 
+def test_special_use_internal_www_grant_never_widens_to_siblings():
+    scope = GrantedScope(hosts=frozenset({"www.service.internal"}))
+    assert check_scope({"start_url": "https://www.service.internal/ok"}, scope) is None
+    assert check_scope({"start_url": "https://service.internal/"}, scope) is not None
+    assert check_scope({"start_url": "https://api.service.internal/"}, scope) is not None
+    local_scope = GrantedScope(hosts=frozenset({"www.printer.local"}))
+    assert check_scope({"start_url": "http://admin.printer.local/"}, local_scope) is not None
+
+
 def test_runtime_public_origin_expands_twin_and_default_web_ports_only():
+    # Derived from start_url/key (no explicit operator cap): expands public twin + 80/443.
     origins, loopbacks = runtime._egress_policy_for_script(
-        "unused.py", None, {}, ["https://unicode.org/Public/Blocks.txt"])
+        "unused.py", None, {}, None, start_url="https://unicode.org/Public/Blocks.txt")
     assert set(origins) == {
         ("unicode.org", 443), ("www.unicode.org", 443),
         ("unicode.org", 80), ("www.unicode.org", 80),
@@ -59,8 +69,14 @@ def test_runtime_public_origin_expands_twin_and_default_web_ports_only():
     assert loopbacks == set()
 
     origins, loopbacks = runtime._egress_policy_for_script(
-        "unused.py", None, {}, ["https://unicode.org:8443/Public/Blocks.txt"])
+        "unused.py", None, {}, None, start_url="https://unicode.org:8443/Public/Blocks.txt")
     assert set(origins) == {("unicode.org", 8443), ("www.unicode.org", 8443)}
+    assert loopbacks == set()
+
+    # Explicit operator allowed_hosts cap stays exact and never widens to the unlisted twin.
+    explicit, loopbacks = runtime._egress_policy_for_script(
+        "unused.py", "www.unicode.org", {}, ["https://www.unicode.org/Public/Blocks.txt"])
+    assert explicit == [("www.unicode.org", 443)]
     assert loopbacks == set()
 
 

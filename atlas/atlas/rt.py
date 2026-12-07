@@ -1963,17 +1963,24 @@ _PASSIVE_INFRA_BEACON_CONTENT_TYPES = (
 )
 
 
-def _json_keys_clean_for_beacon(value, depth: int = 0) -> bool:
-    if depth > 8:
-        return False
-    if isinstance(value, dict):
-        for key, child in value.items():
-            if _ANALYTICS_PAYLOAD_FORBIDDEN_RX.search(str(key)):
-                return False
-            if not _json_keys_clean_for_beacon(child, depth + 1):
-                return False
-    elif isinstance(value, list):
-        return all(_json_keys_clean_for_beacon(child, depth + 1) for child in value[:50])
+def _json_keys_clean_for_beacon(value, *, max_depth: int = 8, max_nodes: int = 2000) -> bool:
+    stack = [(value, 0)]
+    seen = 0
+    while stack:
+        cur, depth = stack.pop()
+        if depth > max_depth:
+            return False
+        seen += 1
+        if seen > max_nodes:
+            return False  # fail closed if payload exceeds bounded inspection budget
+        if isinstance(cur, dict):
+            for key, child in cur.items():
+                if _ANALYTICS_PAYLOAD_FORBIDDEN_RX.search(str(key)):
+                    return False
+                stack.append((child, depth + 1))
+        elif isinstance(cur, list):
+            for child in cur:
+                stack.append((child, depth + 1))
     return True
 
 

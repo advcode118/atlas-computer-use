@@ -127,8 +127,7 @@ def test_live_start_page_digest_text_csv_and_json_direct_body_fallback(monkeypat
         return {"status": 200, "body_text": body, "content_type": content_type, "final_url": url}
 
     monkeypatch.setattr(sg, "_direct_text_body_probe", direct)
-    digest = sg._live_start_page_digest("https://data-preview.org/download", site="data-preview.org",
-                                        allowed_hosts=["data-preview.org"])
+    digest = sg._live_start_page_digest("https://data-preview.org/download", site="data-preview.org")
     assert direct_calls and direct_calls[0][1] == ("data-preview.org", "www.data-preview.org")
     assert digest["content_type"] == content_type
     for key, value in expected.items():
@@ -257,11 +256,18 @@ def test_live_start_page_digest_allows_www_apex_redirect_twin_but_not_arbitrary_
 
     monkeypatch.setattr(siteprobe, "probe", _REAL_SITE_PROBE)
     requests = _install_redirect_client(monkeypatch, ok_responses)
-    digest = sg._live_start_page_digest("https://unicode-twin.org/Blocks.txt", site="unicode-twin.org",
-                                        allowed_hosts=["unicode-twin.org"])
+    # Site-derived preview (no explicit operator cap) allows public apex <-> www. redirect twin.
+    digest = sg._live_start_page_digest("https://unicode-twin.org/Blocks.txt", site="unicode-twin.org")
     assert digest["content_type"] == "text/plain"
     assert digest["content_lines"][0]["text"] == "0000..007F; Basic Latin"
     assert "https://www.unicode-twin.org/Blocks.txt" in requests
+
+    # Explicit operator allowed_hosts cap stays exact and blocks redirecting to the unlisted twin.
+    requests_cap = _install_redirect_client(monkeypatch, ok_responses)
+    assert sg._live_start_page_digest(
+        "https://unicode-twin.org/Blocks.txt", site="unicode-twin.org", allowed_hosts=["unicode-twin.org"]
+    ) is None
+    assert "https://www.unicode-twin.org/Blocks.txt" not in requests_cap
 
     def evil_responses(url):
         if url.endswith("/robots.txt"):
@@ -443,6 +449,31 @@ def test_exact_replay_timeout_never_retries_when_mutations_or_malformed_requests
     out = sg.solve_script(task, "model", max_writes=0, reuse=True, legacy=False)
     assert len(calls) == 1
     assert out.get("transient_timeout_retries") is None
+    assert out.get("audit_hard_stop")
+    assert out["verified"] is False
+
+
+def test_mutation_bearing_timeout_is_terminal_even_when_patch_and_writes_are_enabled(monkeypatch, tmp_path):
+    site, start = _exact_replay_world(monkeypatch, tmp_path)
+    monkeypatch.setenv("ATLAS_PATCH", "1")
+    calls = []
+    llm_calls = []
+
+    def fake_execute(path, **kwargs):
+        calls.append((path, kwargs))
+        return {
+            **_run_result(start, answer=None, error="TimeoutError: Timeout 15000ms exceeded."),
+            "mutations": [{"kind": "storage_change", "keys": ["draft"]}],
+        }
+
+    monkeypatch.setattr(sg, "execute", fake_execute)
+    monkeypatch.setattr(sg.llm, "call", lambda *a, **k: llm_calls.append(a) or {"text": "", "usd": 0.0})
+    task = {"id": "exact-mutation-terminal", "site": site, "start_url": start, "task": "Read the answer",
+            "task_kind": "extract_value", "effect_class": "read_only"}
+    out = sg.solve_script(task, "model", max_writes=1, reuse=True, legacy=False)
+    assert len(calls) == 1
+    assert llm_calls == []
+    assert out.get("audit_hard_stop")
     assert out["verified"] is False
 
 

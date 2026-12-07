@@ -189,16 +189,23 @@ _ABSENCE_NOTE_PHRASE_RE = re.compile(
     r"(?i)\b(?:absent|not\s+found|missing|no\s+(?:match(?:es|ing)?|entr(?:y|ies)|results?|records?|rows?|items?|files?)|"
     r"does\s+not\s+exist|not\s+present|not\s+listed|unavailable|none\s+found|0\s+results?|zero\s+results?)\b"
 )
-_ABSENCE_NOTE_FORBIDDEN_RE = re.compile(r"(?i)(?:https?://|mailto:|@[\w.-]+\.[a-z]{2,})")
-_ABSENCE_NOTE_WORD_RE = re.compile(r"[A-Za-z]+")
-_ABSENCE_NOTE_ALLOWED_WORDS = frozenset({
-    "a", "absence", "absent", "an", "and", "archive", "are", "at", "by", "checked", "confirm", "confirmed",
-    "directory", "does", "empty", "entries", "entry", "exist", "exists", "file", "files", "for", "found",
-    "from", "in", "index", "is", "item", "items", "listed", "listing", "match", "matches", "matching",
-    "missing", "no", "none", "not", "of", "on", "page", "present", "record", "records", "result", "results",
-    "returned", "row", "rows", "search", "searched", "target", "that", "the", "this", "to", "unavailable",
-    "verified", "was", "were", "with", "zero",
-})
+_ABSENCE_NOTE_NEGATED_ABSENCE_RE = re.compile(
+    r"(?i)\b(?:not|never|no\s+longer|isn't|isnt|wasn't|wasnt|aren't|arent)\s+(?:absent|missing|unavailable)\b"
+)
+_ABSENCE_NOTE_GRAMMAR_RE = re.compile(
+    r"(?i)^"
+    r"(?:(?:checked|inspected|searched)\s+\d+\s+(?:rows?|entries|files?|items?|records?|results?)\s*[;:,]\s*)?"
+    r"(?:"
+    r"(?:(?:the\s+)?(?:archive\s+target|target|file|entry|item|record|result|package|release|[A-Za-z0-9_./-]{2,64})\s+"
+    r"(?:(?:is|was)\s+)?(?:absent|not\s+found|not\s+present|not\s+listed|missing|does\s+not\s+exist|unavailable))"
+    r"|(?:no\s+(?:matching\s+)?(?:entries|matches|results|records|rows|items|files)(?:\s+(?:found|present|listed))?)"
+    r"|(?:(?:0|zero|none)\s+(?:matching\s+)?(?:results?|entries|matches|records?|rows?|items?|files?)(?:\s+found)?)"
+    r"|(?:absent|not\s+found|missing|unavailable|none\s+found)"
+    r")"
+    r"(?:\s+(?:in|on)\s+(?:the\s+)?(?:directory|listing|index|page|archive|[A-Za-z0-9_./-]{2,64}))?"
+    r"\.?$"
+)
+_ABSENCE_NOTE_GOAL_QUOTED_RE = re.compile(r"['\"]([^'\"]{3,120})['\"]")
 _CLAUDE_LEAF_IDS = {"claude-opus-5-5": "claude-opus", "claude-sonnet-5-5": "claude-sonnet"}
 LEAF_ACTION_TYPES = frozenset({"run_step", "call_action", "create_action"})
 REPLAYABLE_ACTION_TYPES = frozenset({"inspect_site", "ensure_map", "run_step", "call_action", "compute"})
@@ -6664,24 +6671,42 @@ class CompassEngine:
             return False
         return True
 
-    def _absence_note_words_grounded(self, note: str, corpus: str) -> bool:
-        note_words = {word.casefold() for word in _ABSENCE_NOTE_WORD_RE.findall(note)}
-        if not note_words:
-            return False
-        corpus_words = {word.casefold() for word in _ABSENCE_NOTE_WORD_RE.findall(corpus)}
-        allowed = _ABSENCE_NOTE_ALLOWED_WORDS | corpus_words
-        return note_words.issubset(allowed)
-
     def _absence_note_value_allowed(self, value: Any, numeric_corpus: str) -> bool:
-        return (
-            isinstance(value, str)
-            and bool(value.strip())
-            and len(value) <= _ABSENCE_NOTE_MAX_CHARS
-            and bool(_ABSENCE_NOTE_PHRASE_RE.search(value))
-            and not _ABSENCE_NOTE_FORBIDDEN_RE.search(value)
-            and self._absence_note_numbers_grounded(value, numeric_corpus)
-            and self._absence_note_words_grounded(value, numeric_corpus)
-        )
+        if not isinstance(value, str):
+            return False
+        text = " ".join(value.strip().split())
+        if not text or len(text) > _ABSENCE_NOTE_MAX_CHARS or not text.isascii():
+            return False
+        if _ABSENCE_NOTE_NEGATED_ABSENCE_RE.search(text):
+            return False
+        if not self._absence_note_numbers_grounded(text, numeric_corpus):
+            return False
+        # Path A: exact quoted absence label requested verbatim in the user's goal prompt.
+        goal_quotes = {
+            " ".join(m.group(1).strip().split()).casefold()
+            for m in _ABSENCE_NOTE_GOAL_QUOTED_RE.finditer(str(self._goal_text or ""))
+        }
+        if text.casefold() in goal_quotes and _ABSENCE_NOTE_PHRASE_RE.search(text):
+            return True
+        # Path B: strict single-clause canonical absence grammar with every non-grammar identifier grounded.
+        if not _ABSENCE_NOTE_GRAMMAR_RE.fullmatch(text):
+            return False
+        corpus_lower = numeric_corpus.casefold()
+        for token in re.findall(r"[A-Za-z0-9_./-]{2,64}", text):
+            low = token.casefold()
+            if low in {
+                "checked", "inspected", "searched", "row", "rows", "entry", "entries", "file", "files",
+                "item", "items", "record", "records", "result", "results", "the", "archive", "target",
+                "package", "release", "is", "was", "absent", "not", "found", "present", "listed", "missing",
+                "does", "exist", "unavailable", "no", "matching", "matches", "zero", "none", "in", "on",
+                "directory", "listing", "index", "page",
+            }:
+                continue
+            if token.isdigit():
+                continue
+            if low not in corpus_lower:
+                return False
+        return True
 
     def _result_value_reference_roots(self, value: Any) -> set[str]:
         roots: set[str] = set()

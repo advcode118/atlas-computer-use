@@ -921,7 +921,13 @@ def _live_start_page_digest(start_url: str, site: str | None = None, allowed_hos
         return None
     if site and not same_host(url, auth.split(site)[0]):
         return None
-    envelope = _www_twin_host_envelope(allowed_hosts)
+    # Explicit operator allowed_hosts stays exact; infer the public www./apex twin only when deriving from site.
+    if allowed_hosts is not None:
+        envelope = siteprobe.normalize_allowed_hosts(allowed_hosts)
+    elif site:
+        envelope = _www_twin_host_envelope([auth.split(site)[0]])
+    else:
+        envelope = None
     if envelope is not None and not siteprobe.host_allowed(url, envelope):
         return None
     deadline = time.monotonic() + 3.5
@@ -6103,6 +6109,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         return None
 
     def stop_for_attempt_audit(res: dict) -> bool:
+        if out.get("audit_hard_stop"):
+            return True
         problem = attempt_audit_problem(res)
         if not problem:
             return False
@@ -6232,10 +6240,18 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
 
     def retry_readonly_timeout_once(path, params, res: dict) -> dict:
         """One same-script retry for a transient timeout on a provably read-only replay, with no model call."""
+        if (isinstance(res, dict) and _transient_playwright_timeout_error(res.get("error"))
+                and replay_write_observed(res)):
+            msg = "mutation or write observed in timed-out replay; refusing retry or repair"
+            out["write_observed"] = True
+            out["audit_hard_stop"] = msg
+            if msg not in out["errors"]:
+                out["errors"].append(msg)
+            return res
         if (spec.effect_class != "read_only" or is_mutating or stateful_step or out.get("audit_hard_stop")
                 or not isinstance(res, dict) or not _transient_playwright_timeout_error(res.get("error"))
                 or res.get("external_block") or res.get("policy_blocked") or res.get("infra_error")
-                or replay_write_observed(res) or attempt_audit_problem(res)):
+                or attempt_audit_problem(res)):
             return res
         first_error = str(res.get("error") or "")
         if first_error:
@@ -6684,14 +6700,15 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             # browser runner the product uses, so its identity is a conservative proxy for the offline harness.
             live_ok = (execute is _REAL_EXECUTE and spec.effect_class == "read_only"
                        and spec.task_kind != "mutate")
+            task_allowed_hosts = task.get("allowed_hosts")
             if m:
                 mc_kwargs = _accepted_kwargs(map_context, {"live_preview": live_ok, "auth_required": auth_required,
-                                                           "allowed_hosts": [site]})
+                                                           "allowed_hosts": task_allowed_hosts})
                 context = map_context(m, task["task"], start, **mc_kwargs)
             else:
                 context = f"Site {site}. Start URL: {start}. No active map."
                 if live_ok and not auth_required:
-                    digest = _live_start_page_digest(start, site=site, allowed_hosts=[site])
+                    digest = _live_start_page_digest(start, site=site, allowed_hosts=task_allowed_hosts)
                     structure = _start_page_structure_block(digest, task["task"]) if digest else ""
                     if structure:
                         context += chr(10) + structure

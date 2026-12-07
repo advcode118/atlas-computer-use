@@ -196,9 +196,9 @@ def _egress_hosts_for_script(path: str, key: str | None, params: dict | None, al
     del path  # egress is caller-derived, never parsed from untrusted script source
     del params
     if allowed_hosts is not None:
-        origins = _coerce_egress_origins(allowed_hosts)
-    else:
-        origins = _merge_origins(_key_allowed_hosts(key), _start_url_allowed_hosts(start_url))
+        # Explicit caller/operator cap stays exact; never widen it with an unlisted www./apex twin.
+        return _coerce_egress_origins(allowed_hosts)
+    origins = _merge_origins(_key_allowed_hosts(key), _start_url_allowed_hosts(start_url))
     return sandbox_proxy.expand_origin_aliases(origins)
 
 

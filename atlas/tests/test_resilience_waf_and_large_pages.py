@@ -78,6 +78,15 @@ def test_passive_infra_beacon_rejects_non_post_cross_host_and_malformed_json():
     assert rt._write_request_class(
         Req("https://example.test/cdn-cgi/rum", body='{"ok":1}', resource_type="beacon"), no_host_env
     ) == "external_write"
+    # Forbidden key past element 50 in a JSON array and oversized node trees must fail closed
+    tail_secret = json.dumps([{"k": i} for i in range(60)] + [{"password": "p"}])
+    assert rt._write_request_class(
+        Req("https://example.test/cdn-cgi/rum", body=tail_secret, content_type="application/json"), env
+    ) == "external_write"
+    huge_array = json.dumps([1] * 2500)
+    assert rt._write_request_class(
+        Req("https://example.test/cdn-cgi/rum", body=huge_array, content_type="application/json"), env
+    ) == "external_write"
 
 
 @pytest.mark.parametrize("url,expected", [

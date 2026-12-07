@@ -494,6 +494,9 @@ def validate_start_url(start_url: str | None, site: str | None = None) -> str | 
     return None
 
 
+_LEGACY_WWW_STRIP_TLDS = frozenset({"test", "example"})
+
+
 def _parse_host_reference(value: str | None) -> tuple[tuple[str, int | None] | None, str | None, str]:
     """Parse a host/URL reference as (host, non-default port), rejecting credential tricks."""
     if not value or not isinstance(value, str) or not value.strip():
@@ -504,7 +507,7 @@ def _parse_host_reference(value: str | None) -> tuple[tuple[str, int | None] | N
         host, port, scheme = parse_authority(text)
     except ValueError as e:
         return None, str(e), scheme
-    if host.startswith("www.") and not public_dns_hostname(host):
+    if host.startswith("www.") and host.rsplit(".", 1)[-1] in _LEGACY_WWW_STRIP_TLDS:
         host = host[4:]
     return (host, port), None, scheme
 
