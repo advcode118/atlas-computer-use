@@ -2515,6 +2515,9 @@ class CompassEngine:
             "_create_action_ids", "_create_action_params", "_create_action_prior_ids",
             "_create_action_prior_bindings",
             "_blocked_hosts",
+            "_read_target_external_blocked_keys",
+            "_read_target_absent_keys",
+            "_read_target_failure_counts",
         )
         data: dict[str, Any] = {}
         for name in names:
@@ -3100,7 +3103,11 @@ class CompassEngine:
 
     @classmethod
     def _receipt_user_action_cause(cls, receipt: dict[str, Any]) -> str | None:
-        """Human-action gate carried by one receipt (CAPTCHA/challenge/sign-in), or None."""
+        """Typed human-action gate carried by one receipt (CAPTCHA/challenge/sign-in), or None.
+
+        Inspects only typed gate fields (`status`, `external`, `external_block_gate`,
+        `external_block`, and explicit challenge booleans) — never arbitrary error tracebacks.
+        """
         if not isinstance(receipt, dict):
             return None
         status = str(receipt.get("status") or "").strip().casefold()
@@ -3113,8 +3120,10 @@ class CompassEngine:
 
         add_text(receipt.get("external"))
         add_text(raw.get("external"))
-        for error in receipt.get("errors") or []:
-            add_text(error)
+        for gate in (receipt.get("external_block_gate"), raw.get("external_block_gate")):
+            if isinstance(gate, dict):
+                add_text(gate.get("kind"))
+                add_text(gate.get("reason"))
         for container in (receipt.get("evidence"), raw.get("evidence")):
             if not isinstance(container, dict):
                 continue
@@ -3131,10 +3140,13 @@ class CompassEngine:
         external_cause = cls._receipt_external_block_cause(receipt)
         if external_cause and external_cause != "external":
             return external_cause
-        first_error = next((text for text in texts if text), None)
-        if first_error:
-            return first_error
+        first_gate = next((text for text in texts if text), None)
+        if first_gate:
+            return first_gate
         if status == "needs_sign_in":
+            for error in receipt.get("errors") or []:
+                if isinstance(error, str) and error.strip():
+                    return error.strip()
             return "sign-in required"
         return external_cause or "user action required"
 
@@ -5298,7 +5310,10 @@ class CompassEngine:
         site = spec.site or normalize_host(spec.start_url) or ""
         start_url = (spec.start_url or "").strip()
         if not targets:
-            return _canonical_json([site, start_url, spec.task_kind, spec.auth_state or None])
+            task_sig = _normalized_alnum_phrase(spec.task or "")[:120]
+            if not task_sig:
+                return None
+            return _canonical_json([site, start_url, spec.task_kind, [f"task:{task_sig}"], spec.auth_state or None])
         return _canonical_json([
             site,
             start_url,
@@ -6644,12 +6659,61 @@ class CompassEngine:
 
     @staticmethod
     def _goal_literal_present(literal: Any, goal_lower: str) -> bool:
-        """Whether a candidate membership literal appears as one exact goal token/phrase."""
+        """Whether a candidate membership literal appears as an exact target token/phrase in the goal.
+
+        Accepts sentence-final periods (e.g. ``hello-99.0.0.tar.gz.``) without matching a longer
+        filename suffix (``hello-99.0.0.tar.gz.sig``). Plain unquoted English words without any
+        identifier structure (digits, dots, hyphens, underscores, slashes) are excluded so
+        incidental prompt words like ``directory`` cannot prove absence of a requested item.
+        """
         text = str(literal or "").strip()
         if len(text) < 3 or not goal_lower:
             return False
-        pattern = r"(?<![\w.-])" + re.escape(text.casefold()) + r"(?![\w.-])"
-        return re.search(pattern, goal_lower) is not None
+        low = text.casefold()
+        pattern = r"(?<![\w.-])" + re.escape(low) + r"(?!(?:[\w-]|\.\w))"
+        if re.search(pattern, goal_lower) is None:
+            return False
+        # Require either explicit quoting in the goal or identifier structure (digit/punctuation).
+        if re.search(r"['\"]\s*" + re.escape(low) + r"\s*['\"]", goal_lower):
+            return True
+        return bool(re.search(r"[\d._/-]", text))
+
+    @staticmethod
+    def _full_listing_input_names(node: ast.AST, filter_inputs: set[str], raw_inputs: dict[str, Any],
+                                  root: str, receipt_output: list[Any], inputs: dict[str, Any]) -> bool:
+        """True only when the membership expression directly inspects the full, unsliced leaf listing."""
+        full_refs = {f"@{root}", f"@{root}.output"}
+        valid_names = {
+            name for name in filter_inputs
+            if str(raw_inputs.get(name) or "").strip() in full_refs
+            and isinstance(inputs.get(name), list)
+            and len(inputs.get(name) or ()) == len(receipt_output)
+        }
+        if not valid_names:
+            return False
+        # Reject slices/subscripts on the listing name (e.g. rows[:1], rows[0:1]) inside the AST node.
+        for child in ast.walk(node):
+            if isinstance(child, ast.Subscript) and isinstance(child.value, ast.Name) and child.value.id in valid_names:
+                return False
+        return True
+
+    @staticmethod
+    def _literal_absent_in_listing(literal: str, listing: list[Any]) -> bool:
+        want = literal.strip().casefold()
+        if not want:
+            return False
+        for row in listing:
+            if isinstance(row, dict):
+                vals = row.values()
+            elif isinstance(row, (list, tuple)):
+                vals = row
+            else:
+                vals = (row,)
+            for v in vals:
+                if isinstance(v, (str, int, float)) and not isinstance(v, bool):
+                    if str(v).strip().casefold() == want:
+                        return False
+        return True
 
     @staticmethod
     def _legacy_goal_absence_target(literal: str) -> dict[str, Any] | None:
@@ -6689,17 +6753,17 @@ class CompassEngine:
                 add(inputs.get(name))
         return candidates
 
-    def _legacy_membership_filter_inputs(self, node: ast.AST, goal_lower: str,
-                                         inputs: dict[str, Any], raw_inputs: dict[str, Any]) -> set[str] | None:
-        """Collection inputs when this exact node is a presence-polarity goal-literal membership test."""
+    def _legacy_membership_filter_proof(self, node: ast.AST, goal_lower: str,
+                                        inputs: dict[str, Any], raw_inputs: dict[str, Any]) -> tuple[str, set[str]] | None:
+        """(literal, collection inputs) when this exact node is a presence-polarity goal-literal membership test."""
         for target in self._legacy_goal_literal_candidates(node, goal_lower, inputs, raw_inputs):
             proof = self._membership_polarity(node, target, inputs, raw_inputs)
             if proof is not None and proof[0] == "presence":
-                return proof[1]
+                return str(target["entity"]), proof[1]
         return None
 
     def _compute_membership_absence_grounded(self, sources: frozenset[str] | set[str] | None) -> bool:
-        """True when a cited compute's own false field proves absence from a verified leaf listing."""
+        """True when a cited compute's own false field proves absence from a complete verified leaf listing."""
         trace_by_id = {trace.action_id: trace for trace in self.traces}
         goal_lower = str(self._goal_text or "").casefold()
         if not goal_lower:
@@ -6737,27 +6801,24 @@ class CompassEngine:
                 output_node = _ast_output_node_at_path(tree.body, false_path)
                 if output_node is None:
                     continue
-                filter_inputs = self._legacy_membership_filter_inputs(output_node, goal_lower, inputs, raw_inputs)
-                if not filter_inputs:
+                matched = self._legacy_membership_filter_proof(output_node, goal_lower, inputs, raw_inputs)
+                if matched is None:
                     continue
+                tested_literal, filter_inputs = matched
                 for origin in origin_paths:
                     root = self._canonical_origin_path(origin).split(".", 1)[0]
                     if not self._filter_inputs_include_root(raw_inputs, filter_inputs, root):
-                        continue
-                    input_is_listing = any(
-                        root in self._input_origin_roots(raw_inputs.get(name))
-                        and isinstance(inputs.get(name), (list, tuple))
-                        and len(inputs.get(name) or ()) > 0
-                        for name in filter_inputs
-                    )
-                    if not input_is_listing:
                         continue
                     leaf_trace = trace_by_id.get(root)
                     if leaf_trace is None or leaf_trace.action_type not in LEAF_ACTION_TYPES or leaf_trace.status != "ok":
                         continue
                     receipt = leaf_trace.receipt if isinstance(leaf_trace.receipt, dict) else {}
+                    listing = receipt.get("output")
                     if (receipt.get("ok") is True and receipt.get("verified") is True
-                            and isinstance(receipt.get("output"), list) and len(receipt["output"]) > 0):
+                            and isinstance(listing, list) and len(listing) > 0
+                            and self._full_listing_input_names(
+                                output_node, filter_inputs, raw_inputs, root, listing, inputs)
+                            and self._literal_absent_in_listing(tested_literal, listing)):
                         return True
         return False
 

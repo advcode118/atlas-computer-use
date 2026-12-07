@@ -2720,6 +2720,31 @@ def slot_literals(code: str, params: dict | None, start_url: str | None = None,
     tree = ast.parse(code)
     skip = _slot_skip(tree)
     labels = _field_label_vocabulary(tree, schema)
+    parent_map: dict[int, ast.AST] = {}
+    for parent in ast.walk(tree):
+        for child in ast.iter_child_nodes(parent):
+            parent_map[id(child)] = parent
+
+    _INTERACTION_CALL_NAMES = frozenset({
+        "fill", "type", "press_sequentially", "select_option", "click", "dblclick", "check", "uncheck",
+        "goto", "locator", "query_selector", "query_selector_all", "wait_for_selector",
+        "get_by_text", "get_by_label", "get_by_role", "get_by_placeholder", "get_by_title",
+        "get_by_alt_text", "get_by_test_id", "filter",
+    })
+
+    def _in_browser_interaction_call(node: ast.AST) -> bool:
+        cur = parent_map.get(id(node))
+        depth = 0
+        while cur is not None and depth < 4:
+            if isinstance(cur, ast.Call):
+                fn = cur.func
+                call_name = fn.attr if isinstance(fn, ast.Attribute) else (fn.id if isinstance(fn, ast.Name) else "")
+                if call_name in _INTERACTION_CALL_NAMES:
+                    return True
+            cur = parent_map.get(id(cur))
+            depth += 1
+        return False
+
     hits = []
     for n in ast.walk(tree):
         if not (isinstance(n, ast.Constant) and isinstance(n.value, str)) or id(n) in skip:
@@ -2737,7 +2762,7 @@ def slot_literals(code: str, params: dict | None, start_url: str | None = None,
         else:
             texts = [v]
         low = " ".join(texts)
-        if low.strip().casefold() in single_digit_values:
+        if low.strip().casefold() in single_digit_values and not _in_browser_interaction_call(n):
             continue
         # Only the whole slot VALUE as a complete token is hard-coded (including its URL slug spelling). A
         # static prefix that shares one word with a multi-word slot (`doc-` for slot `doc 8`) is the site's

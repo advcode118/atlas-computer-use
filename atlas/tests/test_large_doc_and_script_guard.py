@@ -38,13 +38,26 @@ def test_batch_js_captures_every_row_in_one_call_on_500kb_plaintext_table():
         finally:
             browser.close()
 
-    assert len(result["found"]) == len(needles)
+    assert "found" not in result
     assert len(result["snippets"]) == 1  # consecutive table rows merge into one compact contiguous range
-    joined = "\n...\n".join(row["text"] for row in result["snippets"])
+    assert all(isinstance(row, str) for row in result["snippets"])
+    joined = "\n...\n".join(result["snippets"])
     assert len(joined) <= 250000
     assert "ROW-064\tCategory 064" in joined
     assert "ROW-199\tCategory 199" in joined
     assert all(f"ROW-{i:03d}\tCategory {i:03d}" in joined for i in range(200))
+
+
+def test_answer_batch_values_caps_total_and_per_needle_chars():
+    long_val = "A" * 1200
+    items = [{"v": long_val}] + [{"v": f"VAL-{i:03d}-" + ("x" * 190)} for i in range(400)]
+
+    needles = rt._answer_batch_values(items, "head")
+
+    assert long_val not in needles
+    assert all(len(n) <= 1000 for n in needles)
+    assert sum(len(n) for n in needles) <= 60000
+    assert len(needles) < 400
 
 
 class BatchPage:
@@ -93,6 +106,12 @@ def test_guard_syntax_warning_hint_is_specific_and_syntax_errors_stay_fail_close
 def test_slot_literals_ignore_generic_single_digit_index_but_keep_embedded_identifier():
     index_code = "def run(page, params):\n    page_num = '1'\n    return params['page']\n"
     assert sg.slot_literals(index_code, {"page": "1"}) == []
+
+    interaction_code = 'def run(page, params):\n    page.fill("#page", "1")\n    return params["page"]\n'
+    assert sg.slot_literals(interaction_code, {"page": "1"}) == ["1"]
+
+    select_code = 'def run(page, params):\n    page.select_option("#qty", "2")\n    return params["qty"]\n'
+    assert sg.slot_literals(select_code, {"qty": "2"}) == ["2"]
 
     hard = 'def run(page, params):\n    return "https://site/doc-8"\n'
     assert sg.slot_literals(hard, {"n": "8"}) == ["https://site/doc-8"]
@@ -143,6 +162,46 @@ def test_rendered_turnstile_markup_is_captured_as_challenge_evidence():
         [{"url": "https://example.test/", "status": 200}], title="Shop", text=data["text"],
         dom_markers=data["challenge_markers"])
     assert block is not None and block["kind"] == "bot_challenge"
+
+
+def test_ordinary_short_page_with_background_recaptcha_script_or_form_widget_is_not_blocked():
+    pw = pytest.importorskip("playwright.sync_api")
+    script_only_html = (
+        "<html><head><title>Store Hours</title>"
+        "<script src='https://www.google.com/recaptcha/api.js'></script></head>"
+        "<body><main><p>Open Mon-Fri 9:00 AM to 5:00 PM. Phone 555-0100.</p></main></body></html>"
+    )
+    form_widget_html = (
+        "<html><head><title>Contact</title></head>"
+        "<body><main><p>Email support@example.test or call 555-0100 during business hours.</p>"
+        "<form><div class='g-recaptcha'></div></form></main></body></html>"
+    )
+    invisible_badge_html = (
+        "<html><head><title>Empty</title></head>"
+        "<body><div class='g-recaptcha' data-size='invisible'></div></body></html>"
+    )
+    with pw.sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.set_content(script_only_html)
+            d1 = page.evaluate(rt.PAGE_TEXT_JS)
+            page.set_content(form_widget_html)
+            d2 = page.evaluate(rt.PAGE_TEXT_JS)
+            page.set_content(invisible_badge_html)
+            d3 = page.evaluate(rt.PAGE_TEXT_JS)
+        finally:
+            browser.close()
+
+    assert d1["challenge_markers"] == []
+    assert rt.external_block_from_documents(
+        [{"url": "https://example.test/hours", "status": 200}],
+        title="Store Hours", text=d1["text"], dom_markers=d1["challenge_markers"]) is None
+    assert d2["challenge_markers"] == ["recaptcha"]
+    assert rt.external_block_from_documents(
+        [{"url": "https://example.test/contact", "status": 200}],
+        title="Contact", text=d2["text"], dom_markers=d2["challenge_markers"]) is None
+    assert d3["challenge_markers"] == []
 
 
 def payload(obj):

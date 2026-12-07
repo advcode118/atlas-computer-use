@@ -1192,11 +1192,11 @@ ANSWER_AROUND_BATCH_JS = r"""(needles) => {
       if (room < 80) break;
       text = text.slice(0, room);
     }
-    snippets.push({text, values: row.values});
+    snippets.push(text);
     total += text.length;
     if (total >= cap) break;
   }
-  return {snippets, found, text_length: raw.length};
+  return {snippets, text_length: raw.length};
 }"""
 
 
@@ -1478,12 +1478,18 @@ PAGE_TEXT_JS = r"""() => {
     const el = scored[0][2];
     resultsText = clean(el.innerText || el.textContent || "").slice(0, 20000);
   }
-  const anyNode = (selector) => document.querySelector(selector) !== null;
+  const anyWidget = (selector) => Array.from(document.querySelectorAll(selector)).some((el) => {
+    if (el.hidden || el.getAttribute("aria-hidden") === "true") return false;
+    if ((el.getAttribute("data-size") || "").toLowerCase() === "invisible") return false;
+    const cs = getComputedStyle(el);
+    if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity || "1") === 0) return false;
+    return true;
+  });
   const challengeMarkers = [];
-  if (anyNode(".cf-turnstile, [class*='cf-turnstile'], [id*='cf-turnstile'], [class*='cf-challenge'], [id*='cf-challenge'], iframe[src*='challenges.cloudflare.com'], script[src*='challenges.cloudflare.com']")) challengeMarkers.push("turnstile");
-  if (anyNode(".g-recaptcha, [class*='g-recaptcha'], iframe[src*='recaptcha'], script[src*='recaptcha']")) challengeMarkers.push("recaptcha");
-  if (anyNode(".h-captcha, [class*='h-captcha'], iframe[src*='hcaptcha'], script[src*='hcaptcha']")) challengeMarkers.push("hcaptcha");
-  if (anyNode("altcha-widget, [class*='altcha'], iframe[src*='altcha'], script[src*='altcha']")) challengeMarkers.push("altcha");
+  if (anyWidget(".cf-turnstile, [class*='cf-turnstile'], [id*='cf-turnstile'], [class*='cf-challenge'], [id*='cf-challenge'], iframe[src*='challenges.cloudflare.com']")) challengeMarkers.push("turnstile");
+  if (anyWidget(".g-recaptcha, [class*='g-recaptcha'], iframe[src*='recaptcha/api2/bframe'], iframe[src*='recaptcha/enterprise/bframe']")) challengeMarkers.push("recaptcha");
+  if (anyWidget(".h-captcha, [class*='h-captcha'], iframe[src*='hcaptcha']")) challengeMarkers.push("hcaptcha");
+  if (anyWidget("altcha-widget, [class*='altcha'], iframe[src*='altcha']")) challengeMarkers.push("altcha");
   return {
     text: raw.slice(0, 200000),
     all_text: all.slice(0, 200000),
@@ -1589,10 +1595,14 @@ def external_block_from_documents(documents, title="", text="", final_document=N
     human_text = bool(_CHALLENGE_TEXT_RE.search(clean_text))
     sparse = len(clean_text) <= 2500
     tiny = len(clean_text) <= 800
+    empty_shell = len(clean_text) < 40
     bot_challenge = (
         (canonical_title and (sparse or technical_marker or human_text))
         or (sparse and human_text and (technical_marker or captcha_title or tiny))
-        or (sparse and technical_marker and (captcha_title or human_text or tiny))
+        or (sparse and technical_marker and (
+            captcha_title or human_text or status in EXTERNAL_BLOCK_STATUSES
+            or (dom_marker and empty_shell)
+        ))
     )
     if status is not None and bot_challenge:
         return {"source": "browser_main_frame", "kind": "bot_challenge", "status": status, "url": url,
@@ -1756,25 +1766,32 @@ def _fold_answer_text(value) -> str:
     return " ".join(str(value or "").split()).casefold()
 
 
-def _answer_batch_values(answer, final_text, limit=600):
+def _answer_batch_values(answer, final_text, limit=600, max_total_chars=60000, max_needle_chars=1000):
     """Unique scalar/dict/record answer values absent from the visible final_text head, capped for IPC cost."""
     head = _fold_answer_text(final_text)
     out, seen = [], set()
+    total_chars = 0
 
     def add(value):
-        if len(out) >= limit or isinstance(value, bool) or value is None:
+        nonlocal total_chars
+        if len(out) >= limit or total_chars >= max_total_chars or isinstance(value, bool) or value is None:
             return
         if not isinstance(value, (str, int, float)):
             return
         text = str(value).strip()
+        if not text or len(text) > max_needle_chars:
+            return
         marker = _fold_answer_text(text)
-        if not text or not marker or marker in seen or marker in head:
+        if not marker or marker in seen or marker in head:
+            return
+        if total_chars + len(text) > max_total_chars:
             return
         seen.add(marker)
         out.append(text)
+        total_chars += len(text)
 
     def walk(value):
-        if len(out) >= limit:
+        if len(out) >= limit or total_chars >= max_total_chars:
             return
         if isinstance(value, dict):
             for child in value.values():

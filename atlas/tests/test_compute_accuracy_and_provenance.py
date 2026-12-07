@@ -259,3 +259,32 @@ def test_binary_indicator_with_constant_test_remains_constant():
     assert analysis.value == 1
     assert analysis.provenance == "C"
     assert analysis.origin_shape == frozenset()
+
+
+@pytest.mark.parametrize("expr", [
+    "1 if row == row else 0",
+    "1 if [row] else 0",
+    "1 if (row,) else 0",
+    "1 if {'k': row} else 0",
+    "1 if f'prefix-{row}' else 0",
+    "1 if (row or True) else 0",
+    "1 if (row or [row]) else 0",
+])
+def test_binary_indicator_rejects_tautological_guards(expr):
+    analysis = analyze(expr, {"row": "alpha"}, {"row": "G"}, {"row": frozenset({"step-1"})})
+
+    assert analysis.value == 1
+    assert analysis.provenance == "C"
+    assert analysis.origin_shape == frozenset()
+
+
+def test_whitespace_replace_merges_grounded_count_origin():
+    analysis = analyze(
+        "replace(a['name'], '\\u00a0', ' ', b['limit'])",
+        {"a": {"name": "a\u00a0b\u00a0c"}, "b": {"limit": 1}},
+        {"a": {"name": frozenset({"step-a"})}, "b": {"limit": frozenset({"step-b"})}},
+    )
+
+    assert analysis.value == "a b\u00a0c"
+    assert analysis.provenance == "G"
+    assert analysis.origin_shape == frozenset({"step-a", "step-b"})

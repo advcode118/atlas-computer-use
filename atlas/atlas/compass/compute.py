@@ -1578,6 +1578,60 @@ def _binary_indicator_ifexp(node: ast.AST) -> bool:
     return set(values) == {0, 1}
 
 
+def _is_statically_truthy(expr: ast.AST) -> bool:
+    if isinstance(expr, ast.Constant):
+        return bool(expr.value)
+    if isinstance(expr, (ast.List, ast.Tuple, ast.Set)):
+        return len(expr.elts) > 0
+    if isinstance(expr, ast.Dict):
+        return len(expr.keys) > 0
+    if isinstance(expr, ast.JoinedStr):
+        return any(isinstance(part, ast.Constant) and bool(part.value) for part in expr.values)
+    if isinstance(expr, ast.Compare) and len(expr.ops) == 1 and len(expr.comparators) == 1:
+        if isinstance(expr.ops[0], (ast.Eq, ast.LtE, ast.GtE, ast.Is)):
+            try:
+                return ast.unparse(expr.left) == ast.unparse(expr.comparators[0])
+            except Exception:  # noqa: BLE001
+                return True
+    if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, ast.Not):
+        inner = expr.operand
+        if isinstance(inner, ast.Constant):
+            return not bool(inner.value)
+        if isinstance(inner, (ast.List, ast.Tuple, ast.Set)):
+            return len(inner.elts) == 0
+        if isinstance(inner, ast.Dict):
+            return len(inner.keys) == 0
+    return False
+
+
+def _indicator_test_is_tautological(test: ast.AST) -> bool:
+    """True when a guard is statically truthy/falsy or a self-comparison regardless of observed values."""
+    cur = test
+    while isinstance(cur, ast.UnaryOp) and isinstance(cur.op, ast.Not):
+        cur = cur.operand
+    if isinstance(cur, ast.Constant):
+        return True
+    if isinstance(cur, (ast.List, ast.Tuple, ast.Set)):
+        return True  # empty or non-empty container literal has constant truthiness independent of elements
+    if isinstance(cur, ast.Dict):
+        return True  # dict literal has constant truthiness independent of values
+    if isinstance(cur, ast.JoinedStr):
+        return any(isinstance(part, ast.Constant) and bool(part.value) for part in cur.values)
+    if isinstance(cur, ast.BoolOp):
+        if all(_indicator_test_is_tautological(value) for value in cur.values):
+            return True
+        if isinstance(cur.op, ast.Or) and any(_is_statically_truthy(value) for value in cur.values):
+            return True
+    if isinstance(cur, ast.Compare):
+        if len(cur.ops) == 1 and len(cur.comparators) == 1:
+            try:
+                if ast.unparse(cur.left) == ast.unparse(cur.comparators[0]):
+                    return True
+            except Exception:  # noqa: BLE001
+                return True
+    return False
+
+
 class OriginEvaluator:
     """Value-aware per-path origin interpretation of a compute expression.
 
@@ -1617,7 +1671,13 @@ class OriginEvaluator:
         terminal_shape = self.shape(terminal)
         guard_shapes = [self.shape(guard) for guard in guards]
         if _binary_indicator_ifexp(node):
-            return _merge_origin_shapes(guard_shapes)
+            if _indicator_test_is_tautological(node.test):
+                return terminal_shape
+            if any(_origin_shape_state(shape) == "U" for shape in guard_shapes):
+                return None
+            if guard_shapes and all(_origin_shape_state(shape) == "G" for shape in guard_shapes):
+                return _merge_origin_shapes(guard_shapes)
+            return terminal_shape
         guards_grounded = bool(guard_shapes) and all(
             _origin_shape_state(shape) == "G" for shape in guard_shapes
         )
@@ -1786,7 +1846,8 @@ class OriginEvaluator:
             parameter_shapes.extend(self.shape(parameter) for parameter in parameter_nodes)
             if any(_origin_shape_state(shape) == "U" for shape in parameter_shapes):
                 return None
-            return receiver_shape
+            grounded_params = [shape for shape in parameter_shapes if _origin_shape_state(shape) == "G"]
+            return _merge_origin_shapes([receiver_shape, *grounded_params]) if grounded_params else receiver_shape
         if new != "" and _origin_shape_state(new_shape) != "G":
             return None
         shapes = [receiver_shape, old_shape, new_shape]
@@ -2447,6 +2508,8 @@ class ProvenanceEvaluator:
 
     def _ifexp_shape(self, node: ast.IfExp) -> Any:
         if _binary_indicator_ifexp(node):
+            if self._self_comparison(node.test) or _indicator_test_is_tautological(node.test):
+                return "C"
             test_shape = _shape_replace_goal_labels(self.shape(node.test), "C")
             return _derive([test_shape])
         terminal, guards, resolved = self._selected_conditional_terminal(node)

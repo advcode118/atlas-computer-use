@@ -529,8 +529,22 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
             network.append(url)
     page_evidence = _page_evidence(evidence)
     quotes = _verifier_quotes(page_evidence)
+    # Preserve typed external-block gate summary separately from untrusted page evidence so
+    # Compass never loses typed bot_challenge/sign-in gates or guesses from arbitrary error text.
+    raw_ext_block = evidence.get("external_block")
+    external_block_gate = (
+        {
+            "kind": str(raw_ext_block.get("kind") or ""),
+            "status": raw_ext_block.get("status"),
+            "reason": str(raw_ext_block.get("reason") or "")[:240],
+        }
+        if isinstance(raw_ext_block, dict) and raw_ext_block.get("kind")
+        else None
+    )
     # Network/request data lives only in the dedicated safety fields, not in the raw contract copy.
     base["evidence"] = dict(page_evidence)
+    if external_block_gate is not None:
+        base["external_block_gate"] = dict(external_block_gate)
     record_identity = plan_cache.receipt_record_identity(receipt)
     if record_identity is not None:
         # This is a leaf-owned execution contract, not untrusted page evidence.  Keep it as a
@@ -569,6 +583,7 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
         "page_text_excerpt": final_text[:20000],
         "verifier_quote": " | ".join(quotes) or None,
         "evidence": page_evidence,
+        "external_block_gate": external_block_gate,
         "record_identity": record_identity,
         "side_effects": receipt.side_effects,
         "script_actions": receipt.script_actions,

@@ -202,7 +202,11 @@ def _search_form_submission(text: str, start: int) -> bool:
         if not _SEARCH_PRONOUN_SUBMIT_RE.match(text, start):
             return False
         sentence_start = max((m.end() for m in _SENTENCE_END_RE.finditer(text, 0, start)), default=0)
-        if not _SEARCH_ANTECEDENT_RE.search(text[sentence_start:start]):
+        antecedent_span = text[sentence_start:start]
+        if not _SEARCH_ANTECEDENT_RE.search(antecedent_span):
+            return False
+        # Any conflicting commit noun in the pronoun's antecedent span makes resolution ambiguous -> fail closed.
+        if _NON_SEARCH_COMMIT_NOUN_RE.search(antecedent_span):
             return False
     # The exemption is narrow even when broad wording matches: any non-search commit noun in
     # the same clause makes the action fail closed. Parentheses are separate clauses here, so
