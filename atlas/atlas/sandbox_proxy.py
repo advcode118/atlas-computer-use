@@ -101,7 +101,11 @@ def normalize_origin(value: object) -> tuple[str, int | None]:
     return (host, port) if host else ("", None)
 
 
-_SPECIAL_USE_TLDS = {"example", "invalid", "local", "localhost", "onion", "test"}
+_SPECIAL_USE_TLDS = {
+    "arpa", "corp", "example", "home", "internal", "intranet", "invalid", "lan", "local", "localhost", "onion", "test",
+}
+_DNS_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+_PUBLIC_TLD_RE = re.compile(r"^(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$")
 
 
 def _ip_literal(host: str) -> bool:
@@ -115,9 +119,9 @@ def _ip_literal(host: str) -> bool:
 def public_dns_hostname(host: object) -> bool:
     """True for a multi-label public DNS hostname eligible for exact www./apex aliasing.
 
-    IP literals, loopback names, single-label names, wildcard expressions and special-use TLDs are not
-    public DNS hostnames. In particular, reserved fixture TLDs such as .test and .example keep their
-    historical exact-scope behavior in tests and local deployments.
+    IP literals (including abbreviated numeric IPv4 spellings), loopback names, single-label names,
+    wildcard expressions and special-use TLDs (.local, .arpa/.home.arpa, .internal, .test, .example)
+    are not public DNS hostnames.
     """
     value = normalize_host(host)
     if not value or "*" in value:
@@ -126,9 +130,12 @@ def public_dns_hostname(host: object) -> bool:
     if not base or "." not in base or base == "localhost" or _ip_literal(value) or _ip_literal(base):
         return False
     labels = base.split(".")
-    if any(not label for label in labels):
+    if any(not _DNS_LABEL_RE.fullmatch(label) for label in labels):
         return False
-    return labels[-1] not in _SPECIAL_USE_TLDS
+    tld = labels[-1]
+    if not _PUBLIC_TLD_RE.fullmatch(tld):
+        return False
+    return tld not in _SPECIAL_USE_TLDS
 
 
 def www_apex_twin(host: object) -> str:

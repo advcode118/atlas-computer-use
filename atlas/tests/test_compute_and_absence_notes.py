@@ -48,6 +48,15 @@ def test_re_extract_still_rejects_redos_backrefs_lookarounds_and_nullable_overla
         evaluate(f"re_extract(text, {pattern!r})", {"text": "aaaaaaaaab123456abababab"})
 
 
+def test_re_extract_multi_segment_non_match_runs_in_linear_time():
+    import time
+    t0 = time.perf_counter()
+    with pytest.raises(ComputeError, match="did not match"):
+        evaluate(r"re_extract(text, r'\d+\.\d+')", {"text": "1" * 9999 + "x"})
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    assert elapsed_ms < 25.0, f"expected O(n) linear non-match, took {elapsed_ms:.1f}ms"
+
+
 def receipt(spec, output):
     evidence = {
         "requests": [{"method": "GET", "url": spec.start_url}],
@@ -230,6 +239,11 @@ def test_absence_note_rejects_arbitrary_non_absence_claims_urls_nested_and_dotte
     outcome = run_finish(absence_result("the price is fifty dollars"))
     assert outcome.status == "abstained"
     assert "$.evidence_note" in (outcome.reason or "")
+
+    # An extra unsupported factual sentence after a valid absence phrase must ALSO be rejected.
+    smuggled = run_finish(absence_result("Archive target absent. The publisher has discontinued this release."))
+    assert smuggled.status == "abstained"
+    assert "$.evidence_note" in (smuggled.reason or "")
 
     # URLs/emails in absence notes must be rejected.
     outcome_url = run_finish(absence_result("target absent; see https://evil.example/claim"))

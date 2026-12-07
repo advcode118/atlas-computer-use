@@ -190,6 +190,15 @@ _ABSENCE_NOTE_PHRASE_RE = re.compile(
     r"does\s+not\s+exist|not\s+present|not\s+listed|unavailable|none\s+found|0\s+results?|zero\s+results?)\b"
 )
 _ABSENCE_NOTE_FORBIDDEN_RE = re.compile(r"(?i)(?:https?://|mailto:|@[\w.-]+\.[a-z]{2,})")
+_ABSENCE_NOTE_WORD_RE = re.compile(r"[A-Za-z]+")
+_ABSENCE_NOTE_ALLOWED_WORDS = frozenset({
+    "a", "absence", "absent", "an", "and", "archive", "are", "at", "by", "checked", "confirm", "confirmed",
+    "directory", "does", "empty", "entries", "entry", "exist", "exists", "file", "files", "for", "found",
+    "from", "in", "index", "is", "item", "items", "listed", "listing", "match", "matches", "matching",
+    "missing", "no", "none", "not", "of", "on", "page", "present", "record", "records", "result", "results",
+    "returned", "row", "rows", "search", "searched", "target", "that", "the", "this", "to", "unavailable",
+    "verified", "was", "were", "with", "zero",
+})
 _CLAUDE_LEAF_IDS = {"claude-opus-5-5": "claude-opus", "claude-sonnet-5-5": "claude-sonnet"}
 LEAF_ACTION_TYPES = frozenset({"run_step", "call_action", "create_action"})
 REPLAYABLE_ACTION_TYPES = frozenset({"inspect_site", "ensure_map", "run_step", "call_action", "compute"})
@@ -6655,6 +6664,14 @@ class CompassEngine:
             return False
         return True
 
+    def _absence_note_words_grounded(self, note: str, corpus: str) -> bool:
+        note_words = {word.casefold() for word in _ABSENCE_NOTE_WORD_RE.findall(note)}
+        if not note_words:
+            return False
+        corpus_words = {word.casefold() for word in _ABSENCE_NOTE_WORD_RE.findall(corpus)}
+        allowed = _ABSENCE_NOTE_ALLOWED_WORDS | corpus_words
+        return note_words.issubset(allowed)
+
     def _absence_note_value_allowed(self, value: Any, numeric_corpus: str) -> bool:
         return (
             isinstance(value, str)
@@ -6663,6 +6680,7 @@ class CompassEngine:
             and bool(_ABSENCE_NOTE_PHRASE_RE.search(value))
             and not _ABSENCE_NOTE_FORBIDDEN_RE.search(value)
             and self._absence_note_numbers_grounded(value, numeric_corpus)
+            and self._absence_note_words_grounded(value, numeric_corpus)
         )
 
     def _result_value_reference_roots(self, value: Any) -> set[str]:

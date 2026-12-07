@@ -65,9 +65,19 @@ def test_passive_infra_beacon_rejects_non_post_cross_host_and_malformed_json():
     assert rt._write_request_class(bad_json, env) == "external_write"
     commit_body = Req("https://example.test/cdn-cgi/rum", body='{"action":"checkout"}', content_type="application/json")
     assert rt._write_request_class(commit_body, env) == "external_write"
-    # Multipart form uploads on /cdn-cgi/* must fail closed
+    # Multipart form uploads, form-encoded data, forbidden JSON keys, and missing allowed_host must fail closed
     upload = Req("https://example.test/cdn-cgi/rum", body="--boundary", content_type="multipart/form-data")
     assert rt._write_request_class(upload, env) == "external_write"
+    form_enc = Req("https://example.test/cdn-cgi/rum", body="a=1&b=2", content_type="application/x-www-form-urlencoded",
+                   resource_type="beacon")
+    assert rt._write_request_class(form_enc, env) == "external_write"
+    secret_json = Req("https://example.test/cdn-cgi/rum", body='{"password":"p"}', content_type="application/json",
+                      resource_type="beacon")
+    assert rt._write_request_class(secret_json, env) == "external_write"
+    no_host_env = {"ATLAS_EFFECT_CLASS": "read_only", "ATLAS_PARAMS": "{}"}
+    assert rt._write_request_class(
+        Req("https://example.test/cdn-cgi/rum", body='{"ok":1}', resource_type="beacon"), no_host_env
+    ) == "external_write"
 
 
 @pytest.mark.parametrize("url,expected", [
@@ -101,8 +111,15 @@ def test_infra_beacon_payload_bound_and_transport_are_fail_closed():
 
 
 def test_passive_waf_cookie_carrying_slot_or_on_write_step_is_preserved():
-    assert rt._write_relevant_cookie_names([("__cf_bm", "token-needle-123")], "read_only", ["needle-123"]) == ["__cf_bm"]
+    kept, slot_hits = rt._write_relevant_cookie_audit([("__cf_bm", "token-needle-123")], "read_only", ["needle-123"])
+    assert kept == ["__cf_bm"] and slot_hits == ["__cf_bm"]
     assert rt._write_relevant_cookie_names([("__cf_bm", "opaque")], "session_write", ["needle-123"]) == ["__cf_bm"]
+    # Slot-bearing passive cookie survives contract filtering even on read_only steps
+    slot_effects = contract.observed_side_effects(
+        {"mutations": [{"kind": "cookie_change", "names": ["__cf_bm"], "carries_slot": True, "slot_names": ["__cf_bm"]}]},
+        read_only=True,
+    )
+    assert slot_effects == [{"kind": "cookie_change", "names": ["__cf_bm"], "carries_slot": True, "slot_names": ["__cf_bm"]}]
     write_effects = contract.observed_side_effects(
         {"mutations": [{"kind": "cookie_change", "names": ["__cf_bm"]}]},
         read_only=False,
@@ -110,18 +127,21 @@ def test_passive_waf_cookie_carrying_slot_or_on_write_step_is_preserved():
     assert write_effects == [{"kind": "cookie_change", "names": ["__cf_bm"]}]
 
 
-def test_page_excerpt_enrichment_never_evicts_earlier_answer_when_appending_later_row():
+def test_page_excerpt_enrichment_never_evicts_earlier_answer_even_with_many_late_values():
     early = "ALPHA_EARLY_MARKER_111"
-    late = "OMEGA_LATE_MARKER_999"
-    # Place early answer near the tail of the first 24 KB so trimming head to make room for late would evict it
-    prefix = ("pad " * 5600) + early + (" filler " * 400)
-    assert len(prefix) > 22000
-    full_text = prefix + (" middle " * 2000) + late + " end"
-    final_text = full_text[:24000]
-    assert early in final_text and late not in final_text
-    enriched = contract._final_text_with_answer_provenance({"a": early, "b": late}, final_text, full_text)
+    # Place early inside the original 20,000-char head (offset ~16,000) so trimming head threatens eviction.
+    prefix = ("pad " * 4000) + early + (" filler " * 700)
+    assert 15000 < prefix.index(early) < 19000
+    late_values = [f"LATE_VALUE_{i:03d}_TOKEN" for i in range(60)]
+    tail = "".join(f"{' spacer ' * 45}{val}{' tail ' * 45}" for val in late_values)
+    full_text = prefix + tail
+    final_text = full_text[:20000]
+    assert early in final_text
+    assert all(val not in final_text for val in late_values)
+    answer = {"early": early, **{f"k{i}": val for i, val in enumerate(late_values)}}
+    enriched = contract._final_text_with_answer_provenance(answer, final_text, full_text)
     assert early in enriched
-    assert late in enriched
+    assert any(val in enriched for val in late_values)
     assert len(enriched) <= contract.FINAL_TEXT_EXPORT_CHARS
 
 

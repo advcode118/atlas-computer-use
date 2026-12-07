@@ -1949,6 +1949,10 @@ def _main_frame_document_navigation(request) -> bool:
 _PASSIVE_INFRA_BEACON_BODY_DENY_RX = re.compile(
     r"(?i)\b(?:checkout|check[-_]?out|orders?|purchase|payments?|pay|confirm|confirmation)\b"
 )
+_PASSIVE_INFRA_BEACON_FORM_KEY_RX = re.compile(
+    r"(?i)(?:^|[&\s])(?:pass(?:word)?|passwd|credential|secret|cc(?:ard)?|card(?:number)?|cvv|cvc|"
+    r"sku|cart|basket|order|checkout|payment|comment|message|email|username|user(?:name)?|quantity|price)\s*="
+)
 _PASSIVE_INFRA_BEACON_CONTENT_TYPES = (
     "",
     "application/json",
@@ -1956,8 +1960,21 @@ _PASSIVE_INFRA_BEACON_CONTENT_TYPES = (
     "application/csp-report",
     "application/reports+json",
     "application/octet-stream",
-    "application/x-www-form-urlencoded",
 )
+
+
+def _json_keys_clean_for_beacon(value, depth: int = 0) -> bool:
+    if depth > 8:
+        return False
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if _ANALYTICS_PAYLOAD_FORBIDDEN_RX.search(str(key)):
+                return False
+            if not _json_keys_clean_for_beacon(child, depth + 1):
+                return False
+    elif isinstance(value, list):
+        return all(_json_keys_clean_for_beacon(child, depth + 1) for child in value[:50])
+    return True
 
 
 def _passive_infra_beacon_payload_ok(body: str, content_type: str) -> bool:
@@ -1976,7 +1993,9 @@ def _passive_infra_beacon_payload_ok(body: str, content_type: str) -> bool:
             parsed = json.loads(text)
         except (TypeError, ValueError):
             return False
-        return isinstance(parsed, (dict, list))
+        return isinstance(parsed, (dict, list)) and _json_keys_clean_for_beacon(parsed)
+    if _PASSIVE_INFRA_BEACON_FORM_KEY_RX.search(text):
+        return False
     return True
 
 
@@ -1984,13 +2003,13 @@ def _passive_infra_beacon(request, env, method: str, url: str, path: str, body: 
                           carries_slot: bool, resource_type: str, content_type: str = "") -> bool:
     """Whether a same-host POST is a positively identified passive CDN/WAF/RUM/CSP endpoint.
 
-    The exemption requires POST, same-host origin, a matching passive infrastructure endpoint,
-    subresource transport, a bounded telemetry-shaped payload, no task slot values, and no
-    commit/session vocabulary.
+    The exemption requires POST, a configured same-host origin, a matching passive infrastructure
+    endpoint, subresource transport, a bounded telemetry-shaped payload, no task slot values, and
+    no commit/session vocabulary.
     """
     if str(method or "").upper() != "POST":
         return False
-    if _allowed_host(env) and not _url_on_allowed_host(url, env):
+    if not _allowed_host(env) or not _url_on_allowed_host(url, env):
         return False
     if carries_slot or not _PASSIVE_INFRA_BEACON_PATH_RX.search(path or ""):
         return False
@@ -2008,21 +2027,29 @@ def _passive_infra_beacon(request, env, method: str, url: str, path: str, body: 
 def _write_relevant_cookie_names(changed_entries, effect: str, slot_values=()):
     """Cookie mutations relevant to effect auditing; passive bot-manager cookies are noise only on reads
     when their value does not carry any task slot value."""
+    kept, _slot_hits = _write_relevant_cookie_audit(changed_entries, effect, slot_values)
+    return kept
+
+
+def _write_relevant_cookie_audit(changed_entries, effect: str, slot_values=()):
     is_read_only = str(effect or "").strip().casefold() == "read_only"
     slots = [str(v).casefold() for v in (slot_values or ()) if str(v).strip()]
     kept = []
+    slot_hits = []
     for item in changed_entries or ():
         if isinstance(item, tuple) and len(item) >= 2:
             name, new_val = str(item[0]), str(item[1] or "")
         else:
             name, new_val = str(item), ""
-        if is_read_only and name in _PASSIVE_INFRA_COOKIE_NAMES:
-            folded = urllib.parse.unquote_plus(new_val).casefold()
-            if not any(slot in folded for slot in slots):
-                continue
+        folded = urllib.parse.unquote_plus(new_val).casefold()
+        has_slot = bool(slots and any(slot in folded for slot in slots))
+        if is_read_only and name in _PASSIVE_INFRA_COOKIE_NAMES and not has_slot:
+            continue
         if name not in kept:
             kept.append(name)
-    return kept
+        if has_slot and name not in slot_hits:
+            slot_hits.append(name)
+    return kept, slot_hits
 
 
 def _form_nav_url_key(url: str) -> str:
@@ -2112,9 +2139,11 @@ def _write_request_class(request, env, form_events=None):
         content_type = str((getattr(request, "headers", {}) or {}).get("content-type") or "").casefold()
     except Exception:  # noqa: BLE001
         content_type = ""
-    if _passive_infra_beacon(request, env, method, url, path, body, carries_slot, resource_type, content_type):
-        return "telemetry"
-    beacon_transport = resource_type in {"ping", "beacon"}
+    if _PASSIVE_INFRA_BEACON_PATH_RX.search(path or ""):
+        if _passive_infra_beacon(request, env, method, url, path, body, carries_slot, resource_type, content_type):
+            return "telemetry"
+        return "external_write"  # rejected infra-path requests never fall through to generic beacon rules
+    beacon_transport = method == "POST" and resource_type in {"ping", "beacon"}
     analytics_endpoint = bool(_TELEMETRY_WRITE_RX.search(pathish))
     if beacon_transport or (analytics_endpoint and _small_analytics_payload(body, content_type)):
         return "telemetry"
@@ -3481,9 +3510,14 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                      if before_cookies.get(key) != after_cookies.get(key)),
                     key=lambda item: item[0],
                 )
-                changed_names = _write_relevant_cookie_names(changed_entries, effect, _write_slot_values(env))
+                changed_names, slot_cookie_names = _write_relevant_cookie_audit(
+                    changed_entries, effect, _write_slot_values(env))
                 if changed_names:
-                    mutations.append({"kind": "cookie_change", "names": changed_names})
+                    cookie_mut = {"kind": "cookie_change", "names": changed_names}
+                    if slot_cookie_names:
+                        cookie_mut["carries_slot"] = True
+                        cookie_mut["slot_names"] = slot_cookie_names
+                    mutations.append(cookie_mut)
 
             def _storage_map(entries):
                 try:

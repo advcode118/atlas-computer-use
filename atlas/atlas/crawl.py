@@ -866,7 +866,7 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
     probe_submit_wait_ms = int(cfg.get("probe_submit_wait_ms", 800))
     probe_focus_wait_ms = int(cfg.get("probe_focus_wait_ms", 600))
     probe_typing_delay_ms = int(cfg.get("probe_typing_delay_ms", 90))
-    envelope = expand_allowed_host_aliases(allowed_hosts if allowed_hosts is not None else cfg.get("allowed_hosts"))
+    envelope = normalize_allowed_hosts(allowed_hosts if allowed_hosts is not None else cfg.get("allowed_hosts"))
     strict_envelope = envelope is not None
     queue = [canonical_url(u) for u in cfg["seeds"]]
     root_seed = queue[0] if queue else None

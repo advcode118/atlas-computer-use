@@ -291,13 +291,20 @@ _PASSIVE_INFRA_COOKIE_NAMES = frozenset({
 
 
 def _mutation_without_passive_infra_cookies(mutation: dict, *, read_only: bool = True) -> dict | None:
-    """Drop passive CDN/WAF bot-manager cookie noise on read-only steps while preserving write-step audits."""
+    """Drop passive CDN/WAF bot-manager cookie noise on read-only steps while preserving write-step
+    and slot-bearing cookie audits."""
     if not read_only or str(mutation.get("kind") or "") != "cookie_change":
         return mutation
+    if mutation.get("carries_slot"):
+        return mutation  # a cookie mutation carrying a task slot value is never passive noise
     names = mutation.get("names")
     if not isinstance(names, (list, tuple)):
         return mutation  # malformed audit rows fail closed and remain visible
-    kept = [name for name in names if str(name) not in _PASSIVE_INFRA_COOKIE_NAMES]
+    raw_slot_names = mutation.get("slot_names")
+    if raw_slot_names is not None and not isinstance(raw_slot_names, (list, tuple)):
+        return mutation
+    protected = {str(n) for n in (raw_slot_names or ())}
+    kept = [name for name in names if str(name) not in _PASSIVE_INFRA_COOKIE_NAMES or str(name) in protected]
     if len(kept) == len(names):
         return mutation
     if not kept:
@@ -2512,50 +2519,66 @@ def _final_text_with_answer_provenance(answer: Any, final_text: Any, full_text: 
         return base
 
     separator = "\n...\n"
-    chosen: list[str] = []
-    seen: set[str] = set()
-    used = len(separator)
+    initially_visible = [value for value in values if _folded_answer_in_text(base, value)]
+    missing = [value for value in values if not _folded_answer_in_text(base, value)]
+    if not missing:
+        return base
 
-    def _append_snippet_for(value: str) -> bool:
-        nonlocal used
-        snippet = ""
+    def _find_snippet(value: str) -> str:
         for source in (final_text, full_text):
             snippet = _verbatim_answer_window(source, value)
             if snippet:
-                break
-        if not snippet or snippet in seen:
-            return False
-        extra = len(snippet) + (len(separator) if chosen else 0)
-        if used + extra > budget:
-            return False
-        seen.add(snippet)
-        chosen.append(snippet)
-        used += extra
-        return True
+                return snippet
+        return ""
 
-    for value in values:
-        if _folded_answer_in_text(base, value):
-            continue
-        _append_snippet_for(value)
-    if not chosen:
-        return base
-    # Re-check coverage against the shortened head so appending late windows never evicts an earlier answer.
-    for _ in range(len(values)):
-        suffix = separator + separator.join(chosen)
+    chosen: list[str] = []
+    seen: set[str] = set()
+
+    def _render(snippets: list[str]) -> str:
+        if not snippets:
+            return base
+        suffix = separator + separator.join(snippets)
         head_keep = max(0, budget - len(suffix))
-        combined = base[:head_keep] + suffix
-        evicted = [value for value in values if not _folded_answer_in_text(combined, value)]
-        if not evicted:
-            return combined
-        added = False
-        for value in evicted:
-            if _append_snippet_for(value):
-                added = True
-        if not added:
-            return combined
-    suffix = separator + separator.join(chosen)
-    head_keep = max(0, budget - len(suffix))
-    return base[:head_keep] + suffix
+        return base[:head_keep] + suffix
+
+    # Never evict a value that was already visible in `base`: before committing each late snippet,
+    # also reserve windows for any initially-visible values trimmed off the shortened head, and
+    # skip the late snippet if both cannot coexist within `budget`.
+    for value in missing:
+        snippet = _find_snippet(value)
+        if not snippet or snippet in seen:
+            continue
+        trial = list(chosen) + [snippet]
+        trial_seen = set(seen) | {snippet}
+        ok = True
+        for _ in range(len(initially_visible) + 1):
+            suffix_len = len(separator) + len(separator.join(trial))
+            if suffix_len > budget:
+                ok = False
+                break
+            candidate = _render(trial)
+            evicted = [vis for vis in initially_visible if not _folded_answer_in_text(candidate, vis)]
+            if not evicted:
+                break
+            progressed = False
+            for vis in evicted:
+                vis_snip = _find_snippet(vis)
+                if not vis_snip or vis_snip in trial_seen:
+                    ok = False
+                    break
+                trial.append(vis_snip)
+                trial_seen.add(vis_snip)
+                progressed = True
+            if not ok or not progressed:
+                ok = False
+                break
+        if ok:
+            final_suffix_len = len(separator) + len(separator.join(trial))
+            candidate = _render(trial)
+            if final_suffix_len <= budget and all(_folded_answer_in_text(candidate, vis) for vis in initially_visible):
+                chosen = trial
+                seen = trial_seen
+    return _render(chosen)
 
 
 MAX_REQUEST_EVIDENCE = 200

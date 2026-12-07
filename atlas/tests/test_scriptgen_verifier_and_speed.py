@@ -420,7 +420,11 @@ def test_mutating_task_never_replays_or_retries_cached_script(monkeypatch, tmp_p
 
 @pytest.mark.parametrize("extra_fields", [
     {"mutations": [{"kind": "cookie_change", "names": ["cart_id"]}]},
+    {"mutations": [{"kind": "cookie_change", "names": ["__cf_bm"], "carries_slot": True, "slot_names": ["__cf_bm"]}]},
     {"mutations": [{"kind": "storage_change", "keys": ["draft"]}]},
+    # Top-level mutation after a worker restart populates attempts[] must still block retry!
+    {"attempts": [{"requests": [["GET", "https://timeout-replay.test/", True, False]]}],
+     "mutations": [{"kind": "storage_change", "keys": ["draft"]}]},
     {"requests": [{"malformed": True}]},
 ])
 def test_exact_replay_timeout_never_retries_when_mutations_or_malformed_requests_occurred(

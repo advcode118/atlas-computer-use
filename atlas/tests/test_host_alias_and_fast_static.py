@@ -16,7 +16,8 @@ def test_public_twin_helper_excludes_ips_loopback_single_labels_and_local_names(
     assert sandbox_proxy.www_apex_twin("unicode.org") == "www.unicode.org"
     assert sandbox_proxy.www_apex_twin("www.unicode.org") == "unicode.org"
     for host in ("127.0.0.1", "www.127.0.0.1", "localhost", "www.localhost", "intranet",
-                 "foo.local", "www.foo.local", "*.unicode.org"):
+                 "foo.local", "www.foo.local", "*.unicode.org",
+                 "home.arpa", "router.home.arpa", "127.1", "10.1", "0x7f.1", "foo.internal"):
         assert sandbox_proxy.www_apex_twin(host) == ""
 
 
@@ -263,3 +264,34 @@ def test_sandbox_proxy_portless_origin_infers_only_web_ports_on_twin():
     assert ("www.unicode.org", 80) in expanded
     assert ("www.unicode.org", 443) in expanded
     assert ("www.unicode.org", None) not in expanded
+
+
+def test_browser_crawl_keeps_explicit_operator_allowed_hosts_cap_exact(monkeypatch):
+    seen_robots_hosts = []
+
+    class FakeRobots:
+        def __init__(self, log, deadline=None, allowed_hosts=None):
+            seen_robots_hosts.append(allowed_hosts)
+
+        def allowed(self, url):
+            return False
+
+        def delay(self, url):
+            return 0.0
+
+    monkeypatch.setattr(crawl, "Robots", FakeRobots)
+    cfg = sites.auto_config("https://www.unicode.org/")
+    cfg["seeds"] = []
+    cfg["allowed_hosts"] = ("www.unicode.org",)
+    # Even without launching a browser (empty seeds), Robots must receive the exact operator cap, not the twin.
+    class DummyPW:
+        def __enter__(self):
+            raise RuntimeError("stop-before-browser")
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(crawl, "sync_playwright", lambda: DummyPW())
+    with pytest.raises(RuntimeError, match="stop-before-browser"):
+        crawl.crawl("www.unicode.org", cfg, log=QUIET, allowed_hosts=("www.unicode.org",))
+    assert seen_robots_hosts == [("www.unicode.org",)]

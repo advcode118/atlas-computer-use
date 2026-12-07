@@ -859,6 +859,81 @@ def _validate_regex_ops(ops, sre_parse: Any, in_repeat: bool = False, state: dic
             _validate_regex_ops(arg[-1], sre_parse, in_repeat, state, child_ignorecase, child_unicode)
 
 
+_REGEX_CATEGORY_PATTERNS = {
+    "CATEGORY_DIGIT": r"\d",
+    "CATEGORY_SPACE": r"\s",
+    "CATEGORY_WORD": r"\w",
+}
+_REGEX_GLOBAL_FLAGS_PREFIX_RE = re.compile(r"^(?:\(\?[aiLmsux]+\))+")
+
+
+def _regex_atom_source(op: Any, arg: Any) -> str | None:
+    """Reconstruct a single-character regex atom suitable for an internal (?<!...) linear-scan guard."""
+    name = str(op)
+    if name == "LITERAL":
+        return re.escape(chr(arg))
+    if name == "CATEGORY":
+        return _REGEX_CATEGORY_PATTERNS.get(str(arg))
+    if name == "IN":
+        parts: list[str] = []
+        for item_op, item_arg in arg:
+            item_name = str(item_op)
+            if item_name == "NEGATE":
+                return None
+            if item_name == "LITERAL":
+                parts.append(re.escape(chr(item_arg)))
+            elif item_name == "RANGE":
+                parts.append(f"{re.escape(chr(item_arg[0]))}-{re.escape(chr(item_arg[1]))}")
+            elif item_name == "CATEGORY":
+                cat = _REGEX_CATEGORY_PATTERNS.get(str(item_arg))
+                if not cat:
+                    return None
+                parts.append(cat)
+            else:
+                return None
+        return "[" + "".join(parts) + "]" if parts else None
+    return None
+
+
+def _regex_single_atom_source(subops, depth: int = 0) -> str | None:
+    if depth > 8:
+        return None
+    items = list(subops)
+    if len(items) != 1:
+        return None
+    op, arg = items[0]
+    name = str(op)
+    if name == "SUBPATTERN":
+        add_flags, del_flags = _regex_subpattern_flag_bits(arg)
+        if add_flags or del_flags:
+            return None
+        return _regex_single_atom_source(arg[-1], depth + 1)
+    return _regex_atom_source(op, arg)
+
+
+def _regex_leading_guard_and_anchor(ops, sre_parse: Any, depth: int = 0) -> tuple[bool, str | None, bool]:
+    """Inspect leading token of a multi-segment pattern: (start_anchored, leading_atom_guard, leading_nullable)."""
+    if depth > 8 or not ops:
+        return False, None, True
+    op, arg = ops[0]
+    name = str(op)
+    if name == "AT":
+        if str(arg) in {"AT_BEGINNING", "AT_BEGINNING_STRING"}:
+            return True, None, False
+        return _regex_leading_guard_and_anchor(ops[1:], sre_parse, depth + 1)
+    if name == "SUBPATTERN":
+        add_flags, del_flags = _regex_subpattern_flag_bits(arg)
+        if add_flags or del_flags:
+            return False, None, _regex_ops_nullable([ops[0]])
+        return _regex_leading_guard_and_anchor(list(arg[-1]), sre_parse, depth + 1)
+    if name in _REGEX_REPEAT_OPS:
+        minimum, maximum, subops = arg
+        if minimum >= 1 and maximum == sre_parse.MAXREPEAT:
+            return False, _regex_single_atom_source(subops), False
+        return False, None, minimum == 0 or _regex_ops_nullable(subops)
+    return False, None, _regex_ops_nullable([ops[0]])
+
+
 def _validate_re_extract_pattern(pattern: Any) -> tuple[str, int]:
     if not isinstance(pattern, str):
         raise ComputeError("re_extract pattern must be a string")
@@ -873,11 +948,26 @@ def _validate_re_extract_pattern(pattern: Any) -> tuple[str, int]:
     # ``(?u)`` defeats that external ASCII pin (and CPython then rejects the compile), while
     # scoped ``(?u:...)``/``(?-a:...)`` nodes are tracked by the recursive validator.
     initial_unicode = "u" in global_flags if any_ignorecase else "a" not in global_flags
-    _validate_regex_ops(parsed_ops, sre_parse, ignorecase=global_ignorecase, unicode=initial_unicode)
+    state = {"variable_repeats": 0}
+    _validate_regex_ops(parsed_ops, sre_parse, state=state, ignorecase=global_ignorecase, unicode=initial_unicode)
     _validate_regex_variable_layout(parsed_ops, sre_parse)
+    compiled_pattern = pattern
+    if state["variable_repeats"] >= 2:
+        anchored, atom_guard, leading_nullable = _regex_leading_guard_and_anchor(parsed_ops, sre_parse)
+        if not anchored:
+            if atom_guard:
+                # Internal run-start guard: prevents CPython's unanchored search() from re-scanning
+                # inside a maximal run of the leading unbounded atom (keeps non-match search O(n)).
+                prefix_match = _REGEX_GLOBAL_FLAGS_PREFIX_RE.match(pattern)
+                prefix = prefix_match.group(0) if prefix_match else ""
+                compiled_pattern = f"{prefix}(?<!{atom_guard}){pattern[len(prefix):]}"
+            elif leading_nullable:
+                raise ComputeError(
+                    "re_extract multi-segment pattern must start with an anchor, non-empty literal, or single-char repeat"
+                )
     # ASCII case folding is the exact lower/upper partition used by the disjointness proof.
     # Unicode mode can additionally equate characters such as ſ, ß, k, and the Kelvin sign.
-    return pattern, int(re.ASCII) if any_ignorecase else 0
+    return compiled_pattern, int(re.ASCII) if any_ignorecase else 0
 
 
 def re_extract(text: Any, pattern: Any, group: Any = 0) -> str:

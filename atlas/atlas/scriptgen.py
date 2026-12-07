@@ -6198,10 +6198,13 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 or res.get("requests_truncated") or res.get("request_audit_lost")):
             return True
         raw_attempts = res.get("attempts")
-        units = ([a for a in raw_attempts if isinstance(a, dict)]
-                 if isinstance(raw_attempts, (list, tuple)) and raw_attempts else [res])
-        if isinstance(raw_attempts, (list, tuple)) and len(units) != len(raw_attempts):
+        if raw_attempts is not None and not isinstance(raw_attempts, (list, tuple)):
             return True
+        attempt_units = [a for a in (raw_attempts or ()) if isinstance(a, dict)]
+        if raw_attempts and len(attempt_units) != len(raw_attempts):
+            return True
+        # Always inspect the top-level result too (runtime attempt summaries carry requests but not mutations).
+        units = [res, *attempt_units]
         for unit in units:
             if unit.get("write_observed") or unit.get("requests_truncated") or unit.get("request_audit_lost"):
                 return True
