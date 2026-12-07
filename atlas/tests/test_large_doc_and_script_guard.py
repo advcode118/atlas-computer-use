@@ -110,6 +110,12 @@ def test_slot_literals_ignore_generic_single_digit_index_but_keep_embedded_ident
     interaction_code = 'def run(page, params):\n    page.fill("#page", "1")\n    return params["page"]\n'
     assert sg.slot_literals(interaction_code, {"page": "1"}) == ["1"]
 
+    local_var_code = 'def run(page, params):\n    qty = "2"\n    page.fill("#qty", qty)\n    return params["qty"]\n'
+    assert sg.slot_literals(local_var_code, {"qty": "2"}) == ["2"]
+
+    chained_var_code = 'def run(page, params):\n    raw = "2"\n    qty = raw\n    page.fill("#qty", qty)\n    return params["qty"]\n'
+    assert sg.slot_literals(chained_var_code, {"qty": "2"}) == ["2"]
+
     select_code = 'def run(page, params):\n    page.select_option("#qty", "2")\n    return params["qty"]\n'
     assert sg.slot_literals(select_code, {"qty": "2"}) == ["2"]
 
@@ -184,6 +190,7 @@ def test_ordinary_short_page_with_background_recaptcha_script_or_form_widget_is_
         browser = p.chromium.launch(headless=True)
         try:
             page = browser.new_page()
+            page.route("**/*", lambda route: route.abort())
             page.set_content(script_only_html)
             d1 = page.evaluate(rt.PAGE_TEXT_JS)
             page.set_content(form_widget_html)
@@ -202,6 +209,14 @@ def test_ordinary_short_page_with_background_recaptcha_script_or_form_widget_is_
         [{"url": "https://example.test/contact", "status": 200}],
         title="Contact", text=d2["text"], dom_markers=d2["challenge_markers"]) is None
     assert d3["challenge_markers"] == []
+    # Short contact page (<40 chars) with form widget and short FAQ mentioning "I am not a robot"
+    # without a challenge widget must NEVER be classified as bot_challenge on HTTP 200.
+    assert rt.external_block_from_documents(
+        [{"url": "https://example.test/contact", "status": 200}],
+        title="Contact", text="Contact us: 555-0100", dom_markers=["recaptcha"]) is None
+    assert rt.external_block_from_documents(
+        [{"url": "https://example.test/faq", "status": 200}],
+        title="FAQ", text="Why do sites ask I am not a robot?", dom_markers=[]) is None
 
 
 def payload(obj):

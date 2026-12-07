@@ -142,10 +142,23 @@ _SEARCH_PRONOUN_SUBMIT_RE = re.compile(
     re.I,
 )
 _SEARCH_ANTECEDENT_RE = re.compile(r"\b(?:search|filter)\s+(?:form|box|query|bar|input)\b", re.I)
+# After the last search/filter antecedent in a sentence, a pronoun submission ("submit it" /
+# "submit the form") is unambiguous ONLY when no intervening clause introduces another object/action.
+_SEARCH_PRONOUN_TAIL_RE = re.compile(
+    r"^\s*(?:"
+    r"(?:to\s+(?:search|filter|look\s*up|query|find|type|enter)|for|with)\s+"
+    r"(?:(?:for|by)\s+)?"
+    r"(?:['\"][^'\"]{1,120}['\"]|[A-Za-z0-9][\w+.-]*(?:\s+[A-Za-z0-9][\w+.-]*){0,5})"
+    r"(?:\s+(?:in|into)\s+(?:it|the\s+(?:search|filter|lookup|query)\s+(?:form|box|bar|input|field)))?"
+    r"\s*)?"
+    r"(?:,\s*)?(?:and\s+|then\s+|and\s+then\s+)?$",
+    re.I,
+)
 _NON_SEARCH_COMMIT_NOUN_RE = re.compile(
     r"\b(?:order|booking|reservation|purchase|payment|checkout|account|registration|register|"
-    r"login|log\s*in|signin|sign[-\s]*in|password|passwd|credential|application|message|email|"
-    r"comment|post|reply|review|listing|transfer|wire|delete|cancel)\b",
+    r"signup|sign[-\s]*up|login|log\s*in|signin|sign[-\s]*in|password|passwd|credential|"
+    r"application|message|email|comment|post|reply|review|listing|transfer|wire|delete|cancel|"
+    r"request|ticket|inquiry|complaint|feedback|survey)\b",
     re.I,
 )
 # Browser-control wording wraps the commit verb in an imperative UI gesture: "click Submit",
@@ -203,10 +216,13 @@ def _search_form_submission(text: str, start: int) -> bool:
             return False
         sentence_start = max((m.end() for m in _SENTENCE_END_RE.finditer(text, 0, start)), default=0)
         antecedent_span = text[sentence_start:start]
-        if not _SEARCH_ANTECEDENT_RE.search(antecedent_span):
+        matches = list(_SEARCH_ANTECEDENT_RE.finditer(antecedent_span))
+        if not matches:
             return False
-        # Any conflicting commit noun in the pronoun's antecedent span makes resolution ambiguous -> fail closed.
+        # Require an unambiguous search-form antecedent with no intervening clause or commit noun.
         if _NON_SEARCH_COMMIT_NOUN_RE.search(antecedent_span):
+            return False
+        if not _SEARCH_PRONOUN_TAIL_RE.match(antecedent_span[matches[-1].end():]):
             return False
     # The exemption is narrow even when broad wording matches: any non-search commit noun in
     # the same clause makes the action fail closed. Parentheses are separate clauses here, so

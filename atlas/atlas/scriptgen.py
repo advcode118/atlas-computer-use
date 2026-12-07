@@ -2745,6 +2745,54 @@ def slot_literals(code: str, params: dict | None, start_url: str | None = None,
             depth += 1
         return False
 
+    # Collect locals that flow into Playwright interaction/selector calls (e.g. `qty = "2"; page.fill("#qty", qty)`)
+    # so single-digit literals assigned to those locals are still caught as hard-coded slot values.
+    interaction_vars: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            fn = node.func
+            call_name = fn.attr if isinstance(fn, ast.Attribute) else (fn.id if isinstance(fn, ast.Name) else "")
+            if call_name in _INTERACTION_CALL_NAMES:
+                for arg in list(node.args) + [kw.value for kw in node.keywords]:
+                    for sub in ast.walk(arg):
+                        if isinstance(sub, ast.Name):
+                            interaction_vars.add(sub.id)
+    assignments: list[tuple[set[str], ast.AST]] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and node.value is not None:
+            names = {sub.id for target in node.targets for sub in ast.walk(target) if isinstance(sub, ast.Name)}
+            if names:
+                assignments.append((names, node.value))
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            assignments.append(({node.target.id}, node.value))
+    for _ in range(4):
+        added = False
+        for targets, rhs in assignments:
+            if targets & interaction_vars:
+                for sub in ast.walk(rhs):
+                    if isinstance(sub, ast.Name) and sub.id not in interaction_vars:
+                        interaction_vars.add(sub.id)
+                        added = True
+        if not added:
+            break
+
+    def _used_in_browser_interaction(node: ast.AST) -> bool:
+        if _in_browser_interaction_call(node):
+            return True
+        cur = parent_map.get(id(node))
+        while cur is not None:
+            if isinstance(cur, ast.Assign):
+                if any(isinstance(sub, ast.Name) and sub.id in interaction_vars
+                       for target in cur.targets for sub in ast.walk(target)):
+                    return True
+                return False
+            if isinstance(cur, ast.AnnAssign):
+                return isinstance(cur.target, ast.Name) and cur.target.id in interaction_vars
+            if isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Module)):
+                return False
+            cur = parent_map.get(id(cur))
+        return False
+
     hits = []
     for n in ast.walk(tree):
         if not (isinstance(n, ast.Constant) and isinstance(n.value, str)) or id(n) in skip:
@@ -2762,7 +2810,7 @@ def slot_literals(code: str, params: dict | None, start_url: str | None = None,
         else:
             texts = [v]
         low = " ".join(texts)
-        if low.strip().casefold() in single_digit_values and not _in_browser_interaction_call(n):
+        if low.strip().casefold() in single_digit_values and not _used_in_browser_interaction(n):
             continue
         # Only the whole slot VALUE as a complete token is hard-coded (including its URL slug spelling). A
         # static prefix that shares one word with a multi-word slot (`doc-` for slot `doc 8`) is the site's

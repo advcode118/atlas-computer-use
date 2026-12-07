@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import copy
+import hashlib
 import inspect
 import json
 import re
@@ -4474,14 +4475,15 @@ class CompassEngine:
                 )
                 return False
 
-        target_key = self._read_target_key(spec)
-        if target_key and target_key in self._read_target_external_blocked_keys:
+        ext_block_key = self._external_block_target_key(spec)
+        if ext_block_key and ext_block_key in self._read_target_external_blocked_keys:
             self._record_simple_trace(
                 action, "skipped", host=spec.site,
                 error=("external block already stopped this read-only target on this page; do not retry or rephrase it, "
                        "report the human/external access requirement instead"),
             )
             return False
+        target_key = self._read_target_key(spec)
         if target_key and (target_key in self._read_target_absent_keys
                            or self._read_target_failure_counts.get(target_key, 0) >= 2):
             absent = target_key in self._read_target_absent_keys
@@ -5142,11 +5144,12 @@ class CompassEngine:
             tracker.add_progress_credit(pending_work=self._planner_pending_after(action))
             self._sync_deadline()
         target_key = self._read_target_key(spec)
+        ext_block_key = self._external_block_target_key(spec)
         if (target_key and receipt.verified
                 and self._verified_absence_output(receipt.output, receipt.status, receipt.evidence)):
             self._read_target_absent_keys.add(target_key)
-        if target_key and status == "external":
-            self._read_target_external_blocked_keys.add(target_key)
+        if ext_block_key and status == "external":
+            self._read_target_external_blocked_keys.add(ext_block_key)
         if target_key and status in {"failed", "abstained"}:
             self._read_target_failure_counts[target_key] = self._read_target_failure_counts.get(target_key, 0) + 1
         self._record_value_trace(action, status=status, output=leaf_output, host=receipt.site or spec.site,
@@ -5307,13 +5310,10 @@ class CompassEngine:
             # is only evidence when attached to an entity by the versioned extraction above.
             if len(normalized) >= 3 and not re.fullmatch(r"v?(?:\d+(?:-\d+)*)", normalized):
                 targets.add(normalized)
+        if not targets:
+            return None
         site = spec.site or normalize_host(spec.start_url) or ""
         start_url = (spec.start_url or "").strip()
-        if not targets:
-            task_sig = _normalized_alnum_phrase(spec.task or "")[:120]
-            if not task_sig:
-                return None
-            return _canonical_json([site, start_url, spec.task_kind, [f"task:{task_sig}"], spec.auth_state or None])
         return _canonical_json([
             site,
             start_url,
@@ -5321,6 +5321,43 @@ class CompassEngine:
             sorted(targets),
             spec.auth_state or None,
         ])
+
+    def _external_block_target_key(self, spec: StepSpec) -> str | None:
+        """Stable hard-stop key for an externally blocked read-only step.
+
+        - Versioned/quoted targets key on the extracted target identities.
+        - Unquoted reads on a specific non-root URL (e.g. ``/pricing``) key on ``(site, start_url, task_kind)``
+          so rephrasing the same blocked page read still hard-stops immediately.
+        - Unquoted navigation tasks starting from a root homepage (``/``) that follow a link/subpage
+          key on the full SHA-256 of the normalized task (no prefix truncation), so distinct subpage
+          reads from the same homepage do not block each other.
+        """
+        if spec.effect_class != "read_only" or spec.session_id or spec.task_kind == "mutate":
+            return None
+        target_key = self._read_target_key(spec)
+        if target_key is not None:
+            return target_key
+        site = spec.site or normalize_host(spec.start_url) or ""
+        start_url = (spec.start_url or "").strip()
+        if not start_url:
+            return None
+        parsed = urlparse(start_url)
+        has_subpath = bool((parsed.path or "").strip("/")) or bool(parsed.query) or bool(parsed.fragment)
+        if has_subpath:
+            canonical_url = start_url.rstrip("/") if not parsed.query and not parsed.fragment else start_url
+            return _canonical_json([site, canonical_url, spec.task_kind, ["url"], spec.auth_state or None])
+        task_text = spec.task or ""
+        nav_from_home = bool(re.search(
+            r"\b(?:follow|open|go\s+to|navigate\s+to|visit|click)\b.{0,80}"
+            r"\b(?:link|page|section|tab|docs?|documentation|manual|pricing|about|releases?|archive)\b",
+            task_text,
+            re.I,
+        ))
+        if nav_from_home:
+            normalized = _normalized_alnum_phrase(task_text)
+            digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+            return _canonical_json([site, start_url, spec.task_kind, [f"nav:{digest}"], spec.auth_state or None])
+        return _canonical_json([site, start_url, spec.task_kind, ["url"], spec.auth_state or None])
 
     def _is_write_spec(self, spec: StepSpec) -> bool:
         return spec.task_kind == "mutate" or spec.effect_class != "read_only"
@@ -6578,6 +6615,14 @@ class CompassEngine:
             if not evidence_paths:
                 continue
             raw_inputs = compute_action.get("inputs") if isinstance(compute_action.get("inputs"), dict) else {}
+            expr = str(compute_action.get("expression") or "")
+            try:
+                tree = ast.parse(expr, mode="eval")
+                inputs = self._resolve_refs(raw_inputs)
+            except (SyntaxError, ValueError, ResolutionError):
+                continue
+            if not isinstance(inputs, dict):
+                continue
             for target in targets:
                 if target["key"] in covered:
                     continue
@@ -6585,6 +6630,9 @@ class CompassEngine:
                     filter_inputs = self._compute_output_absence_inputs(
                         target, compute_action, output_path, expected_value)
                     if not filter_inputs:
+                        continue
+                    output_node = _ast_output_node_at_path(tree.body, output_path)
+                    if output_node is None:
                         continue
                     scoped_shape = _origin_shape_at(rec.get("origin_shape"), list(output_path))
                     origin_paths = self._flatten_origin_shape(scoped_shape)
@@ -6600,9 +6648,14 @@ class CompassEngine:
                         if leaf_trace is None or leaf_trace.action_type not in LEAF_ACTION_TYPES or leaf_trace.status != "ok":
                             continue
                         receipt = leaf_trace.receipt if isinstance(leaf_trace.receipt, dict) else {}
-                        if receipt.get("ok") is not True or receipt.get("verified") is not True:
-                            continue
-                        if self._leaf_entity_bound(target, receipt):
+                        leaf_action = leaf_trace.action if isinstance(leaf_trace.action, dict) else {}
+                        listing = receipt.get("output")
+                        if (self._leaf_covers_full_listing(leaf_action, receipt)
+                                and isinstance(listing, list)
+                                and self._full_listing_input_names(
+                                    output_node, filter_inputs, raw_inputs, root, listing, inputs)
+                                and self._target_absent_in_listing(target, listing)
+                                and self._leaf_entity_bound(target, receipt)):
                             covered.add(target["key"])
                             break
                     if target["key"] in covered:
@@ -6658,30 +6711,99 @@ class CompassEngine:
         return matches[0] if len(matches) == 1 else None
 
     @staticmethod
-    def _goal_literal_present(literal: Any, goal_lower: str) -> bool:
-        """Whether a candidate membership literal appears as an exact target token/phrase in the goal.
+    def _goal_existence_targets(goal_lower: str) -> set[str]:
+        """Explicit item/file/version targets named by an existence/absence clause in the goal."""
+        if not goal_lower:
+            return set()
+        found: set[str] = set()
+        item_nouns = r"(?:file|archive|package|release|version|item|entry|record|rfc|document|artifact|tarball)"
+        token_pat = r"(?:['\"]([^'\"]{2,120})['\"]|([a-z0-9][a-z0-9._/-]*[\d._/-][a-z0-9._/-]*))"
+        patterns = (
+            rf"\b(?:whether|if)\s+(?:the\s+)?(?:exact\s+)?(?:{item_nouns}\s+)?{token_pat}\s+"
+            r"(?:exists?|is\s+(?:listed|present|available|found|in\b))",
+            rf"\bcheck\s+(?:for|whether)\s+(?:the\s+)?(?:exact\s+)?(?:{item_nouns}\s+)?{token_pat}",
+        )
+        for pat in patterns:
+            for m in re.finditer(pat, goal_lower):
+                raw = (m.group(1) or m.group(2) or "").strip().rstrip(".?!,;:")
+                if len(raw) >= 3 and not raw.startswith(("http://", "https://", "/")):
+                    found.add(raw)
+        return found
+
+    @classmethod
+    def _goal_literal_present(cls, literal: Any, goal_lower: str,
+                              excluded_hosts: set[str] | None = None) -> bool:
+        """Whether a candidate membership literal matches the exact requested item in the goal.
 
         Accepts sentence-final periods (e.g. ``hello-99.0.0.tar.gz.``) without matching a longer
-        filename suffix (``hello-99.0.0.tar.gz.sig``). Plain unquoted English words without any
-        identifier structure (digits, dots, hyphens, underscores, slashes) are excluded so
-        incidental prompt words like ``directory`` cannot prove absence of a requested item.
+        filename suffix (``hello-99.0.0.tar.gz.sig``). Rejects URLs, directory paths, hostnames
+        (e.g. ``ftp.gnu.org``), and plain unquoted English words without identifier structure.
+        When the goal explicitly names existence target(s) (e.g. ``whether exact file X exists``),
+        only those requested targets are accepted.
         """
         text = str(literal or "").strip()
         if len(text) < 3 or not goal_lower:
             return False
         low = text.casefold()
+        if low.startswith(("http://", "https://", "/")):
+            return False
+        if excluded_hosts and low in excluded_hosts:
+            return False
+        explicit_targets = cls._goal_existence_targets(goal_lower)
+        if explicit_targets and low not in explicit_targets:
+            return False
         pattern = r"(?<![\w.-])" + re.escape(low) + r"(?!(?:[\w-]|\.\w))"
         if re.search(pattern, goal_lower) is None:
             return False
-        # Require either explicit quoting in the goal or identifier structure (digit/punctuation).
-        if re.search(r"['\"]\s*" + re.escape(low) + r"\s*['\"]", goal_lower):
+        quoted = bool(re.search(r"['\"]\s*" + re.escape(low) + r"\s*['\"]", goal_lower))
+        if not quoted and re.fullmatch(
+            r"[a-z0-9-]+(?:\.[a-z0-9-]+)+\.(?:com|org|net|edu|gov|io|co|uk|de|fr|jp|dev|app|test|example|localhost)",
+            low,
+        ):
+            return False
+        if quoted:
             return True
         return bool(re.search(r"[\d._/-]", text))
 
     @staticmethod
+    def _leaf_covers_full_listing(leaf_action: dict[str, Any], receipt: dict[str, Any]) -> bool:
+        """True only when the verified leaf receipt actually requested and returned a complete listing."""
+        if receipt.get("ok") is not True or receipt.get("verified") is not True:
+            return False
+        listing = receipt.get("output")
+        if not isinstance(listing, list) or len(listing) == 0:
+            return False
+        if str(leaf_action.get("task_kind") or "").strip().casefold() == "extract_value":
+            return False
+        schema = leaf_action.get("output_schema")
+        has_max_items_cap = False
+        if isinstance(schema, dict) and schema.get("max_items") is not None:
+            try:
+                cap = int(schema["max_items"])
+            except (TypeError, ValueError):
+                return False
+            has_max_items_cap = True
+            if cap <= 1 or len(listing) >= cap:
+                return False
+        task = str(leaf_action.get("task") or "")
+        partial_re = re.compile(
+            r"\b(?:only\s+(?:the\s+)?(?:first|top|last|one|\d+)|"
+            r"(?:the\s+)?first\s+(?:row|file|item|entry|record|\d+)|"
+            r"top\s+\d+|last\s+\d+|limit(?:ed)?\s+to\s+\d+|up\s+to\s+\d+|at\s+most\s+\d+|"
+            r"sample\s+of|subset\s+of|single\s+(?:row|file|item|entry|record))\b",
+            re.I,
+        )
+        if partial_re.search(task):
+            return False
+        exhaustive_re = re.compile(r"\b(?:all|every|complete|exhaustive|full|entire)\b", re.I)
+        if len(listing) == 1:
+            return bool(exhaustive_re.search(task)) and not has_max_items_cap
+        return True
+
+    @staticmethod
     def _full_listing_input_names(node: ast.AST, filter_inputs: set[str], raw_inputs: dict[str, Any],
                                   root: str, receipt_output: list[Any], inputs: dict[str, Any]) -> bool:
-        """True only when the membership expression directly inspects the full, unsliced leaf listing."""
+        """True only when the membership expression directly scans the full, unsliced/untruncated leaf listing."""
         full_refs = {f"@{root}", f"@{root}.output"}
         valid_names = {
             name for name in filter_inputs
@@ -6691,29 +6813,97 @@ class CompassEngine:
         }
         if not valid_names:
             return False
-        # Reject slices/subscripts on the listing name (e.g. rows[:1], rows[0:1]) inside the AST node.
+        parent_map: dict[int, ast.AST] = {}
+        for parent in ast.walk(node):
+            for child in ast.iter_child_nodes(parent):
+                parent_map[id(child)] = parent
+        seen_valid = False
         for child in ast.walk(node):
-            if isinstance(child, ast.Subscript) and isinstance(child.value, ast.Name) and child.value.id in valid_names:
+            if not (isinstance(child, ast.Name) and child.id in valid_names):
+                continue
+            seen_valid = True
+            parent = parent_map.get(id(child))
+            if isinstance(parent, ast.Call):
+                fn = parent.func
+                fn_name = fn.id if isinstance(fn, ast.Name) else ""
+                if fn_name not in {"where", "pluck"} or not parent.args or parent.args[0] is not child:
+                    return False
+                # Reject pre-filtering inside another where(...) before the target match.
+                grandparent = parent_map.get(id(parent))
+                if (isinstance(grandparent, ast.Call) and isinstance(grandparent.func, ast.Name)
+                        and grandparent.func.id == "where" and grandparent.args
+                        and grandparent.args[0] is parent):
+                    return False
+            elif isinstance(parent, ast.comprehension):
+                if parent.iter is not child:
+                    return False
+            elif isinstance(parent, ast.Compare):
+                continue
+            else:
+                # Rejects rows[:1] (Subscript), [first(rows)] (Call(first)/List), take(rows, 1), etc.
                 return False
-        return True
+        return seen_valid
 
     @staticmethod
-    def _literal_absent_in_listing(literal: str, listing: list[Any]) -> bool:
+    def _listing_scalar_values(listing: list[Any]) -> list[str]:
+        out: list[str] = []
+
+        def walk(val: Any) -> None:
+            if isinstance(val, dict):
+                for child in val.values():
+                    walk(child)
+            elif isinstance(val, (list, tuple)):
+                for child in val:
+                    walk(child)
+            elif isinstance(val, (str, int, float)) and not isinstance(val, bool):
+                text = str(val).strip()
+                if text:
+                    out.append(text)
+
+        for row in listing:
+            walk(row)
+        return out
+
+    @classmethod
+    def _literal_absent_in_listing(cls, literal: str, listing: list[Any]) -> bool:
         want = literal.strip().casefold()
         if not want:
             return False
-        for row in listing:
-            if isinstance(row, dict):
-                vals = row.values()
-            elif isinstance(row, (list, tuple)):
-                vals = row
-            else:
-                vals = (row,)
-            for v in vals:
-                if isinstance(v, (str, int, float)) and not isinstance(v, bool):
-                    if str(v).strip().casefold() == want:
-                        return False
-        return True
+        return all(val.casefold() != want for val in cls._listing_scalar_values(listing))
+
+    @classmethod
+    def _target_absent_in_listing(cls, target: dict[str, Any], listing: list[Any]) -> bool:
+        """Confirm a versioned or named target does not actually appear in the verified receipt listing."""
+        scalars = [val.casefold() for val in cls._listing_scalar_values(listing)]
+        ver = str(target.get("version_key") or "").strip().casefold()
+        if ver:
+            ver_re = re.compile(r"(?<![\w.])v?" + re.escape(ver) + r"(?![\w.])")
+            return not any(ver_re.search(val) for val in scalars)
+        label = str(target.get("label") or target.get("entity") or "").strip().casefold()
+        if not label:
+            return False
+        return all(val != label for val in scalars)
+
+    def _excluded_goal_hosts(self) -> set[str]:
+        hosts: set[str] = set()
+        for receipt in self.receipts:
+            if not isinstance(receipt, dict):
+                continue
+            for candidate in (receipt.get("site"), normalize_host(receipt.get("final_url"))):
+                if isinstance(candidate, str) and candidate.strip():
+                    hosts.add(candidate.strip().casefold())
+        for trace in self.traces:
+            if trace.host:
+                hosts.add(str(trace.host).strip().casefold())
+            action = trace.action if isinstance(trace.action, dict) else {}
+            for candidate in (action.get("site"), normalize_host(action.get("start_url"))):
+                if isinstance(candidate, str) and candidate.strip():
+                    hosts.add(candidate.strip().casefold())
+        for m in re.finditer(r"\b(?:on|at|from)\s+([a-z0-9-]+(?:\.[a-z0-9-]+)+)\b", self._goal_text or "", re.I):
+            hosts.add(m.group(1).casefold())
+        for m in re.finditer(r"https?://([a-z0-9.-]+)", self._goal_text or "", re.I):
+            hosts.add(m.group(1).casefold())
+        return hosts
 
     @staticmethod
     def _legacy_goal_absence_target(literal: str) -> dict[str, Any] | None:
@@ -6735,9 +6925,10 @@ class CompassEngine:
         """Exact goal literals available to one output expression, including constant input operands."""
         candidates: list[dict[str, Any]] = []
         seen: set[str] = set()
+        excluded_hosts = self._excluded_goal_hosts()
 
         def add(value: Any) -> None:
-            if not isinstance(value, str) or not self._goal_literal_present(value, goal_lower):
+            if not isinstance(value, str) or not self._goal_literal_present(value, goal_lower, excluded_hosts=excluded_hosts):
                 return
             target = self._legacy_goal_absence_target(value.strip())
             if target is None or target["key"] in seen:
@@ -6813,9 +7004,10 @@ class CompassEngine:
                     if leaf_trace is None or leaf_trace.action_type not in LEAF_ACTION_TYPES or leaf_trace.status != "ok":
                         continue
                     receipt = leaf_trace.receipt if isinstance(leaf_trace.receipt, dict) else {}
+                    leaf_action = leaf_trace.action if isinstance(leaf_trace.action, dict) else {}
                     listing = receipt.get("output")
-                    if (receipt.get("ok") is True and receipt.get("verified") is True
-                            and isinstance(listing, list) and len(listing) > 0
+                    if (self._leaf_covers_full_listing(leaf_action, receipt)
+                            and isinstance(listing, list)
                             and self._full_listing_input_names(
                                 output_node, filter_inputs, raw_inputs, root, listing, inputs)
                             and self._literal_absent_in_listing(tested_literal, listing)):

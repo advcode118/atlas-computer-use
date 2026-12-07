@@ -269,13 +269,16 @@ def test_binary_indicator_with_constant_test_remains_constant():
     "1 if f'prefix-{row}' else 0",
     "1 if (row or True) else 0",
     "1 if (row or [row]) else 0",
+    "1 if row and False else 0",
+    "1 if row in [] else 0",
+    "1 if row not in [] else 0",
+    "1 if not (row and False) else 0",
 ])
 def test_binary_indicator_rejects_tautological_guards(expr):
-    analysis = analyze(expr, {"row": "alpha"}, {"row": "G"}, {"row": frozenset({"step-1"})})
-
-    assert analysis.value == 1
-    assert analysis.provenance == "C"
-    assert analysis.origin_shape == frozenset()
+    for row_val in ("alpha", ""):
+        analysis = analyze(expr, {"row": row_val}, {"row": frozenset({"step-1"})})
+        assert analysis.provenance == "C"
+        assert analysis.origin_shape == frozenset()
 
 
 def test_whitespace_replace_merges_grounded_count_origin():

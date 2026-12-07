@@ -529,18 +529,31 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
             network.append(url)
     page_evidence = _page_evidence(evidence)
     quotes = _verifier_quotes(page_evidence)
-    # Preserve typed external-block gate summary separately from untrusted page evidence so
-    # Compass never loses typed bot_challenge/sign-in gates or guesses from arbitrary error text.
+    # Preserve typed external-block gate summary and explicit boolean challenge flags separately
+    # from untrusted page evidence so Compass never loses typed bot_challenge/sign-in gates or
+    # guesses from arbitrary error text.
+    challenge_flags = {
+        key: True
+        for key in ("captcha_detected", "turnstile_detected", "human_verification_required")
+        if evidence.get(key) is True
+    }
     raw_ext_block = evidence.get("external_block")
-    external_block_gate = (
-        {
+    if isinstance(raw_ext_block, dict) and raw_ext_block.get("kind"):
+        external_block_gate = {
             "kind": str(raw_ext_block.get("kind") or ""),
             "status": raw_ext_block.get("status"),
             "reason": str(raw_ext_block.get("reason") or "")[:240],
+            **challenge_flags,
         }
-        if isinstance(raw_ext_block, dict) and raw_ext_block.get("kind")
-        else None
-    )
+    elif challenge_flags:
+        external_block_gate = {
+            "kind": "bot_challenge",
+            "status": evidence.get("external_status"),
+            "reason": ", ".join(key.replace("_", " ") for key in sorted(challenge_flags)),
+            **challenge_flags,
+        }
+    else:
+        external_block_gate = None
     # Network/request data lives only in the dedicated safety fields, not in the raw contract copy.
     base["evidence"] = dict(page_evidence)
     if external_block_gate is not None:

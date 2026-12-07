@@ -344,8 +344,12 @@ def test_external_block_hard_stops_rephrased_retry_of_same_read_target():
     assert result.metadata["user_action_required"] is True
 
 
-def test_pronoun_submit_after_intervening_commit_noun_stays_external_commit():
-    task = "Open the search form, fill out the application form, and submit it."
+@pytest.mark.parametrize("task", [
+    "Open the search form, fill out the application form, and submit it.",
+    "Open the search form, fill out a support request, and submit it.",
+    "Open the search form, draft a feedback message, and submit it.",
+])
+def test_pronoun_submit_after_intervening_commit_noun_stays_external_commit(task):
     assert external_commit_intent(task)
     assert classify_effect(task, "read_only") == "external_commit"
 
@@ -565,3 +569,195 @@ def test_replay_snapshot_restores_read_target_tracking():
     assert eng._read_target_external_blocked_keys == {"k1"}
     assert eng._read_target_absent_keys == {"k2"}
     assert eng._read_target_failure_counts == {"k3": 1}
+
+
+def test_hostname_from_goal_cannot_prove_present_file_absent():
+    goal = GNU_GOAL.replace("hello-99.0.0.tar.gz", "hello-2.13.tar.gz")
+    compute = {
+        "type": "compute",
+        "id": "calc-1",
+        "expression": (
+            '{"found": len(where(rows, "name", "==", "ftp.gnu.org")) > 0, '
+            '"file_name": get(first(where(rows, "name", "==", "ftp.gnu.org"), {}), "name", None), '
+            '"last_modified": get(first(where(rows, "name", "==", "ftp.gnu.org"), {}), "last_modified", None), '
+            '"first_file_name": rows[0]["name"], '
+            '"evidence_note": "archive target absent"}'
+        ),
+        "inputs": {"rows": "@step-1.output"},
+        "depends_on": ["step-1"],
+    }
+    finish = {
+        "type": "finish",
+        "id": "finish",
+        "result": GNU_FINISH_RESULT,
+        "sources": ["step-1", "calc-1"],
+        "depends_on": ["calc-1"],
+    }
+    plans = [
+        {"actions": [leaf("step-1", "extract every file row from the exhaustive /gnu/hello/ archive listing"),
+                     compute, finish]},
+    ]
+
+    result = triage(
+        goal,
+        complete=planner(plans),
+        solve_step=lambda spec, model, **kw: receipt(spec, GNU_ROWS),
+        plan_reuse=False,
+        max_finish_repairs=0,
+    )
+
+    assert result.status == "abstained"
+
+
+def test_versioned_target_path_rejects_filtered_listing_like_first_rows():
+    expression = (
+        '{"found": len(where([first(rows)], "version", "==", "99.0.0")) > 0, '
+        '"release_date": get(first(where([first(rows)], "version", "==", "99.0.0"), {}), "date", None), '
+        '"evidence_note": "archive target absent"}'
+    )
+    rows = [
+        {"version": "8.0.0", "date": "2023-03-20"},
+        {"version": "99.0.0", "date": "2026-01-01"},
+    ]
+    plan = {"actions": [
+        leaf("read", "extract every version row from the exhaustive releases index",
+             host="curl.test", url="http://curl.test/releases"),
+        {"type": "compute", "id": "calc", "expression": expression,
+         "inputs": {"rows": "@read.output"}, "depends_on": ["read"]},
+        {"type": "finish", "id": "done",
+         "result": {"found": "@calc.output.found", "release_date": "@calc.output.release_date"},
+         "sources": ["read", "calc"], "depends_on": ["calc"]},
+    ]}
+
+    result = triage(
+        "Check curl version 99.0.0 on curl.test and return found and release_date.",
+        complete=planner([plan]),
+        solve_step=lambda spec, model, **kw: receipt(spec, rows),
+        plan_reuse=False,
+        max_finish_repairs=0,
+    )
+
+    assert result.status == "abstained"
+
+
+def test_partial_first_row_receipt_cannot_prove_directory_wide_absence():
+    compute = {
+        "type": "compute",
+        "id": "calc-1",
+        "expression": gnu_expression('len(where(rows, "name", "==", "hello-99.0.0.tar.gz")) > 0'),
+        "inputs": {"rows": "@step-1.output"},
+        "depends_on": ["step-1"],
+    }
+    finish = {
+        "type": "finish",
+        "id": "finish",
+        "result": GNU_FINISH_RESULT,
+        "sources": ["step-1", "calc-1"],
+        "depends_on": ["calc-1"],
+    }
+    plans = [
+        {"actions": [leaf("step-1", "Extract only the first file row from /gnu/hello/"),
+                     compute, finish]},
+    ]
+
+    result = triage(
+        GNU_GOAL,
+        complete=planner(plans),
+        solve_step=lambda spec, model, **kw: receipt(spec, GNU_ROWS[:1]),
+        plan_reuse=False,
+        max_finish_repairs=0,
+    )
+
+    assert result.status == "abstained"
+
+
+def test_rephrased_unquoted_read_on_same_blocked_subpath_hard_stops():
+    first = leaf("step-1", "Read the price on the pricing page",
+                 host="site.test", url="http://site.test/pricing", task_kind="extract_value")
+    second = leaf("step-2", "Read the pricing page and extract its price",
+                  host="site.test", url="http://site.test/pricing", task_kind="extract_value")
+    plans = [
+        {"actions": [first]},
+        {"actions": [second]},
+        {"actions": [{"type": "abstain", "id": "stop", "result": None, "reason": "blocked"}]},
+    ]
+    calls = []
+
+    def solve(spec, model, **kw):
+        calls.append(spec.id)
+        return external_receipt(spec)
+
+    result = triage(
+        "Read the price from site.test/pricing",
+        complete=planner(plans),
+        solve_step=solve,
+        plan_reuse=False,
+        no_progress_turns=3,
+    )
+
+    assert calls == ["step-1"]
+    by_id = {row["action_id"]: row for row in result.traces}
+    assert by_id["step-2"]["status"] == "skipped"
+
+
+def test_distinct_homepage_reads_sharing_long_prefix_do_not_collide():
+    prefix = "Open the main navigation menu and follow the documented directory path across the portal to inspect " + ("section " * 15)
+    first = leaf("step-1", prefix + "the Pricing page and extract plans",
+                 host="site.test", url="http://site.test/", task_kind="extract_value")
+    second = leaf("step-2", prefix + "the About page and extract company info",
+                  host="site.test", url="http://site.test/", task_kind="extract_value")
+    plans = [
+        {"actions": [first]},
+        {"actions": [second]},
+        {"actions": [{"type": "finish", "id": "done", "result": {"info": "@step-2.output"}}]},
+    ]
+    calls = []
+
+    def solve(spec, model, **kw):
+        calls.append(spec.id)
+        if spec.id == "step-1":
+            return external_receipt(spec)
+        return receipt(spec, "Founded 2020")
+
+    result = triage(
+        "Extract company info from site.test",
+        complete=planner(plans),
+        solve_step=solve,
+        plan_reuse=False,
+    )
+
+    assert calls == ["step-1", "step-2"]
+    assert result.status == "completed", result.reason
+
+
+def test_boolean_captcha_detected_flag_survives_receipt_export():
+    plans = [
+        {"actions": [
+            leaf("read", "read the challenge page", host="one.test", url="http://one.test/item",
+                 task_kind="extract_value"),
+        ]},
+        {"actions": [
+            {"type": "abstain", "id": "stop", "result": None, "reason": "blocked"},
+        ]},
+    ]
+
+    def solve(spec, model, **kw):
+        return receipt(
+            spec,
+            status="external",
+            verified=False,
+            errors=["HTTP 403"],
+            external="HTTP 403",
+            evidence={"captcha_detected": True},
+        )
+
+    result = triage(
+        "read the challenge page",
+        complete=planner(plans),
+        solve_step=solve,
+        plan_reuse=False,
+    )
+
+    assert result.status == "abstained"
+    assert result.metadata["external"] is True
+    assert result.metadata["user_action_required"] is True

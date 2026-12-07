@@ -1578,7 +1578,8 @@ def _binary_indicator_ifexp(node: ast.AST) -> bool:
     return set(values) == {0, 1}
 
 
-def _is_statically_truthy(expr: ast.AST) -> bool:
+def _static_truthiness(expr: ast.AST) -> bool | None:
+    """Return a boolean when ``expr``'s truthiness is statically fixed regardless of observed inputs."""
     if isinstance(expr, ast.Constant):
         return bool(expr.value)
     if isinstance(expr, (ast.List, ast.Tuple, ast.Set)):
@@ -1586,50 +1587,66 @@ def _is_statically_truthy(expr: ast.AST) -> bool:
     if isinstance(expr, ast.Dict):
         return len(expr.keys) > 0
     if isinstance(expr, ast.JoinedStr):
-        return any(isinstance(part, ast.Constant) and bool(part.value) for part in expr.values)
-    if isinstance(expr, ast.Compare) and len(expr.ops) == 1 and len(expr.comparators) == 1:
-        if isinstance(expr.ops[0], (ast.Eq, ast.LtE, ast.GtE, ast.Is)):
-            try:
-                return ast.unparse(expr.left) == ast.unparse(expr.comparators[0])
-            except Exception:  # noqa: BLE001
-                return True
+        if any(isinstance(part, ast.Constant) and bool(part.value) for part in expr.values):
+            return True
+        if all(isinstance(part, ast.Constant) for part in expr.values):
+            return False
+        return None
     if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, ast.Not):
-        inner = expr.operand
-        if isinstance(inner, ast.Constant):
-            return not bool(inner.value)
-        if isinstance(inner, (ast.List, ast.Tuple, ast.Set)):
-            return len(inner.elts) == 0
-        if isinstance(inner, ast.Dict):
-            return len(inner.keys) == 0
-    return False
+        inner = _static_truthiness(expr.operand)
+        return None if inner is None else (not inner)
+    if isinstance(expr, ast.BoolOp):
+        states = [_static_truthiness(value) for value in expr.values]
+        if isinstance(expr.op, ast.And):
+            if any(state is False for state in states):
+                return False
+            if states and all(state is True for state in states):
+                return True
+            return None
+        if isinstance(expr.op, ast.Or):
+            if any(state is True for state in states):
+                return True
+            if states and all(state is False for state in states):
+                return False
+            return None
+    if isinstance(expr, ast.IfExp):
+        test_state = _static_truthiness(expr.test)
+        if test_state is True:
+            return _static_truthiness(expr.body)
+        if test_state is False:
+            return _static_truthiness(expr.orelse)
+        body_state = _static_truthiness(expr.body)
+        else_state = _static_truthiness(expr.orelse)
+        if body_state is not None and body_state == else_state:
+            return body_state
+        return None
+    if isinstance(expr, ast.Compare) and len(expr.ops) == 1 and len(expr.comparators) == 1:
+        op = expr.ops[0]
+        right = expr.comparators[0]
+        if isinstance(op, (ast.In, ast.NotIn)):
+            if isinstance(right, (ast.List, ast.Tuple, ast.Set)) and len(right.elts) == 0:
+                return isinstance(op, ast.NotIn)
+            if isinstance(right, ast.Dict) and len(right.keys) == 0:
+                return isinstance(op, ast.NotIn)
+            if (isinstance(right, ast.Call) and isinstance(right.func, ast.Name)
+                    and right.func.id in {"set", "list", "tuple", "dict"}
+                    and not right.args and not right.keywords):
+                return isinstance(op, ast.NotIn)
+        try:
+            same_operand = ast.unparse(expr.left) == ast.unparse(right)
+        except Exception:  # noqa: BLE001
+            same_operand = False
+        if same_operand:
+            if isinstance(op, (ast.Eq, ast.LtE, ast.GtE, ast.Is)):
+                return True
+            if isinstance(op, (ast.NotEq, ast.Lt, ast.Gt, ast.IsNot)):
+                return False
+    return None
 
 
 def _indicator_test_is_tautological(test: ast.AST) -> bool:
-    """True when a guard is statically truthy/falsy or a self-comparison regardless of observed values."""
-    cur = test
-    while isinstance(cur, ast.UnaryOp) and isinstance(cur.op, ast.Not):
-        cur = cur.operand
-    if isinstance(cur, ast.Constant):
-        return True
-    if isinstance(cur, (ast.List, ast.Tuple, ast.Set)):
-        return True  # empty or non-empty container literal has constant truthiness independent of elements
-    if isinstance(cur, ast.Dict):
-        return True  # dict literal has constant truthiness independent of values
-    if isinstance(cur, ast.JoinedStr):
-        return any(isinstance(part, ast.Constant) and bool(part.value) for part in cur.values)
-    if isinstance(cur, ast.BoolOp):
-        if all(_indicator_test_is_tautological(value) for value in cur.values):
-            return True
-        if isinstance(cur.op, ast.Or) and any(_is_statically_truthy(value) for value in cur.values):
-            return True
-    if isinstance(cur, ast.Compare):
-        if len(cur.ops) == 1 and len(cur.comparators) == 1:
-            try:
-                if ast.unparse(cur.left) == ast.unparse(cur.comparators[0]):
-                    return True
-            except Exception:  # noqa: BLE001
-                return True
-    return False
+    """True when a guard has statically fixed truthiness regardless of observed receipt values."""
+    return _static_truthiness(test) is not None
 
 
 class OriginEvaluator:

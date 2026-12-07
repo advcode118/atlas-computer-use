@@ -1594,11 +1594,10 @@ def external_block_from_documents(documents, title="", text="", final_document=N
     captcha_title = bool(_CHALLENGE_TITLE_WORD_RE.search(clean_title))
     human_text = bool(_CHALLENGE_TEXT_RE.search(clean_text))
     sparse = len(clean_text) <= 2500
-    tiny = len(clean_text) <= 800
-    empty_shell = len(clean_text) < 40
+    empty_shell = len(clean_text) == 0
     bot_challenge = (
         (canonical_title and (sparse or technical_marker or human_text))
-        or (sparse and human_text and (technical_marker or captcha_title or tiny))
+        or (sparse and human_text and (technical_marker or captcha_title or status in EXTERNAL_BLOCK_STATUSES))
         or (sparse and technical_marker and (
             captcha_title or human_text or status in EXTERNAL_BLOCK_STATUSES
             or (dom_marker and empty_shell)
