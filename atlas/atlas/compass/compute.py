@@ -287,6 +287,15 @@ def _replacement_inserts_text(text: Any, old: Any, new: Any, count: Any) -> bool
     return count != 0 and new != "" and old in text
 
 
+def _whitespace_normalizing_replacement(old: Any, new: Any) -> bool:
+    return (
+        isinstance(old, str)
+        and isinstance(new, str)
+        and old != ""
+        and old.strip() == ""
+        and new in {"", " "}
+    )
+
 
 def _text_value(value: Any, caller: str) -> str:
     if not isinstance(value, str):
@@ -1058,6 +1067,41 @@ def _enumerate_values(values: Any, start: Any = 0) -> list[list[Any]]:
 
 _ISO_WEEK_DATE_START_RE = re.compile(r"^\d{4}-?W\d{2}")
 _COMPLETE_ISO_WEEK_DATE_RE = re.compile(r"^\d{4}-?W\d{2}-?[1-7](?:$|[T ])")
+_MONTH_YEAR_ISO_RE = re.compile(r"^(\d{4})-(\d{2})$")
+_MONTH_YEAR_ENGLISH_RE = re.compile(r"^([A-Za-z]+)[.,]?\s+(\d{4})$")
+_MONTH_NAME_VALUES = {
+    "january": 1, "jan": 1,
+    "february": 2, "feb": 2,
+    "march": 3, "mar": 3,
+    "april": 4, "apr": 4,
+    "may": 5,
+    "june": 6, "jun": 6,
+    "july": 7, "jul": 7,
+    "august": 8, "aug": 8,
+    "september": 9, "sept": 9, "sep": 9,
+    "october": 10, "oct": 10,
+    "november": 11, "nov": 11,
+    "december": 12, "dec": 12,
+}
+
+
+def _month_year_date(cleaned: str) -> date | None:
+    iso_match = _MONTH_YEAR_ISO_RE.fullmatch(cleaned)
+    if iso_match is not None:
+        try:
+            return date(int(iso_match.group(1)), int(iso_match.group(2)), 1)
+        except ValueError:
+            return None
+    english_match = _MONTH_YEAR_ENGLISH_RE.fullmatch(cleaned)
+    if english_match is None:
+        return None
+    month = _MONTH_NAME_VALUES.get(english_match.group(1).casefold())
+    if month is None:
+        return None
+    try:
+        return date(int(english_match.group(2)), month, 1)
+    except ValueError:
+        return None
 
 
 def _reject_incomplete_iso_week_date(cleaned: str) -> None:
@@ -1074,6 +1118,9 @@ def _date_value(text: Any) -> date:
     if not cleaned:
         raise ComputeError("date value is empty")
     _reject_incomplete_iso_week_date(cleaned)
+    month_year = _month_year_date(cleaned)
+    if month_year is not None:
+        return month_year
     if len(cleaned) == 10:
         try:
             return date.fromisoformat(cleaned)
@@ -1492,6 +1539,45 @@ def _matched_element_origin(shape: Any, values: Any, item: Any) -> frozenset[str
     return _merge_origin_shapes([elements[i] for i in indexes])
 
 
+def _constant_literal_node(node: ast.AST) -> bool:
+    if isinstance(node, ast.Constant):
+        return True
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return all(_constant_literal_node(element) for element in node.elts)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        return _constant_literal_node(node.operand)
+    return False
+
+
+def _constant_membership_container_node(node: ast.AST) -> bool:
+    if isinstance(node, ast.Constant):
+        return isinstance(node.value, str)
+    if not isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return False
+    return all(_constant_literal_node(element) for element in node.elts)
+
+
+def _constant_membership_compare_left(node: ast.AST) -> ast.AST | None:
+    if not isinstance(node, ast.Compare) or len(node.ops) != 1 or len(node.comparators) != 1:
+        return None
+    if not isinstance(node.ops[0], (ast.In, ast.NotIn)):
+        return None
+    if not _constant_membership_container_node(node.comparators[0]):
+        return None
+    return node.left
+
+
+def _binary_indicator_ifexp(node: ast.AST) -> bool:
+    if not isinstance(node, ast.IfExp):
+        return False
+    values = []
+    for branch in (node.body, node.orelse):
+        if not isinstance(branch, ast.Constant) or not _plain_int(branch.value):
+            return False
+        values.append(branch.value)
+    return set(values) == {0, 1}
+
+
 class OriginEvaluator:
     """Value-aware per-path origin interpretation of a compute expression.
 
@@ -1530,6 +1616,8 @@ class OriginEvaluator:
             return _merge_origin_shapes([self.shape(node.body), self.shape(node.orelse)])
         terminal_shape = self.shape(terminal)
         guard_shapes = [self.shape(guard) for guard in guards]
+        if _binary_indicator_ifexp(node):
+            return _merge_origin_shapes(guard_shapes)
         guards_grounded = bool(guard_shapes) and all(
             _origin_shape_state(shape) == "G" for shape in guard_shapes
         )
@@ -1609,6 +1697,10 @@ class OriginEvaluator:
             return out
         if isinstance(node, ast.IfExp):
             return self._ifexp_shape(node)
+        if isinstance(node, ast.Compare):
+            membership_left = _constant_membership_compare_left(node)
+            if membership_left is not None:
+                return _merge_origin_shapes([self.shape(membership_left)])
         if isinstance(node, ast.BoolOp):
             try:
                 for index, value_node in enumerate(node.values):
@@ -1687,6 +1779,14 @@ class OriginEvaluator:
             return receiver_shape
         if _origin_shape_state(receiver_shape) != "G":
             return None
+        if _whitespace_normalizing_replacement(old, new):
+            parameter_shapes = [old_shape, new_shape]
+            if count_node is not None:
+                parameter_shapes.append(self.shape(count_node))
+            parameter_shapes.extend(self.shape(parameter) for parameter in parameter_nodes)
+            if any(_origin_shape_state(shape) == "U" for shape in parameter_shapes):
+                return None
+            return receiver_shape
         if new != "" and _origin_shape_state(new_shape) != "G":
             return None
         shapes = [receiver_shape, old_shape, new_shape]
@@ -2346,6 +2446,9 @@ class ProvenanceEvaluator:
         return True
 
     def _ifexp_shape(self, node: ast.IfExp) -> Any:
+        if _binary_indicator_ifexp(node):
+            test_shape = _shape_replace_goal_labels(self.shape(node.test), "C")
+            return _derive([test_shape])
         terminal, guards, resolved = self._selected_conditional_terminal(node)
         if not resolved or terminal is None:
             test_shape = self.shape(node.test)
@@ -2390,6 +2493,11 @@ class ProvenanceEvaluator:
             return out
         if isinstance(node, ast.IfExp):
             return self._ifexp_shape(node)
+        if isinstance(node, ast.Compare):
+            membership_left = _constant_membership_compare_left(node)
+            if membership_left is not None:
+                left_shape = _shape_replace_goal_labels(self.shape(membership_left), "C")
+                return _derive([left_shape])
         if isinstance(node, ast.BoolOp):
             try:
                 for i, value_node in enumerate(node.values):
@@ -2905,6 +3013,10 @@ class ProvenanceEvaluator:
             return "U"
         if not _shape_grounded(receiver_shape):
             return "U"
+        if _whitespace_normalizing_replacement(old, new):
+            if any(_derive([shape]) == "U" for shape in (old_shape, new_shape)):
+                return "U"
+            return receiver_shape
         if new != "" and not _shape_grounded(new_shape):
             return "U"
         data_shapes = [receiver_shape, old_shape, new_shape]
