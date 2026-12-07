@@ -461,10 +461,103 @@ def _digest_link_relevance(link: dict, keywords: set[str]) -> int:
     return sum(1 for keyword in keywords if keyword in text)
 
 
+_TEXT_DATA_CONTENT_TYPES = {"text/plain", "text/csv", "application/json"}
+
+
+def _content_type_base(content_type: str) -> str:
+    return str(content_type or "").split(";", 1)[0].strip().lower()
+
+
+def _text_data_content_type(content_type: str) -> bool:
+    base = _content_type_base(content_type)
+    return base in _TEXT_DATA_CONTENT_TYPES or base.endswith("+json")
+
+
+def _clip_preview_line(text: str, width: int = 180) -> str:
+    line = str(text or "").replace("\r", "").replace("\x00", "")
+    if len(line) <= width:
+        return line
+    return line[:width].rstrip() + f" … [+{len(line) - width} chars]"
+
+
+def _bounded_line_block(lines: list[str], max_chars: int) -> str:
+    out = []
+    used = 0
+    for line in lines:
+        cost = len(line) + (1 if out else 0)
+        if used + cost > max_chars:
+            marker = "  ... preview truncated ..."
+            if used + len(marker) + (1 if out else 0) <= max_chars:
+                out.append(marker)
+            break
+        out.append(line)
+        used += cost
+    return "\n".join(out)
+
+
+def _preview_rows(rows) -> list[tuple[int | None, str]]:
+    out = []
+    for row in rows or []:
+        number = None
+        text = row
+        if isinstance(row, dict):
+            number = row.get("line")
+            text = row.get("text")
+        elif isinstance(row, (list, tuple)) and len(row) == 2:
+            number, text = row
+        try:
+            number = int(number) if number is not None else None
+        except (TypeError, ValueError):
+            number = None
+        text = _clip_preview_line(str(text or ""))
+        if text:
+            out.append((number, text))
+    return out
+
+
+def _text_data_structure_block(digest: dict) -> str:
+    lines = ["Start-page live structure:"]
+    content_type = _content_type_base(digest.get("content_type"))
+    if content_type:
+        lines.append(f"  content type: {content_type}")
+    total_lines = digest.get("total_lines")
+    total_chars = digest.get("total_chars")
+    if isinstance(total_lines, int) and isinstance(total_chars, int):
+        lines.append(f"  size: {total_lines} lines, {total_chars} chars")
+    delimiter = digest.get("delimiter")
+    if delimiter:
+        shown = "\\t" if delimiter == "\t" else delimiter
+        lines.append(f"  probable delimiter: {json.dumps(shown, ensure_ascii=False)}"
+                     + (f"; columns: {digest.get('column_count')}" if digest.get("column_count") else ""))
+    json_root = str(digest.get("json_root") or "")
+    if json_root:
+        parts = [f"  json root: {json_root}"]
+        if isinstance(digest.get("json_length"), int):
+            parts.append(f"length {digest['json_length']}")
+        keys = [str(k) for k in (digest.get("json_keys") or [])[:24] if str(k)]
+        if keys:
+            parts.append("keys " + json.dumps(keys, ensure_ascii=False))
+        lines.append("; ".join(parts))
+    comment_prefix = str(digest.get("comment_prefix") or "")
+    if comment_prefix:
+        lines.append(f"  comment prefix: {json.dumps(comment_prefix)}")
+    comments = _preview_rows(digest.get("comment_lines"))[:5]
+    if comments:
+        lines.append("  leading comment/header lines (verbatim):")
+        lines.extend(f"    L{n}: {text}" if n is not None else f"    {text}" for n, text in comments)
+    content_rows = _preview_rows(digest.get("content_lines"))[:25]
+    if content_rows:
+        lines.append("  first non-comment content lines (verbatim):")
+        lines.extend(f"    L{n}: {text}" if n is not None else f"    {text}" for n, text in content_rows)
+    return _bounded_line_block(lines, 2500) if len(lines) > 1 else ""
+
+
 def _start_page_structure_block(digest: dict, task_text: str) -> str:
     """Render mapper.py's compact start-page digest as high-signal writer context."""
     if not isinstance(digest, dict):
         return ""
+    if _text_data_content_type(digest.get("content_type")):
+        return _text_data_structure_block(digest)
     lines = ["Start-page live structure:"]
     title = " ".join(str(digest.get("title") or "").split())
     if title:
@@ -623,6 +716,90 @@ def _html_page_digest(html: str, base_url: str) -> dict | None:
     return digest if any(digest.values()) else None
 
 
+def _detect_text_comment_prefix(rows: list[tuple[int, str]]) -> str:
+    counts = Counter()
+    for _number, line in rows[:100]:
+        stripped = line.lstrip()
+        for prefix in ("#", "//", "--"):
+            if stripped.startswith(prefix):
+                counts[prefix] += 1
+                break
+    return counts.most_common(1)[0][0] if counts else ""
+
+
+def _detect_text_delimiter(lines: list[str]) -> tuple[str, int | None]:
+    sample = [line for line in lines[:8] if line.strip()]
+    if not sample:
+        return "", None
+    best = ("", 0, 0)
+    for delimiter in (",", ";", "\t", "|"):
+        counts = [line.count(delimiter) for line in sample]
+        first = counts[0] if counts else 0
+        consistent = sum(1 for count in counts if count > 0 and count == first)
+        positive = sum(1 for count in counts if count > 0)
+        if first > 0 and consistent >= min(2, len(counts)):
+            best = max(best, (delimiter, consistent, positive), key=lambda row: (row[1], row[2], row[0]))
+    delimiter, consistent, _positive = best
+    return (delimiter, sample[0].count(delimiter) + 1) if delimiter and consistent else ("", None)
+
+
+def _json_digest_metadata(body: str) -> dict:
+    try:
+        value = json.loads(body)
+    except (TypeError, ValueError, RecursionError):
+        return {}
+    if isinstance(value, dict):
+        return {"json_root": "object", "json_keys": [str(k) for k in list(value.keys())[:24]]}
+    if isinstance(value, list):
+        out = {"json_root": "array", "json_length": len(value)}
+        first_object = next((row for row in value[:20] if isinstance(row, dict)), None)
+        if first_object:
+            out["json_keys"] = [str(k) for k in list(first_object.keys())[:24]]
+        return out
+    return {"json_root": type(value).__name__}
+
+
+def _text_page_digest(body: str, content_type: str) -> dict | None:
+    text = str(body or "")
+    if not text.strip():
+        return None
+    base = _content_type_base(content_type)
+    lines = text.splitlines()
+    nonempty = [(i + 1, line) for i, line in enumerate(lines) if line.strip()]
+    comment_prefix = _detect_text_comment_prefix(nonempty)
+    comments = [(n, line) for n, line in nonempty if line.lstrip().startswith(comment_prefix)] if comment_prefix else []
+    comment_numbers = {n for n, _line in comments}
+    content_rows = [(n, line) for n, line in nonempty if n not in comment_numbers]
+    is_json = base == "application/json" or base.endswith("+json")
+    delimiter, column_count = (("", None) if is_json
+                               else _detect_text_delimiter([line for _n, line in content_rows]))
+    digest = {
+        "content_type": base,
+        "total_lines": len(lines),
+        "total_chars": len(text),
+        "comment_prefix": comment_prefix,
+        "comment_lines": [{"line": n, "text": _clip_preview_line(line)} for n, line in comments[:5]],
+        "content_lines": [{"line": n, "text": _clip_preview_line(line)} for n, line in content_rows[:25]],
+    }
+    if delimiter:
+        digest["delimiter"] = delimiter
+        digest["column_count"] = column_count
+    if is_json:
+        digest.update(_json_digest_metadata(text))
+    selected = sorted(comments[:5] + content_rows[:25])
+    raw_lines = []
+    used = 0
+    for _n, line in selected:
+        line = _clip_preview_line(line)
+        cost = len(line) + (1 if raw_lines else 0)
+        if used + cost > 2500:
+            break
+        raw_lines.append(line)
+        used += cost
+    digest["text_preview"] = "\n".join(raw_lines)
+    return digest if digest["content_lines"] or digest["comment_lines"] else None
+
+
 def _preview_probe(url: str, timeout: float, allowed_hosts=None) -> dict:
     kwargs = {"timeout": max(0.1, timeout), "include_body": True}
     if allowed_hosts is not None:
@@ -663,6 +840,75 @@ def _robots_allows_preview(url: str, deadline: float, allowed_hosts=None) -> boo
         return True
 
 
+def _www_twin_host_envelope(allowed_hosts):
+    envelope = siteprobe.normalize_allowed_hosts(allowed_hosts)
+    if envelope is None:
+        return None
+    out = set(envelope)
+    for entry in envelope:
+        if entry.startswith("*."):
+            continue
+        parts = siteprobe._host_parts(entry)
+        if parts is None:
+            continue
+        host, port = parts
+        twin = ""
+        if host.startswith("www.") and len(host) > 4 and "." in host[4:]:
+            twin = host[4:]
+        elif "." in host and not host.startswith("www."):
+            twin = "www." + host
+        if twin:
+            out.add(twin + (f":{port}" if port is not None else ""))
+    return tuple(sorted(out))
+
+
+def _direct_text_body_probe(url: str, timeout: float, allowed_hosts=None) -> dict:
+    """Bounded body read for text data content types siteprobe does not retain; redirects are not followed here."""
+    envelope = siteprobe.normalize_allowed_hosts(allowed_hosts)
+    if envelope is not None and not siteprobe.host_allowed(url, envelope):
+        return {}
+    try:
+        import httpx
+        ua = getattr(compiled, "UA", "Mozilla/5.0")
+        with httpx.Client(headers={"User-Agent": ua, "Accept-Language": "en-US,en;q=0.9"},
+                          timeout=max(0.1, timeout), follow_redirects=False) as client:
+            with client.stream("GET", url) as response:
+                if response.status_code != 200:
+                    return {"status": response.status_code, "error": f"HTTP {response.status_code}"}
+                chunks = []
+                remaining = siteprobe.PROBE_BODY_MAX_CHARS
+                for chunk in response.iter_bytes():
+                    if not chunk:
+                        continue
+                    take = chunk[:remaining]
+                    chunks.append(take)
+                    remaining -= len(take)
+                    if remaining <= 0:
+                        break
+                raw = b"".join(chunks)
+                encoding = response.encoding or "utf-8"
+                try:
+                    body = raw.decode(encoding, errors="replace")
+                except (LookupError, TypeError):
+                    body = raw.decode("utf-8", errors="replace")
+                return {"status": response.status_code, "body_text": body,
+                        "content_type": _content_type_base(response.headers.get("content-type", "")),
+                        "final_url": str(response.url)}
+    except Exception as e:  # noqa: BLE001 - the live structure preview is optional
+        return {"status": None, "error": f"{type(e).__name__}: {str(e)[:120]}"}
+
+
+def _htmlish_preview_content(body: str, content_type: str) -> bool:
+    base = _content_type_base(content_type)
+    if not base:
+        return True  # legacy probes without a content type were already treated as HTML
+    if base == "text/html" or base == "application/xhtml+xml" or base.endswith("+html"):
+        return True
+    if base in ("application/xml", "text/xml") or base.endswith("+xml"):
+        return bool(re.search(r"<(?:html|table)(?:\s|/|>)", str(body or "")[:8192], re.I))
+    return False
+
+
 def _live_start_page_digest(start_url: str, site: str | None = None, allowed_hosts=None) -> dict | None:
     """One bounded read-only HTTP preview of the start page, or None. Never raises and never uses auth state."""
     url = str(start_url or "").strip()
@@ -676,7 +922,7 @@ def _live_start_page_digest(start_url: str, site: str | None = None, allowed_hos
         return None
     if site and not same_host(url, auth.split(site)[0]):
         return None
-    envelope = siteprobe.normalize_allowed_hosts(allowed_hosts)
+    envelope = _www_twin_host_envelope(allowed_hosts)
     if envelope is not None and not siteprobe.host_allowed(url, envelope):
         return None
     deadline = time.monotonic() + 3.5
@@ -689,10 +935,23 @@ def _live_start_page_digest(start_url: str, site: str | None = None, allowed_hos
     if probe.get("policy_blocked") or probe.get("verdict") != "ok" or probe.get("status") != 200:
         return None
     body = probe.get("body_text") or ""
-    ctype = str(probe.get("content_type") or "")
-    if ctype and not (ctype.startswith("text/html") or ctype.startswith("text/plain") or ctype.endswith("+html")):
-        return None
-    return _html_page_digest(body, str(probe.get("final_url") or url))
+    ctype = _content_type_base(probe.get("content_type") or "")
+    final_url = str(probe.get("final_url") or url)
+    needs_text_body = _text_data_content_type(ctype) or ctype in ("application/xml", "text/xml") or ctype.endswith("+xml")
+    if not body and needs_text_body:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0.15:
+            return None
+        direct = _direct_text_body_probe(final_url, remaining, allowed_hosts=envelope)
+        if direct.get("status") == 200 and direct.get("body_text"):
+            body = direct.get("body_text") or ""
+            ctype = _content_type_base(direct.get("content_type") or ctype)
+            final_url = str(direct.get("final_url") or final_url)
+    if _htmlish_preview_content(body, ctype):
+        return _html_page_digest(body, final_url)
+    if _text_data_content_type(ctype):
+        return _text_page_digest(body, ctype)
+    return None
 
 def map_context(m: dict, task_text: str, start_url: str, *, live_preview: bool = True,
                 auth_required: bool = False, allowed_hosts=None) -> str:
@@ -945,63 +1204,185 @@ def _shown_prefix(text: str, limit: int) -> str:
     return prefix
 
 
+def _task_section_anchor_phrases(task_text: str, limit: int = 6) -> list[str]:
+    """Multi-word quoted/title/content phrases in the task that can name the target page section."""
+    text = " ".join(str(task_text or "").split())
+    if not text:
+        return []
+    out = []
+    seen = set()
+
+    def add(raw):
+        phrase = " ".join(str(raw or "").strip().strip("\"'`“”‘’.,;:()[]{}<>").split())
+        words = phrase.split()
+        while words and words[0].casefold() in TASK_WINDOW_STOP:
+            words.pop(0)
+        while words and words[-1].casefold() in TASK_WINDOW_STOP:
+            words.pop()
+        if len(words) < 2 or len(words) > 8:
+            return
+        phrase = " ".join(words)
+        content = [w for w in words if len(re.sub(r"[^\w]", "", w)) >= 3 and w.casefold() not in TASK_WINDOW_STOP]
+        if len(content) < 2 or len(phrase) > 120:
+            return
+        key = phrase.casefold()
+        if key not in seen:
+            seen.add(key)
+            out.append(phrase)
+
+    for pattern in (r'"([^"\n]{3,120})"', r"'([^'\n]{3,120})'",
+                    r"“([^”\n]{3,120})”", r"‘([^’\n]{3,120})’"):
+        for match in re.finditer(pattern, text):
+            add(match.group(1))
+    cap_word = r"[A-Z][\w+.-]*"
+    for match in re.finditer(rf"\b{cap_word}(?:\s+{cap_word}){{1,5}}\b", text):
+        add(match.group(0))
+    words = re.findall(r"[A-Za-z0-9][A-Za-z0-9+#.-]*", text)
+    for first, second in zip(words, words[1:]):
+        if (len(first) >= 3 and len(second) >= 3
+                and first.casefold() not in TASK_WINDOW_STOP and second.casefold() not in TASK_WINDOW_STOP):
+            add(f"{first} {second}")
+        if len(out) >= limit:
+            break
+    return out[:limit]
+
+
+def _focused_record_row_indices(count: int) -> list[int]:
+    if count <= 8:
+        return list(range(count))
+    middle = count // 2
+    indices = [0, 1, 2, middle - 1, middle, count - 3, count - 2, count - 1]
+    return list(dict.fromkeys(i for i in indices if 0 <= i < count))
+
+
+def _focused_record_row_values(row) -> list[str]:
+    if not isinstance(row, dict):
+        return [_flat_text(str(row))]
+    values = []
+    for position, value in enumerate(row.values()):
+        if isinstance(value, (dict, list)) or value is None:
+            continue
+        text = _flat_text(str(value))
+        if text:
+            values.append((position, text))
+    values.sort(key=lambda item: (len(item[1]) < 3, -len(item[1]), item[0]))
+    return [text for _position, text in values[:4]]
+
+
+def _focused_list_answer_values(answer: list) -> list[str]:
+    rows = [answer[i] for i in _focused_record_row_indices(len(answer))]
+    per_row = [_focused_record_row_values(row) for row in rows]
+    out = []
+    for depth in range(max((len(values) for values in per_row), default=0)):
+        for values in per_row:
+            if depth < len(values):
+                out.append(values[depth])
+    return out
+
+
 def _focused_verify_excerpt(full_text: str, answer, task, max_chars: int = 12000) -> str:
-    """Bounded verbatim excerpt: header plus ±1500-char windows around answer/scalar/task-term hits."""
+    """Bounded verbatim excerpt: header plus tight windows around answer, section and task-term hits."""
     text = str(full_text or "")
+    try:
+        requested_max = int(max_chars or 12000)
+    except (TypeError, ValueError):
+        requested_max = 12000
+    max_chars = max(1000, requested_max)
+    if isinstance(answer, list) and len(answer) >= 10 and requested_max == 12000:
+        max_chars = max(max_chars, 18000)
     if len(text) <= max_chars:
         return text
-    max_chars = max(1000, int(max_chars or 12000))
-    vals = []
+    needles = []
 
-    def add(x):
+    def add(x, kind):
         x = _flat_text(str(x or ""))
-        if x and x not in vals:
-            vals.append(x)
+        if x and not any(item["text"] == x for item in needles):
+            needles.append({"text": x, "kind": kind})
 
+    answer_values = []
     if isinstance(answer, dict):
         for value in answer.values():
             if not isinstance(value, (dict, list)):
-                add(value)
+                flattened = _flat_text(str(value or ""))
+                if flattened:
+                    answer_values.append(flattened)
     elif isinstance(answer, list):
-        for row in answer[:4]:
-            row_values = list(row.values())[:6] if isinstance(row, dict) else [row]
-            for value in row_values:
-                if not isinstance(value, (dict, list)):
-                    add(value)
+        answer_values = _focused_list_answer_values(answer)
     else:
-        add(answer)
-    evidence_needles = len(vals)
+        flattened = _flat_text(str(answer or ""))
+        if flattened:
+            answer_values.append(flattened)
     task_text = task.get("task", "") if isinstance(task, dict) else str(task or "")
+    for phrase in _task_section_anchor_phrases(task_text):
+        add(phrase, "section")
+    for value in answer_values:
+        add(value, "answer")
     for token in sorted(_content_tokens(task_text), key=len, reverse=True)[:10]:
-        add(token)
+        add(token, "task")
 
     def verbatim_hits(needle):
         # Whitespace-flexible search, but the returned indices always delimit the original, unflattened page text.
-        pattern = re.escape(needle)
-        pattern = pattern.replace(r"\ ", r"\s+")
-        try:
-            rx = re.compile(pattern, re.I)
-        except re.error:
-            return []
-        return [(m.start(), m.end()) for m in rx.finditer(text)]
+        pattern = re.escape(needle).replace(r"\ ", r"\s+")
+        bounded = pattern
+        if re.match(r"^\w", needle):
+            bounded = r"(?<!\w)" + bounded
+        if re.search(r"\w$", needle):
+            bounded += r"(?!\w)"
 
-    windows = [(0, min(len(text), min(1200, max_chars // 4)), -1)]
-    for index, needle in enumerate(vals):
-        priority = 0 if index < evidence_needles else 1
-        for hit_start, hit_end in verbatim_hits(needle):
-            windows.append((max(0, hit_start - 1500), min(len(text), hit_end + 1500), priority))
-    # Select evidence windows before keyword context. Do not merge first: chained keyword hits can otherwise
-    # become one document-sized window and evict the exact answer span. Overlaps are merged after selection.
+        def compile_hits(expr):
+            try:
+                rx = re.compile(expr, re.I)
+            except re.error:
+                return []
+            return [(m.start(), m.end()) for m in rx.finditer(text)]
+
+        if bounded != pattern:
+            hits = compile_hits(bounded)
+            if hits:
+                return hits[:2]
+            if re.fullmatch(r"\w{1,2}", needle):
+                return []
+        return compile_hits(pattern)[:2]
+
+    entries = []
+    for index, item in enumerate(needles):
+        priority = 0 if item["kind"] in ("section", "answer") else 1
+        radius = 1400 if item["kind"] == "section" else 900
+        for hit_order, (hit_start, hit_end) in enumerate(verbatim_hits(item["text"])):
+            entries.append({"start": max(0, hit_start - radius), "end": min(len(text), hit_end + radius),
+                            "priority": priority, "needle": index, "round": hit_order})
+
+    def merged_cost(intervals) -> int:
+        merged = []
+        for start, end in sorted(intervals):
+            if merged and start <= merged[-1][1] + 4:
+                merged[-1][1] = max(merged[-1][1], end)
+            else:
+                merged.append([start, end])
+        return sum(end - start for start, end in merged) + 5 * max(0, len(merged) - 1)
+
     chosen = []
     used = 0
-    for start, end, _priority in sorted(windows, key=lambda row: (row[2], row[0])):
-        cost = end - start + (5 if chosen else 0)
-        if used + cost <= max_chars:
-            chosen.append((start, end))
-            used += cost
-    if not chosen and windows:
-        start, end, _priority = windows[0]
-        chosen.append((start, min(end, start + max_chars)))
+
+    def try_choose(start, end) -> bool:
+        nonlocal used
+        if end <= start:
+            return False
+        before = merged_cost(chosen)
+        after = merged_cost(chosen + [(start, end)])
+        extra = after - before
+        if extra <= 0 or used + extra > max_chars:
+            return False
+        chosen.append((start, end))
+        used = after
+        return True
+
+    try_choose(0, min(len(text), min(1200, max_chars // 4)))
+    for item in sorted(entries, key=lambda row: (row["priority"], row["round"], row["needle"], row["start"])):
+        try_choose(item["start"], item["end"])
+    if not chosen and entries:
+        first = sorted(entries, key=lambda row: (row["priority"], row["round"], row["needle"], row["start"]))[0]
+        chosen.append((first["start"], min(first["end"], first["start"] + max_chars)))
     chosen.sort()
     merged = []
     for start, end in chosen:
@@ -4228,14 +4609,16 @@ def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> 
     verify_res = res
     focused_long_page = len(page_text(res)) > 12000
     if focused_long_page:
-        verify_res = {**res, "final_text": _focused_verify_excerpt(page_text(res), res.get("answer"), task, 12000),
+        answer = res.get("answer")
+        focus_budget = 18000 if isinstance(answer, list) and len(answer) >= 10 else 12000
+        verify_res = {**res, "final_text": _focused_verify_excerpt(page_text(res), answer, task, focus_budget),
                       "full_text": ""}
-        limit = max(limit, 12000)
+        limit = max(limit, focus_budget)
     vin = ("Task: " + str(task['task']) + chr(10)
            + (f"Start URL: {task['start_url']}" + chr(10) if task.get("start_url") else "")
            + (f"Answer format: {task['answer_format']}" + chr(10) if task.get("answer_format") else "")
            + _contract_prompt(spec, verifier=True) + chr(10) + observe_text(verify_res, limit=limit) + tw)
-    max_out = 1200
+    max_out = 900 if isinstance(res.get("answer"), (dict, list)) else 500
     vj = {}
     for _ in range(2):
         v = _llm(model, VERIFIER, vin, what="verify", max_out=max_out, effort=_env_effort("ATLAS_VERIFY_EFFORT", "low"),
@@ -5537,6 +5920,22 @@ def browser_external_reason(block) -> str | None:
     return f"browser observed {kind}"
 
 
+_TIMEOUT_ERROR_PREFIX = re.compile(r"^(?:[\w.]*\.)?(?:TimeoutError|PlaywrightTimeoutError)\s*:", re.I)
+_TIMEOUT_RETRY_TERMINAL_SIGNS = (
+    "SIGN_IN_REQUIRED", "COMMIT_BLOCKED", "POLICY_BLOCKED", "APPROVAL_OVERRUN", "MUTATION_REPEAT_BLOCKED",
+    "GuardError", "SyntaxError", "INFRA_", "intercepting element", "intercepts", "intercepted", "overlay",
+)
+
+
+def _transient_playwright_timeout_error(error) -> bool:
+    """A Playwright wait timeout, never a policy/guard/infra failure that merely mentions a timeout."""
+    text = str(error or "").strip()
+    if not text or not _TIMEOUT_ERROR_PREFIX.match(text):
+        return False
+    folded = text.casefold()
+    return not any(sign.casefold() in folded for sign in _TIMEOUT_RETRY_TERMINAL_SIGNS)
+
+
 def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | None, reuse: bool, legacy: bool,
                   box: dict, shape_id: str | None = None) -> dict:
     t0 = time.perf_counter()
@@ -5792,6 +6191,38 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         timing["browser_run"] = round(timing.get("browser_run", 0.0) + (res.get("run_s") or 0.0), 3)
         out["last_run"] = res
         return res
+
+    def replay_write_observed(res: dict) -> bool:
+        if not isinstance(res, dict) or res.get("write_observed") or out.get("write_observed"):
+            return True
+        raw_attempts = res.get("attempts")
+        units = ([a for a in raw_attempts if isinstance(a, dict)]
+                 if isinstance(raw_attempts, (list, tuple)) and raw_attempts else [res])
+        for unit in units:
+            if unit.get("write_observed"):
+                return True
+            log = unit.get("requests")
+            for req in log if isinstance(log, (list, tuple)) else ():
+                if isinstance(req, dict) and req.get("kind") == "http_write":
+                    return True
+                parts = contract._raw_request_parts(req)
+                if parts is None:
+                    continue
+                method, _url, _navigation = parts
+                if method not in contract._READ_METHODS:
+                    return True
+        return False
+
+    def retry_readonly_timeout_once(path, params, res: dict) -> dict:
+        """One same-script retry for a transient timeout on a provably read-only replay, with no model call."""
+        if (spec.effect_class != "read_only" or is_mutating or stateful_step or out.get("audit_hard_stop")
+                or not isinstance(res, dict) or not _transient_playwright_timeout_error(res.get("error"))
+                or res.get("external_block") or res.get("policy_blocked") or res.get("infra_error")
+                or replay_write_observed(res) or attempt_audit_problem(res)):
+            return res
+        retried = run(path, params)
+        out["transient_timeout_retries"] = int(out.get("transient_timeout_retries") or 0) + 1
+        return retried
 
     def external_stop(res: dict, label: str) -> bool:
         err_text = str(res.get("error") or "")
@@ -6314,6 +6745,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             if out.get("audit_hard_stop"):
                 return done()
             res = run(ix["path"], ix["params"])
+            res = retry_readonly_timeout_once(ix["path"], ix["params"], res)
             out["scripts"].append(ix["path"])
             if external_stop(res, "exact replay"):
                 return done()
@@ -6476,6 +6908,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     out["spec"]["run_used"] = same
                     use = spec_run[2] if same else None
                 res = run(hit["path"], params, use)
+                if verified_binding and not verified_binding.get("verifier_tightened"):
+                    res = retry_readonly_timeout_once(hit["path"], params, res)
                 out["scripts"].append(hit["path"])
                 if external_stop(res, "shape replay"):
                     return done()
