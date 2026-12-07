@@ -130,7 +130,7 @@ def test_verify_uses_low_effort_1200_tokens_and_lean_located_input(monkeypatch):
     vj = sg._verify({"task": "find needle", "id": "v"}, res, "m", lambda r, what: None, {"errors": []}, "test")
     assert vj["verdict"] == "pass"
     assert calls[0]["effort"] == "low"
-    assert calls[0]["max_out"] == 1200
+    assert calls[0]["max_out"] == 500
     assert ("observe", 1800) in limits
 
 

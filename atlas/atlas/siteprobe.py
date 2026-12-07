@@ -31,9 +31,13 @@ INTERSTITIAL_LIMIT = 6000
 
 
 def _is_readable_probe_ctype(ctype: str) -> bool:
-    """True for inline HTML or plain-text responses suitable for single-page HTTP bootstrap."""
+    """True for inline HTML, XHTML, plain-text, CSV, or JSON responses suitable for HTTP bootstrap."""
     base = (ctype or "").split(";", 1)[0].strip().lower()
-    return not base or base in ("text/html", "application/xhtml+xml", "text/plain") or base.endswith("+html")
+    return (
+        not base
+        or base in ("text/html", "application/xhtml+xml", "text/plain", "text/csv", "application/json")
+        or base.endswith(("+html", "+json"))
+    )
 
 
 def _snippet(text: str, m) -> str:

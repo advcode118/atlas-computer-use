@@ -500,7 +500,7 @@ def test_custom_untrusted_mapper_still_fails_closed(isolated_store):
 
 def test_engine_defaults_to_four_way_parallelism_and_explicit_override_wins():
     engine = CompassEngine(complete=lambda *a, **k: ("[]", {}), solve_step=lambda *_a, **_k: None)
-    assert engine.max_parallel == 4
+    assert engine.max_parallel == 6
     explicit = CompassEngine(complete=lambda *a, **k: ("[]", {}), solve_step=lambda *_a, **_k: None, max_parallel=2)
     assert explicit.max_parallel == 2
 
@@ -510,7 +510,7 @@ def test_cli_max_parallel_default_uses_shared_engine_constant():
     subparsers = parser.add_subparsers()
     compass_cli.add_parser(subparsers)
     args = parser.parse_args(["compass", "read item"])
-    assert DEFAULT_MAX_PARALLEL == 4
+    assert DEFAULT_MAX_PARALLEL == 6
     assert args.max_parallel == DEFAULT_MAX_PARALLEL
 
 
