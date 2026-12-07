@@ -101,6 +101,76 @@ def normalize_origin(value: object) -> tuple[str, int | None]:
     return (host, port) if host else ("", None)
 
 
+_SPECIAL_USE_TLDS = {"example", "invalid", "local", "localhost", "onion", "test"}
+
+
+def _ip_literal(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+        return True
+    except ValueError:
+        return False
+
+
+def public_dns_hostname(host: object) -> bool:
+    """True for a multi-label public DNS hostname eligible for exact www./apex aliasing.
+
+    IP literals, loopback names, single-label names, wildcard expressions and special-use TLDs are not
+    public DNS hostnames. In particular, reserved fixture TLDs such as .test and .example keep their
+    historical exact-scope behavior in tests and local deployments.
+    """
+    value = normalize_host(host)
+    if not value or "*" in value:
+        return False
+    base = value[4:] if value.startswith("www.") else value
+    if not base or "." not in base or base == "localhost" or _ip_literal(value) or _ip_literal(base):
+        return False
+    labels = base.split(".")
+    if any(not label for label in labels):
+        return False
+    return labels[-1] not in _SPECIAL_USE_TLDS
+
+
+def www_apex_twin(host: object) -> str:
+    """The one exact www./apex twin for a public DNS hostname, or empty when no twin may be inferred."""
+    value = normalize_host(host)
+    if not public_dns_hostname(value):
+        return ""
+    if value.startswith("www."):
+        return value[4:]
+    return "www." + value
+
+
+def expand_origin_aliases(origins) -> list[tuple[str, int | None]]:
+    """Expand public DNS origins by their exact www./apex twin, keeping ports strict.
+
+    Scheme-derived default web origins are expanded to both 80 and 443 so a public site's ordinary
+    http<->https redirect cannot fail closed. Bare port-independent origins stay port-independent,
+    non-default ports remain exact, and loopback/IP/wildcard/special-use hosts are never aliased.
+    """
+    expanded = []
+
+    def add(host: str, port: int | None) -> None:
+        origin = (host, port)
+        if origin not in expanded:
+            expanded.append(origin)
+
+    for item in origins or []:
+        host, port = normalize_origin(item)
+        if not host:
+            continue
+        add(host, port)
+        twin = www_apex_twin(host)
+        if not twin:
+            continue
+        add(twin, port)
+        if port in (80, 443):
+            other = 443 if port == 80 else 80
+            add(host, other)
+            add(twin, other)
+    return expanded
+
+
 def _host_matches(host: str, pattern: str) -> bool:
     if pattern == host:
         return True

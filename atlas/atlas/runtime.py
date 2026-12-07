@@ -196,8 +196,10 @@ def _egress_hosts_for_script(path: str, key: str | None, params: dict | None, al
     del path  # egress is caller-derived, never parsed from untrusted script source
     del params
     if allowed_hosts is not None:
-        return _coerce_egress_origins(allowed_hosts)
-    return _merge_origins(_key_allowed_hosts(key), _start_url_allowed_hosts(start_url))
+        origins = _coerce_egress_origins(allowed_hosts)
+    else:
+        origins = _merge_origins(_key_allowed_hosts(key), _start_url_allowed_hosts(start_url))
+    return sandbox_proxy.expand_origin_aliases(origins)
 
 
 def _egress_policy_for_script(path: str, key: str | None, params: dict | None, allowed_hosts,
@@ -583,7 +585,7 @@ class _Worker:
 
 
 class _Pool:
-    """ATLAS_WORKERS=N warm workers (default min(4, max(2, cpu_count)): parallel leaves do not serialize behind
+    """ATLAS_WORKERS=N warm workers (default min(6, max(2, cpu_count)): parallel leaves do not serialize behind
     one Chromium). A run takes a free worker (started on first need, up to N) and hands it back; each worker is
     still killed and respawned on its own timeout/crash. Separate processes, not one browser with N contexts:
     worker.py sets the script's env vars process-wide while it runs (ATLAS_PARAMS, cookies), and a timeout kills
@@ -601,7 +603,7 @@ class _Pool:
         self.closed_sessions: set[str] = set()
 
     def _limit(self) -> int:
-        default = min(4, max(2, os.cpu_count() or 2))
+        default = min(6, max(2, os.cpu_count() or 2))
         explicit = os.environ.get("ATLAS_WORKERS")
         if explicit is None or explicit == "":
             return default

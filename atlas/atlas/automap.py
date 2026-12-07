@@ -25,7 +25,7 @@ from html.parser import HTMLParser
 from urllib.parse import urljoin, urlparse
 
 from . import auth, crawl as _crawl, siteprobe, store
-from .sites import is_plain_text_url, safe_site_filename, same_host, seed_denied
+from .sites import DEFAULT_DENY, safe_site_filename, same_host, seed_denied
 
 _LOCKS: dict[str, threading.Lock] = {}
 _GUARD = threading.RLock()
@@ -855,7 +855,7 @@ def _html_bootstrap_page(body: str, final_url: str, requested_url: str, ctype: s
 
 def _bootstrap_content_kind(ctype: str, body: str) -> str:
     base = (ctype or "").split(";", 1)[0].strip().lower()
-    if base == "text/plain":
+    if base in ("text/plain", "text/csv", "application/json"):
         return "text/plain"
     if base in ("text/html", "application/xhtml+xml") or base.endswith("+html"):
         return "html"
@@ -864,10 +864,39 @@ def _bootstrap_content_kind(ctype: str, body: str) -> str:
     return ""
 
 
+_INLINE_STATIC_SEED_EXT = re.compile(r"\.(?:txt|json|csv)$", re.I)
+
+
+def _inline_static_seed_url(url: str) -> bool:
+    """Explicitly named inline documents eligible for the same seed exception as .txt."""
+    try:
+        return bool(_INLINE_STATIC_SEED_EXT.search(urlparse(url).path))
+    except ValueError:
+        return False
+
+
+def _inline_static_seed_denied(cfg: dict, url: str) -> bool:
+    """Deny check for an explicit inline-data seed, ignoring only its document extension.
+
+    Sensitive path and action rules still apply exactly as seed_denied applies them; stripping the
+    extension merely keeps an operator-supplied .json/.csv/.txt document from being rejected as a
+    binary download before the probe's inline content type can be considered.
+    """
+    if cfg.get("deny") != DEFAULT_DENY or not _inline_static_seed_url(url):
+        return seed_denied(cfg, url)
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return seed_denied(cfg, url)
+    extensionless = _INLINE_STATIC_SEED_EXT.sub("", parsed.path, count=1)
+    return seed_denied(cfg, parsed._replace(path=extensionless).geturl())
+
+
 def _bootstrap_allowed_target(cfg: dict, requested_url: str, final_url: str,
                               allowed_hosts: tuple[str, ...] | None) -> bool:
-    """Scope check for the HTTP bootstrap's final URL, with the explicit-seed .txt exception only where
-    the crawler gives that same exception. Redirects otherwise remain subject to the ordinary deny list."""
+    """Scope check for the HTTP bootstrap's final URL, with the explicit-seed inline-document exception
+    only where the crawler gives that same exception. Redirects otherwise remain subject to the ordinary
+    deny list."""
     if allowed_hosts is not None and not siteprobe.host_allowed(final_url, allowed_hosts):
         return False
     canonical = next((u for u in [cfg.get("base_url"), *(cfg.get("seeds") or [])] if u), None)
@@ -876,8 +905,8 @@ def _bootstrap_allowed_target(cfg: dict, requested_url: str, final_url: str,
     if not re.search(cfg["allow"], final_url):
         return False
     same_document = _crawl.canonical_url(final_url) == _crawl.canonical_url(requested_url)
-    explicit_txt = same_document or is_plain_text_url(requested_url)
-    denied = seed_denied(cfg, final_url) if explicit_txt else bool(re.search(cfg["deny"], final_url))
+    explicit_static = same_document or _inline_static_seed_url(requested_url)
+    denied = _inline_static_seed_denied(cfg, final_url) if explicit_static else bool(re.search(cfg["deny"], final_url))
     return not denied
 
 
@@ -890,13 +919,15 @@ def _single_page_bootstrap(site: str, cfg: dict, probe: dict, requested_url: str
     body = probe.get("body_text")
     if not isinstance(body, str) or not body.strip():
         return None, "probe body is empty or unavailable"
+    if siteprobe.verdict(200, probe.get("title") or "", "", body) != "ok":
+        return None, "challenge or interstitial page"
     if urlparse(requested_url).fragment.startswith(("/", "!")):
         return None, "fragment-routed pages require a browser"
     final_url = probe.get("final_url") or probe.get("url") or requested_url
     ctype = (probe.get("content_type") or "").split(";", 1)[0].strip().lower()
     kind = _bootstrap_content_kind(ctype, body)
     if not kind:
-        return None, "content is not inline HTML or text/plain"
+        return None, "content is not inline HTML, XHTML, text, CSV or JSON"
     if not _bootstrap_allowed_target(cfg, requested_url, final_url, allowed_hosts):
         return None, "final URL is outside crawl policy"
     if robots is not None and not robots.allowed(final_url):
@@ -918,7 +949,8 @@ def _single_page_bootstrap(site: str, cfg: dict, probe: dict, requested_url: str
                "robot_delays_by_origin": {origin: delay} if delay else {},
                "last_navigation_monotonic": now,
                "last_navigation_by_origin": {origin: now} if delay else {},
-               "crawl_s": 0.0, "bootstrap": "single_page_http"}
+               "crawl_s": 0.0, "bootstrap": "single_page_http",
+               "crawl_audit": {"complete": True, "total_requests": 1, "write_requests": 0}}
     return payload, ""
 
 
@@ -1009,7 +1041,7 @@ def _seed_in_scope(cfg: dict, url: str, allowed_hosts: tuple[str, ...] | None = 
     canonical = next((u for u in [cfg.get("base_url"), *(cfg.get("seeds") or [])] if u), None)
     if not canonical or not same_host(url, canonical):
         return False
-    return bool(re.search(cfg["allow"], url)) and not seed_denied(cfg, url)
+    return bool(re.search(cfg["allow"], url)) and not _inline_static_seed_denied(cfg, url)
 
 
 def with_seed(cfg: dict, url: str, allowed_hosts: tuple[str, ...] | None = None) -> tuple[dict, bool]:
@@ -1183,7 +1215,7 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
     allow_mutating_seed is an explicit escape hatch for callers that intentionally accept that side effect.
     force=True attempts a fresh map even when an active map exists; callers use it only with staleness evidence."""
     info = {"mapped": False, "external": None, "external_detail": None, "blocks": [], "error": None, "cost": 0.0}
-    envelope = siteprobe.normalize_allowed_hosts(allowed_hosts)
+    envelope = _crawl.expand_allowed_host_aliases(allowed_hosts)
     if envelope is not None and not siteprobe.host_allowed(site.split("#", 1)[0], envelope):
         info["error"] = "host outside operator allowed host scope"
         info["denied"] = True

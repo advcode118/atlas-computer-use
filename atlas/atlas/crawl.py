@@ -14,6 +14,7 @@ from urllib.robotparser import RobotFileParser
 from playwright.sync_api import sync_playwright
 
 from .auth import ctx_kwargs, logged_out
+from .sandbox_proxy import www_apex_twin
 from .siteprobe import host_allowed, normalize_allowed_hosts
 from .sites import is_plain_text_url, same_host, seed_denied, spa_url_key
 
@@ -31,6 +32,31 @@ TERMINAL_EXT = re.compile(
     r"\.(?:pdf|zip|tar|gz|tgz|bz2|xz|7z|rar|csv|tsv|xls|xlsx|doc|docx|ppt|pptx|mp3|mp4|avi|mov|iso|dmg|exe|msi)$",
     re.I,
 )
+
+
+def expand_allowed_host_aliases(allowed_hosts) -> tuple[str, ...] | None:
+    """Canonical operator envelope plus exact public www./apex twins, never wildcard or subdomain widening."""
+    envelope = normalize_allowed_hosts(allowed_hosts)
+    if envelope is None:
+        return None
+    expanded = []
+    for entry in envelope:
+        if entry not in expanded:
+            expanded.append(entry)
+        if entry.startswith("*."):
+            continue  # a wildcard already covers descendants; it must not gain the apex through aliasing
+        try:
+            parsed = urlparse("//" + entry)
+            port = parsed.port
+        except ValueError:
+            continue
+        host = (parsed.hostname or "").lower().rstrip(".")
+        twin = www_apex_twin(host)
+        if twin:
+            alias = twin + (f":{port}" if port is not None else "")
+            if alias not in expanded:
+                expanded.append(alias)
+    return tuple(sorted(expanded))
 
 
 def substitute_probe_term(url: str, term: str, slot: str = "query", input_name: str | None = None) -> tuple[str, bool]:
@@ -840,7 +866,7 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
     probe_submit_wait_ms = int(cfg.get("probe_submit_wait_ms", 800))
     probe_focus_wait_ms = int(cfg.get("probe_focus_wait_ms", 600))
     probe_typing_delay_ms = int(cfg.get("probe_typing_delay_ms", 90))
-    envelope = normalize_allowed_hosts(allowed_hosts if allowed_hosts is not None else cfg.get("allowed_hosts"))
+    envelope = expand_allowed_host_aliases(allowed_hosts if allowed_hosts is not None else cfg.get("allowed_hosts"))
     strict_envelope = envelope is not None
     queue = [canonical_url(u) for u in cfg["seeds"]]
     root_seed = queue[0] if queue else None

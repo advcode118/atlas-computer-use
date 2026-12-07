@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from urllib.parse import urlparse
 
 from ..contract import StepSpec
+from ..sandbox_proxy import public_dns_hostname, www_apex_twin
 
 # Domain-independent irreversible-action vocabulary.  The compass never relies on this list to decide
 # what is true on the web; it only decides when execution must pause for explicit commit approval.
@@ -503,7 +504,7 @@ def _parse_host_reference(value: str | None) -> tuple[tuple[str, int | None] | N
         host, port, scheme = parse_authority(text)
     except ValueError as e:
         return None, str(e), scheme
-    if host.startswith("www."):
+    if host.startswith("www.") and not public_dns_hostname(host):
         host = host[4:]
     return (host, port), None, scheme
 
@@ -514,12 +515,23 @@ def _format_host_port(host_port: tuple[str, int | None]) -> str:
 
 
 def _hostport_within(host_port: tuple[str, int | None], scope_port: tuple[str, int | None]) -> bool:
-    """Exact or subdomain match on one host reference, with a non-default port never widening scope."""
+    """Exact or subdomain match on one host reference, with a non-default port never widening scope.
+
+    A public ``www.`` grant is the exception to ordinary descendant matching: it means only that exact
+    host and its apex twin. Treating it as a bare apex grant here would silently open every sibling
+    subdomain (for example ``admin.example.com``).
+    """
     host, port = host_port
     scope_host, scope_port_value = scope_port
     if port != scope_port_value:
         return False
-    return host == scope_host or host.endswith("." + scope_host)
+    if host == scope_host:
+        return True
+    if host == www_apex_twin(scope_host):
+        return True
+    if scope_host.startswith("www.") and public_dns_hostname(scope_host):
+        return False
+    return host.endswith("." + scope_host)
 
 
 @dataclass(frozen=True)
@@ -598,7 +610,7 @@ class Budgets:
     sanity_max_turns: int = 200
     sanity_max_actions: int = 400
     max_time_s: float = 600.0
-    max_parallel: int = 3
+    max_parallel: int = 6
     hard_max_time_s: float = 1500.0
     mapping_allowance_s: float = 300.0
     progress_credit_s: float = 45.0
