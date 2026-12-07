@@ -115,6 +115,9 @@ Rules:
   Match docs headings with unanchored case-insensitive regex (ignore permalink glyphs like #, ¶; locate section+subsection
   from start-page headings, never by inventing one combined heading name).
   page.wait_for_function(js, arg=val, timeout=5000): never pass arg positionally. Use search_form() for search boxes.
+- ALWAYS use Python raw strings for every JavaScript or regex string: `page.evaluate(r\"\"\"...\"\"\")`,
+  `page.wait_for_function(r\"\"\"...\"\"\", arg=val)`, `re.compile(r"\\d+")`, `re.search(r"\\s+", ...)`.
+  Never put `\\d`, `\\s`, `\\w` or `\\.` in a non-raw Python string.
 - Credentials: never invent a password. When the TASK itself gives one, type it as a string literal in the code (not via params);
   if sign-in is required without task credentials, raise RuntimeError("SIGN_IN_REQUIRED").
 - Stay on-site; no other imports/files/network calls; keep scripts concise (8-25 lines, <40 lines).
@@ -243,6 +246,9 @@ def commit_literal(text: str) -> bool:
 
 
 CREDENTIAL = re.compile(r"(?i)pass(word|wd|code)?\b|type=.?password|credential|secret")
+RAW_STRING_GUARD_HINT = ("use raw strings (r\"\"\"...\"\"\") for every JavaScript/regex string "
+                         "(for example page.evaluate(r\"\"\"...\"\"\") and re.compile(r\"\\d+\")), "
+                         "or escape backslashes (\\s) in JavaScript/regex text")
 
 
 def guard(code: str, task_text: str = "") -> None:
@@ -253,12 +259,10 @@ def guard(code: str, task_text: str = "") -> None:
             compile(code, "<script>", "exec")
         tree = ast.parse(code)
     except SyntaxWarning as e:
-        raise GuardError(f"syntax warning line {e.lineno}: {e.msg}; use raw strings (r\"\"\"...\"\"\") "
-                         "or escape backslashes (\\s) in JavaScript/regex text")
+        raise GuardError(f"syntax warning line {e.lineno}: {e.msg}; {RAW_STRING_GUARD_HINT}")
     except SyntaxError as e:
         if "invalid escape sequence" in str(e.msg) and ("raw string" in str(e.msg) or "escape" in str(e.msg)):
-            raise GuardError(f"syntax warning line {e.lineno}: {e.msg}; use raw strings (r\"\"\"...\"\"\") "
-                             "or escape backslashes (\\s) in JavaScript/regex text")
+            raise GuardError(f"syntax warning line {e.lineno}: {e.msg}; {RAW_STRING_GUARD_HINT}")
         raise GuardError(f"syntax error line {e.lineno}: {e.msg}")
     funcs = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
     # The script is appended to rt's module. Top level holds only imports, defs, classes, assignments and docstrings
@@ -2696,6 +2700,7 @@ def slot_literals(code: str, params: dict | None, start_url: str | None = None,
     a text selector (a:has-text('HDMI')); in a URL only the path and query count (not the site's own host name, and
     never the task's own constant start_url)."""
     values = [str(v).strip() for v in (params or {}).values() if str(v or "").strip()]
+    single_digit_values = {value.casefold() for value in values if len(value) == 1 and value.isdigit()}
     whole_value_pats = []
     for value in values:
         words = [part for part in value.split() if part]
@@ -2732,6 +2737,8 @@ def slot_literals(code: str, params: dict | None, start_url: str | None = None,
         else:
             texts = [v]
         low = " ".join(texts)
+        if low.strip().casefold() in single_digit_values:
+            continue
         # Only the whole slot VALUE as a complete token is hard-coded (including its URL slug spelling). A
         # static prefix that shares one word with a multi-word slot (`doc-` for slot `doc 8`) is the site's
         # URL pattern, not the task value, and remains reusable. Cardinal/ordinal lookup tables are page data,

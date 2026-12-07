@@ -1119,7 +1119,7 @@ ANSWER_AROUND_BATCH_JS = r"""(needles) => {
     if (!original || !folded || seen.has(folded)) continue;
     seen.add(folded);
     wants.push({original, folded});
-    if (wants.length >= 120) break;
+    if (wants.length >= 600) break;
   }
   const chars = [];
   const starts = [];
@@ -1146,7 +1146,7 @@ ANSWER_AROUND_BATCH_JS = r"""(needles) => {
     pos += width;
   }
   const flat = chars.join("");
-  const ranges = [];
+  const hits = [];
   const found = [];
   for (const want of wants) {
     const at = flat.indexOf(want.folded);
@@ -1154,36 +1154,47 @@ ANSWER_AROUND_BATCH_JS = r"""(needles) => {
     const last = Math.min(at + want.folded.length - 1, starts.length - 1);
     const hitStart = starts[at];
     const hitEnd = ends[last];
-    const start = Math.max(0, hitStart - 260);
-    const end = Math.min(raw.length, hitEnd + 260);
-    if (end <= start) continue;
-    ranges.push({start, end, values: [want.original]});
+    hits.push({start: hitStart, end: hitEnd, value: want.original});
     if (!found.includes(want.original)) found.push(want.original);
   }
-  ranges.sort((a, b) => a.start - b.start || a.end - b.end);
-  const merged = [];
-  for (const row of ranges) {
-    const lastRow = merged[merged.length - 1];
-    if (lastRow && row.start <= lastRow.end) {
-      lastRow.end = Math.max(lastRow.end, row.end);
-      for (const value of row.values) if (!lastRow.values.includes(value)) lastRow.values.push(value);
-    } else {
-      merged.push({start: row.start, end: row.end, values: row.values.slice()});
+  hits.sort((a, b) => a.start - b.start || a.end - b.end);
+  const cap = 250000;
+  const mergeGap = 24;
+  const buildRanges = (radius) => {
+    const rows = [];
+    for (const hit of hits) {
+      const start = Math.max(0, hit.start - radius);
+      const end = Math.min(raw.length, hit.end + radius);
+      if (end <= start) continue;
+      const lastRow = rows[rows.length - 1];
+      if (lastRow && start <= lastRow.end + mergeGap) {
+        lastRow.end = Math.max(lastRow.end, end);
+        if (!lastRow.values.includes(hit.value)) lastRow.values.push(hit.value);
+      } else {
+        rows.push({start, end, values: [hit.value]});
+      }
     }
+    return rows;
+  };
+  const rangeChars = (rows) => rows.reduce((total, row) => total + Math.max(0, row.end - row.start), 0);
+  let merged = [];
+  for (const radius of [260, 180, 120, 60, 0]) {
+    merged = buildRanges(radius);
+    if (rangeChars(merged) <= cap || radius === 0) break;
   }
   const snippets = [];
   let total = 0;
   for (const row of merged) {
     let text = raw.slice(row.start, row.end).replace(/^\s+|\s+$/g, "");
     if (!text) continue;
-    if (total + text.length > 100000) {
-      const room = 100000 - total;
+    if (total + text.length > cap) {
+      const room = cap - total;
       if (room < 80) break;
       text = text.slice(0, room);
     }
     snippets.push({text, values: row.values});
     total += text.length;
-    if (total >= 100000) break;
+    if (total >= cap) break;
   }
   return {snippets, found, text_length: raw.length};
 }"""
@@ -1467,6 +1478,12 @@ PAGE_TEXT_JS = r"""() => {
     const el = scored[0][2];
     resultsText = clean(el.innerText || el.textContent || "").slice(0, 20000);
   }
+  const anyNode = (selector) => document.querySelector(selector) !== null;
+  const challengeMarkers = [];
+  if (anyNode(".cf-turnstile, [class*='cf-turnstile'], [id*='cf-turnstile'], [class*='cf-challenge'], [id*='cf-challenge'], iframe[src*='challenges.cloudflare.com'], script[src*='challenges.cloudflare.com']")) challengeMarkers.push("turnstile");
+  if (anyNode(".g-recaptcha, [class*='g-recaptcha'], iframe[src*='recaptcha'], script[src*='recaptcha']")) challengeMarkers.push("recaptcha");
+  if (anyNode(".h-captcha, [class*='h-captcha'], iframe[src*='hcaptcha'], script[src*='hcaptcha']")) challengeMarkers.push("hcaptcha");
+  if (anyNode("altcha-widget, [class*='altcha'], iframe[src*='altcha'], script[src*='altcha']")) challengeMarkers.push("altcha");
   return {
     text: raw.slice(0, 200000),
     all_text: all.slice(0, 200000),
@@ -1482,6 +1499,7 @@ PAGE_TEXT_JS = r"""() => {
     row_texts: rowTexts,
     block_texts: blockTexts,
     results_text: resultsText,
+    challenge_markers: challengeMarkers,
     capture_truncated: captureTruncated
   };
 }"""
@@ -1527,10 +1545,16 @@ BLOCK_TYPES = {"image", "media", "font"}  # never needed to read a page; CSS sta
 EXTERNAL_BLOCK_STATUSES = frozenset({401, 403, 429, 451})
 DOCUMENT_RESPONSE_LIMIT = 50
 _CHALLENGE_TITLE_RE = re.compile(
-    r"^\s*(just a moment|attention required!|security check|verify you are human|client challenge)\b", re.I)
-_CHALLENGE_TITLE_WORD_RE = re.compile(r"\b(?:cloudflare|captcha)\b", re.I)
+    r"^\s*(just a moment|attention required!|security check|verify you are human|client challenge|"
+    r"human verification|checking your browser|robot check|are you a robot)\b", re.I)
+_CHALLENGE_TITLE_WORD_RE = re.compile(r"\b(?:cloudflare|captcha|turnstile|recaptcha|hcaptcha|altcha)\b", re.I)
 _CHALLENGE_TECHNICAL_RE = re.compile(
-    r"cf-(?:chl|challenge|ray|browser-verification)|challenge-platform|g-recaptcha|grecaptcha|hcaptcha", re.I)
+    r"cf-(?:chl|challenge|ray|browser-verification|turnstile)|challenge-platform|challenges\.cloudflare\.com|"
+    r"g-recaptcha|grecaptcha|h-captcha|altcha-widget", re.I)
+_CHALLENGE_TEXT_RE = re.compile(
+    r"verify you are human|verify your humanity|prove you are human|i(?:'|’)m not a robot|i am not a robot|"
+    r"are you a robot|human verification|checking your browser|complete the security check|security check to continue",
+    re.I)
 
 
 def _status_int(value):
@@ -1541,14 +1565,14 @@ def _status_int(value):
     return status if 100 <= status <= 599 else None
 
 
-def external_block_from_documents(documents, title="", text="", final_document=None):
+def external_block_from_documents(documents, title="", text="", final_document=None, dom_markers=None):
     """Deterministic external-block observation from the FINAL browser main-frame document response.
 
     ``documents`` remains the bounded diagnostic history, but an intermediate 403/503 that the script navigated
     past is not the run's final outcome.  Classification therefore inspects ``final_document`` (falling back to
-    the last history row for older callers).  Bot-challenge detection is deliberately narrower: a canonical
-    interstitial title, or Cloudflare/CAPTCHA technical markers paired with the document's status/title.
-    Arbitrary article prose merely mentioning those words never qualifies.
+    the last history row for older callers).  Bot-challenge detection requires interstitial evidence: a canonical
+    title, or a sparse human-verification page with a technical marker/challenge title. Arbitrary article prose
+    merely mentioning those words never qualifies.
     """
     rows = [row for row in (documents or []) if isinstance(row, dict)]
     last = final_document if isinstance(final_document, dict) else (rows[-1] if rows else None)
@@ -1556,21 +1580,30 @@ def external_block_from_documents(documents, title="", text="", final_document=N
         return None
     status = _status_int(last.get("status"))
     url = str(last.get("url") or "")
+    clean_title = " ".join(str(title or "").split())
+    clean_text = " ".join(str(text or "").split())[:20000]
+    canonical_title = bool(_CHALLENGE_TITLE_RE.search(clean_title))
+    dom_marker = bool(dom_markers)
+    technical_marker = dom_marker or bool(_CHALLENGE_TECHNICAL_RE.search(clean_text))
+    captcha_title = bool(_CHALLENGE_TITLE_WORD_RE.search(clean_title))
+    human_text = bool(_CHALLENGE_TEXT_RE.search(clean_text))
+    sparse = len(clean_text) <= 2500
+    tiny = len(clean_text) <= 800
+    bot_challenge = (
+        (canonical_title and (sparse or technical_marker or human_text))
+        or (sparse and human_text and (technical_marker or captcha_title or tiny))
+        or (sparse and technical_marker and (captcha_title or human_text or tiny))
+    )
+    if status is not None and bot_challenge:
+        return {"source": "browser_main_frame", "kind": "bot_challenge", "status": status, "url": url,
+                "title": clean_title[:160],
+                "reason": "browser main-frame navigation ended on a canonical bot-challenge interstitial"}
     if status in EXTERNAL_BLOCK_STATUSES:
         return {"source": "browser_main_frame", "kind": "http_status", "status": status, "url": url,
                 "reason": f"browser main-frame navigation received HTTP {status}"}
     if status is not None and 500 <= status <= 599:
         return {"source": "browser_main_frame", "kind": "server_error", "status": status, "url": url,
                 "reason": f"browser main-frame navigation received HTTP {status}"}
-    clean_title = " ".join(str(title or "").split())
-    clean_text = " ".join(str(text or "").split())[:20000]
-    canonical_title = bool(_CHALLENGE_TITLE_RE.search(clean_title))
-    technical_marker = bool(_CHALLENGE_TECHNICAL_RE.search(clean_text))
-    captcha_title = bool(_CHALLENGE_TITLE_WORD_RE.search(clean_title))
-    if status is not None and ((canonical_title and (technical_marker or status < 500)) or (captcha_title and technical_marker)):
-        return {"source": "browser_main_frame", "kind": "bot_challenge", "status": status, "url": url,
-                "title": clean_title[:160],
-                "reason": "browser main-frame navigation ended on a canonical bot-challenge interstitial"}
     return None
 
 
@@ -1723,7 +1756,7 @@ def _fold_answer_text(value) -> str:
     return " ".join(str(value or "").split()).casefold()
 
 
-def _answer_batch_values(answer, final_text, limit=120):
+def _answer_batch_values(answer, final_text, limit=600):
     """Unique scalar/dict/record answer values absent from the visible final_text head, capped for IPC cost."""
     head = _fold_answer_text(final_text)
     out, seen = [], set()
@@ -1786,7 +1819,7 @@ def _batched_answer_around_text(page, answer, final_text, data, body) -> str:
         text = row.get("text") if isinstance(row, dict) else row
         if isinstance(text, str) and text and text not in snippets:
             snippets.append(text)
-    return "\n...\n".join(snippets)[:100000]
+    return "\n...\n".join(snippets)[:250000]
 
 
 def _external_write_allowance(env):
@@ -3589,11 +3622,14 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         record_identity = _finish_record_identity()
         if record_identity is not None:
             out["record_identity"] = record_identity
+        challenge_markers = []
         try:
             # Same page read as the CU harness (headings first, then main||body innerText, 200,000 chars =
             # PAGE_TEXT_GRADE_CAP) so both arms are graded on identical text. Prompts cap it themselves
             # (scriptgen.observe_text).
             d = page.evaluate(PAGE_TEXT_JS)
+            if isinstance(d, dict) and isinstance(d.get("challenge_markers"), list):
+                challenge_markers = d["challenge_markers"]
             NL = chr(10)
             heading_list = [" ".join(str(h).split()) for h in d.get("headings") or [] if str(h).strip()]
             heads = NL.join(heading_list)
@@ -3634,7 +3670,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             out["final_document_response"] = dict(final_document_response["value"])
         external_block = external_block_from_documents(
             document_responses, title=out.get("final_title") or "", text=out.get("final_text") or "",
-            final_document=final_document_response["value"])
+            final_document=final_document_response["value"], dom_markers=challenge_markers)
         if external_block:
             out["external_block"] = external_block
         ans = out.get("answer")
