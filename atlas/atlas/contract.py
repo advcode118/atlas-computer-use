@@ -1742,16 +1742,18 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
             return True, _grounding_note(context, f"{source} on page {where}")
 
         claimed_url = _resolved_url_key(text, evidence["url"] or None)
-        link = next((row for row in evidence["link_rows"]
-                     if _resolved_url_keys_match(claimed_url, row.get("resolved"))), None)
+        link = (next((row for row in evidence["link_rows"]
+                      if _resolved_url_keys_match(claimed_url, row.get("resolved"))), None)
+                if claimed_url is not None else None)
         if link is None and claimed_url is None:
             # Direct contract callers often have the captured absolute href but no page URL. A root-relative
             # claim is still exactly evidenced by the same path/query on that captured link (case preserved).
             # With page provenance the resolved comparison above is authoritative, so a same-path link on another
             # host can never smuggle in through this fallback.
             claimed_path = _root_relative_url_key(text)
-            link = next((row for row in evidence["link_rows"]
-                         if _path_url_keys_match(claimed_path, _captured_path_url_key(row.get("href")))), None)
+            if claimed_path is not None:
+                link = next((row for row in evidence["link_rows"]
+                             if _path_url_keys_match(claimed_path, _captured_path_url_key(row.get("href")))), None)
         if link is not None:
             link_text = link["text"] or "(no visible link text)"
             _append_page_match(matches_out, evidence, f'{link_text} {link["href"]}', "link")
@@ -2353,43 +2355,33 @@ def answer_page_evidence_excerpts(answer: Any, run: dict, allowed_host: str | No
                     and fold_text(excerpt) not in visible_folded)
         return _snapshot_url_allowed(url, final_url, allowed_host)
 
-    def emitted_count() -> int:
-        """Rows that would actually be exported: duplicates never consume the cap."""
-        seen_keys: set[tuple[str, str]] = set()
-        count = 0
-        for row in rows:
-            if not exportable_row(row):
-                continue
-            key = (row.get("url") or "", str(row.get("excerpt") or ""))
-            if key in seen_keys:
-                continue
-            seen_keys.add(key)
-            count += 1
-        return count
-
+    out: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    seen_values: set[str] = set()
+    processed = 0
     for value in _answer_scalar_texts(answer):
+        if value in seen_values:
+            continue
+        seen_values.add(value)
         parsed = _parse_numeric_value(value)
         _value_grounding_in_pages(value, pages, set(), set(), "receipt evidence", network_rows=[],
                                   parsed_number=parsed if parsed is not None else _PARSE_UNSET,
-                                  raw_downloads=[], raw_quotes=[], matches_out=rows)
-        if emitted_count() >= limit:
-            break
-    out: list[dict] = []
-    seen: set[tuple[str, str]] = set()
-    for row in rows:
-        url = row.get("url") or ""
-        excerpt = str(row.get("excerpt") or "")
-        # Visible final-page text is already exported as final_text/page_excerpt. Attribute/link/title evidence
-        # is not, so it gets its own bounded same-host observed-attribute row when truncation hid it.
-        if not exportable_row(row):
-            continue
-        key = (url, excerpt)
-        if key in seen:
-            continue
-        seen.add(key)
-        out.append({"url": url, "excerpt": excerpt, "source": row.get("source") or "page"})
-        if len(out) >= limit:
-            break
+                                  raw_downloads=[], raw_quotes=[], matches_out=rows, need_note=False)
+        for row in rows[processed:]:
+            url = row.get("url") or ""
+            excerpt = str(row.get("excerpt") or "")
+            # Visible final-page text is already exported as final_text/page_excerpt. Attribute/link/title evidence
+            # is not, so it gets its own bounded same-host observed-attribute row when truncation hid it.
+            if not exportable_row(row):
+                continue
+            key = (url, excerpt)
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append({"url": url, "excerpt": excerpt, "source": row.get("source") or "page"})
+            if len(out) >= limit:
+                return out
+        processed = len(rows)
     return out
 
 
@@ -2578,25 +2570,72 @@ def _final_text_with_answer_provenance(answer: Any, final_text: Any, full_text: 
     base = final_text[:budget]
     if len(final_text) <= budget and not str(full_text or ""):
         return base  # short pages keep the existing export untouched and do no provenance search
-    values = _answer_scalar_texts(answer)
+    values = list(dict.fromkeys(_answer_scalar_texts(answer)))
     if not values:
         return base
 
     separator = "\n...\n"
-    initially_visible = [value for value in values if _folded_answer_in_text(base, value)]
-    missing = [value for value in values if not _folded_answer_in_text(base, value)]
+    rx_cache: dict[str, Any] = {}
+
+    def _get_rx(val: str):
+        if val not in rx_cache:
+            rx_cache[val] = _folded_answer_rx(val)
+        return rx_cache[val]
+
+    def _in_text(text: str, val: str) -> bool:
+        rx = _get_rx(val)
+        return bool(rx is not None and rx.search(text))
+
+    # Record the earliest match end offset in `base` for every initially-visible value:
+    # any value with end <= head_keep is guaranteed to remain in `base[:head_keep]` without rescanning.
+    initially_visible: list[tuple[str, int]] = []
+    missing: list[str] = []
+    for value in values:
+        rx = _get_rx(value)
+        m = rx.search(base) if rx is not None else None
+        if m is not None:
+            initially_visible.append((value, m.end()))
+        else:
+            missing.append(value)
     if not missing:
         return base
 
+    # Sort descending by end offset so checking evicted values only inspects the tail that crosses `head_keep`.
+    initially_visible.sort(key=lambda pair: pair[1], reverse=True)
+    snippet_cache: dict[str, str] = {}
+
     def _find_snippet(value: str) -> str:
-        for source in (final_text, full_text):
-            snippet = _verbatim_answer_window(source, value)
-            if snippet:
-                return snippet
-        return ""
+        if value in snippet_cache:
+            return snippet_cache[value]
+        rx = _get_rx(value)
+        res = ""
+        if rx is not None:
+            for source in (final_text, full_text):
+                src = str(source or "")
+                if not src:
+                    continue
+                match = rx.search(src)
+                if match is None:
+                    continue
+                start, end = match.span()
+                line_start = src.rfind("\n", 0, start) + 1
+                line_end = src.find("\n", end)
+                if line_end < 0:
+                    line_end = len(src)
+                if 0 < line_end - line_start <= (end - start) + (2 * PAGE_EXCERPT_ANSWER_WINDOW_CHARS):
+                    res = src[line_start:line_end].strip(" \t\r\n")
+                else:
+                    res = src[max(0, start - PAGE_EXCERPT_ANSWER_WINDOW_CHARS):
+                              min(len(src), end + PAGE_EXCERPT_ANSWER_WINDOW_CHARS)].strip(" \t\r\n")
+                if res:
+                    break
+        snippet_cache[value] = res
+        return res
 
     chosen: list[str] = []
     seen: set[str] = set()
+    chosen_suffix_len = 0
+    failed_min_len: int | None = None
 
     def _render(snippets: list[str]) -> str:
         if not snippets:
@@ -2605,23 +2644,49 @@ def _final_text_with_answer_provenance(answer: Any, final_text: Any, full_text: 
         head_keep = max(0, budget - len(suffix))
         return base[:head_keep] + suffix
 
+    def _evicted_values(snippets: list[str], suffix_len: int, covered: set[str]) -> list[str]:
+        head_keep = max(0, budget - suffix_len)
+        tail_checked: list[str] = []
+        for vis, end_pos in initially_visible:
+            if end_pos <= head_keep:
+                break
+            if vis not in covered:
+                tail_checked.append(vis)
+        if not tail_checked:
+            return []
+        suffix_text = separator + separator.join(snippets)
+        out_evicted: list[str] = []
+        for vis in tail_checked:
+            if _in_text(suffix_text, vis):
+                covered.add(vis)
+            else:
+                out_evicted.append(vis)
+        return out_evicted
+
     # Never evict a value that was already visible in `base`: before committing each late snippet,
     # also reserve windows for any initially-visible values trimmed off the shortened head, and
     # skip the late snippet if both cannot coexist within `budget`.
     for value in missing:
+        if chosen_suffix_len + len(separator) >= budget:
+            break
         snippet = _find_snippet(value)
         if not snippet or snippet in seen:
             continue
+        if failed_min_len is not None and len(snippet) >= failed_min_len:
+            continue
         trial = list(chosen) + [snippet]
         trial_seen = set(seen) | {snippet}
+        trial_suffix_len = (len(separator) + len(snippet)) if not chosen else (chosen_suffix_len + len(separator) + len(snippet))
+        if trial_suffix_len > budget:
+            failed_min_len = len(snippet) if failed_min_len is None else min(failed_min_len, len(snippet))
+            continue
         ok = True
+        covered: set[str] = set()
         for _ in range(len(initially_visible) + 1):
-            suffix_len = len(separator) + len(separator.join(trial))
-            if suffix_len > budget:
+            if trial_suffix_len > budget:
                 ok = False
                 break
-            candidate = _render(trial)
-            evicted = [vis for vis in initially_visible if not _folded_answer_in_text(candidate, vis)]
+            evicted = _evicted_values(trial, trial_suffix_len, covered)
             if not evicted:
                 break
             progressed = False
@@ -2632,16 +2697,22 @@ def _final_text_with_answer_provenance(answer: Any, final_text: Any, full_text: 
                     break
                 trial.append(vis_snip)
                 trial_seen.add(vis_snip)
+                covered.add(vis)
+                trial_suffix_len += len(separator) + len(vis_snip)
                 progressed = True
+                if trial_suffix_len > budget:
+                    ok = False
+                    break
             if not ok or not progressed:
                 ok = False
                 break
-        if ok:
-            final_suffix_len = len(separator) + len(separator.join(trial))
-            candidate = _render(trial)
-            if final_suffix_len <= budget and all(_folded_answer_in_text(candidate, vis) for vis in initially_visible):
-                chosen = trial
-                seen = trial_seen
+        if ok and trial_suffix_len <= budget and not _evicted_values(trial, trial_suffix_len, covered):
+            chosen = trial
+            seen = trial_seen
+            chosen_suffix_len = trial_suffix_len
+            failed_min_len = None
+        elif trial_suffix_len > budget:
+            failed_min_len = len(snippet) if failed_min_len is None else min(failed_min_len, len(snippet))
     return _render(chosen)
 
 
