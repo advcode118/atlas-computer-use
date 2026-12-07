@@ -130,14 +130,22 @@ _SEARCH_SUBMISSION_RE = re.compile(
     r"(?:search|filter)(?:\s+(?:form|query))?\b",
     re.I,
 )
+_SEARCH_TEXT_FORM_SUBMISSION_RE = re.compile(
+    r"\bsubmit\s+"
+    r"(?:['\"][^'\"]{1,80}['\"]|[A-Za-z0-9][\w+.-]*(?:\s+[A-Za-z0-9][\w+.-]*){0,4})"
+    r"\s+(?:in|into|to|on)\s+(?:the\s+)?(?:[\w-]+\s+){0,3}"
+    r"(?:search|filter|lookup|query)\s+(?:form|box|bar|input|field)\b",
+    re.I,
+)
 _SEARCH_PRONOUN_SUBMIT_RE = re.compile(
     r"\bsubmit(?:\s+(?:it|the\s+form))?(?=\s*(?:$|[.!?;:,\n]|\b(?:and|then|to)\b))",
     re.I,
 )
 _SEARCH_ANTECEDENT_RE = re.compile(r"\b(?:search|filter)\s+(?:form|box|query|bar|input)\b", re.I)
 _NON_SEARCH_COMMIT_NOUN_RE = re.compile(
-    r"\b(?:order|booking|reservation|purchase|payment|checkout|account|registration|"
-    r"application|message|email|comment|post|reply|review|listing|transfer|wire|delete|cancel)\b",
+    r"\b(?:order|booking|reservation|purchase|payment|checkout|account|registration|register|"
+    r"login|log\s*in|signin|sign[-\s]*in|password|passwd|credential|application|message|email|"
+    r"comment|post|reply|review|listing|transfer|wire|delete|cancel)\b",
     re.I,
 )
 # Browser-control wording wraps the commit verb in an imperative UI gesture: "click Submit",
@@ -176,15 +184,30 @@ def _imperative_inside_parenthetical(text: str, start: int) -> bool:
     return bool(_IMPLICIT_IMPERATIVE_PREFIX_RE.search(prefix))
 
 
+def _containing_clause(text: str, start: int) -> str:
+    """The punctuation-delimited clause containing a verb, excluding adjacent clauses/prohibitions."""
+    clause_start = max((m.end() for m in _CLAUSE_BOUNDARY_RE.finditer(text, 0, start)), default=0)
+    boundary = _CLAUSE_BOUNDARY_RE.search(text, start)
+    clause_end = boundary.start() if boundary is not None else len(text)
+    return text[clause_start:clause_end]
+
+
 def _search_form_submission(text: str, start: int) -> bool:
     """Submitting a search/filter query is a read-only lookup, not an outside-world commit."""
-    if _SEARCH_SUBMISSION_RE.match(text, start):
-        return True
-    if not _SEARCH_PRONOUN_SUBMIT_RE.match(text, start):
-        return False
-    sentence_start = max((m.end() for m in _SENTENCE_END_RE.finditer(text, 0, start)), default=0)
-    prefix = text[sentence_start:start]
-    return bool(_SEARCH_ANTECEDENT_RE.search(prefix)) and not _NON_SEARCH_COMMIT_NOUN_RE.search(prefix)
+    direct = bool(
+        _SEARCH_SUBMISSION_RE.match(text, start)
+        or _SEARCH_TEXT_FORM_SUBMISSION_RE.match(text, start)
+    )
+    if not direct:
+        if not _SEARCH_PRONOUN_SUBMIT_RE.match(text, start):
+            return False
+        sentence_start = max((m.end() for m in _SENTENCE_END_RE.finditer(text, 0, start)), default=0)
+        if not _SEARCH_ANTECEDENT_RE.search(text[sentence_start:start]):
+            return False
+    # The exemption is narrow even when broad wording matches: any non-search commit noun in
+    # the same clause makes the action fail closed. Parentheses are separate clauses here, so
+    # a parenthesized prohibition such as "(do not purchase anything)" cannot poison a search.
+    return not _NON_SEARCH_COMMIT_NOUN_RE.search(_containing_clause(text, start))
 
 
 def _commit_verb_positions(text: str, match: re.Match[str]) -> list[int]:

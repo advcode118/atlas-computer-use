@@ -74,7 +74,8 @@ Action types:
    "task_kind":"extract_value|extract_records|navigate|mutate","output_schema":{},"params":{"<slot>":"<verbatim value>"},
    "depends_on":["step-0"]}
    Create a reusable verified action when no listed action fits. Declare only words that genuinely vary and copy their
-   values verbatim from task/start_url. It first ensures the map, then writes and verifies the action. Prefer medium-grain
+   values verbatim from task/start_url. create_action requires at least one declared parameter in params; for 0-param page reads, emit run_step
+   instead of create_action rather than inventing a dummy parameter. It first ensures the map, then writes and verifies the action. Prefer medium-grain
    actions that return all needed records or all metadata fields for one page; never create micro-steps such as "click X"
    or "read one cell". Arithmetic, filtering, ranking and comparison belong in compute, never inside an action.
 6. {"type":"compute","id":"calc-1","expression":"<safe expression>","inputs":{"name":"@step-1.output"},
@@ -84,12 +85,14 @@ Action types:
    startswith, endswith, split, any, all, zip, enumerate, date_iso,
    date_diff_days(later, earlier) and days_between(later, earlier) return (later - earlier).days (use abs(...) for unsigned gaps),
    parse_date, fromisoformat, strptime, re_extract, ascii_hex.
+   re_extract(text, pattern, group=0) takes text FIRST, pattern SECOND; never write re_extract(pattern, text).
    join(items, sep) joins a list of strings with sep.
    For sorted/min/max/sum, key may be a field-path string; pluck(rows, "field") extracts a field list,
    where(rows, "field", "<", value) filters, and get(row, "field", None) reads an optional field cleanly. get also accepts
    an integer list index, replace accepts an optional count, and strip/lstrip/rstrip accept optional chars.
    extract_records output is a top-level list: reference it as @step.output, then index or aggregate its records in compute.
    To rank/order grounded items without list comprehensions, use pluck(sorted([{"v": a_name, "k": a_val}, ...], key="k", reverse=True), "v").
+   In that form, each "v" MUST reference a grounded field from each receipt/record (for example a["name"] or a["title"]), never a bare string literal answer.
    For derived strings or notes (e.g. composite labels or evidence_note), build them in compute with an f-string citing grounded values (e.g. f"{a}_to_{b}" or f"Absent; listing starts with {first}") so provenance stays grounded.
 7. {"type":"finish","id":"finish","result":<final JSON result>,"sources":["step-1","calc-1"]} — only when every web
    fact in result is grounded in successful verified receipts or computes derived from them.
@@ -134,6 +137,8 @@ Planning rules:
   Do not ask the leaf to guess existence in the target's wording, and do not include the target in the raw-row
   extraction task unless it is needed to navigate. An empty filtered result over verified rows is evidence of
   absence; finish or abstain from that evidence rather than rephrasing the same lookup.
+- On cross-site tasks where a secondary host is linked from the initial page rather than spelled out in the goal,
+  first extract the links from the first page and use those verified URLs/hosts, never guessing URLs on an unlisted host.
 - After a leaf abstains or fails, never repeat the same request. Any retry on the same page must materially change
   the request, for example fewer fields or raw records instead of an aggregate; otherwise choose another evidence
   path. A verified not-found/empty extraction is terminal evidence for that target on that page, not a prompt to retry.
@@ -208,6 +213,11 @@ _ABSENCE_NOTE_GRAMMAR_RE = re.compile(
     r"\.?$"
 )
 _ABSENCE_NOTE_GOAL_QUOTED_RE = re.compile(r"['\"]([^'\"]{3,120})['\"]")
+_USER_ACTION_EXTERNAL_RE = re.compile(
+    r"(?i)(?<!\w)(?:captcha|turnstile|verify\s+(?:that\s+)?you\s+(?:are\s+)?human|verify\s+you\s+are\s+human|"
+    r"human\s+verification|bot[-_ ]challenge|cloudflare\s+(?:turnstile|challenge)|are\s+you\s+a\s+robot|robot\s+challenge|"
+    r"needs_sign_in|sign[-_ ]?in(?:\s+required)?|login\s+required|authentication\s+required|auth\s+required)(?!\w)"
+)
 _CLAUDE_LEAF_IDS = {"claude-opus-5-5": "claude-opus", "claude-sonnet-5-5": "claude-sonnet"}
 LEAF_ACTION_TYPES = frozenset({"run_step", "call_action", "create_action"})
 REPLAYABLE_ACTION_TYPES = frozenset({"inspect_site", "ensure_map", "run_step", "call_action", "compute"})
@@ -1146,6 +1156,7 @@ class CompassEngine:
         self._read_failure_fingerprints: set[str] = set()
         self._read_target_failure_counts: dict[str, int] = {}
         self._read_target_absent_keys: set[str] = set()
+        self._read_target_external_blocked_keys: set[str] = set()
         self._read_receipt_cache: dict[str, dict[str, Any]] = {}
         self._write_locks: dict[str, dict[str, Any]] = {}
         self._approval_override: dict[str, Any] | None = None
@@ -3087,6 +3098,63 @@ class CompassEngine:
             return "external"
         return None
 
+    @classmethod
+    def _receipt_user_action_cause(cls, receipt: dict[str, Any]) -> str | None:
+        """Human-action gate carried by one receipt (CAPTCHA/challenge/sign-in), or None."""
+        if not isinstance(receipt, dict):
+            return None
+        status = str(receipt.get("status") or "").strip().casefold()
+        raw = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
+        texts: list[str] = []
+
+        def add_text(value: Any) -> None:
+            if isinstance(value, str) and value.strip():
+                texts.append(value.strip())
+
+        add_text(receipt.get("external"))
+        add_text(raw.get("external"))
+        for error in receipt.get("errors") or []:
+            add_text(error)
+        for container in (receipt.get("evidence"), raw.get("evidence")):
+            if not isinstance(container, dict):
+                continue
+            block = container.get("external_block")
+            if isinstance(block, dict):
+                add_text(block.get("kind"))
+                add_text(block.get("reason"))
+            for key in ("captcha_detected", "turnstile_detected", "human_verification_required"):
+                if container.get(key):
+                    texts.append(key.replace("_", " "))
+        combined = " ".join(texts)
+        if status != "needs_sign_in" and not _USER_ACTION_EXTERNAL_RE.search(combined):
+            return None
+        external_cause = cls._receipt_external_block_cause(receipt)
+        if external_cause and external_cause != "external":
+            return external_cause
+        first_error = next((text for text in texts if text), None)
+        if first_error:
+            return first_error
+        if status == "needs_sign_in":
+            return "sign-in required"
+        return external_cause or "user action required"
+
+    def _all_attempts_user_action_blocked(self) -> tuple[bool, str | None]:
+        """Whether every dispatched leaf attempt stopped at a human-only access gate."""
+        if not self.receipts or any(not isinstance(receipt, dict) for receipt in self.receipts):
+            return False, None
+        causes: list[str] = []
+        for receipt in self.receipts:
+            if receipt.get("ok") is True:
+                return False, None
+            cause = self._receipt_user_action_cause(receipt)
+            if cause is None:
+                return False, None
+            causes.append(cause)
+        if not causes:
+            return False, None
+        reason = next((cause for cause in causes if cause != "user action required"), causes[0])
+        return True, _clip_text(reason, 500)
+
     def _all_attempts_externally_blocked(self) -> tuple[bool, str | None]:
         """Whether every dispatched leaf attempt was externally blocked and none produced evidence."""
         if not self._blocked_hosts_bounded() or not self.receipts:
@@ -4395,6 +4463,13 @@ class CompassEngine:
                 return False
 
         target_key = self._read_target_key(spec)
+        if target_key and target_key in self._read_target_external_blocked_keys:
+            self._record_simple_trace(
+                action, "skipped", host=spec.site,
+                error=("external block already stopped this read-only target on this page; do not retry or rephrase it, "
+                       "report the human/external access requirement instead"),
+            )
+            return False
         if target_key and (target_key in self._read_target_absent_keys
                            or self._read_target_failure_counts.get(target_key, 0) >= 2):
             absent = target_key in self._read_target_absent_keys
@@ -5058,6 +5133,8 @@ class CompassEngine:
         if (target_key and receipt.verified
                 and self._verified_absence_output(receipt.output, receipt.status, receipt.evidence)):
             self._read_target_absent_keys.add(target_key)
+        if target_key and status == "external":
+            self._read_target_external_blocked_keys.add(target_key)
         if target_key and status in {"failed", "abstained"}:
             self._read_target_failure_counts[target_key] = self._read_target_failure_counts.get(target_key, 0) + 1
         self._record_value_trace(action, status=status, output=leaf_output, host=receipt.site or spec.site,
@@ -6476,7 +6553,7 @@ class CompassEngine:
         trace_by_id = {trace.action_id: trace for trace in self.traces}
         for source in sources or ():
             rec = self.values.get(str(source)) or {}
-            if rec.get("type") != "compute" or rec.get("status") != "ok" or rec.get("grounded") is not True:
+            if rec.get("type") != "compute" or rec.get("status") != "ok":
                 continue
             compute_trace = trace_by_id.get(str(source))
             compute_action = compute_trace.action if compute_trace is not None and isinstance(compute_trace.action, dict) else {}
@@ -6565,18 +6642,75 @@ class CompassEngine:
                 matches.append(target["key"])
         return matches[0] if len(matches) == 1 else None
 
+    @staticmethod
+    def _goal_literal_present(literal: Any, goal_lower: str) -> bool:
+        """Whether a candidate membership literal appears as one exact goal token/phrase."""
+        text = str(literal or "").strip()
+        if len(text) < 3 or not goal_lower:
+            return False
+        pattern = r"(?<![\w.-])" + re.escape(text.casefold()) + r"(?![\w.-])"
+        return re.search(pattern, goal_lower) is not None
+
+    @staticmethod
+    def _legacy_goal_absence_target(literal: str) -> dict[str, Any] | None:
+        normalized = _normalized_alnum_phrase(literal)
+        if not normalized:
+            return None
+        text = literal.strip()
+        return {
+            "key": normalized,
+            "label": text,
+            "entity": text,
+            "entity_key": normalized,
+            "version_key": None,
+            "hosts": set(),
+        }
+
+    def _legacy_goal_literal_candidates(self, node: ast.AST, goal_lower: str,
+                                        inputs: dict[str, Any], raw_inputs: dict[str, Any]) -> list[dict[str, Any]]:
+        """Exact goal literals available to one output expression, including constant input operands."""
+        candidates: list[dict[str, Any]] = []
+        seen: set[str] = set()
+
+        def add(value: Any) -> None:
+            if not isinstance(value, str) or not self._goal_literal_present(value, goal_lower):
+                return
+            target = self._legacy_goal_absence_target(value.strip())
+            if target is None or target["key"] in seen:
+                return
+            seen.add(target["key"])
+            candidates.append(target)
+
+        for child in ast.walk(node):
+            if isinstance(child, ast.Constant):
+                add(child.value)
+        for name in _ast_input_names(node):
+            if self._input_is_planner_constant(raw_inputs, name):
+                add(inputs.get(name))
+        return candidates
+
+    def _legacy_membership_filter_inputs(self, node: ast.AST, goal_lower: str,
+                                         inputs: dict[str, Any], raw_inputs: dict[str, Any]) -> set[str] | None:
+        """Collection inputs when this exact node is a presence-polarity goal-literal membership test."""
+        for target in self._legacy_goal_literal_candidates(node, goal_lower, inputs, raw_inputs):
+            proof = self._membership_polarity(node, target, inputs, raw_inputs)
+            if proof is not None and proof[0] == "presence":
+                return proof[1]
+        return None
+
     def _compute_membership_absence_grounded(self, sources: frozenset[str] | set[str] | None) -> bool:
-        """True when a cited grounded compute proves a goal-named item is absent from a verified leaf listing."""
+        """True when a cited compute's own false field proves absence from a verified leaf listing."""
         trace_by_id = {trace.action_id: trace for trace in self.traces}
         goal_lower = str(self._goal_text or "").casefold()
         if not goal_lower:
             return False
         for source in sources or ():
             rec = self.values.get(str(source)) or {}
-            if rec.get("type") != "compute" or rec.get("status") != "ok" or rec.get("grounded") is not True:
+            if rec.get("type") != "compute" or rec.get("status") != "ok":
                 continue
             output = rec.get("output")
-            if not self._false_flag_paths(output):
+            false_paths = self._false_flag_paths(output)
+            if not false_paths:
                 continue
             compute_trace = trace_by_id.get(str(source))
             compute_action = (compute_trace.action if compute_trace is not None and isinstance(compute_trace.action, dict)
@@ -6584,38 +6718,47 @@ class CompassEngine:
             expr = str(compute_action.get("expression") or "")
             raw_inputs = compute_action.get("inputs") if isinstance(compute_action.get("inputs"), dict) else {}
             try:
+                inputs = self._resolve_refs(raw_inputs)
+            except ResolutionError:
+                continue
+            if not isinstance(inputs, dict):
+                continue
+            try:
                 tree = ast.parse(expr, mode="eval")
             except (SyntaxError, ValueError):
                 continue
-            # Require a membership/where equality check against a literal that appears verbatim in the goal.
-            goal_literal_found = False
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "where":
-                    if len(node.args) >= 4 and isinstance(node.args[2], ast.Constant) and node.args[2].value == "==":
-                        lit = node.args[3]
-                        if isinstance(lit, ast.Constant) and isinstance(lit.value, str) and len(lit.value) >= 3:
-                            if lit.value.casefold() in goal_lower:
-                                goal_literal_found = True
-                                break
-                elif isinstance(node, ast.Compare) and any(isinstance(op, ast.In) for op in node.ops):
-                    lit = node.left
-                    if isinstance(lit, ast.Constant) and isinstance(lit.value, str) and len(lit.value) >= 3:
-                        if lit.value.casefold() in goal_lower:
-                            goal_literal_found = True
-                            break
-            if not goal_literal_found:
-                continue
-            # Confirm at least one referenced input root is an ok, verified non-empty leaf listing.
-            for ref in raw_inputs.values():
-                if not isinstance(ref, str) or not ref.startswith("@"):
+            for false_path in false_paths:
+                # Grounding is per output path: an unrelated planner literal in a sibling field
+                # neither proves nor poisons this exact false membership field.
+                scoped_shape = _origin_shape_at(rec.get("origin_shape"), list(false_path))
+                origin_paths = self._flatten_origin_shape(scoped_shape)
+                if not origin_paths:
                     continue
-                root = ref.lstrip("@").split(".", 1)[0]
-                leaf_trace = trace_by_id.get(root)
-                if leaf_trace is None or leaf_trace.action_type not in LEAF_ACTION_TYPES or leaf_trace.status != "ok":
+                output_node = _ast_output_node_at_path(tree.body, false_path)
+                if output_node is None:
                     continue
-                receipt = leaf_trace.receipt if isinstance(leaf_trace.receipt, dict) else {}
-                if receipt.get("ok") is True and receipt.get("verified") is True and isinstance(receipt.get("output"), list) and len(receipt["output"]) > 0:
-                    return True
+                filter_inputs = self._legacy_membership_filter_inputs(output_node, goal_lower, inputs, raw_inputs)
+                if not filter_inputs:
+                    continue
+                for origin in origin_paths:
+                    root = self._canonical_origin_path(origin).split(".", 1)[0]
+                    if not self._filter_inputs_include_root(raw_inputs, filter_inputs, root):
+                        continue
+                    input_is_listing = any(
+                        root in self._input_origin_roots(raw_inputs.get(name))
+                        and isinstance(inputs.get(name), (list, tuple))
+                        and len(inputs.get(name) or ()) > 0
+                        for name in filter_inputs
+                    )
+                    if not input_is_listing:
+                        continue
+                    leaf_trace = trace_by_id.get(root)
+                    if leaf_trace is None or leaf_trace.action_type not in LEAF_ACTION_TYPES or leaf_trace.status != "ok":
+                        continue
+                    receipt = leaf_trace.receipt if isinstance(leaf_trace.receipt, dict) else {}
+                    if (receipt.get("ok") is True and receipt.get("verified") is True
+                            and isinstance(receipt.get("output"), list) and len(receipt["output"]) > 0):
+                        return True
         return False
 
     def _untargeted_absence_evidence(self, sources: frozenset[str] | set[str] | None) -> bool:
@@ -7333,11 +7476,20 @@ class CompassEngine:
             reason = str(self._approval_violation.get("error") or "approval violation")
         merged_metadata = dict(metadata or {})
         externally_blocked, external_reason = self._all_attempts_externally_blocked()
+        user_action_blocked, user_action_reason = self._all_attempts_user_action_blocked()
         if externally_blocked and status == "abstained":
             result = None
             merged_metadata["external"] = True
             merged_metadata["external_reason"] = external_reason or "external"
             merged_metadata["blocked_hosts"] = self._blocked_hosts_bounded()
+            merged_metadata["user_action_required"] = bool(user_action_blocked)
+            if user_action_blocked:
+                merged_metadata["user_action_reason"] = user_action_reason or external_reason or "user action required"
+        elif user_action_blocked and status == "abstained":
+            result = None
+            merged_metadata["user_action_required"] = True
+            merged_metadata["user_action_reason"] = user_action_reason or "user action required"
+            merged_metadata["external_reason"] = user_action_reason or "user action required"
         if self._approval_violation is not None:
             merged_metadata["approval_violation"] = dict(self._approval_violation)
         if self._budget_tracker is not None:

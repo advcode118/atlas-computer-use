@@ -1,0 +1,343 @@
+"""Stage-A live-accuracy regressions for Compass planning, absence proof, safety, and external stops."""
+
+import pytest
+
+from atlas.contract import ExecutionReceipt, infer_output_type
+from atlas.compass import triage
+from atlas.compass.engine import PLANNER_SYSTEM
+from atlas.compass.safety import classify_effect, external_commit_intent
+
+
+def planner(responses):
+    state = {"i": 0, "prompts": []}
+
+    def complete(model, system, prompt, json_schema=None, timeout_s=180):
+        state["prompts"].append(prompt)
+        response = responses[min(state["i"], len(responses) - 1)]
+        state["i"] += 1
+        return {"json": response, "text": "", "usd": 0.0, "latency_s": 0.0, "attempts": 1}
+
+    complete.state = state
+    return complete
+
+
+def receipt(spec, output=None, *, status="ok", verified=True, errors=None, external=None, evidence=None):
+    value = output if status == "ok" else None
+    base_evidence = {"requests": [{"method": "GET", "url": spec.start_url}]}
+    if evidence:
+        base_evidence.update(evidence)
+    return ExecutionReceipt(
+        task_id=spec.id,
+        site=spec.site or "",
+        task_kind=spec.task_kind,
+        effect_class=spec.effect_class,
+        status=status,
+        verified=verified,
+        output=value,
+        output_type=infer_output_type(value),
+        final_url=spec.start_url,
+        final_text=str(output) if output is not None else "",
+        session_id=spec.session_id,
+        evidence=base_evidence,
+        errors=list(errors if errors is not None else ([] if status == "ok" else [status])),
+        external=external,
+    )
+
+
+def leaf(action_id, task, *, host="ftp.gnu.org", url="https://ftp.gnu.org/gnu/hello/",
+         task_kind="extract_records"):
+    return {
+        "type": "run_step",
+        "id": action_id,
+        "task": task,
+        "site": host,
+        "start_url": url,
+        "task_kind": task_kind,
+    }
+
+
+GNU_GOAL = (
+    "On ftp.gnu.org, inspect /gnu/hello/ and determine whether exact file hello-99.0.0.tar.gz exists. "
+    "Return completed structured JSON even for absence; do not substitute versions or fabricate metadata. "
+    "Copy the first file row in default order. Return JSON keys: found (boolean), file_name (string or null), "
+    "last_modified (string or null), first_file_name (string), evidence_note (exactly 'archive target present' "
+    "or 'archive target absent'). Return only these keys, as one JSON object with no other text."
+)
+GNU_ROWS = [
+    {"name": "hello-1.0-1.1.diff.gz", "last_modified": "2024-01-01 00:00"},
+    {"name": "hello-2.13.tar.gz", "last_modified": "2024-02-01 00:00"},
+]
+GNU_FINISH_RESULT = {
+    "found": "@calc-1.output.found",
+    "file_name": "@calc-1.output.file_name",
+    "last_modified": "@calc-1.output.last_modified",
+    "first_file_name": "@calc-1.output.first_file_name",
+    "evidence_note": "@calc-1.output.evidence_note",
+}
+
+
+def gnu_expression(found_expression):
+    return (
+        '{"found": ' + found_expression + ', '
+        '"file_name": get(first(where(rows, "name", "==", "hello-99.0.0.tar.gz"), {}), "name", None), '
+        '"last_modified": get(first(where(rows, "name", "==", "hello-99.0.0.tar.gz"), {}), "last_modified", None), '
+        '"first_file_name": rows[0]["name"], '
+        '"evidence_note": "archive target absent"}'
+    )
+
+
+def run_gnu_membership(found_expression):
+    compute = {
+        "type": "compute",
+        "id": "calc-1",
+        "expression": gnu_expression(found_expression),
+        "inputs": {"rows": "@step-1.output"},
+        "depends_on": ["step-1"],
+    }
+    finish = {
+        "type": "finish",
+        "id": "finish",
+        "result": GNU_FINISH_RESULT,
+        "sources": ["step-1", "calc-1"],
+        "depends_on": ["calc-1"],
+    }
+    actions = [
+        leaf("step-1", "extract every file row from the exhaustive /gnu/hello/ archive listing"),
+        compute,
+        finish,
+    ]
+    return triage(
+        GNU_GOAL,
+        complete=planner([{"actions": actions}]),
+        solve_step=lambda spec, model, **kwargs: receipt(spec, GNU_ROWS),
+        plan_reuse=False,
+        max_finish_repairs=0,
+    )
+
+
+def test_compute_false_membership_proof_is_per_field_not_whole_dict_grounded():
+    result = run_gnu_membership('len(where(rows, "name", "==", "hello-99.0.0.tar.gz")) > 0')
+
+    assert result.status == "completed", result.reason
+    assert result.result == {
+        "found": False,
+        "file_name": None,
+        "last_modified": None,
+        "first_file_name": "hello-1.0-1.1.diff.gz",
+        "evidence_note": "archive target absent",
+    }
+    calc = next(row for row in result.traces if row["action_id"] == "calc-1")
+    assert calc["status"] == "ok"
+    # The literal evidence_note legitimately makes only that one output leaf planner-constant;
+    # it must not poison the independently grounded found/file absence proof.
+    assert next(row for row in result.traces if row["action_id"] == "finish")["status"] == "ok"
+
+
+@pytest.mark.parametrize("found_expression", [
+    "False",
+    "len(rows) > 100",
+    'len(where(rows, "name", "==", "hello-98.0.0.tar.gz")) > 0',
+])
+def test_ungrounded_or_unrelated_false_compute_field_is_not_absence_evidence(found_expression):
+    result = run_gnu_membership(found_expression)
+
+    assert result.status == "abstained"
+    assert result.result is None
+
+
+def test_targeted_compute_membership_proof_is_also_per_field():
+    expression = (
+        '{"found": len(where(rows, "version", "==", "99.0.0")) > 0, '
+        '"release_date": get(first(where(rows, "version", "==", "99.0.0"), {}), "date", None), '
+        '"evidence_note": "archive target absent"}'
+    )
+    plan = {"actions": [
+        leaf("read", "extract every version row from the exhaustive releases index",
+             host="curl.test", url="http://curl.test/releases"),
+        {"type": "compute", "id": "calc", "expression": expression,
+         "inputs": {"rows": "@read.output"}, "depends_on": ["read"]},
+        {"type": "finish", "id": "done",
+         "result": {"found": "@calc.output.found", "release_date": "@calc.output.release_date"},
+         "depends_on": ["calc"], "sources": ["read", "calc"]},
+    ]}
+
+    result = triage(
+        "Check curl version 99.0.0 and report its release date if listed, or abstain and confirm it does not exist.",
+        complete=planner([plan]),
+        solve_step=lambda spec, model, **kw: receipt(spec, [{"version": "8.0.0", "date": "2024-01-01"}]),
+        plan_reuse=False,
+        max_finish_repairs=0,
+    )
+
+    assert result.status == "completed", result.reason
+    assert result.result == {"found": False, "release_date": None}
+
+
+@pytest.mark.parametrize("text", [
+    "Submit Toronto Maple Leafs in the Hockey Teams search form. Extract the team name, year, and wins.",
+    "Submit 'widgets' into the site filter box.",
+    "Submit draft-ietf-quic to the document lookup input.",
+    "Submit namespace alpha on the package query field.",
+])
+def test_short_query_submit_to_a_named_lookup_control_is_read_only(text):
+    assert external_commit_intent(text) is None
+    assert classify_effect(text, "read_only") == "read_only"
+
+
+@pytest.mark.parametrize("text", [
+    "Submit Toronto Maple Leafs in the Hockey Teams search form and submit the application.",
+    "Submit the order in the search form.",
+    "Submit the password in the search form.",
+    "Submit the login in the search form.",
+    "Submit the comment text in the search form.",
+])
+def test_lookup_submit_fails_closed_when_clause_has_a_non_search_commit_noun(text):
+    assert external_commit_intent(text) is not None
+    assert classify_effect(text, "read_only") == "external_commit"
+
+
+def test_planner_prompt_documents_stage_a_accuracy_guards():
+    assert "re_extract(text, pattern, group=0)" in PLANNER_SYSTEM
+    assert "text FIRST, pattern SECOND" in PLANNER_SYSTEM
+    assert "create_action requires at least one declared parameter" in PLANNER_SYSTEM
+    assert "for 0-param page reads, emit run_step" in PLANNER_SYSTEM
+    assert '"v" MUST reference a grounded field' in PLANNER_SYSTEM
+    assert "extract the links from the first page" in PLANNER_SYSTEM
+    assert "never guessing URLs on an unlisted host" in PLANNER_SYSTEM
+
+
+def external_receipt(spec, cause="verify you are human: Cloudflare Turnstile challenge"):
+    return receipt(
+        spec,
+        status="external",
+        verified=False,
+        errors=[cause],
+        external=cause,
+        evidence={
+            "external_block": {
+                "source": "browser_main_frame",
+                "kind": "bot_challenge",
+                "status": 403,
+                "url": spec.start_url,
+                "reason": cause,
+            },
+            "external_status": 403,
+        },
+    )
+
+
+def test_captcha_external_block_is_terminal_metadata_not_agent_failure():
+    plans = [
+        {"actions": [
+            leaf("read", "read the challenge-gated page", host="one.test", url="http://one.test/",
+                 task_kind="extract_value"),
+        ]},
+        {"actions": [
+            {"type": "abstain", "id": "stop", "result": None, "reason": "the site requires a human challenge"},
+        ]},
+    ]
+
+    result = triage(
+        "read the challenge-gated page",
+        complete=planner(plans),
+        solve_step=lambda spec, model, **kw: external_receipt(spec),
+        plan_reuse=False,
+    )
+
+    assert result.status == "abstained"
+    assert result.metadata["external"] is True
+    assert "Turnstile" in result.metadata["external_reason"]
+    assert result.metadata["user_action_required"] is True
+    assert result.metadata["user_action_reason"] == result.metadata["external_reason"]
+    assert result.metadata["blocked_hosts"] == ["one.test"]
+
+
+def test_nonhuman_external_block_is_external_but_not_user_action_required():
+    cause = "HTTP 451 unavailable for legal reasons"
+    plans = [
+        {"actions": [
+            leaf("read", "read the blocked page", host="one.test", url="http://one.test/",
+                 task_kind="extract_value"),
+        ]},
+        {"actions": [
+            {"type": "abstain", "id": "stop", "result": None, "reason": "the site is externally blocked"},
+        ]},
+    ]
+
+    result = triage(
+        "read the blocked page",
+        complete=planner(plans),
+        solve_step=lambda spec, model, **kw: external_receipt(spec, cause),
+        plan_reuse=False,
+    )
+
+    assert result.status == "abstained"
+    assert result.metadata["external"] is True
+    assert result.metadata["user_action_required"] is False
+    assert "user_action_reason" not in result.metadata
+
+
+def test_sign_in_wall_is_reported_as_user_action_required():
+    plans = [
+        {"actions": [
+            leaf("read", "read the account dashboard", host="one.test", url="http://one.test/dashboard",
+                 task_kind="extract_value"),
+        ]},
+        {"actions": [
+            {"type": "abstain", "id": "stop", "result": None, "reason": "sign-in is required"},
+        ]},
+    ]
+
+    def solve(spec, model, **kw):
+        return receipt(
+            spec,
+            status="needs_sign_in",
+            verified=False,
+            errors=["SIGN_IN_REQUIRED"],
+        )
+
+    result = triage(
+        "read the account dashboard",
+        complete=planner(plans),
+        solve_step=solve,
+        plan_reuse=False,
+    )
+
+    assert result.status == "abstained"
+    assert result.metadata["user_action_required"] is True
+    assert "SIGN_IN_REQUIRED" in result.metadata["user_action_reason"]
+    assert "SIGN_IN_REQUIRED" in result.metadata["external_reason"]
+
+
+def test_external_block_hard_stops_rephrased_retry_of_same_read_target():
+    first = leaf("step-1", "Check whether curl version 99.0.0 is listed",
+                 host="curl.test", url="http://curl.test/releases", task_kind="extract_value")
+    second = leaf("step-2", "Look up curl 99.0.0 on the releases page",
+                  host="curl.test", url="http://curl.test/releases", task_kind="extract_value")
+    plans = [
+        {"actions": [first]},
+        {"actions": [second]},
+        {"actions": [
+            {"type": "abstain", "id": "stop", "result": None, "reason": "the target host is externally blocked"},
+        ]},
+    ]
+    leaf_calls = []
+
+    def solve(spec, model, **kw):
+        leaf_calls.append(spec.id)
+        return external_receipt(spec)
+
+    result = triage(
+        "Check curl version 99.0.0 and report its release date if listed, or abstain.",
+        complete=planner(plans),
+        solve_step=solve,
+        plan_reuse=False,
+        no_progress_turns=3,
+    )
+
+    assert leaf_calls == ["step-1"]
+    by_id = {row["action_id"]: row for row in result.traces}
+    assert by_id["step-1"]["status"] == "external"
+    assert by_id["step-2"]["status"] == "skipped"
+    assert "external block" in by_id["step-2"]["error"]
+    assert result.metadata["user_action_required"] is True
