@@ -23,6 +23,39 @@ def test_external_commit_intent_obeys_negation_and_ignores_benign_wording():
 
 
 @pytest.mark.parametrize("text", [
+    "Order the three releases chronologically from earliest to latest",
+    "Order the results by price descending",
+    "order the results by date",
+    "order the items ascending",
+    "order the items descending",
+    "order the items alphabetically",
+    "order the items numerically",
+    "order the items in ascending order",
+    "order the items in reverse chronological order",
+    "order the items from earliest to latest",
+    "order the items from lowest to highest",
+])
+def test_ordering_sorting_and_ranking_instructions_are_not_commits(text):
+    assert external_commit_intent(text) is None
+    assert classify_effect(text, "read_only") == "read_only"
+
+
+@pytest.mark.parametrize("text", [
+    "Order a new keyboard and ship it",
+    "order a laptop",
+    "order the product",
+    "Place an order for the item",
+    "order now",
+    "order now by price descending",
+    "Submit the contact form",
+    "submit order",
+])
+def test_commercial_order_and_submission_instructions_remain_commits(text):
+    assert external_commit_intent(text) is not None
+    assert classify_effect(text, "read_only") == "external_commit"
+
+
+@pytest.mark.parametrize("text", [
     "do not select or purchase any item",
     "Do NOT select or purchase any item",
     "don't add to cart or check out",

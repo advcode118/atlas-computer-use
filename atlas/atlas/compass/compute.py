@@ -21,9 +21,9 @@ class ComputeError(ValueError):
     """An expression is outside the safe compute subset or cannot be evaluated."""
 
 
-_MAX_ITEMS = 2000
-MAX_TOTAL_CELLS = 10_000
-_MAX_TEXT = 10000
+_MAX_ITEMS = 5000
+MAX_TOTAL_CELLS = 30_000
+_MAX_TEXT = 25_000
 _MAX_INT_BITS = 4096
 _MAX_ABS_EXPONENT = 12
 _MAX_DEPTH = 32
@@ -215,13 +215,31 @@ _WHERE_OPS = {
     ">=": operator.ge,
     "in": lambda a, b: a in b,
     "not in": lambda a, b: a not in b,
+    "not_in": lambda a, b: a not in b,
+    "startswith": lambda a, b: str(a).startswith(str(b)),
+    "endswith": lambda a, b: str(a).endswith(str(b)),
+    "contains": lambda a, b: str(b) in str(a),
 }
+
+
+def _compiled_where_regex(pattern: Any):
+    pattern, compile_flags = _validate_re_extract_pattern(pattern)
+    try:
+        return re.compile(pattern, compile_flags)
+    except (re.error, ValueError) as e:
+        raise ComputeError(f"invalid where regex pattern: {e}") from e
 
 
 def where(values, path, op, compare_to):
     """Filter records by one field comparison, without lambda/comprehension syntax."""
     values = _bounded_sequence(values, "where")
-    fn = _WHERE_OPS.get(op)
+    if op == "regex":
+        regex = _compiled_where_regex(compare_to)
+
+        def fn(field_value, _target):
+            return regex.search(str(field_value)) is not None
+    else:
+        fn = _WHERE_OPS.get(op)
     if fn is None:
         raise ComputeError(f"where operator {op!r} is not allowed")
     out = []

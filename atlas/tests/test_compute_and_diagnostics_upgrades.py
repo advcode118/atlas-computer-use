@@ -102,7 +102,7 @@ def test_string_helpers_and_split_are_bounded():
     assert evaluate('split("a,b,,c", ",")', {}) == ["a", "b", "", "c"]
     assert evaluate('split("  a  b\tc  ")', {}) == ["a", "b", "c"]
     with pytest.raises(ComputeError):
-        evaluate('split(text, ",")', {"text": "x," * 2000})
+        evaluate('split(text, ",")', {"text": "x," * 5000})
     with pytest.raises(ComputeError):
         evaluate('lower(1)', {})
 
@@ -118,9 +118,9 @@ def test_any_all_zip_enumerate_return_eager_json_values():
     assert evaluate('zip(*lists)', {"lists": [[1, 2], ["a", "b"], [True, False]]}) == [[1, "a", True], [2, "b", False]]
     assert evaluate('enumerate(["a", "b"], start=4)', {}) == [[4, "a"], [5, "b"]]
     with pytest.raises(ComputeError):
-        evaluate('zip(values)', {"values": [list(range(2001))]})
+        evaluate('zip(values)', {"values": [list(range(5001))]})
     with pytest.raises(ComputeError):
-        evaluate('enumerate(values)', {"values": list(range(2001))})
+        evaluate('enumerate(values)', {"values": list(range(5001))})
     with pytest.raises(ComputeError):
         evaluate('enumerate(["a"], start=True)', {})
 

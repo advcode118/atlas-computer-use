@@ -104,7 +104,7 @@ def test_re_extract_rejects_nonstring_and_oversized_patterns_and_text():
     with pytest.raises(ComputeError):
         evaluate('re_extract("abc", "a" * 161)')
     with pytest.raises(ComputeError):
-        evaluate('re_extract(text, "a")', {"text": "x" * 10001})
+        evaluate('re_extract(text, "a")', {"text": "x" * 25001})
 
 
 def test_re_extract_preserves_grounded_provenance_and_origin_but_not_ungrounded_text():

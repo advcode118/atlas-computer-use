@@ -18,6 +18,8 @@ _COMMIT_PATTERNS = [
     r"(?:could|can|would|will)\s+you)\s+)*(?:buy|purchase)\b\s+(?=[\w£$€])",
     r"\bplace\b.{0,24}\border\b(?!\s+(?:of|by)\b)",
     r"\border\s+(?:a|an|any|some|the|this|that|it|one|my|our)\b",
+    r"(?:^|(?<=[.!?;:,\n])|\b(?:and|then)\b)\s*(?:(?:please|kindly|and|then|also|just|so|go\s+and|"
+    r"(?:could|can|would|will)\s+you)\s+)*order\s+now\b",
     r"\b(?:checkout|check\s+out)\b(?:\s+(?:now|the|this|my|our|using|with)\b)?",
     r"\b(?:pay|paying)\b\s+(?:(?:for|with|using|the|a|an)\b|[£$€])",
     r"\b(?:payment|charge|charging|billing)\b.{0,40}\b(?:submit|complete|confirm|finali[sz]e|now)\b",
@@ -125,6 +127,16 @@ _COMMIT_VERB_RE = re.compile(
     r"|\bcheck\s+out\b",
     re.I,
 )
+_ORDERING_DIRECTIVE_RE = re.compile(
+    r"\b(?:chronologically|alphabetically|numerically|ascending|descending)\b"
+    r"|\bin\s+(?:ascending|descending|(?:reverse\s+)?(?:alphabetic(?:al)?|numeric(?:al)?|chronological))\s+order\b"
+    r"|\bby\s+(?:date|price|cost|name|title|size|rating|rank|popularity|relevance|time|timestamp|year|version|number|count)\b"
+    r"|\bfrom\s+(?:the\s+)?(?:earliest|latest|newest|oldest|lowest|highest|smallest|largest|first|last)\s+to\s+"
+    r"(?:the\s+)?(?:earliest|latest|newest|oldest|lowest|highest|smallest|largest|first|last)\b"
+    r"|\b(?:earliest|latest|newest|oldest|lowest|highest|smallest|largest)\s+to\s+"
+    r"(?:earliest|latest|newest|oldest|lowest|highest|smallest|largest)\b",
+    re.I,
+)
 _SEARCH_SUBMISSION_RE = re.compile(
     r"\bsubmit\s+(?:the\s+|a\s+|this\s+)?(?:['\"][^'\"]+['\"]\s+)?(?:[\w-]+\s+){0,3}"
     r"(?:search|filter)(?:\s+(?:form|query))?\b",
@@ -208,6 +220,16 @@ def _containing_clause(text: str, start: int) -> str:
     boundary = _CLAUSE_BOUNDARY_RE.search(text, start)
     clause_end = boundary.start() if boundary is not None else len(text)
     return text[clause_start:clause_end]
+
+
+def _ordering_sort_action(text: str, start: int) -> bool:
+    verb = re.match(r"order\b", text[start:], re.I)
+    if verb is None or re.match(r"order\s+now\b", text[start:], re.I):
+        return False
+    tail_start = start + verb.end()
+    boundary = _CLAUSE_BOUNDARY_RE.search(text, tail_start)
+    tail_end = boundary.start() if boundary is not None else len(text)
+    return bool(_ORDERING_DIRECTIVE_RE.search(text[tail_start:tail_end]))
 
 
 def _search_form_submission(text: str, start: int) -> bool:
@@ -424,6 +446,8 @@ def external_commit_intent(text: str | None) -> str | None:
             if _inside_parenthetical(text, start) and not _imperative_inside_parenthetical(text, start):
                 continue
             if not _objectful_commit_actionable(text, start):
+                continue
+            if _ordering_sort_action(text, start):
                 continue
             if _search_form_submission(text, start):
                 continue
