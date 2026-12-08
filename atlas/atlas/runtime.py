@@ -370,7 +370,8 @@ def _document_response_row(row) -> dict | None:
     for key in ("navigation", "main_frame", "is_navigation", "nav"):
         if row.get(key) is False:
             return None
-    if row.get("attachment") or row.get("download") or row.get("is_download"):
+    if (row.get("attachment") or row.get("download") or row.get("is_download")
+            or row.get("aborted") or row.get("failed") or row.get("error")):
         return None
     headers = row.get("headers")
     if "attachment" in _header_value(headers, "content-disposition").casefold():
@@ -431,41 +432,80 @@ def _normalised_committed_chain(chain_values, landing_url: str, committed_urls: 
     return urls if len(urls) > 1 else []
 
 
-def _chain_from_parent_map(landing: str, child_parent: dict[str, str]) -> list[str]:
-    if landing not in child_parent:
+def _committed_document_status(status: int) -> bool:
+    """Whether a document response status can represent a committing navigation."""
+    return 200 <= status < 300 and status != 204
+
+
+def _terminal_row_committed(row: dict, committed_urls: set[str], host_allowed) -> bool:
+    """Whether THIS response row is both commit-shaped and backed by frame-commit evidence."""
+    url = row.get("url") or ""
+    return bool(url and url in committed_urls and host_allowed(url)
+                and _committed_document_status(row.get("status") or 0))
+
+
+def _nearest_previous_row_index(rows: list[dict], url: str, before: int) -> int:
+    for index in range(before - 1, -1, -1):
+        if rows[index].get("url") == url:
+            return index
+    return -1
+
+
+def _chain_leading_to_row(rows: list[dict], terminal_index: int) -> list[str]:
+    """Explicit redirect predecessors for one terminal row, resolved backwards in capture order.
+
+    A redirect row is linked only to the next response for its target URL. If an earlier response for that
+    same target intervenes (for example a non-committing 204), the redirect is never reused for a later
+    same-URL navigation.
+    """
+    terminal = rows[terminal_index]
+    terminal_url = terminal.get("url") or ""
+    if not terminal_url:
         return []
-    chain = [landing]
-    seen = {landing}
-    current = landing
-    while current in child_parent and len(chain) < _REDIRECT_CHAIN_LIMIT:
-        parent = child_parent[current]
+    chain = [terminal_url]
+    seen = {terminal_url}
+    current_index = terminal_index
+    current_url = terminal_url
+    while len(chain) < _REDIRECT_CHAIN_LIMIT:
+        row = rows[current_index]
+        parent = row.get("redirect_from") or ""
+        if parent == current_url:
+            parent = ""
+        parent_index = -1
+        if parent:
+            parent_index = _nearest_previous_row_index(rows, parent, current_index)
+        else:
+            for index in range(current_index - 1, -1, -1):
+                candidate = rows[index]
+                if candidate.get("url") == current_url:
+                    break
+                if (candidate.get("status") in _REDIRECT_DOCUMENT_STATUSES
+                        and candidate.get("redirect_to") == current_url):
+                    parent = candidate.get("url") or ""
+                    parent_index = index
+                    break
         if not parent or parent in seen:
             break
         chain.append(parent)
         seen.add(parent)
-        current = parent
+        if parent_index < 0:
+            break
+        current_index = parent_index
+        current_url = parent
     chain.reverse()
     return chain if len(chain) > 1 else []
 
 
 def _explicit_chains_from_rows(rows: list[dict], committed_urls: set[str], host_allowed) -> list[list[str]]:
-    """Ordered redirect chains backed only by explicit parentage, never response-array adjacency."""
+    """Ordered redirect chains whose own terminal response committed, never response-array adjacency."""
     chains: list[list[str]] = []
-    child_parent: dict[str, str] = {}
-    for row in rows:
-        parent = row.get("redirect_from")
-        if parent and parent != row["url"]:
-            child_parent.setdefault(row["url"], parent)
-    for row in rows:
-        if row["status"] in _REDIRECT_DOCUMENT_STATUSES and row.get("redirect_to"):
-            child_parent.setdefault(row["redirect_to"], row["url"])
-
-    for row in rows:
+    for index, row in enumerate(rows):
+        if not _terminal_row_committed(row, committed_urls, host_allowed):
+            continue
         chain = _normalised_committed_chain(row.get("redirect_chain") or (), row["url"], committed_urls, host_allowed)
         _append_unique_chain(chains, chain)
-    for landing in child_parent:
-        chain = _chain_from_parent_map(landing, child_parent)
-        chain = _normalised_committed_chain(chain, landing, committed_urls, host_allowed)
+        chain = _chain_leading_to_row(rows, index)
+        chain = _normalised_committed_chain(chain, row["url"], committed_urls, host_allowed)
         _append_unique_chain(chains, chain)
     return chains
 
@@ -1293,6 +1333,18 @@ def prewarm_worker() -> None:
         thread = threading.Thread(target=_prewarm_worker_once, args=(pool,), name="atlas-worker-prewarm", daemon=True)
         _PREWARM_THREAD = thread
         thread.start()
+
+
+def wait_prewarm(timeout: float = 2.0) -> bool:
+    """Join the active prewarm thread for up to ``timeout`` seconds, returning whether it finished."""
+    with _PREWARM_LOCK:
+        thread = _PREWARM_THREAD
+    if thread is None:
+        return True
+    if thread is threading.current_thread():
+        return False
+    thread.join(max(0.0, float(timeout)))
+    return not thread.is_alive()
 
 
 def close_session(session_id: str) -> bool:

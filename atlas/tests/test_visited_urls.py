@@ -389,6 +389,7 @@ def test_receipt_request_location_linkage_promotes_only_a_committed_target():
                 {"method": "GET", "url": old, "navigation": True, "status": 302, "location": final},
                 {"method": "GET", "url": stray, "navigation": True, "status": 302,
                  "location": "https://www.boost.org/never-committed"},
+                {"method": "GET", "url": final, "navigation": True, "status": 200},
             ],
         },
     }

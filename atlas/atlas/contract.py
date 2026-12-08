@@ -8,7 +8,7 @@ import re
 from dataclasses import asdict, dataclass, field, fields as dataclass_fields
 from decimal import Decimal, InvalidOperation
 from typing import Any
-from urllib.parse import urldefrag, urljoin, urlsplit, urlunsplit
+from urllib.parse import unquote, urldefrag, urljoin, urlsplit, urlunsplit
 
 SCHEMA_VERSION = 1
 TASK_KINDS = ("extract_value", "extract_records", "navigate", "mutate")
@@ -260,17 +260,48 @@ class ExecutionReceipt:
             raise ValueError(f"unknown receipt output_type {self.output_type!r}")
 
     def to_dict(self) -> dict:
+        """Public serialized receipt form; internal untruncated captures are deliberately excluded."""
         data = asdict(self)
         if data.get("record_identity") is None:
             data.pop("record_identity", None)
+        data.pop("_raw_final_text", None)
         return data
+
+    def to_public_dict(self) -> dict:
+        """Explicit public-export spelling used by callers that serialize or write JSONL."""
+        return self.to_dict()
+
+    def to_internal_dict(self) -> dict:
+        """In-memory receipt shape, including the untruncated capture needed by engine provenance."""
+        data = self.to_dict()
+        raw = getattr(self, "_raw_final_text", None)
+        if isinstance(raw, str):
+            data["_raw_final_text"] = raw
+        return data
+
+    def __getitem__(self, key: str) -> Any:
+        if key == "_raw_final_text":
+            return getattr(self, key, None)
+        if any(f.name == key for f in dataclass_fields(self)):
+            return getattr(self, key)
+        raise KeyError(key)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        try:
+            return self[key]
+        except KeyError:
+            return default
 
     @classmethod
     def from_dict(cls, data: dict) -> "ExecutionReceipt":
         if not isinstance(data, dict):
             raise TypeError(f"receipt data must be a dict, got {type(data).__name__}")
         names = {f.name for f in dataclass_fields(cls)}
-        return cls(**{k: v for k, v in data.items() if k in names})
+        receipt = cls(**{k: v for k, v in data.items() if k in names})
+        raw = data.get("_raw_final_text")
+        if isinstance(raw, str):
+            receipt._raw_final_text = raw
+        return receipt
 
     @property
     def ok(self) -> bool:
@@ -710,6 +741,46 @@ def schema_field_types(schema: dict | None) -> dict[str, str]:
     return out
 
 
+def _schema_array_type(value: Any) -> bool:
+    """Whether one field type declaration means a JSON array/list."""
+    if isinstance(value, dict):
+        value = value.get("type")
+    return isinstance(value, str) and value.strip().casefold() in {"array", "list"}
+
+
+def schema_field_array_types(schema: dict | None) -> set[str]:
+    """Field names declared as arrays by compact ``field_types`` or JSON Schema ``properties``."""
+    if not isinstance(schema, dict):
+        return set()
+    out: set[str] = set()
+
+    def note(name: Any, value: Any) -> None:
+        if isinstance(name, str) and name.strip() and _schema_array_type(value):
+            out.add(name.strip())
+
+    for key in ("field_types", "types"):
+        raw = schema.get(key)
+        if isinstance(raw, dict):
+            for name, value in raw.items():
+                note(name, value)
+    known = {"field_types", "types", "properties", "items", "fields", "strict_fields", "min_items", "max_items",
+             "required", "additionalProperties", "type"}
+    if schema and not (set(schema) & known):
+        compact = {name: value for name, value in schema.items() if isinstance(name, str)}
+        if len(compact) == len(schema):
+            for name, value in compact.items():
+                note(name, value)
+    containers = [schema]
+    if isinstance(schema.get("items"), dict):
+        containers.append(schema["items"])
+    for container in containers:
+        properties = container.get("properties")
+        if isinstance(properties, dict):
+            for name, value in properties.items():
+                note(name, value)
+    return out
+
+
 def normalized_output_schema(schema: dict | None) -> dict:
     """Canonical key/type view of the compact and JSON-schema output-schema shapes.
 
@@ -883,13 +954,21 @@ def validate_schema_types(answer: Any, schema: dict | None) -> str | None:
             return None
         return _scalar_schema_expected_error(answer, schema)
     types = schema_field_types(schema)
-    if not types or not isinstance(answer, (dict, list)):
+    array_fields = schema_field_array_types(schema)
+    if (not types and not array_fields) or not isinstance(answer, (dict, list)):
         return None
     rows = [answer] if isinstance(answer, dict) else answer
     for index, row in enumerate(rows):
         if not isinstance(row, dict):
             continue
         where = "answer" if isinstance(answer, dict) else f"record {index}"
+        for name in sorted(array_fields):
+            if name not in row:
+                continue
+            value = row[name]
+            if not isinstance(value, list):
+                message = f"field {name!r} must be a list/array, got {type(value).__name__}"
+                return message if isinstance(answer, dict) else f"{where} {message}"
         for name, kind in types.items():
             if name not in row:
                 continue
@@ -1632,6 +1711,34 @@ def _build_evidence_pages(page_text: Any, final_links: list | None, final_title:
     return pages
 
 
+_FILENAME_EXTENSION_RE = re.compile(
+    r"\.(?:tar\.(?:gz|bz2|xz|zst|lz4|lzma)|tgz|tbz2?|txz|zip|whl|deb|rpm|tar|gz|bz2|xz|zst|"
+    r"7z|rar|jar|war|ear|egg|apk|msi|dmg|iso|exe|pdf|txt|asc|sig|sha(?:1|256|512)?|md5|csv|json|xml|yaml|yml|md)$",
+    re.I,
+)
+
+
+def _filename_scalar(value: Any) -> bool:
+    """Whether a scalar has the shape of one filename (not a path or URL)."""
+    if not isinstance(value, str):
+        return False
+    text = value.strip()
+    return bool(text and text == value and not any(ch in text for ch in "/\\?#")
+                and _FILENAME_EXTENSION_RE.search(text))
+
+
+def _decoded_link_basename(href: Any) -> str:
+    """URL-decoded terminal path segment of one captured href, or empty when it has no filename."""
+    if not isinstance(href, str) or not href.strip():
+        return ""
+    try:
+        path = urlsplit(href.strip()).path
+        basename = path.rsplit("/", 1)[-1] if path and not path.endswith("/") else ""
+        return unquote(basename, errors="strict") if basename else ""
+    except (ValueError, UnicodeDecodeError):
+        return ""
+
+
 def _url_values_equal(claim: str, raw: Any, base_url: str | None) -> bool:
     """A URL claim equals one captured raw value: the same string, or the same resolved URL. Scheme and host
     fold case; path, query and fragment never do, so `/sku/AB` evidence cannot ground `/sku/ab`."""
@@ -1748,6 +1855,18 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
                 source = f'attribute value "{observed_attr}"'
             _append_page_match(matches_out, evidence, observed_attr, "attribute")
             return True, _grounding_note(context, f"{source} on page {where}")
+
+        if evidence["final"] and _filename_scalar(text):
+            filename_link = next((row for row in evidence["link_rows"]
+                                  if _decoded_link_basename(row.get("href")) == text), None)
+            if filename_link is not None:
+                link_text = filename_link["text"] or "(no visible link text)"
+                basename = _decoded_link_basename(filename_link.get("href"))
+                _append_page_match(matches_out, evidence, f'{link_text} {filename_link["href"]}', "link")
+                return True, _grounding_note(
+                    context,
+                    f'captured href "{filename_link["href"]}" has exact URL-decoded basename "{basename}" '
+                    f'for link text "{link_text}" on page {where}')
 
         claimed_url = _resolved_url_key(text, evidence["url"] or None)
         link = (next((row for row in evidence["link_rows"]
@@ -2656,38 +2775,55 @@ def _navigation_host_in_scope(url: str, scope_values: list[Any], *, exact_hosts:
 
 
 def _scoped_navigation_hosts(spec: StepSpec | dict, step: StepSpec, out: dict, view: dict,
-                             site: str | None) -> tuple[list[Any], bool]:
+                             site: str | None) -> tuple[dict[str, Any], bool]:
     """Operator/task host scope for navigation provenance; never task prose.
 
-    Returns ``(scope_values, explicit)``. ``explicit`` means an operator allowed_hosts tuple was present, so
+    An explicit operator envelope is the strict upper bound. Task/runtime ``allowed_hosts`` can narrow it,
+    never widen it: when both are present a reconstructed host must match both sides. ``explicit`` means
     matching must stay exact and must not widen example.com to www.example.com.
     """
-    explicit: list[Any] = []
-    explicit_present = False
-    for key in ("operator_allowed_hosts", "allowed_hosts"):
-        value = getattr(step, key, None)
-        if value is not None:
-            explicit_present = True
-            explicit.extend(_flatten_scope_values(value))
+    operator_values: list[Any] = []
+    allowed_values: list[Any] = []
+    operator_present = False
+    allowed_present = False
+
+    def collect(container: Any, *, step_attributes: bool = False) -> None:
+        nonlocal operator_present, allowed_present
+        if step_attributes:
+            pairs = (("operator_allowed_hosts", getattr(container, "operator_allowed_hosts", None)),
+                     ("allowed_hosts", getattr(container, "allowed_hosts", None)))
+        elif isinstance(container, dict):
+            pairs = (("operator_allowed_hosts", container.get("operator_allowed_hosts")),
+                     ("allowed_hosts", container.get("allowed_hosts")))
+        else:
+            return
+        for key, value in pairs:
+            if value is None:
+                continue
+            if key == "operator_allowed_hosts":
+                operator_present = True
+                operator_values.extend(_flatten_scope_values(value))
+            else:
+                allowed_present = True
+                allowed_values.extend(_flatten_scope_values(value))
+
+    collect(step, step_attributes=True)
     containers = [spec if isinstance(spec, dict) else None, out, view,
                   out.get("last_run") if isinstance(out.get("last_run"), dict) else None]
     for container in containers:
-        if not isinstance(container, dict):
-            continue
-        for key in ("operator_allowed_hosts", "allowed_hosts"):
-            value = container.get(key)
-            if value is not None:
-                explicit_present = True
-                explicit.extend(_flatten_scope_values(value))
-    if explicit_present:
-        return explicit, True
+        collect(container)
+
+    if operator_present or allowed_present:
+        return {"operator": operator_values, "operator_present": operator_present,
+                "allowed": allowed_values, "allowed_present": allowed_present}, True
     values: list[Any] = []
     for value in (site, step.site, step.start_url, out.get("start_url"), view.get("start_url")):
         if value and value not in values:
             values.append(value)
     if values:
-        return values, False
-    return ([view.get("final_url")] if view.get("final_url") else []), False
+        return {"operator": [], "operator_present": False, "allowed": values, "allowed_present": True}, False
+    final_values = [view.get("final_url")] if view.get("final_url") else []
+    return {"operator": [], "operator_present": False, "allowed": final_values, "allowed_present": True}, False
 
 
 _REDIRECT_DOCUMENT_STATUSES = {301, 302, 303, 307, 308}
@@ -2796,7 +2932,8 @@ def _document_response_row(row: Any) -> dict | None:
     for key in ("navigation", "main_frame", "is_navigation", "nav"):
         if row.get(key) is False:
             return None
-    if row.get("attachment") or row.get("download") or row.get("is_download"):
+    if (row.get("attachment") or row.get("download") or row.get("is_download")
+            or row.get("aborted") or row.get("failed") or row.get("error")):
         return None
     headers = row.get("headers")
     if "attachment" in _header_value(headers, "content-disposition").casefold():
@@ -2868,41 +3005,80 @@ def _normalised_committed_chain(chain_values: Any, landing_url: Any, committed_u
     return urls if len(urls) > 1 else []
 
 
-def _chain_from_parent_map(landing: str, child_parent: dict[str, str]) -> list[str]:
-    if landing not in child_parent:
+def _committed_document_status(status: int) -> bool:
+    """Whether a document response status can represent a committing navigation."""
+    return 200 <= status < 300 and status != 204
+
+
+def _terminal_row_committed(row: dict, committed_urls: set[str], host_allowed) -> bool:
+    """Whether THIS response row is both commit-shaped and backed by frame-commit evidence."""
+    url = row.get("url") or ""
+    return bool(url and url in committed_urls and host_allowed(url)
+                and _committed_document_status(row.get("status") or 0))
+
+
+def _nearest_previous_row_index(rows: list[dict], url: str, before: int) -> int:
+    for index in range(before - 1, -1, -1):
+        if rows[index].get("url") == url:
+            return index
+    return -1
+
+
+def _chain_leading_to_row(rows: list[dict], terminal_index: int) -> list[str]:
+    """Explicit redirect predecessors for one terminal row, resolved backwards in capture order.
+
+    A redirect row is linked only to the next response for its target URL. If an earlier response for that
+    same target intervenes (for example a non-committing 204), the redirect is never reused for a later
+    same-URL navigation.
+    """
+    terminal = rows[terminal_index]
+    terminal_url = terminal.get("url") or ""
+    if not terminal_url:
         return []
-    chain = [landing]
-    seen = {landing}
-    current = landing
-    while current in child_parent and len(chain) < _REDIRECT_CHAIN_LIMIT:
-        parent = child_parent[current]
+    chain = [terminal_url]
+    seen = {terminal_url}
+    current_index = terminal_index
+    current_url = terminal_url
+    while len(chain) < _REDIRECT_CHAIN_LIMIT:
+        row = rows[current_index]
+        parent = row.get("redirect_from") or ""
+        if parent == current_url:
+            parent = ""
+        parent_index = -1
+        if parent:
+            parent_index = _nearest_previous_row_index(rows, parent, current_index)
+        else:
+            for index in range(current_index - 1, -1, -1):
+                candidate = rows[index]
+                if candidate.get("url") == current_url:
+                    break
+                if (candidate.get("status") in _REDIRECT_DOCUMENT_STATUSES
+                        and candidate.get("redirect_to") == current_url):
+                    parent = candidate.get("url") or ""
+                    parent_index = index
+                    break
         if not parent or parent in seen:
             break
         chain.append(parent)
         seen.add(parent)
-        current = parent
+        if parent_index < 0:
+            break
+        current_index = parent_index
+        current_url = parent
     chain.reverse()
     return chain if len(chain) > 1 else []
 
 
 def _explicit_chains_from_rows(rows: list[dict], committed_urls: set[str], host_allowed) -> list[list[str]]:
-    """Ordered redirect chains backed only by explicit parentage, never response-array adjacency."""
+    """Ordered redirect chains whose own terminal response committed, never response-array adjacency."""
     chains: list[list[str]] = []
-    child_parent: dict[str, str] = {}
-    for row in rows:
-        parent = row.get("redirect_from")
-        if parent and parent != row["url"]:
-            child_parent.setdefault(row["url"], parent)
-    for row in rows:
-        if row["status"] in _REDIRECT_DOCUMENT_STATUSES and row.get("redirect_to"):
-            child_parent.setdefault(row["redirect_to"], row["url"])
-
-    for row in rows:
+    for index, row in enumerate(rows):
+        if not _terminal_row_committed(row, committed_urls, host_allowed):
+            continue
         chain = _normalised_committed_chain(row.get("redirect_chain") or (), row["url"], committed_urls, host_allowed)
         _append_unique_chain(chains, chain)
-    for landing in child_parent:
-        chain = _chain_from_parent_map(landing, child_parent)
-        chain = _normalised_committed_chain(chain, landing, committed_urls, host_allowed)
+        chain = _chain_leading_to_row(rows, index)
+        chain = _normalised_committed_chain(chain, row["url"], committed_urls, host_allowed)
         _append_unique_chain(chains, chain)
     return chains
 
@@ -2970,13 +3146,19 @@ def _response_backed_redirect_chains(container: dict, committed_urls: list[str],
 
 
 def _observed_navigation_urls(out: dict, existing_values: Any, final_url: Any,
-                              scope_values: list[Any], exact_hosts: bool) -> list[list[str]]:
+                              scope_values: dict[str, Any], exact_hosts: bool) -> list[list[str]]:
     """Accepted-run explicitly linked redirect chains, excluding every prior attempt."""
     containers = _accepted_navigation_containers(out)
     committed = _committed_navigation_urls(containers, existing_values, final_url)
 
     def host_allowed(url: str) -> bool:
-        return _navigation_host_in_scope(url, scope_values, exact_hosts=exact_hosts)
+        if scope_values.get("operator_present"):
+            if not _navigation_host_in_scope(url, scope_values.get("operator") or [], exact_hosts=exact_hosts):
+                return False
+            if scope_values.get("allowed_present"):
+                return _navigation_host_in_scope(url, scope_values.get("allowed") or [], exact_hosts=exact_hosts)
+            return True
+        return _navigation_host_in_scope(url, scope_values.get("allowed") or [], exact_hosts=exact_hosts)
 
     chains: list[list[str]] = []
     for container in containers:
@@ -3186,7 +3368,8 @@ def _verbatim_answer_window(text: Any, value: Any, radius: int = PAGE_EXCERPT_AN
 
 
 def _final_text_with_answer_provenance(answer: Any, final_text: Any, full_text: Any,
-                                       budget: int = FINAL_TEXT_EXPORT_CHARS) -> str | None:
+                                       budget: int = FINAL_TEXT_EXPORT_CHARS,
+                                       deferred_out: list[dict] | None = None) -> str | None:
     """Bounded receipt page text whose tail carries verbatim windows for answers outside the head slice.
 
     The export is byte-for-byte the existing head slice whenever every scalar answer value is already visible
@@ -3374,6 +3557,24 @@ def _final_text_with_answer_provenance(answer: Any, final_text: Any, full_text: 
                 break
         snippet_cache[key] = res
         return res
+    if len(values) > MAX_CLASSIFIED_PROVENANCE_VALUES:
+        # Beyond the classification cap some initially-visible scalars are necessarily unsampled. Trimming the
+        # head could evict one of those unchecked scalars, so the bounded public text keeps the head byte-for-byte
+        # intact. Missing-value windows found in the bounded sample are returned as separate evidence slots.
+        if deferred_out is not None:
+            deferred_seen: set[str] = set()
+            for value in missing:
+                snippet = _find_snippet(value)
+                if not snippet or snippet in deferred_seen:
+                    continue
+                deferred_seen.add(snippet)
+                row = {"value": value, "excerpt": snippet}
+                if row not in deferred_out:
+                    deferred_out.append(row)
+                if len(deferred_out) >= PAGE_EVIDENCE_EXCERPT_MAX_ITEMS:
+                    break
+        return base
+
     chosen: list[str] = []
     seen: set[str] = set()
     chosen_suffix_len = 0
@@ -3798,6 +3999,14 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
     output = out.get("answer") if status == "ok" else None
     view = _merged_run_view(out)
     evidence = {}
+    final_text_export = None
+    deferred_text_rows: list[dict] = []
+    if isinstance(view.get("final_text"), str):
+        final_text_base = str(view["final_text"])[:FINAL_TEXT_EXPORT_CHARS]
+        final_text_export = _final_text_with_answer_provenance(
+            output, view.get("final_text"), view.get("full_text"), deferred_out=deferred_text_rows)
+        if final_text_export != final_text_base:
+            evidence["page_excerpt"] = final_text_export
     for key in ("downloads", "evidence", "computation", "final_inputs"):
         if view.get(key):
             evidence[key] = view[key]
@@ -3861,6 +4070,20 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
                     continue
                 seen_quotes.add(key)
                 entries.append({"label": "page excerpt", "quote": row["excerpt"], "value": None, "url": row["url"]})
+            evidence["evidence"] = entries
+        if deferred_text_rows:
+            entries = list(evidence.get("evidence") or [])
+            seen_quotes = {(str(e.get("url") or ""), str(e.get("quote") or ""))
+                           for e in entries if isinstance(e, dict)}
+            final_url = str(view.get("final_url") or "")
+            for row in deferred_text_rows:
+                key = (final_url, str(row.get("excerpt") or ""))
+                if not key[1] or key in seen_quotes:
+                    continue
+                seen_quotes.add(key)
+                entries.append({"label": "page excerpt", "quote": row["excerpt"], "value": None, "url": final_url})
+                if sum(1 for e in entries if isinstance(e, dict) and e.get("label") == "page excerpt") >= PAGE_EVIDENCE_EXCERPT_MAX_ITEMS:
+                    break
             evidence["evidence"] = entries
     requests, requests_overflow = _request_evidence(out)
     if requests:
@@ -3927,15 +4150,7 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
     timing = out.get("timing_s")
     external = out.get("external")
 
-    final_text_export = None
-    if isinstance(view.get("final_text"), str):
-        final_text_base = str(view["final_text"])[:FINAL_TEXT_EXPORT_CHARS]
-        final_text_export = _final_text_with_answer_provenance(
-            output, view.get("final_text"), view.get("full_text"))
-        if final_text_export != final_text_base:
-            evidence["page_excerpt"] = final_text_export
-
-    return ExecutionReceipt(
+    receipt = ExecutionReceipt(
         task_id=step.id,
         site=site or step.site or "",
         task_kind=step.task_kind,
@@ -3965,3 +4180,6 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         errors=errors,
         external=external if isinstance(external, str) else None,
     )
+    if isinstance(view.get("final_text"), str):
+        receipt._raw_final_text = str(view["final_text"])
+    return receipt
