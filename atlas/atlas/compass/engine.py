@@ -1105,10 +1105,44 @@ _NEGATED_CMP_OP: dict[type[ast.cmpop], type[ast.cmpop]] = {
 }
 
 
+def _const_comparable_val(
+    expr: ast.AST,
+    names: dict[str, str] | None = None,
+    const_inputs: dict[str, Any] | None = None,
+) -> tuple[str, Any] | None:
+    """Resolve an input-free (or planner-constant-only) operand via bounded `evaluate`.
+
+    Returns `("const", val)` for finite scalar constants, `("invalid", None)` when an
+    input-free/planner-constant operand fails evaluation or yields a non-finite/non-scalar value
+    (fail closed), or `None` when the operand depends on grounded input(s).
+    """
+    used = _ast_input_names(expr)
+    if used:
+        if names is None or const_inputs is None:
+            return None
+        if any(names.get(n) == "G" for n in used):
+            return None
+        if not all(names.get(n) == "C" and n in const_inputs for n in used):
+            return ("invalid", None)
+        env = {n: const_inputs[n] for n in used}
+    else:
+        env = {}
+    try:
+        val = evaluate(ast.unparse(expr), env)
+    except Exception:  # noqa: BLE001 - unprovable constant endpoint fails closed
+        return ("invalid", None)
+    if val is None or isinstance(val, (bool, int, str)):
+        return ("const", val)
+    if isinstance(val, float) and math.isfinite(val):
+        return ("const", val)
+    return ("invalid", None)
+
+
 def _collect_guard_constraints(
     test: ast.AST,
     names: dict[str, str],
     source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None,
+    const_inputs: dict[str, Any] | None = None,
 ) -> list[tuple[type[ast.cmpop], ast.AST, ast.AST]] | None:
     """Flatten a guard in grammar `Compare | UnaryOp(not single-op Compare) | BoolOp(and)` to atomic constraints."""
     if isinstance(test, ast.BoolOp) and isinstance(test.op, ast.And):
@@ -1116,7 +1150,7 @@ def _collect_guard_constraints(
             return None
         out: list[tuple[type[ast.cmpop], ast.AST, ast.AST]] = []
         for sub in test.values:
-            part = _collect_guard_constraints(sub, names, source_paths_fn)
+            part = _collect_guard_constraints(sub, names, source_paths_fn, const_inputs)
             if part is None:
                 return None
             out.extend(part)
@@ -1124,7 +1158,7 @@ def _collect_guard_constraints(
     if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
         if not isinstance(test.operand, ast.Compare) or len(test.operand.ops) != 1:
             return None
-        part = _collect_guard_constraints(test.operand, names, source_paths_fn)
+        part = _collect_guard_constraints(test.operand, names, source_paths_fn, const_inputs)
         if not part:
             return None
         neg_op = _NEGATED_CMP_OP.get(part[0][0])
@@ -1138,11 +1172,15 @@ def _collect_guard_constraints(
     operands = [test.left, *test.comparators]
     if any(
         isinstance(sub, ast.Compare)
-        or (isinstance(sub, ast.Constant) and isinstance(sub.value, float) and (sub.value != sub.value or abs(sub.value) == float("inf")))
+        or (isinstance(sub, ast.Constant) and isinstance(sub.value, float) and not math.isfinite(sub.value))
         for expr in operands
         for sub in ast.walk(expr)
     ):
         return None
+    for expr in operands:
+        cval = _const_comparable_val(expr, names, const_inputs)
+        if cval is not None and cval[0] == "invalid":
+            return None
     constraints: list[tuple[type[ast.cmpop], ast.AST, ast.AST]] = []
     for op, left_expr, right_expr in zip(test.ops, operands, operands[1:]):
         op_t = type(op)
@@ -1416,55 +1454,49 @@ def _constraints_satisfiable_for_keys(
     return _resolve_neqs(0, dist)
 
 
-def _const_comparable_val(expr: ast.AST) -> tuple[bool, Any] | None:
-    if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, (ast.UAdd, ast.USub)):
-        inner = _const_comparable_val(expr.operand)
-        if inner is not None and isinstance(inner[1], (int, float)) and not isinstance(inner[1], bool):
-            val = -inner[1] if isinstance(expr.op, ast.USub) else +inner[1]
-            return (True, val)
-        return None
-    if isinstance(expr, ast.Constant) and (
-        expr.value is None or isinstance(expr.value, (bool, int, float, str))
-    ):
-        return (True, expr.value)
-    return None
-
-
 def _constraints_are_satisfiable(
     constraints: list[tuple[type[ast.cmpop], ast.AST, ast.AST]],
     source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None,
+    names: dict[str, str] | None = None,
+    const_inputs: dict[str, Any] | None = None,
 ) -> bool:
-    ast_items = [
-        (op_t, ast.dump(le, include_attributes=False), ast.dump(re_, include_attributes=False),
-         _const_comparable_val(le), _const_comparable_val(re_))
-        for op_t, le, re_ in constraints
-    ]
+    ast_items = []
+    for op_t, le, re_ in constraints:
+        lc = _const_comparable_val(le, names, const_inputs)
+        rc = _const_comparable_val(re_, names, const_inputs)
+        if (lc is not None and lc[0] == "invalid") or (rc is not None and rc[0] == "invalid"):
+            return False
+        ast_items.append((op_t, ast.dump(le, include_attributes=False), ast.dump(re_, include_attributes=False), lc, rc))
     if not _constraints_satisfiable_for_keys(ast_items):
         return False
     if source_paths_fn is not None:
         origin_items = []
         for op_t, le, re_ in constraints:
+            lc = _const_comparable_val(le, names, const_inputs)
+            rc = _const_comparable_val(re_, names, const_inputs)
             lp = source_paths_fn(le)
             rp = source_paths_fn(re_)
             lk = ("origin", frozenset(lp)) if lp else ("ast", ast.dump(le, include_attributes=False))
             rk = ("origin", frozenset(rp)) if rp else ("ast", ast.dump(re_, include_attributes=False))
-            origin_items.append((op_t, lk, rk, _const_comparable_val(le), _const_comparable_val(re_)))
+            origin_items.append((op_t, lk, rk, lc, rc))
         if not _constraints_satisfiable_for_keys(origin_items):
             return False
     return True
 
 
 def _guard_is_nontrivial_comparison(test: ast.AST, names: dict[str, str],
-                                    source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None) -> bool:
+                                    source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None,
+                                    const_inputs: dict[str, Any] | None = None) -> bool:
     """Validate guard boolean grammar strictly and prove satisfiability of its comparison constraints."""
-    constraints = _collect_guard_constraints(test, names, source_paths_fn)
+    constraints = _collect_guard_constraints(test, names, source_paths_fn, const_inputs)
     if not constraints:
         return False
-    return _constraints_are_satisfiable(constraints, source_paths_fn)
+    return _constraints_are_satisfiable(constraints, source_paths_fn, names, const_inputs)
 
 
 def _goal_choice_ifexp_valid(node: ast.IfExp, names: dict[str, str], goal_text: str,
-                             source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None) -> bool:
+                             source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None,
+                             const_inputs: dict[str, Any] | None = None) -> bool:
     """Structural floor for inheriting evidence into a planner-written goal-enumerated label choice."""
     if not _goal_choice_branches_valid(node, goal_text):
         return False
@@ -1473,19 +1505,19 @@ def _goal_choice_ifexp_valid(node: ast.IfExp, names: dict[str, str], goal_text: 
     def _branch_reachable(false_lists: list[list[tuple[type[ast.cmpop], ast.AST, ast.AST]]],
                           true_required: list[tuple[type[ast.cmpop], ast.AST, ast.AST]]) -> bool:
         if not false_lists:
-            return _constraints_are_satisfiable(true_required, source_paths_fn)
+            return _constraints_are_satisfiable(true_required, source_paths_fn, names, const_inputs)
         if len(false_lists) > 6 or any(len(pl) > 8 for pl in false_lists):
             return False
 
         def _dfs(idx: int, acc: list[tuple[type[ast.cmpop], ast.AST, ast.AST]]) -> bool:
             if idx == len(false_lists):
-                return _constraints_are_satisfiable(acc, source_paths_fn)
+                return _constraints_are_satisfiable(acc, source_paths_fn, names, const_inputs)
             for op_t, le, re_ in false_lists[idx]:
                 neg_op = _NEGATED_CMP_OP.get(op_t)
                 if neg_op is None:
                     continue
                 nxt = [*acc, (neg_op, le, re_)]
-                if _constraints_are_satisfiable(nxt, source_paths_fn) and _dfs(idx + 1, nxt):
+                if _constraints_are_satisfiable(nxt, source_paths_fn, names, const_inputs) and _dfs(idx + 1, nxt):
                     return True
             return False
 
@@ -1503,8 +1535,8 @@ def _goal_choice_ifexp_valid(node: ast.IfExp, names: dict[str, str], goal_text: 
             guard_count += 1
             if guard_count > 6:
                 return False
-            constraints = _collect_guard_constraints(expr.test, names, source_paths_fn)
-            if not constraints or len(constraints) > 8 or not _constraints_are_satisfiable(constraints, source_paths_fn):
+            constraints = _collect_guard_constraints(expr.test, names, source_paths_fn, const_inputs)
+            if not constraints or len(constraints) > 8 or not _constraints_are_satisfiable(constraints, source_paths_fn, names, const_inputs):
                 return False
             return (
                 _walk_ifexp(expr.body, [*true_acc, *constraints], false_acc)
@@ -1529,7 +1561,7 @@ class _CompassProvenanceEvaluator(_ProvenanceEvaluator):
         # Apply satisfiability and branch-reachability validation BEFORE accepting inherited
         # grounding for goal-enumerated string choices with comparison/boolean guards.
         if is_goal_choice and has_cmp_or_bool_guard:
-            if not _goal_choice_ifexp_valid(node, self.names, self.goal_text, self._source_paths):
+            if not _goal_choice_ifexp_valid(node, self.names, self.goal_text, self._source_paths, self.inputs):
                 return "U"
         shaped = super()._ifexp_shape(node)
         if _shape_grounded(shaped):
@@ -1538,7 +1570,7 @@ class _CompassProvenanceEvaluator(_ProvenanceEvaluator):
         # ("Alpha Prime" vs "Beta Prime"), strict contestant validation remains mandatory; for
         # explicit goal-enumerated interval/category labels (e.g. "1.2.3_to_1.2.8"), every branch
         # must be a distinct verbatim goal option and every guard a nontrivial distinct-origin comparison.
-        if not is_goal_choice or not _goal_choice_ifexp_valid(node, self.names, self.goal_text, self._source_paths):
+        if not is_goal_choice or not _goal_choice_ifexp_valid(node, self.names, self.goal_text, self._source_paths, self.inputs):
             return shaped
         strict_valid = self._valid_goal_label_if(node)
         interval_labels = all(

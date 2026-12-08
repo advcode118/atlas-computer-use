@@ -690,6 +690,20 @@ def test_astra_r12_all_3_counterexamples():
         ast.parse("'1.0_to_2.0' if (0.5 < a < 0.5000000000000002) else '2.0_to_3.0'", mode="eval").body
     ) == "G"
 
+    # Astra R19: input-free arithmetic / string / planner-constant endpoints fold via bounded `evaluate`
+    for expr in (
+        "'1.0_to_2.0' if ((0.25 + 0.25) < a < 0.5000000000000001) else '2.0_to_3.0'",
+        "'1.0_to_2.0' if ('x' < a < ('x' + '\\x00')) else '2.0_to_3.0'",
+    ):
+        assert ev_num._ifexp_shape(ast.parse(expr, mode="eval").body) != "G", expr
+    ev_const_in = engine._CompassProvenanceEvaluator(
+        {"a": "G", "lo": "C"}, {"a": 1.0, "lo": 0.5},
+        goal_text=then_goal, input_origins={"a": {"leaf.a"}},
+    )
+    assert ev_const_in._ifexp_shape(
+        ast.parse("'1.0_to_2.0' if (lo < a < 0.5000000000000001) else '2.0_to_3.0'", mode="eval").body
+    ) != "G"
+
 
 
 
