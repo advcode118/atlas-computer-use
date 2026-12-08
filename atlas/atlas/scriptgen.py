@@ -1974,7 +1974,17 @@ def _row_evidence_units(res: dict) -> list[dict]:
 
 
 def _row_evidence_contains(unit: dict, entry: dict) -> bool:
-    return _word_bounded_search(unit.get("text") or "", entry.get("text") or "") is not None
+    """A word-bounded hit that is not the stem of a longer dotted token (`a.tar.xz` inside `a.tar.xz.sha1`)."""
+    pattern = _word_pattern(entry.get("text") or "")
+    if not pattern:
+        return False
+    flat = _flat_text(unit.get("text") or "")
+    for match in pattern.finditer(flat):
+        after, before = flat[match.end():match.end() + 2], flat[max(0, match.start() - 2):match.start()]
+        if re.fullmatch(r"\.\w", after) or re.fullmatch(r"\w\.", before):
+            continue
+        return True
+    return False
 
 
 def _row_evidence_unit_priority(unit: dict) -> int:
@@ -1992,6 +2002,9 @@ def _best_unit_for_entries(unit_entries: list[dict], units: list[dict]) -> dict 
 
 
 def _best_units_for_dict_entries(entries: list[dict], units: list[dict]) -> dict[tuple, dict]:
+    shared = _best_unit_for_entries(entries, units) if len(entries) > 1 else None
+    if shared is not None:  # one row carrying every field beats the shortest row per field (mixed rows, 8 Dec)
+        return {(entry["record"], entry["field"], entry["text"]): shared for entry in entries}
     selected = {}
     for entry in entries:
         candidates = [unit for unit in units if _row_evidence_contains(unit, entry)]
@@ -5678,6 +5691,17 @@ def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> 
             out.setdefault("verify_escalations", []).append({"label": label, "reasons": reasons[:6]})
             out.setdefault("verdicts", []).append({**vj, "escalated": True})
             return _verify(task, res, strong, spend, out, label + ":escalated")
+    if (strong and strong != model and vj.get("verdict") == "fail" and not res.get("error")
+            and res.get("answer") not in (None, "", [], {})
+            and os.environ.get("ATLAS_VERIFY_FAIL_TIEBREAK", "1") != "0"
+            and not out.get("verify_fail_tiebreaks")):
+        # A cheap FAIL on an answer the deterministic checks find clean gets one strong second opinion per leaf,
+        # instead of re-writing a script that would return the same rows (cairo .tar.xz vs .sha1, 8 Dec).
+        from .verify_escalation import escalation_reasons
+        if not escalation_reasons(res.get("answer"), page_text(res)):
+            out["verify_fail_tiebreaks"] = [{"label": label, "reason": str(vj.get("reason") or "")[:200]}]
+            out.setdefault("verdicts", []).append({**vj, "escalated": True})
+            return _verify(task, res, strong, spend, out, label + ":tiebreak")
     out.setdefault("verdicts", []).append(vj)
     return vj
 
