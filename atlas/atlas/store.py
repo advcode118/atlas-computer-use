@@ -582,6 +582,7 @@ def _retry(fn=None, *, unique=False):
 
 def upsert(c, table: str, row: dict) -> None:
     """INSERT OR REPLACE on both backends: columns not given go back to their defaults."""
+    row = {k: ("" if k in _TEXT_KEY_COLUMNS and v is None else v) for k, v in row.items()}
     cols = list(row)
     marks = ",".join("?" * len(cols))
     if not isinstance(c, PG):
@@ -909,24 +910,25 @@ def _task_key(task_text: str) -> str:
 
 
 def start_url_key(start_url: str | None) -> str:
-    """Canonical exact-replay start URL key: no fragment or trailing slash, lowercase scheme/host.
+    """Canonical exact-replay start URL key: lowercase scheme/host, no trailing slash, ordinary fragments dropped.
 
-    Query parameters and userinfo remain significant: they can change the destination or the identity
-    the script runs as, so they must never share a zero-call replay row.
+    SPA route fragments (``#/route`` and ``#!route``) stay significant, matching the crawl/mapper seed identity:
+    they name different application records even though they are not sent to the server. Query parameters and
+    userinfo also remain significant: they can change the destination or the identity the script runs as, so they
+    must never share a zero-call replay row.
     """
     text = str(start_url or "").strip()
-    if not text:
-        return ""
-    text = text.split("#", 1)[0].strip()
     if not text:
         return ""
     try:
         parts = urlsplit(text)
     except ValueError:
-        return text
+        base, _sep, frag = text.partition("#")
+        return base.strip() + ("#" + frag if frag.startswith(("/", "!")) else "")
+    fragment = parts.fragment if parts.fragment.startswith(("/", "!")) else ""
     path = parts.path.rstrip("/")
     if not parts.netloc:
-        return urlunsplit((parts.scheme.lower(), "", path, parts.query, ""))
+        return urlunsplit((parts.scheme.lower(), "", path, parts.query, fragment))
     userinfo, sep, hostport = parts.netloc.rpartition("@")
     prefix = userinfo + sep if sep else ""
     if hostport.startswith("[") and "]" in hostport:
@@ -937,7 +939,7 @@ def start_url_key(start_url: str | None) -> str:
         host, rest = host.lower(), ":" + port
     else:
         host, rest = hostport.lower(), ""
-    return urlunsplit((parts.scheme.lower(), prefix + host + rest, path, parts.query, ""))
+    return urlunsplit((parts.scheme.lower(), prefix + host + rest, path, parts.query, fragment))
 
 
 def canonical_params_json(params: dict | None) -> str:
@@ -1337,10 +1339,23 @@ def indexed_task(site: str, task_text: str, contract_key: str = "", start_url: s
 
 def all_indexed() -> list[dict]:
     """Every indexed task on every site — the pool the cross-host intent lookup searches (drift.py)."""
-    rows = conn().execute("SELECT site, task_key, shape_key, params_json, contract_key FROM task_index "
-                          "WHERE task_text=task_key").fetchall()  # legacy normalized-key rows are not exact
-    return [{"site": r[0], "task_key": r[1], "shape_key": r[2], "params": json.loads(r[3] or "{}"),
-             "contract_key": r[4] or ""} for r in rows]
+    rows = conn().execute("SELECT site, task_key, shape_key, params_json, contract_key, start_url_key, answer_sig_json "
+                          "FROM task_index WHERE task_text=task_key").fetchall()  # legacy normalized-key rows are not exact
+    out = []
+    for r in rows:
+        try:
+            sig = json.loads(r[6] or "{}")
+        except (TypeError, ValueError):
+            sig = {}
+        start_url = sig.get("_start_url") if isinstance(sig, dict) else ""
+        row = {"site": r[0], "task_key": r[1], "shape_key": r[2], "params": json.loads(r[3] or "{}"),
+               "contract_key": r[4] or ""}
+        if r[5]:
+            row["start_url_key"] = r[5]
+        if isinstance(start_url, str) and start_url:
+            row["start_url"] = start_url
+        out.append(row)
+    return out
 
 
 @_retry

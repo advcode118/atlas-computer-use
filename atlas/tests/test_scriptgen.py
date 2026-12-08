@@ -496,3 +496,104 @@ def test_answer_fix_identical_lists_do_not_force_verify_but_changed_lists_do():
     assert sg.sig_mismatch(sig, replayed, exact=True) is None
     assert "fields changed" in sg.sig_mismatch(sig, [{"name": "Python 3.8.0"}], exact=True)
     assert "outside" in sg.sig_mismatch(sig, rows * 5, exact=True)
+
+
+def _record_replay_env(monkeypatch, tmp_path, replay_rows):
+    """Exact-indexed two-row record answer whose replay returns ``replay_rows``."""
+    monkeypatch.setenv("ATLAS_HTTP", "0")
+    monkeypatch.setattr(store, "DB", tmp_path / "records.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    monkeypatch.setattr(store, "SCRIPT_CACHE", tmp_path / "script-cache")
+    monkeypatch.setattr(sg, "OUT", tmp_path / "gen")
+    site = "records.test"
+    start = f"https://{site}/releases"
+    task_text = "List the release rows."
+    verified_rows = [{"title": "Alpha", "version": "1"}, {"title": "Beta", "version": "2"}]
+    m = {"site": site, "base_url": f"https://{site}/", "version": 1, "templates": [], "connectors": [],
+         "site_actions": [], "pages": [], "links": []}
+    monkeypatch.setattr(store, "get", lambda s, v=None: m if s == site else None)
+    monkeypatch.setattr(sg, "map_context", lambda *a, **k: "MAP")
+    monkeypatch.setattr(sg, "final_template", lambda m, url: "records")
+    c = store.conn()
+    c.execute("INSERT INTO active VALUES (?, 1, 'now', 'test')", (site,))
+    c.commit()
+    script = tmp_path / "records.py"
+    script.write_text("# --- end helpers ---\ndef run(page, params):\n    return []\n_OBS_JS = 'x'", encoding="utf-8")
+    sig = {**sg.answer_sig(verified_rows), "fix": sg.answer_fix(verified_rows, verified_rows),
+           "_start_url": start, "_final_url": start}
+    key = store.save_shape(site, "release rows", "records", {}, str(script), sig, task_text)
+    spec = contract.StepSpec.from_task({"task": task_text, "task_kind": "extract_records"})
+    contract_key = contract.output_contract_key(spec)
+    assert store.index_task(site, task_text, key, {}, sig, contract_key=contract_key, start_url=start) is True
+
+    def fake_execute(path, key=None, params=None, **kw):
+        rows = [dict(row) for row in replay_rows]
+        text = "\n".join(f"{row['title']} version {row['version']}" for row in rows)
+        return {"answer": rows, "error": None, "final_url": start, "final_title": "Releases",
+                "final_text": text, "full_text": text, "final_links": [], "requests": [],
+                "evidence": [], "downloads": [], "run_s": 0.01}
+
+    calls = []
+
+    def fake_llm(model, system, user, **kw):
+        if system is sg.VERIFIER:
+            calls.append("verify")
+            return {"json": {"verdict": "pass", "answer_span": "", "reason": "rows match the page", "next": ""},
+                    "text": "", "usd": 0.001, "latency_s": 0.01}
+        calls.append("write")
+        raise AssertionError(f"unexpected model call for system prompt {system!r}")
+
+    monkeypatch.setattr(sg, "execute", fake_execute)
+    monkeypatch.setattr(sg.llm, "call", fake_llm)
+    task = {"id": "records", "site": site, "start_url": start, "task": task_text,
+            "task_kind": "extract_records"}
+    return task, calls
+
+
+@pytest.mark.parametrize("row_count, verify_calls", [(1, 1), (2, 0), (3, 0)])
+def test_exact_record_replay_verifies_only_a_shrinking_list(monkeypatch, tmp_path, row_count, verify_calls):
+    rows = [{"title": "Alpha", "version": "1"}, {"title": "Beta", "version": "2"},
+            {"title": "Gamma", "version": "3"}][:row_count]
+    task, calls = _record_replay_env(monkeypatch, tmp_path, rows)
+    got = sg.solve_script(task, "fake", reuse=True, legacy=False)
+    assert got["verified"] is True and got["reuse"] == "exact"
+    assert got["answer"] == rows
+    assert calls == ["verify"] * verify_calls
+    assert got["llm_calls"] == verify_calls
+
+
+def test_fresh_shape_collision_salts_same_task_on_distinct_start_urls():
+    shape = "release files in directory"
+    task = "List the files in this release directory."
+    params = {}
+    template = "release-dir"
+    url_a = "https://python.org/ftp/python/3.8.0/"
+    url_b = "https://python.org/ftp/python/3.9.0/"
+    url_c = "https://python.org/ftp/python/3.10.0/"
+    existing = {}
+
+    assert sg._fresh_shape_name(shape, template, params, task, url_a, existing) == shape
+    existing[store.shape_key(shape, template, params)] = {"example_task": task, "answer_sig": {"_start_url": url_a}}
+    assert sg._fresh_shape_name(shape, template, params, task, url_a, existing) == shape
+
+    shape_b = sg._fresh_shape_name(shape, template, params, task, url_b, existing)
+    assert shape_b != shape
+    existing[store.shape_key(shape_b, template, params)] = {"example_task": task, "answer_sig": {"_start_url": url_b}}
+    shape_c = sg._fresh_shape_name(shape, template, params, task, url_c, existing)
+    assert shape_c not in {shape, shape_b}
+
+
+def test_http_replay_lookup_uses_effective_mapped_start(monkeypatch):
+    seen = {}
+
+    def fake_compiled_for(site, task_text, **kwargs):
+        seen.update(kwargs)
+        return None
+
+    monkeypatch.setattr(store, "compiled_for", fake_compiled_for)
+    out = {"errors": []}
+    ix = {"key": "shape1", "answer_sig": {}, "params": {}}
+    got = sg._http_replay({"task": "List the release rows."}, "records.test",
+                          {"base_url": "https://records.test/mapped"}, ix, out, lambda *a: None)
+    assert got is None
+    assert seen["start_url"] == "https://records.test/mapped"

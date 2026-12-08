@@ -2905,6 +2905,32 @@ def fix_shape(shape: str, fixed: dict) -> str:
     return shape
 
 
+def _fresh_shape_name(shape: str, template: str | None, params: dict, task_text: str, start_url: str | None,
+                      existing: dict) -> str:
+    """Fresh-writer shape name, salted on collisions.
+
+    The same normalized task on the same canonical start URL may replace its earlier shape.  The same task on a
+    different start URL is a different shape identity even when the template and slot names coincide (multi-page
+    tasks often repeat one task text once per record URL), so it gets a deterministic start-aware salt instead of
+    clobbering the other page's script."""
+    task_norm = " ".join(str(task_text or "").lower().split())
+    start_key = store.start_url_key(start_url)
+    base_shape = shape
+    attempt_n = 0
+    while True:
+        prev = existing.get(store.shape_key(shape, template, params))
+        if not prev:
+            return shape
+        prev_task_norm = " ".join(str(prev.get("example_task") or "").lower().split())
+        prev_start = (prev.get("answer_sig") or {}).get("_start_url") if isinstance(prev.get("answer_sig"), dict) else ""
+        if prev_task_norm == task_norm and store.start_url_key(prev_start) == start_key:
+            return shape
+        attempt_n += 1
+        salt = f"{task_norm}|{start_key}" if attempt_n == 1 else f"{task_norm}|{start_key}|{attempt_n}"
+        tag = hashlib.sha1(salt.encode("utf-8")).hexdigest()[:10]
+        shape = f"{base_shape[:224]} [{tag}]"
+
+
 EDGE_JUNK = re.compile(r"^[\s¶§]+|[\s¶§]+$")
 
 
@@ -3064,6 +3090,14 @@ def apply_fix(ans, fix: dict, page: str):
             return ans, f"the verified label {pre!r}..{suf!r} is no longer around the answer"
         return a[len(pre):len(a) - len(suf)].strip(), None
     return ans, None
+
+
+def _exact_record_count_shrunk(sig: dict, ans) -> bool:
+    """Whether an exact replay returned fewer list rows than the count verified for this exact binding."""
+    if not isinstance(ans, list) or not isinstance(sig, dict) or not sig.get("records"):
+        return False
+    count = sig.get("count")
+    return isinstance(count, int) and not isinstance(count, bool) and len(ans) < count
 
 
 def sig_mismatch(sig: dict, ans, exact: bool) -> str | None:
@@ -5719,7 +5753,7 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
 def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = None, audit=None,
                  attempt_stop=None, verified_binding=None):
     contract_key = contract.output_contract_key(spec) if spec is not None else ""
-    start_url = task.get("start_url") or ""
+    start_url = task.get("start_url") or (m or {}).get("base_url") or ""
     contract_kwargs = {"contract_key": contract_key, "start_url": start_url}
     """Exact repeat over plain HTTP. Returns an accepted result, or None (browser path follows). Every
     CANARY_EVERY-th use also runs the browser: out["canary"] is set and the caller compares the answers."""
@@ -5753,6 +5787,8 @@ def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = 
     why = (res.get("error")
            or identity_why
            or reuse_check(res, site, m, ix, exact=True, fixed=True, spec=spec))
+    if why is None and _exact_record_count_shrunk(ix.get("answer_sig") or {}, res.get("answer")):
+        why = "record count shrank below the verified count; browser verification required"
     if why is None and verified_binding:
         why = _verified_binding_template_why(res, m, verified_binding)
         if why is None:
@@ -6670,10 +6706,13 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             template = ((res2.get("drift") or {}).get("template_got") or entry.get("template")
                         or final_template(m, res2.get("final_url")))
             variant_slots = {k: params.get(k, v) for k, v in (entry.get("slots") or {}).items()}
+            variant_contract = dict(entry.get("step_contract") or {})
+            if start or "start_url" in variant_contract:
+                variant_contract["start_url"] = start or ""
             variant_key = store.save_shape(
                 site, variant_shape, template, variant_slots, str(path), variant_sig, task["task"], entry.get("fixed"),
                 fingerprint=entry.get("fingerprint"), live_verified=not m,
-                expected_map_version=(m or {}).get("version"), step_contract=entry.get("step_contract"))
+                expected_map_version=(m or {}).get("version"), step_contract=variant_contract)
             if variant_key is None:
                 out["errors"].append("patched shape variant not saved: the map changed while this task was being solved")
                 return accept(res2, "patched")
@@ -7047,7 +7086,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                             if shape_id and forced_params is not None else
                             shape_target_refusal(task["task"], res, ix, ix.get("params") or {}, start_url=start,
                                                  absence_exempt=(warm_absence or {}).get("query")))
-            verify_this_run = bool(always_verify) or (absence_candidate(res, spec) and not warm_absence)
+            record_count_shrunk = _exact_record_count_shrunk(ix.get("answer_sig") or {}, res.get("answer"))
+            verify_this_run = (bool(always_verify) or record_count_shrunk
+                               or (absence_candidate(res, spec) and not warm_absence))
             why = (identity_why
                    or reuse_check(res, site, m, ix, exact=True, verifier_next=verify_this_run, spec=spec))
             if why is None and exact_verified_binding:
@@ -7379,17 +7420,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                         s["key"]: s for s in (store.shapes_for(site) or [])
                         if isinstance(s, dict) and s.get("key")
                     }
-                    task_norm = " ".join(task["task"].lower().split())
-                    base_shape = shape
-                    attempt_n = 0
-                    while True:
-                        prev = existing.get(store.shape_key(shape, tmpl, params))
-                        if not prev or " ".join(str(prev.get("example_task") or "").lower().split()) == task_norm:
-                            break
-                        attempt_n += 1
-                        salt = task_norm if attempt_n == 1 else f"{task_norm}#{attempt_n}"
-                        tag = hashlib.sha1(salt.encode("utf-8")).hexdigest()[:10]
-                        shape = f"{base_shape[:224]} [{tag}]"
+                    shape = _fresh_shape_name(shape, tmpl, params, task["task"], start, existing)
                     fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
                     k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
                                          fingerprint=fp, live_verified=not m,

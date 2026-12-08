@@ -6,6 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from atlas import store  # noqa: E402
 from atlas import scriptgen as sg  # noqa: E402
+from atlas.compass import actions_api  # noqa: E402
 
 SITE = "python.org"
 TASK = "List the files in this Python release directory."
@@ -39,7 +40,8 @@ def test_patched_multipage_step_is_indexed_by_start_url_and_replays_exact(monkey
     donor_path = tmp_path / "donor.py"
     donor_path.write_text(DONOR_CODE, encoding="utf-8")
     donor_sig = {**sg.answer_sig("Python-3.8.0.tgz"), "_start_url": U38, "_final_url": U38}
-    step_contract = {"task_kind": "extract_value", "effect_class": "read_only", "auth_state": "anon"}
+    step_contract = {"task_kind": "extract_value", "effect_class": "read_only", "auth_state": "anon",
+                     "start_url": U38}
     donor_key = store.save_shape(SITE, "files in release directory", "dir", {}, str(donor_path), donor_sig, TASK,
                                  step_contract=step_contract)
     assert store.index_task(SITE, TASK, donor_key, {}, donor_sig, start_url=U38) is True
@@ -82,7 +84,12 @@ def test_patched_multipage_step_is_indexed_by_start_url_and_replays_exact(monkey
     assert calls == ["match", "patch", "verify"]
     assert store.indexed_task(SITE, TASK, start_url=U38)["params"] == {}
     assert store.indexed_task(SITE, TASK, start_url=U39)["answer_sig"]["_start_url"] == U39
-    assert store.indexed_task(SITE, TASK, start_url=U39)["key"] != donor_key
+    variant_key = store.indexed_task(SITE, TASK, start_url=U39)["key"]
+    assert variant_key != donor_key
+    variant_shape = next(s for s in store.shapes_for(SITE) if s["key"] == variant_key)
+    assert variant_shape["step_contract"]["start_url"] == U39
+    signature = actions_api.signature_from_shape(SITE, variant_shape, bindings=store.shape_bindings(SITE))
+    assert signature is not None and signature["start_url_template"] == U39
 
     calls.clear()
     second = sg.solve_script(task, "model", reuse=True, legacy=False)

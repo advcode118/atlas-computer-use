@@ -112,6 +112,15 @@ def test_start_url_key_normalizes_fragment_trailing_slash_scheme_and_host():
     assert store.start_url_key("") == ""
 
 
+def test_start_url_key_preserves_spa_routes_but_strips_ordinary_anchors():
+    assert store.start_url_key("https://example.test/app#/a") != store.start_url_key("https://example.test/app#/b")
+    assert store.start_url_key("https://example.test/app#!/a") != store.start_url_key("https://example.test/app#!/b")
+    assert store.start_url_key("https://example.test/app#/a") == "https://example.test/app#/a"
+    assert store.start_url_key("https://example.test/app#!/a") == "https://example.test/app#!/a"
+    assert store.start_url_key("https://example.test/app#section") == "https://example.test/app"
+    assert store.start_url_key("https://example.test/app#top") == store.start_url_key("https://example.test/app")
+
+
 def test_same_task_text_indexes_independently_by_start_url(db):
     key = store.save_shape(SITE, "price of the book {title}", "book", {"title": "Sharp Objects"}, str(db), {}, TASK)
     u38 = "https://s.org/ftp/python/3.8.0/"
@@ -153,3 +162,15 @@ def test_compiled_exact_replays_are_independent_by_start_url(db):
     assert store.compiled_for(SITE, TASK, start_url=u39)["answer"] == "3.9"
     assert store.compiled_for(SITE, TASK, start_url="https://s.org/ftp/python/3.10.0/") is None
     assert store.compiled_for(SITE, TASK) is None
+
+
+def test_all_indexed_returns_start_url_key_and_verified_start_url(db):
+    key = store.save_shape(SITE, "price of the book {title}", "book", {"title": "Sharp Objects"}, str(db), {}, TASK)
+    start = "https://s.org/app#/item/1"
+    sig = {"_start_url": start}
+    assert store.index_task(SITE, TASK, key, {"title": "Sharp Objects"}, sig, start_url=start) is True
+
+    row = next(r for r in store.all_indexed() if r["site"] == SITE and r["task_key"] == TASK)
+    assert row["start_url"] == start
+    assert row["start_url_key"] == store.start_url_key(start)
+    assert row["start_url_key"].endswith("#/item/1")

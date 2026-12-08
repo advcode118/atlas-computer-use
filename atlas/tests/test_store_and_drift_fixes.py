@@ -301,6 +301,33 @@ def test_drift_sweep_replays_the_indexed_rows_nondefault_contract(isolated_store
     assert rep["counts"]["pass"] == 1 and rep["counts"]["broken"] == 0
 
 
+def test_moved_host_intent_uses_url_keyed_index_rows(isolated_store):
+    old_site = "old-url-books.test"
+    new_site = "new-url-books.test"
+    key, _ = _seed_shape(isolated_store, site=old_site, live=True)
+    start = f"https://{old_site}/app#/item/alpha"
+    sig = {"_start_url": start}
+    assert store.index_task(old_site, TASK, key, {"title": "Alpha"}, sig, start_url=start) is True
+
+    rows = [r for r in store.all_indexed() if r["site"] == old_site and r["task_key"] == TASK]
+    assert len(rows) == 1 and rows[0]["start_url_key"] == store.start_url_key(start)
+
+    hit, params, mode, src = drift.intent_candidate({"task": TASK, "site": new_site}, new_site, [])
+    assert hit is not None and mode == "host" and src == old_site
+    assert hit["key"] == key and params == {"title": "Alpha"}
+
+
+def test_drift_sweep_uses_url_keyed_index_rows(isolated_store):
+    site = "sweep-url-books.test"
+    key, _ = _seed_shape(isolated_store, site=site, live=True)
+    start = f"https://{site}/app#/item/alpha"
+    assert store.index_task(site, TASK, key, {"title": "Alpha"}, {"_start_url": start}, start_url=start) is True
+
+    rep = drift.sweep(lambda path, params, site: {"answer": "Alpha", "requests": []},
+                      lambda res, entry, site: None)
+    assert rep["counts"]["pass"] == 1 and rep["counts"]["broken"] == 0
+
+
 def test_sqlite_schema_runs_once_per_path_and_replacement_reinitializes(isolated_store, monkeypatch):
     calls = []
     real_migrate = store._migrate_sqlite
