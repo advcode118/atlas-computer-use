@@ -229,6 +229,162 @@ def _egress_origin_env(origins) -> list[list]:
     return out
 
 
+def _navigation_url(value) -> str:
+    if not isinstance(value, str) or not value.strip():
+        return ""
+    try:
+        parts = urlparse(value.strip())
+    except ValueError:
+        return ""
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return ""
+    return parts._replace(fragment="").geturl()
+
+
+def _navigation_target(url: str) -> tuple[str, int] | None:
+    try:
+        parts = urlparse(url)
+        host = (parts.hostname or "").lower().rstrip(".")
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or not host:
+        return None
+    if port is None:
+        port = 443 if parts.scheme == "https" else 80
+    return host, port
+
+
+def _origin_allows_host(origin: tuple[str, int | None], host: str, port: int) -> bool:
+    pattern, origin_port = origin
+    if origin_port is not None and int(origin_port) != port:
+        return False
+    if pattern.startswith("*."):
+        return host.endswith("." + pattern[2:])
+    return host == pattern
+
+
+def _request_navigation_url(row) -> str:
+    if isinstance(row, (list, tuple)) and len(row) >= 3 and row[2]:
+        return _navigation_url(row[1])
+    if isinstance(row, dict) and (row.get("navigation") or row.get("main_frame")
+                                  or row.get("is_navigation") or row.get("nav")):
+        return _navigation_url(row.get("url"))
+    return ""
+
+
+def _chain_navigation_urls(chain) -> list[str]:
+    if isinstance(chain, dict):
+        chain = chain.get("urls") or chain.get("chain") or chain.get("hops")
+    if not isinstance(chain, (list, tuple)):
+        return []
+    urls = []
+    for hop in chain:
+        value = hop.get("url") if isinstance(hop, dict) else hop
+        url = _navigation_url(value)
+        if url and url not in urls:
+            urls.append(url)
+    return urls
+
+
+def _observed_navigation_candidates(out: dict) -> list[str]:
+    """Real browser top-level navigation candidates observed by rt, never task/request prose."""
+    urls: list[str] = []
+
+    def add(value) -> None:
+        url = _navigation_url(value)
+        if url and url not in urls:
+            urls.append(url)
+
+    rows = out.get("requests")
+    for row in rows if isinstance(rows, (list, tuple)) else ():
+        add(_request_navigation_url(row))
+    rows = out.get("document_responses")
+    for row in rows if isinstance(rows, (list, tuple)) else ():
+        if isinstance(row, dict):
+            add(row.get("url"))
+    final_document = out.get("final_document_response")
+    if isinstance(final_document, dict):
+        add(final_document.get("url"))
+    for url in _chain_navigation_urls(out.get("redirect_chain")):
+        add(url)
+    return urls
+
+
+def _cap_navigation_urls(urls: list[str], final_url: str, limit: int = 50) -> list[str]:
+    if len(urls) <= limit:
+        return urls
+    if final_url and final_url in urls:
+        if urls.index(final_url) < limit:
+            return urls[:limit]
+        return urls[:limit - 1] + [final_url]
+    return urls[:limit]
+
+
+def _merge_navigation_candidates(existing, candidates: list[str], final_url: str, limit: int = 50) -> list[str]:
+    merged: list[str] = []
+    seen: set[str] = set()
+    if isinstance(existing, str):
+        existing = [existing]
+    for value in existing if isinstance(existing, (list, tuple)) else ():
+        url = _navigation_url(value)
+        if url and url not in seen:
+            seen.add(url)
+            merged.append(url)
+    sequence = list(dict.fromkeys(candidates))
+    if final_url and final_url not in sequence:
+        sequence.append(final_url)
+    for index in range(len(sequence) - 1, -1, -1):
+        url = sequence[index]
+        if url in seen:
+            continue
+        insert_at = None
+        for later in sequence[index + 1:]:
+            if later in seen:
+                insert_at = merged.index(later)
+                break
+        if insert_at is None:
+            merged.append(url)
+        else:
+            merged.insert(insert_at, url)
+        seen.add(url)
+    return _cap_navigation_urls(merged, final_url, limit)
+
+
+def _enrich_navigation_provenance(out: dict, allowed_origins=None) -> None:
+    """Add same-host/operator-scoped redirect hops captured by navigation instrumentation to visited_urls.
+
+    The source rows are browser navigation requests/responses only. This never consults task text, never adds
+    subresources, and never widens egress authorization; provenance follows the already-enforced host scope.
+    """
+    if not isinstance(out, dict):
+        return
+    final_url = _navigation_url(out.get("final_url"))
+    candidates = _observed_navigation_candidates(out)
+    if not candidates and not final_url:
+        return
+    origins = _coerce_egress_origins(allowed_origins)
+    fallback_host = ""
+    if not origins and final_url:
+        target = _navigation_target(final_url)
+        fallback_host = target[0] if target else ""
+    scoped: list[str] = []
+    for url in candidates:
+        target = _navigation_target(url)
+        if target is None:
+            continue
+        host, port = target
+        if origins:
+            allowed = any(_origin_allows_host(origin, host, port) for origin in origins)
+        else:
+            allowed = bool(fallback_host) and host == fallback_host
+        if allowed and url not in scoped:
+            scoped.append(url)
+    merged = _merge_navigation_candidates(out.get("visited_urls"), scoped, final_url)
+    if merged:
+        out["visited_urls"] = merged
+
+
 def _accepts_kw(fn, keyword: str) -> bool:
     try:
         signature = inspect.signature(fn)
@@ -496,6 +652,7 @@ class _Worker:
                 hosts = sorted({str(entry.get("host") or "") for entry in blocked if entry.get("host")})
                 if hosts:
                     out["sandbox_blocked_hosts"] = hosts
+            _enrich_navigation_provenance(out, allowed_hosts)
             return out
 
         with self.lock:
@@ -1003,6 +1160,9 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         res["wall_s"] = round(time.perf_counter() - t0, 2)
         return res
     try:
+        script_path = str(Path(path).resolve())
+        egress_hosts, _egress_loopbacks = _egress_policy_for_script(
+            script_path, auth_key, params, allowed_hosts, start_url=start_url)
         env = {**os.environ, **effect_env, "PYTHONIOENCODING": "utf-8", "ATLAS_PARAMS": json.dumps(params or {}),
                "ATLAS_STORAGE_STATE": state or ""}
         p = subprocess.run([sys.executable, "-I", path], capture_output=True, text=True, encoding="utf-8",
@@ -1026,6 +1186,7 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
             res["final_controls"] = o.get("controls")
     except subprocess.TimeoutExpired:
         res = {"answer": None, "error": f"TIMEOUT after {timeout}s", "requests_lost": True}
+    _enrich_navigation_provenance(res, egress_hosts)
     res.setdefault("infra_restarts", 0)
     res["wall_s"] = round(time.perf_counter() - t0, 2)
     return res

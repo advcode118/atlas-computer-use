@@ -19,6 +19,12 @@ class NavHandler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         page = self.path.split("?", 1)[0]
+        if page == "/old":
+            self.send_response(301)
+            self.send_header("Location", "/b")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if page == "/a":
             html = '<html><body><main><h1>Page A</h1><a id="go-b" href="/b">B</a></main></body></html>'
         elif page == "/b":
@@ -57,10 +63,35 @@ def test_browser_navigation_reports_ordered_page_urls(tmp_path, nav_server):
         goto(page, {nav_server.b!r})
         return page.locator('h1').inner_text()
     """)
-    res = runtime.run_script(script)
+    res = runtime.run_script(script, allowed_hosts=[nav_server.base])
     assert res["error"] is None
     assert res["answer"] == "Page B"
     assert res["visited_urls"] == [nav_server.a, nav_server.b]
+
+
+def test_same_host_301_records_pre_redirect_navigation_url(tmp_path, nav_server):
+    old = nav_server.base + "/old"
+    script = write_run_script(tmp_path, "redirect.py", f"""
+        goto(page, {old!r})
+        return page.locator('h1').inner_text()
+    """)
+    res = runtime.run_script(script, allowed_hosts=[nav_server.base])
+    assert res["error"] is None
+    assert res["answer"] == "Page B"
+    assert res["visited_urls"] == [old, nav_server.b]
+
+
+def test_receipt_redirect_provenance_excludes_offhost_and_subresource_urls():
+    old = "https://www.boost.org/users/history/version_1_81_0.html"
+    final = "https://www.boost.org/releases/1.81.0/"
+    out = {"answer": "done", "verified": True, "ok_run": True, "shots": 1, "errors": [],
+           "last_run": {"final_url": final, "visited_urls": [final],
+                        "requests": [["GET", old, True, False], ["GET", final, True, False],
+                                     ["GET", "https://evil.example/offhost", True, False],
+                                     ["GET", "https://www.boost.org/static/site.css", False, False]],
+                        "document_responses": [{"url": old, "status": 301}, {"url": final, "status": 200}]}}
+    receipt = contract.receipt_from_solve({"task": "Extract", "site": "www.boost.org"}, out)
+    assert receipt.evidence["visited_urls"] == [old, final]
 
 
 def test_visited_urls_strip_fragments_and_remove_duplicates(tmp_path, nav_server):
@@ -71,7 +102,7 @@ def test_visited_urls_strip_fragments_and_remove_duplicates(tmp_path, nav_server
         goto(page, {nav_server.b + '#end'!r})
         return 'done'
     """)
-    res = runtime.run_script(script)
+    res = runtime.run_script(script, allowed_hosts=[nav_server.base])
     assert res["error"] is None
     assert res["visited_urls"] == [nav_server.a, nav_server.b]
     assert all("#" not in url for url in res["visited_urls"])
@@ -83,7 +114,7 @@ def test_visited_urls_are_capped_and_keep_start_and_final(tmp_path, nav_server):
             goto(page, {nav_server.base!r} + '/cap' + str(i))
         return 'done'
     """)
-    res = runtime.run_script(script)
+    res = runtime.run_script(script, allowed_hosts=[nav_server.base])
     assert res["error"] is None
     assert len(res["visited_urls"]) == 50
     assert res["visited_urls"][0] == nav_server.base + "/cap0"
@@ -106,16 +137,16 @@ def test_chained_session_records_starting_page_and_only_this_steps_navigations(t
     """)
     session_id = "visited-url-session"
     try:
-        first = runtime.run_script(first_script, session_id=session_id)
+        first = runtime.run_script(first_script, session_id=session_id, allowed_hosts=[nav_server.base])
         assert first["error"] is None
         assert first["visited_urls"] == [nav_server.a]
 
-        second = runtime.run_script(second_script, session_id=session_id)
+        second = runtime.run_script(second_script, session_id=session_id, allowed_hosts=[nav_server.base])
         assert second["error"] is None
         assert second["answer"] == nav_server.a
         assert second["visited_urls"] == [nav_server.a, nav_server.b]
 
-        third = runtime.run_script(third_script, session_id=session_id)
+        third = runtime.run_script(third_script, session_id=session_id, allowed_hosts=[nav_server.base])
         assert third["error"] is None
         assert third["answer"] == nav_server.b
         assert third["visited_urls"] == [nav_server.b]

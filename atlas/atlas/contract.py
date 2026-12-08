@@ -8,7 +8,7 @@ import re
 from dataclasses import asdict, dataclass, field, fields as dataclass_fields
 from decimal import Decimal, InvalidOperation
 from typing import Any
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import urldefrag, urljoin, urlsplit, urlunsplit
 
 SCHEMA_VERSION = 1
 TASK_KINDS = ("extract_value", "extract_records", "navigate", "mutate")
@@ -2294,6 +2294,7 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
 def _answer_scalar_texts(answer: Any) -> list[str]:
     """Scalar answer values in traversal order, deduplicated by their exact JSON-ish text."""
     out: list[str] = []
+    seen: set[str] = set()
 
     def add(value: Any) -> None:
         if isinstance(value, bool):
@@ -2306,7 +2307,8 @@ def _answer_scalar_texts(answer: Any) -> list[str]:
             text = value.strip()
         else:
             return
-        if text and text not in out:
+        if text and text not in seen:
+            seen.add(text)
             out.append(text)
 
     def walk(value: Any) -> None:
@@ -2518,15 +2520,303 @@ def _merge_visited_urls(*values: Any, limit: int = 50) -> list[str]:
     return merged
 
 
-FINAL_TEXT_EXPORT_CHARS = 20000
+def _canonical_navigation_url(value: Any) -> str:
+    """A real http(s) URL without its fragment, or empty for non-navigation values."""
+    if not isinstance(value, str) or not value.strip():
+        return ""
+    try:
+        url = urlunsplit(urlsplit(urldefrag(value.strip())[0])._replace(fragment=""))
+        parts = urlsplit(url)
+    except ValueError:
+        return ""
+    return url if parts.scheme in ("http", "https") and parts.netloc else ""
+
+
+def _flatten_url_values(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, (list, tuple)):
+        out: list[str] = []
+        for item in value:
+            out.extend(_flatten_url_values(item))
+        return out
+    if isinstance(value, (set, frozenset)):
+        out: list[str] = []
+        for item in sorted(value, key=str):
+            out.extend(_flatten_url_values(item))
+        return out
+    return []
+
+
+def _flatten_scope_values(value: Any) -> list[Any]:
+    """Flatten host collections while preserving (host, port) origin pairs as one entry."""
+    if isinstance(value, str):
+        return [value]
+    if (isinstance(value, (list, tuple)) and len(value) == 2 and isinstance(value[0], str)
+            and (value[1] is None or isinstance(value[1], int) or str(value[1]).isdigit())):
+        return [value]
+    if isinstance(value, (list, tuple)):
+        out: list[Any] = []
+        for item in value:
+            out.extend(_flatten_scope_values(item))
+        return out
+    if isinstance(value, (set, frozenset)):
+        out: list[Any] = []
+        for item in sorted(value, key=str):
+            out.extend(_flatten_scope_values(item))
+        return out
+    return []
+
+
+def _url_target_host_port(url: str) -> tuple[str, int] | None:
+    try:
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower().rstrip(".")
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or not host:
+        return None
+    if port is None:
+        port = 443 if parts.scheme == "https" else 80
+    if host.startswith("www."):
+        host = host[4:]
+    return host, port
+
+
+def _scope_host_port(value: Any) -> tuple[str, int | None] | None:
+    """Canonical host scope entry; a bare host has no port restriction, matching the egress proxy."""
+    if isinstance(value, (list, tuple)) and len(value) == 2 and isinstance(value[0], str):
+        base = _scope_host_port(value[0])
+        if base is None:
+            return None
+        try:
+            pair_port = None if value[1] in (None, "") else int(value[1])
+        except (TypeError, ValueError):
+            return None
+        if pair_port is not None and not (0 < pair_port < 65536):
+            return None
+        return base[0], pair_port
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    wildcard = text.startswith("*.")
+    if wildcard:
+        text = text[2:]
+    explicit_scheme = "://" in text
+    try:
+        parts = urlsplit(text if explicit_scheme else "//" + text)
+        host = (parts.hostname or "").lower().rstrip(".")
+        port = parts.port
+    except ValueError:
+        return None
+    if not host:
+        return None
+    if host.startswith("www."):
+        host = host[4:]
+    if explicit_scheme and port is None:
+        port = 443 if parts.scheme == "https" else 80 if parts.scheme == "http" else None
+    if wildcard:
+        host = "*." + host
+    return host, port
+
+
+def _navigation_host_in_scope(url: str, scope_values: list[Any]) -> bool:
+    target = _url_target_host_port(url)
+    if target is None:
+        return False
+    host, port = target
+    for value in scope_values:
+        scope = _scope_host_port(value)
+        if scope is None:
+            continue
+        pattern, scope_port = scope
+        if scope_port is not None and int(scope_port) != port:
+            continue
+        if pattern.startswith("*."):
+            if host.endswith("." + pattern[2:]):
+                return True
+        elif host == pattern:
+            return True
+    return False
+
+
+def _scoped_navigation_hosts(spec: StepSpec | dict, step: StepSpec, out: dict, view: dict,
+                             site: str | None) -> list[Any]:
+    """Operator/task host scope for navigation provenance; never task prose."""
+    explicit: list[Any] = []
+    containers = [spec if isinstance(spec, dict) else None, out, view,
+                  out.get("last_run") if isinstance(out.get("last_run"), dict) else None]
+    for container in containers:
+        if not isinstance(container, dict):
+            continue
+        for key in ("allowed_hosts", "operator_allowed_hosts"):
+            explicit.extend(_flatten_scope_values(container.get(key)))
+    if explicit:
+        return explicit
+    values: list[Any] = []
+    for value in (site, step.site, step.start_url, out.get("start_url"), view.get("start_url")):
+        if value and value not in values:
+            values.append(value)
+    if values:
+        return values
+    return [view.get("final_url")] if view.get("final_url") else []
+
+
+def _container_navigation_urls(container: Any) -> list[str]:
+    """Harness-observed top-level navigation candidates from one run container."""
+    if not isinstance(container, dict):
+        return []
+    urls: list[str] = []
+
+    def add(value: Any) -> None:
+        url = _canonical_navigation_url(value)
+        if url and url not in urls:
+            urls.append(url)
+
+    requests = container.get("requests")
+    for req in requests if isinstance(requests, (list, tuple)) else ():
+        parts = _raw_request_parts(req)
+        if parts is not None and parts[2]:
+            add(parts[1])
+    rows = container.get("document_responses")
+    for row in rows if isinstance(rows, (list, tuple)) else ():
+        if isinstance(row, dict):
+            add(row.get("url"))
+    final_document = container.get("final_document_response")
+    if isinstance(final_document, dict):
+        add(final_document.get("url"))
+    for url in _chain_urls(container.get("redirect_chain")):
+        add(url)
+    return urls
+
+
+def _observed_navigation_urls(out: dict) -> list[str]:
+    """Chronological harness navigation candidates across every solve attempt."""
+    urls: list[str] = []
+    for container in [*_attempt_outputs(out), out]:
+        for url in _container_navigation_urls(container):
+            if url not in urls:
+                urls.append(url)
+    return urls
+
+
+def _cap_navigation_urls(urls: list[str], final_url: Any, limit: int = 50) -> list[str]:
+    if len(urls) <= limit:
+        return urls
+    final = _canonical_navigation_url(final_url)
+    if final and final in urls:
+        if urls.index(final) < limit:
+            return urls[:limit]
+        return urls[:limit - 1] + [final]
+    return urls[:limit]
+
+
+def _merge_navigation_provenance_urls(existing_values: Any, candidate_values: Any, final_url: Any,
+                                      limit: int = 50) -> list[str]:
+    """Merge frame URLs with observed navigation requests while keeping redirect predecessors before targets.
+
+    Existing frame-navigated URLs keep their relative order (important for chained sessions). A missing
+    candidate is inserted before the first later observed navigation already present, so a pre-redirect URL
+    lands before its redirect target rather than after it.
+    """
+    merged: list[str] = []
+    seen: set[str] = set()
+    for value in _flatten_url_values(existing_values):
+        url = _canonical_navigation_url(value)
+        if url and url not in seen:
+            seen.add(url)
+            merged.append(url)
+
+    sequence: list[str] = []
+    for value in _flatten_url_values(candidate_values):
+        url = _canonical_navigation_url(value)
+        if url and url not in sequence:
+            sequence.append(url)
+    final = _canonical_navigation_url(final_url)
+    if final and final not in sequence:
+        sequence.append(final)
+
+    for index in range(len(sequence) - 1, -1, -1):
+        url = sequence[index]
+        if url in seen:
+            continue
+        insert_at = None
+        for later in sequence[index + 1:]:
+            if later in seen:
+                insert_at = merged.index(later)
+                break
+        if insert_at is None:
+            merged.append(url)
+        else:
+            merged.insert(insert_at, url)
+        seen.add(url)
+    return _cap_navigation_urls(merged, final, limit)
+
+
+FINAL_TEXT_EXPORT_CHARS = 48000
 PAGE_EXCERPT_ANSWER_WINDOW_CHARS = 180
 
 
-def _folded_answer_rx(value: Any):
+def _folded_literal_pattern(value: Any) -> str:
     tokens = [part for part in re.split(r"\s+", str(value or "").strip()) if part]
-    if not tokens:
+    return r"\s+".join(re.escape(part) for part in tokens)
+
+
+def _folded_answer_rx(value: Any):
+    pattern = _folded_literal_pattern(value)
+    return re.compile(pattern, re.I) if pattern else None
+
+
+_ISO_DATE_VALUE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+_VERSION_FRAGMENT_RE = re.compile(r"\d+(?:\.\d+)+")
+_MONTH_NAMES = (
+    ("Jan", "January"), ("Feb", "February"), ("Mar", "March"), ("Apr", "April"),
+    ("May", "May"), ("Jun", "June"), ("Jul", "July"), ("Aug", "August"),
+    ("Sep", "September"), ("Oct", "October"), ("Nov", "November"), ("Dec", "December"),
+)
+
+
+def _date_boundary_pattern(term: str) -> str:
+    # Human changelog dates must not match inside another date (`19 Mar 2003` for `9 Mar 2003`).
+    return rf"(?<![A-Za-z0-9]){_folded_literal_pattern(term)}(?![A-Za-z0-9])"
+
+
+def _answer_provenance_rx(value: Any):
+    """Case/folded whitespace matcher plus verbatim renderings of ISO dates and embedded versions."""
+    base_pattern = _folded_literal_pattern(value)
+    if not base_pattern:
         return None
-    return re.compile(r"\s+".join(re.escape(part) for part in tokens), re.I)
+    patterns = [base_pattern]
+    text = str(value or "").strip()
+    iso = _ISO_DATE_VALUE_RE.fullmatch(text)
+    if iso is not None:
+        year, month, day = int(iso.group(1)), int(iso.group(2)), int(iso.group(3))
+        if 1 <= month <= 12 and 1 <= day <= 31:
+            abbrev, full = _MONTH_NAMES[month - 1]
+            for month_name in (abbrev, full):
+                for day_text in (str(day), f"{day:02d}"):
+                    pattern = _date_boundary_pattern(f"{day_text} {month_name} {year}")
+                    if pattern not in patterns:
+                        patterns.append(pattern)
+    # Compound answers such as `1.2.0_to_1.2.5` identify changelog rows by each embedded release token.
+    for match in _VERSION_FRAGMENT_RE.finditer(text):
+        token = match.group(0)
+        if token == text:
+            continue
+        before = text[match.start() - 1] if match.start() else ""
+        after = text[match.end()] if match.end() < len(text) else ""
+        # Compound identifiers (`1.2.0_to_1.2.5`, `version_1.2.0`) expose release tokens; dense filenames
+        # such as `perl-5.28.0.tar.gz` do not, and treating their embedded version as a synonym is both noisy
+        # and prohibitively expensive on archive tables.
+        if (before and (before.isalnum() or before in ".-")) or (after and (after.isalnum() or after in ".-")):
+            continue
+        pattern = rf"(?<!\d){re.escape(token)}(?![\d.])"
+        if pattern not in patterns:
+            patterns.append(pattern)
+    if len(patterns) == 1:
+        return re.compile(patterns[0], re.I)
+    return re.compile("(?:" + "|".join(patterns) + ")", re.I)
 
 
 def _folded_answer_in_text(text: Any, value: Any) -> bool:
@@ -2575,26 +2865,71 @@ def _final_text_with_answer_provenance(answer: Any, final_text: Any, full_text: 
         return base
 
     separator = "\n...\n"
-    rx_cache: dict[str, Any] = {}
+    full_source = str(full_text or "")
+    stable_source_ids = {id(base), id(final_text), id(full_source)}
+    scan_cache: dict[int, tuple[str, str | None]] = {}
+    matcher_cache: dict[str, dict[str, Any]] = {}
 
-    def _get_rx(val: str):
-        if val not in rx_cache:
-            rx_cache[val] = _folded_answer_rx(val)
-        return rx_cache[val]
+    def _ascii_folded(text: str) -> str | None:
+        if not text.isascii():
+            return None
+        if id(text) not in stable_source_ids:
+            return text.lower()
+        key = id(text)
+        row = scan_cache.get(key)
+        if row is None or row[0] is not text:
+            row = (text, text.lower())
+            scan_cache[key] = row
+        return row[1]
+
+    def _get_matcher(val: str) -> dict[str, Any]:
+        row = matcher_cache.get(val)
+        if row is None:
+            simple = val.lower() if val.isascii() and not any(ch.isspace() for ch in val) else None
+            semantic = simple is None or _ISO_DATE_VALUE_RE.fullmatch(val) is not None
+            if not semantic:
+                for match in _VERSION_FRAGMENT_RE.finditer(val):
+                    if match.group(0) == val:
+                        continue
+                    before = val[match.start() - 1] if match.start() else ""
+                    after = val[match.end()] if match.end() < len(val) else ""
+                    if not ((before and (before.isalnum() or before in ".-")) or (after and (after.isalnum() or after in ".-"))):
+                        semantic = True
+                        break
+            row = {"simple": simple, "semantic": semantic, "rx": None, "compiled": False}
+            matcher_cache[val] = row
+        return row
+
+    def _search_value(text: str, val: str) -> tuple[int, int] | None:
+        """First exact/semantic match span, using a fast ASCII literal scan before regex compilation."""
+        row = _get_matcher(val)
+        simple = row["simple"]
+        if simple is not None:
+            folded = _ascii_folded(text)
+            if folded is not None:
+                pos = folded.find(simple)
+                if pos >= 0:
+                    return pos, pos + len(simple)
+                if not row["semantic"]:
+                    return None
+        if not row["compiled"]:
+            row["rx"] = _answer_provenance_rx(val)
+            row["compiled"] = True
+        rx = row["rx"]
+        match = rx.search(text) if rx is not None else None
+        return match.span() if match is not None else None
 
     def _in_text(text: str, val: str) -> bool:
-        rx = _get_rx(val)
-        return bool(rx is not None and rx.search(text))
+        return _search_value(text, val) is not None
 
     # Record the earliest match end offset in `base` for every initially-visible value:
     # any value with end <= head_keep is guaranteed to remain in `base[:head_keep]` without rescanning.
     initially_visible: list[tuple[str, int]] = []
     missing: list[str] = []
     for value in values:
-        rx = _get_rx(value)
-        m = rx.search(base) if rx is not None else None
-        if m is not None:
-            initially_visible.append((value, m.end()))
+        span = _search_value(base, value)
+        if span is not None:
+            initially_visible.append((value, span[1]))
         else:
             missing.append(value)
     if not missing:
@@ -2607,31 +2942,27 @@ def _final_text_with_answer_provenance(answer: Any, final_text: Any, full_text: 
     def _find_snippet(value: str) -> str:
         if value in snippet_cache:
             return snippet_cache[value]
-        rx = _get_rx(value)
         res = ""
-        if rx is not None:
-            for source in (final_text, full_text):
-                src = str(source or "")
-                if not src:
-                    continue
-                match = rx.search(src)
-                if match is None:
-                    continue
-                start, end = match.span()
-                line_start = src.rfind("\n", 0, start) + 1
-                line_end = src.find("\n", end)
-                if line_end < 0:
-                    line_end = len(src)
-                if 0 < line_end - line_start <= (end - start) + (2 * PAGE_EXCERPT_ANSWER_WINDOW_CHARS):
-                    res = src[line_start:line_end].strip(" \t\r\n")
-                else:
-                    res = src[max(0, start - PAGE_EXCERPT_ANSWER_WINDOW_CHARS):
-                              min(len(src), end + PAGE_EXCERPT_ANSWER_WINDOW_CHARS)].strip(" \t\r\n")
-                if res:
-                    break
+        for src in (final_text, full_source):
+            if not src:
+                continue
+            span = _search_value(src, value)
+            if span is None:
+                continue
+            start, end = span
+            line_start = src.rfind("\n", 0, start) + 1
+            line_end = src.find("\n", end)
+            if line_end < 0:
+                line_end = len(src)
+            if 0 < line_end - line_start <= (end - start) + (2 * PAGE_EXCERPT_ANSWER_WINDOW_CHARS):
+                res = src[line_start:line_end].strip(" \t\r\n")
+            else:
+                res = src[max(0, start - PAGE_EXCERPT_ANSWER_WINDOW_CHARS):
+                          min(len(src), end + PAGE_EXCERPT_ANSWER_WINDOW_CHARS)].strip(" \t\r\n")
+            if res:
+                break
         snippet_cache[value] = res
         return res
-
     chosen: list[str] = []
     seen: set[str] = set()
     chosen_suffix_len = 0
@@ -2644,28 +2975,44 @@ def _final_text_with_answer_provenance(answer: Any, final_text: Any, full_text: 
         head_keep = max(0, budget - len(suffix))
         return base[:head_keep] + suffix
 
-    def _evicted_values(snippets: list[str], suffix_len: int, covered: set[str]) -> list[str]:
-        head_keep = max(0, budget - suffix_len)
-        tail_checked: list[str] = []
-        for vis, end_pos in initially_visible:
-            if end_pos <= head_keep:
-                break
-            if vis not in covered:
-                tail_checked.append(vis)
-        if not tail_checked:
-            return []
-        suffix_text = separator + separator.join(snippets)
-        out_evicted: list[str] = []
-        for vis in tail_checked:
-            if _in_text(suffix_text, vis):
-                covered.add(vis)
-            else:
-                out_evicted.append(vis)
-        return out_evicted
+    eviction_index = 0
+    protected_visible: set[str] = set()
+    repair_cap = 64
 
-    # Never evict a value that was already visible in `base`: before committing each late snippet,
-    # also reserve windows for any initially-visible values trimmed off the shortened head, and
-    # skip the late snippet if both cannot coexist within `budget`.
+    def _fit_with_visible_values(snippets: list[str], snippet_seen: set[str], suffix_len: int,
+                                 evict_index: int, protected: set[str]):
+        """Monotonic bounded anti-eviction repair; each committed visible value is examined once."""
+        repairs = 0
+        head_keep = max(0, budget - suffix_len)
+        while evict_index < len(initially_visible) and initially_visible[evict_index][1] > head_keep:
+            vis = initially_visible[evict_index][0]
+            evict_index += 1
+            if vis in protected:
+                continue
+            suffix_text = separator + separator.join(snippets)
+            if _search_value(suffix_text, vis) is not None:
+                protected.add(vis)
+                continue
+            vis_snip = _find_snippet(vis)
+            if not vis_snip or vis_snip in snippet_seen:
+                return None
+            snippets.append(vis_snip)
+            snippet_seen.add(vis_snip)
+            suffix_len += len(separator) + len(vis_snip)
+            repairs += 1
+            # Dense archive rows cannot all be moved from head to suffix: doing so exposes the previous row
+            # and cascades. Bound that pathological repair chain; the candidate is skipped instead, preserving
+            # both the never-evict invariant and linear large-table behavior.
+            if repairs > repair_cap or suffix_len > budget:
+                return None
+            protected.add(vis)
+            head_keep = max(0, budget - suffix_len)
+        if suffix_len > budget:
+            return None
+        return snippets, snippet_seen, suffix_len, evict_index, protected
+
+    # Never evict a value that was already visible in `base`. eviction_index moves only forward because
+    # head_keep is monotone as accepted snippets are appended; failed trials copy rather than mutate it.
     for value in missing:
         if chosen_suffix_len + len(separator) >= budget:
             break
@@ -2676,42 +3023,17 @@ def _final_text_with_answer_provenance(answer: Any, final_text: Any, full_text: 
             continue
         trial = list(chosen) + [snippet]
         trial_seen = set(seen) | {snippet}
-        trial_suffix_len = (len(separator) + len(snippet)) if not chosen else (chosen_suffix_len + len(separator) + len(snippet))
+        trial_suffix_len = ((len(separator) + len(snippet)) if not chosen
+                            else chosen_suffix_len + len(separator) + len(snippet))
         if trial_suffix_len > budget:
             failed_min_len = len(snippet) if failed_min_len is None else min(failed_min_len, len(snippet))
             continue
-        ok = True
-        covered: set[str] = set()
-        for _ in range(len(initially_visible) + 1):
-            if trial_suffix_len > budget:
-                ok = False
-                break
-            evicted = _evicted_values(trial, trial_suffix_len, covered)
-            if not evicted:
-                break
-            progressed = False
-            for vis in evicted:
-                vis_snip = _find_snippet(vis)
-                if not vis_snip or vis_snip in trial_seen:
-                    ok = False
-                    break
-                trial.append(vis_snip)
-                trial_seen.add(vis_snip)
-                covered.add(vis)
-                trial_suffix_len += len(separator) + len(vis_snip)
-                progressed = True
-                if trial_suffix_len > budget:
-                    ok = False
-                    break
-            if not ok or not progressed:
-                ok = False
-                break
-        if ok and trial_suffix_len <= budget and not _evicted_values(trial, trial_suffix_len, covered):
-            chosen = trial
-            seen = trial_seen
-            chosen_suffix_len = trial_suffix_len
+        fitted = _fit_with_visible_values(trial, trial_seen, trial_suffix_len,
+                                          eviction_index, set(protected_visible))
+        if fitted is not None:
+            chosen, seen, chosen_suffix_len, eviction_index, protected_visible = fitted
             failed_min_len = None
-        elif trial_suffix_len > budget:
+        else:
             failed_min_len = len(snippet) if failed_min_len is None else min(failed_min_len, len(snippet))
     return _render(chosen)
 
@@ -3085,8 +3407,14 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         evidence["usd_held"] = round(usd_held, 6)
     last_run = out.get("last_run") if isinstance(out.get("last_run"), dict) else {}
     existing_evidence = view.get("evidence") if isinstance(view.get("evidence"), dict) else {}
-    visited_urls = _merge_visited_urls(existing_evidence.get("visited_urls"), last_run.get("visited_urls"),
-                                       out.get("visited_urls"))
+    navigation_scope = _scoped_navigation_hosts(spec, step, out, view, site)
+    observed_navigation = [url for url in _observed_navigation_urls(out)
+                           if _navigation_host_in_scope(url, navigation_scope)]
+    visited_urls = _merge_navigation_provenance_urls(
+        (existing_evidence.get("visited_urls"), last_run.get("visited_urls"), out.get("visited_urls")),
+        observed_navigation,
+        view.get("final_url"),
+    )
     if visited_urls:
         evidence["visited_urls"] = visited_urls
     if output is not None:

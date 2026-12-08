@@ -154,6 +154,32 @@ def test_page_excerpt_enrichment_never_evicts_earlier_answer_even_with_many_late
     assert len(enriched) <= contract.FINAL_TEXT_EXPORT_CHARS
 
 
+@pytest.mark.parametrize("written_date", ["9 Mar 2003", "09 Mar 2003", "9 March 2003"])
+def test_page_export_finds_reformatted_iso_date_deep_in_plain_text_changelog(written_date):
+    line = f"Changes in 1.2.0 ({written_date})"
+    before = "ordinary changelog filler line without answer tokens\n" * 2500
+    after = "more changelog filler\n" * 1600
+    final_text = before + line + "\n- fixed a defect\n" + after
+    assert len(final_text) > 150000
+    assert final_text.index(line) > contract.FINAL_TEXT_EXPORT_CHARS
+
+    enriched = contract._final_text_with_answer_provenance({"date_1_2_0": "2003-03-09"}, final_text, "")
+
+    assert line in enriched
+    assert len(enriched) <= contract.FINAL_TEXT_EXPORT_CHARS
+
+
+def test_page_export_uses_compound_answer_version_fragments_for_changelog_rows():
+    line = "Changes in 1.2.0 (9 Mar 2003)"
+    before = "ordinary changelog filler line without answer tokens\n" * 2500
+    final_text = before + line + "\n- fixed a defect\n" + ("more changelog filler\n" * 1600)
+
+    enriched = contract._final_text_with_answer_provenance({"longest_interval": "1.2.0_to_1.2.5"}, final_text, "")
+
+    assert line in enriched
+    assert len(enriched) <= contract.FINAL_TEXT_EXPORT_CHARS
+
+
 @pytest.mark.parametrize("name", ["__cf_bm", "cf_clearance", "_cfuvid", "_abck", "bm_sz", "ak_bmsc", "aws-waf-token"])
 def test_passive_waf_cookies_do_not_count_as_write_side_effects(name):
     assert rt._write_relevant_cookie_names([name], "read_only") == []
