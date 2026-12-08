@@ -840,3 +840,30 @@ def test_existence_guard_grounds_goal_status_labels_and_rejects_trivial_counts()
         assert prov(f"{present} if {guard} else {absent}") != "G", guard
     # A planner-built container fixes the length; it never grounds an existence label.
     assert prov(f"{present} if len(rows) > 0 else {absent}", {"rows": ["@rows.output"]}) != "G"
+
+
+def test_live_date_interval_label_forms_ground_and_trivial_aggregates_do_not():
+    """hv3 S1 (zlib) and M5 (postfix) planner forms that R24/R25 hardening had silently made ungrounded."""
+    goal = "Return longer_interval as exactly '1.2.3_to_1.2.8' or '1.2.8_to_1.2.11' or '1.2.11_to_1.3'."
+    eng = engine.CompassEngine()
+    eng._goal_text = goal
+    eng.values["dates"] = {"status": "ok", "grounded": True, "receipt_origin": "dates",
+                           "output": {"a": "18 July 2005", "b": "28 Apr 2013", "c": "15 Jan 2017", "e": "2 Feb 2020"}}
+
+    def prov(expr):
+        inputs = {"d": "@dates.output"}
+        act = engine.CompassAction(type="compute", inputs=inputs, expression=expr)
+        resolved = eng._resolve_refs(inputs)
+        return eng._compute_provenance(act, resolved, output_value=compute.evaluate(expr, resolved))[0]
+
+    ab = "date_diff_days(date_iso(d['b']), date_iso(d['a']))"
+    bc = "date_diff_days(date_iso(d['c']), date_iso(d['b']))"
+    ce = "date_diff_days(date_iso(d['e']), date_iso(d['c']))"
+    l1, l2, l3 = "'1.2.3_to_1.2.8'", "'1.2.8_to_1.2.11'", "'1.2.11_to_1.3'"
+    assert prov(f"{l1} if {ab} > {bc} else {l2}") == "G"
+    assert prov(f"{l1} if {ab} >= max([{bc}, {ce}]) else {l2} if {bc} >= {ce} else {l3}") == "G"
+    for trivial in (f"{l1} if {ab} >= max([{ab}, {bc}]) else {l2}",
+                    f"{l1} if {ab} <= min([{bc}, {ab}]) else {l2}",
+                    f"{l1} if {ab} > {ab} else {l2}",
+                    f"{l1} if date_diff_days(date_iso(d['a']), date_iso(d['a'])) > {bc} else {l2}"):
+        assert prov(trivial) != "G", trivial

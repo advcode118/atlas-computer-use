@@ -1220,10 +1220,15 @@ def _grounded_operand_kind(
             if len(expr.args) != 2:
                 return None
             a0, a1 = expr.args[0], expr.args[1]
-            if not (
-                _grounded_ref_only(a0, names, const_inputs, container_inputs)
-                and _grounded_ref_only(a1, names, const_inputs, container_inputs)
-            ):
+
+            def _date_arg_ok(arg: ast.AST) -> bool:
+                # A direct grounded ref, or `date_iso(<direct grounded ref>)` (the live planners' normal form).
+                if (isinstance(arg, ast.Call) and isinstance(arg.func, ast.Name) and arg.func.id == "date_iso"
+                        and len(arg.args) == 1 and not arg.keywords):
+                    arg = arg.args[0]
+                return _grounded_ref_only(arg, names, const_inputs, container_inputs)
+
+            if not (_date_arg_ok(a0) and _date_arg_ok(a1)):
                 return None
             if ast.dump(a0, include_attributes=False) == ast.dump(a1, include_attributes=False):
                 return None
@@ -1236,6 +1241,12 @@ def _grounded_operand_kind(
             if len(expr.args) != 1 or not _grounded_ref_only(expr.args[0], names, const_inputs, container_inputs):
                 return None
             return "date_iso"
+        if (fname in ("max", "min") and len(expr.args) == 1 and isinstance(expr.args[0], (ast.List, ast.Tuple))
+                and 1 <= len(expr.args[0].elts) <= 8
+                and len({ast.dump(e, include_attributes=False) for e in expr.args[0].elts}) == len(expr.args[0].elts)
+                and all(_grounded_operand_kind(e, names, const_inputs, source_paths_fn, container_inputs) == "date_diff"
+                        for e in expr.args[0].elts)):
+            return "date_diff"  # the peer operand may not be one of its elements (checked per comparison)
         if fname == "len" and len(expr.args) == 1 and _grounded_count_source(
                 expr.args[0], names, const_inputs, container_inputs):
             return "count"
@@ -1358,6 +1369,17 @@ def _collect_guard_constraints(
             rp = source_paths_fn(right_expr)
             if lp and rp and lp == rp:
                 return None
+        # `a >= max([a, b])` / `a <= min([a, b])` is decided by construction: no aggregate element may be its peer.
+        for agg, peer in ((left_expr, right_expr), (right_expr, left_expr)):
+            if (isinstance(agg, ast.Call) and isinstance(agg.func, ast.Name) and agg.func.id in ("max", "min")
+                    and agg.args and isinstance(agg.args[0], (ast.List, ast.Tuple))):
+                peer_dump = ast.dump(peer, include_attributes=False)
+                peer_paths = source_paths_fn(peer) if source_paths_fn is not None else None
+                for elt in agg.args[0].elts:
+                    if ast.dump(elt, include_attributes=False) == peer_dump:
+                        return None
+                    if peer_paths and source_paths_fn is not None and source_paths_fn(elt) == peer_paths:
+                        return None
         constraints.append((op_t, left_expr, right_expr))
     return constraints
 
