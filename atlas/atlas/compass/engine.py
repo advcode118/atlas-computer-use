@@ -1135,7 +1135,12 @@ def _collect_guard_constraints(
     if not _guard_has_grounded_input(test, names):
         return None
     operands = [test.left, *test.comparators]
-    if any(isinstance(sub, ast.Compare) for expr in operands for sub in ast.walk(expr)):
+    if any(
+        isinstance(sub, ast.Compare)
+        or (isinstance(sub, ast.Constant) and isinstance(sub.value, float) and (sub.value != sub.value or abs(sub.value) == float("inf")))
+        for expr in operands
+        for sub in ast.walk(expr)
+    ):
         return None
     constraints: list[tuple[type[ast.cmpop], ast.AST, ast.AST]] = []
     for op, left_expr, right_expr in zip(test.ops, operands, operands[1:]):
@@ -1315,25 +1320,64 @@ def _constraints_satisfiable_for_keys(
             else:
                 neq_pairs.append((u, v))
 
-    for k in range(n):
-        dk = dist[k]
-        for i in range(n):
-            dik = dist[i][k]
-            if dik >= INF:
-                continue
-            di = dist[i]
-            for j in range(n):
-                if dk[j] < INF:
-                    cand = dik + dk[j]
-                    if cand < di[j]:
-                        di[j] = cand
-        if any(dist[i][i] < 0 for i in range(n)):
-            return False
+    def _floyd_ok(mat: list[list[int]]) -> bool:
+        for k in range(n):
+            dk = mat[k]
+            for i in range(n):
+                dik = mat[i][k]
+                if dik >= INF:
+                    continue
+                di = mat[i]
+                for j in range(n):
+                    if dk[j] < INF:
+                        cand = dik + dk[j]
+                        if cand < di[j]:
+                            di[j] = cand
+            if any(mat[i][i] < 0 for i in range(n)):
+                return False
+        return True
 
+    if not _floyd_ok(dist):
+        return False
+
+    # Partition `!=` constraints: any pair forced equal fails immediately; pairs within the same
+    # orderable component (or same domain) are resolved completely by splitting `u != v` into
+    # `(u < v) OR (u > v)` so finite string intervals exhausted by multiple exclusions fail closed.
+    split_neqs: list[tuple[int, int]] = []
     for u, v in neq_pairs:
         if dist[u][v] <= 0 and dist[v][u] <= 0:
             return False
-    return True
+        ru, rv = _find(u), _find(v)
+        dom_u = comp_domains.get(ru, set())
+        dom_v = comp_domains.get(rv, set())
+        if ru == rv:
+            if "none" in dom_u:
+                # Singleton `None` domain cannot contain two distinct values.
+                return False
+            split_neqs.append((u, v))
+        elif dom_u and dom_v and dom_u == dom_v and dom_u != {"none"}:
+            split_neqs.append((u, v))
+
+    if not split_neqs:
+        return True
+    if len(split_neqs) > 6:
+        return False
+
+    def _resolve_neqs(idx: int, cur: list[list[int]]) -> bool:
+        if idx == len(split_neqs):
+            return True
+        u, v = split_neqs[idx]
+        for a_node, b_node in ((u, v), (v, u)):
+            if cur[b_node][a_node] <= 0:
+                continue
+            nxt = [row[:] for row in cur]
+            if -1 < nxt[a_node][b_node]:
+                nxt[a_node][b_node] = -1
+            if _floyd_ok(nxt) and _resolve_neqs(idx + 1, nxt):
+                return True
+        return False
+
+    return _resolve_neqs(0, dist)
 
 
 def _const_comparable_val(expr: ast.AST) -> tuple[bool, Any] | None:

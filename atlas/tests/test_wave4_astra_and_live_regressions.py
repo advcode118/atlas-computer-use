@@ -660,6 +660,20 @@ def test_astra_r12_all_3_counterexamples():
         ast.parse("'1.0_to_2.0' if ('x' < a < 'x\\x00\\x00') else '2.0_to_3.0'", mode="eval").body
     ) == "G"
 
+    # Astra R17: multiple `!=` exclusions that jointly exhaust a finite string interval must fail closed
+    for expr in (
+        "'1.0_to_2.0' if (a <= '\\x00' and a != '' and a != '\\x00') else '2.0_to_3.0'",
+        "'1.0_to_2.0' if ('x' <= a <= 'x\\x00' and a != 'x' and a != 'x\\x00') else '2.0_to_3.0'",
+    ):
+        assert ev_str._ifexp_shape(ast.parse(expr, mode="eval").body) != "G", expr
+    ev_ph = engine._CompassProvenanceEvaluator(
+        {"a": "G", "b": "G", "c": "G"}, {"a": "z", "b": "z", "c": "z"},
+        goal_text=then_goal, input_origins={"a": {"leaf.a"}, "b": {"leaf.b"}, "c": {"leaf.c"}},
+    )
+    assert ev_ph._ifexp_shape(
+        ast.parse("'1.0_to_2.0' if (a <= '\\x00' and b <= '\\x00' and c <= '\\x00' and a != b and b != c and a != c) else '2.0_to_3.0'", mode="eval").body
+    ) != "G"
+
 
 
 
