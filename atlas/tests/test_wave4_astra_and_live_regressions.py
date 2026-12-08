@@ -547,6 +547,57 @@ def test_astra_r11_all_3_counterexamples():
         assert safety.classify_effect(ok, "read_only") == "read_only", ok
 
 
+def test_astra_r12_all_3_counterexamples():
+    # 1. High #2: bare "Order the table" is external_commit; "Order the table of products" stays read_only
+    assert safety.classify_effect("Order the table", "read_only") == "external_commit"
+    assert safety.classify_effect("Order the table of products", "read_only") == "read_only"
+
+    # 2. High #7: dict redirect entry with url + to + final_url collects ALL populated fields
+    out = {
+        "final_url": "https://alpha.test/final",
+        "visited_urls": [f"https://alpha.test/p{i}" for i in range(49)],
+        "document_responses": [
+            {
+                "url": "https://alpha.test/go",
+                "status": 302,
+                "redirect_chain": [{"url": "https://alpha.test/hop", "to": "https://beta.test/off", "final_url": "https://gamma.test/end"}],
+            },
+        ],
+    }
+    runtime._enrich_navigation_provenance(out, allowed_origins=["https://alpha.test"])
+    host_urls = out.get("visited_host_urls") or []
+    assert "https://beta.test/off" in host_urls and "https://gamma.test/end" in host_urls
+    step = contract.StepSpec(id="s1", site="alpha.test", task="read", operator_allowed_hosts=("alpha.test",))
+    rec = contract.receipt_from_solve(step, {"answer": "ok", "verified": True, "last_run": out})
+    assert rec.status == "failed" and rec.verified is False and rec.output is None
+
+    # 3. High #3: signed numeric literals (`a < -2 and a > -1`) AND >6-guard chain fail closed
+    s1_goal = "identify which interval was longer ('1.2.3_to_1.2.8' or '1.2.8_to_1.2.11')"
+    ev = engine._CompassProvenanceEvaluator(
+        {"a": "G"}, {"a": 0}, goal_text=s1_goal, input_origins={"a": {"leaf.a"}},
+    )
+    assert ev._ifexp_shape(ast.parse("'1.2.3_to_1.2.8' if (a < -2 and a > -1) else '1.2.8_to_1.2.11'", mode="eval").body) != "G"
+    # 7-guard chain with unreachable final `else` fails closed instead of returning True past search budget
+    labels = [f"1.0.{i}_to_1.0.{i+1}" for i in range(8)]
+    long_goal = "choose (" + ", ".join(f"'{lbl}'" for lbl in labels) + ")"
+    expr_str = (
+        f"'{labels[0]}' if a == 0 else ("
+        f"'{labels[1]}' if a == 1 else ("
+        f"'{labels[2]}' if a == 2 else ("
+        f"'{labels[3]}' if a == 3 else ("
+        f"'{labels[4]}' if a == 4 else ("
+        f"'{labels[5]}' if a >= 0 else ("
+        f"'{labels[6]}' if a < 0 else '{labels[7]}'))))))"
+    )
+    ev_long = engine._CompassProvenanceEvaluator(
+        {"a": "G"}, {"a": 99}, goal_text=long_goal, input_origins={"a": {"leaf.a"}},
+    )
+    node_long = ast.parse(expr_str, mode="eval").body
+    assert engine._goal_choice_ifexp_valid(node_long, ev_long.names, ev_long.goal_text, ev_long._source_paths) is False
+    assert ev_long._ifexp_shape(node_long) != "G"
+
+
+
 
 
 

@@ -1264,6 +1264,11 @@ def _constraints_satisfiable_for_keys(
 
 
 def _const_comparable_val(expr: ast.AST) -> Any:
+    if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, (ast.UAdd, ast.USub)):
+        inner = _const_comparable_val(expr.operand)
+        if isinstance(inner, (int, float)) and not isinstance(inner, bool):
+            return -inner if isinstance(expr.op, ast.USub) else +inner
+        return None
     if isinstance(expr, ast.Constant) and (
         isinstance(expr.value, str)
         or (isinstance(expr.value, (int, float)) and not isinstance(expr.value, bool))
@@ -1326,9 +1331,9 @@ def _goal_choice_ifexp_valid(node: ast.IfExp, names: dict[str, str], goal_text: 
                           required: list[tuple[type[ast.cmpop], ast.AST, ast.AST]]) -> bool:
         if not prior_lists:
             return _constraints_are_satisfiable(required, source_paths_fn)
-        # Bound combinatorics cleanly: choose one negated conjunct from each prior guard.
+        # Fail closed when a conditional chain exceeds the exact branch-reachability budget.
         if len(prior_lists) > 6 or any(len(pl) > 8 for pl in prior_lists):
-            return True
+            return False
 
         def _dfs(idx: int, acc: list[tuple[type[ast.cmpop], ast.AST, ast.AST]]) -> bool:
             if idx == len(prior_lists):

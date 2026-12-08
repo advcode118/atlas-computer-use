@@ -353,11 +353,10 @@ def _document_response_observed_urls(row, fallback_url: str = "") -> list[str]:
             if canon:
                 urls.append(canon)
         elif isinstance(raw_val, dict):
-            for ek in ("url", "to", "final_url"):
+            for ek in ("url", "to", "final_url", "from", "location"):
                 ev = raw_val.get(ek)
                 if isinstance(ev, str) and ev.strip():
                     _add(ev)
-                    break
         elif isinstance(raw_val, (list, tuple)):
             for item in raw_val:
                 _add(item)

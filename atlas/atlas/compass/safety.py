@@ -349,7 +349,7 @@ _ORDERING_SHOPPING_CONTAINER_RE = re.compile(
 )
 _ORDERING_BARE_DATA_COLLECTION_RE = re.compile(
     r"^\s*(?:(?:[Tt]he|[Tt]hese|[Tt]hose)\s+)?"
-    r"(?:(?:[Ll]ist|[Tt]able)(?:\s+of\s+[a-z][a-z-]{1,24})?|"
+    r"(?:[Ll]ist(?:\s+of\s+[a-z][a-z-]{1,24})?|[Tt]able\s+of\s+[a-z][a-z-]{1,24}|"
     r"[Rr]ows|[Rr]esults|[Ss]earch\s+[Rr]esults|[Rr]ecords|[Ee]ntries|[Cc]atalog|[Ii]tems)\s*$"
 )
 
