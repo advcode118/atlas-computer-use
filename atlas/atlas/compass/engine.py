@@ -1094,79 +1094,215 @@ def _guard_has_grounded_input(test: ast.AST, names: dict[str, str]) -> bool:
     return any(names.get(name) == "G" for name in _ast_input_names(test))
 
 
-def _guard_is_nontrivial_comparison(test: ast.AST, names: dict[str, str],
-                                    source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None) -> bool:
-    """Validate guard boolean grammar strictly: Compare | BoolOp(and) | UnaryOp(not Compare).
+_NEGATED_CMP_OP: dict[type[ast.cmpop], type[ast.cmpop]] = {
+    ast.Lt: ast.GtE,
+    ast.LtE: ast.Gt,
+    ast.Gt: ast.LtE,
+    ast.GtE: ast.Lt,
+    ast.Eq: ast.NotEq,
+    ast.NotEq: ast.Eq,
+    ast.In: ast.NotIn,
+    ast.NotIn: ast.In,
+    ast.Is: ast.IsNot,
+    ast.IsNot: ast.Is,
+}
 
-    Disjunctions (``or``) are excluded so tautologies such as ``d >= e or d < e`` cannot pass.
-    Conjunctions (``and``) reject duplicate operand/origin pairs so contradictions such as
-    ``d >= e and d < e`` cannot force a constant ``else`` branch.
-    """
+
+def _collect_guard_constraints(
+    test: ast.AST,
+    names: dict[str, str],
+    source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None,
+) -> list[tuple[type[ast.cmpop], ast.AST, ast.AST]] | None:
+    """Flatten a guard in grammar `Compare | UnaryOp(not single-op Compare) | BoolOp(and)` to atomic constraints."""
     if isinstance(test, ast.BoolOp) and isinstance(test.op, ast.And):
         if not test.values:
-            return False
-        seen_ast_pairs: set[frozenset[str]] = set()
-        seen_origin_pairs: set[frozenset[frozenset[str]]] = set()
-
-        def _collect_and_compares(expr: ast.AST) -> list[ast.Compare] | None:
-            if isinstance(expr, ast.BoolOp) and isinstance(expr.op, ast.And):
-                out: list[ast.Compare] = []
-                for v in expr.values:
-                    sub = _collect_and_compares(v)
-                    if sub is None:
-                        return None
-                    out.extend(sub)
-                return out
-            if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, ast.Not) and isinstance(expr.operand, ast.Compare):
-                return [expr.operand]
-            if isinstance(expr, ast.Compare):
-                return [expr]
             return None
-
-        compares = _collect_and_compares(test)
-        if not compares:
-            return False
-        for cmp_node in compares:
-            if not _guard_is_nontrivial_comparison(cmp_node, names, source_paths_fn):
-                return False
-            operands = [cmp_node.left, *cmp_node.comparators]
-            for left_expr, right_expr in zip(operands, operands[1:]):
-                ast_pair = frozenset((
-                    ast.dump(left_expr, include_attributes=False),
-                    ast.dump(right_expr, include_attributes=False),
-                ))
-                if ast_pair in seen_ast_pairs:
-                    return False
-                seen_ast_pairs.add(ast_pair)
-                if source_paths_fn is not None:
-                    lp = source_paths_fn(left_expr)
-                    rp = source_paths_fn(right_expr)
-                    if lp and rp:
-                        origin_pair = frozenset((frozenset(lp), frozenset(rp)))
-                        if origin_pair in seen_origin_pairs:
-                            return False
-                        seen_origin_pairs.add(origin_pair)
-        return True
+        out: list[tuple[type[ast.cmpop], ast.AST, ast.AST]] = []
+        for sub in test.values:
+            part = _collect_guard_constraints(sub, names, source_paths_fn)
+            if part is None:
+                return None
+            out.extend(part)
+        return out
     if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
-        return isinstance(test.operand, ast.Compare) and _guard_is_nontrivial_comparison(
-            test.operand, names, source_paths_fn
-        )
-    if not isinstance(test, ast.Compare):
-        return False
+        if not isinstance(test.operand, ast.Compare) or len(test.operand.ops) != 1:
+            return None
+        part = _collect_guard_constraints(test.operand, names, source_paths_fn)
+        if not part:
+            return None
+        neg_op = _NEGATED_CMP_OP.get(part[0][0])
+        if neg_op is None:
+            return None
+        return [(neg_op, part[0][1], part[0][2])]
+    if not isinstance(test, ast.Compare) or not test.ops or len(test.ops) != len(test.comparators):
+        return None
     if not _guard_has_grounded_input(test, names):
-        return False
+        return None
     operands = [test.left, *test.comparators]
     if any(isinstance(sub, ast.Compare) for expr in operands for sub in ast.walk(expr)):
-        return False
-    for left_expr, right_expr in zip(operands, operands[1:]):
+        return None
+    constraints: list[tuple[type[ast.cmpop], ast.AST, ast.AST]] = []
+    for op, left_expr, right_expr in zip(test.ops, operands, operands[1:]):
+        op_t = type(op)
+        if op_t not in _NEGATED_CMP_OP:
+            return None
         if ast.dump(left_expr, include_attributes=False) == ast.dump(right_expr, include_attributes=False):
-            return False
+            return None
         if source_paths_fn is not None:
-            left_paths = source_paths_fn(left_expr)
-            right_paths = source_paths_fn(right_expr)
-            if left_paths and right_paths and left_paths == right_paths:
-                return False
+            lp = source_paths_fn(left_expr)
+            rp = source_paths_fn(right_expr)
+            if lp and rp and lp == rp:
+                return None
+        constraints.append((op_t, left_expr, right_expr))
+    return constraints
+
+
+def _constraints_satisfiable_for_keys(
+    constraints: list[tuple[type[ast.cmpop], Any, Any, Any, Any]],
+) -> bool:
+    """Exact satisfiability check for a conjunction of linear-order/equality/membership constraints.
+
+    Uses Floyd-Warshall over difference constraints (`<` weight -1, `<=` weight 0, `==` weight 0 both ways)
+    plus constant ordering edges and inequality/membership contradictions. Unsatisfiable iff a strict cycle
+    (`dist[i][i] < 0`) or a forced equality contradicting `!=` exists.
+    """
+    node_ids: dict[Any, int] = {}
+    node_consts: dict[int, Any] = {}
+
+    def _nid(key: Any, const_val: Any) -> int:
+        idx = node_ids.get(key)
+        if idx is None:
+            idx = len(node_ids)
+            node_ids[key] = idx
+        if const_val is not None and idx not in node_consts:
+            node_consts[idx] = const_val
+        return idx
+
+    edges: list[tuple[int, int, int]] = []
+    neq_pairs: list[tuple[int, int]] = []
+    pos_rel: set[tuple[str, int, int]] = set()
+    neg_rel: set[tuple[str, int, int]] = set()
+
+    for op_t, lk, rk, lconst, rconst in constraints:
+        u = _nid(lk, lconst)
+        v = _nid(rk, rconst)
+        if op_t is ast.Lt:
+            edges.append((u, v, -1))
+        elif op_t is ast.LtE:
+            edges.append((u, v, 0))
+        elif op_t is ast.Gt:
+            edges.append((v, u, -1))
+        elif op_t is ast.GtE:
+            edges.append((v, u, 0))
+        elif op_t is ast.Eq:
+            edges.append((u, v, 0))
+            edges.append((v, u, 0))
+        elif op_t is ast.NotEq:
+            neq_pairs.append((u, v))
+        elif op_t is ast.In:
+            pos_rel.add(("in", u, v))
+        elif op_t is ast.NotIn:
+            neg_rel.add(("in", u, v))
+        elif op_t is ast.Is:
+            pos_rel.add(("is", u, v))
+        elif op_t is ast.IsNot:
+            neg_rel.add(("is", u, v))
+
+    if pos_rel & neg_rel:
+        return False
+
+    n = len(node_ids)
+    if n == 0:
+        return True
+    INF = 10**9
+    dist = [[0 if i == j else INF for j in range(n)] for i in range(n)]
+    for u, v, w in edges:
+        if w < dist[u][v]:
+            dist[u][v] = w
+
+    # Add exact ordering edges between comparable literal constant nodes (numbers or strings).
+    const_items = list(node_consts.items())
+    for idx_a, (u, va) in enumerate(const_items):
+        for v, vb in const_items[idx_a + 1:]:
+            comparable = (
+                (isinstance(va, (int, float)) and not isinstance(va, bool) and isinstance(vb, (int, float)) and not isinstance(vb, bool))
+                or (isinstance(va, str) and isinstance(vb, str))
+            )
+            if not comparable:
+                continue
+            if va < vb:
+                if -1 < dist[u][v]:
+                    dist[u][v] = -1
+            elif va > vb:
+                if -1 < dist[v][u]:
+                    dist[v][u] = -1
+            else:
+                if 0 < dist[u][v]:
+                    dist[u][v] = 0
+                if 0 < dist[v][u]:
+                    dist[v][u] = 0
+
+    for k in range(n):
+        dk = dist[k]
+        for i in range(n):
+            dik = dist[i][k]
+            if dik >= INF:
+                continue
+            di = dist[i]
+            for j in range(n):
+                if dk[j] < INF:
+                    cand = dik + dk[j]
+                    if cand < di[j]:
+                        di[j] = cand
+        if any(dist[i][i] < 0 for i in range(n)):
+            return False
+
+    for u, v in neq_pairs:
+        if dist[u][v] <= 0 and dist[v][u] <= 0:
+            return False
     return True
+
+
+def _const_comparable_val(expr: ast.AST) -> Any:
+    if isinstance(expr, ast.Constant) and (
+        isinstance(expr.value, str)
+        or (isinstance(expr.value, (int, float)) and not isinstance(expr.value, bool))
+    ):
+        return expr.value
+    return None
+
+
+def _constraints_are_satisfiable(
+    constraints: list[tuple[type[ast.cmpop], ast.AST, ast.AST]],
+    source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None,
+) -> bool:
+    ast_items = [
+        (op_t, ast.dump(le, include_attributes=False), ast.dump(re_, include_attributes=False),
+         _const_comparable_val(le), _const_comparable_val(re_))
+        for op_t, le, re_ in constraints
+    ]
+    if not _constraints_satisfiable_for_keys(ast_items):
+        return False
+    if source_paths_fn is not None:
+        origin_items = []
+        for op_t, le, re_ in constraints:
+            lp = source_paths_fn(le)
+            rp = source_paths_fn(re_)
+            lk = ("origin", frozenset(lp)) if lp else ("ast", ast.dump(le, include_attributes=False))
+            rk = ("origin", frozenset(rp)) if rp else ("ast", ast.dump(re_, include_attributes=False))
+            origin_items.append((op_t, lk, rk, _const_comparable_val(le), _const_comparable_val(re_)))
+        if not _constraints_satisfiable_for_keys(origin_items):
+            return False
+    return True
+
+
+def _guard_is_nontrivial_comparison(test: ast.AST, names: dict[str, str],
+                                    source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None) -> bool:
+    """Validate guard boolean grammar strictly and prove satisfiability of its comparison constraints."""
+    constraints = _collect_guard_constraints(test, names, source_paths_fn)
+    if not constraints:
+        return False
+    return _constraints_are_satisfiable(constraints, source_paths_fn)
 
 
 def _goal_choice_ifexp_valid(node: ast.IfExp, names: dict[str, str], goal_text: str,
@@ -1175,7 +1311,45 @@ def _goal_choice_ifexp_valid(node: ast.IfExp, names: dict[str, str], goal_text: 
     if not _goal_choice_branches_valid(node, goal_text):
         return False
     tests, _terminals = _ProvenanceEvaluator._conditional_parts(node)
-    return bool(tests) and all(_guard_is_nontrivial_comparison(test, names, source_paths_fn) for test in tests)
+    if not tests:
+        return False
+    guard_constraint_lists: list[list[tuple[type[ast.cmpop], ast.AST, ast.AST]]] = []
+    for test in tests:
+        constraints = _collect_guard_constraints(test, names, source_paths_fn)
+        if not constraints or not _constraints_are_satisfiable(constraints, source_paths_fn):
+            return False
+        guard_constraint_lists.append(constraints)
+
+    # Verify every terminal branch (each intermediate `then` and the final `else`) is reachable
+    # under some negation of each earlier guard (i.e., no dead/unreachable branch in the chain).
+    def _branch_reachable(prior_lists: list[list[tuple[type[ast.cmpop], ast.AST, ast.AST]]],
+                          required: list[tuple[type[ast.cmpop], ast.AST, ast.AST]]) -> bool:
+        if not prior_lists:
+            return _constraints_are_satisfiable(required, source_paths_fn)
+        # Bound combinatorics cleanly: choose one negated conjunct from each prior guard.
+        if len(prior_lists) > 6 or any(len(pl) > 8 for pl in prior_lists):
+            return True
+
+        def _dfs(idx: int, acc: list[tuple[type[ast.cmpop], ast.AST, ast.AST]]) -> bool:
+            if idx == len(prior_lists):
+                return _constraints_are_satisfiable(acc, source_paths_fn)
+            for op_t, le, re_ in prior_lists[idx]:
+                neg_op = _NEGATED_CMP_OP.get(op_t)
+                if neg_op is None:
+                    continue
+                nxt = [*acc, (neg_op, le, re_)]
+                if _constraints_are_satisfiable(nxt, source_paths_fn) and _dfs(idx + 1, nxt):
+                    return True
+            return False
+
+        return _dfs(0, list(required))
+
+    for i in range(1, len(guard_constraint_lists)):
+        if not _branch_reachable(guard_constraint_lists[:i], guard_constraint_lists[i]):
+            return False
+    if not _branch_reachable(guard_constraint_lists, []):
+        return False
+    return True
 
 
 class _CompassProvenanceEvaluator(_ProvenanceEvaluator):

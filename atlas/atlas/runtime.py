@@ -337,6 +337,41 @@ def _explicit_redirect_target(row, url: str) -> str:
     return _navigation_url(urljoin(url, target.strip()))
 
 
+def _document_response_observed_urls(row, fallback_url: str = "") -> list[str]:
+    """Extract every raw/resolved navigation URL from a document_responses row across all redirect encodings."""
+    if not isinstance(row, dict):
+        return []
+    urls: list[str] = []
+    base_url = _navigation_url(row.get("url")) or _navigation_url(fallback_url)
+    if base_url:
+        urls.append(base_url)
+
+    def _add(raw_val) -> None:
+        if isinstance(raw_val, str) and raw_val.strip():
+            resolved = urljoin(base_url, raw_val.strip()) if base_url else raw_val.strip()
+            canon = _navigation_url(resolved)
+            if canon:
+                urls.append(canon)
+        elif isinstance(raw_val, dict):
+            for ek in ("url", "to", "final_url"):
+                ev = raw_val.get(ek)
+                if isinstance(ev, str) and ev.strip():
+                    _add(ev)
+                    break
+        elif isinstance(raw_val, (list, tuple)):
+            for item in raw_val:
+                _add(item)
+
+    for key in ("redirect_to", "location"):
+        _add(row.get(key))
+    hdr_loc = _header_value(row.get("headers"), "location")
+    if hdr_loc:
+        _add(hdr_loc)
+    for key in ("redirect_from", "redirected_from", "redirect_chain", "redirected_from_chain", "redirects"):
+        _add(row.get(key))
+    return urls
+
+
 def _redirect_linkage_fields(row, url: str) -> dict:
     fields = {}
     if not isinstance(row, dict):
@@ -697,25 +732,7 @@ def _enrich_navigation_provenance(out: dict, allowed_origins=None) -> None:
             raw_pre_cap.extend(u for u in raw_list if isinstance(u, str) and u)
     for row in out.get("document_responses") if isinstance(out.get("document_responses"), (list, tuple)) else ():
         if isinstance(row, dict):
-            base_row_url = str(row.get("url") or final_url or "")
-            if base_row_url:
-                raw_pre_cap.append(base_row_url)
-            for key in ("location", "redirected_from", "redirect_from"):
-                val = row.get(key)
-                if isinstance(val, str) and val.strip():
-                    resolved = urljoin(base_row_url, val.strip()) if base_row_url else val.strip()
-                    raw_pre_cap.append(resolved)
-            rc = row.get("redirect_chain")
-            if isinstance(rc, (list, tuple)):
-                for entry in rc:
-                    if isinstance(entry, str) and entry.strip():
-                        raw_pre_cap.append(urljoin(base_row_url, entry.strip()) if base_row_url else entry.strip())
-                    elif isinstance(entry, dict):
-                        for ek in ("url", "to", "final_url"):
-                            ev = entry.get(ek)
-                            if isinstance(ev, str) and ev.strip():
-                                raw_pre_cap.append(urljoin(base_row_url, ev.strip()) if base_row_url else ev.strip())
-                                break
+            raw_pre_cap.extend(_document_response_observed_urls(row, str(final_url or "")))
     for chain in candidates:
         raw_pre_cap.extend(u for u in chain if isinstance(u, str) and u)
     if isinstance(final_url, str) and final_url:

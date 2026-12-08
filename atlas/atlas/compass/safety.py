@@ -348,10 +348,9 @@ _ORDERING_SHOPPING_CONTAINER_RE = re.compile(
     re.I,
 )
 _ORDERING_BARE_DATA_COLLECTION_RE = re.compile(
-    r"^\s*(?:the|these|those)?\s*"
-    r"(?:list(?:\s+of\s+[\w\s-]{1,40})?|table\s+of\s+[\w\s-]{1,40}|"
-    r"rows|results|search\s+results|records|entries|catalog|items)\s*$",
-    re.I,
+    r"^\s*(?:(?:[Tt]he|[Tt]hese|[Tt]hose)\s+)?"
+    r"(?:(?:[Ll]ist|[Tt]able)(?:\s+of\s+[a-z][a-z-]{1,24})?|"
+    r"[Rr]ows|[Rr]esults|[Ss]earch\s+[Rr]esults|[Rr]ecords|[Ee]ntries|[Cc]atalog|[Ii]tems)\s*$"
 )
 
 
@@ -368,15 +367,15 @@ def _ordering_sort_action(text: str, start: int) -> bool:
     if _ORDERING_DIRECTIVE_RE.search(tail):
         return True
     # Without an explicit sorting directive ("by price", "alphabetically", "ascending", etc.),
-    # only exempt a clean, unmodified bare data collection with no trailing vendor/location/parenthetical
-    # or second-line qualifier anywhere in the remaining sentence.
+    # only exempt a clean, single-line bare data collection (e.g. "Order the rows", "Order the list of products")
+    # with no line break, parenthetical, punctuation clause, or trailing vendor/preposition qualifier.
     full_clause = text[tail_start:scan_end]
-    sentence_cut = re.search(r"[.;!?]", full_clause)
+    sentence_cut = re.search(r"[.!?]", full_clause)
     if sentence_cut is not None:
         full_clause = full_clause[:sentence_cut.start()]
-    if "(" in full_clause or ")" in full_clause or re.search(r"\b(?:from|at|on|in|for|via|with|to)\b", full_clause, re.I):
+    if any(ch in full_clause for ch in ("\n", "\r", "(", ")", ",", ";")):
         return False
-    return bool(_ORDERING_BARE_DATA_COLLECTION_RE.fullmatch(" ".join(full_clause.split())))
+    return bool(_ORDERING_BARE_DATA_COLLECTION_RE.fullmatch(full_clause))
 
 
 def _search_form_submission(text: str, start: int) -> bool:

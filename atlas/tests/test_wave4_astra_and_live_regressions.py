@@ -495,6 +495,59 @@ def test_astra_r10_all_3_counterexamples():
     assert safety.classify_effect("Order the list of products", "read_only") == "read_only"
 
 
+def test_astra_r11_all_3_counterexamples():
+    # 1. High #7: redirect_to AND headers.Location encodings both fail operator scope after 50-URL cap
+    for doc_row in (
+        {"url": "https://alpha.test/go", "status": 302, "redirect_to": "https://beta.test/off"},
+        {"url": "https://alpha.test/go", "status": 302, "headers": {"Location": "https://beta.test/off"}},
+        {"url": "https://alpha.test/go", "status": 302, "headers": [{"name": "Location", "value": "//beta.test/off"}]},
+    ):
+        out = {
+            "final_url": "https://alpha.test/final",
+            "visited_urls": [f"https://alpha.test/p{i}" for i in range(49)],
+            "document_responses": [doc_row],
+        }
+        runtime._enrich_navigation_provenance(out, allowed_origins=["https://alpha.test"])
+        step = contract.StepSpec(id="s1", site="alpha.test", task="read", operator_allowed_hosts=("alpha.test",))
+        rec = contract.receipt_from_solve(step, {"answer": "ok", "verified": True, "last_run": out})
+        assert rec.status == "failed" and rec.verified is False and rec.output is None
+
+    # 2. High #3: transitive cycle `a > b and b > c and c > a`, constant contradiction `a < 1 and a > 2`,
+    # and dead chained branch are ALL rejected; legitimate 4-way max still passes
+    s1_goal = "identify which interval was longer ('1.2.3_to_1.2.8' or '1.2.8_to_1.2.11')"
+    ev = engine._CompassProvenanceEvaluator(
+        {"a": "G", "b": "G", "c": "G"}, {"a": 1, "b": 2, "c": 3},
+        goal_text=s1_goal, input_origins={"a": {"leaf.a"}, "b": {"leaf.b"}, "c": {"leaf.c"}},
+    )
+    assert ev._ifexp_shape(ast.parse("'1.2.3_to_1.2.8' if (a > b and b > c and c > a) else '1.2.8_to_1.2.11'", mode="eval").body) != "G"
+    assert ev._ifexp_shape(ast.parse("'1.2.3_to_1.2.8' if (a < 1 and a > 2) else '1.2.8_to_1.2.11'", mode="eval").body) != "G"
+    assert ev._ifexp_shape(ast.parse("'1.2.3_to_1.2.8' if (a >= b and b >= a and a != b) else '1.2.8_to_1.2.11'", mode="eval").body) != "G"
+    m5_goal = "identify the longest consecutive interval ('3.5.0_to_3.6.0', '3.6.0_to_3.7.0', or '3.7.0_to_3.8.0')"
+    ev3 = engine._CompassProvenanceEvaluator(
+        {"a": "G", "b": "G", "c": "G"}, {"a": 10, "b": 30, "c": 20},
+        goal_text=m5_goal, input_origins={"a": {"leaf.a"}, "b": {"leaf.b"}, "c": {"leaf.c"}},
+    )
+    assert ev3._ifexp_shape(
+        ast.parse("'3.5.0_to_3.6.0' if a >= b else ('3.6.0_to_3.7.0' if a < b else '3.7.0_to_3.8.0')", mode="eval").body
+    ) != "G"
+    assert ev3._ifexp_shape(
+        ast.parse("'3.5.0_to_3.6.0' if a >= b and a >= c else ('3.6.0_to_3.7.0' if b >= c else '3.7.0_to_3.8.0')", mode="eval").body
+    ) == "G"
+
+    # 3. High #2: multiline & arbitrary-preposition purchase ("Order the list of\ngroceries through Tesco") is external_commit
+    for bad in (
+        "Order the list of\ngroceries through Tesco",
+        "Order the list of groceries through Tesco",
+        "Order the list of groceries through tesco",
+        "Order the list of Tesco",
+        "Order the list of groceries, using Tesco",
+    ):
+        assert safety.classify_effect(bad, "read_only") == "external_commit", bad
+    for ok in ("Order the list of products", "Order the table of products", "Order the rows", "Order the search results"):
+        assert safety.classify_effect(ok, "read_only") == "read_only", ok
+
+
+
 
 
 
