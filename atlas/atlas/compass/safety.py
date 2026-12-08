@@ -343,6 +343,10 @@ def _ordering_commercial_cue(text: str) -> bool:
     ))
 
 
+_ORDERING_INDEFINITE_TABLE_RE = re.compile(r"^\s*(?:a|an)\s+(?:\w+\s+){0,2}table\b", re.I)
+_ORDERING_SOURCE_FROM_RE = re.compile(r"\bfrom\s+(?:the|a|an|my|our)\s+", re.I)
+
+
 def _ordering_sort_action(text: str, start: int) -> bool:
     verb = re.match(r"order\b", text[start:], re.I)
     if verb is None or re.match(r"order\s+now\b", text[start:], re.I):
@@ -353,7 +357,16 @@ def _ordering_sort_action(text: str, start: int) -> bool:
     scan_end = min(len(text), tail_start + _ORDERING_SORT_LOOKAHEAD_CHARS)
     tail_end = _ordering_sort_tail_end(text, tail_start, scan_end)
     tail = text[tail_start:tail_end]
-    return bool(_ORDERING_DIRECTIVE_RE.search(tail) or _ordering_collection_object(tail))
+    if _ORDERING_DIRECTIVE_RE.search(tail):
+        return True
+    if not _ordering_collection_object(tail):
+        return False
+    if _ORDERING_INDEFINITE_TABLE_RE.match(tail):
+        return False
+    after_tail = text[tail_end:scan_end]
+    if _ORDERING_SOURCE_FROM_RE.match(after_tail.lstrip()) and not _ORDERING_RANGE_AFTER_FROM_RE.match(after_tail.lstrip()):
+        return False
+    return True
 
 
 def _search_form_submission(text: str, start: int) -> bool:

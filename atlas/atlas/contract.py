@@ -1713,7 +1713,7 @@ def _build_evidence_pages(page_text: Any, final_links: list | None, final_title:
 
 _FILENAME_EXTENSION_RE = re.compile(
     r"\.(?:tar\.(?:gz|bz2|xz|zst|lz4|lzma)|tgz|tbz2?|txz|zip|whl|deb|rpm|tar|gz|bz2|xz|zst|"
-    r"7z|rar|jar|war|ear|egg|apk|msi|dmg|iso|exe|pdf|txt|asc|sig|sha(?:1|256|512)?|md5|csv|json|xml|yaml|yml|md)$",
+    r"7z|rar|jar|war|ear|egg|apk|msi|dmg|iso|exe|pdf|txt|asc|sig|sign|sha(?:1|256|512)?|md5|csv|json|xml|yaml|yml|md)$",
     re.I,
 )
 
@@ -1737,6 +1737,20 @@ def _decoded_link_basename(href: Any) -> str:
         return unquote(basename, errors="strict") if basename else ""
     except (ValueError, UnicodeDecodeError):
         return ""
+
+
+def _url_origin_key(url: Any, base_url: str | None = None) -> tuple[str, str] | None:
+    """Normalized (scheme, netloc) origin for a URL (resolved against base_url when relative)."""
+    if not isinstance(url, str) or not url.strip():
+        return None
+    try:
+        resolved = urljoin(base_url, url.strip()) if base_url else url.strip()
+        parts = urlsplit(resolved)
+        if not parts.scheme or not parts.netloc:
+            return None
+        return parts.scheme.casefold(), parts.netloc.casefold()
+    except ValueError:
+        return None
 
 
 def _url_values_equal(claim: str, raw: Any, base_url: str | None) -> bool:
@@ -1856,9 +1870,14 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
             _append_page_match(matches_out, evidence, observed_attr, "attribute")
             return True, _grounding_note(context, f"{source} on page {where}")
 
-        if evidence["final"] and _filename_scalar(text):
-            filename_link = next((row for row in evidence["link_rows"]
-                                  if _decoded_link_basename(row.get("href")) == text), None)
+        if evidence["final"] and not url_claim and _filename_scalar(text):
+            page_origin = _url_origin_key(evidence["url"]) if evidence["url"] else None
+            filename_link = next(
+                (row for row in evidence["link_rows"]
+                 if _decoded_link_basename(row.get("href")) == text
+                 and (page_origin is None or _url_origin_key(row.get("href"), evidence["url"]) == page_origin)),
+                None,
+            )
             if filename_link is not None:
                 link_text = filename_link["text"] or "(no visible link text)"
                 basename = _decoded_link_basename(filename_link.get("href"))
@@ -2288,6 +2307,7 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
     quotes = {fold_text(value) for value in (evidence_quotes or set()) if fold_text(value)}
     network_rows = network_json_scalars(network_json, final_url)
     field_types = schema_field_types(schema)
+    array_fields = schema_field_array_types(schema)
     grounding_notes: list[str] = []
     # Memoize verified scalar strings across large tables (e.g. 1,800+ rows repeating 25 category/age tokens)
     # so repeated values do not re-run full-document regex scans thousands of times.
@@ -2352,7 +2372,7 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                             "value associated with the row")
                 return (f"record {index} field {name!r} must be a non-empty string or number, "
                         f"got {type(value).__name__}")
-            if isinstance(value, list) and declared_type in {"list", "array"}:
+            if isinstance(value, list) and (declared_type in {"list", "array"} or name in array_fields):
                 if not value or len(value) > 50:
                     return (f"record {index} field {name!r} list must contain 1..50 non-empty scalar items, "
                             f"got {len(value)}")
@@ -2782,7 +2802,7 @@ def _scoped_navigation_hosts(spec: StepSpec | dict, step: StepSpec, out: dict, v
     never widen it: when both are present a reconstructed host must match both sides. ``explicit`` means
     matching must stay exact and must not widen example.com to www.example.com.
     """
-    operator_values: list[Any] = []
+    operator_groups: list[list[Any]] = []
     allowed_values: list[Any] = []
     operator_present = False
     allowed_present = False
@@ -2802,7 +2822,7 @@ def _scoped_navigation_hosts(spec: StepSpec | dict, step: StepSpec, out: dict, v
                 continue
             if key == "operator_allowed_hosts":
                 operator_present = True
-                operator_values.extend(_flatten_scope_values(value))
+                operator_groups.append(_flatten_scope_values(value))
             else:
                 allowed_present = True
                 allowed_values.extend(_flatten_scope_values(value))
@@ -2814,7 +2834,7 @@ def _scoped_navigation_hosts(spec: StepSpec | dict, step: StepSpec, out: dict, v
         collect(container)
 
     if operator_present or allowed_present:
-        return {"operator": operator_values, "operator_present": operator_present,
+        return {"operator_groups": operator_groups, "operator_present": operator_present,
                 "allowed": allowed_values, "allowed_present": allowed_present}, True
     values: list[Any] = []
     for value in (site, step.site, step.start_url, out.get("start_url"), view.get("start_url")):
@@ -3007,7 +3027,7 @@ def _normalised_committed_chain(chain_values: Any, landing_url: Any, committed_u
 
 def _committed_document_status(status: int) -> bool:
     """Whether a document response status can represent a committing navigation."""
-    return 200 <= status < 300 and status != 204
+    return 200 <= status < 300 and status not in {204, 205}
 
 
 def _terminal_row_committed(row: dict, committed_urls: set[str], host_allowed) -> bool:
@@ -3153,7 +3173,10 @@ def _observed_navigation_urls(out: dict, existing_values: Any, final_url: Any,
 
     def host_allowed(url: str) -> bool:
         if scope_values.get("operator_present"):
-            if not _navigation_host_in_scope(url, scope_values.get("operator") or [], exact_hosts=exact_hosts):
+            groups = scope_values.get("operator_groups")
+            if groups is None:
+                groups = [scope_values.get("operator") or []]
+            if not groups or any(not _navigation_host_in_scope(url, group, exact_hosts=exact_hosts) for group in groups):
                 return False
             if scope_values.get("allowed_present"):
                 return _navigation_host_in_scope(url, scope_values.get("allowed") or [], exact_hosts=exact_hosts)

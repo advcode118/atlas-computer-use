@@ -52,7 +52,16 @@ atexit.register(_close_http_client)
 def _http_post(url: str, *, json: dict, timeout: float, headers: dict[str, str]) -> httpx.Response:
     if httpx.post is not _ORIG_HTTPX_POST:
         return httpx.post(url, json=json, timeout=timeout, headers=headers)
-    return _http_client().post(url, json=json, timeout=timeout, headers=headers)
+    t0 = time.monotonic()
+    try:
+        return _http_client().post(url, json=json, timeout=timeout, headers=headers)
+    except (httpx.RemoteProtocolError, httpx.ConnectError, httpx.WriteError, httpx.ReadError) as exc:
+        # Stale keep-alive connections closed by the peer (e.g. WinError 10054) fail immediately
+        # before the server processes the request; rebuild the pooled client and retry once.
+        _close_http_client()
+        if isinstance(exc, httpx.ReadError) and (time.monotonic() - t0) > 0.5:
+            raise
+        return _http_client().post(url, json=json, timeout=timeout, headers=headers)
 
 KEY_FILE = Path(os.environ.get("ATLAS_OPENAI_KEY_FILE", Path.home() / ".cu-optimisation" / "openai.key"))
 LEDGER = Path(os.environ.get("ATLAS_LEDGER", Path.home() / ".cu-optimisation" / "openai-spend-atlas.json"))
@@ -469,6 +478,7 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
                 break
             except httpx.HTTPError as e:
                 # Read timeouts and resets can follow an accepted request; keep the worst case reserved.
+                _close_http_client()
                 sent += 1
                 held += worst
                 _mark_unreconciled(reservation, f"{type(e).__name__}: {e}")

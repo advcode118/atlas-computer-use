@@ -166,7 +166,7 @@ Planning rules:
 - When the goal asks for a comparison, difference, growth, or change without mandating a rigid key schema, include a
   concise grounded "summary" string computed in the compute action (for example with an f-string over verified values),
   alongside the underlying grounded fields.
-- For file sizes, extract displayed size text verbatim (e.g. `'2.3 MiB'`, `'4.1M'`); never ask a leaf to convert human-readable units into exact byte counts.
+- For file sizes, extract displayed size text verbatim (e.g. `'2.3 MiB'`, `'4.1M'`); never ask a leaf to convert human-readable units into exact byte counts, and compare sizes in compute with `size_bytes(s)` (never string-sort sizes or write manual unit multipliers).
 - Whenever a leaf extracts a list of items into an object field (e.g. `new_libraries`), declare `"type": "array"` / `field_types: {"<field>": "list"}` so even a 1-item list is returned as a JSON array.
 - Keep Turn-1 output compact: leave `thought` empty `""`, write crisp one-sentence leaf `task` descriptions, and never put ungrounded literal constants directly in `finish.result` (always use `@step.output` or `@calc.output` references).
 - Final results should be compact JSON using exactly the keys requested by the goal. Include no unsupported extra keys.
@@ -1073,37 +1073,52 @@ def _goal_verbatim_choice_label(value: Any, goal_text: str) -> bool:
 
 
 def _goal_choice_branches_valid(node: ast.IfExp, goal_text: str) -> bool:
-    """Whether both conditional outcomes are distinct, complete, goal-enumerated string options."""
-    branches = (node.body, node.orelse)
+    """Whether all conditional outcomes (2-way or chained N-way) are distinct, complete goal options."""
+    _tests, terminals = _ProvenanceEvaluator._conditional_parts(node)
+    if len(terminals) < 2:
+        return False
     labels: list[str] = []
-    for branch in branches:
+    for branch in terminals:
         if not isinstance(branch, ast.Constant) or not isinstance(branch.value, str):
             return False
         label = branch.value.strip()
         if not label or label != branch.value or not _goal_verbatim_choice_label(branch.value, goal_text):
             return False
         labels.append(label)
-    return labels[0] != labels[1]
+    return len(set(labels)) == len(labels)
 
 
 def _guard_has_grounded_input(test: ast.AST, names: dict[str, str]) -> bool:
     return any(names.get(name) == "G" for name in _ast_input_names(test))
 
 
-def _guard_is_nontrivial_comparison(test: ast.AST, names: dict[str, str]) -> bool:
-    """Reject constant/self comparisons and guards with no grounded non-constant input."""
-    if isinstance(test, ast.Compare) and len(test.ops) == 1 and len(test.comparators) == 1:
-        if ast.dump(test.left, include_attributes=False) == ast.dump(test.comparators[0], include_attributes=False):
-            return False
-    return _guard_has_grounded_input(test, names)
+def _guard_is_nontrivial_comparison(test: ast.AST, names: dict[str, str],
+                                    source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None) -> bool:
+    """Reject constant/self comparisons (including compound/same-origin) and ungrounded guards."""
+    if not _guard_has_grounded_input(test, names):
+        return False
+    compares = [sub for sub in ast.walk(test) if isinstance(sub, ast.Compare)]
+    for cmp_node in compares:
+        operands = [cmp_node.left, *cmp_node.comparators]
+        for left_expr, right_expr in zip(operands, operands[1:]):
+            if ast.dump(left_expr, include_attributes=False) == ast.dump(right_expr, include_attributes=False):
+                return False
+            if source_paths_fn is not None:
+                left_paths = source_paths_fn(left_expr)
+                right_paths = source_paths_fn(right_expr)
+                if (left_paths and right_paths and left_paths == right_paths
+                        and len(left_paths) == 1):
+                    return False
+    return True
 
 
-def _goal_choice_ifexp_valid(node: ast.IfExp, names: dict[str, str], goal_text: str) -> bool:
-    """Structural floor for inheriting evidence into a planner-written two-way goal label."""
+def _goal_choice_ifexp_valid(node: ast.IfExp, names: dict[str, str], goal_text: str,
+                             source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None) -> bool:
+    """Structural floor for inheriting evidence into a planner-written goal-enumerated label choice."""
     if not _goal_choice_branches_valid(node, goal_text):
         return False
     tests, _terminals = _ProvenanceEvaluator._conditional_parts(node)
-    return all(_guard_is_nontrivial_comparison(test, names) for test in tests)
+    return bool(tests) and all(_guard_is_nontrivial_comparison(test, names, source_paths_fn) for test in tests)
 
 
 class _CompassProvenanceEvaluator(_ProvenanceEvaluator):
@@ -1113,20 +1128,29 @@ class _CompassProvenanceEvaluator(_ProvenanceEvaluator):
         shaped = super()._ifexp_shape(node)
         if _shape_grounded(shaped):
             return shaped
-        # This fallback may never widen the base validator's contestant/origin rules.  It only
-        # re-derives an already validated two-way choice when the selected branch itself is a
-        # complete goal option and every guard is a non-trivial grounded comparison.
-        if not _goal_choice_ifexp_valid(node, self.names, self.goal_text):
+        # This fallback may never widen entity contestant/origin rules. For pure entity labels
+        # ("Alpha Prime" vs "Beta Prime"), strict contestant validation remains mandatory; for
+        # explicit goal-enumerated interval/category labels (e.g. "1.2.3_to_1.2.8"), every branch
+        # must be a distinct verbatim goal option and every guard a nontrivial distinct-origin comparison.
+        if not _goal_choice_ifexp_valid(node, self.names, self.goal_text, self._source_paths):
             return shaped
         strict_valid = self._valid_goal_label_if(node)
+        _tests, terminals = _ProvenanceEvaluator._conditional_parts(node)
+        interval_labels = all(
+            isinstance(branch, ast.Constant)
+            and isinstance(branch.value, str)
+            and re.fullmatch(r"[A-Za-z0-9._-]+_to_[A-Za-z0-9._-]+", branch.value.strip()) is not None
+            for branch in terminals
+        )
         entity_like_label = any(
             re.search(r"[A-Za-z]", str(branch.value))
             and not re.search(r"[0-9_]", str(branch.value))
             and str(branch.value).strip().casefold() not in {"high", "higher", "low", "lower", "yes", "no", "true", "false"}
-            for branch in (node.body, node.orelse)
+            for branch in terminals
             if isinstance(branch, ast.Constant)
         )
-        if (entity_like_label or self._requires_contestant_comparison_validation(node)) and not strict_valid:
+        needs_strict = entity_like_label or (not interval_labels and self._requires_contestant_comparison_validation(node))
+        if needs_strict and not strict_valid:
             return shaped
         terminal, guards, resolved = self._selected_conditional_terminal(node)
         if not resolved or terminal is None or not isinstance(terminal, ast.Constant):
@@ -1494,9 +1518,11 @@ class CompassEngine:
                 remaining = (self._deadline - time.monotonic()) if self._deadline is not None else None
                 timeout = max(0.0, min(2.0, remaining)) if remaining is not None else 2.0
                 try:
-                    wait_prewarm(timeout=timeout)
+                    finished = wait_prewarm(timeout=timeout)
                 except Exception:  # noqa: BLE001 - best-effort prewarm join
-                    pass
+                    finished = True
+                if finished is not False:
+                    self._prewarm_started = False
 
     def run(self, goal: GoalSpec | str) -> CompassResult:
         """Run one goal to a terminal result.
@@ -1655,7 +1681,7 @@ class CompassEngine:
 
     def _cleanup_execution_state(self, result: CompassResult | None) -> int:
         """Join workers, close browser sessions, and annotate a terminal result exactly once."""
-        unjoined = self._stop_and_join_workers() if self._inflight else 0
+        unjoined = self._stop_and_join_workers() if (self._inflight or self._prewarm_started) else 0
         self._close_sessions()
         self._shutdown_pool(wait=unjoined == 0)
         if result is not None:
@@ -3126,7 +3152,9 @@ class CompassEngine:
         )
         if not self._planner_error_is_timeout(error) and not retryable_first_adaptive:
             return False
-        if not getattr(diag, "auto_retry_readonly", False) or self._planner_retries_used >= 1:
+        if self._planner_retries_used >= 1:
+            return False
+        if not retryable_first_adaptive and not getattr(diag, "auto_retry_readonly", False):
             return False
         # In the absence of a separate planner-call knob, sanity_max_turns is also the physical
         # provider-call ceiling. A retry is new physical provider work, not a free part of the turn.
@@ -3197,13 +3225,18 @@ class CompassEngine:
         # Adaptive Turn-1 low effort is a probe of the first physical HTTP attempt only. Give that
         # probe no internal retry budget; a retryable failure is retried by the planner retry path at
         # the configured effort instead of silently repeating low-effort provider work.
-        adaptive_first_attempt = self._planner_attempts == 0 and "@low" in str(self._planner_model_for_call()).casefold()
+        call_model = self._planner_model_for_call()
+        model_is_low = (
+            (isinstance(call_model, providers.ModelSpec) and str(call_model.effort or "").casefold() == "low")
+            or "@low" in str(call_model).casefold()
+        )
+        adaptive_first_attempt = self._planner_attempts == 0 and model_is_low
         self._adaptive_low_first_attempt = adaptive_first_attempt
         call_kwargs = {}
         if _callable_accepts_kwarg(self.complete, "max_attempts"):
             call_kwargs["max_attempts"] = 1 if adaptive_first_attempt else remaining_attempts
         try:
-            response = self.complete(self._planner_model_for_call(), PLANNER_SYSTEM, prompt, json_schema=None,
+            response = self.complete(call_model, PLANNER_SYSTEM, prompt, json_schema=None,
                                      timeout_s=timeout_s, **call_kwargs)
         except Exception as e:
             # A failed call may still have sent (and been billed for) attempts: count them before giving up.
@@ -6211,18 +6244,26 @@ class CompassEngine:
             if not additions:
                 continue
             tail = "\n...\n" + "\n".join(additions)
+            cap = 48000
+
+            def append_bounded(base_text: str) -> str:
+                if len(base_text) + len(tail) <= cap:
+                    return base_text + tail
+                head_budget = max(0, cap - len(tail))
+                return base_text[:head_budget] + tail
+
             for key in ("page_text_excerpt", "page_excerpt"):
                 base = str(receipt.get(key) or "")
-                receipt[key] = base + tail
+                receipt[key] = append_bounded(base)
             evidence = receipt.get("evidence")
             if isinstance(evidence, dict):
                 base = str(evidence.get("page_excerpt") or "")
-                evidence["page_excerpt"] = base + tail
+                evidence["page_excerpt"] = append_bounded(base)
             if isinstance(raw_contract, dict):
                 raw_evidence = raw_contract.get("evidence")
                 if isinstance(raw_evidence, dict):
                     base = str(raw_evidence.get("page_excerpt") or "")
-                    raw_evidence["page_excerpt"] = base + tail
+                    raw_evidence["page_excerpt"] = append_bounded(base)
 
     # ------------------------------------------------------------------ provenance
 
@@ -6452,7 +6493,7 @@ class CompassEngine:
         for match in re.finditer(r";|\n|\.(?=\s|$)", text):
             cuts.add(match.end())
         host_ahead = r"(?=\s+(?:https?://|(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+))"
-        for match in re.finditer(r"(?i)(?:,\s*)?\band\s+on" + host_ahead, text):
+        for match in re.finditer(r"(?i)(?:,\s*(?:and\s+)?|\band\s+)on" + host_ahead, text):
             cuts.add(match.start())
         ordered = sorted(cuts)
         spans: list[tuple[int, int]] = []
@@ -8005,8 +8046,8 @@ class CompassEngine:
 
         def walk(value_node: Any, shape_node: Any, path: str) -> bool:
             nonlocal has_absence_null
-            if shape_node == "absence_null":
-                return False  # a bare null is valid only through its enclosing object
+            if value_node is None or shape_node == "absence_null":
+                return False  # a bare or list-element null is valid only inside an enclosing false-flagged object
             if isinstance(value_node, dict) and isinstance(shape_node, dict):
                 has_grounded_false = any(
                     child is False and self._false_flag_key(str(key))
@@ -8016,7 +8057,7 @@ class CompassEngine:
                 for key, child in value_node.items():
                     child_shape = _shape_at(shape_node, [str(key)])
                     child_path = f"{path}.{key}" if path != "$" else f"$.{key}"
-                    if child_shape == "absence_null":
+                    if child is None or child_shape == "absence_null":
                         has_absence_null = True
                         if not has_grounded_false or not self._literal_absence_allowed(child_path, sources):
                             return False
@@ -8071,11 +8112,14 @@ class CompassEngine:
                         continue
                     token = self._reference_token(raw_child)
                     if token is not None:
-                        if not self._reference_is_absence_null(token):
+                        is_absence_null = self._reference_is_absence_null(token)
+                        is_grounded_null = self._reference_is_grounded(token)
+                        if not is_absence_null and not is_grounded_null:
                             continue
-                        null_origins = self._reference_origin_paths(token)
-                        if null_origins is None or set(null_origins) not in flag_origins:
-                            continue
+                        if is_absence_null and not literal_false_allowed:
+                            null_origins = self._reference_origin_paths(token)
+                            if null_origins is None or set(null_origins) not in flag_origins:
+                                continue
                     elif raw_child is not None:
                         continue
                     # A literal null has no origins of its own; it may inherit only in this tightly
@@ -8096,7 +8140,8 @@ class CompassEngine:
                            allow_absence_literals: bool = True,
                            absence_note_paths: set[tuple[str | int, ...]] | None = None,
                            path_tuple: tuple[str | int, ...] = ("$",),
-                           absence_null_paths: set[tuple[str | int, ...]] | None = None) -> tuple[str, list[str]]:
+                           absence_null_paths: set[tuple[str | int, ...]] | None = None,
+                           allow_intermediate_null: bool = False) -> tuple[str, list[str]]:
         """Classify a planner JSON value as grounded, constant, mixed, or unsupported.
 
         Only structural references count. A copied literal is never provenance, even if it happens
@@ -8106,13 +8151,24 @@ class CompassEngine:
             return "grounded", []
         token = self._reference_token(value)
         if token is not None:
+            def _contains_none(node: Any) -> bool:
+                if node is None:
+                    return True
+                if isinstance(node, dict):
+                    return any(_contains_none(v) for v in node.values())
+                if isinstance(node, (list, tuple)):
+                    return any(_contains_none(v) for v in node)
+                return False
+
             try:
-                reference_is_null = self._resolve_reference(token) is None
+                resolved_ref = self._resolve_reference(token)
+                reference_has_null = _contains_none(resolved_ref)
             except ResolutionError:
-                reference_is_null = False
-            if not reference_is_null and self._reference_is_grounded(token):
+                reference_has_null = False
+            if (allow_intermediate_null or not reference_has_null) and self._reference_is_grounded(token):
                 return "grounded", []
-            if absence_null_paths and path_tuple in absence_null_paths and self._reference_is_absence_null(token):
+            if (absence_null_paths and path_tuple in absence_null_paths
+                    and (self._reference_is_absence_null(token) or self._reference_is_grounded(token))):
                 return "grounded", []
             if self._reference_absence_null_container_valid(token, finish_sources or set()):
                 return "grounded", []
@@ -8464,7 +8520,8 @@ class CompassEngine:
             # Finish-time false absence exceptions are answer-shape allowances, not evidence.
             # A planner-supplied compute input is therefore grounded only by a structural reference
             # whose own provenance reaches a verified receipt.
-            kind, _bad = self._provenance_detail(raw_value, f"$.{name}", allow_absence_literals=False)
+            kind, _bad = self._provenance_detail(
+                raw_value, f"$.{name}", allow_absence_literals=False, allow_intermediate_null=True)
             if kind not in ("grounded", "constant"):
                 return "U", None
             names[name] = "G" if kind == "grounded" else "C"

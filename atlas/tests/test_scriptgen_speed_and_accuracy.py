@@ -450,7 +450,7 @@ def test_verified_binding_is_start_url_specific_for_strict_shape_reuse():
     bare, slash = "https://x.test/items/alpha", "https://x.test/items/alpha/"
     binding = {"answer_sig": {"_start_url": bare + "#top"}}
     assert sg._verified_binding_matches_start(binding, slash) is False
-    redirected = {"answer_sig": {"_start_url": bare + "#top", "_observed_redirects": [[bare, slash]]}}
+    redirected = {"answer_sig": {"_start_url": bare + "#top", "_observed_redirects_v2": [[bare, slash]]}}
     assert sg._verified_binding_matches_start(redirected, slash) is True
     assert sg._verified_binding_matches_start(binding, "https://x.test/items/beta") is False
     assert sg._verified_binding_matches_start({"answer_sig": {}}, "https://x.test/items/alpha") is False

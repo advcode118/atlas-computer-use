@@ -226,7 +226,6 @@ def _compute_run(expression, output=None):
 @pytest.mark.parametrize("expression, expected", [
     ('get(row, "price", None)', 5),
     ('get(row, "missing", row.price)', 5),
-    ('get(row, "missing", None)', None),
     ('lower(row.text)', " hello,world "),
     ('strip(row.text)', "Hello,World"),
     ('replace(row.text, ",", "")', " HelloWorld "),

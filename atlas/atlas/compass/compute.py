@@ -1477,6 +1477,36 @@ def days_between(a: Any, b: Any) -> int:
     return date_diff_days(a, b)
 
 
+_SIZE_UNIT_FACTORS = {
+    "": 1, "b": 1, "byte": 1, "bytes": 1,
+    "k": 1024, "kb": 1000, "kib": 1024,
+    "m": 1024 ** 2, "mb": 1000 ** 2, "mib": 1024 ** 2,
+    "g": 1024 ** 3, "gb": 1000 ** 3, "gib": 1024 ** 3,
+    "t": 1024 ** 4, "tb": 1000 ** 4, "tib": 1024 ** 4,
+}
+_SIZE_BYTES_RE = re.compile(r"^\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)\s*([A-Za-z]*)\s*$")
+
+
+def size_bytes(value: Any) -> float:
+    """Parse a human-readable size string (e.g. '4.1M', '2.3 MiB', '1,234', '512K') into bytes."""
+    if isinstance(value, bool):
+        raise ComputeError("size_bytes does not accept booleans")
+    if isinstance(value, (int, float)):
+        if math.isnan(value) or math.isinf(value) or value < 0:
+            raise ComputeError(f"size_bytes invalid numeric size: {value!r}")
+        return float(value)
+    text = _text_value(value, "size_bytes")
+    match = _SIZE_BYTES_RE.match(text)
+    if not match:
+        raise ComputeError(f"size_bytes cannot parse {text[:60]!r}")
+    num = float(match.group(1).replace(",", ""))
+    unit = match.group(2).casefold()
+    factor = _SIZE_UNIT_FACTORS.get(unit)
+    if factor is None:
+        raise ComputeError(f"size_bytes unknown unit {match.group(2)!r}")
+    return _check_size(num * factor)
+
+
 _FUNCTIONS = {
     "len": len,
     "sum": _sum,
@@ -1518,6 +1548,7 @@ _FUNCTIONS = {
     "strptime": strptime,
     "date_diff_days": date_diff_days,
     "days_between": days_between,
+    "size_bytes": size_bytes,
 }
 
 
@@ -2379,7 +2410,7 @@ _AGGREGATE_HELPERS = {"sum", "len", "round", "abs", "int", "float", "str", "bool
 _TRANSFORM_HELPERS = {
     "lower", "upper", "strip", "lstrip", "rstrip", "removeprefix", "removesuffix",
     "startswith", "endswith", "split", "re_extract", "ascii_hex", "any", "all", "replace",
-    "date_iso", "parse_date", "fromisoformat", "strptime", "date_diff_days", "days_between",
+    "date_iso", "parse_date", "fromisoformat", "strptime", "date_diff_days", "days_between", "size_bytes",
 }
 
 # Comparative language is domain-independent ordering evidence.  Output keys such as max_tablet do

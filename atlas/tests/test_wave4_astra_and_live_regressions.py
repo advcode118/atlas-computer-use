@@ -1,0 +1,167 @@
+"""Regression tests covering Astra Round-4 findings and Wave-3 live fixes."""
+
+from __future__ import annotations
+
+import ast
+from concurrent.futures import Future
+
+import pytest
+
+from atlas import contract, providers, runtime, scriptgen
+from atlas.compass import compute, engine, safety
+
+
+def test_astra_r4_1_container_null_dict_and_list_rejected():
+    eng = engine.CompassEngine()
+    eng.values["calc_dict"] = {"status": "ok", "output": {"release_date": None}, "provenance": {"release_date": "G"}}
+    eng.values["calc_list"] = {"status": "ok", "output": [None], "provenance": ["G"]}
+    kind_d, _ = eng._provenance_detail("@calc_dict.output")
+    kind_l, _ = eng._provenance_detail("@calc_list.output")
+    assert kind_d == "unsupported"
+    assert kind_l == "unsupported"
+
+
+def test_astra_r4_2_order_furniture_table_is_external_commit():
+    assert safety.classify_effect("Order a table from the furniture store", "read_only") == "external_commit"
+    assert safety.classify_effect("Order the flowers by size for delivery tomorrow", "read_only") == "external_commit"
+    assert safety.classify_effect("Order the list of products alphabetically", "read_only") == "read_only"
+    assert safety.classify_effect("Order the table of products by price descending", "read_only") == "read_only"
+
+
+def test_astra_r4_3_ifexp_rejects_same_origin_and_compound_tautology_allows_interval_choices():
+    s1_goal = "identify which interval was longer ('1.2.3_to_1.2.8' or '1.2.8_to_1.2.11')"
+    m5_goal = "identify the longest consecutive interval ('3.5.0_to_3.6.0', '3.6.0_to_3.7.0', or '3.7.0_to_3.8.0')"
+    ev_s1 = engine._CompassProvenanceEvaluator(
+        {"d1": "G", "d2": "G"}, {"d1": 100, "d2": 200},
+        goal_text=s1_goal, input_origins={"d1": {"leaf.a"}, "d2": {"leaf.b"}},
+    )
+    assert ev_s1._ifexp_shape(ast.parse("'1.2.3_to_1.2.8' if d1 >= d2 else '1.2.8_to_1.2.11'", mode="eval").body) == "G"
+
+    ev_m5 = engine._CompassProvenanceEvaluator(
+        {"a": "G", "b": "G", "c": "G"}, {"a": 10, "b": 30, "c": 20},
+        goal_text=m5_goal, input_origins={"a": {"leaf.a"}, "b": {"leaf.b"}, "c": {"leaf.c"}},
+    )
+    assert ev_m5._ifexp_shape(
+        ast.parse("'3.5.0_to_3.6.0' if a >= b and a >= c else ('3.6.0_to_3.7.0' if b >= c else '3.7.0_to_3.8.0')", mode="eval").body
+    ) == "G"
+
+    ev_bad = engine._CompassProvenanceEvaluator(
+        {"d": "G", "e": "G"}, {"d": "2024-01-01", "e": "2024-01-01"},
+        goal_text=s1_goal, input_origins={"d": {"leaf.date"}, "e": {"leaf.date"}},
+    )
+    assert ev_bad._ifexp_shape(ast.parse("'1.2.3_to_1.2.8' if d == e else '1.2.8_to_1.2.11'", mode="eval").body) != "G"
+    assert ev_bad._ifexp_shape(ast.parse("'1.2.3_to_1.2.8' if (d == d) and (d == d) else '1.2.8_to_1.2.11'", mode="eval").body) != "G"
+
+
+def test_astra_r4_4_same_line_list_growth_and_legacy_signature_require_verify():
+    r1 = {"answer": {"authors": ["Alice", "Bob"]}, "final_text": "Authors: Alice, Bob", "final_links": []}
+    sig = scriptgen.answer_contract_sig(scriptgen.answer_sig(r1["answer"]), r1)
+    r2 = {"answer": {"authors": ["Alice", "Bob"]}, "final_text": "Authors: Alice, Bob, Carol", "final_links": []}
+    assert scriptgen._warm_list_completeness_risk(sig, r2) is not None
+    legacy_sig = {k: v for k, v in sig.items() if k != "_page_text_sha256"}
+    assert scriptgen._warm_list_completeness_risk(legacy_sig, r1) is not None
+    assert scriptgen._warm_list_completeness_risk(sig, r1) is None
+
+
+def test_astra_r4_5_legacy_unversioned_redirects_not_trusted():
+    old_sig = {"_observed_redirects": [["https://example.test/docs", "https://example.test/docs/"]]}
+    assert not scriptgen._redirect_proves_start_equivalence(old_sig, "https://example.test/docs", "https://example.test/docs/")
+    new_sig = {"_observed_redirects_v2": [["https://example.test/docs", "https://example.test/docs/"]]}
+    assert scriptgen._redirect_proves_start_equivalence(new_sig, "https://example.test/docs", "https://example.test/docs/")
+
+
+def test_astra_r4_6_http_205_is_not_committed_document_status():
+    assert not runtime._committed_document_status(205)
+    assert not contract._committed_document_status(205)
+    assert not runtime._committed_document_status(204)
+    assert not contract._committed_document_status(204)
+
+
+def test_astra_r4_7_last_run_operator_allowed_hosts_cannot_widen_spec():
+    step = contract.StepSpec(id="s1", site="example.com", task="read", operator_allowed_hosts=("example.com",))
+    scope, exact = contract._scoped_navigation_hosts(
+        step, step, {"last_run": {"operator_allowed_hosts": ["www.example.com"]}}, {}, "example.com"
+    )
+    groups = scope["operator_groups"]
+    assert len(groups) == 2
+    assert not all(contract._navigation_host_in_scope("https://www.example.com/", g, exact_hosts=exact) for g in groups)
+
+
+def test_astra_r4_8_comma_on_host_splits_absence_clauses():
+    spans = engine.CompassEngine._goal_clause_spans("On alpha.test, check x.tar.gz, on beta.test, check x.tar.gz")
+    assert len(spans) == 2
+
+
+def test_astra_r4_9_prewarm_outliving_overlap_stays_reported_in_cleanup(monkeypatch):
+    monkeypatch.setattr(runtime, "wait_prewarm", lambda timeout=2.0: False)
+    eng = engine.CompassEngine()
+    eng._prewarm_started = True
+    fut = Future()
+    fut.set_result(None)
+    eng._join_turn1_automap_overlap([fut])
+    assert eng._prewarm_started is True
+    unjoined = eng._cleanup_execution_state(None)
+    assert unjoined >= 1
+
+
+def test_astra_r4_10_source_line_attachment_respects_48k_cap():
+    eng = engine.CompassEngine()
+    needle = "perl-5.36.0.tar.gz 28-May-2022 10:00 19M"
+    raw = ("padding line\n" * 4200) + needle + "\n"
+    pub = {"page_text_excerpt": raw[:48000], "page_excerpt": raw[:48000], "evidence": {"page_excerpt": raw[:48000]}}
+    eng._raw_final_texts[id(pub)] = raw
+    eng._cited_leaf_evidence = lambda s: [({"id": "r"}, pub)]
+    eng._attach_final_answer_source_lines(type("A", (), {"sources": ["r"]})(), {"t": "perl-5.36.0.tar.gz"})
+    assert needle in pub["page_excerpt"]
+    assert len(pub["page_excerpt"]) <= 48000
+
+
+def test_astra_r4_13_typed_modelspec_gets_adaptive_low_single_attempt():
+    spec_m = providers.ModelSpec("openai", "gpt-6.1-sol", "medium")
+    calls = []
+
+    def fake_complete(model, system, prompt, json_schema=None, timeout_s=180, max_attempts=None):
+        calls.append((model, max_attempts))
+        return {"json": {"actions": [{"type": "abstain", "id": "a", "result": None}]}, "text": "", "attempts": 1}
+
+    eng = engine.CompassEngine(compass_model=spec_m, complete=fake_complete)
+    res = eng.run("Read https://example.test/")
+    assert res.status == "abstained"
+    assert isinstance(calls[0][0], providers.ModelSpec)
+    assert calls[0][0].effort == "low"
+    assert calls[0][1] == 1
+
+
+def test_astra_r4_s5_and_m4_grounding_fixes():
+    ok_cross, _ = contract._value_grounding_in_pages(
+        "guide.pdf",
+        contract._build_evidence_pages(
+            "archive listing", [("guide.pdf", "https://elsewhere.test/private/guide.pdf")],
+            "", "https://docs.test/archive/", None, None, None, False,
+        ),
+        set(), set(), "url_field", [], None,
+    )
+    assert not ok_cross
+    ok_sign, _ = contract._value_grounding_in_pages(
+        "busybox-0.60.3.tar.bz2.sign",
+        contract._build_evidence_pages(
+            "busybox-0.60.3.tar.bz2..>",
+            [("busybox-0.60.3.tar.bz2..>", "https://busybox.net/downloads/busybox-0.60.3.tar.bz2.sign")],
+            "", "https://busybox.net/downloads/", None, None, None, False,
+        ),
+        set(), set(), "file_name", [], None,
+    )
+    assert ok_sign
+    assert contract.validate_records_grounding(
+        [{"libs": ["Alice", "Bob"]}], "Alice and Bob",
+        schema={"field_types": {"libs": "list"}}, page_url="https://example.test/",
+    ) is None
+
+
+def test_astra_r4_focused_excerpt_long_line_and_compute_size_bytes():
+    long_line = ("a" * 5000) + " geos-3.11.0.tar.bz2 2022-07-01 4.5M " + ("b" * 5000)
+    ex = scriptgen._focused_verify_excerpt(long_line, [{"filename": "geos-3.11.0.tar.bz2"}], {"task": "read geos"}, max_chars=8000)
+    assert "geos-3.11.0.tar.bz2" in ex and len(ex) <= 8000
+    assert compute.size_bytes("2.3 MiB") == pytest.approx(2.3 * 1024 * 1024)
+    assert compute.size_bytes("4.1M") == pytest.approx(4.1 * 1024 * 1024)
+    assert compute.size_bytes("512K") == pytest.approx(512 * 1024)

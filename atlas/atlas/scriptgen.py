@@ -98,7 +98,7 @@ Rules:
 - Start with goto(page, "<exact start URL string>") using the quoted URL string literal from the prompt (never an
   undefined variable name like START_URL) unless a known mapped URL goes straight to the target.
 - Never return an ellipsis-truncated title or name ending in "..." or "…"; read the element's `title` attribute or open its detail page for the full text.
-- For extract_records, every field value must be a single verbatim string or number from the page (never a list/dict and never synthetic delimiters like ";").
+- For extract_records, every field value must be a single verbatim string or number from the page (except fields explicitly declared as list/array in output_schema, which MUST always be returned as a JSON list [...] even for 1 item; never use synthetic delimiters like ";").
   When extracting items from a bulleted list section (such as new features or libraries), collect ONLY direct top-level `li` elements of that section's `ul`/`ol` (e.g. `:scope > li` or `ul.children`), never `querySelectorAll('li')` which double-counts nested sub-bullets.
 - Directory/table listings: skip table header and parent-directory rows (`Name`, `Last modified`, `Size`, `Parent Directory`)
   and preserve displayed timestamps verbatim, including the time portion (never drop `15:13` from `2018-12-30 15:13`).
@@ -1437,7 +1437,9 @@ def _focused_verify_excerpt(full_text: str, answer, task, max_chars: int = 8000)
                 line_end = text.find("\n", hit_end)
                 if line_end < 0:
                     line_end = len(text)
-                small_windows.append((max(0, line_start - 120), min(len(text), line_end + 120)))
+                full_win = (max(0, line_start - 120), min(len(text), line_end + 120))
+                fallback_win = (max(0, hit_start - 200), min(len(text), hit_end + 200))
+                small_windows.append((full_win, fallback_win))
                 break
 
     def merged_cost(intervals) -> int:
@@ -1465,8 +1467,12 @@ def _focused_verify_excerpt(full_text: str, answer, task, max_chars: int = 8000)
         used = after
         return True
 
-    for start, end in small_windows:
-        try_choose(start, end)
+    for full_win, fallback_win in small_windows:
+        if not try_choose(full_win[0], full_win[1]):
+            if not try_choose(fallback_win[0], fallback_win[1]):
+                # Last-resort tight window around the hit itself if budget is nearly full
+                tight_end = min(fallback_win[1], fallback_win[0] + max(64, max_chars - used - 16))
+                try_choose(fallback_win[0], tight_end)
     try_choose(0, min(len(text), min(1200, max_chars // 4)))
     if small_record_mode:
         tail_width = min(800, max_chars // 5)
@@ -3201,8 +3207,9 @@ def answer_contract_sig(sig: dict, res: dict) -> dict:
         line_count, link_count = _page_baseline_counts(res)
         out["_page_line_count"] = line_count
         out["_page_link_count"] = link_count
+        out["_page_text_sha256"] = _page_text_digest(res)
     redirect_pairs = []
-    existing_pairs = out.get("_observed_redirects")
+    existing_pairs = out.get("_observed_redirects_v2")
     for pair in existing_pairs if isinstance(existing_pairs, list) else ():
         if isinstance(pair, (list, tuple)) and len(pair) == 2 and all(isinstance(u, str) and u for u in pair):
             pair = [pair[0], pair[1]]
@@ -3211,8 +3218,9 @@ def answer_contract_sig(sig: dict, res: dict) -> dict:
     for pair in _observed_redirect_pairs(res):
         if pair not in redirect_pairs:
             redirect_pairs.append(pair)
+    out.pop("_observed_redirects", None)
     if redirect_pairs:
-        out["_observed_redirects"] = redirect_pairs[:8]
+        out["_observed_redirects_v2"] = redirect_pairs[:8]
     return out
 
 
@@ -3415,15 +3423,23 @@ def _exact_record_count_shrunk(sig: dict, ans) -> bool:
     return _recorded_list_field_shrunk(sig, ans) or _nested_signature_list_shrunk(sig, ans)
 
 
+def _page_text_digest(res: dict) -> str:
+    """Stable SHA-256 digest of whitespace-normalized captured page text for list-completeness checks."""
+    text = " ".join(str(page_text(res) or "").split())
+    return hashlib.sha256(text.encode("utf-8", errors="ignore")).hexdigest()
+
+
 def _page_counts_grew(sig: dict, res: dict) -> bool:
-    """Whether unique page-text lines or final links increased since the verified list answer was captured."""
+    """Whether unique page-text lines, final links, or list page text changed since verification."""
     if not isinstance(sig, dict) or not isinstance(res, dict):
         return False
     old_lines, old_links = sig.get("_page_line_count"), sig.get("_page_link_count")
     new_lines, new_links = _page_baseline_counts(res)
     lines_grew = (isinstance(old_lines, int) and not isinstance(old_lines, bool) and new_lines > old_lines)
     links_grew = (isinstance(old_links, int) and not isinstance(old_links, bool) and new_links > old_links)
-    return lines_grew or links_grew
+    old_digest = sig.get("_page_text_sha256")
+    text_changed = isinstance(old_digest, str) and bool(old_digest) and _page_text_digest(res) != old_digest
+    return lines_grew or links_grew or text_changed
 
 
 def _records_page_grew_without_answer(sig: dict, res: dict) -> bool:
@@ -3451,8 +3467,13 @@ def _warm_list_completeness_risk(sig: dict, res: dict) -> str | None:
     ans = res.get("answer") if isinstance(res, dict) else None
     if _exact_record_count_shrunk(sig, ans):
         return "list count shrank below the verified count; browser verification required"
-    if _signature_has_list_shape(sig) and _page_counts_grew(sig, res):
-        return "page content grew after the verified list answer; browser verification required"
+    if _signature_has_list_shape(sig):
+        if isinstance(ans, list) and not ans and sig.get("verified_absence"):
+            return None  # empty exhaustive absence is validated by absence_contract_mismatch
+        if not isinstance(sig.get("_page_text_sha256"), str) or not sig.get("_page_text_sha256"):
+            return "legacy list signature lacks page-change baseline; browser verification required"
+        if _page_counts_grew(sig, res):
+            return "page content changed after the verified list answer; browser verification required"
     return None
 
 
@@ -6203,10 +6224,10 @@ def _trailing_slash_key_variant(url_key: str) -> str | None:
 
 
 def _redirect_proves_start_equivalence(sig: dict, verified_key: str, current_key: str) -> bool:
-    """Only an observed 3xx document redirect may equate non-root trailing-slash start URL variants."""
+    """Only an observed explicit 3xx document redirect may equate non-root trailing-slash start URL variants."""
     if verified_key == current_key or _trailing_slash_key_variant(verified_key) != current_key:
         return False
-    pairs = (sig or {}).get("_observed_redirects")
+    pairs = (sig or {}).get("_observed_redirects_v2")
     for pair in pairs if isinstance(pairs, list) else ():
         if not (isinstance(pair, (list, tuple)) and len(pair) == 2):
             continue

@@ -54,7 +54,7 @@ def test_answer_contract_sig_records_page_baseline_and_observed_redirects():
     sig = sg.answer_contract_sig(sg.answer_sig(rows), res)
     assert sig["_page_line_count"] == 2
     assert sig["_page_link_count"] == 2
-    assert sig["_observed_redirects"] == [["https://e.test/docs", "https://e.test/docs/"]]
+    assert sig["_observed_redirects_v2"] == [["https://e.test/docs", "https://e.test/docs/"]]
 
 
 def test_answer_contract_sig_records_page_baseline_for_dict_nested_list():
@@ -77,7 +77,7 @@ def test_adjacent_rows_do_not_prove_trailing_slash_redirect_when_redirect_points
         ],
     }
     sig = sg.answer_contract_sig(sg.answer_sig(res["answer"]), res)
-    pairs = sig.get("_observed_redirects") or []
+    pairs = sig.get("_observed_redirects_v2") or []
     assert [bare, other] in pairs
     assert [bare, slash] not in pairs
     assert sg._start_url_matches_verified(bare, slash, sig) is False
@@ -110,7 +110,7 @@ def test_trailing_slash_start_equivalence_requires_observed_3xx_redirect():
     bare, slash = "https://e.test/docs", "https://e.test/docs/"
     assert sg._start_url_matches_verified(bare, bare, {})
     assert not sg._start_url_matches_verified(bare, slash, {})
-    sig = {"_observed_redirects": [[bare, slash]]}
+    sig = {"_observed_redirects_v2": [[bare, slash]]}
     assert sg._start_url_matches_verified(bare, slash, sig)
     assert sg._start_url_matches_verified(slash, bare, sig)
     assert not sg._start_url_matches_verified("https://e.test/other", slash, sig)
@@ -276,7 +276,7 @@ def test_exact_replay_uses_redirect_proven_trailing_slash_variant(monkeypatch, t
     bare, slash = host + "/docs", host + "/docs/"
     out, calls = _exact_world(monkeypatch, tmp_path, answer, text, dict(answer), text,
                               start_path="/docs", task_start=slash,
-                              sig_extra={"_observed_redirects": [[bare, slash]]})
+                              sig_extra={"_observed_redirects_v2": [[bare, slash]]})
     assert out["verified"] is True and out["reuse"] == "exact"
     assert calls == [] and out["llm_calls"] == 0
 

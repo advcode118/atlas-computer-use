@@ -434,7 +434,7 @@ def _normalised_committed_chain(chain_values, landing_url: str, committed_urls: 
 
 def _committed_document_status(status: int) -> bool:
     """Whether a document response status can represent a committing navigation."""
-    return 200 <= status < 300 and status != 204
+    return 200 <= status < 300 and status not in {204, 205}
 
 
 def _terminal_row_committed(row: dict, committed_urls: set[str], host_allowed) -> bool:
