@@ -674,6 +674,22 @@ def test_astra_r12_all_3_counterexamples():
         ast.parse("'1.0_to_2.0' if (a <= '\\x00' and b <= '\\x00' and c <= '\\x00' and a != b and b != c and a != c) else '2.0_to_3.0'", mode="eval").body
     ) != "G"
 
+    # Astra R18: adjacent Python floats / huge adjacent ints with no representable witness fail closed
+    ev_num = engine._CompassProvenanceEvaluator(
+        {"a": "G"}, {"a": 1.0}, goal_text=then_goal, input_origins={"a": {"leaf.a"}},
+    )
+    for expr in (
+        "'1.0_to_2.0' if (0.5 <= a <= 0.5000000000000001 and a != 0.5 and a != 0.5000000000000001) else '2.0_to_3.0'",
+        "'1.0_to_2.0' if (0.5 < a < 0.5000000000000001) else '2.0_to_3.0'",
+        "'1.0_to_2.0' if (0.0 < a < 5e-324) else '2.0_to_3.0'",
+        "'1.0_to_2.0' if (100000000000000000000 < a < 100000000000000000001) else '2.0_to_3.0'",
+    ):
+        assert ev_num._ifexp_shape(ast.parse(expr, mode="eval").body) != "G", expr
+    # Non-empty float interval (`0.5 < a < 0.5000000000000002`, witness `0.5000000000000001`) grounds cleanly
+    assert ev_num._ifexp_shape(
+        ast.parse("'1.0_to_2.0' if (0.5 < a < 0.5000000000000002) else '2.0_to_3.0'", mode="eval").body
+    ) == "G"
+
 
 
 

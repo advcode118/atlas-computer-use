@@ -6,6 +6,7 @@ import copy
 import hashlib
 import inspect
 import json
+import math
 import os
 import re
 import threading
@@ -1158,6 +1159,35 @@ def _collect_guard_constraints(
     return constraints
 
 
+def _python_numeric_gap(va: int | float, vb: int | float, cap: int) -> int | None:
+    """Exact max strict `<` steps from va to vb across Python `int | float` (va < vb), or None if > cap."""
+    vals: set[int | float] = set()
+    lo_i = math.floor(va) + 1
+    hi_i = math.ceil(vb) - 1
+    if hi_i >= lo_i:
+        if hi_i - lo_i + 1 >= cap:
+            return None
+        for k in range(lo_i, hi_i + 1):
+            vals.add(k)
+    try:
+        fa = float(va)
+    except OverflowError:
+        # Both endpoints beyond finite float range (if they straddled it, integer count >= cap already returned None).
+        return len(vals) + 1
+    if not math.isfinite(fa):
+        return len(vals) + 1
+    cur = fa if fa > va else math.nextafter(fa, math.inf)
+    while cur < vb and math.isfinite(cur):
+        vals.add(cur)
+        if len(vals) >= cap:
+            return None
+        nxt = math.nextafter(cur, math.inf)
+        if nxt == cur:
+            break
+        cur = nxt
+    return len(vals) + 1
+
+
 def _constraints_satisfiable_for_keys(
     constraints: list[tuple[type[ast.cmpop], Any, Any, Any, Any]],
 ) -> bool:
@@ -1280,9 +1310,15 @@ def _constraints_satisfiable_for_keys(
                 if va < vb:
                     if -1 < dist[u][v]:
                         dist[u][v] = -1
+                    gap = _python_numeric_gap(va, vb, n + 1)
+                    if gap is not None and gap < dist[v][u]:
+                        dist[v][u] = gap
                 elif va > vb:
                     if -1 < dist[v][u]:
                         dist[v][u] = -1
+                    gap = _python_numeric_gap(vb, va, n + 1)
+                    if gap is not None and gap < dist[u][v]:
+                        dist[u][v] = gap
                 else:
                     if 0 < dist[u][v]:
                         dist[u][v] = 0
