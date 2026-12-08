@@ -18,6 +18,7 @@ _COMMIT_PATTERNS = [
     r"(?:could|can|would|will)\s+you)\s+)*(?:buy|purchase)\b\s+(?=[\w£$€])",
     r"\bplace\b.{0,24}\border\b(?!\s+(?:of|by)\b)",
     r"\border\s+(?:a|an|any|some|the|this|that|it|one|my|our)\b",
+    r"\border\s+(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|few|several|dozen)\b",
     r"(?:^|(?<=[.!?;:,\n])|\b(?:and|then)\b)\s*(?:(?:please|kindly|and|then|also|just|so|go\s+and|"
     r"(?:could|can|would|will)\s+you)\s+)*order\s+now\b",
     r"\b(?:checkout|check\s+out)\b(?:\s+(?:now|the|this|my|our|using|with)\b)?",
@@ -130,6 +131,8 @@ _COMMIT_VERB_RE = re.compile(
 _ORDERING_DIRECTIVE_RE = re.compile(
     r"\b(?:chronologically|alphabetically|numerically|ascending|descending)\b"
     r"|\bin\s+(?:ascending|descending|(?:reverse\s+)?(?:alphabetic(?:al)?|numeric(?:al)?|chronological))\s+order\b"
+    r"|\bin\s+reverse\s+order\b"
+    r"|\b(?:a\s+to\s+z|z\s+to\s+a)\b"
     r"|\bby\s+(?:date|price|cost|name|title|size|rating|rank|popularity|relevance|time|timestamp|year|version|number|count)\b"
     r"|\bfrom\s+(?:the\s+)?(?:earliest|latest|newest|oldest|lowest|highest|smallest|largest|first|last)\s+to\s+"
     r"(?:the\s+)?(?:earliest|latest|newest|oldest|lowest|highest|smallest|largest|first|last)\b"
@@ -152,13 +155,53 @@ _ORDERING_SOURCE_OR_DELIVERY_RE = re.compile(
 )
 _ORDERING_FROM_RE = re.compile(r"\bfrom\b", re.I)
 _ORDERING_RANGE_AFTER_FROM_RE = re.compile(
-    r"\s+(?:the\s+)?(?:earliest|latest|newest|oldest|lowest|highest|smallest|largest|first|last)\s+to\b",
+    r"\s+(?:(?:the\s+)?(?:earliest|latest|newest|oldest|lowest|highest|smallest|largest|first|last)\s+to|"
+    r"a\s+to\s+z|z\s+to\s+a)\b",
     re.I,
 )
-_ORDERING_PURCHASABLE_OBJECT_RE = re.compile(
-    r"\b(?:keyboards?|laptops?|item|products?|goods?|phones?|tablets?|monitors?|mice|computers?|"
-    r"devices?|printers?|cameras?|headphones?|chargers?|cables?|servers?|notebooks?|replacements?|"
-    r"merchandise)\b",
+_ORDERING_COLLECTION_OBJECT_RE = re.compile(
+    r"\b(?:lists?|tables?|rows|results|records|entries|items|catalog(?:ue)?s?)\b",
+    re.I,
+)
+_ORDERING_OBJECT_MODIFIER_BOUNDARY_RE = re.compile(
+    r"\b(?:at|by|for|from|in|into|on|to|where|with|without|displayed|listed|shown|sorted|filtered|ordered)\b",
+    re.I,
+)
+_ORDERING_PAYMENT_CUE_RE = re.compile(
+    r"\b(?:buy|buying|bought|purchase|purchases|purchased|purchasing|checkout|check[-\s]out|"
+    r"paying(?!\s+(?:close\s+|careful\s+)?attention\b)|pay(?!\s+(?:close\s+|careful\s+)?attention\b)|"
+    r"pays|paid|payments?|credit[-\s]cards?|debit[-\s]cards?|carts?)\b",
+    re.I,
+)
+_ORDERING_FULFILLMENT_CUE_RE = re.compile(
+    r"\b(?:deliver(?:y|ed|s|ing)?|fulfil(?:l)?ment|dispatch(?:ed|es|ing)?|shipping|shipments?|shipped|"
+    r"pick[-\s]?up)\b"
+    r"|\bship(?:s|ped|ping)?[-\s]+(?:to|it|them|this|that)\b"
+    r"|\bship(?:s|ped|ping)?[-\s]+(?:the|a|an|my|our|your|their)\b[^.!?;:,\n]{0,50}?[-\s]+to\b",
+    re.I,
+)
+_ORDERING_QUANTITY_WORD_RE = r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|few|several)"
+_ORDERING_QUANTITY_CUE_RE = re.compile(
+    rf"\border\s+{_ORDERING_QUANTITY_WORD_RE}\b"
+    rf"|\b{_ORDERING_QUANTITY_WORD_RE}\s+(?:boxes?|packs?|cases?|cartons?|units?|pairs?|sets?|copies|dozen)\b"
+    r"|\b(?:quantity|qty)\b",
+    re.I,
+)
+_ORDERING_INDEFINITE_ORDER_FOR_RE = re.compile(
+    r"\border\s+(?:a|an)\s+([^.!?;:,\n]{0,80}?)\s+for\b",
+    re.I,
+)
+_ORDERING_ORDER_FOR_ROLE_RE = re.compile(
+    r"\border\s+(?:a|an|the|this|that)\s+[^.!?;:,\n]{0,80}?\s+for\s+"
+    r"(?:me|him|her|them|us|myself|the\s+recipient|(?:a|an|my)\s+(?:friend|customer|client|buyer|recipient)|"
+    r"my\s+(?:wife|husband|partner|mother|father|mom|dad|home|office|address))\b",
+    re.I,
+)
+_ORDERING_ORDER_FOR_NAME_RE = re.compile(
+    r"\b[Oo]rder\s+(?:[Aa]n?|[Tt]he|[Tt]his|[Tt]hat)\s+[^.!?;:,\n]{0,80}?\s+for\s+[A-Z][a-z]+\b"
+)
+_ORDERING_RECIPIENT_ADDRESS_RE = re.compile(
+    r"\b(?:recipient(?:'s)?|shipping|delivery|billing)\s+address\b",
     re.I,
 )
 _ORDERING_SORT_LOOKAHEAD_CHARS = 80
@@ -269,17 +312,48 @@ def _ordering_sort_tail_end(text: str, tail_start: int, scan_end: int) -> int:
     return min([scan_end, *boundary_starts])
 
 
+def _ordering_collection_object(tail: str) -> bool:
+    directive = _ORDERING_DIRECTIVE_RE.search(tail)
+    object_end = directive.start() if directive is not None else len(tail)
+    object_text = tail[:object_end]
+    modifier = _ORDERING_OBJECT_MODIFIER_BOUNDARY_RE.search(object_text)
+    if modifier is not None:
+        object_text = object_text[:modifier.start()]
+    return bool(_ORDERING_COLLECTION_OBJECT_RE.search(object_text))
+
+
+def _ordering_indefinite_order_for_cue(text: str) -> bool:
+    for match in _ORDERING_INDEFINITE_ORDER_FOR_RE.finditer(text):
+        object_text = match.group(1)
+        if not _ordering_collection_object(object_text):
+            return True
+    return False
+
+
+def _ordering_commercial_cue(text: str) -> bool:
+    if _ordering_indefinite_order_for_cue(text):
+        return True
+    return any(cue.search(text) for cue in (
+        _ORDERING_PAYMENT_CUE_RE,
+        _ORDERING_FULFILLMENT_CUE_RE,
+        _ORDERING_QUANTITY_CUE_RE,
+        _ORDERING_ORDER_FOR_ROLE_RE,
+        _ORDERING_ORDER_FOR_NAME_RE,
+        _ORDERING_RECIPIENT_ADDRESS_RE,
+    ))
+
+
 def _ordering_sort_action(text: str, start: int) -> bool:
     verb = re.match(r"order\b", text[start:], re.I)
     if verb is None or re.match(r"order\s+now\b", text[start:], re.I):
+        return False
+    if _ordering_commercial_cue(text):
         return False
     tail_start = start + verb.end()
     scan_end = min(len(text), tail_start + _ORDERING_SORT_LOOKAHEAD_CHARS)
     tail_end = _ordering_sort_tail_end(text, tail_start, scan_end)
     tail = text[tail_start:tail_end]
-    if _ORDERING_PURCHASABLE_OBJECT_RE.search(tail):
-        return False
-    return bool(_ORDERING_DIRECTIVE_RE.search(tail))
+    return bool(_ORDERING_DIRECTIVE_RE.search(tail) or _ordering_collection_object(tail))
 
 
 def _search_form_submission(text: str, start: int) -> bool:
