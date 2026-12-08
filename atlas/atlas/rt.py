@@ -2191,6 +2191,18 @@ def _safe_form_navigation(request, env, form_events, require_search_label=False)
     return not _FORM_COMMIT_RX.search(label + " " + actionish)
 
 
+def _bot_sensor_payload(body):
+    """A JSON object whose only key is `sensor_data` (bot-manager fingerprint beacon), nothing else."""
+    text = str(body or "").strip()
+    if not text.startswith("{") or len(text) > 64 * 1024:
+        return False
+    try:
+        data = json.loads(text)
+    except (TypeError, ValueError):
+        return False
+    return isinstance(data, dict) and set(data) == {"sensor_data"} and isinstance(data["sensor_data"], str)
+
+
 def _write_request_class(request, env, form_events=None):
     """Classify one same-site non-read request for the approval guard.
 
@@ -2236,6 +2248,8 @@ def _write_request_class(request, env, form_events=None):
             return "telemetry"
         return "external_write"  # rejected infra-path requests never fall through to generic beacon rules
     beacon_transport = method == "POST" and resource_type in {"ping", "beacon"}
+    if method == "POST" and resource_type in {"xhr", "fetch"} and _bot_sensor_payload(body):
+        return "telemetry"  # Akamai Bot Manager sensor beacon (openjdk.org, 8 Dec): page-driven, carries no task data
     analytics_endpoint = bool(_TELEMETRY_WRITE_RX.search(pathish))
     if beacon_transport or (analytics_endpoint and _small_analytics_payload(body, content_type)):
         return "telemetry"

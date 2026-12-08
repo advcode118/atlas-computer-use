@@ -268,3 +268,14 @@ def test_capability_10_empty_optional_lists_pipe_joins_join_order_and_listing_ab
     )
     assert out.status == "completed", out.reason
     assert out.result["found"] is False and out.result["evidence_note"] == "archive target absent"
+
+
+def test_bot_manager_sensor_beacon_is_telemetry_but_nothing_else_is():
+    env = _env(host="openjdk.org", slot="jdk-21")
+    sensor = '{"sensor_data":"3;0;1;2048;3163702;3zWEDjAS6ml+TiVnIHcB5n"}'
+    url = "https://openjdk.org/9P3Nv0/89qW/96X/DP5/8_bIbfwy7Zw/Vip9LXfaYwzi8m3EYh/SGNYRA/Vlla/cg94ICg"
+    assert rt._write_request_class(_FakeReq(url, resource_type="xhr", body=sensor, content_type="text/plain"), env) == "telemetry"
+    extra = '{"sensor_data":"abc","comment":"hi"}'
+    assert rt._write_request_class(_FakeReq(url, resource_type="xhr", body=extra), env) == "external_write"
+    slot = '{"sensor_data":"jdk-21"}'
+    assert rt._write_request_class(_FakeReq(url, resource_type="xhr", body=slot), env) == "external_write"
