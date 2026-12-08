@@ -99,6 +99,7 @@ Rules:
   undefined variable name like START_URL) unless a known mapped URL goes straight to the target.
 - Never return an ellipsis-truncated title or name ending in "..." or "…"; read the element's `title` attribute or open its detail page for the full text.
 - For extract_records, every field value must be a single verbatim string or number from the page (never a list/dict and never synthetic delimiters like ";").
+  When extracting items from a bulleted list section (such as new features or libraries), collect ONLY direct top-level `li` elements of that section's `ul`/`ol` (e.g. `:scope > li` or `ul.children`), never `querySelectorAll('li')` which double-counts nested sub-bullets.
 - END ON THE PAGE SHOWING THE ANSWER (never navigate away after reading). A search-result URL is not that page: strip ?q=/?query=/?search= via goto() before reading.
 - Return the bare answer as str copied VERBATIM from that page (e.g. "1.8m", "v3.2.1"), never a composed/reformatted
   sentence. For a heading or section title, return ONLY the heading line itself (no following body text). For "how many..." counts return the numeric digit/integer (e.g. "4", not only a spelled-out word like "four"),
@@ -2907,15 +2908,19 @@ def fix_shape(shape: str, fixed: dict) -> str:
 
 def _fresh_shape_name(shape: str, template: str | None, params: dict, task_text: str, start_url: str | None,
                       existing: dict) -> str:
-    """Fresh-writer shape name, salted on collisions.
+    """Fresh-writer shape name, salted deterministically by its start URL and again on collisions.
 
     The same normalized task on the same canonical start URL may replace its earlier shape.  The same task on a
     different start URL is a different shape identity even when the template and slot names coincide (multi-page
-    tasks often repeat one task text once per record URL), so it gets a deterministic start-aware salt instead of
-    clobbering the other page's script."""
+    tasks often repeat one task text once per record URL).  Salting before the shapes table is read means two
+    concurrent fresh writers cannot pick the same unsalted key for different start URLs against an empty database."""
     task_norm = " ".join(str(task_text or "").lower().split())
     start_key = store.start_url_key(start_url)
     base_shape = shape
+    if start_key:
+        start_tag = hashlib.sha1(start_key.encode("utf-8")).hexdigest()[:8]
+        base_shape = f"{shape[:223]} [start {start_tag}]"
+    shape = base_shape
     attempt_n = 0
     while True:
         prev = existing.get(store.shape_key(shape, template, params))
@@ -2955,6 +2960,21 @@ def clean_answer(ans):
     return a
 
 
+def _list_field_counts(value, prefix: str = "") -> dict:
+    """Counts of every list-valued field in a structured answer, keyed by dotted field path."""
+    counts = {}
+    if not isinstance(value, dict):
+        return counts
+    for key, item in value.items():
+        name = str(key)
+        path = f"{prefix}.{name}" if prefix else name
+        if isinstance(item, list):
+            counts[path] = len(item)
+        elif isinstance(item, dict):
+            counts.update(_list_field_counts(item, path))
+    return counts
+
+
 def answer_sig(ans) -> dict:
     """The form of an accepted answer: punctuation around it, whether it is a number, its size. Compared on reuse.
     A structured answer has one form per field."""
@@ -2962,9 +2982,13 @@ def answer_sig(ans) -> dict:
         return {"records": True, "fields": sorted(ans[0].keys()) if ans and isinstance(ans[0], dict) else [],
                 "count": len(ans)}
     if isinstance(ans, dict):
-        return {"fields": {k: ({"scalar_list": True, "count": len(v)}
-                               if isinstance(v, list) and not any(isinstance(x, dict) for x in v) else answer_sig(v))
-                           for k, v in ans.items()}}
+        sig = {"fields": {k: ({"scalar_list": True, "count": len(v)}
+                              if isinstance(v, list) and not any(isinstance(x, dict) for x in v) else answer_sig(v))
+                          for k, v in ans.items()}}
+        counts = _list_field_counts(ans)
+        if counts:
+            sig["list_field_counts"] = counts
+        return sig
     a = " ".join(str(ans or "").split())
     kind = ("number" if re.fullmatch(r"[\d.,]+", a)
             else "bool" if a.casefold() in ("true", "false")
@@ -2972,6 +2996,44 @@ def answer_sig(ans) -> dict:
             else "text")
     return {"lead": re.match(r"^[^\w\s]*", a).group(0), "trail": re.search(r"[^\w\s]*$", a).group(0),
             "kind": kind, "len": len(a), "words": len(a.split())}
+
+
+def _observed_redirect_pairs(res: dict) -> list[list[str]]:
+    """Compact ``[from, to]`` pairs proven by observed 3xx main-frame document responses."""
+    rows: list[tuple[str, int]] = []
+    raw_rows = res.get("document_responses") if isinstance(res, dict) else []
+    for row in raw_rows if isinstance(raw_rows, (list, tuple)) else ():
+        if not isinstance(row, dict) or not row.get("url"):
+            continue
+        try:
+            status = int(row.get("status") or 0)
+        except (TypeError, ValueError):
+            status = 0
+        rows.append((str(row["url"]), status))
+    final = res.get("final_document_response") if isinstance(res, dict) else None
+    if isinstance(final, dict) and final.get("url"):
+        try:
+            final_status = int(final.get("status") or 0)
+        except (TypeError, ValueError):
+            final_status = 0
+        final_row = (str(final["url"]), final_status)
+        if not rows or rows[-1] != final_row:
+            rows.append(final_row)
+    pairs: list[list[str]] = []
+    for index in range(len(rows) - 1):
+        source, status = rows[index]
+        target = rows[index + 1][0]
+        pair = [source, target]
+        if 300 <= status < 400 and target and target != source and pair not in pairs:
+            pairs.append(pair)
+    return pairs[:8]
+
+
+def _page_baseline_counts(res: dict) -> tuple[int, int]:
+    """Unique non-empty page-text lines and final-link count used for warm list-completeness checks."""
+    lines = {" ".join(line.split()) for line in page_text(res).splitlines() if line.strip()}
+    links = res.get("final_links") if isinstance(res, dict) else None
+    return len(lines), len(links) if isinstance(links, (list, tuple)) else 0
 
 
 def _canonical_computation_op(op) -> str:
@@ -2995,6 +3057,22 @@ def answer_contract_sig(sig: dict, res: dict) -> dict:
         absence = dict(res["verified_absence"])
         out["verified_absence"] = {k: absence.get(k) for k in ("query", "evidence_span", "scope", "url")
                                    if absence.get(k) is not None}
+    if out.get("records"):
+        line_count, link_count = _page_baseline_counts(res)
+        out["_page_line_count"] = line_count
+        out["_page_link_count"] = link_count
+    redirect_pairs = []
+    existing_pairs = out.get("_observed_redirects")
+    for pair in existing_pairs if isinstance(existing_pairs, list) else ():
+        if isinstance(pair, (list, tuple)) and len(pair) == 2 and all(isinstance(u, str) and u for u in pair):
+            pair = [pair[0], pair[1]]
+            if pair not in redirect_pairs:
+                redirect_pairs.append(pair)
+    for pair in _observed_redirect_pairs(res):
+        if pair not in redirect_pairs:
+            redirect_pairs.append(pair)
+    if redirect_pairs:
+        out["_observed_redirects"] = redirect_pairs[:8]
     return out
 
 
@@ -3092,12 +3170,75 @@ def apply_fix(ans, fix: dict, page: str):
     return ans, None
 
 
+def _nested_signature_list_shrunk(sig: dict, ans) -> bool:
+    """Recursive shrink check for list-valued object fields in the pre-aggregate signature form."""
+    if not isinstance(sig, dict):
+        return False
+    if sig.get("scalar_list"):
+        count = sig.get("count")
+        return (isinstance(count, int) and not isinstance(count, bool) and count > 0
+                and (not isinstance(ans, list) or len(ans) < count))
+    fields = sig.get("fields")
+    if isinstance(fields, dict) and isinstance(ans, dict):
+        return any(key in ans and _nested_signature_list_shrunk(subsig, ans[key])
+                   for key, subsig in fields.items())
+    return False
+
+
+def _recorded_list_field_shrunk(sig: dict, ans) -> bool:
+    """Compare the compact dotted-path list-field counts stored on newer verified bindings."""
+    counts = sig.get("list_field_counts") if isinstance(sig, dict) else None
+    if not isinstance(counts, dict):
+        return False
+    for path, count in counts.items():
+        if not isinstance(count, int) or isinstance(count, bool) or count <= 0:
+            continue
+        current, missing = ans, False
+        for part in str(path).split("."):
+            if isinstance(current, dict) and part in current:
+                current = current[part]
+            else:
+                missing = True
+                break
+        if missing or not isinstance(current, list) or len(current) < count:
+            return True
+    return False
+
+
 def _exact_record_count_shrunk(sig: dict, ans) -> bool:
-    """Whether an exact replay returned fewer list rows than the count verified for this exact binding."""
-    if not isinstance(ans, list) or not isinstance(sig, dict) or not sig.get("records"):
+    """Whether a replay returned fewer outermost rows or nested list-field items than verification recorded."""
+    if not isinstance(sig, dict):
+        return False
+    if isinstance(ans, list) and sig.get("records"):
+        count = sig.get("count")
+        if isinstance(count, int) and not isinstance(count, bool) and len(ans) < count:
+            return True
+    return _recorded_list_field_shrunk(sig, ans) or _nested_signature_list_shrunk(sig, ans)
+
+
+def _records_page_grew_without_answer(sig: dict, res: dict) -> bool:
+    """A warm records replay whose extracted list did not grow even though the captured page did."""
+    if not isinstance(sig, dict) or not sig.get("records") or not isinstance(res, dict):
         return False
     count = sig.get("count")
-    return isinstance(count, int) and not isinstance(count, bool) and len(ans) < count
+    ans = res.get("answer")
+    if not (isinstance(count, int) and not isinstance(count, bool) and isinstance(ans, list) and len(ans) <= count):
+        return False
+    old_lines, old_links = sig.get("_page_line_count"), sig.get("_page_link_count")
+    new_lines, new_links = _page_baseline_counts(res)
+    lines_grew = (isinstance(old_lines, int) and not isinstance(old_lines, bool) and new_lines > old_lines)
+    links_grew = (isinstance(old_links, int) and not isinstance(old_links, bool) and new_links > old_links)
+    return lines_grew or links_grew
+
+
+def _warm_list_completeness_risk(sig: dict, res: dict) -> str | None:
+    """Zero-verifier replay must escalate when list extraction can no longer be proven complete."""
+    ans = res.get("answer") if isinstance(res, dict) else None
+    if _exact_record_count_shrunk(sig, ans):
+        return "list count shrank below the verified count; browser verification required"
+    if _records_page_grew_without_answer(sig, res):
+        return "page content grew without the extracted record list growing; browser verification required"
+    return None
 
 
 def sig_mismatch(sig: dict, ans, exact: bool) -> str | None:
@@ -5787,8 +5928,8 @@ def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = 
     why = (res.get("error")
            or identity_why
            or reuse_check(res, site, m, ix, exact=True, fixed=True, spec=spec))
-    if why is None and _exact_record_count_shrunk(ix.get("answer_sig") or {}, res.get("answer")):
-        why = "record count shrank below the verified count; browser verification required"
+    if why is None:
+        why = _warm_list_completeness_risk(ix.get("answer_sig") or {}, res)
     if why is None and verified_binding:
         why = _verified_binding_template_why(res, m, verified_binding)
         if why is None:
@@ -5831,6 +5972,44 @@ def _verified_param_binding_for_hit(site: str, hit: dict, contract_key: str, par
         expected_code_sha256=expected)
 
 
+def _trailing_slash_key_variant(url_key: str) -> str | None:
+    """The same canonical URL key with one trailing slash toggled on a non-root path, or None at root."""
+    try:
+        parts = urllib.parse.urlsplit(url_key)
+    except ValueError:
+        return None
+    path = parts.path
+    if not path or path == "/":
+        return None
+    alt = path[:-1] if path.endswith("/") else path + "/"
+    if alt in ("", "/"):
+        return None
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, alt, parts.query, parts.fragment))
+
+
+def _redirect_proves_start_equivalence(sig: dict, verified_key: str, current_key: str) -> bool:
+    """Only an observed 3xx document redirect may equate non-root trailing-slash start URL variants."""
+    if verified_key == current_key or _trailing_slash_key_variant(verified_key) != current_key:
+        return False
+    pairs = (sig or {}).get("_observed_redirects")
+    for pair in pairs if isinstance(pairs, list) else ():
+        if not (isinstance(pair, (list, tuple)) and len(pair) == 2):
+            continue
+        source, target = store.start_url_key(pair[0]), store.start_url_key(pair[1])
+        if (source == verified_key and target == current_key) or (source == current_key and target == verified_key):
+            return True
+    return False
+
+
+def _start_url_matches_verified(verified_start: str | None, current_start: str | None, sig: dict | None = None) -> bool:
+    """Canonical exact start-key equality, plus the narrow redirect-proven trailing-slash exception."""
+    verified_key = store.start_url_key(verified_start)
+    current_key = store.start_url_key(current_start)
+    if not verified_key or not current_key:
+        return False
+    return verified_key == current_key or _redirect_proves_start_equivalence(sig or {}, verified_key, current_key)
+
+
 def _verified_binding_matches_start(verified_binding: dict, start_url: str | None) -> bool:
     """A strict zero-verifier slot binding is URL-specific whenever this run has an explicit start URL.
 
@@ -5842,7 +6021,7 @@ def _verified_binding_matches_start(verified_binding: dict, start_url: str | Non
         return True
     sig = (verified_binding or {}).get("answer_sig") or {}
     verified_start = sig.get("_start_url")
-    return bool(verified_start) and store.start_url_key(verified_start) == current
+    return bool(verified_start) and _start_url_matches_verified(verified_start, start_url, sig)
 
 
 # --- overlap and parallel writes (21 Nov experiment; all off by default) ------------------------------------------
@@ -6776,6 +6955,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             strict_res = copy.deepcopy(untrimmed_hres)  # strict validation must not trim one answer twice
             strict_why = (strict_res.get("error") or identity_why or reuse_check(
                 strict_res, site, m, strict_hit, exact=True, verifier_next=False, fixed=True, spec=spec)
+                or _warm_list_completeness_risk(strict_hit.get("answer_sig") or {}, strict_res)
                 or _verified_binding_absence_failure(strict_res, strict_hit, spec)
                 or _verified_binding_template_why(strict_res, m, verified_binding))
             current_identity = _build_record_identity(strict_res, params)
@@ -7038,7 +7218,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         reuse = False
     if reuse and (m or mapless_live):
         t = time.perf_counter()
-        ix_kwargs = {**exact_contract_kwargs, "start_url": start or ""}
+        ix_kwargs = {**exact_contract_kwargs, "start_url": start or "", "allow_start_variant": True}
         ix = store.indexed_task(site, task["task"], **_accepted_kwargs(store.indexed_task, ix_kwargs))
         tick("reuse_lookup", t)
         if ix and shape_id:
@@ -7052,11 +7232,11 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             stored_start = (ix.get("answer_sig") or {}).get("_start_url")
             if start:
                 if stored_start:
-                    if store.start_url_key(stored_start) != store.start_url_key(start):
+                    if not _start_url_matches_verified(stored_start, start, ix.get("answer_sig") or {}):
                         ix = None
                 elif Path(ix["path"]).exists():
                     first_url = drift.first_goto(_code_of(ix["path"]))
-                    if first_url and store.start_url_key(first_url) != store.start_url_key(start):
+                    if first_url and not _start_url_matches_verified(first_url, start, ix.get("answer_sig") or {}):
                         ix = None
                     elif not first_url and urlparse(start).query:
                         ix = None
@@ -7086,8 +7266,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                             if shape_id and forced_params is not None else
                             shape_target_refusal(task["task"], res, ix, ix.get("params") or {}, start_url=start,
                                                  absence_exempt=(warm_absence or {}).get("query")))
-            record_count_shrunk = _exact_record_count_shrunk(ix.get("answer_sig") or {}, res.get("answer"))
-            verify_this_run = (bool(always_verify) or record_count_shrunk
+            list_completeness_risk = _warm_list_completeness_risk(ix.get("answer_sig") or {}, res)
+            verify_this_run = (bool(always_verify) or bool(list_completeness_risk)
                                or (absence_candidate(res, spec) and not warm_absence))
             why = (identity_why
                    or reuse_check(res, site, m, ix, exact=True, verifier_next=verify_this_run, spec=spec))
@@ -7261,6 +7441,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     strict_res = copy.deepcopy(untrimmed_res)  # binding validation must not trim one answer twice
                     strict_why = (identity_why or strict_res.get("error") or reuse_check(
                         strict_res, site, m, strict_hit, exact=True, verifier_next=False, spec=spec)
+                        or _warm_list_completeness_risk(strict_hit.get("answer_sig") or {}, strict_res)
                         or _verified_binding_absence_failure(strict_res, strict_hit, spec)
                         or _verified_binding_template_why(strict_res, m, verified_binding))
                     current_identity = _build_record_identity(strict_res, params)

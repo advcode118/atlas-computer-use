@@ -104,12 +104,25 @@ def test_null_contract_key_is_rejected_by_not_null_schema(db):
     assert store.indexed_task(SITE, text, contract_key="") is None
 
 
-def test_start_url_key_normalizes_fragment_trailing_slash_scheme_and_host():
-    assert store.start_url_key("HTTPS://EXAMPLE.test/a/b/#frag") == "https://example.test/a/b"
+def test_start_url_key_normalizes_root_and_preserves_nonroot_trailing_slash():
+    assert store.start_url_key("HTTPS://EXAMPLE.test/a/b/#frag") == "https://example.test/a/b/"
     assert store.start_url_key("https://example.test/a/b") == "https://example.test/a/b"
+    assert store.start_url_key("https://example.test/a/b") != store.start_url_key("https://example.test/a/b/")
+    assert store.start_url_key("https://example.test") == "https://example.test/"
+    assert store.start_url_key("HTTPS://EXAMPLE.test") == store.start_url_key("https://example.test/")
     assert store.start_url_key("https://example.test/a/b?x=1#frag") == "https://example.test/a/b?x=1"
     assert store.start_url_key("https://example.test/a/b?x=/") == "https://example.test/a/b?x=/"
     assert store.start_url_key("") == ""
+
+
+def test_start_url_slash_variant_lookup_requires_explicit_opt_in(db):
+    key = store.save_shape(SITE, "price of the book {title}", "book", {"title": "Sharp Objects"}, str(db), {}, TASK)
+    bare, slash = "https://s.org/docs", "https://s.org/docs/"
+    assert store.index_task(SITE, TASK, key, {"title": "Sharp Objects"}, {}, start_url=bare) is True
+    assert store.indexed_task(SITE, TASK, start_url=slash) is None
+    assert store.indexed_task(SITE, TASK, start_url=bare)["start_url_key"] == bare
+    variant = store.indexed_task(SITE, TASK, start_url=slash, allow_start_variant=True)
+    assert variant is not None and variant["start_url_key"] == bare
 
 
 def test_start_url_key_preserves_spa_routes_but_strips_ordinary_anchors():

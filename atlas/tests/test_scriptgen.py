@@ -519,7 +519,11 @@ def _record_replay_env(monkeypatch, tmp_path, replay_rows):
     c.commit()
     script = tmp_path / "records.py"
     script.write_text("# --- end helpers ---\ndef run(page, params):\n    return []\n_OBS_JS = 'x'", encoding="utf-8")
-    sig = {**sg.answer_sig(verified_rows), "fix": sg.answer_fix(verified_rows, verified_rows),
+    verified_text = "\n".join(f"{row['title']} version {row['version']}" for row in verified_rows)
+    verified_res = {"answer": verified_rows, "final_text": verified_text, "full_text": verified_text,
+                    "final_links": []}
+    sig = {**sg.answer_contract_sig({**sg.answer_sig(verified_rows),
+                                     "fix": sg.answer_fix(verified_rows, verified_rows)}, verified_res),
            "_start_url": start, "_final_url": start}
     key = store.save_shape(site, "release rows", "records", {}, str(script), sig, task_text)
     spec = contract.StepSpec.from_task({"task": task_text, "task_kind": "extract_records"})
@@ -572,15 +576,32 @@ def test_fresh_shape_collision_salts_same_task_on_distinct_start_urls():
     url_c = "https://python.org/ftp/python/3.10.0/"
     existing = {}
 
-    assert sg._fresh_shape_name(shape, template, params, task, url_a, existing) == shape
-    existing[store.shape_key(shape, template, params)] = {"example_task": task, "answer_sig": {"_start_url": url_a}}
-    assert sg._fresh_shape_name(shape, template, params, task, url_a, existing) == shape
+    shape_a = sg._fresh_shape_name(shape, template, params, task, url_a, existing)
+    assert shape_a != shape and "[start " in shape_a
+    assert sg._fresh_shape_name(shape, template, params, task, url_a, existing) == shape_a
+    existing[store.shape_key(shape_a, template, params)] = {"example_task": task, "answer_sig": {"_start_url": url_a}}
+    assert sg._fresh_shape_name(shape, template, params, task, url_a, existing) == shape_a
 
     shape_b = sg._fresh_shape_name(shape, template, params, task, url_b, existing)
-    assert shape_b != shape
+    assert shape_b != shape_a
     existing[store.shape_key(shape_b, template, params)] = {"example_task": task, "answer_sig": {"_start_url": url_b}}
     shape_c = sg._fresh_shape_name(shape, template, params, task, url_c, existing)
-    assert shape_c not in {shape, shape_b}
+    assert shape_c not in {shape_a, shape_b}
+    assert len({store.shape_key(s, template, params) for s in (shape_a, shape_b, shape_c)}) == 3
+
+
+def test_concurrent_empty_snapshot_fresh_shape_names_are_start_url_distinct():
+    shape = "release files in directory"
+    task = "List the files in this release directory."
+    params = {}
+    template = "release-dir"
+    empty_snapshot = {}
+    names = [
+        sg._fresh_shape_name(shape, template, params, task, url, empty_snapshot)
+        for url in ("https://python.org/ftp/python/3.8.0/", "https://python.org/ftp/python/3.9.0/")
+    ]
+    assert names[0] != names[1]
+    assert store.shape_key(names[0], template, params) != store.shape_key(names[1], template, params)
 
 
 def test_http_replay_lookup_uses_effective_mapped_start(monkeypatch):

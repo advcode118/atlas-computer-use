@@ -910,8 +910,10 @@ def _task_key(task_text: str) -> str:
 
 
 def start_url_key(start_url: str | None) -> str:
-    """Canonical exact-replay start URL key: lowercase scheme/host, no trailing slash, ordinary fragments dropped.
+    """Canonical exact-replay start URL key: lowercase scheme/host, root path normalized, ordinary fragments dropped.
 
+    Only the empty/root path is canonicalized (``https://example.com`` is ``https://example.com/``).  Trailing
+    slashes on non-root paths remain significant because ``/docs`` and ``/docs/`` can be distinct HTTP resources.
     SPA route fragments (``#/route`` and ``#!route``) stay significant, matching the crawl/mapper seed identity:
     they name different application records even though they are not sent to the server. Query parameters and
     userinfo also remain significant: they can change the destination or the identity the script runs as, so they
@@ -926,7 +928,7 @@ def start_url_key(start_url: str | None) -> str:
         base, _sep, frag = text.partition("#")
         return base.strip() + ("#" + frag if frag.startswith(("/", "!")) else "")
     fragment = parts.fragment if parts.fragment.startswith(("/", "!")) else ""
-    path = parts.path.rstrip("/")
+    path = parts.path or "/"
     if not parts.netloc:
         return urlunsplit((parts.scheme.lower(), "", path, parts.query, fragment))
     userinfo, sep, hostport = parts.netloc.rpartition("@")
@@ -1308,15 +1310,38 @@ def _indexed_task_row(site: str, task_key: str, contract_key: str, url_key: str)
                           (site, task_key, task_key, contract_key, url_key)).fetchone()
 
 
-def indexed_task(site: str, task_text: str, contract_key: str = "", start_url: str = "") -> dict | None:
+def _nonroot_slash_variant_key(url_key: str) -> str:
+    """The same canonical key with one trailing slash toggled on a non-root path (empty when none)."""
+    if not url_key:
+        return ""
+    try:
+        parts = urlsplit(url_key)
+    except ValueError:
+        return ""
+    path = parts.path
+    if not path or path == "/":
+        return ""
+    alt = path[:-1] if path.endswith("/") else path + "/"
+    if alt in ("", "/"):
+        return ""
+    return urlunsplit((parts.scheme, parts.netloc, alt, parts.query, parts.fragment))
+
+
+def indexed_task(site: str, task_text: str, contract_key: str = "", start_url: str = "",
+                 allow_start_variant: bool = False) -> dict | None:
     """Reuse a verified binding on the active map, or a map-independent live binding.
     A mapped shape must match the task's version and the active version; a live-verified shape has no
     map requirement but must still be the same script the task was indexed against.  An explicit start URL
     first uses only its own URL row; when that row does not exist it may use a legacy URL-less row, but never
-    a row verified for a different URL."""
+    a row verified for a different URL.  allow_start_variant only makes the non-root slash sibling visible;
+    callers must still require redirect evidence before reusing it."""
     task_key = _task_key(task_text)
     url_key = start_url_key(start_url)
     r = _indexed_task_row(site, task_key, contract_key, url_key)
+    if not r and url_key and allow_start_variant:
+        variant_key = _nonroot_slash_variant_key(url_key)
+        if variant_key:
+            r = _indexed_task_row(site, task_key, contract_key, variant_key)
     if not r and url_key:
         r = _indexed_task_row(site, task_key, contract_key, "")
     if not r:
