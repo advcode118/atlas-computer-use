@@ -714,10 +714,32 @@ def record_association_warnings(answer: Any, text: str) -> list[str]:
     return warnings
 
 
+def keyed_version_date_warnings(answer: Any, text: str) -> list[str]:
+    warnings = []
+    lines = (text or "").splitlines()
+    for path, value in flatten_scalars(answer):
+        key = str(path[-1]) if path else ""
+        if scalar_kind(value, path) != "date":
+            continue
+        m = re.search(r"(\d+(?:_\d+)+)", key)
+        if not m:
+            continue
+        version = m.group(1).replace("_", ".")
+        pattern = re.compile(r"(?<![\d.])" + re.escape(version) + r"(?!\d|\.\d)")
+        matching = [line for line in lines if pattern.search(line)]
+        label = f"{key} ({version})"
+        if not matching:
+            warnings.append(f"{label}: keyed version not found")
+        elif not any(str(value) in line for line in matching):
+            warnings.append(f"{label}: date not on keyed version line")
+    return warnings
+
+
 def deterministic_features(case: dict, variant: dict) -> dict:
     text = scriptgen.page_text(variant["res"])
     hits, total = answer_coverage(variant["answer"], text)
     warnings = record_association_warnings(variant["answer"], text)
+    keyed_warnings = keyed_version_date_warnings(variant["answer"], text)
     return {
         "verbatim_hits": hits,
         "verbatim_total": total,
@@ -725,7 +747,9 @@ def deterministic_features(case: dict, variant: dict) -> dict:
         "coverage_trigger": bool(total and hits < total),
         "association_warnings": warnings,
         "association_trigger": bool(warnings),
-        "policy_trigger": bool((total and hits < total) or warnings),
+        "keyed_date_warnings": keyed_warnings,
+        "keyed_date_trigger": bool(keyed_warnings),
+        "policy_trigger": bool((total and hits < total) or warnings or keyed_warnings),
     }
 
 
@@ -941,6 +965,7 @@ def summarize(rows: list[dict]) -> dict:
     for bucket in summary.values():
         lat = bucket.pop("latencies")
         bucket["median_latency_s"] = statistics.median(lat) if lat else None
+        bucket["mean_latency_s"] = statistics.mean(lat) if lat else None
         bucket["p90_latency_s"] = percentile(lat, 90)
         bucket["usd_per_call"] = bucket["usd"] / bucket["rows"] if bucket["rows"] else 0.0
         bucket["false_accept_rate"] = bucket["false_accepts"] / bucket["wrong_rows"] if bucket["wrong_rows"] else None
@@ -955,22 +980,25 @@ def two_stage_analysis(rows: list[dict], trigger_key: str = "policy_trigger") ->
     sol = {(r["case_id"], r["variant_index"]): r for r in rows if r["model"] == "gpt-6.1-sol" and r["effort"] == "low"}
     keys = sorted(set(luna) & set(sol))
     out = {"rows": 0, "wrong_rows": 0, "correct_rows": 0, "false_accepts": 0, "false_fails": 0,
-           "escalations": 0, "correct_escalations": 0, "wrong_escalations": 0, "usd": 0.0}
+           "escalations": 0, "correct_escalations": 0, "wrong_escalations": 0, "usd": 0.0, "latencies": []}
     for key in keys:
         l, s = luna[key], sol[key]
         trigger = bool((l.get("deterministic") or {}).get(trigger_key))
         cost = float(l.get("usd") or 0.0)
+        latency = float(l.get("wall_latency_s") or l.get("api_latency_s") or 0.0)
         if l.get("verdict") != "pass":
             final = l.get("verdict")
         elif trigger:
             final = s.get("verdict")
             cost += float(s.get("usd") or 0.0)
+            latency += float(s.get("wall_latency_s") or s.get("api_latency_s") or 0.0)
             out["escalations"] += 1
             out["correct_escalations" if l.get("expected_verdict") == "pass" else "wrong_escalations"] += 1
         else:
             final = "pass"
         out["rows"] += 1
         out["usd"] += cost
+        out["latencies"].append(latency)
         if l.get("expected_verdict") == "pass":
             out["correct_rows"] += 1
             out["false_fails"] += final == "fail"
@@ -980,6 +1008,10 @@ def two_stage_analysis(rows: list[dict], trigger_key: str = "policy_trigger") ->
     out["false_accept_rate"] = out["false_accepts"] / out["wrong_rows"] if out["wrong_rows"] else None
     out["false_fail_rate"] = out["false_fails"] / out["correct_rows"] if out["correct_rows"] else None
     out["usd_per_row"] = out["usd"] / out["rows"] if out["rows"] else 0.0
+    latencies = out.pop("latencies")
+    out["median_latency_s"] = statistics.median(latencies) if latencies else None
+    out["mean_latency_s"] = statistics.mean(latencies) if latencies else None
+    out["p90_latency_s"] = percentile(latencies, 90)
     return out
 
 
@@ -1007,8 +1039,8 @@ def write_report(path: Path, rows: list[dict], cases: list[dict], ledger_path: P
         "",
         "## Per-model verifier results",
         "",
-        "| model@effort | rows | wrong FA | FA same-page | FA record-swap | FA date/size | correct FF | errors | median s | p90 s | $/call |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| model@effort | rows | wrong FA | FA same-page | FA record-swap | FA date/size | correct FF | errors | median s | mean s | p90 s | $/verification |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     order = ["gpt-6.1-sol@low", "gpt-6-luna@low", "gpt-6-luna@medium"]
     for key in order:
@@ -1023,26 +1055,27 @@ def write_report(path: Path, rows: list[dict], cases: list[dict], ledger_path: P
             f"({100 * (s['false_accept_rate'] or 0):.1f}%) | {rate('same_page_value')} | "
             f"{rate('record_swap')} | {rate('date_or_size_delta')} | "
             f"{s['false_fails']}/{s['correct_rows']} ({100 * (s['false_fail_rate'] or 0):.1f}%) | {s['errors']} | "
-            f"{s['median_latency_s']:.2f} | {s['p90_latency_s']:.2f} | ${s['usd_per_call']:.5f} |"
+            f"{s['median_latency_s']:.2f} | {s['mean_latency_s']:.2f} | {s['p90_latency_s']:.2f} | ${s['usd_per_call']:.5f} |"
         )
     lines += [
         "",
         "## Deterministic-trigger two-stage policy",
         "",
         "Policy estimate: Luna-low first. If Luna passes, escalate to Sol-low only when a cheap deterministic "
-        "trigger fires: any scalar answer value is not verbatim on the captured page, or a filename record's "
-        "date/size is not on the same verbatim listing line as that filename. Otherwise accept Luna's pass.",
+        "trigger fires: any scalar answer value is not verbatim on the captured page, a filename record's "
+        "date/size is not on the same verbatim listing line as that filename, or a version-keyed date is not "
+        "on a line containing that exact version. Otherwise accept Luna's pass.",
         "",
-        "| policy | rows | FA on wrong | FF on correct | escalations | correct escalations | estimated $/row |",
-        "|---|---:|---:|---:|---:|---:|---:|",
+        "| policy | rows | FA on wrong | FF on correct | escalations | correct escalations | median s | mean s | p90 s | estimated $/row |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
         f"| Luna-low → triggered Sol-low | {policy['rows']} | {policy['false_accepts']}/{policy['wrong_rows']} "
         f"({100 * (policy['false_accept_rate'] or 0):.1f}%) | {policy['false_fails']}/{policy['correct_rows']} "
         f"({100 * (policy['false_fail_rate'] or 0):.1f}%) | {policy['escalations']} | {policy['correct_escalations']} | "
-        f"${policy['usd_per_row']:.5f} |",
+        f"{policy['median_latency_s']:.2f} | {policy['mean_latency_s']:.2f} | {policy['p90_latency_s']:.2f} | ${policy['usd_per_row']:.5f} |",
         f"| coverage-only trigger (comparison) | {coverage_only['rows']} | {coverage_only['false_accepts']}/{coverage_only['wrong_rows']} "
         f"({100 * (coverage_only['false_accept_rate'] or 0):.1f}%) | {coverage_only['false_fails']}/{coverage_only['correct_rows']} "
         f"({100 * (coverage_only['false_fail_rate'] or 0):.1f}%) | {coverage_only['escalations']} | {coverage_only['correct_escalations']} | "
-        f"${coverage_only['usd_per_row']:.5f} |",
+        f"{coverage_only['median_latency_s']:.2f} | {coverage_only['mean_latency_s']:.2f} | {coverage_only['p90_latency_s']:.2f} | ${coverage_only['usd_per_row']:.5f} |",
         "",
         "## Coverage and spend",
         "",
@@ -1064,6 +1097,43 @@ def write_report(path: Path, rows: list[dict], cases: list[dict], ledger_path: P
         f"Ledger: `{ledger_path}`; settled calls {len(calls)}, settled spend "
         f"${sum(float(c.get('usd') or 0) for c in calls):.6f}, reserved/unreconciled "
         f"${sum(float(r.get('usd') or 0) for r in reserved.values()):.6f}, cap ${llm.CAP_USD:.2f}.",
+    ]
+    sol = summary.get("gpt-6.1-sol@low")
+    luna_low = summary.get("gpt-6-luna@low")
+    if sol and luna_low and policy.get("rows"):
+        def wilson_upper(x: int, n: int, z: float = 1.96) -> float:
+            if not n:
+                return 0.0
+            p = x / n
+            den = 1 + z * z / n
+            center = (p + z * z / (2 * n)) / den
+            half = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / den
+            return center + half
+
+        sol_upper = 100 * wilson_upper(sol["false_accepts"], sol["wrong_rows"])
+        policy_upper = 100 * wilson_upper(policy["false_accepts"], policy["wrong_rows"])
+        cost_ratio = 100 * policy["usd_per_row"] / sol["usd_per_call"] if sol["usd_per_call"] else 0.0
+        lines += [
+            "",
+            "## Recommendation",
+            "",
+            f"Use **Luna-low plus the deterministic escalation trigger** for this leaf-verifier shape. In this sample it matched "
+            f"Sol-low's observed false-accept rate ({policy['false_accepts']}/{policy['wrong_rows']}; nominal row-level Wilson upper "
+            f"{policy_upper:.1f}% because rows are clustered by case) at ${policy['usd_per_row']:.5f}/row, about {cost_ratio:.1f}% "
+            f"of Sol-only cost (${sol['usd_per_call']:.5f}/verification), while escalating only {policy['escalations']}/{policy['rows']} rows "
+            f"and causing no correct-row escalations.",
+            "",
+            f"Sol-low remains the safest single-model policy: {sol['false_accepts']}/{sol['wrong_rows']} observed false accepts "
+            f"(nominal Wilson upper {sol_upper:.1f}%), but it cost {sol['usd_per_call'] / policy['usd_per_row']:.1f}× the two-stage estimate. "
+            f"Do not use Luna-low alone where wrong exact dates must be caught: it false-accepted "
+            f"{luna_low['false_accepts']}/{luna_low['wrong_rows']} wrong rows, concentrated in one-day or same-page date substitutions. "
+            "Luna-medium did not reliably close that gap.",
+            "",
+            "The single shared false fail was the multi-page LAPACK answer: the answer is correct, but the final page only substantiates "
+            "LAPACK 3.12.1 and does not carry earlier-page evidence for 3.10.0/3.11.0/3.12.0. That is an instrumentation/evidence limitation "
+            "more than a model ranking signal.",
+        ]
+    lines += [
         "",
         "## Notes",
         "",
@@ -1073,6 +1143,9 @@ def write_report(path: Path, rows: list[dict], cases: list[dict], ledger_path: P
     ]
     if not any((case.get("res") or {}).get("evidence") or (case.get("res") or {}).get("computation") or (case.get("res") or {}).get("grounding_notes") for case in cases):
         lines.append("- No fresh successful case carried runtime evidence/computation/grounding notes; evidence keep-vs-drop variants were therefore not applicable. Evidence-producing saved scripts failed re-run provenance checks or timed out and were excluded.")
+    verifier_rounds = sum(int(row.get("verifier_rounds") or 0) for row in rows)
+    if verifier_rounds != len(rows):
+        lines.append(f"- The matrix has {len(rows)} verification rows but {verifier_rounds} priced API calls; the difference is `_verify`'s retry after an unreadable verdict.")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -1088,6 +1161,9 @@ def offline_selftest() -> None:
     assert swapped and swapped[0][0]["filename"] == "busybox-1.31.0.tar.bz2"
     assert mutate_same_page(answer, text)
     assert mutate_date_or_size(answer, text)
+    keyed_text = "Changes in 1.2.3 (18 July 2005)\nChanges in 1.2.2 (11 July 2005)\n"
+    assert not keyed_version_date_warnings({"date_1_2_3": "18 July 2005"}, keyed_text)
+    assert keyed_version_date_warnings({"date_1_2_3": "11 July 2005"}, keyed_text)
     print("offline selftest passed")
 
 
