@@ -88,3 +88,13 @@ def test_filename_field_is_a_target_identity_field():
     for field in ("filename", "file_name", "file", "basename"):
         assert _target_identity_field_plausible(field, target)
     assert not _target_identity_field_plausible("file_size", target)
+
+
+def test_subject_container_matches_singular_or_plural_goal_phrase():
+    from atlas.compass.engine import _subject_key_in_text
+    goal = "Return JSON keys: display_requests, registry_events, display_event_count (ints)."
+    assert _subject_key_in_text("display_events", goal)
+    assert _subject_key_in_text("registry_event", goal)
+    assert not _subject_key_in_text("keyboard_events", goal)
+    assert not _subject_key_in_text("gcc_11", "Extract the date of GCC 12.1")
+

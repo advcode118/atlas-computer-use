@@ -149,6 +149,18 @@ def _set_network_allowlist_from_env() -> None:
     TRUSTED_SANDBOX.set_network_allowlist(hosts, origins=origins or None)
 
 
+def launch_chromium(pw, **kwargs):
+    """Same as rt.launch_chromium (this file runs standalone, so it cannot import the package)."""
+    channel = os.environ.get("ATLAS_BROWSER_CHANNEL", "chromium").strip()
+    kwargs.setdefault("headless", True)
+    if channel and "channel" not in kwargs:
+        try:
+            return pw.chromium.launch(channel=channel, **kwargs)
+        except Exception:  # noqa: BLE001 - full build not installed: the headless shell still works
+            pass
+    return pw.chromium.launch(**kwargs)
+
+
 def _chromium_proxy_kwargs() -> dict:
     proxy_url = os.environ.get("ATLAS_SANDBOX_PROXY_URL")
     if not proxy_url:
@@ -223,7 +235,7 @@ def _serve() -> None:
     proto = sys.stdout
     sys.stdout = sys.stderr  # nothing but replies goes to the protocol stream
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True, **_chromium_proxy_kwargs())
+        browser = launch_chromium(pw, **_chromium_proxy_kwargs())
         sessions: dict[str, tuple[Any, Any, str]] = {}
         closed_sessions: set[str] = set()
         closed_order: deque[str] = deque()

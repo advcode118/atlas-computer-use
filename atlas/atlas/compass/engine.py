@@ -555,9 +555,18 @@ def _subject_key_in_text(key: str, text: str) -> bool:
     parts = _subject_key_tokens(key)
     if not parts:
         return False
-    needle = "-".join(parts)
     haystack = "-".join(re.findall(r"[a-z0-9]+", (text or "").casefold()))
-    return bool(needle and re.search(r"(?<![a-z0-9])" + re.escape(needle) + r"(?![a-z0-9])", haystack))
+    last = parts[-1]
+    variants = {last}
+    if len(last) > 3 and last.endswith("s") and not last.endswith("ss"):
+        variants.add(last[:-1])  # 'display_events' container for a goal naming 'display_event_count'
+    elif len(last) > 2 and last.isalpha():
+        variants.add(last + "s")
+    for variant in variants:
+        needle = "-".join(parts[:-1] + [variant])
+        if needle and re.search(r"(?<![a-z0-9])" + re.escape(needle) + r"(?![a-z0-9])", haystack):
+            return True
+    return False
 
 
 def _url_path_text(url: str) -> str:

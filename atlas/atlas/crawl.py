@@ -17,6 +17,7 @@ from .auth import ctx_kwargs, logged_out
 from .sandbox_proxy import www_apex_twin
 from .siteprobe import host_allowed, normalize_allowed_hosts
 from .sites import is_plain_text_url, same_host, seed_denied, spa_url_key
+from .rt import launch_chromium
 
 DIGEST_JS = (Path(__file__).parent / "digest.js").read_text(encoding="utf-8")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"  # browser tier = plain Chrome UA, same as the CU harness
@@ -1139,7 +1140,7 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
         return DocumentNavigationGuard(page, _guard_navigation)
 
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
+        browser = launch_chromium(pw)
         ctx = page = None
         navigation_guards = []
 

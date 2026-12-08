@@ -2693,11 +2693,24 @@ def _compute_operation(op, entries, *, unit="", precision=2):
     return default, computed
 
 
+def launch_chromium(pw, **kwargs):
+    """Headless Chromium on the full build (new headless) by default: some sites 403 the headless shell
+    (openjdk.org, 8 Dec). ATLAS_BROWSER_CHANNEL='' keeps the shell; a missing full build falls back to it."""
+    channel = __import__("os").environ.get("ATLAS_BROWSER_CHANNEL", "chromium").strip()
+    kwargs.setdefault("headless", True)
+    if channel and "channel" not in kwargs:
+        try:
+            return pw.chromium.launch(channel=channel, **kwargs)
+        except Exception:  # noqa: BLE001 - full build not installed: the headless shell still works
+            pass
+    return pw.chromium.launch(**kwargs)
+
+
 def main(run):
     from playwright.sync_api import sync_playwright
     t0 = time.perf_counter()
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
+        browser = launch_chromium(pw)
         out = run_in_browser(browser, run)
         browser.close()
     out["run_s"] = round(time.perf_counter() - t0, 2)

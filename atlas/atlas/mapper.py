@@ -18,6 +18,7 @@ from . import auth, agents, cluster, store
 from .crawl import _origin, crawl, html_content_type, substitute_probe_term
 from .sites import SITES, safe_site_filename, same_host, spa_url_key
 from .verify import verify_template as _REAL_VERIFY_TEMPLATE
+from .rt import launch_chromium
 
 DATA = Path(os.environ.get("ATLAS_DATA") or str(Path(__file__).resolve().parent.parent / "data"))
 
@@ -555,7 +556,7 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
                 verified = verify_all()  # deadline exhausted or every template can reuse crawl evidence: no Chromium
             elif accepts_browser:
                 with sync_playwright() as pw:
-                    browser = pw.chromium.launch(headless=True)
+                    browser = launch_chromium(pw)
                     try:
                         verified = verify_all(browser=browser)
                     finally:

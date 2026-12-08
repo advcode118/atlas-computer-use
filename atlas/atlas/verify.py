@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 
 from .auth import ctx_kwargs
 from .crawl import UA, _origin, install_block_media
-from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS
+from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS, launch_chromium
 
 KEEP = 0.3      # below this share of instances an element is dropped
 SOLID = 0.8     # below this it is kept but marked optional/uncertain
@@ -286,7 +286,7 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
     res = {"fields": [], "lists": [], "kv": [], "connectors": []}
     if browser is None:
         with sync_playwright() as pw:
-            owned_browser = pw.chromium.launch(headless=True)
+            owned_browser = launch_chromium(pw)
             try:
                 return verify_template(t, label, connectors, shown, log=log, anonymous=anonymous,
                                        browser=owned_browser, max_pages=max_pages, settle_ms=settle_ms,
