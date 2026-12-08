@@ -247,7 +247,7 @@ _COMPUTE_INPUT_FUNCTIONS = {
     "pluck", "where", "first", "join", "get", "replace", "lower", "upper", "strip", "lstrip", "rstrip",
     "removeprefix", "removesuffix", "startswith", "endswith", "split", "any", "all",
     "zip", "enumerate", "date_iso", "date_diff_days", "parse_date", "fromisoformat", "strptime", "days_between",
-    "re_extract", "ascii_hex",
+    "re_extract", "ascii_hex", "size_bytes",
 }
 
 
@@ -948,14 +948,31 @@ def _target_row_field_is_plausible(row_node: ast.AST, row_names: set[str], targe
 
 
 def _ast_input_names(node: ast.AST) -> set[str]:
-    """Input names used by one AST, excluding allowlisted functions and comprehension-local variables."""
-    names = {child.id for child in ast.walk(node) if isinstance(child, ast.Name)}
+    """Input names used by one AST, excluding call targets, function-valued key args, and comprehension locals."""
+    call_func_ids = {
+        id(child.func)
+        for child in ast.walk(node)
+        if isinstance(child, ast.Call) and isinstance(child.func, ast.Name)
+    }
+    key_func_ids = {
+        id(kw.value)
+        for child in ast.walk(node)
+        if isinstance(child, ast.Call)
+        for kw in child.keywords
+        if kw.arg == "key" and isinstance(kw.value, ast.Name) and kw.value.id in _COMPUTE_INPUT_FUNCTIONS
+    }
+    skip_ids = call_func_ids | key_func_ids
+    names = {
+        child.id
+        for child in ast.walk(node)
+        if isinstance(child, ast.Name) and id(child) not in skip_ids
+    }
     local_names: set[str] = set()
     for child in ast.walk(node):
         if isinstance(child, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
             for generator in child.generators:
                 local_names.update(_ast_pattern_names(generator.target))
-    return names - local_names - _COMPUTE_INPUT_FUNCTIONS
+    return names - local_names
 
 
 def _ast_output_node_at_path(node: ast.AST, path: tuple[str, ...]) -> ast.AST | None:
@@ -1110,27 +1127,28 @@ def _const_comparable_val(
     names: dict[str, str] | None = None,
     const_inputs: dict[str, Any] | None = None,
 ) -> tuple[str, Any] | None:
-    """Resolve an input-free (or planner-constant-only) operand via bounded `evaluate`.
+    """Resolve any operand that evaluates without reading grounded inputs via bounded `evaluate`.
 
-    Returns `("const", val)` for finite scalar constants, `("invalid", None)` when an
-    input-free/planner-constant operand fails evaluation or yields a non-finite/non-scalar value
-    (fail closed), or `None` when the operand depends on grounded input(s).
+    Returns `("const", val)` when evaluation against planner-constant-only bindings succeeds
+    (including short-circuited expressions such as `(lo or b)` and input-free calls such as
+    `size_bytes('1 B')`), `("invalid", None)` when an input-free/planner-constant operand fails
+    evaluation or yields a non-finite/non-scalar value (fail closed), or `None` when evaluation
+    genuinely requires grounded input(s).
     """
     used = _ast_input_names(expr)
-    if used:
-        if names is None or const_inputs is None:
-            return None
-        if any(names.get(n) == "G" for n in used):
-            return None
-        if not all(names.get(n) == "C" and n in const_inputs for n in used):
-            return ("invalid", None)
-        env = {n: const_inputs[n] for n in used}
-    else:
-        env = {}
-    try:
-        val = evaluate(ast.unparse(expr), env)
-    except Exception:  # noqa: BLE001 - unprovable constant endpoint fails closed
+    has_grounded = bool(names is not None and any(names.get(n) == "G" for n in used))
+    if used and (names is None or const_inputs is None):
+        return None
+    if used and not has_grounded and not all(names.get(n) == "C" and n in const_inputs for n in used):
         return ("invalid", None)
+    const_env = (
+        {n: const_inputs[n] for n in used if names is not None and const_inputs is not None and names.get(n) == "C" and n in const_inputs}
+        if used else {}
+    )
+    try:
+        val = evaluate(ast.unparse(expr), const_env)
+    except Exception:  # noqa: BLE001 - fails closed unless genuinely blocked on a missing grounded input
+        return None if has_grounded else ("invalid", None)
     if val is None or isinstance(val, (bool, int, str)):
         return ("const", val)
     if isinstance(val, float) and math.isfinite(val):
@@ -1171,7 +1189,7 @@ def _collect_guard_constraints(
         return None
     operands = [test.left, *test.comparators]
     if any(
-        isinstance(sub, ast.Compare)
+        isinstance(sub, (ast.Compare, ast.BoolOp, ast.IfExp))
         or (isinstance(sub, ast.Constant) and isinstance(sub.value, float) and not math.isfinite(sub.value))
         for expr in operands
         for sub in ast.walk(expr)

@@ -704,6 +704,28 @@ def test_astra_r12_all_3_counterexamples():
         ast.parse("'1.0_to_2.0' if (lo < a < 0.5000000000000001) else '2.0_to_3.0'", mode="eval").body
     ) != "G"
 
+    # Astra R20: call-target shadowing (`size_bytes('1 B') < size_bytes < ...`) and short-circuited
+    # operands (`(lo or b) < a < hi`) must both fold / fail closed
+    ev_shadow = engine._CompassProvenanceEvaluator(
+        {"size_bytes": "G"}, {"size_bytes": 5},
+        goal_text=then_goal, input_origins={"size_bytes": {"leaf.size_bytes"}},
+    )
+    assert ev_shadow._ifexp_shape(
+        ast.parse("'1.0_to_2.0' if (size_bytes('1 B') < size_bytes < 1.0000000000000002) else '2.0_to_3.0'", mode="eval").body
+    ) != "G"
+    # Legitimate guard referencing a grounded variable named `size_bytes` still grounds cleanly
+    assert ev_shadow._ifexp_shape(
+        ast.parse("'1.0_to_2.0' if (size_bytes > size_bytes('1 B')) else '2.0_to_3.0'", mode="eval").body
+    ) == "G"
+    ev_short = engine._CompassProvenanceEvaluator(
+        {"a": "G", "b": "G", "lo": "C", "hi": "C"},
+        {"a": 1.0, "b": 2.0, "lo": 0.5, "hi": 0.5000000000000001},
+        goal_text=then_goal, input_origins={"a": {"leaf.a"}, "b": {"leaf.b"}},
+    )
+    assert ev_short._ifexp_shape(
+        ast.parse("'1.0_to_2.0' if ((lo or b) < a < hi) else '2.0_to_3.0'", mode="eval").body
+    ) != "G"
+
 
 
 
