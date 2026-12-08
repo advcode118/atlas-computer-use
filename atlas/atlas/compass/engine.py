@@ -166,6 +166,9 @@ Planning rules:
 - When the goal asks for a comparison, difference, growth, or change without mandating a rigid key schema, include a
   concise grounded "summary" string computed in the compute action (for example with an f-string over verified values),
   alongside the underlying grounded fields.
+- For file sizes, extract displayed size text verbatim (e.g. `'2.3 MiB'`, `'4.1M'`); never ask a leaf to convert human-readable units into exact byte counts.
+- Whenever a leaf extracts a list of items into an object field (e.g. `new_libraries`), declare `"type": "array"` / `field_types: {"<field>": "list"}` so even a 1-item list is returned as a JSON array.
+- Keep Turn-1 output compact: leave `thought` empty `""`, write crisp one-sentence leaf `task` descriptions, and never put ungrounded literal constants directly in `finish.result` (always use `@step.output` or `@calc.output` references).
 - Final results should be compact JSON using exactly the keys requested by the goal. Include no unsupported extra keys.
   CRITICAL: EVERY value inside finish.result MUST be an "@..." reference string (for example "@step-1.output",
   "@step-1.output.release_date", or "@calc-1.output") pointing to a verified leaf or compute action — NEVER copy a
@@ -1018,31 +1021,115 @@ _FABRICATED_CHOICE_SCALAR_RE = re.compile(
 )
 
 
+_CHOICE_BOUNDARY_WORDS = {
+    "a", "an", "and", "are", "as", "between", "both", "by", "choose", "compare", "determine",
+    "each", "for", "from", "in", "is", "of", "on", "or", "pick", "select", "the", "then", "to",
+    "using", "versus", "vs", "which", "with", "interval", "intervals", "option", "options", "release", "version",
+}
+
+
+def _adjacent_choice_words(goal_text: str, start: int, end: int) -> tuple[str, str]:
+    """Alphabetic/numeric words adjacent to one occurrence when separated only by whitespace."""
+    previous = ""
+    if start > 0 and goal_text[start - 1].isspace():
+        pos = start
+        while pos > 0 and goal_text[pos - 1].isspace():
+            pos -= 1
+        match = re.search(r"[A-Za-z0-9_]+$", goal_text[:pos])
+        if match:
+            previous = match.group(0).casefold()
+    following = ""
+    if end < len(goal_text) and goal_text[end:end + 1].isspace():
+        match = re.match(r"\s*([A-Za-z0-9_]+)", goal_text[end:])
+        if match:
+            following = match.group(1).casefold()
+    return previous, following
+
+
 def _goal_verbatim_choice_label(value: Any, goal_text: str) -> bool:
-    """A short finite choice label explicitly enumerated verbatim in the goal."""
+    """A short finite choice label explicitly enumerated as a complete option in the goal."""
     if not isinstance(value, str):
         return False
     label = value.strip()
-    return bool(
-        label
-        and label == value
-        and len(label) <= 80
-        and label in (goal_text or "")
-        and not _FABRICATED_CHOICE_SCALAR_RE.fullmatch(label)
-    )
+    if not (label and label == value and len(label) <= 80 and not _FABRICATED_CHOICE_SCALAR_RE.fullmatch(label)):
+        return False
+    goal = goal_text or ""
+    for quoted in re.finditer(r"(['\"])(.*?)\1", goal, flags=re.S):
+        if " ".join(quoted.group(2).split()) == label:
+            return True
+    for match in re.finditer(re.escape(label), goal):
+        start, end = match.span()
+        if start > 0 and (goal[start - 1].isalnum() or goal[start - 1] == "_"):
+            continue
+        if end < len(goal) and (goal[end:end + 1].isalnum() or goal[end:end + 1] == "_"):
+            continue
+        previous, following = _adjacent_choice_words(goal, start, end)
+        if previous and previous not in _CHOICE_BOUNDARY_WORDS:
+            continue
+        if following and following not in _CHOICE_BOUNDARY_WORDS:
+            continue
+        return True
+    return False
+
+
+def _goal_choice_branches_valid(node: ast.IfExp, goal_text: str) -> bool:
+    """Whether both conditional outcomes are distinct, complete, goal-enumerated string options."""
+    branches = (node.body, node.orelse)
+    labels: list[str] = []
+    for branch in branches:
+        if not isinstance(branch, ast.Constant) or not isinstance(branch.value, str):
+            return False
+        label = branch.value.strip()
+        if not label or label != branch.value or not _goal_verbatim_choice_label(branch.value, goal_text):
+            return False
+        labels.append(label)
+    return labels[0] != labels[1]
+
+
+def _guard_has_grounded_input(test: ast.AST, names: dict[str, str]) -> bool:
+    return any(names.get(name) == "G" for name in _ast_input_names(test))
+
+
+def _guard_is_nontrivial_comparison(test: ast.AST, names: dict[str, str]) -> bool:
+    """Reject constant/self comparisons and guards with no grounded non-constant input."""
+    if isinstance(test, ast.Compare) and len(test.ops) == 1 and len(test.comparators) == 1:
+        if ast.dump(test.left, include_attributes=False) == ast.dump(test.comparators[0], include_attributes=False):
+            return False
+    return _guard_has_grounded_input(test, names)
+
+
+def _goal_choice_ifexp_valid(node: ast.IfExp, names: dict[str, str], goal_text: str) -> bool:
+    """Structural floor for inheriting evidence into a planner-written two-way goal label."""
+    if not _goal_choice_branches_valid(node, goal_text):
+        return False
+    tests, _terminals = _ProvenanceEvaluator._conditional_parts(node)
+    return all(_guard_is_nontrivial_comparison(test, names) for test in tests)
 
 
 class _CompassProvenanceEvaluator(_ProvenanceEvaluator):
-    """Compass provenance evaluator with goal-enumerated conditional choice labels."""
+    """Compass provenance evaluator with a strictly validated goal-enumerated choice fallback."""
 
     def _ifexp_shape(self, node: ast.IfExp) -> Any:
         shaped = super()._ifexp_shape(node)
         if _shape_grounded(shaped):
             return shaped
+        # This fallback may never widen the base validator's contestant/origin rules.  It only
+        # re-derives an already validated two-way choice when the selected branch itself is a
+        # complete goal option and every guard is a non-trivial grounded comparison.
+        if not _goal_choice_ifexp_valid(node, self.names, self.goal_text):
+            return shaped
+        strict_valid = self._valid_goal_label_if(node)
+        entity_like_label = any(
+            re.search(r"[A-Za-z]", str(branch.value))
+            and not re.search(r"[0-9_]", str(branch.value))
+            and str(branch.value).strip().casefold() not in {"high", "higher", "low", "lower", "yes", "no", "true", "false"}
+            for branch in (node.body, node.orelse)
+            if isinstance(branch, ast.Constant)
+        )
+        if (entity_like_label or self._requires_contestant_comparison_validation(node)) and not strict_valid:
+            return shaped
         terminal, guards, resolved = self._selected_conditional_terminal(node)
         if not resolved or terminal is None or not isinstance(terminal, ast.Constant):
-            return shaped
-        if not _goal_verbatim_choice_label(terminal.value, self.goal_text):
             return shaped
         guard_shapes = [self.shape(guard) for guard in guards]
         if guard_shapes and all(_shape_grounded(shape) for shape in guard_shapes):
@@ -1308,6 +1395,7 @@ class CompassEngine:
         self._readonly_retries_used = 0
         self._readonly_retried_action_ids: set[str] = set()
         self._planner_retries_used = 0
+        self._adaptive_low_first_attempt = False
         self._blocked_hosts: set[str] = set()
         self._used_action_ids: set[str] = set()
         self._unaudited_physical_map = False
@@ -1347,7 +1435,9 @@ class CompassEngine:
             if host in seen or not operator_host_allowed(host, operator_hosts):
                 continue
             probe = CompassAction(type="ensure_map", id="turn1-automap-probe", host=host, start_url=url)
-            if scope is not None and check_scope(probe, scope):
+            probe_payload = probe.to_dict()
+            probe_payload.update({"host": host, "site": host, "start_url": url})
+            if scope is not None and check_scope(probe_payload, scope):
                 continue
             try:
                 report = self.registry.inspect_site(host, refresh=True, allowed_hosts=operator_hosts)
@@ -1386,7 +1476,9 @@ class CompassEngine:
         """Join speculative Turn-1 work before any planned action can execute."""
         for future in futures:
             try:
-                future.result()
+                remaining = self._time_remaining()
+                timeout = max(0.0, min(2.0, remaining)) if remaining is not None else 2.0
+                future.result(timeout=timeout)
             except Exception:  # noqa: BLE001 - speculative work is best-effort and carries no evidence
                 pass
             finally:
@@ -3002,7 +3094,13 @@ class CompassEngine:
         )
         if any(term in message for term in nonretryable):
             return False
-        if not self._planner_error_is_timeout(error):
+        retryable_first_adaptive = (
+            self._planner_retries_used == 0
+            and self._planner_attempts == 1
+            and isinstance(error, llm.CallFailed)
+            and self._adaptive_low_first_attempt
+        )
+        if not self._planner_error_is_timeout(error) and not retryable_first_adaptive:
             return False
         if not getattr(diag, "auto_retry_readonly", False) or self._planner_retries_used >= 1:
             return False
@@ -3072,9 +3170,14 @@ class CompassEngine:
         remaining = self._require_time("planner call")
         timeout_s = max(0.001, min(self.planner_timeout_s, remaining))
         remaining_attempts = max(1, int(spec.sanity_max_turns) - int(self._planner_attempts))
+        # Adaptive Turn-1 low effort is a probe of the first physical HTTP attempt only. Give that
+        # probe no internal retry budget; a retryable failure is retried by the planner retry path at
+        # the configured effort instead of silently repeating low-effort provider work.
+        adaptive_first_attempt = self._planner_attempts == 0 and "@low" in str(self._planner_model_for_call()).casefold()
+        self._adaptive_low_first_attempt = adaptive_first_attempt
         call_kwargs = {}
         if _callable_accepts_kwarg(self.complete, "max_attempts"):
-            call_kwargs["max_attempts"] = remaining_attempts
+            call_kwargs["max_attempts"] = 1 if adaptive_first_attempt else remaining_attempts
         try:
             response = self.complete(self._planner_model_for_call(), PLANNER_SYSTEM, prompt, json_schema=None,
                                      timeout_s=timeout_s, **call_kwargs)
@@ -5879,6 +5982,25 @@ class CompassEngine:
                     explicit_absence_answer=self._explicit_absence_answer_context(reason),
                 )
             )
+            def absence_null_pair(raw_node: Any, resolved_node: Any) -> bool:
+                if not isinstance(raw_node, dict) or not isinstance(resolved_node, dict):
+                    return False
+                has_null_reference = any(
+                    resolved_node.get(key) is None and self._reference_token(raw_child) is not None
+                    for key, raw_child in raw_node.items()
+                )
+                has_false = any(
+                    resolved_node.get(key) is False and self._false_flag_key(str(key))
+                    for key in raw_node
+                )
+                return (has_null_reference and has_false) or any(
+                    absence_null_pair(raw_child, resolved_node.get(key))
+                    for key, raw_child in raw_node.items()
+                )
+
+            if (withhold_reason is None and wants_not_found and absence_null_pair(action.result, result)
+                    and not self._target_specific_absence_evidence(absence_sources)):
+                withhold_reason = "abstain result withheld: not_found requires verified target-specific absence evidence"
             if withhold_reason is None and result is not None:
                 absence_null_paths = self._validated_absence_null_paths(action.result, result, absence_sources)
                 provenance, bad_paths = self._provenance_detail(
@@ -6038,7 +6160,8 @@ class CompassEngine:
             return
         for _leaf_action, receipt in self._cited_leaf_evidence(set(action.sources)):
             raw_contract = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
-            final_text = raw_contract.get("final_text")
+            final_text = (receipt.get("_raw_final_text") or receipt.get("final_text")
+                          or raw_contract.get("_raw_final_text") or raw_contract.get("final_text"))
             if not isinstance(final_text, str) or not final_text:
                 continue
             exported = str(receipt.get("page_text_excerpt") or receipt.get("page_excerpt") or "")
@@ -6289,29 +6412,73 @@ class CompassEngine:
         compact_labels = {"".join(labels), *labels}
         return compact_entity in compact_labels
 
+    @staticmethod
+    def _goal_clause_spans(text: str) -> list[tuple[int, int]]:
+        """Clause spans used for host binding; host-coordinating phrases start a new clause."""
+        if not text:
+            return [(0, 0)]
+        cuts = {0, len(text)}
+        for match in re.finditer(r";|\n|\.(?=\s|$)", text):
+            cuts.add(match.end())
+        host_ahead = r"(?=\s+(?:https?://|(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+))"
+        for match in re.finditer(r"(?i)(?:,\s*)?\band\s+on" + host_ahead, text):
+            cuts.add(match.start())
+        ordered = sorted(cuts)
+        spans: list[tuple[int, int]] = []
+        for start, end in zip(ordered, ordered[1:]):
+            if start < end:
+                spans.append((start, end))
+        return spans or [(0, len(text))]
+
+    @staticmethod
+    def _target_obligation_key(target: dict[str, Any]) -> tuple[str, str | None]:
+        """Independent absence obligation: normalized target spelling plus normalized host binding."""
+        hosts = sorted(str(host) for host in (target.get("hosts") or set()) if str(host))
+        host = hosts[0] if len(hosts) == 1 else None
+        return (str(target.get("key") or ""), host)
+
     def _assign_target_hosts(self, targets: list[dict[str, Any]]) -> None:
         mentions = self._goal_host_mentions()
         explicit_hosts = {host for _start, _end, host in mentions}
+        clauses = self._goal_clause_spans(self._goal_text or "")
+
+        def clause_index(span: tuple[int, int] | None) -> int | None:
+            if not isinstance(span, tuple):
+                return None
+            for index, (start, end) in enumerate(clauses):
+                if start <= span[0] < end:
+                    return index
+            return None
+
         for target in targets:
             assigned: set[str] = set()
-            # A unique project/host correspondence is stronger evidence than nearest-text position:
-            # in "curl ... at curl.test and Unicode ... at unicode.test", the first host is textually
-            # close to the second target but semantically belongs to the first entity.
-            entity_matches = {host for host in explicit_hosts if self._entity_matches_host(target["entity"], host)}
+            span = target.get("span")
+            index = clause_index(span)
+            clause_mentions = []
+            if index is not None:
+                clause_start, clause_end = clauses[index]
+                clause_mentions = [
+                    (start, end, host) for start, end, host in mentions
+                    if clause_start <= start and end <= clause_end
+                ]
+            # Host binding is clause-scoped: a later "on host B" clause must never capture a
+            # filename mentioned in an earlier clause merely because B is textually closer.
+            entity_matches = {
+                host for _start, _end, host in clause_mentions
+                if self._entity_matches_host(target["entity"], host)
+            }
             if len(entity_matches) == 1:
                 assigned.update(entity_matches)
-            span = target.get("span")
-            if not assigned and isinstance(span, tuple) and mentions:
+            elif isinstance(span, tuple) and clause_mentions:
                 candidates: list[tuple[int, str]] = []
-                for start, end, host in mentions:
+                for start, end, host in clause_mentions:
                     if end <= span[0]:
                         distance = span[0] - end
                     elif start >= span[1]:
                         distance = start - span[1]
                     else:
                         distance = 0
-                    if distance <= 180:
-                        candidates.append((distance, host))
+                    candidates.append((distance, host))
                 if candidates:
                     candidates.sort(key=lambda item: item[0])
                     assigned.add(candidates[0][1])
@@ -6323,9 +6490,9 @@ class CompassEngine:
         """Distinct entity targets requested by the goal, with version identity when present."""
         targets = _extract_versioned_target_specs(self._goal_text)
         exact_existence_keys: set[str] = set()
-        exact_spans = self._goal_existence_target_spans(self._goal_text or "")
-        for literal in sorted(exact_spans):
-            spec = self._legacy_goal_absence_target(literal, span=exact_spans[literal])
+        exact_occurrences = self._goal_existence_target_occurrences(self._goal_text or "")
+        for literal, occurrence_span in sorted(exact_occurrences, key=lambda item: item[1]):
+            spec = self._legacy_goal_absence_target(literal, span=occurrence_span)
             if spec is not None:
                 exact_existence_keys.add(spec["key"])
                 targets.insert(0, spec)
@@ -6362,9 +6529,9 @@ class CompassEngine:
             spec = _target_spec(phrase, allow_single_stopword=True, span=span)
             if spec is not None:
                 targets.append(spec)
-        unique: dict[str, dict[str, Any]] = {}
+        unique: dict[tuple[str, tuple[int, int] | None], dict[str, Any]] = {}
         for target in targets:
-            unique.setdefault(target["key"], target)
+            unique.setdefault((target["key"], target.get("span")), target)
         targets = list(unique.values())
         if exact_existence_keys:
             exact_targets = [target for target in targets if target.get("key") in exact_existence_keys]
@@ -6397,7 +6564,12 @@ class CompassEngine:
                 if target.get("key") in exact_existence_keys or not shadowed_by_exact(target)
             ]
         self._assign_target_hosts(targets)
-        return targets
+        obligations: dict[tuple[str, str | None], dict[str, Any]] = {}
+        for target in targets:
+            obligation = self._target_obligation_key(target)
+            target["obligation_key"] = obligation
+            obligations.setdefault(obligation, target)
+        return list(obligations.values())
 
     def _finish_target_phrases(self) -> set[str]:
         """The target entity phrases requested by the goal itself.
@@ -6558,7 +6730,7 @@ class CompassEngine:
             return False
         values = self._targeted_evidence_values(receipt.get("output"), evidence)
         other_bound = any(
-            other.get("key") != target.get("key") and self._leaf_entity_bound(other, receipt)
+            self._target_obligation_key(other) != self._target_obligation_key(target) and self._leaf_entity_bound(other, receipt)
             for other in (all_targets or [])
         )
         if other_bound and not self._leaf_entity_bound(target, receipt):
@@ -6582,7 +6754,7 @@ class CompassEngine:
                 # Structured verifier metadata may split the entity and version across fields.
                 return bool(version_evidence)
             other_entity = any(
-                other is not target and other.get("key") != target.get("key")
+                other is not target and self._target_obligation_key(other) != self._target_obligation_key(target)
                 and self._target_entity_in_text(other, value)
                 for other in (all_targets or []) for value in evidence_targets
             )
@@ -7009,7 +7181,7 @@ class CompassEngine:
             if not isinstance(inputs, dict):
                 continue
             for target in targets:
-                if target["key"] in covered:
+                if self._target_obligation_key(target) in covered:
                     continue
                 for output_path, expected_value in evidence_paths:
                     filter_inputs = self._compute_output_absence_inputs(
@@ -7041,9 +7213,9 @@ class CompassEngine:
                                     output_node, filter_inputs, raw_inputs, root, listing, inputs)
                                 and self._target_absent_in_listing(target, listing)
                                 and self._leaf_entity_bound(target, receipt)):
-                            covered.add(target["key"])
+                            covered.add(self._target_obligation_key(target))
                             break
-                    if target["key"] in covered:
+                    if self._target_obligation_key(target) in covered:
                         break
 
     def _absence_target_coverage(self, sources: frozenset[str] | set[str] | None) -> tuple[list[dict[str, Any]], set[str]]:
@@ -7072,18 +7244,18 @@ class CompassEngine:
                                                             action=action,
                                                             single_unbound_target=single_unbound,
                                                             all_targets=targets)):
-                    covered.add(target["key"])
+                    covered.add(self._target_obligation_key(target))
         self._compute_absence_coverage(sources, targets, covered)
         return targets, covered
 
     def _target_specific_absence_evidence(self, sources: frozenset[str] | set[str] | None) -> bool:
         targets, covered = self._absence_target_coverage(sources)
-        return bool(targets) and len(covered) == len({target["key"] for target in targets})
+        return bool(targets) and len(covered) == len({self._target_obligation_key(target) for target in targets})
 
     def _target_key_for_result_path(self, path: str, targets: list[dict[str, Any]]) -> str | None:
         """The single target subject named by a result key, or the sole target when unambiguous."""
         if len(targets) == 1:
-            return targets[0]["key"]
+            return self._target_obligation_key(targets[0])
         path_tokens = re.findall(r"[a-z0-9]+", path.casefold())
         matches: list[str] = []
         for target in targets:
@@ -7092,15 +7264,16 @@ class CompassEngine:
                 continue
             width = len(entity_tokens)
             if any(path_tokens[index:index + width] == entity_tokens for index in range(0, len(path_tokens) - width + 1)):
-                matches.append(target["key"])
+                matches.append(self._target_obligation_key(target))
         return matches[0] if len(matches) == 1 else None
 
     @staticmethod
-    def _goal_existence_target_spans(goal_text: str) -> dict[str, tuple[int, int]]:
-        """Explicit existence targets keyed case-insensitively, with their original goal spans."""
+    def _goal_existence_target_occurrences(goal_text: str) -> list[tuple[str, tuple[int, int]]]:
+        """Every explicit existence-target occurrence, preserving repeated spellings and spans."""
         if not goal_text:
-            return {}
-        found: dict[str, tuple[int, int]] = {}
+            return []
+        found: list[tuple[str, tuple[int, int]]] = []
+        seen_spans: set[tuple[int, int]] = set()
         item_nouns = r"(?:file|archive|package|release|version|item|entry|record|rfc|document|artifact|tarball)"
         token_pat = r"(?:['\"]([^'\"]{2,120})['\"]|([a-z0-9][a-z0-9._/-]*[\d._/-][a-z0-9._/-]*))"
         patterns = (
@@ -7121,7 +7294,18 @@ class CompassEngine:
                 if offset < 0:
                     offset = 0
                 start = m.start(group_index) + offset
-                found.setdefault(raw.casefold(), (start, start + len(raw)))
+                span = (start, start + len(raw))
+                if span not in seen_spans:
+                    seen_spans.add(span)
+                    found.append((raw.casefold(), span))
+        return sorted(found, key=lambda item: item[1])
+
+    @classmethod
+    def _goal_existence_target_spans(cls, goal_text: str) -> dict[str, tuple[int, int]]:
+        """First explicit existence-target span keyed case-insensitively (compatibility helper)."""
+        found: dict[str, tuple[int, int]] = {}
+        for literal, span in cls._goal_existence_target_occurrences(goal_text):
+            found.setdefault(literal, span)
         return found
 
     @classmethod
@@ -7825,27 +8009,34 @@ class CompassEngine:
         """Null answer holes backed by a matching grounded false presence flag and target coverage."""
         allowed: set[tuple[str | int, ...]] = set()
 
-        def false_flag_origins(raw_obj: dict[str, Any], resolved_obj: dict[str, Any]) -> list[set[str]]:
+        def false_flag_origins(raw_obj: dict[str, Any], resolved_obj: dict[str, Any],
+                               obj_path: tuple[str | int, ...]) -> tuple[list[set[str]], bool]:
             origins_out: list[set[str]] = []
+            literal_false_allowed = False
             for key, raw_flag in raw_obj.items():
                 if resolved_obj.get(key) is not False or not self._false_flag_key(str(key)):
                     continue
                 token = self._reference_token(raw_flag)
-                if token is None or not self._reference_is_grounded(token):
+                if token is None:
+                    flag_path = self._finish_path_text(obj_path + (key,))
+                    literal_false_allowed = literal_false_allowed or self._literal_false_allowed(flag_path, sources)
+                    continue
+                if not self._reference_is_grounded(token):
                     continue
                 origins = self._reference_origin_paths(token)
                 if origins:
                     origins_out.append(set(origins))
-            return origins_out
+            return origins_out, literal_false_allowed
 
         def target_ok(path_tuple: tuple[str | int, ...]) -> bool:
             return self._literal_absence_allowed(self._finish_path_text(path_tuple), sources)
 
         def walk(raw_node: Any, resolved_node: Any, path_tuple: tuple[str | int, ...]) -> None:
             if isinstance(raw_node, dict) and isinstance(resolved_node, dict):
-                flag_origins = false_flag_origins(raw_node, resolved_node)
+                flag_origins, literal_false_allowed = false_flag_origins(raw_node, resolved_node, path_tuple)
+                false_flag_valid = bool(flag_origins) or literal_false_allowed
                 for key, raw_child in raw_node.items():
-                    if resolved_node.get(key) is not None or not flag_origins or not target_ok(path_tuple + (key,)):
+                    if resolved_node.get(key) is not None or not false_flag_valid or not target_ok(path_tuple + (key,)):
                         continue
                     token = self._reference_token(raw_child)
                     if token is not None:
@@ -7884,7 +8075,11 @@ class CompassEngine:
             return "grounded", []
         token = self._reference_token(value)
         if token is not None:
-            if self._reference_is_grounded(token):
+            try:
+                reference_is_null = self._resolve_reference(token) is None
+            except ResolutionError:
+                reference_is_null = False
+            if not reference_is_null and self._reference_is_grounded(token):
                 return "grounded", []
             if absence_null_paths and path_tuple in absence_null_paths and self._reference_is_absence_null(token):
                 return "grounded", []
@@ -8204,8 +8399,9 @@ class CompassEngine:
                 for key, child in value_node.items():
                     if key == false_flag_key or child is not None:
                         continue
-                    if _shape_grounded(_shape_at(provenance_node, [str(key)])):
-                        continue
+                    # A None is absence-shaped even when the lookup that produced it was itself
+                    # grounded: a missing ``first(where(...))``/``.get`` result is never positive
+                    # evidence and must pass the same enclosing false-flag/target checks as a literal null.
                     provenance_node[key] = "absence_null"
                     if isinstance(origins_node, dict) and key in origins_node and flag_origins is not None:
                         origins_node[key] = copy.deepcopy(flag_origins)

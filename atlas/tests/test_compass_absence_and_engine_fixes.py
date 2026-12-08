@@ -903,3 +903,134 @@ def test_wave2_turn1_overlap_runs_real_registry_path_only_and_is_joined(monkeypa
     assert calls and calls[0][0] == "example.com"
     assert all(future.done() for future in futures)
     assert not engine._inflight
+
+
+def test_computed_lookup_none_without_false_flag_is_rejected_not_completed():
+    plan = {"actions": [
+        leaf("read", "extract every version row from the exhaustive releases index", task_kind="extract_records"),
+        {"type": "compute", "id": "calc", "expression":
+         'get(first(where(rows, "version", "==", target), {}), "date", None)',
+         "inputs": {"rows": "@read.output", "target": "99.0.0"}, "depends_on": ["read"]},
+        {"type": "finish", "id": "done", "result": {"release_date": "@calc.output"},
+         "depends_on": ["calc"], "sources": ["read", "calc"]},
+    ]}
+    goal = "Check curl version 99.0.0 and report its release date if listed."
+    result = triage(goal, complete=planner([plan]),
+                    solve_step=lambda spec, model, **kw: receipt(spec, [{"version": "8.0.0", "date": "2024-01-01"}]),
+                    plan_reuse=False, max_finish_repairs=0)
+    assert result.status != "completed"
+    assert "ungrounded" in (result.reason or "")
+
+
+def test_goal_verbatim_ifexp_rejects_self_comparison_and_partial_alpha_label():
+    for expression, expected_label in [
+        ("'Alpha' if d == d else 'Beta Prime'", "Alpha"),
+        ("'Alpha' if d < d else 'Beta Prime'", "Alpha"),
+    ]:
+        plan = {"actions": [
+            leaf("read", "extract the release date", host="releases.test", task_kind="extract_value"),
+            {"type": "compute", "id": "calc", "expression": expression,
+             "inputs": {"d": "@read.output.date"}, "depends_on": ["read"]},
+            {"type": "finish", "id": "done", "result": {"earlier": "@calc.output"},
+             "depends_on": ["calc"], "sources": ["read", "calc"]},
+        ]}
+        result = triage("Which release is earlier: Alpha Prime or Beta Prime?",
+                        complete=planner([plan]),
+                        solve_step=lambda spec, model, **kw: receipt(spec, {"date": "2024-01-01"}),
+                        plan_reuse=False, max_finish_repairs=0)
+        assert result.status != "completed", (expression, result.result)
+        assert result.result != {"earlier": expected_label}
+
+
+def test_goal_verbatim_ifexp_accepts_complete_alpha_prime_two_way_comparison():
+    expression = "'Alpha Prime' if date_iso(a['date']) < date_iso(b['date']) else 'Beta Prime'"
+    rows = [
+        {"name": "Alpha Prime", "date": "2024-01-01"},
+        {"name": "Beta Prime", "date": "2024-02-01"},
+    ]
+    plan = {"actions": [
+        leaf("read", "extract both named release rows", host="releases.test", task_kind="extract_records"),
+        {"type": "compute", "id": "calc", "expression": expression,
+         "inputs": {"a": "@read.output.0", "b": "@read.output.1"}, "depends_on": ["read"]},
+        {"type": "finish", "id": "done", "result": {"earlier": "@calc.output"},
+         "depends_on": ["calc"], "sources": ["read", "calc"]},
+    ]}
+    result = triage("Which release is earlier: Alpha Prime or Beta Prime?",
+                    complete=planner([plan]), solve_step=lambda spec, model, **kw: receipt(spec, rows),
+                    plan_reuse=False, max_finish_repairs=0)
+    assert result.status == "completed", result.reason
+    assert result.result == {"earlier": "Alpha Prime"}
+
+
+def test_clause_scoped_filename_host_binding_and_duplicate_filename_obligations():
+    cross = CompassEngine(complete=lambda *a, **k: None, solve_step=lambda *a, **k: None)
+    cross.run_goal_text = None
+    cross._goal_text = ("On alpha.test, check whether file x-1.tar.gz exists; "
+                        "on beta.test, check whether file y-1.tar.gz exists")
+    targets = cross._finish_target_specs()
+    by_key = {target["key"]: target for target in targets}
+    assert by_key["x-1-tar-gz"]["hosts"] == {"alpha.test"}
+    assert by_key["y-1-tar-gz"]["hosts"] == {"beta.test"}
+
+    duplicate = CompassEngine(complete=lambda *a, **k: None, solve_step=lambda *a, **k: None)
+    duplicate._goal_text = ("On alpha.test, check whether file x-1.tar.gz exists; "
+                            "on beta.test, check whether file x-1.tar.gz exists")
+    duplicate_targets = duplicate._finish_target_specs()
+    obligations = {target.get("obligation_key") for target in duplicate_targets}
+    assert obligations == {("x-1-tar-gz", "alpha.test"), ("x-1-tar-gz", "beta.test")}
+
+
+def test_final_answer_line_attachment_uses_untruncated_raw_final_text():
+    engine = CompassEngine(complete=lambda *a, **k: None, solve_step=lambda *a, **k: None)
+    answer = "exact-final-answer-at-55000"
+    raw_text = ("x" * 55000) + "\n" + answer + "\n" + ("y" * 5000)
+    receipt = {
+        "raw_contract": {"final_text": raw_text[:1000]},
+        "_raw_final_text": raw_text,
+        "page_text_excerpt": "prefix",
+        "page_excerpt": "prefix",
+        "evidence": {"page_excerpt": "prefix"},
+    }
+    engine.receipts = [receipt]
+    engine.traces = []
+    action = type("A", (), {"sources": ["read"]})()
+    engine._active_leaf_evidence = lambda sources: [({"id": "read"}, receipt)]
+    engine._attach_final_answer_source_lines(action, {"earlier": answer})
+    assert answer in receipt["page_text_excerpt"]
+    assert answer in receipt["evidence"]["page_excerpt"]
+
+
+def test_adaptive_turn1_first_attempt_low_single_retry_then_medium(monkeypatch):
+    from atlas import llm
+    calls = []
+
+    def complete(model, system, prompt, json_schema=None, timeout_s=180, max_attempts=None):
+        calls.append((str(model), max_attempts))
+        if len(calls) == 1:
+            raise llm.CallTimedOut("planner timed out", attempts=1)
+        return {"json": {"actions": [{"type": "abstain", "id": "stop", "result": None}]},
+                "text": "", "usd": 0.0, "latency_s": 0.0, "attempts": 1}
+
+    result = triage("read example.test", compass_model="openai:gpt-6.1-sol@medium", max_turns=5, complete=complete,
+                    solve_step=lambda spec, model, **kw: receipt(spec, {"x": 1}), plan_reuse=False)
+    assert result.status == "abstained"
+    assert calls[0] == ("openai:gpt-6.1-sol@low", 1)
+    assert calls[1][0] in {"openai:gpt-6.1-sol@medium", "gpt-6.1-sol@medium", "openai:gpt-6.1-sol", "gpt-6.1-sol"}
+    assert calls[1][1] == 4
+
+
+def test_turn1_overlap_candidates_use_dict_scope_and_respect_out_of_scope():
+    from types import SimpleNamespace
+    from atlas.compass.safety import GrantedScope
+
+    engine = CompassEngine()
+    engine._registry_uses_verified_readonly_automap = lambda: True
+    engine._active_operator_hosts = lambda: {"good.example", "other.example"}
+    engine.registry.inspect_site = lambda host, **kw: SimpleNamespace(mapped=False)
+    engine._granted_scope = GrantedScope(hosts=frozenset({"good.example"}))
+    goal = "Open https://good.example/start and also https://evil.example/start"
+
+    candidates = engine._turn1_automap_overlap_candidates(type("Spec", (), {"goal": goal})())
+
+    assert ("good.example", "https://good.example/start") in candidates
+    assert all(host != "evil.example" for host, _url in candidates)
