@@ -56,6 +56,7 @@ def test_where_text_membership_and_regex_operators(field, op, target, expected):
     r"(a+)+",
     r"(a|aa)+",
     r".*.*x",
+    r"\d+\.\d+",
     r"\S+foo",
     r"\d+foo",
     r".*foo",

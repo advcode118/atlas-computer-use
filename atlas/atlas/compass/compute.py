@@ -225,7 +225,7 @@ _WHERE_OPS = {
 
 
 def _compiled_where_regex(pattern: Any):
-    pattern, compile_flags = _validate_re_extract_pattern(pattern)
+    pattern, compile_flags = _validate_where_regex_pattern(pattern)
     try:
         return re.compile(pattern, compile_flags)
     except (re.error, ValueError) as e:
@@ -461,9 +461,11 @@ def split(x: Any, sep: Any = None) -> list[str]:
     return _check_size(text.split(sep))
 
 
-_MAX_REGEX_PATTERN = 120
+_MAX_WHERE_REGEX_PATTERN = 120
+_MAX_RE_EXTRACT_PATTERN = 160
 _MAX_REGEX_REPEAT = 256
-_MAX_REGEX_VARIABLE_REPEATS = 2
+_MAX_WHERE_REGEX_VARIABLE_REPEATS = 2
+_MAX_RE_EXTRACT_VARIABLE_REPEATS = 4
 _MAX_REGEX_SURFACE_PATHS = 64
 _REGEX_REPEAT_OPS = {"MAX_REPEAT", "MIN_REPEAT", "POSSESSIVE_REPEAT"}
 _REGEX_ALLOWED_OPS = {
@@ -765,26 +767,35 @@ def _regex_single_char_atom_charset(subops, depth: int = 0) -> set[str] | None:
     return None
 
 
-def _regex_surface_alternatives(op: Any, arg: Any, sre_parse: Any, depth: int) -> list[list[dict[str, Any]]]:
+def _regex_surface_alternatives(op: Any, arg: Any, sre_parse: Any, depth: int, *, dotall: bool = False) -> list[list[dict[str, Any]]]:
     name = str(op)
     if name in _REGEX_REPEAT_OPS:
         minimum, maximum, subops = arg
-        variable = maximum == sre_parse.MAXREPEAT or minimum != maximum
+        unbounded = maximum == sre_parse.MAXREPEAT
+        variable = unbounded or minimum != maximum
         atom_charset = _regex_single_char_atom_charset(subops) if variable else None
         item = {
             "variable": variable,
             "first": _regex_edge_charset(subops, trailing=False),
             "last": _regex_edge_charset(subops, trailing=True),
             "atom": atom_charset,
+            "atom_source": _regex_single_atom_source(subops, dotall=dotall) if variable else None,
+            "unbounded": unbounded,
             "nullable": minimum == 0 or _regex_ops_nullable(subops),
         }
         return [[item]]
     if name == "SUBPATTERN":
-        return _regex_surface_paths(arg[-1], sre_parse, depth + 1)
+        add_flags, del_flags = _regex_subpattern_flag_bits(arg)
+        child_dotall = dotall
+        if add_flags & int(re.DOTALL):
+            child_dotall = True
+        if del_flags & int(re.DOTALL):
+            child_dotall = False
+        return _regex_surface_paths(arg[-1], sre_parse, depth + 1, dotall=child_dotall)
     if name == "BRANCH":
         alternatives: list[list[dict[str, Any]]] = []
         for branch in arg[1]:
-            alternatives.extend(_regex_surface_paths(branch, sre_parse, depth + 1))
+            alternatives.extend(_regex_surface_paths(branch, sre_parse, depth + 1, dotall=dotall))
         return alternatives
     if name == "AT":
         return [[]]
@@ -792,13 +803,13 @@ def _regex_surface_alternatives(op: Any, arg: Any, sre_parse: Any, depth: int) -
     return [[{"variable": False, "first": chars, "last": chars, "atom": None, "nullable": False}]]
 
 
-def _regex_surface_paths(ops, sre_parse: Any, depth: int = 0) -> list[list[dict[str, Any]]]:
+def _regex_surface_paths(ops, sre_parse: Any, depth: int = 0, *, dotall: bool = False) -> list[list[dict[str, Any]]]:
     """Linearize groups/alternation into bounded pseudo-token paths for repeat-boundary analysis."""
     if depth > 12:
         raise ComputeError("re_extract pattern is too deeply nested to execute safely")
     paths: list[list[dict[str, Any]]] = [[]]
     for op, arg in ops:
-        alternatives = _regex_surface_alternatives(op, arg, sre_parse, depth)
+        alternatives = _regex_surface_alternatives(op, arg, sre_parse, depth, dotall=dotall)
         combined: list[list[dict[str, Any]]] = []
         for prefix in paths:
             for alternative in alternatives:
@@ -888,7 +899,7 @@ def _regex_pattern_start_anchored(ops, multiline: bool, depth: int = 0) -> bool:
     return False
 
 
-def _regex_validate_unanchored_scan(path: list[dict[str, Any]], anchored: bool) -> None:
+def _regex_validate_unanchored_scan(path: list[dict[str, Any]], anchored: bool, *, allow_leading_repeat: bool) -> None:
     """Reject unanchored scans whose repeated suffixes can overlap at successive start positions."""
     if anchored:
         return
@@ -897,6 +908,8 @@ def _regex_validate_unanchored_scan(path: list[dict[str, Any]], anchored: bool) 
         return
     first_repeat = repeat_indexes[0]
     if first_repeat == 0:
+        if allow_leading_repeat:
+            return
         raise ComputeError("re_extract unanchored pattern must not start with a variable-width quantifier")
     atom = path[first_repeat].get("atom")
     if not atom:
@@ -905,12 +918,29 @@ def _regex_validate_unanchored_scan(path: list[dict[str, Any]], anchored: bool) 
         raise ComputeError("re_extract unanchored variable-width quantifier overlaps the pattern prefix")
 
 
-def _validate_regex_variable_layout(ops, sre_parse: Any, anchored: bool) -> None:
-    """Reject overlapping variable-width repeats and nonlinear unanchored scans."""
+def _validate_regex_variable_layout(ops, sre_parse: Any, anchored: bool, *, reject_unanchored: bool) -> None:
+    """Reject overlapping variable-width repeats and, in strict mode, nonlinear unanchored scans."""
     for path in _regex_surface_paths(ops, sre_parse):
         for variant in _regex_surface_nullable_variants(path):
             _regex_validate_surface_boundaries(variant)
-            _regex_validate_unanchored_scan(variant, anchored)
+            _regex_validate_unanchored_scan(variant, anchored, allow_leading_repeat=not reject_unanchored)
+
+
+def _regex_scan_guard_source(ops, sre_parse: Any, *, dotall: bool = False) -> str | None:
+    """Single-character atom whose run starts can be guarded without changing search semantics."""
+    guards = []
+    for path in _regex_surface_paths(ops, sre_parse, dotall=dotall):
+        guard = None
+        for item in path:
+            if item["variable"] and item["unbounded"] and item.get("atom_source"):
+                guard = item["atom_source"]
+                break
+            if not item["nullable"]:
+                break
+        if guard is None:
+            return None
+        guards.append(guard)
+    return guards[0] if guards and all(guard == guards[0] for guard in guards) else None
 
 
 def _regex_branch_is_fixed_literal(branch) -> bool:
@@ -946,7 +976,7 @@ def _validate_regex_branch(branch_ops, sre_parse: Any, in_repeat: bool, state: d
 def _validate_regex_ops(ops, sre_parse: Any, in_repeat: bool = False, state: dict[str, int] | None = None,
                         ignorecase: bool = False, unicode: bool = False) -> None:
     if state is None:
-        state = {"variable_repeats": 0}
+        state = {"variable_repeats": 0, "max_variable_repeats": _MAX_RE_EXTRACT_VARIABLE_REPEATS}
     if ignorecase and unicode:
         raise ComputeError("re_extract cannot combine Unicode case folding with ignorecase")
     for op, arg in ops:
@@ -972,8 +1002,10 @@ def _validate_regex_ops(ops, sre_parse: Any, in_repeat: bool = False, state: dic
             variable = maximum == sre_parse.MAXREPEAT or minimum != maximum
             if variable:
                 state["variable_repeats"] += 1
-                if state["variable_repeats"] > _MAX_REGEX_VARIABLE_REPEATS:
-                    raise ComputeError("re_extract allows at most two variable-width quantifiers")
+                if state["variable_repeats"] > state["max_variable_repeats"]:
+                    raise ComputeError(
+                        f"re_extract allows at most {state['max_variable_repeats']} variable-width quantifiers"
+                    )
             _validate_regex_ops(subops, sre_parse, True, state, ignorecase, unicode)
         elif name == "SUBPATTERN":
             add_flags, del_flags = _regex_subpattern_flag_bits(arg)
@@ -981,10 +1013,74 @@ def _validate_regex_ops(ops, sre_parse: Any, in_repeat: bool = False, state: dic
             _validate_regex_ops(arg[-1], sre_parse, in_repeat, state, child_ignorecase, child_unicode)
 
 
-def _validate_re_extract_pattern(pattern: Any) -> tuple[str, int]:
+_REGEX_CATEGORY_PATTERNS = {
+    "CATEGORY_DIGIT": r"\d",
+    "CATEGORY_SPACE": r"\s",
+    "CATEGORY_WORD": r"\w",
+    "CATEGORY_NOT_DIGIT": r"\D",
+    "CATEGORY_NOT_SPACE": r"\S",
+    "CATEGORY_NOT_WORD": r"\W",
+}
+_REGEX_GLOBAL_FLAGS_PREFIX_RE = re.compile(r"^(?:\(\?[aiLmsux]+\))+")
+
+
+def _regex_atom_source(op: Any, arg: Any, *, dotall: bool = False) -> str | None:
+    """Reconstruct a single-character regex atom suitable for an internal fixed-width scan guard."""
+    name = str(op)
+    if name == "LITERAL":
+        return re.escape(chr(arg))
+    if name == "CATEGORY":
+        return _REGEX_CATEGORY_PATTERNS.get(str(arg))
+    if name == "ANY":
+        return r"[\s\S]" if dotall else "."
+    if name == "NOT_LITERAL":
+        return "[^" + re.escape(chr(arg)) + "]"
+    if name == "IN":
+        parts: list[str] = []
+        negated = False
+        for item_op, item_arg in arg:
+            item_name = str(item_op)
+            if item_name == "NEGATE":
+                negated = True
+                continue
+            if item_name == "LITERAL":
+                parts.append(re.escape(chr(item_arg)))
+            elif item_name == "RANGE":
+                parts.append(f"{re.escape(chr(item_arg[0]))}-{re.escape(chr(item_arg[1]))}")
+            elif item_name == "CATEGORY":
+                cat = _REGEX_CATEGORY_PATTERNS.get(str(item_arg))
+                if not cat:
+                    return None
+                parts.append(cat)
+            else:
+                return None
+        if not parts:
+            return None
+        return "[^" + "".join(parts) + "]" if negated else "[" + "".join(parts) + "]"
+    return None
+
+
+def _regex_single_atom_source(subops, depth: int = 0, *, dotall: bool = False) -> str | None:
+    if depth > 8:
+        return None
+    items = list(subops)
+    if len(items) != 1:
+        return None
+    op, arg = items[0]
+    name = str(op)
+    if name == "SUBPATTERN":
+        add_flags, del_flags = _regex_subpattern_flag_bits(arg)
+        if add_flags or del_flags:
+            return None
+        return _regex_single_atom_source(arg[-1], depth + 1, dotall=dotall)
+    return _regex_atom_source(op, arg, dotall=dotall)
+
+
+def _validate_regex_pattern(pattern: Any, *, max_pattern_length: int, max_variable_repeats: int,
+                            strict_unanchored: bool, add_scan_guard: bool) -> tuple[str, int]:
     if not isinstance(pattern, str):
         raise ComputeError("re_extract pattern must be a string")
-    if len(pattern) > _MAX_REGEX_PATTERN:
+    if len(pattern) > max_pattern_length:
         raise ComputeError("re_extract pattern exceeds safety length limit")
     sre_parse, parsed = _parse_re_extract_pattern(pattern)
     parsed_ops = list(parsed)
@@ -995,14 +1091,45 @@ def _validate_re_extract_pattern(pattern: Any) -> tuple[str, int]:
     # ``(?u)`` defeats that external ASCII pin (and CPython then rejects the compile), while
     # scoped ``(?u:...)``/``(?-a:...)`` nodes are tracked by the recursive validator.
     initial_unicode = "u" in global_flags if any_ignorecase else "a" not in global_flags
-    state = {"variable_repeats": 0}
+    state = {"variable_repeats": 0, "max_variable_repeats": max_variable_repeats}
     _validate_regex_ops(parsed_ops, sre_parse, state=state, ignorecase=global_ignorecase, unicode=initial_unicode)
     multiline = bool(parsed.state.flags & int(re.MULTILINE)) or _regex_has_scoped_multiline(parsed_ops)
     anchored = _regex_pattern_start_anchored(parsed_ops, multiline)
-    _validate_regex_variable_layout(parsed_ops, sre_parse, anchored)
+    _validate_regex_variable_layout(parsed_ops, sre_parse, anchored, reject_unanchored=strict_unanchored)
+    compiled_pattern = pattern
+    if add_scan_guard and state["variable_repeats"] >= 1:
+        atom_guard = _regex_scan_guard_source(parsed_ops, sre_parse, dotall=bool(parsed.state.flags & int(re.DOTALL)))
+        if atom_guard and not anchored:
+            # Internal fixed-width inside-run guard: it prevents CPython's unanchored search() from
+            # re-scanning inside a maximal run of the first unbounded atom.  The guard is generated
+            # after validation; user-supplied lookarounds remain rejected above.
+            prefix_match = _REGEX_GLOBAL_FLAGS_PREFIX_RE.match(pattern)
+            prefix = prefix_match.group(0) if prefix_match else ""
+            guard = f"(?!(?<={atom_guard})(?={atom_guard}))"
+            compiled_pattern = f"{prefix}{guard}{pattern[len(prefix):]}"
     # ASCII case folding is the exact lower/upper partition used by the disjointness proof.
     # Unicode mode can additionally equate characters such as ſ, ß, k, and the Kelvin sign.
-    return pattern, int(re.ASCII) if any_ignorecase else 0
+    return compiled_pattern, int(re.ASCII) if any_ignorecase else 0
+
+
+def _validate_where_regex_pattern(pattern: Any) -> tuple[str, int]:
+    return _validate_regex_pattern(
+        pattern,
+        max_pattern_length=_MAX_WHERE_REGEX_PATTERN,
+        max_variable_repeats=_MAX_WHERE_REGEX_VARIABLE_REPEATS,
+        strict_unanchored=True,
+        add_scan_guard=False,
+    )
+
+
+def _validate_re_extract_pattern(pattern: Any) -> tuple[str, int]:
+    return _validate_regex_pattern(
+        pattern,
+        max_pattern_length=_MAX_RE_EXTRACT_PATTERN,
+        max_variable_repeats=_MAX_RE_EXTRACT_VARIABLE_REPEATS,
+        strict_unanchored=False,
+        add_scan_guard=True,
+    )
 
 
 def re_extract(text: Any, pattern: Any, group: Any = 0) -> str:
@@ -1104,6 +1231,20 @@ _MONTH_NAME_VALUES = {
     "november": 11, "nov": 11,
     "december": 12, "dec": 12,
 }
+_WEB_DATETIME_RE = re.compile(
+    r"^(?:"
+    r"(?P<iso_year>\d{4})-(?P<iso_month>\d{2})-(?P<iso_day>\d{2})"
+    r"|(?P<ym_year>\d{4})-(?P<ym_month>[A-Za-z]{3,9})-(?P<ym_day>\d{1,2})"
+    r"|(?P<dm_day>\d{1,2})-(?P<dm_month>[A-Za-z]{3,9})-(?P<dm_year>\d{4}|\d{2})"
+    r"|(?P<ds_day>\d{1,2})\s+(?P<ds_month>[A-Za-z]{3,9})\.?,?\s+(?P<ds_year>\d{4})"
+    r"|(?P<ms_month>[A-Za-z]{3,9})\.?\s+(?P<ms_day>\d{1,2}),?\s+(?P<ms_year>\d{4})"
+    r")"
+    r"(?:[T\s]+(?P<hour>\d{1,2}):(?P<minute>\d{2})"
+    r"(?::(?P<second>\d{2})(?:\.\d{1,6})?)?"
+    r"(?:\s*(?P<timezone>Z|UTC|GMT|[+-](?:[01]\d|2[0-3]):?[0-5]\d))?"
+    r")?$",
+    re.I,
+)
 
 
 def _month_year_date(cleaned: str) -> date | None:
@@ -1130,6 +1271,38 @@ def _reject_incomplete_iso_week_date(cleaned: str) -> None:
         raise ComputeError("incomplete ISO week date must include an explicit weekday")
 
 
+def _web_datetime_date(cleaned: str) -> date | None:
+    """Parse unambiguous month-name web dates, with an optional time and UTC/GMT/Z marker."""
+    match = _WEB_DATETIME_RE.fullmatch(cleaned)
+    if match is None:
+        return None
+    if match.group("iso_year") is not None:
+        year = int(match.group("iso_year"))
+        month = int(match.group("iso_month"))
+        day = int(match.group("iso_day"))
+    else:
+        for prefix in ("ym", "dm", "ds", "ms"):
+            if match.group(f"{prefix}_year") is not None:
+                break
+        else:  # pragma: no cover - the alternation always selects one date form
+            return None
+        year_text = match.group(f"{prefix}_year")
+        year = int(year_text)
+        if len(year_text) == 2:
+            year += 1900 if year >= 69 else 2000
+        month = _MONTH_NAME_VALUES.get(match.group(f"{prefix}_month").casefold())
+        if month is None:
+            raise ComputeError(f"date value {cleaned[:80]!r} is not a valid web date")
+        day = int(match.group(f"{prefix}_day"))
+    hour = int(match.group("hour") or 0)
+    minute = int(match.group("minute") or 0)
+    second = int(match.group("second") or 0)
+    try:
+        return datetime(year, month, day, hour, minute, second).date()
+    except ValueError as e:
+        raise ComputeError(f"date value {cleaned[:80]!r} is not a valid web date") from e
+
+
 def _date_value(text: Any) -> date:
     if not isinstance(text, str):
         raise ComputeError("date value must be a string")
@@ -1154,6 +1327,9 @@ def _date_value(text: Any) -> date:
         return datetime.fromisoformat(iso_text).date()
     except ValueError:
         pass
+    web_date = _web_datetime_date(cleaned)
+    if web_date is not None:
+        return web_date
     try:
         parsed = parsedate_to_datetime(cleaned)
     except (TypeError, ValueError):

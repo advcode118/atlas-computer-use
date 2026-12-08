@@ -138,7 +138,27 @@ _ORDERING_DIRECTIVE_RE = re.compile(
     re.I,
 )
 _ORDERING_ACTION_BOUNDARY_RE = re.compile(
-    r"\b(?:and|or|then|but|before|after|while|list|show|return|compare|check|find|filter|extract)\b",
+    r"\b(?:and|or|then|but|before|after|while|compare|check|find|filter|extract)\b",
+    re.I,
+)
+_ORDERING_LISTING_VERB_RE = re.compile(r"\b(?:list|show|return)\b", re.I)
+_ORDERING_DETERMINER_RE = re.compile(
+    r"\b(?:the|a|an|this|these|those|my|our|your|their|its|his|her|some|any)\s*$",
+    re.I,
+)
+_ORDERING_SOURCE_OR_DELIVERY_RE = re.compile(
+    r"\b(?:for\s+(?:delivery|shipping|shipment|pickup|dispatch)|sorted\s+by|filtered\s+by|ordered\s+by)\b",
+    re.I,
+)
+_ORDERING_FROM_RE = re.compile(r"\bfrom\b", re.I)
+_ORDERING_RANGE_AFTER_FROM_RE = re.compile(
+    r"\s+(?:the\s+)?(?:earliest|latest|newest|oldest|lowest|highest|smallest|largest|first|last)\s+to\b",
+    re.I,
+)
+_ORDERING_PURCHASABLE_OBJECT_RE = re.compile(
+    r"\b(?:keyboards?|laptops?|item|products?|goods?|phones?|tablets?|monitors?|mice|computers?|"
+    r"devices?|printers?|cameras?|headphones?|chargers?|cables?|servers?|notebooks?|replacements?|"
+    r"merchandise)\b",
     re.I,
 )
 _ORDERING_SORT_LOOKAHEAD_CHARS = 80
@@ -227,17 +247,39 @@ def _containing_clause(text: str, start: int) -> str:
     return text[clause_start:clause_end]
 
 
+def _ordering_sort_tail_end(text: str, tail_start: int, scan_end: int) -> int:
+    """End of the noun phrase that ``order`` can plausibly mean “arrange”.
+
+    Source, delivery and participial noun modifiers (``from the catalog``,
+    ``for delivery``, ``catalog sorted by price``) are not part of that noun
+    phrase.  ``list``/``show``/``return`` start a new action only when they are
+    not themselves nouns governed by a determiner (``the list of releases``).
+    """
+    boundary_starts = []
+    for boundary_re in (_CLAUSE_BOUNDARY_RE, _ORDERING_ACTION_BOUNDARY_RE, _ORDERING_SOURCE_OR_DELIVERY_RE):
+        boundary = boundary_re.search(text, tail_start, scan_end)
+        if boundary is not None:
+            boundary_starts.append(boundary.start())
+    for boundary in _ORDERING_LISTING_VERB_RE.finditer(text, tail_start, scan_end):
+        if not _ORDERING_DETERMINER_RE.search(text[:boundary.start()]):
+            boundary_starts.append(boundary.start())
+    for boundary in _ORDERING_FROM_RE.finditer(text, tail_start, scan_end):
+        if not _ORDERING_RANGE_AFTER_FROM_RE.match(text, boundary.end()):
+            boundary_starts.append(boundary.start())
+    return min([scan_end, *boundary_starts])
+
+
 def _ordering_sort_action(text: str, start: int) -> bool:
     verb = re.match(r"order\b", text[start:], re.I)
     if verb is None or re.match(r"order\s+now\b", text[start:], re.I):
         return False
     tail_start = start + verb.end()
-    tail_end = min(len(text), tail_start + _ORDERING_SORT_LOOKAHEAD_CHARS)
-    for boundary_re in (_CLAUSE_BOUNDARY_RE, _ORDERING_ACTION_BOUNDARY_RE):
-        boundary = boundary_re.search(text, tail_start, tail_end)
-        if boundary is not None:
-            tail_end = min(tail_end, boundary.start())
-    return bool(_ORDERING_DIRECTIVE_RE.search(text[tail_start:tail_end]))
+    scan_end = min(len(text), tail_start + _ORDERING_SORT_LOOKAHEAD_CHARS)
+    tail_end = _ordering_sort_tail_end(text, tail_start, scan_end)
+    tail = text[tail_start:tail_end]
+    if _ORDERING_PURCHASABLE_OBJECT_RE.search(tail):
+        return False
+    return bool(_ORDERING_DIRECTIVE_RE.search(tail))
 
 
 def _search_form_submission(text: str, start: int) -> bool:

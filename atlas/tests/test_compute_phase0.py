@@ -1,6 +1,7 @@
 """Phase 0 coverage for deterministic extraction and derived-label provenance."""
 
 import ast
+import time
 
 import pytest
 
@@ -33,6 +34,21 @@ def test_re_extract_extracts_whole_match_capture_group_and_keyword_group():
     assert evaluate(r're_extract(text, r"(true|false)", 1)', {"text": "xtruey"}) == "true"
 
 
+def test_re_extract_accepts_practical_single_string_extraction_patterns():
+    assert evaluate(r're_extract("price 12.30", r"\d+\.\d+")', {}) == "12.30"
+    assert evaluate(r're_extract("in 14 days", r"(\d+)\s+days", 1)', {}) == "14"
+    assert evaluate(r're_extract("release v1.2.3", r"v?(\d+\.\d+\.\d+)", 1)', {}) == "1.2.3"
+
+
+def test_re_extract_inside_run_scan_guard_stays_within_step_deadline():
+    started = time.perf_counter()
+    for pattern in (r"\d+\.\d+", r"v?(\d+\.\d+\.\d+)", r"\d+foo"):
+        with pytest.raises(ComputeError):
+            evaluate(f're_extract(text, r"{pattern}")', {"text": "1" * 25_000})
+    elapsed = time.perf_counter() - started
+    assert elapsed < 0.2, f"guarded single-string regex scans took {elapsed:.3f}s"
+
+
 def test_re_extract_normalizes_decorated_method_signature():
     text = "zero? → true or false"
     assert evaluate(r're_extract(text, r"^([A-Za-z?]+)", 1)', {"text": text}) == "zero?"
@@ -58,6 +74,7 @@ def test_re_extract_no_match_or_invalid_group_fails_closed(expression):
     r"(?=(a+))a",
     r"a?a?aaaa",
     r".*.*x",
+    r"1\d+x",
     r"a{1000}",
     r"(?>a+)",
 ])
