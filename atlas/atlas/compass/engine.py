@@ -899,7 +899,8 @@ def _ast_pattern_names(node: ast.AST) -> set[str]:
 
 
 _TARGET_IDENTITY_FIELD_WORDS = frozenset({
-    "code", "ean", "href", "id", "isbn", "item", "key", "label", "link", "name", "number", "package",
+    "basename", "code", "ean", "file", "filename", "fname", "href", "id", "isbn", "item", "key", "label", "link",
+    "name", "number", "package",
     "pkg", "product", "release", "revision", "serial", "sku", "slug", "status", "tag",
     "title", "upc", "uuid", "version",
 })

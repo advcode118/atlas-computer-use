@@ -80,3 +80,11 @@ def test_solve_step_reruns_on_mirror_and_binds_receipt_to_the_planned_step(monke
     assert receipt.evidence["redirect_chain"][:2] == ["https://downloads.xiph.org/releases/flac/",
                                                       "https://ftp.osuosl.org/pub/xiph/releases/flac/"]
     assert any("redirected to mirror" in e for e in receipt.errors)
+
+
+def test_filename_field_is_a_target_identity_field():
+    from atlas.compass.engine import _target_identity_field_plausible
+    target = {"key": "busybox-99-0-0-tar-bz2", "entity": "busybox-99.0.0.tar.bz2"}
+    for field in ("filename", "file_name", "file", "basename"):
+        assert _target_identity_field_plausible(field, target)
+    assert not _target_identity_field_plausible("file_size", target)

@@ -1155,6 +1155,32 @@ def test_later_internal_failure_is_not_external_even_after_external_receipt():
     assert runner.final_external_disposition(run_output, passed=False) == (False, None)
 
 
+def _l2_like_traces(proj_retry_ok: bool = False):
+    traces = [
+        {"action_id": "proj", "action_type": "run_step", "status": "external",
+         "receipt": {"status": "external", "external": "unreachable: ReadTimeout"}},
+        {"action_id": "geos", "action_type": "run_step", "status": "ok", "receipt": {"status": "ok", "ok": True}},
+    ]
+    if proj_retry_ok:
+        traces.append({"action_id": "proj", "action_type": "run_step", "status": "ok",
+                       "receipt": {"status": "ok", "ok": True}})
+    traces += [
+        {"action_id": "calc", "action_type": "compute", "status": "skipped",
+         "error": "failed: dependency unsuccessful: proj (external)"},
+        {"action_id": "finish", "action_type": "finish", "status": "failed",
+         "error": "finish terminal dependencies not satisfied: failed: dependency unsuccessful: calc (skipped)"},
+        {"action_id": "abstain", "action_type": "abstain", "status": "failed", "error": "abstain result withheld"},
+    ]
+    return {"status": "abstained", "result": None, "receipts": [t.get("receipt") or {} for t in traces[:2]],
+            "traces": traces}
+
+
+def test_compute_skipped_on_external_leaf_is_external_even_when_a_sibling_leaf_succeeded():
+    assert runner.final_external_disposition(_l2_like_traces(), passed=False) == (
+        True, "unreachable: ReadTimeout")
+    assert runner.final_external_disposition(_l2_like_traces(proj_retry_ok=True), passed=False) == (False, None)
+
+
 def test_model_compare_selection_uses_locked_ids_in_declared_order():
     wanted = set(SUITE["model_compare_task_ids"])
     assert wanted, "the locked suite declares a model_compare slice"

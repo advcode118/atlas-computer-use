@@ -1218,6 +1218,28 @@ def _is_dependency_skip(trace: dict[str, Any]) -> bool:
     )
 
 
+_EXTERNAL_DEP_RX = re.compile(r"dependency unsuccessful: ([\w.-]+) \(external\)", re.I)
+
+
+def _external_dependency_skip_cause(traces: list[dict[str, Any]]) -> str | None:
+    """Typed cause when the engine skipped a compute/finish because a leaf it needs ended external, and that
+    same leaf never later succeeded (osgeo /proj/ HTTP 500 while /geos/ worked, hv3 L2, 8 Dec)."""
+    by_id: dict[str, list[dict[str, Any]]] = {}
+    for trace in traces:
+        by_id.setdefault(str(trace.get("action_id") or ""), []).append(trace)
+    for trace in traces:
+        if not _is_dependency_skip(trace):
+            continue
+        for leaf_id in _EXTERNAL_DEP_RX.findall(str(trace.get("error") or "")):
+            attempts = by_id.get(leaf_id) or []
+            if not attempts or any(str(t.get("status") or "").lower() == "ok" for t in attempts):
+                continue
+            cause = _trace_external_cause(attempts[-1])
+            if cause:
+                return cause
+    return None
+
+
 def final_external_disposition(run_output: dict[str, Any], *, passed: bool) -> tuple[bool, str | None]:
     """Whether a non-passing task's final unresolved blocker was external.
 
@@ -1248,6 +1270,9 @@ def final_external_disposition(run_output: dict[str, Any], *, passed: bool) -> t
         if action_type in {"finish", "abstain", "request_approval"} and status == "failed":
             if all_leaf_external_cause:
                 return True, all_leaf_external_cause
+            blocked_cause = _external_dependency_skip_cause(traces)
+            if blocked_cause:
+                return True, blocked_cause
             return False, None
         if status in UNRESOLVED_TRACE_STATUSES:
             return False, None
