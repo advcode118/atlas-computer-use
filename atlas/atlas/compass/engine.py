@@ -1361,6 +1361,18 @@ class _CompassProvenanceEvaluator(_ProvenanceEvaluator):
     """Compass provenance evaluator with a strictly validated goal-enumerated choice fallback."""
 
     def _ifexp_shape(self, node: ast.IfExp) -> Any:
+        tests, terminals = _ProvenanceEvaluator._conditional_parts(node)
+        is_goal_choice = _goal_choice_branches_valid(node, self.goal_text)
+        has_cmp_or_bool_guard = any(
+            isinstance(sub, (ast.Compare, ast.BoolOp))
+            for test in tests
+            for sub in ast.walk(test)
+        )
+        # Apply satisfiability and branch-reachability validation BEFORE accepting inherited
+        # grounding for goal-enumerated string choices with comparison/boolean guards.
+        if is_goal_choice and has_cmp_or_bool_guard:
+            if not _goal_choice_ifexp_valid(node, self.names, self.goal_text, self._source_paths):
+                return "U"
         shaped = super()._ifexp_shape(node)
         if _shape_grounded(shaped):
             return shaped
@@ -1368,10 +1380,9 @@ class _CompassProvenanceEvaluator(_ProvenanceEvaluator):
         # ("Alpha Prime" vs "Beta Prime"), strict contestant validation remains mandatory; for
         # explicit goal-enumerated interval/category labels (e.g. "1.2.3_to_1.2.8"), every branch
         # must be a distinct verbatim goal option and every guard a nontrivial distinct-origin comparison.
-        if not _goal_choice_ifexp_valid(node, self.names, self.goal_text, self._source_paths):
+        if not is_goal_choice or not _goal_choice_ifexp_valid(node, self.names, self.goal_text, self._source_paths):
             return shaped
         strict_valid = self._valid_goal_label_if(node)
-        _tests, terminals = _ProvenanceEvaluator._conditional_parts(node)
         interval_labels = all(
             isinstance(branch, ast.Constant)
             and isinstance(branch.value, str)

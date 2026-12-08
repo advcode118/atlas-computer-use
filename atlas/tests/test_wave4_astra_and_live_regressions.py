@@ -596,6 +596,26 @@ def test_astra_r12_all_3_counterexamples():
     assert engine._goal_choice_ifexp_valid(node_long, ev_long.names, ev_long.goal_text, ev_long._source_paths) is False
     assert ev_long._ifexp_shape(node_long) != "G"
 
+    # Astra R13: goal wording "choose" (triggering super() inherited grounding) must still fail closed
+    # on signed contradictory bounds AND on a 9-conjunct guard exceeding the 8-conjunct budget
+    choose_goal = "choose '1.2.3_to_1.2.8' or '1.2.8_to_1.2.11'"
+    ev_choose = engine._CompassProvenanceEvaluator(
+        {"a": "G"}, {"a": 0}, goal_text=choose_goal, input_origins={"a": {"leaf.a"}},
+    )
+    assert ev_choose._ifexp_shape(
+        ast.parse("'1.2.3_to_1.2.8' if (a < -2 and a > -1) else '1.2.8_to_1.2.11'", mode="eval").body
+    ) != "G"
+    nine_names = {f"v{i}": "G" for i in range(9)}
+    nine_vals = {f"v{i}": i + 1 for i in range(9)}
+    nine_origins = {f"v{i}": {f"leaf.v{i}"} for i in range(9)}
+    nine_guard = " and ".join(f"v{i} > 0" for i in range(9))
+    ev_nine = engine._CompassProvenanceEvaluator(
+        nine_names, nine_vals, goal_text=choose_goal, input_origins=nine_origins,
+    )
+    assert ev_nine._ifexp_shape(
+        ast.parse(f"'1.2.3_to_1.2.8' if ({nine_guard}) else '1.2.8_to_1.2.11'", mode="eval").body
+    ) != "G"
+
 
 
 
