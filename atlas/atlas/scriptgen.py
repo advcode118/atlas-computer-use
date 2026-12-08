@@ -5568,6 +5568,44 @@ def _exact_keys_line(spec: contract.StepSpec) -> str:
     return "Return exactly these keys: " + json.dumps(keys, ensure_ascii=False)
 
 
+def WRITER_RETRY_V2() -> bool:
+    return os.environ.get("ATLAS_WRITER_RETRY_V2") == "1"
+
+
+def _writer_output_schema_error(answer, schema: dict | None) -> str | None:
+    if not isinstance(schema, dict) or not schema:
+        return None
+    probe = copy.deepcopy(answer)
+    if isinstance(probe, (dict, list)):
+        contract.coerce_records_schema_types(probe, schema)
+    else:
+        probe = contract.coerce_scalar_schema_value(probe, schema)
+    minimum, maximum, bounds_why = contract._schema_bounds(schema)
+    if bounds_why:
+        return bounds_why
+    shape = contract.normalized_output_schema(schema)
+    if shape["error"]:
+        return shape["error"]
+    row_schema = bool(shape["required"] or shape["strict"] or shape["field_types"]
+                      or contract.schema_field_array_types(schema))
+    if isinstance(probe, list) and row_schema:
+        for index, row in enumerate(probe):
+            if not isinstance(row, dict):
+                return f"record {index} must be a dict of fields"
+    key_bad = contract.validate_output_keys(probe, schema)
+    if key_bad:
+        return key_bad
+    type_bad = contract.validate_schema_types(probe, schema)
+    if type_bad:
+        return type_bad
+    if isinstance(probe, list):
+        if minimum is not None and len(probe) < minimum:
+            return f"records contain {len(probe)} items, fewer than schema min_items {minimum}"
+        if maximum is not None and len(probe) > maximum:
+            return f"records contain {len(probe)} items, more than schema max_items {maximum}"
+    return None
+
+
 def _contract_prompt(spec: contract.StepSpec, verifier: bool = False) -> str:
     """Concise contract instructions appended only for typed non-default steps or persistent sessions."""
     if spec.task_kind == "extract_value" and not spec.session_id and not spec.output_schema:
@@ -7900,16 +7938,18 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             tick("map_context", t)
         return ctx_box[0]
 
+    def writer_low_effort() -> bool:
+        writer = str(write_model() or "").strip().lower()
+        if re.fullmatch(r"gpt-6\.(?:1|2)-sol(?:[-_.][a-z0-9]+)?", writer):
+            return True
+        return "Start-page live structure:" in write_ctx()
+
     def write_effort(attempt_number: int) -> str:
         explicit = os.environ.get("ATLAS_WRITE_EFFORT")
         if explicit and explicit.strip():
             return explicit.strip()
-        if attempt_number <= 1:
-            writer = str(write_model() or "").strip().lower()
-            if re.fullmatch(r"gpt-6\.(?:1|2)-sol(?:[-_.][a-z0-9]+)?", writer):
-                return "low"  # cheap first shot; every later writer call escalates to medium
-            if "Start-page live structure:" in write_ctx():
-                return "low"
+        if writer_low_effort() and (attempt_number <= 1 or WRITER_RETRY_V2()):
+            return "low"  # cheap writer shots; legacy retries escalate, v2 keeps the cache namespace stable
         return "medium"
 
     def write_model() -> str:
@@ -7920,6 +7960,12 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
 
     write_attempt_count = [0]
     write_attempt_lock = threading.Lock()
+    retry_prompt_base: list[str] = []
+
+    def write_prompt(extra: str) -> str:
+        if not retry_prompt_base:
+            retry_prompt_base.append(write_ctx())
+        return retry_prompt_base[0] + extra
 
     def write_call(extra: str = "", tag: str = ""):
         with write_attempt_lock:
@@ -7928,7 +7974,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         if DET_LISTING_ON() and "writer_llm_calls" in out:
             out["writer_llm_calls"] = int(out.get("writer_llm_calls") or 0) + 1
         prewarm_worker_once()
-        return _llm(write_model(), WRITER, write_ctx() + extra, what="write", max_out=3000,
+        prompt = write_prompt(extra) if WRITER_RETRY_V2() else write_ctx() + extra
+        return _llm(write_model(), WRITER, prompt, what="write", max_out=3000,
                     effort=write_effort(attempt_number), tag=f"script:{task.get('id', '')}{tag}")
 
     feedback = ""
@@ -8216,6 +8263,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             elif spec_run:
                 out["spec"]["run_used"] = False
 
+    last_writer_schema_failure: list[str | None] = [None]
+
     def attempt(r, shot, finalize=True):
         """One written script: guard -> run -> grounding -> verifier. Returns (verdict, accepted out | feedback)."""
         j = r["json"] if isinstance(r["json"], dict) else {}
@@ -8236,6 +8285,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 fixed, params = {**fixed, **params}, {}
                 out["errors"].append(f"slots kept fixed: code hard-codes {hard[:4]}")
         except GuardError as e:
+            last_writer_schema_failure[0] = None
             out["errors"].append(f"guard: {e}")
             return "fail", f"\n\nYour previous code was rejected before running: {e}. Return corrected code."
         path = write_file(site, task["task"], code, shot)
@@ -8244,7 +8294,15 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         res = run(path, {**fixed, **params})
         if external_stop(res, f"shot {shot}"):
             return "stop", ""
-        why = grounding(res, site, spec)
+        schema_bad = (_writer_output_schema_error(res.get("answer"), spec.output_schema)
+                      if WRITER_RETRY_V2() and not res.get("error") else None)
+        repeated_schema_failure = bool(schema_bad and last_writer_schema_failure[0] == schema_bad)
+        if schema_bad:
+            last_writer_schema_failure[0] = schema_bad
+            why = f"deterministic output schema check failed before verification: {schema_bad}"
+        else:
+            last_writer_schema_failure[0] = None
+            why = grounding(res, site, spec)
         if is_mutating and any(sig in str(res.get("error") or "") for sig in
                                ("SIGN_IN_REQUIRED", "COMMIT_BLOCKED", "POLICY_BLOCKED")):
             out["errors"].append(f"shot {shot}: {why or res.get('error')}")
@@ -8261,7 +8319,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             out["errors"].append(f"shot {shot}: needs a signed-in state; map and run with auth_state (no repair)")
             out["needs_sign_in"] = True
             return "stop", ""
-        if why is not None and start:  # did the script fail, or is the site down / challenging us?
+        if why is not None and start and not schema_bad:  # did the script fail, or is the site down / challenging us?
             ext = siteprobe.external_reason(siteprobe.probe(start))
             if ext:
                 out["errors"].append(f"shot {shot}: {why}; site check: {ext} (no repair)")
@@ -8344,12 +8402,17 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             out["errors"].append(f"shot {shot}: {why}; refusing repair after unsafe/incomplete attempt audit")
             return "stop", ""
         out["errors"].append(f"shot {shot}: {why}")
+        if repeated_schema_failure:
+            out["errors"].append("writer retry circuit-break: identical deterministic output-schema failure repeated")
+            return "stop", ""
         contract_hint = ""
-        if "output contract mismatch" in str(why):
+        if schema_bad or "output contract mismatch" in str(why):
             exact_keys = _exact_keys_line(spec)
             if exact_keys:
                 where = "in every record object" if spec.task_kind == "extract_records" else "in the answer object"
                 contract_hint = f"\n{exact_keys} {where}."
+            if schema_bad:
+                contract_hint += "\nCorrect the returned JSON shape/types exactly; this was checked locally before verification."
         return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}{contract_hint}\n"
                         f"What the script saw at the end:\n{observe_text(res, 4000)}\nWrite corrected code.")
 
