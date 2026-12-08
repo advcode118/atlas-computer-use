@@ -276,7 +276,7 @@ def test_runtime_captures_visited_page_snapshots_used_by_grounding(tmp_path, rec
         goto(page, {record_server.final!r})
         return 'done'
     """)
-    res = runtime.run_script(script)
+    res = runtime.run_script(script, start_url=record_server.first)
     assert res["error"] is None
     assert res["visited_urls"] == [record_server.first, record_server.final]
     snapshots = {snap["url"]: snap for snap in res.get("page_snapshots") or []}
@@ -299,7 +299,7 @@ def test_runtime_click_navigation_captures_the_intermediate_page(tmp_path, recor
         goto(page, {record_server.final!r})
         return 'done'
     """)
-    res = runtime.run_script(script)
+    res = runtime.run_script(script, start_url=record_server.first)
     assert res["error"] is None
     snapshots = {snap["url"]: snap for snap in res.get("page_snapshots") or []}
     assert record_server.intermediate in snapshots
@@ -316,7 +316,7 @@ def test_runtime_grounding_still_rejects_values_from_an_unvisited_localhost_page
         goto(page, {record_server.final!r})
         return 'done'
     """)
-    res = runtime.run_script(script)
+    res = runtime.run_script(script, start_url=record_server.first)
     assert res["error"] is None
     res["answer"] = [{"title": "Other Page Value"}]
     spec = record_spec({"fields": ["title"]})

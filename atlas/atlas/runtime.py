@@ -205,8 +205,16 @@ def _egress_hosts_for_script(path: str, key: str | None, params: dict | None, al
 def _egress_policy_for_script(path: str, key: str | None, params: dict | None, allowed_hosts,
                               start_url: str | None = None) -> tuple[list[tuple[str, int | None]], set[tuple[str, int]]]:
     origins = _egress_hosts_for_script(path, key, params, allowed_hosts, start_url=start_url)
-    loopback_origins = {(host, int(port)) for host, port in origins
-                        if port is not None and _host_is_loopback(host)}
+    # A port-less loopback SITE KEY ("localhost") names its default-port origin, never every local port; an explicit
+    # caller/operator allowlist entry without a port still grants no loopback origin.
+    loopback_origins: set[tuple[str, int]] = set()
+    for host, port in origins:
+        if not _host_is_loopback(host):
+            continue
+        if port is not None:
+            loopback_origins.add((host, int(port)))
+        elif allowed_hosts is None:
+            loopback_origins.update({(host, 80), (host, 443)})
     return origins, loopback_origins
 
 

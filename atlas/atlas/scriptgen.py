@@ -2462,6 +2462,11 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
                 return f"field {k!r} value {v[:120]!r} is not verbatim on the final page{suffix}"
             if note and note not in notes and len(notes) < contract.GROUNDING_NOTE_MAX_ITEMS:
                 notes.append(note)
+            if k in contract.schema_field_array_types(schema):
+                # An array-declared field returned as one grounded string ("A, B, C" or a lone "A") becomes the
+                # list of its grounded parts, so the strict array type check sees a real list.
+                parts = [p.strip() for p in _JOIN_SPLIT.split(v) if p.strip()]
+                ans[k] = parts if note and "joined list" in note else [v.strip()]
             non_empty_grounded += 1
         if non_empty_grounded == 0:
             return "answer object has no non-empty grounded fields"

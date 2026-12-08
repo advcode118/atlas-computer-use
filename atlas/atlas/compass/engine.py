@@ -1236,7 +1236,61 @@ def _grounded_operand_kind(
             if len(expr.args) != 1 or not _grounded_ref_only(expr.args[0], names, const_inputs, container_inputs):
                 return None
             return "date_iso"
+        if fname == "len" and len(expr.args) == 1 and _grounded_count_source(
+                expr.args[0], names, const_inputs, container_inputs):
+            return "count"
     return None
+
+
+_WHERE_OPS = frozenset({"==", "!=", "<", "<=", ">", ">=", "in", "contains", "startswith", "endswith"})
+
+
+def _grounded_count_source(expr: ast.AST, names: dict[str, str], const_inputs: dict[str, Any] | None,
+                           container_inputs: frozenset[str]) -> bool:
+    """A list whose length is decided by receipt data: a direct grounded ref (never a planner-built container
+    input) or `where(<grounded ref>, <const path>, <const op>, <const value>)` over one."""
+    if _grounded_ref_only(expr, names, const_inputs, container_inputs):
+        return True
+    if not (isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name) and expr.func.id == "where"
+            and len(expr.args) == 4 and not expr.keywords):
+        return False
+    if not _grounded_ref_only(expr.args[0], names, const_inputs, container_inputs):
+        return False
+    consts = [_const_comparable_val(a, names, const_inputs) for a in expr.args[1:]]
+    if any(c is None or c[0] != "const" for c in consts):
+        return False
+    path, op = consts[0][1], consts[1][1]
+    return isinstance(path, str) and bool(path) and op in _WHERE_OPS
+
+
+# `count OP k` forms that are pure existence tests on a non-negative integer count, normalised to `count > 0`
+# (exists) or `count <= 0` (absent). Over a conjunction of only these two atoms per count, the real-valued
+# solver and the true non-negative integer domain agree on satisfiability; any other count comparison fails closed.
+_EXISTS_FORMS = {(ast.Gt, 0): True, (ast.GtE, 1): True, (ast.NotEq, 0): True,
+                 (ast.Eq, 0): False, (ast.LtE, 0): False, (ast.Lt, 1): False}
+_FLIPPED_CMP = {ast.Gt: ast.Lt, ast.GtE: ast.LtE, ast.Lt: ast.Gt, ast.LtE: ast.GtE, ast.Eq: ast.Eq, ast.NotEq: ast.NotEq}
+
+
+def _existence_guard_constraint(test: ast.Compare, operands: list[ast.AST], operand_kinds: list[str],
+                                names: dict[str, str], const_inputs: dict[str, Any] | None,
+                                ) -> list[tuple[type[ast.cmpop], ast.AST, ast.AST]] | None:
+    if len(test.ops) != 1 or sorted(operand_kinds) != ["const", "count"]:
+        return None
+    op_t = type(test.ops[0])
+    if operand_kinds[0] == "count":
+        count_expr, const_expr = operands
+    else:
+        const_expr, count_expr = operands
+        op_t = _FLIPPED_CMP.get(op_t)
+    cval = _const_comparable_val(const_expr, names, const_inputs)
+    k = cval[1] if cval and cval[0] == "const" else None
+    if op_t is None or isinstance(k, bool) or not isinstance(k, int):
+        return None
+    exists = _EXISTS_FORMS.get((op_t, k))
+    if exists is None:
+        return None
+    zero = ast.Constant(value=0)
+    return [(ast.Gt if exists else ast.LtE, count_expr, zero)]
 
 
 def _collect_guard_constraints(
@@ -1290,6 +1344,8 @@ def _collect_guard_constraints(
     for special in ("date_iso", "date_diff"):
         if special in operand_kinds and any(k != special for k in operand_kinds):
             return None
+    if "count" in operand_kinds:
+        return _existence_guard_constraint(test, operands, operand_kinds, names, const_inputs)
     constraints: list[tuple[type[ast.cmpop], ast.AST, ast.AST]] = []
     for op, left_expr, right_expr in zip(test.ops, operands, operands[1:]):
         op_t = type(op)
@@ -1690,7 +1746,15 @@ class _CompassProvenanceEvaluator(_ProvenanceEvaluator):
             for branch in terminals
             if isinstance(branch, ast.Constant)
         )
-        needs_strict = entity_like_label or (not interval_labels and self._requires_contestant_comparison_validation(node))
+        # Status labels chosen by a validated existence guard ("present"/"absent" on a grounded listing) name no
+        # contestant entity, so there is nothing for the contestant binding check to bind them to.
+        existence_only = bool(tests) and all(
+            isinstance(test, ast.Compare) and len(test.ops) == 1
+            and any(isinstance(side, ast.Call) and isinstance(side.func, ast.Name) and side.func.id == "len"
+                    for side in (test.left, *test.comparators))
+            for test in tests)
+        needs_strict = not existence_only and (
+            entity_like_label or (not interval_labels and self._requires_contestant_comparison_validation(node)))
         if needs_strict and not strict_valid:
             return shaped
         terminal, guards, resolved = self._selected_conditional_terminal(node)

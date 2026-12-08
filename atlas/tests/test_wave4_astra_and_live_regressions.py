@@ -810,3 +810,33 @@ def test_astra_r12_all_3_counterexamples():
 
 
 
+
+
+def test_existence_guard_grounds_goal_status_labels_and_rejects_trivial_counts():
+    """hv3 S5 (and v4 S5): `'… present' if len(where(rows, …)) > 0 else '… absent'` over a grounded listing."""
+    goal = ("Determine whether exact file x-99.tar.gz exists. Return evidence_note "
+            "(exactly 'archive target present' or 'archive target absent').")
+    eng = engine.CompassEngine()
+    eng._goal_text = goal
+    eng.values["rows"] = {"status": "ok", "grounded": True, "receipt_origin": "rows",
+                          "output": [{"file_name": "x-1.tar.gz"}, {"file_name": "x-2.tar.gz"}]}
+
+    def prov(expr, inputs=None):
+        inputs = inputs or {"rows": "@rows.output"}
+        act = engine.CompassAction(type="compute", inputs=inputs, expression=expr)
+        resolved = eng._resolve_refs(inputs)
+        return eng._compute_provenance(act, resolved, output_value=compute.evaluate(expr, resolved))[0]
+
+    present, absent = "'archive target present'", "'archive target absent'"
+    for guard in ("len(where(rows, 'file_name', '==', 'x-99.tar.gz')) > 0", "len(rows) >= 1",
+                  "0 < len(where(rows, 'file_name', '==', 'x-99.tar.gz'))",
+                  "len(where(rows, 'file_name', '==', 'x-99.tar.gz')) == 0"):
+        assert prov(f"{present} if {guard} else {absent}") == "G", guard
+    for guard in ("len(where(rows, 'file_name', '==', 'x-99.tar.gz')) >= 0",
+                  "len(where(rows, 'file_name', '==', 'x-99.tar.gz')) < 0",
+                  "len(where(rows, 'file_name', '==', 'x-99.tar.gz')) > 0.5",
+                  "len(where(rows, 'file_name', '==', 'x-99.tar.gz')) > 2",
+                  "len(rows) > 0 and len(rows) == 0"):
+        assert prov(f"{present} if {guard} else {absent}") != "G", guard
+    # A planner-built container fixes the length; it never grounds an existence label.
+    assert prov(f"{present} if len(rows) > 0 else {absent}", {"rows": ["@rows.output"]}) != "G"

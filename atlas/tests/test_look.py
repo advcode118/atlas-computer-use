@@ -317,7 +317,7 @@ def test_rung_two_writes_one_script_saves_shape_and_discovers_pages(task, base, 
     assert base + "/manual.html" in calls[3][1] and "The default lighting pipeline" in calls[3][1]
     assert len(store.shapes_for(site)) == 1
     assert out["timing_s"]["look_llm"] == 0.0
-    assert store.indexed_task(site, QUESTION)["key"] == out["shape_key"]
+    assert store.indexed_task(site, QUESTION, start_url=task["start_url"])["key"] == out["shape_key"]
     assert store.active_version(site) == 1
     draft = store.get(site, 2)
     assert next(v["status"] for v in store.versions(site) if v["version"] == 2) == "candidate"
@@ -354,7 +354,7 @@ def test_fallback_requires_rendered_quote_and_verifier(task, base, script_env, m
     out = scriptgen.solve_script(task, MODEL, max_writes=1)
     assert out["ladder_rung"] == rung
     assert out["verified"] is (rung == 3) and not store.shapes_for(site)
-    assert store.indexed_task(site, QUESTION) is None
+    assert store.indexed_task(site, QUESTION, start_url=task["start_url"]) is None
     assert len([system for system, *_ in calls if system == scriptgen.VERIFIER]) == bool(verdict)
     if rung == 3:
         assert out["answer"] == ANSWER and out["fallback_answer"] is True

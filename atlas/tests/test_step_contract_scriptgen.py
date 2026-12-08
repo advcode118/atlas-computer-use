@@ -157,7 +157,8 @@ def test_list_answer_helpers_do_not_flatten_or_crash():
     assert json.loads(sg._show(cleaned))[0]["name"] == "Alpha"
     assert sg.answer_sig(cleaned) == {"records": True, "fields": ["count", "name"], "count": 2}
     assert sg.answer_fix(records, cleaned)["verify_always"] is True
-    assert sg.answer_fix(cleaned, cleaned)["verify_always"] is True
+    # An unchanged record list replays without a forced verifier; `_warm_list_completeness_risk` gates it instead.
+    assert sg.answer_fix(cleaned, cleaned)["verify_always"] is False
     assert sg.sig_mismatch({"records": True, "fields": ["count", "name"]}, cleaned, False) is None
     assert sg.sig_mismatch({"records": True, "fields": ["other"]}, cleaned, False)
     res = run_res(answer=cleaned)
@@ -1250,9 +1251,9 @@ def test_shape_reuse_short_scalar_and_cardinal_words_and_no_shape_clobber(monkey
     assert sg.solve_script(task_a, "model", reuse=False)["verified"] is True
     assert sg.solve_script(task_b, "model", reuse=False)["verified"] is True
     assert sg.solve_script(task_c, "model", reuse=False)["verified"] is True
-    assert sg.store.indexed_task("example.test", task_a["task"]) is not None
-    assert sg.store.indexed_task("example.test", task_b["task"]) is not None
-    assert sg.store.indexed_task("example.test", task_c["task"]) is not None
+    assert sg.store.indexed_task("example.test", task_a["task"], start_url=task_a["start_url"]) is not None
+    assert sg.store.indexed_task("example.test", task_b["task"], start_url=task_b["start_url"]) is not None
+    assert sg.store.indexed_task("example.test", task_c["task"], start_url=task_c["start_url"]) is not None
     assert len(sg.store.shapes_for("example.test")) == 3
 
 
@@ -1295,7 +1296,7 @@ def test_shape_reuse_indexes_child_with_child_answer_signature(monkeypatch, tmp_
     child_out = sg.solve_script(child_task, "model", reuse=True)
     assert child_out["verified"] is True and child_out["reuse"] == "shape" and child_out["answer"] == "true"
 
-    child_ix = sg.store.indexed_task("example.test", child_task["task"])
+    child_ix = sg.store.indexed_task("example.test", child_task["task"], start_url=child_task["start_url"])
     assert child_ix is not None
     assert sg.sig_mismatch(child_ix["answer_sig"], "true", exact=True) is None
     assert sg.sig_mismatch(child_ix["answer_sig"], parent_url, exact=True) is not None
