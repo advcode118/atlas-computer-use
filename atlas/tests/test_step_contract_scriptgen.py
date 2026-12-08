@@ -37,11 +37,12 @@ def run_res(answer="ready", **kw):
 
 def install_writer_run(monkeypatch, run_results, writer_payloads=None, verifier_payloads=None):
     """Install a deterministic writer/verifier/browser triple for solve_script."""
-    calls, runs = {"write": [], "verify": []}, []
+    calls, runs = {"write": [], "verify": [], "write_kwargs": [], "verify_kwargs": []}, []
 
     def fake_llm(model, system, user, **kw):
         if system == sg.WRITER:
             calls["write"].append(user)
+            calls["write_kwargs"].append(kw)
             payload = writer_payloads[len(calls["write"]) - 1] if writer_payloads else {
                 "shape": "readiness", "params": {},
                 "code": 'def run(page, params):\n    return "ready"',
@@ -49,6 +50,7 @@ def install_writer_run(monkeypatch, run_results, writer_payloads=None, verifier_
             return llm_payload(payload)
         if system == sg.VERIFIER:
             calls["verify"].append(user)
+            calls["verify_kwargs"].append(kw)
             payload = verifier_payloads[len(calls["verify"]) - 1] if verifier_payloads else {
                 "verdict": "pass", "answer_span": "ready", "reason": "grounded"}
             return llm_payload(payload)
