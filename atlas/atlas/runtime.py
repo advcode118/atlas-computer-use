@@ -17,7 +17,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 from . import auth, llm, lookup, sandbox, sandbox_proxy, store
 from .actions import catalog
@@ -265,6 +265,7 @@ def _origin_allows_host(origin: tuple[str, int | None], host: str, port: int) ->
 
 
 _REDIRECT_DOCUMENT_STATUSES = {301, 302, 303, 307, 308}
+_REDIRECT_CHAIN_LIMIT = 32
 
 
 def _document_response_status(value) -> int:
@@ -274,6 +275,86 @@ def _document_response_status(value) -> int:
         return int(value)
     except (TypeError, ValueError):
         return 0
+
+
+def _navigation_chain_url(value) -> str:
+    if isinstance(value, str):
+        return _navigation_url(value)
+    if isinstance(value, dict):
+        for key in ("url", "to", "final_url"):
+            url = _navigation_url(value.get(key))
+            if url:
+                return url
+    return ""
+
+
+def _navigation_chain_urls(value) -> list[str]:
+    if isinstance(value, str):
+        url = _navigation_url(value)
+        return [url] if url else []
+    if not isinstance(value, (list, tuple)):
+        return []
+    urls: list[str] = []
+    for item in value:
+        url = _navigation_chain_url(item)
+        if url and (not urls or urls[-1] != url):
+            urls.append(url)
+    return urls
+
+
+def _last_navigation_chain_url(value) -> str:
+    urls = _navigation_chain_urls(value)
+    return urls[-1] if urls else ""
+
+
+def _header_value(headers, wanted: str) -> str:
+    if isinstance(headers, dict):
+        items = list(headers.items())
+    elif isinstance(headers, (list, tuple)):
+        items = []
+        for entry in headers:
+            if isinstance(entry, dict):
+                items.append((entry.get("name"), entry.get("value")))
+            elif isinstance(entry, (list, tuple)) and len(entry) >= 2:
+                items.append((entry[0], entry[1]))
+    else:
+        return ""
+    wanted = wanted.casefold()
+    for name, value in items:
+        if str(name).casefold() == wanted:
+            return str(value or "")
+    return ""
+
+
+def _explicit_redirect_target(row, url: str) -> str:
+    if not isinstance(row, dict):
+        return ""
+    target = row.get("redirect_to") or row.get("location")
+    if not target:
+        target = _header_value(row.get("headers"), "location")
+    if not isinstance(target, str) or not target.strip():
+        return ""
+    return _navigation_url(urljoin(url, target.strip()))
+
+
+def _redirect_linkage_fields(row, url: str) -> dict:
+    fields = {}
+    if not isinstance(row, dict):
+        return fields
+    for key in ("redirect_chain", "redirected_from_chain", "redirects"):
+        chain = _navigation_chain_urls(row.get(key))
+        if chain:
+            fields["redirect_chain"] = chain
+            break
+    for key in ("redirect_from", "redirected_from"):
+        parent = _last_navigation_chain_url(row.get(key))
+        if parent:
+            fields["redirect_from"] = parent
+            break
+    target = _explicit_redirect_target(row, url)
+    if target:
+        fields["redirect_to"] = target
+    return fields
 
 
 def _document_response_row(row) -> dict | None:
@@ -292,11 +373,11 @@ def _document_response_row(row) -> dict | None:
     if row.get("attachment") or row.get("download") or row.get("is_download"):
         return None
     headers = row.get("headers")
-    if isinstance(headers, dict):
-        for name, value in headers.items():
-            if str(name).casefold() == "content-disposition" and "attachment" in str(value).casefold():
-                return None
-    return {"url": url, "status": _document_response_status(row.get("status"))}
+    if "attachment" in _header_value(headers, "content-disposition").casefold():
+        return None
+    result = {"url": url, "status": _document_response_status(row.get("status"))}
+    result.update(_redirect_linkage_fields(row, url))
+    return result
 
 
 def _document_response_rows(out: dict) -> list[dict]:
@@ -330,45 +411,132 @@ def _committed_navigation_urls(out: dict, final_url: str) -> list[str]:
     return urls
 
 
-def _response_backed_redirect_predecessors(out: dict, committed_urls: list[str], host_allowed) -> list[str]:
-    """3xx document responses whose contiguous redirect chain ends at a committed document URL.
+def _append_unique_chain(chains: list[list[str]], chain: list[str]) -> None:
+    if chain and chain not in chains:
+        chains.append(chain)
 
-    A navigation-marked request alone is not evidence of a visit: it may have been canceled, failed before
-    send, or turned into an attachment download. Only the ordered document-response log can prove a redirect
-    predecessor, and the first non-3xx response after it must be a URL for which rt observed a frame commit.
-    """
-    rows = _document_response_rows(out)
-    committed = set(committed_urls)
-    urls: list[str] = []
 
-    def add(url: str) -> None:
-        if url and url not in urls:
-            urls.append(url)
+def _normalised_committed_chain(chain_values, landing_url: str, committed_urls: set[str], host_allowed) -> list[str]:
+    """Canonical ordered chain, accepted only when its explicit landing URL committed in scope."""
+    landing = _navigation_url(landing_url)
+    if not landing or landing not in committed_urls or not host_allowed(landing):
+        return []
+    urls = _navigation_chain_urls(chain_values)
+    if not urls:
+        return []
+    if urls[-1] != landing:
+        if landing in urls:
+            return []
+        urls.append(landing)
+    return urls if len(urls) > 1 else []
 
-    index = 0
-    while index < len(rows):
-        if rows[index]["status"] not in _REDIRECT_DOCUMENT_STATUSES:
-            index += 1
-            continue
-        chain: list[dict] = []
-        while index < len(rows) and rows[index]["status"] in _REDIRECT_DOCUMENT_STATUSES:
-            chain.append(rows[index])
-            index += 1
-        if index >= len(rows):
+
+def _chain_from_parent_map(landing: str, child_parent: dict[str, str]) -> list[str]:
+    if landing not in child_parent:
+        return []
+    chain = [landing]
+    seen = {landing}
+    current = landing
+    while current in child_parent and len(chain) < _REDIRECT_CHAIN_LIMIT:
+        parent = child_parent[current]
+        if not parent or parent in seen:
             break
-        terminal = rows[index]
-        if terminal["url"] in committed and host_allowed(terminal["url"]):
-            for row in chain:
-                add(row["url"])
-        index += 1
-    return urls
+        chain.append(parent)
+        seen.add(parent)
+        current = parent
+    chain.reverse()
+    return chain if len(chain) > 1 else []
 
 
-def _observed_navigation_candidates(out: dict, host_allowed) -> list[str]:
-    """Response-backed redirect predecessors; committed frame URLs are already in visited_urls/page.url."""
+def _explicit_chains_from_rows(rows: list[dict], committed_urls: set[str], host_allowed) -> list[list[str]]:
+    """Ordered redirect chains backed only by explicit parentage, never response-array adjacency."""
+    chains: list[list[str]] = []
+    child_parent: dict[str, str] = {}
+    for row in rows:
+        parent = row.get("redirect_from")
+        if parent and parent != row["url"]:
+            child_parent.setdefault(row["url"], parent)
+    for row in rows:
+        if row["status"] in _REDIRECT_DOCUMENT_STATUSES and row.get("redirect_to"):
+            child_parent.setdefault(row["redirect_to"], row["url"])
+
+    for row in rows:
+        chain = _normalised_committed_chain(row.get("redirect_chain") or (), row["url"], committed_urls, host_allowed)
+        _append_unique_chain(chains, chain)
+    for landing in child_parent:
+        chain = _chain_from_parent_map(landing, child_parent)
+        chain = _normalised_committed_chain(chain, landing, committed_urls, host_allowed)
+        _append_unique_chain(chains, chain)
+    return chains
+
+
+def _structured_redirect_rows(value) -> list[dict]:
+    rows: list[dict] = []
+    for item in value if isinstance(value, (list, tuple)) else ():
+        if not isinstance(item, dict):
+            continue
+        url = _navigation_url(item.get("url") or item.get("from") or item.get("source"))
+        if not url:
+            continue
+        row = {"url": url, "status": _document_response_status(item.get("status"))}
+        row.update(_redirect_linkage_fields(item, url))
+        rows.append(row)
+    return rows
+
+
+def _explicit_redirect_chain_value_chains(value, committed_urls: set[str], host_allowed) -> list[list[str]]:
+    chains: list[list[str]] = []
+    for chain in _explicit_chains_from_rows(_structured_redirect_rows(value), committed_urls, host_allowed):
+        _append_unique_chain(chains, chain)
+    return chains
+
+
+def _navigation_request_rows(raw_rows) -> list[dict]:
+    rows: list[dict] = []
+    for req in raw_rows if isinstance(raw_rows, (list, tuple)) else ():
+        if isinstance(req, dict):
+            navigation = bool(req.get("navigation") or req.get("main_frame") or req.get("is_navigation") or req.get("nav"))
+            url = _navigation_url(req.get("url"))
+            status = _document_response_status(req.get("status"))
+        elif isinstance(req, (list, tuple)) and len(req) >= 2:
+            navigation = bool(req[2]) if len(req) >= 3 else False
+            url = _navigation_url(req[1])
+            status = _document_response_status(req[5]) if len(req) >= 6 else 0
+        else:
+            continue
+        if not navigation or not url:
+            continue
+        row = {"url": url, "status": status}
+        if isinstance(req, dict):
+            row.update(_redirect_linkage_fields(req, url))
+        rows.append(row)
+    return rows
+
+
+def _response_backed_redirect_chains(out: dict, committed_urls: list[str], host_allowed) -> list[list[str]]:
+    """Explicitly linked redirect chains whose landing URLs have frame-commit proof.
+
+    Array adjacency is deliberately insufficient evidence: an unrelated redirect followed by a separate
+    navigation must not become part of the visit. Structured redirect chains, redirected_from parentage and
+    redirect_to/location links are the only accepted provenance.
+    """
+    committed = set(committed_urls)
+    chains: list[list[str]] = []
+    for chain in _explicit_chains_from_rows(_document_response_rows(out), committed, host_allowed):
+        _append_unique_chain(chains, chain)
+    for chain in _explicit_redirect_chain_value_chains(out.get("redirect_chain"), committed, host_allowed):
+        _append_unique_chain(chains, chain)
+    request_rows = _navigation_request_rows(out.get("requests"))
+    for chain in _explicit_chains_from_rows(request_rows, committed, host_allowed):
+        _append_unique_chain(chains, chain)
+    return chains
+
+
+def _observed_navigation_candidates(out: dict, host_allowed) -> list[list[str]]:
+    """Explicit redirect chains; committed frame URLs are already in visited_urls/page.url."""
     final_url = _navigation_url(out.get("final_url"))
     committed = _committed_navigation_urls(out, final_url)
-    return _response_backed_redirect_predecessors(out, committed, host_allowed)
+    return _response_backed_redirect_chains(out, committed, host_allowed)
 
 
 def _cap_navigation_urls(urls: list[str], final_url: str, limit: int = 50) -> list[str]:
@@ -381,33 +549,66 @@ def _cap_navigation_urls(urls: list[str], final_url: str, limit: int = 50) -> li
     return urls[:limit]
 
 
-def _merge_navigation_candidates(existing, candidates: list[str], final_url: str, limit: int = 50) -> list[str]:
+def _flatten_url_values(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _flatten_url_values(item)
+
+
+def _merge_navigation_candidates(existing, chains: list[list[str]], final_url: str, limit: int = 50) -> list[str]:
+    """Merge committed frame URLs with explicit redirect chains, predecessors immediately before landing."""
+    final_url = _navigation_url(final_url)
+    chain_rows: list[list[str]] = []
+    for chain in chains or ():
+        urls = _navigation_chain_urls(chain)
+        if len(urls) > 1:
+            chain_rows.append(urls)
+
+    predecessor_urls = {url for chain in chain_rows for url in chain[:-1]}
+    landing_urls = {chain[-1] for chain in chain_rows}
+    removable_predecessors = predecessor_urls - landing_urls
+    base: list[str] = []
+    for value in _flatten_url_values(existing):
+        url = _navigation_url(value)
+        if url and url not in base and url not in removable_predecessors:
+            base.append(url)
+
+    by_landing: dict[str, list[str]] = {}
+    for chain in chain_rows:
+        landing = chain[-1]
+        predecessors = by_landing.setdefault(landing, [])
+        for url in chain[:-1]:
+            if url != landing and url not in predecessors:
+                predecessors.append(url)
+
     merged: list[str] = []
     seen: set[str] = set()
-    if isinstance(existing, str):
-        existing = [existing]
-    for value in existing if isinstance(existing, (list, tuple)) else ():
-        url = _navigation_url(value)
+
+    def emit(url: str) -> None:
         if url and url not in seen:
             seen.add(url)
             merged.append(url)
-    sequence = list(dict.fromkeys(candidates))
-    if final_url and final_url not in sequence:
-        sequence.append(final_url)
-    for index in range(len(sequence) - 1, -1, -1):
-        url = sequence[index]
-        if url in seen:
+
+    def emit_predecessors(landing: str) -> None:
+        for url in by_landing.get(landing, ()):
+            emit(url)
+
+    for url in base:
+        emit_predecessors(url)
+        emit(url)
+    for chain in chain_rows:
+        landing = chain[-1]
+        if landing in seen:
             continue
-        insert_at = None
-        for later in sequence[index + 1:]:
-            if later in seen:
-                insert_at = merged.index(later)
-                break
-        if insert_at is None:
-            merged.append(url)
-        else:
-            merged.insert(insert_at, url)
-        seen.add(url)
+        for url in chain[:-1]:
+            emit(url)
+        emit(landing)
+    if final_url:
+        if final_url not in seen:
+            emit_predecessors(final_url)
+        emit(final_url)
     return _cap_navigation_urls(merged, final_url, limit)
 
 
@@ -438,10 +639,14 @@ def _enrich_navigation_provenance(out: dict, allowed_origins=None) -> None:
     candidates = _observed_navigation_candidates(out, host_allowed)
     if not candidates and not final_url:
         return
-    scoped: list[str] = []
-    for url in candidates:
-        if host_allowed(url) and url not in scoped:
-            scoped.append(url)
+    scoped: list[list[str]] = []
+    for chain in candidates:
+        scoped_chain: list[str] = []
+        for url in chain:
+            if host_allowed(url) and url not in scoped_chain:
+                scoped_chain.append(url)
+        if len(scoped_chain) > 1:
+            scoped.append(scoped_chain)
     merged = _merge_navigation_candidates(out.get("visited_urls"), scoped, final_url)
     if merged:
         out["visited_urls"] = merged

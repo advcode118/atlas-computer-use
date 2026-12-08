@@ -2976,6 +2976,33 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         document_responses_truncated = {"value": False}
         final_document_response = {"value": None}
 
+        def _redirected_from_request(request):
+            try:
+                upstream = getattr(request, "redirected_from", None)
+                if callable(upstream):
+                    upstream = upstream()
+            except Exception:  # noqa: BLE001 - provenance capture must never break the run
+                return None
+            return upstream
+
+        def _response_redirect_chain(request, terminal_url):
+            """Ordered http(s) document redirect chain ending at this response URL, bounded against cycles."""
+            chain = []
+            seen = set()
+            upstream = _redirected_from_request(request)
+            while upstream is not None and len(chain) < 32:
+                url = _nav_url(getattr(upstream, "url", ""))
+                if not url or url in seen:
+                    break
+                seen.add(url)
+                chain.append(url)
+                upstream = _redirected_from_request(upstream)
+            chain.reverse()
+            terminal = _nav_url(terminal_url)
+            if terminal and (not chain or chain[-1] != terminal):
+                chain.append(terminal)
+            return chain
+
         def _record_document_response(response, force_navigation=False):
             """Bounded diagnostic log of main-frame document responses; separate from the request audit."""
             try:
@@ -2992,6 +3019,10 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 document_response_ids.add(key)
                 row = {"url": str(response.url or getattr(request, "url", "") or ""),
                        "status": _status_int(getattr(response, "status", None)) or 0}
+                chain = _response_redirect_chain(request, row["url"])
+                if len(chain) > 1:
+                    row["redirect_chain"] = chain
+                    row["redirect_from"] = chain[-2]
                 final_document_response["value"] = dict(row)  # independent of the bounded diagnostic history
                 if len(document_responses) >= DOCUMENT_RESPONSE_LIMIT:
                     document_responses_truncated["value"] = True

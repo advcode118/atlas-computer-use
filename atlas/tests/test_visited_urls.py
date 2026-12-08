@@ -29,10 +29,12 @@ class NavHandler(http.server.BaseHTTPRequestHandler):
             html = '<html><body><main><h1>Page A</h1><a id="go-b" href="/b">B</a></main></body></html>'
         elif page == "/b":
             html = '<html><body><main><h1>Page B</h1><p>detail answer</p></main></body></html>'
+        elif page == "/item":
+            html = '<html><body><main><h1>Item</h1><p>item answer</p></main></body></html>'
         else:
             html = '<html><body><main><h1>Missing</h1></main></body></html>'
         body = html.encode("utf-8")
-        self.send_response(200 if page in ("/a", "/b") else 404)
+        self.send_response(200 if page in ("/a", "/b", "/item") else 404)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -81,6 +83,20 @@ def test_same_host_301_records_pre_redirect_navigation_url(tmp_path, nav_server)
     assert res["visited_urls"] == [old, nav_server.b]
 
 
+def test_browser_redirect_then_navigation_exports_chronological_order(tmp_path, nav_server):
+    old = nav_server.base + "/old"
+    item = nav_server.base + "/item"
+    script = write_run_script(tmp_path, "redirect_then_item.py", f"""
+        goto(page, {old!r})
+        goto(page, {item!r})
+        return page.locator('h1').inner_text()
+    """)
+    res = runtime.run_script(script, allowed_hosts=[nav_server.base])
+    assert res["error"] is None
+    assert res["answer"] == "Item"
+    assert res["visited_urls"] == [old, nav_server.b, item]
+
+
 def test_receipt_redirect_provenance_excludes_offhost_and_subresource_urls():
     old = "https://www.boost.org/users/history/version_1_81_0.html"
     final = "https://www.boost.org/releases/1.81.0/"
@@ -89,7 +105,7 @@ def test_receipt_redirect_provenance_excludes_offhost_and_subresource_urls():
                         "requests": [["GET", old, True, False], ["GET", final, True, False],
                                      ["GET", "https://evil.example/offhost", True, False],
                                      ["GET", "https://www.boost.org/static/site.css", False, False]],
-                        "document_responses": [{"url": old, "status": 301}, {"url": final, "status": 200}]}}
+                        "document_responses": [{"url": old, "status": 301, "redirect_to": final}, {"url": final, "status": 200}]}}
     receipt = contract.receipt_from_solve({"task": "Extract", "site": "www.boost.org"}, out)
     assert receipt.evidence["visited_urls"] == [old, final]
 
@@ -196,7 +212,7 @@ def test_runtime_navigation_provenance_ignores_uncommitted_failed_and_download_r
         "document_responses": [
             {"url": attachment, "status": 200, "resource_type": "document", "attachment": True},
             {"url": failed, "status": 500},
-            {"url": old, "status": 301},
+            {"url": old, "status": 301, "redirect_to": final},
             {"url": final, "status": 200},
         ],
         "final_document_response": {"url": final, "status": 200},
@@ -205,6 +221,181 @@ def test_runtime_navigation_provenance_ignores_uncommitted_failed_and_download_r
     runtime._enrich_navigation_provenance(out, ["www.boost.org"])
 
     assert out["visited_urls"] == [old, final]
+
+
+def test_runtime_unlinked_302_is_not_promoted_by_a_later_unrelated_commit():
+    stray = "https://www.boost.org/unrelated-redirect"
+    final = "https://www.boost.org/releases/1.81.0/"
+    out = {
+        "final_url": final,
+        "visited_urls": [final],
+        "document_responses": [
+            {"url": stray, "status": 302},
+            {"url": final, "status": 200},
+        ],
+        "final_document_response": {"url": final, "status": 200},
+    }
+
+    runtime._enrich_navigation_provenance(out, ["www.boost.org"])
+
+    assert out["visited_urls"] == [final]
+
+
+def test_receipt_unlinked_302_is_not_promoted_by_a_later_unrelated_commit():
+    stray = "https://www.boost.org/unrelated-redirect"
+    final = "https://www.boost.org/releases/1.81.0/"
+    out = {
+        "answer": "done",
+        "verified": True,
+        "ok_run": True,
+        "shots": 1,
+        "errors": [],
+        "last_run": {
+            "final_url": final,
+            "visited_urls": [final],
+            "document_responses": [
+                {"url": stray, "status": 302},
+                {"url": final, "status": 200},
+            ],
+            "final_document_response": {"url": final, "status": 200},
+        },
+    }
+
+    receipt = contract.receipt_from_solve({"task": "Extract", "site": "boost.org"}, out)
+
+    assert receipt.evidence["visited_urls"] == [final]
+
+
+def test_receipt_redirect_predecessor_exports_before_its_actual_landing():
+    old = "https://www.boost.org/old"
+    home = "https://www.boost.org/home"
+    item = "https://www.boost.org/item"
+    out = {
+        "answer": "done",
+        "verified": True,
+        "ok_run": True,
+        "shots": 1,
+        "errors": [],
+        "last_run": {
+            "final_url": item,
+            "visited_urls": [home, item],
+            "document_responses": [
+                {"url": old, "status": 301, "redirect_to": home},
+                {"url": home, "status": 200},
+                {"url": item, "status": 200},
+            ],
+            "final_document_response": {"url": item, "status": 200},
+        },
+    }
+
+    receipt = contract.receipt_from_solve({"task": "Extract", "site": "boost.org"}, out)
+
+    assert receipt.evidence["visited_urls"] == [old, home, item]
+
+
+def test_receipt_structured_redirect_chain_linkage_promotes_ordered_predecessor():
+    old = "https://www.boost.org/old"
+    final = "https://www.boost.org/releases/1.81.0/"
+    out = {
+        "answer": "done",
+        "verified": True,
+        "ok_run": True,
+        "shots": 1,
+        "errors": [],
+        "last_run": {
+            "final_url": final,
+            "visited_urls": [final],
+            "redirect_chain": [
+                {"url": old, "status": 301, "redirect_to": final},
+                {"url": final, "status": 200},
+            ],
+        },
+    }
+
+    receipt = contract.receipt_from_solve({"task": "Extract", "site": "boost.org"}, out)
+
+    assert receipt.evidence["visited_urls"] == [old, final]
+
+
+@pytest.mark.parametrize("key", ["redirect_from", "redirected_from"])
+def test_receipt_terminal_response_parentage_promotes_ordered_predecessor(key):
+    old = "https://www.boost.org/old"
+    final = "https://www.boost.org/releases/1.81.0/"
+    terminal = {"url": final, "status": 200, key: old}
+    out = {
+        "answer": "done",
+        "verified": True,
+        "ok_run": True,
+        "shots": 1,
+        "errors": [],
+        "last_run": {
+            "final_url": final,
+            "visited_urls": [final],
+            "document_responses": [
+                {"url": old, "status": 301},
+                terminal,
+            ],
+            "final_document_response": terminal,
+        },
+    }
+
+    receipt = contract.receipt_from_solve({"task": "Extract", "site": "boost.org"}, out)
+
+    assert receipt.evidence["visited_urls"] == [old, final]
+
+
+def test_receipt_terminal_response_redirect_chain_promotes_multi_hop_predecessors():
+    old = "https://www.boost.org/old"
+    middle = "https://www.boost.org/middle"
+    final = "https://www.boost.org/releases/1.81.0/"
+    terminal = {"url": final, "status": 200, "redirect_chain": [old, middle, final], "redirect_from": middle}
+    out = {
+        "answer": "done",
+        "verified": True,
+        "ok_run": True,
+        "shots": 1,
+        "errors": [],
+        "last_run": {
+            "final_url": final,
+            "visited_urls": [final],
+            "document_responses": [
+                {"url": old, "status": 301},
+                {"url": middle, "status": 302},
+                terminal,
+            ],
+            "final_document_response": terminal,
+        },
+    }
+
+    receipt = contract.receipt_from_solve({"task": "Extract", "site": "boost.org"}, out)
+
+    assert receipt.evidence["visited_urls"] == [old, middle, final]
+
+
+def test_receipt_request_location_linkage_promotes_only_a_committed_target():
+    old = "https://www.boost.org/old"
+    stray = "https://www.boost.org/stray"
+    final = "https://www.boost.org/releases/1.81.0/"
+    out = {
+        "answer": "done",
+        "verified": True,
+        "ok_run": True,
+        "shots": 1,
+        "errors": [],
+        "last_run": {
+            "final_url": final,
+            "visited_urls": [final],
+            "requests": [
+                {"method": "GET", "url": old, "navigation": True, "status": 302, "location": final},
+                {"method": "GET", "url": stray, "navigation": True, "status": 302,
+                 "location": "https://www.boost.org/never-committed"},
+            ],
+        },
+    }
+
+    receipt = contract.receipt_from_solve({"task": "Extract", "site": "boost.org"}, out)
+
+    assert receipt.evidence["visited_urls"] == [old, final]
 
 
 def test_receipt_navigation_provenance_ignores_uncommitted_downloads_and_prior_attempts():
@@ -237,7 +428,7 @@ def test_receipt_navigation_provenance_ignores_uncommitted_downloads_and_prior_a
             ],
             "document_responses": [
                 {"url": attachment, "status": 200, "resource_type": "document", "attachment": True},
-                {"url": old, "status": 301},
+                {"url": old, "status": 301, "redirect_to": final},
                 {"url": final, "status": 200},
             ],
             "final_document_response": {"url": final, "status": 200},
@@ -269,7 +460,38 @@ def test_receipt_explicit_allowed_hosts_exactly_reject_www_twin(as_object):
             "final_url": final,
             "visited_urls": [final],
             "document_responses": [
-                {"url": www_predecessor, "status": 301},
+                {"url": www_predecessor, "status": 301, "redirect_to": final},
+                {"url": final, "status": 200},
+            ],
+            "final_document_response": {"url": final, "status": 200},
+        },
+    }
+
+    receipt = contract.receipt_from_solve(spec, out)
+
+    assert receipt.evidence["visited_urls"] == [final]
+
+
+@pytest.mark.parametrize("dynamic", [True, False])
+def test_receipt_step_spec_operator_allowed_hosts_exactly_reject_www_twin(dynamic):
+    final = "https://example.com/final"
+    www_predecessor = "https://www.example.com/old"
+    if dynamic:
+        spec = contract.StepSpec(task="Extract", site="example.com")
+        spec.operator_allowed_hosts = ("example.com",)
+    else:
+        spec = contract.StepSpec(task="Extract", site="example.com", operator_allowed_hosts=("example.com",))
+    out = {
+        "answer": "done",
+        "verified": True,
+        "ok_run": True,
+        "shots": 1,
+        "errors": [],
+        "last_run": {
+            "final_url": final,
+            "visited_urls": [final],
+            "document_responses": [
+                {"url": www_predecessor, "status": 301, "redirect_to": final},
                 {"url": final, "status": 200},
             ],
             "final_document_response": {"url": final, "status": 200},
@@ -294,7 +516,7 @@ def test_receipt_default_site_scope_keeps_www_apex_twin_alias():
             "final_url": final,
             "visited_urls": [final],
             "document_responses": [
-                {"url": old, "status": 301},
+                {"url": old, "status": 301, "redirect_to": final},
                 {"url": final, "status": 200},
             ],
             "final_document_response": {"url": final, "status": 200},

@@ -211,6 +211,34 @@ def test_page_export_missing_provenance_search_is_bounded_for_five_thousand_scal
     assert elapsed < 0.5
 
 
+def test_page_export_non_ascii_absent_scalar_classification_is_bounded():
+    rows = [{"value": f"AbsentéValue{i:04d}"} for i in range(2000)]
+    final_text = ("ordinary table filler with no matching tokens\n" * 1400)[:67000]
+
+    started = time.perf_counter()
+    enriched = contract._final_text_with_answer_provenance(rows, final_text, "")
+    elapsed = time.perf_counter() - started
+
+    assert len(final_text) > contract.FINAL_TEXT_EXPORT_CHARS
+    assert enriched == final_text[:contract.FINAL_TEXT_EXPORT_CHARS]
+    assert elapsed < 0.15
+
+
+def test_page_export_missing_provenance_search_stratifies_head_middle_and_tail():
+    rows = [{"value": f"MISSING_VALUE_{i:03d}"} for i in range(200)]
+    head = "plain filler line\n" * 3000
+    middle_row = "row MISSING_VALUE_100 middle"
+    tail_row = "row MISSING_VALUE_199 tail"
+    final_text = head + middle_row + "\n" + ("middle filler\n" * 40) + tail_row + "\n"
+    assert len(final_text) > contract.FINAL_TEXT_EXPORT_CHARS
+
+    enriched = contract._final_text_with_answer_provenance(rows, final_text, "")
+
+    assert middle_row in enriched
+    assert tail_row in enriched
+    assert len(enriched) <= contract.FINAL_TEXT_EXPORT_CHARS
+
+
 @pytest.mark.parametrize("name", ["__cf_bm", "cf_clearance", "_cfuvid", "_abck", "bm_sz", "ak_bmsc", "aws-waf-token"])
 def test_passive_waf_cookies_do_not_count_as_write_side_effects(name):
     assert rt._write_relevant_cookie_names([name], "read_only") == []
