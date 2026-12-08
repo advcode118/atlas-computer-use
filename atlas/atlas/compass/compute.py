@@ -329,6 +329,57 @@ def _whitespace_normalizing_replacement(old: Any, new: Any) -> bool:
     )
 
 
+_ORDINAL_SUFFIXES = {"st", "nd", "rd", "th"}
+
+
+def _ordinal_suffix_normalizing_replacement(text: Any, old: Any, new: Any, count: Any) -> bool:
+    """Whether replacement only deletes digit-adjacent English ordinal suffixes.
+
+    ``old`` and ``new`` must be the same string except for exactly one removed
+    ``st``/``nd``/``rd``/``th``.  Every replaced occurrence must place that
+    suffix immediately after a digit, either inside ``old`` or in the receiver.
+    The output then consists solely of characters already present in grounded
+    input; no planner-written replacement text is introduced.
+    """
+    if not (isinstance(text, str) and isinstance(old, str) and isinstance(new, str)):
+        return False
+    if not _plain_int(count) or not old or old == new:
+        return False
+    removals: list[int] = []
+    for index in range(0, len(old) - 1):
+        if old[index:index + 2].casefold() in _ORDINAL_SUFFIXES and old[:index] + old[index + 2:] == new:
+            removals.append(index)
+    if not removals:
+        return False
+
+    occurrences: list[int] = []
+    start = 0
+    while True:
+        index = text.find(old, start)
+        if index < 0:
+            break
+        occurrences.append(index)
+        if count > 0 and len(occurrences) >= count:
+            break
+        start = index + len(old)
+    if not occurrences:
+        return False
+
+    for occurrence in occurrences:
+        digit_adjacent = False
+        for removal in removals:
+            suffix_start = occurrence + removal
+            if removal > 0:
+                digit_adjacent = old[removal - 1].isdigit()
+            else:
+                digit_adjacent = suffix_start > 0 and text[suffix_start - 1].isdigit()
+            if digit_adjacent:
+                break
+        if not digit_adjacent:
+            return False
+    return True
+
+
 def _text_value(value: Any, caller: str) -> str:
     if not isinstance(value, str):
         raise ComputeError(f"{caller} expects a string")
@@ -2154,6 +2205,10 @@ class OriginEvaluator:
             grounded_params = [shape for shape in parameter_shapes if _origin_shape_state(shape) == "G"]
             return _merge_origin_shapes([receiver_shape, *grounded_params]) if grounded_params else receiver_shape
         if new != "" and _origin_shape_state(new_shape) != "G":
+            parameter_states = {_origin_shape_state(old_shape), _origin_shape_state(new_shape)}
+            if (_ordinal_suffix_normalizing_replacement(text, old, new, count)
+                    and parameter_states <= {"G", "C"}):
+                return receiver_shape
             return None
         shapes = [receiver_shape, old_shape, new_shape]
         if count_node is not None:
@@ -3255,8 +3310,186 @@ class ProvenanceEvaluator:
         return (self._operand_binds_label(body_operand, labels[0], orelse_operand, contestants)
                 and self._operand_binds_label(orelse_operand, labels[1], body_operand, contestants))
 
+    @staticmethod
+    def _candidate_dict_entries(sequence_node: ast.AST) -> list[dict[str, ast.AST]] | None:
+        if not isinstance(sequence_node, (ast.List, ast.Tuple)):
+            return None
+        entries: list[dict[str, ast.AST]] = []
+        for element in sequence_node.elts:
+            if not isinstance(element, ast.Dict):
+                return None
+            row: dict[str, ast.AST] = {}
+            for key_node, value_node in zip(element.keys, element.values):
+                if not isinstance(key_node, ast.Constant) or not isinstance(key_node.value, str):
+                    return None
+                row[key_node.value] = value_node
+            entries.append(row)
+        return entries
+
+    @staticmethod
+    def _alnum_token_sequence(text: str) -> tuple[str, ...]:
+        return tuple(
+            component
+            for piece in re.findall(r"[A-Za-z]+|[0-9]+", text.casefold())
+            for component in _normalized_alnum_token(piece)
+        )
+
+    @classmethod
+    def _token_sequence_contains(cls, text: str, needle_text: str) -> bool:
+        haystack = cls._alnum_token_sequence(text)
+        needle = cls._alnum_token_sequence(needle_text)
+        if not needle or len(needle) > len(haystack):
+            return False
+        return any(haystack[index:index + len(needle)] == needle for index in range(len(haystack) - len(needle) + 1))
+
+    @classmethod
+    def _origin_path_has_token_sequence(cls, path: str, text: str) -> bool:
+        return any(cls._token_sequence_contains(part, text) for part in reversed(str(path).split(".")))
+
+    @staticmethod
+    def _single_source_path(node: ast.AST, source_paths) -> str | None:
+        paths = source_paths(node)
+        if not paths or len(paths) != 1:
+            return None
+        return next(iter(paths))
+
+    def _interval_label_binds_key(self, label: str, key_node: ast.AST, key_paths: set[str]) -> bool:
+        """Bind ``A_to_B`` to a date difference measuring exactly A then B.
+
+        The DSL computes a forward A→B span as ``date_diff_days(B, A)``.  Both
+        endpoints must be single, distinct leaf-field origins and their union
+        must be the whole comparison-key origin; extra measured inputs cannot
+        borrow the interval label.
+        """
+        match = re.fullmatch(r"([A-Za-z0-9][A-Za-z0-9._-]*)_to_([A-Za-z0-9][A-Za-z0-9._-]*)", label.strip())
+        if match is None or not isinstance(key_node, ast.Call) or key_node.keywords:
+            return False
+        if not (isinstance(key_node.func, ast.Name) and key_node.func.id in {"date_diff_days", "days_between"}):
+            return False
+        if len(key_node.args) != 2:
+            return False
+
+        def endpoint(node: ast.AST) -> ast.AST:
+            while (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                   and node.func.id in {"date_iso", "parse_date", "fromisoformat", "strptime"}
+                   and node.args):
+                node = node.args[0]
+            return node
+
+        start_label, end_label = match.groups()
+        start_node = endpoint(key_node.args[1])
+        end_node = endpoint(key_node.args[0])
+        start_path = self._single_source_path(start_node, self._source_paths)
+        end_path = self._single_source_path(end_node, self._source_paths)
+        if start_path is None or end_path is None or start_path == end_path:
+            return False
+        if set(key_paths) != {start_path, end_path}:
+            return False
+        return (self._origin_path_has_token_sequence(start_path, start_label)
+                and self._origin_path_has_token_sequence(end_path, end_label))
+
+    def _equality_filter_label_binds_key(self, label: str, key_node: ast.AST, key_paths: set[str]) -> bool:
+        """Bind a literal label to the unique ``==`` row feeding this candidate key."""
+        node = key_node
+        while isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            if node.func.id not in {"size_bytes", "int", "float", "str", "abs", "round",
+                                    "date_iso", "parse_date", "fromisoformat", "strptime"}:
+                break
+            if not node.args:
+                return False
+            extra_nodes = list(node.args[1:]) + [keyword.value for keyword in node.keywords]
+            if not all(isinstance(extra, ast.Constant) for extra in extra_nodes):
+                return False
+            node = node.args[0]
+        if not (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant)
+                and isinstance(node.slice.value, str)):
+            return False
+        first_call = node.value
+        if not (isinstance(first_call, ast.Call) and isinstance(first_call.func, ast.Name)
+                and first_call.func.id == "first" and len(first_call.args) == 1 and not first_call.keywords):
+            return False
+        where_call = first_call.args[0]
+        if not (isinstance(where_call, ast.Call) and isinstance(where_call.func, ast.Name)
+                and where_call.func.id == "where" and len(where_call.args) == 4 and not where_call.keywords):
+            return False
+        rows_node, path_node, op_node, wanted_node = where_call.args
+        if not (isinstance(path_node, ast.Constant) and isinstance(path_node.value, str)
+                and isinstance(op_node, ast.Constant) and op_node.value == "=="
+                and isinstance(wanted_node, ast.Constant) and wanted_node.value == label):
+            return False
+        try:
+            rows = self._value(rows_node)
+            field = path_node.value
+        except Exception:  # noqa: BLE001 - unprovable rows fail closed
+            return False
+        if not isinstance(rows, (list, tuple)):
+            return False
+        matches: list[int] = []
+        for index, row in enumerate(rows):
+            try:
+                value = _path_value(row, field)
+            except Exception:  # noqa: BLE001 - a missing field is not a match
+                continue
+            if isinstance(value, str) and value == label:
+                matches.append(index)
+        if len(matches) != 1:
+            return False
+        rows_origin = OriginEvaluator(self.input_origins, self.inputs).shape(rows_node)
+        element_origins = _origin_elements(rows_origin, rows)
+        index = matches[0]
+        if index >= len(element_origins):
+            return False
+        row_paths = self._origin_paths_from_shape(element_origins[index])
+        if not row_paths:
+            return False
+        return any(self._paths_overlap({key_path}, {row_path}) for key_path in key_paths for row_path in row_paths)
+
+    def _structural_candidate_label_bindings(self, sequence_node: ast.AST, seq_value: list | tuple,
+                                             key_parts: list[str], key_paths: list[set[str]],
+                                             labels_by_element: list[list[str]]) -> set[tuple[int, str]]:
+        """Planner labels provably bound by the candidate's own key expression."""
+        entries = self._candidate_dict_entries(sequence_node)
+        if entries is None or len(entries) != len(seq_value) or len(key_parts) != 1:
+            return set()
+        all_labels = [label for labels in labels_by_element for label in labels]
+        if len(all_labels) != len(set(all_labels)):
+            return set()
+        if any(not self._label_has_standalone_goal_occurrence(label) for label in all_labels):
+            return set()
+        bound: set[tuple[int, str]] = set()
+        key_field = key_parts[0]
+        for index, labels in enumerate(labels_by_element):
+            if not labels:
+                continue
+            key_node = entries[index].get(key_field)
+            if key_node is None:
+                return set()
+            literal_nodes = [
+                value_node for field, value_node in entries[index].items()
+                if field != key_field and isinstance(value_node, ast.Constant)
+                and isinstance(value_node.value, str) and value_node.value in labels
+            ]
+            if len(literal_nodes) != len(labels):
+                return set()
+            for label in labels:
+                if (self._interval_label_binds_key(label, key_node, key_paths[index])
+                        or self._equality_filter_label_binds_key(label, key_node, key_paths[index])):
+                    bound.add((index, label))
+        return bound
+
+    def _sorted_selection_direction(self, node: ast.Call) -> str | None:
+        reverse_node = node.args[2] if len(node.args) > 2 else None
+        for keyword in node.keywords:
+            if keyword.arg == "reverse":
+                reverse_node = keyword.value
+        if reverse_node is None:
+            return "min"
+        if not isinstance(reverse_node, ast.Constant) or not isinstance(reverse_node.value, bool):
+            return None
+        return "max" if reverse_node.value else "min"
+
     def _selection_candidate_labels_valid(self, sequence_node: ast.AST, name: str, seq_shape: list[Any],
-                                          seq_value: list | tuple, key_parts: list[str]) -> bool:
+                                          seq_value: list | tuple, key_parts: list[str], call_node: ast.Call) -> bool:
         """Validate planner-written contestant labels promoted by a min/max selection.
 
         Grounded keys establish that the comparison was measured, but they do not by themselves
@@ -3273,9 +3506,15 @@ class ProvenanceEvaluator:
         if not contestants:
             return True
         directions, _explicit, unresolved = self._requested_order_directions()
-        if name not in ("min", "max") or unresolved or name not in directions:
+        if name in ("min", "max"):
+            direction = name
+        elif name == "sorted":
+            direction = self._sorted_selection_direction(call_node)
+        else:
+            direction = None
+        if direction is None or unresolved or direction not in directions:
             return False
-        if self.label_binding is None or len(seq_value) < 2 or len(contestants) < 2:
+        if len(seq_value) < 2 or len(contestants) < 2:
             return False
 
         sequence_origin = OriginEvaluator(self.input_origins, self.inputs).shape(sequence_node)
@@ -3294,12 +3533,21 @@ class ProvenanceEvaluator:
                 key_values.append(_path_value(item, key_path))
             except Exception:  # noqa: BLE001 - a missing comparison key cannot validate labels
                 return False
-        for left_index, left in enumerate(key_paths):
-            for right in key_paths[left_index + 1:]:
-                if self._paths_overlap(left, right):
-                    return False
+        structural_bindings = self._structural_candidate_label_bindings(
+            sequence_node, seq_value, key_parts, key_paths, labels_by_element,
+        )
+        all_labels_structural = all(
+            (index, label) in structural_bindings
+            for index, labels in enumerate(labels_by_element)
+            for label in labels
+        )
+        if not all_labels_structural:
+            for left_index, left in enumerate(key_paths):
+                for right in key_paths[left_index + 1:]:
+                    if self._paths_overlap(left, right):
+                        return False
         try:
-            winning_key = min(key_values) if name == "min" else max(key_values)
+            winning_key = min(key_values) if direction == "min" else max(key_values)
         except Exception:  # noqa: BLE001 - the ordering cannot validate labels
             return False
         winning_count = 0
@@ -3320,12 +3568,16 @@ class ProvenanceEvaluator:
                 if peer_index != index:
                     peer_paths.update(paths)
             for label in labels:
-                try:
-                    bound = self.label_binding(
-                        frozenset(key_paths[index]), label, frozenset(peer_paths), contestants,
-                    )
-                except Exception:  # noqa: BLE001 - label evidence fails closed
-                    return False
+                bound = (index, label) in structural_bindings
+                if not bound:
+                    if self.label_binding is None:
+                        return False
+                    try:
+                        bound = bool(self.label_binding(
+                            frozenset(key_paths[index]), label, frozenset(peer_paths), contestants,
+                        ))
+                    except Exception:  # noqa: BLE001 - label evidence fails closed
+                        return False
                 if not bound:
                     return False
         return True
@@ -3392,6 +3644,10 @@ class ProvenanceEvaluator:
                 return "U"
             return receiver_shape
         if new != "" and not _shape_grounded(new_shape):
+            parameter_shapes = [old_shape, new_shape]
+            if (_ordinal_suffix_normalizing_replacement(text, old, new, count)
+                    and all(_derive([shape]) != "U" for shape in parameter_shapes)):
+                return receiver_shape
             return "U"
         data_shapes = [receiver_shape, old_shape, new_shape]
         return _derive(data_shapes)
@@ -3695,6 +3951,46 @@ class ProvenanceEvaluator:
             return None
         return value if isinstance(value, str) and value else None
 
+    def _sorted_first_selection_shape(self, sorted_node: ast.Call) -> Any | None:
+        """Shape of ``first(sorted(candidates, key=...))`` as an explicit extremum."""
+        if not (isinstance(sorted_node, ast.Call) and isinstance(sorted_node.func, ast.Name)
+                and sorted_node.func.id == "sorted" and sorted_node.args):
+            return None
+        inner_node = sorted_node.args[0]
+        try:
+            raw_value = self._value(inner_node)
+            sorted_value = self._value(sorted_node)
+        except Exception:  # noqa: BLE001 - cannot attribute the extremum
+            return None
+        seq_shape = self.shape(inner_node)
+        if (not isinstance(seq_shape, list) or not isinstance(raw_value, (list, tuple))
+                or not isinstance(sorted_value, list) or len(seq_shape) != len(raw_value) or not sorted_value):
+            return None
+        key_path = self._selection_key_path(sorted_node, "sorted")
+        key_parts = key_path.split(".") if key_path else []
+
+        def key_grounded(item_shape: Any) -> bool:
+            return bool(key_parts) and _shape_grounded(_shape_at(item_shape, key_parts))
+
+        all_keys_grounded = bool(key_parts) and all(key_grounded(item_shape) for item_shape in seq_shape)
+        labels_valid = (all_keys_grounded and self._selection_candidate_labels_valid(
+            inner_node, "sorted", seq_shape, raw_value, key_parts, sorted_node,
+        ))
+        if not labels_valid:
+            return None
+
+        def candidate_shape(index: int) -> Any:
+            shape = seq_shape[index]
+            if key_grounded(shape):
+                return _shape_replace_goal_labels(shape, "G")
+            return shape
+
+        first_item = sorted_value[0]
+        matches = [candidate_shape(index) for index, value in enumerate(raw_value) if _same_value(value, first_item)]
+        if len(matches) == 1:
+            return matches[0]
+        return _all_of(matches) if matches else "U"
+
     def _selection_shape(self, node: ast.Call, name: str, candidate_nodes: list[ast.expr]) -> Any:
         seq_shape = self.shape(candidate_nodes[0])
         default_shape = self.shape(candidate_nodes[1]) if len(candidate_nodes) > 1 else "C"
@@ -3731,7 +4027,8 @@ class ProvenanceEvaluator:
         all_keys_grounded = bool(key_parts) and all(key_grounded(item_shape) for item_shape in seq_shape)
         candidate_labels_valid = (
             all_keys_grounded
-            and self._selection_candidate_labels_valid(candidate_nodes[0], name, seq_shape, seq_value, key_parts)
+            and name != "sorted"
+            and self._selection_candidate_labels_valid(candidate_nodes[0], name, seq_shape, seq_value, key_parts, node)
         )
 
         def candidate_shape(index: int) -> Any:
@@ -3749,6 +4046,10 @@ class ProvenanceEvaluator:
 
         if name == "first":
             if seq_value:
+                if isinstance(candidate_nodes[0], ast.Call):
+                    extremum_shape = self._sorted_first_selection_shape(candidate_nodes[0])
+                    if extremum_shape is not None:
+                        return extremum_shape
                 return seq_shape[0]
             try:
                 default_value = self._value(candidate_nodes[1]) if len(candidate_nodes) > 1 else None
