@@ -5667,6 +5667,17 @@ def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> 
         out.setdefault("errors", []).append(f"{label}: unreadable verdict: {(v.get('text') or '')[:200]!r}")
     if not vj:
         vj = {"verdict": "error", "reason": "unreadable verifier verdict"}
+    strong = (os.environ.get("ATLAS_VERIFY_ESCALATE_MODEL") or "").strip()
+    if strong and strong != model and vj.get("verdict") == "pass":
+        # Two-stage verifier: a cheap model's PASS stands only when no deterministic doubt trigger fires.
+        from .verify_escalation import escalation_reasons
+        reasons = escalation_reasons(res.get("answer"), page_text(res))
+        if absence_candidate(res, spec) or res.get("computation") is not None or res.get("downloads"):
+            reasons.append("absence/computation/download answers always use the strong verifier")
+        if reasons:
+            out.setdefault("verify_escalations", []).append({"label": label, "reasons": reasons[:6]})
+            out.setdefault("verdicts", []).append({**vj, "escalated": True})
+            return _verify(task, res, strong, spend, out, label + ":escalated")
     out.setdefault("verdicts", []).append(vj)
     return vj
 

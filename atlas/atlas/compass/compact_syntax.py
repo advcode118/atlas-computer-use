@@ -1,0 +1,227 @@
+"""Compact parser sugar for compass compute expressions.
+
+Every helper in this module expands to the canonical compute DSL before evaluation,
+guard validation, or provenance analysis.  The compact forms never execute directly.
+"""
+from __future__ import annotations
+
+import ast
+import copy
+from typing import Any
+
+
+class CompactSyntaxError(ValueError):
+    """A compact expression cannot be expanded to the canonical compute DSL."""
+
+
+_COMPACT_ALIASES = {
+    "iso": "date_iso",
+    "days": "date_diff_days",
+    "sz": "size_bytes",
+    "rmsuf": "removesuffix",
+    "rmpre": "removeprefix",
+    "strp": "strptime",
+    "rex": "re_extract",
+    "pdate": "parse_date",
+}
+# Keep this list in step with compute._FUNCTIONS; collisions are rejected so compact
+# bindings can never rewrite an allowlisted function position.
+_CANONICAL_FUNCTION_NAMES = {
+    "len", "sum", "min", "max", "sorted", "round", "abs", "int", "float", "str", "bool", "list",
+    "pluck", "where", "first", "join", "get", "replace", "lower", "upper", "strip", "lstrip", "rstrip",
+    "removeprefix", "removesuffix", "startswith", "endswith", "split", "re_extract", "ascii_hex", "any", "all",
+    "zip", "enumerate", "date_iso", "parse_date", "fromisoformat", "strptime", "date_diff_days",
+    "days_between", "size_bytes",
+}
+_COMPACT_RESERVED = frozenset(
+    _CANONICAL_FUNCTION_NAMES | set(_COMPACT_ALIASES) | {"row", "rows_by", "has", "imap", "imapcat", "lets", "v", "isop", "isod", "fb", "fds", "ld"}
+)
+_MAX_EXPANSION_NODES = 5000
+_MAX_IMAP_ITEMS = 500
+
+
+def _plain_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _compact_name_valid(name: Any) -> bool:
+    return isinstance(name, str) and name.isidentifier() and name not in _COMPACT_RESERVED
+
+
+def _substitute_name(node: ast.AST, name: str, replacement: ast.AST) -> ast.AST:
+    if isinstance(node, ast.Name) and node.id == name:
+        return copy.deepcopy(replacement)
+    out = copy.deepcopy(node)
+    for field, value in ast.iter_fields(out):
+        if isinstance(value, ast.AST):
+            setattr(out, field, _substitute_name(value, name, replacement))
+        elif isinstance(value, list):
+            setattr(out, field, [
+                _substitute_name(item, name, replacement) if isinstance(item, ast.AST) else item
+                for item in value
+            ])
+    return out
+
+
+def _expand_node(node: ast.AST, env: dict[str, ast.AST], positional: dict[str, Any] | None,
+                 budget: list[int], stack: tuple[str, ...] = ()) -> ast.AST:
+    budget[0] += 1
+    if budget[0] > _MAX_EXPANSION_NODES:
+        raise CompactSyntaxError("expanded compute expression exceeds safety size limit")
+    if isinstance(node, ast.Name):
+        if node.id in env:
+            if node.id in stack:
+                raise CompactSyntaxError("compact compute bindings are cyclic")
+            return _expand_node(copy.deepcopy(env[node.id]), env, positional, budget, stack + (node.id,))
+        return copy.deepcopy(node)
+
+    if isinstance(node, ast.Dict):
+        keys: list[ast.AST] = []
+        values: list[ast.AST] = []
+        local_env = dict(env)
+        if positional is None:
+            positional_scope = {"values": [], "owner": id(node)}
+        else:
+            positional_scope = positional
+        owns_positional_scope = id(node) == positional_scope.get("owner")
+        for key_node, value_node in zip(node.keys, node.values):
+            if key_node is None:
+                raise CompactSyntaxError("dict unpacking is not allowed")
+            keys.append(_expand_node(key_node, env, positional, budget, stack))
+            expanded = _expand_node(value_node, local_env, positional_scope, budget, stack)
+            values.append(expanded)
+            if owns_positional_scope:
+                positional_scope["values"].append(copy.deepcopy(expanded))
+        return ast.Dict(keys=keys, values=values)
+
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+        helper = node.func.id
+        if helper == "v":
+            if positional is None or len(node.args) != 1 or node.keywords:
+                raise CompactSyntaxError("compact positional reference v(index) is valid only inside a dict value")
+            index_node = node.args[0]
+            if not isinstance(index_node, ast.Constant) or not _plain_int(index_node.value):
+                raise CompactSyntaxError("compact positional reference index must be an integer")
+            index = int(index_node.value)
+            values = positional.get("values", [])
+            if index < 0 or index >= len(values):
+                raise CompactSyntaxError("compact positional reference does not name an earlier dict value")
+            return copy.deepcopy(values[index])
+        if helper == "lets":
+            if len(node.args) != 2 or node.keywords or not isinstance(node.args[0], ast.Dict):
+                raise CompactSyntaxError("lets expects a binding dict and a body expression")
+            names: set[str] = set()
+            inner_env = dict(env)
+            for key_node, value_node in zip(node.args[0].keys, node.args[0].values):
+                if not isinstance(key_node, ast.Constant) or not _compact_name_valid(key_node.value):
+                    raise CompactSyntaxError("lets binding names must be non-reserved identifiers")
+                name = str(key_node.value)
+                if name in names:
+                    raise CompactSyntaxError("lets binding names must be unique")
+                names.add(name)
+                inner_env[name] = copy.deepcopy(value_node)
+            return _expand_node(node.args[1], inner_env, positional, budget, stack)
+        if helper in {"imap", "imapcat"}:
+            def expand_one_imap(call_node: ast.AST) -> list[ast.AST]:
+                if not (isinstance(call_node, ast.Call) and isinstance(call_node.func, ast.Name) and call_node.func.id == "imap"):
+                    raise CompactSyntaxError("imapcat arguments must be imap expressions")
+                if len(call_node.args) != 4 or call_node.keywords:
+                    raise CompactSyntaxError("imap expects sequence, count, placeholder, and template")
+                sequence = _expand_node(call_node.args[0], env, positional, budget, stack)
+                count_node = call_node.args[1]
+                placeholder_node = call_node.args[2]
+                if not isinstance(count_node, ast.Constant) or not _plain_int(count_node.value):
+                    raise CompactSyntaxError("imap count must be an integer")
+                count = int(count_node.value)
+                if count < 0 or count > _MAX_IMAP_ITEMS:
+                    raise CompactSyntaxError("imap count exceeds safety size limit")
+                if not isinstance(placeholder_node, ast.Constant) or not _compact_name_valid(placeholder_node.value):
+                    raise CompactSyntaxError("imap placeholder must be a non-reserved identifier string")
+                placeholder = str(placeholder_node.value)
+                elements = []
+                for index in range(count):
+                    indexed = ast.Subscript(value=copy.deepcopy(sequence), slice=ast.Constant(value=index), ctx=ast.Load())
+                    instance = _substitute_name(call_node.args[3], placeholder, indexed)
+                    elements.append(_expand_node(instance, env, positional, budget, stack))
+                return elements
+
+            if helper == "imap":
+                return ast.List(elts=expand_one_imap(node), ctx=ast.Load())
+            if not node.args or node.keywords:
+                raise CompactSyntaxError("imapcat expects one or more imap expressions")
+            return ast.List(elts=[item for arg in node.args for item in expand_one_imap(arg)], ctx=ast.Load())
+        if helper in {"isop", "isod", "fb", "fds", "ld"}:
+            expected = {"isop": 2, "isod": 1, "fb": 1, "fds": 1, "ld": 2}[helper]
+            if len(node.args) != expected or node.keywords:
+                raise CompactSyntaxError(f"{helper} has invalid compact arguments")
+            args = [_expand_node(arg, env, positional, budget, stack) for arg in node.args]
+            if helper == "isop":
+                return ast.Call(func=ast.Name(id="date_iso", ctx=ast.Load()), args=[
+                    ast.Call(func=ast.Name(id="strptime", ctx=ast.Load()), args=args, keywords=[])], keywords=[])
+            if helper == "isod":
+                split_call = ast.Call(func=ast.Name(id="split", ctx=ast.Load()), args=[args[0], ast.Constant(value=" ")], keywords=[])
+                first_call = ast.Call(func=ast.Name(id="first", ctx=ast.Load()), args=[split_call], keywords=[])
+                return ast.Call(func=ast.Name(id="date_iso", ctx=ast.Load()), args=[first_call], keywords=[])
+            if helper == "ld":
+                return ast.Dict(keys=[ast.Constant(value="label"), ast.Constant(value="days")], values=args)
+            if helper == "fb":
+                x = args[0]
+                return ast.Dict(keys=[ast.Constant(value="filename"), ast.Constant(value="bytes")], values=[
+                    ast.Subscript(value=copy.deepcopy(x), slice=ast.Constant(value="filename"), ctx=ast.Load()),
+                    ast.Call(func=ast.Name(id="size_bytes", ctx=ast.Load()), args=[
+                        ast.Subscript(value=copy.deepcopy(x), slice=ast.Constant(value="size"), ctx=ast.Load())], keywords=[]),
+                ])
+            x = args[0]
+            return ast.Dict(keys=[ast.Constant(value="filename"), ast.Constant(value="date"), ast.Constant(value="size")], values=[
+                ast.Subscript(value=copy.deepcopy(x), slice=ast.Constant(value="filename"), ctx=ast.Load()),
+                ast.Call(func=ast.Name(id="date_iso", ctx=ast.Load()), args=[
+                    ast.Subscript(value=copy.deepcopy(x), slice=ast.Constant(value="date"), ctx=ast.Load())], keywords=[]),
+                ast.Call(func=ast.Name(id="size_bytes", ctx=ast.Load()), args=[
+                    ast.Subscript(value=copy.deepcopy(x), slice=ast.Constant(value="size"), ctx=ast.Load())], keywords=[]),
+            ])
+        if helper in {"row", "rows_by", "has"}:
+            if len(node.args) != 3 or node.keywords:
+                raise CompactSyntaxError(f"{helper} expects rows, field, and comparison value")
+            rows, field, compare_to = [_expand_node(arg, env, positional, budget, stack) for arg in node.args]
+            filtered = ast.Call(
+                func=ast.Name(id="where", ctx=ast.Load()),
+                args=[rows, field, ast.Constant(value="=="), compare_to],
+                keywords=[],
+            )
+            if helper == "rows_by":
+                return filtered
+            if helper == "row":
+                return ast.Call(func=ast.Name(id="first", ctx=ast.Load()), args=[filtered], keywords=[])
+            counted = ast.Call(func=ast.Name(id="len", ctx=ast.Load()), args=[filtered], keywords=[])
+            return ast.Compare(left=counted, ops=[ast.Gt()], comparators=[ast.Constant(value=0)])
+
+    out = copy.deepcopy(node)
+    for field, value in ast.iter_fields(out):
+        if isinstance(value, ast.AST):
+            setattr(out, field, _expand_node(value, env, positional, budget, stack))
+        elif isinstance(value, list):
+            setattr(out, field, [
+                _expand_node(item, env, positional, budget, stack) if isinstance(item, ast.AST) else item
+                for item in value
+            ])
+    if isinstance(out, ast.Call) and isinstance(out.func, ast.Name) and out.func.id in _COMPACT_ALIASES:
+        out.func = ast.Name(id=_COMPACT_ALIASES[out.func.id], ctx=ast.Load())
+    return out
+
+
+def expand_compact_expression(expression: str) -> str:
+    """Return the canonical long form of one compact compute expression."""
+    tree = ast.parse(expression, mode="eval")
+    compact_names = set(_COMPACT_ALIASES) | {"row", "rows_by", "has", "imap", "imapcat", "lets", "v", "isop", "isod", "fb", "fds", "ld"}
+    if not any(
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in compact_names
+        for node in ast.walk(tree)
+    ):
+        return expression
+    expanded = _expand_node(tree.body, {}, None, [0])
+    if ast.dump(tree.body, include_attributes=False) == ast.dump(expanded, include_attributes=False):
+        return expression
+    canonical = ast.unparse(ast.fix_missing_locations(ast.Expression(body=expanded)))
+    if len(canonical) > 4000:
+        raise CompactSyntaxError("expanded compute expression exceeds safety length limit")
+    return canonical
