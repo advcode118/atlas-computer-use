@@ -616,6 +616,20 @@ def test_astra_r12_all_3_counterexamples():
         ast.parse(f"'1.2.3_to_1.2.8' if ({nine_guard}) else '1.2.8_to_1.2.11'", mode="eval").body
     ) != "G"
 
+    # Astra R14: nested `then`-branch conditionals validated along their actual true/false guard path
+    then_goal = "choose ('1.0_to_2.0', '2.0_to_3.0', or '3.0_to_4.0')"
+    ev_then = engine._CompassProvenanceEvaluator(
+        {"a": "G"}, {"a": 5}, goal_text=then_goal, input_origins={"a": {"leaf.a"}},
+    )
+    # Impossible inner `then` branch (`a >= 0` and `a < -1`) must be rejected
+    assert ev_then._ifexp_shape(
+        ast.parse("('1.0_to_2.0' if a < -1 else '2.0_to_3.0') if a >= 0 else '3.0_to_4.0'", mode="eval").body
+    ) != "G"
+    # Reachable inner `then` branch (`a >= 0` and `a > 1`, `0 <= a <= 1`, `a < 0`) must ground cleanly
+    assert ev_then._ifexp_shape(
+        ast.parse("('1.0_to_2.0' if a > 1 else '2.0_to_3.0') if a >= 0 else '3.0_to_4.0'", mode="eval").body
+    ) == "G"
+
 
 
 

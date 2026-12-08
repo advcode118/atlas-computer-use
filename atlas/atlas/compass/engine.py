@@ -1315,30 +1315,19 @@ def _goal_choice_ifexp_valid(node: ast.IfExp, names: dict[str, str], goal_text: 
     """Structural floor for inheriting evidence into a planner-written goal-enumerated label choice."""
     if not _goal_choice_branches_valid(node, goal_text):
         return False
-    tests, _terminals = _ProvenanceEvaluator._conditional_parts(node)
-    if not tests:
-        return False
-    guard_constraint_lists: list[list[tuple[type[ast.cmpop], ast.AST, ast.AST]]] = []
-    for test in tests:
-        constraints = _collect_guard_constraints(test, names, source_paths_fn)
-        if not constraints or not _constraints_are_satisfiable(constraints, source_paths_fn):
-            return False
-        guard_constraint_lists.append(constraints)
 
-    # Verify every terminal branch (each intermediate `then` and the final `else`) is reachable
-    # under some negation of each earlier guard (i.e., no dead/unreachable branch in the chain).
-    def _branch_reachable(prior_lists: list[list[tuple[type[ast.cmpop], ast.AST, ast.AST]]],
-                          required: list[tuple[type[ast.cmpop], ast.AST, ast.AST]]) -> bool:
-        if not prior_lists:
-            return _constraints_are_satisfiable(required, source_paths_fn)
-        # Fail closed when a conditional chain exceeds the exact branch-reachability budget.
-        if len(prior_lists) > 6 or any(len(pl) > 8 for pl in prior_lists):
+    # Verify every terminal branch is reachable along its actual true/false guard path in the IfExp tree.
+    def _branch_reachable(false_lists: list[list[tuple[type[ast.cmpop], ast.AST, ast.AST]]],
+                          true_required: list[tuple[type[ast.cmpop], ast.AST, ast.AST]]) -> bool:
+        if not false_lists:
+            return _constraints_are_satisfiable(true_required, source_paths_fn)
+        if len(false_lists) > 6 or any(len(pl) > 8 for pl in false_lists):
             return False
 
         def _dfs(idx: int, acc: list[tuple[type[ast.cmpop], ast.AST, ast.AST]]) -> bool:
-            if idx == len(prior_lists):
+            if idx == len(false_lists):
                 return _constraints_are_satisfiable(acc, source_paths_fn)
-            for op_t, le, re_ in prior_lists[idx]:
+            for op_t, le, re_ in false_lists[idx]:
                 neg_op = _NEGATED_CMP_OP.get(op_t)
                 if neg_op is None:
                     continue
@@ -1347,14 +1336,30 @@ def _goal_choice_ifexp_valid(node: ast.IfExp, names: dict[str, str], goal_text: 
                     return True
             return False
 
-        return _dfs(0, list(required))
+        return _dfs(0, list(true_required))
 
-    for i in range(1, len(guard_constraint_lists)):
-        if not _branch_reachable(guard_constraint_lists[:i], guard_constraint_lists[i]):
-            return False
-    if not _branch_reachable(guard_constraint_lists, []):
-        return False
-    return True
+    guard_count = 0
+
+    def _walk_ifexp(
+        expr: ast.AST,
+        true_acc: list[tuple[type[ast.cmpop], ast.AST, ast.AST]],
+        false_acc: list[list[tuple[type[ast.cmpop], ast.AST, ast.AST]]],
+    ) -> bool:
+        nonlocal guard_count
+        if isinstance(expr, ast.IfExp):
+            guard_count += 1
+            if guard_count > 6:
+                return False
+            constraints = _collect_guard_constraints(expr.test, names, source_paths_fn)
+            if not constraints or len(constraints) > 8 or not _constraints_are_satisfiable(constraints, source_paths_fn):
+                return False
+            return (
+                _walk_ifexp(expr.body, [*true_acc, *constraints], false_acc)
+                and _walk_ifexp(expr.orelse, true_acc, [*false_acc, constraints])
+            )
+        return _branch_reachable(false_acc, true_acc)
+
+    return _walk_ifexp(node, [], [])
 
 
 class _CompassProvenanceEvaluator(_ProvenanceEvaluator):
