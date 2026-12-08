@@ -642,6 +642,24 @@ def test_astra_r12_all_3_counterexamples():
         ast.parse("'1.0_to_2.0' if (a == True and a == False) else '2.0_to_3.0'", mode="eval").body
     ) != "G"
 
+    # Astra R16: incompatible types (`a == None and a < 0`, `a == 'x' and a < 0`) and empty string
+    # intervals (`'x' < a < 'x\\x00'`, `a < ''`, `a < '\\x00' and a != ''`) must fail closed
+    for expr in (
+        "'1.0_to_2.0' if (a == None and a < 0) else '2.0_to_3.0'",
+        "'1.0_to_2.0' if (a == 'x' and a < 0) else '2.0_to_3.0'",
+        "'1.0_to_2.0' if ('x' < a < 'x\\x00') else '2.0_to_3.0'",
+        "'1.0_to_2.0' if (a < '') else '2.0_to_3.0'",
+        "'1.0_to_2.0' if (a < '\\x00' and a != '') else '2.0_to_3.0'",
+    ):
+        assert ev_in._ifexp_shape(ast.parse(expr, mode="eval").body) != "G", expr
+    # Non-empty string interval (`'x' < a < 'x\\x00\\x00'`) still grounds cleanly
+    ev_str = engine._CompassProvenanceEvaluator(
+        {"a": "G"}, {"a": "x\x00"}, goal_text=then_goal, input_origins={"a": {"leaf.a"}},
+    )
+    assert ev_str._ifexp_shape(
+        ast.parse("'1.0_to_2.0' if ('x' < a < 'x\\x00\\x00') else '2.0_to_3.0'", mode="eval").body
+    ) == "G"
+
 
 
 

@@ -1175,6 +1175,7 @@ def _constraints_satisfiable_for_keys(
         return idx
 
     edges: list[tuple[int, int, int]] = []
+    order_edges: list[tuple[int, int]] = []
     neq_pairs: list[tuple[int, int]] = []
 
     for op_t, lk, rk, lconst, rconst in constraints:
@@ -1182,12 +1183,16 @@ def _constraints_satisfiable_for_keys(
         v = _nid(rk, rconst)
         if op_t is ast.Lt:
             edges.append((u, v, -1))
+            order_edges.append((u, v))
         elif op_t is ast.LtE:
             edges.append((u, v, 0))
+            order_edges.append((u, v))
         elif op_t is ast.Gt:
             edges.append((v, u, -1))
+            order_edges.append((v, u))
         elif op_t is ast.GtE:
             edges.append((v, u, 0))
+            order_edges.append((v, u))
         elif op_t is ast.Eq:
             edges.append((u, v, 0))
             edges.append((v, u, 0))
@@ -1199,21 +1204,74 @@ def _constraints_satisfiable_for_keys(
     n = len(node_ids)
     if n == 0:
         return True
+
+    # Union-Find over order/equality-linked nodes to enforce domain compatibility:
+    # `None` cannot participate in ordering or equal a non-None constant; `str` and numeric
+    # domains cannot share an order/equality component.
+    parent = list(range(n))
+
+    def _find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def _union(a: int, b: int) -> None:
+        ra, rb = _find(a), _find(b)
+        if ra != rb:
+            parent[ra] = rb
+
+    for u, v, _w in edges:
+        _union(u, v)
+
+    comp_domains: dict[int, set[str]] = {}
+    comp_ordered: set[int] = {_find(u) for u, _v in order_edges}
+    for idx, (_, val) in node_consts.items():
+        dom = "none" if val is None else ("str" if isinstance(val, str) else "num")
+        comp_domains.setdefault(_find(idx), set()).add(dom)
+    for root, doms in comp_domains.items():
+        if len(doms) > 1:
+            return False
+        if "none" in doms and root in comp_ordered:
+            return False
+
+    # In Python `str`, `""` is the global minimum and `s + "\x00"*k` has exact gap `k` above `s`.
+    # Ensure a virtual `""` node exists for any string component containing a zero-prefix constant.
+    str_comps = {root for root, doms in comp_domains.items() if doms == {"str"}}
+    comp_empty_node: dict[int, int] = {}
+    for idx, (_, val) in list(node_consts.items()):
+        if isinstance(val, str) and val == "":
+            comp_empty_node[_find(idx)] = idx
+    for root in str_comps:
+        has_null_only = any(
+            _find(idx) == root and isinstance(val, str) and all(ch == "\x00" for ch in val)
+            for idx, (_, val) in node_consts.items()
+        )
+        if has_null_only and root not in comp_empty_node:
+            v_idx = len(node_ids)
+            node_ids[("__virtual_empty_str__", root)] = v_idx
+            node_consts[v_idx] = (True, "")
+            parent.append(root)
+            comp_empty_node[root] = v_idx
+            n += 1
+
     INF = 10**9
     dist = [[0 if i == j else INF for j in range(n)] for i in range(n)]
     for u, v, w in edges:
         if w < dist[u][v]:
             dist[u][v] = w
 
-    # Add exact ordering / equality / inequality edges between literal constant nodes.
+    # Every node in a string component with `""` satisfies `"" <= node`.
+    for root, empty_idx in comp_empty_node.items():
+        for i in range(n):
+            if _find(i) == root and 0 < dist[empty_idx][i]:
+                dist[empty_idx][i] = 0
+
+    # Add exact ordering / equality / inequality / finite-gap edges between literal constant nodes.
     const_items = list(node_consts.items())
     for idx_a, (u, (_, va)) in enumerate(const_items):
         for v, (_, vb) in const_items[idx_a + 1:]:
-            orderable = (
-                (isinstance(va, (int, float)) and isinstance(vb, (int, float)))
-                or (isinstance(va, str) and isinstance(vb, str))
-            )
-            if orderable:
+            if isinstance(va, (int, float)) and isinstance(vb, (int, float)):
                 if va < vb:
                     if -1 < dist[u][v]:
                         dist[u][v] = -1
@@ -1225,7 +1283,31 @@ def _constraints_satisfiable_for_keys(
                         dist[u][v] = 0
                     if 0 < dist[v][u]:
                         dist[v][u] = 0
-            elif va == vb:
+            elif isinstance(va, str) and isinstance(vb, str):
+                if va < vb:
+                    if -1 < dist[u][v]:
+                        dist[u][v] = -1
+                    if vb.startswith(va):
+                        suffix = vb[len(va):]
+                        if suffix and all(ch == "\x00" for ch in suffix):
+                            gap = len(suffix)
+                            if gap < dist[v][u]:
+                                dist[v][u] = gap
+                elif va > vb:
+                    if -1 < dist[v][u]:
+                        dist[v][u] = -1
+                    if va.startswith(vb):
+                        suffix = va[len(vb):]
+                        if suffix and all(ch == "\x00" for ch in suffix):
+                            gap = len(suffix)
+                            if gap < dist[u][v]:
+                                dist[u][v] = gap
+                else:
+                    if 0 < dist[u][v]:
+                        dist[u][v] = 0
+                    if 0 < dist[v][u]:
+                        dist[v][u] = 0
+            elif va is None and vb is None:
                 if 0 < dist[u][v]:
                     dist[u][v] = 0
                 if 0 < dist[v][u]:
