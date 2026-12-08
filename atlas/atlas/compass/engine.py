@@ -3842,13 +3842,13 @@ class CompassEngine:
             parsed = providers.parse_model_spec(self.compass_model)
         except Exception:  # noqa: BLE001 - unknown planner specs pass through unchanged
             return self.compass_model
-        if parsed.provider != "openai" or parsed.model != "gpt-6.1-sol":
+        if parsed.provider != "openai" or parsed.model not in ("gpt-6.1-sol", "gpt-6.2-sol"):
             return self.compass_model
         if (parsed.effort or "medium") != "medium":
             return self.compass_model
         if isinstance(self.compass_model, providers.ModelSpec):
             return providers.ModelSpec(parsed.provider, parsed.model, "low")
-        return "openai:gpt-6.1-sol@low"
+        return f"openai:{parsed.model}@low"
 
     def _plan(self, spec: GoalSpec) -> list[CompassAction]:
         if self._planner_attempts >= spec.sanity_max_turns:
