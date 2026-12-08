@@ -1,9 +1,20 @@
+import json
 import threading
 import time
 
+import pytest
+
+from atlas import store
 from atlas.contract import ExecutionReceipt
 from atlas.compass import run as compass_run
 from atlas.compass.engine import CompassEngine, triage
+
+
+@pytest.fixture
+def isolated_store(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DB", tmp_path / "atlas.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    return tmp_path
 
 
 def receipt(spec, output=None, *, status="ok", verified=True, url=None, text=None, actions=None, errors=None):
@@ -21,6 +32,7 @@ def receipt(spec, output=None, *, status="ok", verified=True, url=None, text=Non
         session_id=spec.session_id,
         script_actions=list(actions or []),
         errors=list(errors or ([] if status == "ok" else ["leaf failed"])),
+        evidence={"requests": [{"method": "GET", "url": url or spec.start_url or ""}]},
     )
 
 
@@ -223,3 +235,243 @@ def test_compute_action_failure_is_visible_and_blocks_dependents():
     statuses = {t["action_id"]: t["status"] for t in result.traces}
     assert statuses["bad"] == "failed"
     assert statuses["after"] == "skipped"
+
+
+def test_one_shot_turn_one_batch_finishes_with_one_planner_call():
+    plan = {"actions": [
+        {"type": "run_step", "id": "read", "task": "read the value", "site": "one.test",
+         "start_url": "http://one.test/", "task_kind": "extract_value",
+         "output_schema": {"value": "str"}},
+        {"type": "compute", "id": "calc", "expression": "v['value']",
+         "inputs": {"v": "@read.output"}, "depends_on": ["read"]},
+        {"type": "finish", "id": "done", "result": {"answer": "@calc.output"},
+         "depends_on": ["calc"], "sources": ["read", "calc"]},
+    ]}
+    fake = planner([plan])
+    result = triage("read and return the value", complete=fake,
+                    solve_step=lambda spec, model, **kw: receipt(spec, {"value": "verified"}), max_turns=3)
+    assert result.status == "completed", result.reason
+    assert result.result == {"answer": "verified"}
+    assert len(fake.state["prompts"]) == 1
+
+
+def test_failed_speculative_turn_one_compute_continues_with_leaf_receipt():
+    first = {"actions": [
+        {"type": "run_step", "id": "read", "task": "read values", "site": "one.test",
+         "start_url": "http://one.test/", "task_kind": "extract_value"},
+        {"type": "compute", "id": "badcalc", "expression": "v['wrong']",
+         "inputs": {"v": "@read.output"}, "depends_on": ["read"]},
+        {"type": "finish", "id": "early", "result": {"answer": "@badcalc.output"},
+         "depends_on": ["badcalc"], "sources": ["read", "badcalc"]},
+    ]}
+    second = {"actions": [
+        {"type": "compute", "id": "goodcalc", "expression": "v['a']",
+         "inputs": {"v": "@read.output"}, "depends_on": ["read"]},
+        {"type": "finish", "id": "done", "result": {"answer": "@goodcalc.output"},
+         "depends_on": ["goodcalc"], "sources": ["read", "goodcalc"]},
+    ]}
+    calls = []
+    fake = planner([first, second])
+
+    def solve(spec, model, **kwargs):
+        calls.append(spec.id)
+        return receipt(spec, {"a": 7})
+
+    result = triage("compute value", complete=fake, solve_step=solve, max_turns=4)
+    assert result.status == "completed", result.reason
+    assert result.result == {"answer": 7}
+    assert result.planner_calls == 2
+    assert calls == ["read"]
+    statuses = {trace["action_id"]: trace["status"] for trace in result.traces}
+    assert statuses["badcalc"] == "failed"
+    assert statuses["early"] == "failed"
+    assert "@read.output" in fake.state["prompts"][-1]
+
+
+def test_planner_prompt_documents_one_shot_batching_absence_finish_and_where_operators():
+    from atlas.compass.engine import PLANNER_SYSTEM
+
+    assert "One-shot batching for speed" in PLANNER_SYSTEM
+    assert "SAME Turn 1 batch" in PLANNER_SYSTEM
+    assert "finish` (NOT `abstain`)" in PLANNER_SYSTEM
+    for operator in ("startswith", "endswith", "contains", "in", "not_in", "regex"):
+        assert f"`{operator}`" in PLANNER_SYSTEM
+
+
+def _overlap_solver():
+    lock = threading.Lock()
+    state = {"active": 0, "max_active": 0, "calls": []}
+
+    def solve(spec, model, **kwargs):
+        with lock:
+            state["calls"].append(spec.id)
+            state["active"] += 1
+            state["max_active"] = max(state["max_active"], state["active"])
+        try:
+            time.sleep(0.04)
+            return receipt(spec, spec.id)
+        finally:
+            with lock:
+                state["active"] -= 1
+
+    return solve, state
+
+
+def _parallel_read_plan(first_url, second_url, *, second_effect="read_only", second_session=None):
+    second = {"type": "run_step", "id": "b", "task": "read b", "site": "same.test",
+              "start_url": second_url, "task_kind": "extract_value", "effect_class": second_effect}
+    if second_session:
+        second["session"] = second_session
+    return {"actions": [
+        {"type": "run_step", "id": "a", "task": "read a", "site": "same.test",
+         "start_url": first_url, "task_kind": "extract_value", "effect_class": "read_only"},
+        second,
+        {"type": "finish", "id": "done", "result": {"a": "@a.output", "b": "@b.output"},
+         "depends_on": ["a", "b"], "sources": ["a", "b"]},
+    ]}
+
+
+def test_same_host_read_only_steps_with_distinct_urls_run_in_parallel():
+    plan = _parallel_read_plan("http://same.test/3.8.0/", "http://same.test/3.9.0/")
+    solve, state = _overlap_solver()
+    result = triage("compare two same-host pages", complete=planner([plan]), solve_step=solve, max_parallel=2)
+    assert result.status == "completed", result.reason
+    assert state["max_active"] == 2
+
+
+def test_same_host_read_only_steps_with_same_url_stay_sequential():
+    plan = _parallel_read_plan("http://same.test/3.8.0/", "http://same.test/3.8.0/")
+    solve, state = _overlap_solver()
+    result = triage("compare two same-host pages", complete=planner([plan]), solve_step=solve, max_parallel=2)
+    assert result.status == "completed", result.reason
+    assert state["max_active"] == 1
+
+
+def test_mutating_and_sessioned_same_host_steps_stay_sequential():
+    mutating_plan = _parallel_read_plan(
+        "http://same.test/3.8.0/", "http://same.test/3.9.0/", second_effect="session_write")
+    solve, state = _overlap_solver()
+    result = triage("update same.test draft state", complete=planner([mutating_plan]), solve_step=solve,
+                    max_parallel=2, granted_hosts=["same.test"])
+    assert result.status == "completed", result.reason
+    assert state["max_active"] == 1
+
+    sessioned_plan = _parallel_read_plan(
+        "http://same.test/3.8.0/", "http://same.test/3.9.0/", second_session="account")
+    solve, state = _overlap_solver()
+    result = triage("compare two same-host pages", complete=planner([sessioned_plan]), solve_step=solve, max_parallel=2)
+    assert result.status == "completed", result.reason
+    assert state["max_active"] == 1
+
+
+def test_create_action_plan_cache_filters_demoted_fixed_params_for_warm_replay(isolated_store, tmp_path):
+    class Registry:
+        def inspect_site(self, host, refresh=False):
+            return type("Report", (), {
+                "host": host,
+                "error": None,
+                "base_url": f"http://{host}/",
+                "to_dict": lambda self: {"host": host, "mapped": True},
+            })()
+
+        def ensure_map(self, host, start_url=None, stale=False, **kwargs):
+            return {"site": host, "version": 1}, {"mapped": True, "cached": True, "cost": 0.0, "error": None}
+
+    params = {"filename": "busybox-1.0.tar.bz2", "start_url": "http://new.test/downloads/"}
+
+    def solve(spec, model, **kwargs):
+        if not getattr(spec, "forced_params", None):
+            script = tmp_path / "created_fixed_params.py"
+            script.write_text("def run(page, params):\n    return params\n", encoding="utf-8")
+            contract = {"task_kind": spec.task_kind, "effect_class": spec.effect_class, "start_url": spec.start_url}
+            key = store.save_shape(spec.site, "read the fixed archive row", None, {}, str(script),
+                                   {"kind": "str"}, spec.task, fixed=params, step_contract=contract)
+            assert key is not None
+            store.index_task(spec.site, spec.task, key, params, {"kind": "str", "_start_url": spec.start_url})
+        return receipt(spec, "created")
+
+    goal = "make a reusable archive-row action and report its answer"
+    create = {"actions": [
+        {"type": "create_action", "id": "make", "site": "new.test", "start_url": params["start_url"],
+         "task": "read the archive row for busybox-1.0.tar.bz2", "task_kind": "extract_value", "params": params},
+        {"type": "finish", "id": "done", "result": {"answer": "@make.output"},
+         "depends_on": ["make"], "sources": ["make"]},
+    ]}
+    first = triage(goal, complete=planner([create]), solve_step=solve, registry=Registry())
+    assert first.status == "completed", first.reason
+
+    cache_files = list((isolated_store / "compass-plan-cache").rglob("*.json"))
+    assert cache_files
+    stored_actions = [action for path in cache_files for action in json.loads(path.read_text(encoding="utf-8"))["actions"]]
+    stored = next(action for action in stored_actions if action.get("id") == "make")
+    assert stored["type"] == "call_action"
+    assert stored["params"] == {}
+
+    def forbidden_planner(*args, **kwargs):
+        raise AssertionError("warm replay must not need planner repair")
+
+    second = triage(goal, complete=forbidden_planner, solve_step=solve, registry=Registry())
+    assert second.status == "completed", second.reason
+    assert second.result == {"answer": "created"}
+    assert second.planner_calls == 0
+    assert second.metadata["plan_reuse"] == "hit"
+
+
+def test_grounded_absence_dict_with_null_fields_passes_finish():
+    expression = (
+        '{"found": len(where(rows, "version", "==", target)) > 0, '
+        '"filename": None, "date": None, "size_text": None}'
+    )
+    plan = {"actions": [
+        {"type": "run_step", "id": "read", "task": "extract every version row from the exhaustive releases index",
+         "site": "curl.test", "start_url": "http://curl.test/releases", "task_kind": "extract_records"},
+        {"type": "compute", "id": "calc", "expression": expression,
+         "inputs": {"rows": "@read.output", "target": "99.0.0"}, "depends_on": ["read"]},
+        {"type": "finish", "id": "done",
+         "result": {"found": "@calc.output.found", "filename": "@calc.output.filename",
+                    "date": "@calc.output.date", "size_text": "@calc.output.size_text"},
+         "depends_on": ["calc"], "sources": ["read", "calc"]},
+    ]}
+    goal = "Check curl version 99.0.0 and report its release date if listed, or abstain and confirm it does not exist."
+    result = triage(
+        goal,
+        complete=planner([plan]),
+        solve_step=lambda spec, model, **kw: receipt(spec, [{"version": "8.0.0", "date": "2024-01-01"}]),
+        plan_reuse=False,
+        max_finish_repairs=0,
+    )
+    assert result.status == "completed", result.reason
+    assert result.result == {"found": False, "filename": None, "date": None, "size_text": None}
+
+
+def test_busybox_exact_file_absence_accepts_target_url_membership_and_control_note():
+    target_url = "https://www.busybox.net/downloads/busybox-99.0.0.tar.bz2"
+    matches = f'where(rows, "href", "==", "{target_url}")'
+    expression = (
+        '{"found": len(' + matches + ') > 0, '
+        '"file_name": "busybox-99.0.0.tar.bz2" if len(' + matches + ') > 0 else None, '
+        '"last_modified": None, "first_busybox_file": rows[0]["href"], '
+        '"evidence_note": "archive target present" if len(' + matches + ') > 0 else "archive target absent"}'
+    )
+    plan = {"actions": [
+        {"type": "run_step", "id": "read", "task": "extract every file row from the exhaustive downloads index",
+         "site": "www.busybox.net", "start_url": "https://www.busybox.net/downloads/", "task_kind": "extract_records"},
+        {"type": "compute", "id": "calc", "expression": expression,
+         "inputs": {"rows": "@read.output"}, "depends_on": ["read"]},
+        {"type": "finish", "id": "done", "result": "@calc.output",
+         "depends_on": ["calc"], "sources": ["read", "calc"]},
+    ]}
+    goal = (
+        "On www.busybox.net, inspect /downloads/ and determine whether exact file busybox-99.0.0.tar.bz2 exists. "
+        "Return completed structured JSON even for absence; do not substitute versions or fabricate metadata. "
+        "Copy the first busybox file row in default listing order (starting with 'busybox-'). Return JSON keys: "
+        "found (boolean), file_name (string or null), last_modified (string or null), first_busybox_file (string), "
+        "evidence_note (exactly 'archive target present' or 'archive target absent'). Return only these keys."
+    )
+    rows = [{"href": "https://www.busybox.net/downloads/busybox-0.60.3.tar.bz2", "last_modified": "2002-04-27"}]
+    result = triage(goal, complete=planner([plan]), solve_step=lambda spec, model, **kw: receipt(spec, rows),
+                    plan_reuse=False, max_finish_repairs=0)
+    assert result.status == "completed", result.reason
+    assert result.result["found"] is False
+    assert result.result["file_name"] is None
+    assert result.result["evidence_note"] == "archive target absent"

@@ -14,7 +14,7 @@ from concurrent.futures import (FIRST_COMPLETED, Future, ThreadPoolExecutor, Tim
 from dataclasses import replace as dataclass_replace
 from decimal import Decimal, InvalidOperation
 from typing import Any, Callable
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from .. import auth, llm, providers, runtime, scriptgen, store
 from ..compass_defaults import DEFAULT_COMPASS_MODEL
@@ -115,6 +115,12 @@ Planning rules:
 - Prefer callable verified actions shown by inspect_site or the preloaded capabilities. Use call_action when one fits, create_action when no action fits but the capability is reusable, and run_step only for one-off leaf work. For an unmapped read-only host where start_url is already known, emit run_step directly in Turn 1 (Atlas auto-bootstraps the map in <0.5s) instead of spending a separate ensure_map turn first.
 - Batch work aggressively: emit every independent leaf step in the same turn. Use dependencies only when a later
   action genuinely needs an earlier output or browser state. Do not spend extra turns on independent reads.
+- One-shot batching for speed: when the goal's URL(s) and required fields are known up front, declare explicit
+  `output_schema` field names on your `run_step` / `create_action` step(s) AND emit the dependent `compute`
+  (`depends_on`) AND `finish` (`depends_on`) in the SAME Turn 1 batch. If a leaf returns unexpected field names
+  or `compute` errors, you will automatically get a follow-up turn to inspect the receipt and repair.
+- In `where(rows, field, op, val)`, supported operators are `==`, `!=`, `<`, `<=`, `>`, `>=`, `startswith`,
+  `endswith`, `contains`, `in`, `not_in`, and `regex`.
 - Check "already_verified_facts" before planning a leaf. Never ask again for data already verified there.
 - "required_output_coverage" is the closure table for the goal's requested output keys. Once every required key
   is covered by a verified fact or grounded compute, compute any remaining derived values and emit finish in that
@@ -139,6 +145,10 @@ Planning rules:
   Do not ask the leaf to guess existence in the target's wording, and do not include the target in the raw-row
   extraction task unless it is needed to navigate. An empty filtered result over verified rows is evidence of
   absence; finish or abstain from that evidence rather than rephrasing the same lookup.
+  When a goal asks for a JSON object reporting presence/absence (e.g. `found: false` with `null` fields when an
+  item is missing from a reachable HTTP-200 listing), extract the complete rows with `extract_records`, compute
+  `found = len(where(rows, ...)) > 0` and the full JSON dict (with `None` for missing fields) inside `compute`,
+  and emit `finish` (NOT `abstain`).
 - On cross-site tasks where a secondary host is linked from the initial page rather than spelled out in the goal,
   first extract the links from the first page and use those verified URLs/hosts, never guessing URLs on an unlisted host.
 - After a leaf abstains or fails, never repeat the same request. Any retry on the same page must materially change
@@ -357,6 +367,36 @@ def _canonical_json(value: Any) -> str:
         return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=repr)
     except (TypeError, ValueError):
         return repr(value)
+
+
+def _parallel_start_url_key(value: Any) -> str:
+    """Canonical URL identity used only to avoid concurrent duplicate read targets."""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    try:
+        return plan_cache.canonical_record_identity_url(text)
+    except (TypeError, ValueError):
+        return text
+
+
+def _created_action_call_params(created_sig: dict[str, Any], declared_params: dict[str, Any]) -> dict[str, Any]:
+    """Drop creation-time values that script generation demoted out of the callable signature."""
+    signature_params = created_sig.get("params") if isinstance(created_sig.get("params"), dict) else {}
+    aliases = created_sig.get("param_aliases") if isinstance(created_sig.get("param_aliases"), dict) else {}
+    accepted = {str(name) for name in signature_params}
+    canonical_declared: set[str] = set()
+    for name, detail in signature_params.items():
+        canonical = detail.get("canonical_param") if isinstance(detail, dict) else None
+        canonical_declared.add(str(canonical or aliases.get(name) or name))
+    for planner_name, canonical in aliases.items():
+        if str(canonical) in canonical_declared:
+            accepted.add(str(planner_name))
+    return {
+        str(name): copy.deepcopy(value)
+        for name, value in (declared_params or {}).items()
+        if str(name) in accepted
+    }
 
 
 _REQUIRED_KEYS_RE = re.compile(r"\breturn\s+JSON\s+with\s+keys\s*:\s*(.*?)(?:[.\n]|$)", re.I | re.S)
@@ -822,7 +862,7 @@ def _ast_pattern_names(node: ast.AST) -> set[str]:
 
 
 _TARGET_IDENTITY_FIELD_WORDS = frozenset({
-    "code", "ean", "id", "isbn", "item", "key", "label", "name", "number", "package",
+    "code", "ean", "href", "id", "isbn", "item", "key", "label", "link", "name", "number", "package",
     "pkg", "product", "release", "revision", "serial", "sku", "slug", "status", "tag",
     "title", "upc", "uuid", "version",
 })
@@ -2118,15 +2158,16 @@ class CompassEngine:
                     created = rec_for_create.get("action") if isinstance(rec_for_create.get("action"), dict) else {}
                     created_action_id = str(created.get("action_id") or "")
                     if created_action_id:
+                        created_sig = created.get("signature") if isinstance(created.get("signature"), dict) else {}
+                        declared_params = parsed.params or self._create_action_params.get(parsed.id) or {}
                         converted = {
                             "type": "call_action",
                             "id": parsed.id,
                             "action_id": created_action_id,
-                            "params": copy.deepcopy(parsed.params or self._create_action_params.get(parsed.id) or {}),
+                            "params": _created_action_call_params(created_sig, declared_params),
                             "task_kind": "extract_value",
                             "effect_class": "read_only",
                         }
-                        created_sig = created.get("signature") if isinstance(created.get("signature"), dict) else {}
                         if isinstance(created_sig.get("param_aliases"), dict) and created_sig.get("param_aliases"):
                             converted["param_aliases"] = copy.deepcopy(created_sig["param_aliases"])
                             converted["fixed_params"] = copy.deepcopy(created_sig.get("fixed_params") or {})
@@ -2435,7 +2476,7 @@ class CompassEngine:
                                 "cached plan action rejected by server policy: " + policy_error,
                                 cache_invalid=False,
                             )
-                prepared_specs.update(self._execute_ready(ready, tracker, allow_same_host_parallel=True))
+                prepared_specs.update(self._execute_ready(ready, tracker))
                 executed_ids = {action.id for action in ready}
                 for action in ready:
                     spec = prepared_specs.get(action.id)
@@ -3616,11 +3657,10 @@ class CompassEngine:
             return "missing: " + ", ".join(missing)
         return "ready"
 
-    def _execute_ready(self, ready: list[CompassAction], tracker: BudgetTracker,
-                       *, allow_same_host_parallel: bool = False) -> dict[str, StepSpec]:
+    def _execute_ready(self, ready: list[CompassAction], tracker: BudgetTracker) -> dict[str, StepSpec]:
         prepared: dict[str, StepSpec] = {}
         parallel: list[tuple[CompassAction, StepSpec]] = []
-        parallel_hosts: set[str] = set()
+        parallel_targets: set[tuple[str, str]] = set()
         parallel_maps: list[tuple[CompassAction, dict[str, Any], float]] = []
         parallel_map_hosts: set[str] = set()
         sequential: list[CompassAction] = []
@@ -3636,9 +3676,10 @@ class CompassEngine:
                     continue
                 prepared[action.id] = spec
                 host_key = normalize_host(spec.site or spec.start_url) or spec.site or ""
+                target_key = (host_key, _parallel_start_url_key(spec.start_url))
                 if (spec.effect_class == "read_only" and not spec.session_id
-                        and host_key and (allow_same_host_parallel or host_key not in parallel_hosts)):
-                    parallel_hosts.add(host_key)
+                        and host_key and target_key not in parallel_targets):
+                    parallel_targets.add(target_key)
                     parallel.append((action, spec))
                 else:
                     sequential.append((action, spec))
@@ -4011,7 +4052,7 @@ class CompassEngine:
                 if not isinstance(inputs, dict):
                     raise ResolutionError("compute inputs must resolve to an object")
                 value = _evaluate_compute(action.expression or "", inputs)
-                provenance, origin_shape = self._compute_provenance(action, inputs)
+                provenance, origin_shape = self._compute_provenance(action, inputs, output_value=value)
                 origin_paths = self._flatten_origin_paths(origin_shape)
                 grounded = _shape_grounded(provenance)
                 if grounded:
@@ -5980,6 +6021,8 @@ class CompassEngine:
         # Bare domains are a fallback for goals that name hosts without a URL. Positions can be
         # slightly shifted when URLs are blanked, so they are used only as nearest-context hints.
         rest = _GOAL_URL_RE.sub(lambda match: " " * len(match.group(0)), self._goal_text)
+        for literal in self._goal_existence_targets(rest.casefold()):
+            rest = re.sub(re.escape(literal), lambda match: " " * len(match.group(0)), rest, flags=re.I)
         for match in _GOAL_DOMAIN_RE.finditer(rest):
             add(match)
         return mentions
@@ -6038,6 +6081,12 @@ class CompassEngine:
     def _finish_target_specs(self) -> list[dict[str, Any]]:
         """Distinct entity targets requested by the goal, with version identity when present."""
         targets = _extract_versioned_target_specs(self._goal_text)
+        exact_existence_keys: set[str] = set()
+        for literal in sorted(self._goal_existence_targets((self._goal_text or "").casefold())):
+            spec = self._legacy_goal_absence_target(literal)
+            if spec is not None:
+                exact_existence_keys.add(spec["key"])
+                targets.insert(0, spec)
         leading_stopwords = {
             "a", "an", "and", "are", "as", "at", "be", "by", "check", "does", "do", "find", "for", "from",
             "in", "is", "it", "of", "on", "open", "or", "report", "return", "the", "to", "what", "which", "with",
@@ -6075,6 +6124,19 @@ class CompassEngine:
         for target in targets:
             unique.setdefault(target["key"], target)
         targets = list(unique.values())
+        if exact_existence_keys:
+            exact_entity_keys = {
+                str(target.get("entity_key") or "") for target in targets if target.get("key") in exact_existence_keys
+            }
+            targets = [
+                target for target in targets
+                if target.get("key") in exact_existence_keys
+                or not any(
+                    str(target.get("entity_key") or "")
+                    and exact_key.startswith(str(target.get("entity_key") or ""))
+                    for exact_key in exact_entity_keys
+                )
+            ]
         self._assign_target_hosts(targets)
         return targets
 
@@ -6310,19 +6372,32 @@ class CompassEngine:
         text = str(value).strip()
         if not text:
             return False
+
+        def url_terminal_matches() -> bool:
+            """Accept an exact target URL on the target's own host as that target's identity."""
+            parsed = urlparse(text)
+            if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+                return False
+            url_host = normalize_host(parsed.netloc) or parsed.hostname.lower()
+            hosts = {str(host) for host in (target.get("hosts") or set())}
+            if not hosts or not any(host_matches(url_host, host) for host in hosts):
+                return False
+            terminal = unquote(parsed.path.rstrip("/").rsplit("/", 1)[-1]).strip()
+            return bool(terminal and terminal != text and self._target_operand_value_matches(target, terminal))
+
         if target.get("version_key"):
             if _exact_target_version_value_matches(target, text):
                 return True
-            return bool(
-                self._target_entity_in_text(target, text)
-                and _exact_target_version_in_text(target, text)
-            )
+            if (self._target_entity_in_text(target, text)
+                    and _exact_target_version_in_text(target, text)):
+                return True
+            return url_terminal_matches()
         normalized = _normalized_alnum_phrase(text)
         expected = {
             str(target.get("entity_key") or ""),
             _normalized_alnum_phrase(target.get("label") or ""),
         }
-        return bool(normalized) and normalized in expected
+        return bool(normalized) and (normalized in expected or url_terminal_matches())
 
     def _valid_target_operand(self, node: ast.AST, target: dict[str, Any], inputs: dict[str, Any],
                               raw_inputs: dict[str, Any], collection_inputs: set[str]) -> bool:
@@ -6958,6 +7033,9 @@ class CompassEngine:
         label = str(target.get("label") or target.get("entity") or "").strip().casefold()
         if not label:
             return False
+        if re.search(r"[\d._/-]", label):
+            token_re = re.compile(r"(?<![\w.-])" + re.escape(label) + r"(?!(?:[\w-]|\.\w))")
+            return not any(token_re.search(val) for val in scalars)
         return all(val != label for val in scalars)
 
     def _excluded_goal_paths(self) -> set[str]:
@@ -7681,7 +7759,55 @@ class CompassEngine:
             return label in matched and len(matched) == 1
         return bool(_label_core_spans(label, task) or _label_core_spans(label, url_path))
 
-    def _compute_provenance(self, action: CompassAction, resolved_inputs: dict[str, Any]) -> Any:
+    @staticmethod
+    def _repair_grounded_absence_none_provenance(value: Any, provenance: Any, origin_shape: Any) -> tuple[Any, Any]:
+        """Treat absence-schema ``None`` siblings of a grounded false presence flag as absence evidence.
+
+        The null itself carries no positive fact; the grounded false membership bit is what gives those
+        schema fields evidentiary meaning.  Target-specific absence validation still runs separately at finish.
+        """
+        if not isinstance(value, dict) or not isinstance(provenance, dict):
+            return provenance, origin_shape
+        repaired_provenance = copy.deepcopy(provenance)
+        repaired_origins = copy.deepcopy(origin_shape) if isinstance(origin_shape, dict) else origin_shape
+
+        def repair_dict(value_node: dict[str, Any], provenance_node: dict[str, Any], origins_node: Any) -> None:
+            false_flag_key = None
+            for key, child in value_node.items():
+                if child is not False:
+                    continue
+                tokens = {part for part in re.split(r"[^a-z0-9]+", str(key).casefold()) if part}
+                if not tokens & {"found", "exists", "present"}:
+                    continue
+                if _shape_grounded(_shape_at(provenance_node, [str(key)])):
+                    false_flag_key = key
+                    break
+            if false_flag_key is not None:
+                flag_origins = origins_node.get(false_flag_key) if isinstance(origins_node, dict) else None
+                for key, child in value_node.items():
+                    absence_control_text = (
+                        isinstance(child, str)
+                        and re.search(r"\b(?:absent|missing|not\s+found|not\s+present|unavailable)\b", child, re.I)
+                        is not None
+                    )
+                    if key == false_flag_key or not (child is None or absence_control_text):
+                        continue
+                    if _shape_grounded(_shape_at(provenance_node, [str(key)])):
+                        continue
+                    provenance_node[key] = "G"
+                    if isinstance(origins_node, dict) and key in origins_node and flag_origins is not None:
+                        origins_node[key] = copy.deepcopy(flag_origins)
+            for key, child in value_node.items():
+                child_provenance = provenance_node.get(key)
+                child_origins = origins_node.get(key) if isinstance(origins_node, dict) else None
+                if isinstance(child, dict) and isinstance(child_provenance, dict):
+                    repair_dict(child, child_provenance, child_origins)
+
+        repair_dict(value, repaired_provenance, repaired_origins)
+        return repaired_provenance, repaired_origins
+
+    def _compute_provenance(self, action: CompassAction, resolved_inputs: dict[str, Any],
+                            output_value: Any = None) -> Any:
         """Per-output-path provenance of a compute result (see ``_ProvenanceEvaluator``).
 
         Constants may appear as operands, but cannot be the whole evidence chain. Every supplied
@@ -7710,7 +7836,9 @@ class CompassEngine:
                 names, resolved_inputs, goal_text=self._goal_text, input_origins=origins,
                 label_binding=self._origin_label_bound, origin_canonicalizer=self._canonical_origin_path,
             )
-            return evaluator.shape(tree), self._expression_origin_shape(tree, origins, resolved_inputs)
+            provenance = evaluator.shape(tree)
+            origin_shape = self._expression_origin_shape(tree, origins, resolved_inputs)
+            return self._repair_grounded_absence_none_provenance(output_value, provenance, origin_shape)
         except Exception:  # noqa: BLE001 - unknown provenance fails closed
             return "U", None
 
