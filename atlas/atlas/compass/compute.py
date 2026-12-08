@@ -1373,6 +1373,12 @@ def _date_value(text: Any) -> date:
             return date.fromisoformat(cleaned)
         except ValueError:
             pass
+        # Year-first with '/' or '.' (openjdk '2023/09/19') is unambiguous; day/month-first stays rejected.
+        if re.fullmatch(r"\d{4}[/.]\d{2}[/.]\d{2}", cleaned) and cleaned[4] == cleaned[7]:
+            try:
+                return date.fromisoformat(cleaned[:4] + "-" + cleaned[5:7] + "-" + cleaned[8:])
+            except ValueError:
+                pass
     iso_text = cleaned
     if iso_text.endswith(("Z", "z")):
         iso_text = iso_text[:-1] + "+00:00"

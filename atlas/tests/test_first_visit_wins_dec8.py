@@ -98,3 +98,12 @@ def test_subject_container_matches_singular_or_plural_goal_phrase():
     assert not _subject_key_in_text("keyboard_events", goal)
     assert not _subject_key_in_text("gcc_11", "Extract the date of GCC 12.1")
 
+
+
+def test_date_iso_accepts_year_first_slash_dates_only():
+    import pytest
+    assert compute.evaluate("date_iso('2023/09/19')", {}) == "2023-09-19"
+    assert compute.evaluate("date_iso('2023.03.21')", {}) == "2023-03-21"
+    for bad in ("19/09/2023", "2023/13/01", "2023/09-19"):
+        with pytest.raises(Exception):
+            compute.evaluate(f"date_iso('{bad}')", {})
