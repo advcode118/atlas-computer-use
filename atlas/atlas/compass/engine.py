@@ -1096,10 +1096,12 @@ def _guard_has_grounded_input(test: ast.AST, names: dict[str, str]) -> bool:
 
 def _guard_is_nontrivial_comparison(test: ast.AST, names: dict[str, str],
                                     source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None) -> bool:
-    """Reject constant/self comparisons (including compound/same-origin) and ungrounded guards."""
+    """Reject constant/self comparisons (including compound/same-origin/non-compare) and ungrounded guards."""
     if not _guard_has_grounded_input(test, names):
         return False
     compares = [sub for sub in ast.walk(test) if isinstance(sub, ast.Compare)]
+    if not compares:
+        return False
     for cmp_node in compares:
         operands = [cmp_node.left, *cmp_node.comparators]
         for left_expr, right_expr in zip(operands, operands[1:]):
@@ -1957,6 +1959,8 @@ class CompassEngine:
             entries.append(("visited_urls", url))
         for url in list(public.get("redirect_chain") or []) + list(evidence.get("redirect_chain") or []):
             entries.append(("redirect_chain", url))
+        for url in list(evidence.get("operator_scope_violation_urls") or []):
+            entries.append(("visited_urls", url))
         return self._operator_check_values(entries, hosts)
 
     def _discard_operator_crossing_receipt(self, public: dict[str, Any], violation: str) -> None:
@@ -6251,12 +6255,11 @@ class CompassEngine:
                 tail = "\n...\n" + "\n".join(extra_lines)
                 if len(base_text) + len(tail) <= cap:
                     return base_text + tail
-                # Preserve any other final-answer scalars that sit in the trimmed suffix of base_text.
+                # Preserve any other final-answer scalars cut off or straddling the head_budget boundary.
                 head_budget = max(0, cap - len(tail))
                 prefix = base_text[:head_budget]
-                dropped = base_text[head_budget:]
                 for scalar in scalars:
-                    if scalar in prefix or scalar in tail or scalar not in dropped:
+                    if scalar in prefix or scalar in tail or scalar not in base_text:
                         continue
                     rescue = self._verbatim_source_window(base_text, scalar)
                     if rescue and rescue not in extra_lines:
@@ -6266,7 +6269,6 @@ class CompassEngine:
                             tail = candidate
                             head_budget = max(0, cap - len(tail))
                             prefix = base_text[:head_budget]
-                            dropped = base_text[head_budget:]
                 return base_text[:max(0, cap - len(tail))] + tail
 
             for key in ("page_text_excerpt", "page_excerpt"):
@@ -8066,6 +8068,8 @@ class CompassEngine:
             if value_node is None or shape_node == "absence_null":
                 return False  # a bare or list-element null is valid only inside an enclosing false-flagged object
             if isinstance(value_node, dict):
+                if not value_node:
+                    return _shape_grounded(shape_node)
                 is_dict_shape = isinstance(shape_node, dict)
                 has_grounded_false = any(
                     child is False and self._false_flag_key(str(key))
@@ -8086,6 +8090,8 @@ class CompassEngine:
                         return False
                 return True
             if isinstance(value_node, (list, tuple)):
+                if not value_node:
+                    return _shape_grounded(shape_node)
                 is_list_shape = isinstance(shape_node, list)
                 for index, child in enumerate(value_node):
                     if is_list_shape and index >= len(shape_node):

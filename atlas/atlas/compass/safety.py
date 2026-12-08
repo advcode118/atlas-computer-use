@@ -343,12 +343,13 @@ def _ordering_commercial_cue(text: str) -> bool:
     ))
 
 
-_ORDERING_INDEFINITE_TABLE_RE = re.compile(r"^\s*(?:a|an)\s+(?:\w+\s+){0,2}table\b", re.I)
+_ORDERING_INDEFINITE_TABLE_RE = re.compile(r"^\s*(?:a|an)\s+(?:\w+\s+){0,2}tables?\b", re.I)
 _ORDERING_PHYSICAL_TABLE_RE = re.compile(
-    r"\b(?:coffee|dining|side|end|kitchen|folding|picnic|console|accent|bedside|wooden|wood|glass|marble|round)\s+table\b",
+    r"\b(?:coffee|dining|side|end|kitchen|folding|picnic|console|accent|bedside|wooden|wood|glass|marble|round)\s+tables?\b",
     re.I,
 )
 _ORDERING_SOURCE_FROM_RE = re.compile(r"\bfrom\b", re.I)
+_ORDERING_WEBSITE_SHOP_RE = re.compile(r"\bon\s+(?:the\s+)?(?:\w+\s+){0,2}(?:website|site|store|shop|app)\b", re.I)
 
 
 def _ordering_sort_action(text: str, start: int) -> bool:
@@ -366,6 +367,8 @@ def _ordering_sort_action(text: str, start: int) -> bool:
     if not _ordering_collection_object(tail):
         return False
     if _ORDERING_INDEFINITE_TABLE_RE.match(tail) or _ORDERING_PHYSICAL_TABLE_RE.search(tail):
+        return False
+    if _ORDERING_WEBSITE_SHOP_RE.search(text[tail_start:scan_end]):
         return False
     after_tail = text[tail_end:scan_end]
     if _ORDERING_SOURCE_FROM_RE.match(after_tail.lstrip()) and not _ORDERING_RANGE_AFTER_FROM_RE.match(after_tail.lstrip()):

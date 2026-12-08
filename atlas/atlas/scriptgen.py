@@ -148,7 +148,7 @@ Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "n
 - Verified absence (extract_records or found:false): pass with scope="results_region" on explicit 0-results/404 pages,
   OR scope="exhaustive_index" on an authoritative index/table/history page listing all existing items where the target
   never appears and evidence_span quotes a verbatim heading or table row from the page. Blank pages/errors never qualify.
-- On verdict="pass", leave "reason" and "next" empty (""); for JSON list (`extract_records`) answers on verdict="pass", return ONLY {"verdict": "pass"}. On verdict="fail", put a concise (<=2 sentences) reason and exact corrective step in `next`."""
+- On verdict="pass", leave "reason" and "next" empty (""); for non-empty JSON list (`extract_records`) answers on verdict="pass", return ONLY {"verdict": "pass"} (empty lists still require the structured `absence` object). On verdict="fail", put a concise (<=2 sentences) reason and exact corrective step in `next`."""
 
 MATCHER = """You match a new task on one website to saved, verified scripts. Each saved script answers one kind of
 question (its shape) and takes slot values. Return JSON {"key": "<shape key or empty>", "params": {"slot": "value"},
@@ -1473,6 +1473,8 @@ def _focused_verify_excerpt(full_text: str, answer, task, max_chars: int = 8000)
         return True
 
     for primary_win, centered_win, (hit_start, hit_end) in small_windows:
+        if any(s <= hit_start and hit_end <= e for s, e in chosen):
+            continue  # identifier is already covered by an earlier chosen window
         if not try_choose(primary_win[0], primary_win[1]):
             if not try_choose(centered_win[0], centered_win[1]):
                 # Hit-centered last-resort slice so the record identifier itself is never cut off.

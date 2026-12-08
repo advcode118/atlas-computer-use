@@ -245,3 +245,79 @@ def test_astra_r5_all_9_counterexamples():
     b = compute.size_bytes("9,007,199,254,740,992")
     assert isinstance(a, int) and isinstance(b, int) and a != b
 
+
+def test_astra_r6_all_8_counterexamples():
+    # 1. High #1: planner-supplied empty list with provenance "C" rejected alongside valid absence null
+    eng = engine.CompassEngine()
+    eng.values["calc"] = {
+        "status": "ok",
+        "output": {"found": False, "release_date": None, "other": []},
+        "provenance": {"found": "G", "release_date": "absence_null", "other": "C"},
+    }
+    eng._literal_absence_allowed = lambda path, sources: path == "$.release_date"
+    assert not eng._reference_absence_null_container_valid("@calc.output", {"leaf"})
+
+    # 2. High #2: plural coffee tables on website is external_commit
+    assert safety.classify_effect("Order the coffee tables on the IKEA website", "read_only") == "external_commit"
+    assert safety.classify_effect("Order the list of products alphabetically", "read_only") == "read_only"
+
+    # 3. High #3: non-comparison arithmetic guard `not (d - e)` rejected
+    s1_goal = "identify which interval was longer ('1.2.3_to_1.2.8' or '1.2.8_to_1.2.11')"
+    ev = engine._CompassProvenanceEvaluator(
+        {"d": "G", "e": "G"}, {"d": 100, "e": 100},
+        goal_text=s1_goal, input_origins={"d": {"leaf.d1", "leaf.d2"}, "e": {"leaf.d1", "leaf.d2"}},
+    )
+    assert ev._ifexp_shape(ast.parse("'1.2.3_to_1.2.8' if not (d - e) else '1.2.8_to_1.2.11'", mode="eval").body) != "G"
+
+    # 4. High #7: off-envelope visited_urls fails receipt and records violation signal
+    step = contract.StepSpec(id="s1", site="alpha.test", task="read", operator_allowed_hosts=("alpha.test",))
+    rec = contract.receipt_from_solve(
+        step,
+        {
+            "answer": "ok",
+            "verified": True,
+            "last_run": {
+                "final_url": "https://alpha.test/page",
+                "final_text": "ok",
+                "visited_urls": ["https://beta.test/old", "https://alpha.test/page"],
+            },
+        },
+    )
+    assert rec.status == "failed" and rec.verified is False
+    assert "https://beta.test/old" not in (rec.evidence.get("visited_urls") or [])
+    assert "https://beta.test/old" in (rec.evidence.get("operator_scope_violation_urls") or [])
+
+    # 5. #10: scalar straddling the 48K cut is still rescued
+    eng10 = engine.CompassEngine()
+    straddle = "perl-5.28.0.tar.gz"
+    late = "perl-5.36.0.tar.gz"
+    base = ("x" * 47965) + straddle + ("x" * 50)
+    raw = base + ("y" * 5000) + "\n" + late + "\n"
+    pub = {"page_text_excerpt": base[:48000], "page_excerpt": base[:48000], "evidence": {"page_excerpt": base[:48000]}}
+    eng10._raw_final_texts[id(pub)] = raw
+    eng10._cited_leaf_evidence = lambda s: [({"id": "r"}, pub)]
+    eng10._attach_final_answer_source_lines(type("A", (), {"sources": ["r"]})(), {"a": straddle, "b": late})
+    assert len(pub["page_excerpt"]) <= 48000
+    assert straddle in pub["page_excerpt"] and late in pub["page_excerpt"]
+
+    # 6. Focused excerpt: 6 short IDs with first 2 on same line all survive
+    ids = [f"pkg-0.{i}.0.tar.gz" for i in range(6)]
+    doc = f"{ids[0]} {ids[1]}\n" + "\n".join(f"{'z' * 1500}\n{tok}" for tok in ids[2:])
+    ex = scriptgen._focused_verify_excerpt(doc, [{"filename": tok} for tok in ids], {"task": "read"}, max_chars=8000)
+    assert all(tok in ex for tok in ids) and len(ex) <= 8000
+
+    # 7. S5: protocol-relative //beta.test/files/test.sign rejected when page_origin is missing
+    ok_proto, _ = contract._value_grounding_in_pages(
+        "test.sign",
+        contract._build_evidence_pages(
+            "listing", [("test..>", "//beta.test/files/test.sign")],
+            "", "", None, None, None, False,
+        ),
+        set(), set(), "file_name", [], None,
+    )
+    assert not ok_proto
+
+    # 8. Verifier prompt preserves structured absence requirement on empty lists
+    assert "non-empty JSON list" in scriptgen.VERIFIER and "empty lists still require" in scriptgen.VERIFIER
+
+

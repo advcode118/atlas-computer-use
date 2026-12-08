@@ -1874,10 +1874,16 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
             page_origin = _url_origin_key(evidence["url"]) if evidence["url"] else None
 
             def _same_origin_or_relative_href(href: Any) -> bool:
+                if not isinstance(href, str) or not href.strip():
+                    return False
                 if page_origin is not None:
                     return _url_origin_key(href, evidence["url"]) == page_origin
-                # Without a page URL we cannot verify an absolute URL's origin; only accept relative hrefs.
-                return _url_origin_key(href) is None
+                # Without a page URL we cannot verify any scheme or netloc (including protocol-relative //host/...).
+                stripped = href.strip()
+                if stripped.startswith("//"):
+                    return False
+                parts = urlsplit(stripped)
+                return not parts.scheme and not parts.netloc
 
             filename_link = next(
                 (row for row in evidence["link_rows"]
@@ -4068,15 +4074,23 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         observed_navigation,
         view.get("final_url"),
     )
+    operator_scope_violation_msg: str | None = None
     if visited_urls and navigation_scope.get("operator_present"):
         op_groups = navigation_scope.get("operator_groups") or []
-        final_canon = _canonical_navigation_url(view.get("final_url"))
-        visited_urls = [
+        off_envelope_urls = [
             url for url in visited_urls
-            if url == final_canon
-            or (op_groups and all(_navigation_host_in_scope(url, group, exact_hosts=exact_navigation_scope)
-                                  for group in op_groups))
+            if not (op_groups and all(_navigation_host_in_scope(url, group, exact_hosts=exact_navigation_scope)
+                                      for group in op_groups))
         ]
+        if off_envelope_urls:
+            evidence["operator_scope_violation_urls"] = off_envelope_urls
+            status = "failed"
+            output = None
+            operator_scope_violation_msg = (
+                f"observed navigation crossed operator_allowed_hosts: {', '.join(off_envelope_urls[:3])}"
+            )
+        off_set = set(off_envelope_urls)
+        visited_urls = [url for url in visited_urls if url not in off_set]
     if visited_urls:
         evidence["visited_urls"] = visited_urls
     if output is not None:
@@ -4139,6 +4153,8 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
     if redirect_chain:
         evidence["redirect_chain"] = redirect_chain
     errors = _error_list(out.get("errors"))
+    if operator_scope_violation_msg and operator_scope_violation_msg not in errors:
+        errors.insert(0, operator_scope_violation_msg)
     if out.get("infra_error") and not any("infrastructure failure" in e or "INFRA_" in e for e in errors):
         detail = str(view.get("error") or "browser/worker infrastructure failure")
         errors.insert(0, f"infrastructure failure ({evidence['infra_kind']}): {detail}")
@@ -4195,7 +4211,7 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         task_kind=step.task_kind,
         effect_class=step.effect_class,
         status=status,
-        verified=bool(out.get("verified")),
+        verified=bool(out.get("verified")) and operator_scope_violation_msg is None,
         output=output,
         output_type=infer_output_type(output),
         final_url=view.get("final_url"),
