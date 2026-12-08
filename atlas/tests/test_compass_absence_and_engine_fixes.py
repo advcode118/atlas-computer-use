@@ -1034,3 +1034,67 @@ def test_turn1_overlap_candidates_use_dict_scope_and_respect_out_of_scope():
 
     assert ("good.example", "https://good.example/start") in candidates
     assert all(host != "evil.example" for host, _url in candidates)
+
+
+def test_real_execution_receipt_raw_final_text_bridges_into_engine_line_attachment():
+    from atlas.compass.engine import receipt_public_dict
+    from atlas.contract import ExecutionReceipt
+
+    needle = "perl-5.36.0.tar.gz 28-May-2022 10:00 19M"
+    raw_text = ("padding line\n" * 4200) + needle + "\n"
+    assert len(raw_text) > 52000
+
+    exec_receipt = ExecutionReceipt(
+        task_id="read",
+        site="cpan.example",
+        task_kind="extract_records",
+        status="ok",
+        verified=True,
+        output=[{"filename": "perl-5.36.0.tar.gz"}],
+        output_type="records",
+        final_url="https://cpan.example/src/5.0/",
+        final_text=raw_text[:48000],
+        evidence={"page_excerpt": raw_text[:48000]},
+    )
+    exec_receipt._raw_final_text = raw_text
+
+    public = receipt_public_dict(exec_receipt)
+    assert "_raw_final_text" not in public
+    public_excerpt = str(public.get("page_text_excerpt") or public.get("page_excerpt") or "")
+    assert len(public_excerpt) <= 48000
+    assert needle not in public_excerpt
+
+    engine = CompassEngine(complete=lambda *a, **k: None, solve_step=lambda *a, **k: None)
+    engine._account_leaf_receipt(exec_receipt, public)
+    action = type("A", (), {"sources": ["read"]})()
+    engine._cited_leaf_evidence = lambda sources: [({"id": "read"}, public)]
+    engine._attach_final_answer_source_lines(action, {"target": "perl-5.36.0.tar.gz"})
+
+    assert needle in public["page_text_excerpt"]
+    assert needle in public["evidence"]["page_excerpt"]
+    assert "_raw_final_text" not in public
+
+
+def test_join_turn1_overlap_joins_prewarm_and_keeps_running_future_tracked(monkeypatch):
+    import time
+    from concurrent.futures import Future
+    from atlas import runtime as atlas_runtime
+
+    waited = []
+    monkeypatch.setattr(atlas_runtime, "wait_prewarm", lambda timeout=2.0: waited.append(timeout) or True)
+
+    engine = CompassEngine(complete=lambda *a, **k: None, solve_step=lambda *a, **k: None)
+    engine._prewarm_started = True
+    done_fut = Future()
+    done_fut.set_result(None)
+    stuck_fut = Future()
+    engine._inflight[done_fut] = {"what": "done"}
+    engine._inflight[stuck_fut] = {"what": "stuck"}
+    engine._deadline = time.monotonic() + 0.01
+
+    engine._join_turn1_automap_overlap([done_fut, stuck_fut])
+
+    assert done_fut not in engine._inflight
+    assert stuck_fut in engine._inflight
+    assert len(waited) == 1
+

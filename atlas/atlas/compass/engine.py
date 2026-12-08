@@ -1407,6 +1407,8 @@ class CompassEngine:
         self._pool: ThreadPoolExecutor | None = None
         self._inflight: dict[Future, dict[str, Any]] = {}
         self.late_receipts: list[dict[str, Any]] = []
+        self._raw_final_texts: dict[int, str] = {}
+        self._prewarm_started = False
 
         # Host-driven interactive sessions are optional and independent of the planner-driven
         # run() path. One engine carries at most one interactive session at a time.
@@ -1458,6 +1460,7 @@ class CompassEngine:
         for host, url in self._turn1_automap_overlap_candidates(spec):
             def overlap_job(host: str = host, url: str = url) -> None:
                 try:
+                    self._prewarm_started = True
                     runtime.prewarm_worker()
                 except Exception:  # noqa: BLE001 - prewarm is opportunistic
                     pass
@@ -1476,13 +1479,24 @@ class CompassEngine:
         """Join speculative Turn-1 work before any planned action can execute."""
         for future in futures:
             try:
-                remaining = self._time_remaining()
+                remaining = (self._deadline - time.monotonic()) if self._deadline is not None else None
                 timeout = max(0.0, min(2.0, remaining)) if remaining is not None else 2.0
                 future.result(timeout=timeout)
+            except FutureTimeoutError:
+                continue  # keep running future tracked in self._inflight for _stop_and_join_workers
             except Exception:  # noqa: BLE001 - speculative work is best-effort and carries no evidence
                 pass
-            finally:
+            if future.done():
                 self._settle(future)
+        if futures and self._prewarm_started:
+            wait_prewarm = getattr(runtime, "wait_prewarm", None)
+            if callable(wait_prewarm):
+                remaining = (self._deadline - time.monotonic()) if self._deadline is not None else None
+                timeout = max(0.0, min(2.0, remaining)) if remaining is not None else 2.0
+                try:
+                    wait_prewarm(timeout=timeout)
+                except Exception:  # noqa: BLE001 - best-effort prewarm join
+                    pass
 
     def run(self, goal: GoalSpec | str) -> CompassResult:
         """Run one goal to a terminal result.
@@ -2986,6 +3000,16 @@ class CompassEngine:
         closer.join(timeout=max(0.0, grace_deadline - time.monotonic()))
         if closer.is_alive():
             self.errors.append("session close still running after the late-join grace cap")
+        if self._prewarm_started:
+            wait_prewarm = getattr(runtime, "wait_prewarm", None)
+            if callable(wait_prewarm):
+                try:
+                    finished = wait_prewarm(timeout=max(0.0, grace_deadline - time.monotonic()))
+                except Exception:  # noqa: BLE001
+                    finished = True
+                if finished is False:
+                    unjoined += 1
+                    self.errors.append("runtime prewarm worker still running after the late-join grace cap")
         return unjoined
 
     def _record_late(self, info: dict[str, Any], value: Any, error: str | None,
@@ -4987,6 +5011,9 @@ class CompassEngine:
 
     def _account_leaf_receipt(self, receipt: ExecutionReceipt, public: dict[str, Any]) -> None:
         self.receipts.append(public)
+        raw_text = getattr(receipt, "_raw_final_text", None)
+        if isinstance(raw_text, str) and raw_text:
+            self._raw_final_texts[id(public)] = raw_text
         self.leaf_llm_calls += float(receipt.llm_calls or 0.0)
         self.leaf_usd += float(receipt.usd or 0.0)
         self.leaf_usd_held += receipt_usd_held(receipt)
@@ -5813,6 +5840,9 @@ class CompassEngine:
         public = receipt_public_dict(obs_receipt)
         public["readonly_audit"] = {"clean": audit_clean, "reason": audit_reason, "attempt": audit_record["attempt"]}
         self.receipts.append(public)
+        raw_obs_text = getattr(obs_receipt, "_raw_final_text", None)
+        if isinstance(raw_obs_text, str) and raw_obs_text:
+            self._raw_final_texts[id(public)] = raw_obs_text
         self.leaf_llm_calls += float(obs_receipt.llm_calls or 0.0)
         self.leaf_usd += float(obs_receipt.usd or 0.0)
         self.leaf_usd_held += receipt_usd_held(obs_receipt)
@@ -6160,7 +6190,8 @@ class CompassEngine:
             return
         for _leaf_action, receipt in self._cited_leaf_evidence(set(action.sources)):
             raw_contract = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
-            final_text = (receipt.get("_raw_final_text") or receipt.get("final_text")
+            final_text = (self._raw_final_texts.get(id(receipt))
+                          or receipt.get("_raw_final_text") or receipt.get("final_text")
                           or raw_contract.get("_raw_final_text") or raw_contract.get("final_text"))
             if not isinstance(final_text, str) or not final_text:
                 continue
