@@ -756,6 +756,14 @@ def test_astra_r12_all_3_counterexamples():
     )
     prov_pos, _ = eng._compute_provenance(act_pos, {"size_bytes": 5}, output_value="1.0_to_2.0")
     assert prov_pos == "G"
+    # Astra R22: constant-collapsing `1 ** size_bytes > 0` / `0 / size_bytes == 0` must fail closed
+    for bad_expr in (
+        "'1.0_to_2.0' if (1 ** size_bytes > 0) else '2.0_to_3.0'",
+        "'1.0_to_2.0' if (0 / size_bytes == 0) else '2.0_to_3.0'",
+    ):
+        act_bad = engine.CompassAction(type="compute", inputs={"size_bytes": "@leaf.output.size_bytes"}, expression=bad_expr)
+        prov_bad, _ = eng._compute_provenance(act_bad, {"size_bytes": 5}, output_value="1.0_to_2.0")
+        assert prov_bad != "G", bad_expr
 
 
 

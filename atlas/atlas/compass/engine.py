@@ -1206,14 +1206,23 @@ def _collect_guard_constraints(
                             lp, rp = source_paths_fn(sub.left), source_paths_fn(sub.right)
                             if lp and rp and lp == rp:
                                 return None
+                        if isinstance(sub.op, (ast.Div, ast.FloorDiv, ast.Mod)):
+                            lc = _const_comparable_val(sub.left, names, const_inputs)
+                            if lc and lc[0] == "const" and lc[1] == 0:
+                                return None
+                        if isinstance(sub.op, ast.Mod):
+                            rc = _const_comparable_val(sub.right, names, const_inputs)
+                            if rc and rc[0] == "const" and rc[1] in (0, 1, -1):
+                                return None
                     elif isinstance(sub.op, ast.Mult):
                         lc = _const_comparable_val(sub.left, names, const_inputs)
                         rc = _const_comparable_val(sub.right, names, const_inputs)
                         if (lc and lc[0] == "const" and lc[1] == 0) or (rc and rc[0] == "const" and rc[1] == 0):
                             return None
                     elif isinstance(sub.op, ast.Pow):
+                        lc = _const_comparable_val(sub.left, names, const_inputs)
                         rc = _const_comparable_val(sub.right, names, const_inputs)
-                        if rc and rc[0] == "const" and rc[1] == 0:
+                        if (lc and lc[0] == "const" and lc[1] in (0, 1)) or (rc and rc[0] == "const" and rc[1] == 0):
                             return None
     constraints: list[tuple[type[ast.cmpop], ast.AST, ast.AST]] = []
     for op, left_expr, right_expr in zip(test.ops, operands, operands[1:]):
