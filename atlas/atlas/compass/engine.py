@@ -842,7 +842,7 @@ def _expression_input_names(expression: str) -> set[str]:
         return set()
     visitor = Visitor()
     visitor.visit(tree)
-    return visitor.names - _COMPUTE_INPUT_FUNCTIONS
+    return visitor.names
 
 
 def _exact_target_version_value_matches(target: dict[str, Any], value: Any) -> bool:
@@ -948,24 +948,16 @@ def _target_row_field_is_plausible(row_node: ast.AST, row_names: set[str], targe
 
 
 def _ast_input_names(node: ast.AST) -> set[str]:
-    """Input names used by one AST, excluding call targets, function-valued key args, and comprehension locals."""
+    """Input names used by one AST, excluding direct Call.func targets and comprehension locals."""
     call_func_ids = {
         id(child.func)
         for child in ast.walk(node)
         if isinstance(child, ast.Call) and isinstance(child.func, ast.Name)
     }
-    key_func_ids = {
-        id(kw.value)
-        for child in ast.walk(node)
-        if isinstance(child, ast.Call)
-        for kw in child.keywords
-        if kw.arg == "key" and isinstance(kw.value, ast.Name) and kw.value.id in _COMPUTE_INPUT_FUNCTIONS
-    }
-    skip_ids = call_func_ids | key_func_ids
     names = {
         child.id
         for child in ast.walk(node)
-        if isinstance(child, ast.Name) and id(child) not in skip_ids
+        if isinstance(child, ast.Name) and id(child) not in call_func_ids
     }
     local_names: set[str] = set()
     for child in ast.walk(node):
@@ -1189,7 +1181,11 @@ def _collect_guard_constraints(
         return None
     operands = [test.left, *test.comparators]
     if any(
-        isinstance(sub, (ast.Compare, ast.BoolOp, ast.IfExp))
+        isinstance(sub, (
+            ast.Compare, ast.BoolOp, ast.IfExp,
+            ast.List, ast.Tuple, ast.Set, ast.Dict,
+            ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp,
+        ))
         or (isinstance(sub, ast.Constant) and isinstance(sub.value, float) and not math.isfinite(sub.value))
         for expr in operands
         for sub in ast.walk(expr)
@@ -1199,6 +1195,26 @@ def _collect_guard_constraints(
         cval = _const_comparable_val(expr, names, const_inputs)
         if cval is not None and cval[0] == "invalid":
             return None
+        if cval is None:
+            # Reject trivially constant algebraic collapses such as `0 * a`, `a ** 0`, or `a - a`.
+            for sub in ast.walk(expr):
+                if isinstance(sub, ast.BinOp):
+                    if isinstance(sub.op, (ast.Sub, ast.Div, ast.FloorDiv, ast.Mod)):
+                        if ast.dump(sub.left, include_attributes=False) == ast.dump(sub.right, include_attributes=False):
+                            return None
+                        if source_paths_fn is not None:
+                            lp, rp = source_paths_fn(sub.left), source_paths_fn(sub.right)
+                            if lp and rp and lp == rp:
+                                return None
+                    elif isinstance(sub.op, ast.Mult):
+                        lc = _const_comparable_val(sub.left, names, const_inputs)
+                        rc = _const_comparable_val(sub.right, names, const_inputs)
+                        if (lc and lc[0] == "const" and lc[1] == 0) or (rc and rc[0] == "const" and rc[1] == 0):
+                            return None
+                    elif isinstance(sub.op, ast.Pow):
+                        rc = _const_comparable_val(sub.right, names, const_inputs)
+                        if rc and rc[0] == "const" and rc[1] == 0:
+                            return None
     constraints: list[tuple[type[ast.cmpop], ast.AST, ast.AST]] = []
     for op, left_expr, right_expr in zip(test.ops, operands, operands[1:]):
         op_t = type(op)

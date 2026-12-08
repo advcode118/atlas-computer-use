@@ -726,6 +726,37 @@ def test_astra_r12_all_3_counterexamples():
         ast.parse("'1.0_to_2.0' if ((lo or b) < a < hi) else '2.0_to_3.0'", mode="eval").body
     ) != "G"
 
+    # Astra R21: container-literal tricks (`len([len])`, dict/sum `key=` data read), `0 * a` / `a - a`,
+    # AND end-to-end `CompassEngine._compute_provenance` positive control for `size_bytes > size_bytes('1 B')`
+    eng = engine.CompassEngine()
+    eng._goal_text = then_goal
+    eng.values["leaf"] = {
+        "status": "ok",
+        "grounded": True,
+        "output": {"len": 9, "a": 5, "b": 2, "size_bytes": 5},
+    }
+    act_len = engine.CompassAction(
+        type="compute",
+        inputs={"len": "@leaf.output.len", "a": "@leaf.output.a"},
+        expression="'1.0_to_2.0' if (len([len]) < a < 1.0000000000000002) else '2.0_to_3.0'",
+    )
+    prov_len, _ = eng._compute_provenance(act_len, {"len": 9, "a": 5}, output_value="2.0_to_3.0")
+    assert prov_len != "G"
+    act_key = engine.CompassAction(
+        type="compute",
+        inputs={"size_bytes": "n", "b": "@leaf.output.b", "a": "@leaf.output.a"},
+        expression="'1.0_to_2.0' if ({'x': sum([{'n': 1}], key=size_bytes), 'y': b}['x'] < a < 1.0000000000000002) else '2.0_to_3.0'",
+    )
+    prov_key, _ = eng._compute_provenance(act_key, {"size_bytes": "n", "b": 2, "a": 5}, output_value="2.0_to_3.0")
+    assert prov_key != "G"
+    act_pos = engine.CompassAction(
+        type="compute",
+        inputs={"size_bytes": "@leaf.output.size_bytes"},
+        expression="'1.0_to_2.0' if (size_bytes > size_bytes('1 B')) else '2.0_to_3.0'",
+    )
+    prov_pos, _ = eng._compute_provenance(act_pos, {"size_bytes": 5}, output_value="1.0_to_2.0")
+    assert prov_pos == "G"
+
 
 
 
