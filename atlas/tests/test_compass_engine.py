@@ -5,9 +5,10 @@ import time
 import pytest
 
 from atlas import store
-from atlas.contract import ExecutionReceipt
+from atlas.contract import FINAL_TEXT_EXPORT_CHARS, ExecutionReceipt, output_contract_key
 from atlas.compass import run as compass_run
 from atlas.compass.engine import CompassEngine, triage
+from atlas.compass.models import receipt_public_dict
 
 
 @pytest.fixture
@@ -364,6 +365,27 @@ def test_mutating_and_sessioned_same_host_steps_stay_sequential():
     assert state["max_active"] == 1
 
 
+def test_receipt_public_dict_preserves_final_text_to_contract_export_cap():
+    class Spec:
+        id = "read"
+        site = "one.test"
+        task_kind = "extract_value"
+        effect_class = "read_only"
+        start_url = "http://one.test/"
+        session_id = None
+        auth_state = None
+
+    answer = "late-answer-token"
+    final_text = "x" * 29401 + answer
+    final_text += "y" * (FINAL_TEXT_EXPORT_CHARS + 500 - len(final_text))
+
+    public = receipt_public_dict(receipt(Spec(), "output", text=final_text))
+
+    assert len(public["page_text_excerpt"]) == FINAL_TEXT_EXPORT_CHARS
+    assert public["page_text_excerpt"][29401:29401 + len(answer)] == answer
+    assert public["page_excerpt"][29401:29401 + len(answer)] == answer
+
+
 def test_create_action_plan_cache_filters_demoted_fixed_params_for_warm_replay(isolated_store, tmp_path):
     class Registry:
         def inspect_site(self, host, refresh=False):
@@ -387,7 +409,9 @@ def test_create_action_plan_cache_filters_demoted_fixed_params_for_warm_replay(i
             key = store.save_shape(spec.site, "read the fixed archive row", None, {}, str(script),
                                    {"kind": "str"}, spec.task, fixed=params, step_contract=contract)
             assert key is not None
-            store.index_task(spec.site, spec.task, key, params, {"kind": "str", "_start_url": spec.start_url})
+            store.index_task(
+                spec.site, spec.task, key, params, {"kind": "str", "_start_url": spec.start_url},
+                contract_key=output_contract_key(spec), start_url=spec.start_url or "")
         return receipt(spec, "created")
 
     goal = "make a reusable archive-row action and report its answer"
@@ -399,12 +423,15 @@ def test_create_action_plan_cache_filters_demoted_fixed_params_for_warm_replay(i
     ]}
     first = triage(goal, complete=planner([create]), solve_step=solve, registry=Registry())
     assert first.status == "completed", first.reason
+    make_receipt = next(row["receipt"] for row in first.traces if row["action_id"] == "make")
+    assert make_receipt["reuse_tier"] == "action_created"
 
     cache_files = list((isolated_store / "compass-plan-cache").rglob("*.json"))
     assert cache_files
     stored_actions = [action for path in cache_files for action in json.loads(path.read_text(encoding="utf-8"))["actions"]]
     stored = next(action for action in stored_actions if action.get("id") == "make")
     assert stored["type"] == "call_action"
+    assert stored["action_id"].startswith("new.test:")
     assert stored["params"] == {}
 
     def forbidden_planner(*args, **kwargs):
@@ -444,14 +471,16 @@ def test_grounded_absence_dict_with_null_fields_passes_finish():
     assert result.result == {"found": False, "filename": None, "date": None, "size_text": None}
 
 
-def test_busybox_exact_file_absence_accepts_target_url_membership_and_control_note():
+def test_busybox_exact_file_absence_accepts_target_url_membership_and_grounded_note():
     target_url = "https://www.busybox.net/downloads/busybox-99.0.0.tar.bz2"
     matches = f'where(rows, "href", "==", "{target_url}")'
     expression = (
         '{"found": len(' + matches + ') > 0, '
         '"file_name": "busybox-99.0.0.tar.bz2" if len(' + matches + ') > 0 else None, '
         '"last_modified": None, "first_busybox_file": rows[0]["href"], '
-        '"evidence_note": "archive target present" if len(' + matches + ') > 0 else "archive target absent"}'
+        '"evidence_note": f"archive target present; first row is {rows[0][\'href\']}" '
+        'if len(' + matches + ') > 0 '
+        'else f"archive target absent; first row is {rows[0][\'href\']}"}'
     )
     plan = {"actions": [
         {"type": "run_step", "id": "read", "task": "extract every file row from the exhaustive downloads index",
@@ -466,7 +495,7 @@ def test_busybox_exact_file_absence_accepts_target_url_membership_and_control_no
         "Return completed structured JSON even for absence; do not substitute versions or fabricate metadata. "
         "Copy the first busybox file row in default listing order (starting with 'busybox-'). Return JSON keys: "
         "found (boolean), file_name (string or null), last_modified (string or null), first_busybox_file (string), "
-        "evidence_note (exactly 'archive target present' or 'archive target absent'). Return only these keys."
+        "evidence_note (state whether the archive target is present or absent and cite the first row). Return only these keys."
     )
     rows = [{"href": "https://www.busybox.net/downloads/busybox-0.60.3.tar.bz2", "last_modified": "2002-04-27"}]
     result = triage(goal, complete=planner([plan]), solve_step=lambda spec, model, **kw: receipt(spec, rows),
@@ -474,4 +503,5 @@ def test_busybox_exact_file_absence_accepts_target_url_membership_and_control_no
     assert result.status == "completed", result.reason
     assert result.result["found"] is False
     assert result.result["file_name"] is None
-    assert result.result["evidence_note"] == "archive target absent"
+    assert result.result["evidence_note"].startswith("archive target absent;")
+    assert rows[0]["href"] in result.result["evidence_note"]

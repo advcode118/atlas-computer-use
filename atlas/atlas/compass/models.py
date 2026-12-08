@@ -7,7 +7,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from ..contract import ExecutionReceipt
+from ..contract import FINAL_TEXT_EXPORT_CHARS, ExecutionReceipt
 from . import plan_cache
 
 ACTION_TYPES = (
@@ -592,8 +592,8 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
         "network_urls": network,
         "requests": requests,
         "redirect_chain": redirects,
-        "page_excerpt": final_text[:4000],
-        "page_text_excerpt": final_text[:20000],
+        "page_excerpt": final_text[:FINAL_TEXT_EXPORT_CHARS],
+        "page_text_excerpt": final_text[:FINAL_TEXT_EXPORT_CHARS],
         "verifier_quote": " | ".join(quotes) or None,
         "evidence": page_evidence,
         "external_block_gate": external_block_gate,

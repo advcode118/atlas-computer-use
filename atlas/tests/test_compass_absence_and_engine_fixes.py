@@ -100,6 +100,66 @@ def test_computed_empty_membership_none_is_grounded_absence_for_finish():
     assert calc["status"] == "ok"
 
 
+def test_planner_absence_string_does_not_inherit_false_flag_provenance():
+    target_url = "https://www.busybox.net/downloads/busybox-99.0.0.tar.bz2"
+    matches = f'where(rows, "href", "==", "{target_url}")'
+    expression = (
+        '{"found": len(' + matches + ') > 0, '
+        '"filename": None, '
+        '"evidence_note": "planner-controlled not found narrative"}'
+    )
+    plan = {"actions": [
+        leaf("read", "extract every file row from the exhaustive downloads index", host="www.busybox.net",
+             url="https://www.busybox.net/downloads/", task_kind="extract_records"),
+        {"type": "compute", "id": "calc", "expression": expression,
+         "inputs": {"rows": "@read.output"}, "depends_on": ["read"]},
+        {"type": "finish", "id": "done",
+         "result": {"found": "@calc.output.found", "filename": "@calc.output.filename",
+                    "evidence_note": "@calc.output.evidence_note"},
+         "depends_on": ["calc"], "sources": ["read", "calc"]},
+    ]}
+    goal = (
+        "On www.busybox.net, inspect /downloads/ and determine whether exact file busybox-99.0.0.tar.bz2 exists. "
+        "Return completed structured JSON even for absence; do not substitute versions or fabricate metadata."
+    )
+
+    result = triage(
+        goal,
+        complete=planner([plan]),
+        solve_step=lambda spec, model, **kw: receipt(spec, [
+            {"href": "https://www.busybox.net/downloads/busybox-0.60.3.tar.bz2", "last_modified": "2002-04-27"}
+        ]),
+        plan_reuse=False,
+        max_finish_repairs=0,
+    )
+
+    assert result.status == "abstained"
+    assert result.result is None
+    assert "literal or ungrounded values" in (result.reason or "")
+    assert "evidence_note" in (result.reason or "")
+
+
+def test_percent_encoded_terminal_href_matches_operand_and_is_not_absent():
+    engine = object.__new__(CompassEngine)
+    encoded = "https://www.busybox.net/downloads/busybox%2D99.tar.bz2"
+    target = {
+        "key": "busybox-99.tar.bz2",
+        "label": "busybox-99.tar.bz2",
+        "entity": "busybox-99.tar.bz2",
+        "entity_key": "busybox99tarbz2",
+        "version_key": None,
+        "hosts": {"www.busybox.net"},
+    }
+    listing = [{"href": encoded}]
+
+    assert engine._target_operand_value_matches(target, encoded) is True
+    assert CompassEngine._target_absent_in_listing(target, listing) is False
+    assert CompassEngine._literal_absent_in_listing("busybox-99.tar.bz2", listing) is False
+    assert CompassEngine._target_absent_in_listing(
+        target, [{"href": "https://www.busybox.net/downloads/busybox%2D98.tar.bz2"}]
+    ) is True
+
+
 def test_computed_empty_membership_supports_target_specific_not_found_abstain():
     goal = "Check curl version 99.0.0 and report its release date if listed, or abstain and confirm it does not exist."
     result = triage(

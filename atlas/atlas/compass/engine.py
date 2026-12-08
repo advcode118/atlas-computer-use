@@ -4368,7 +4368,7 @@ class CompassEngine:
         """Canonical exact binding params for this task when its shape already exists."""
         try:
             contract_key = output_contract_key(spec)
-            indexed = store.indexed_task(store_key, spec.task, contract_key)
+            indexed = store.indexed_task(store_key, spec.task, contract_key, start_url=spec.start_url or "")
             shape_key = str((indexed or {}).get("shape_key") or (indexed or {}).get("key") or "")
             shape = next((row for row in store.shapes_for(store_key) if str(row.get("key")) == shape_key), None) if shape_key else None
             if not isinstance(shape, dict):
@@ -5111,7 +5111,7 @@ class CompassEngine:
             created = False
             try:
                 contract_key = output_contract_key(spec)
-                indexed = store.indexed_task(store_key, spec.task, contract_key)
+                indexed = store.indexed_task(store_key, spec.task, contract_key, start_url=spec.start_url or "")
                 shape_key = str((indexed or {}).get("shape_key") or (indexed or {}).get("key") or "")
                 shape = next((row for row in store.shapes_for(store_key) if str(row.get("key")) == shape_key), None) if shape_key else None
                 slots = shape.get("slots") if isinstance(shape, dict) and isinstance(shape.get("slots"), dict) else {}
@@ -7014,17 +7014,44 @@ class CompassEngine:
             walk(row)
         return out
 
+    @staticmethod
+    def _listing_scalar_match_values(value: str) -> list[str]:
+        """Raw scalar plus its raw/decoded terminal path filename for URL-like listing values."""
+        out: list[str] = []
+
+        def add(text: str) -> None:
+            text = text.strip()
+            if text and text not in out:
+                out.append(text)
+
+        raw = value.strip()
+        add(raw)
+        parsed = urlparse(raw)
+        path = parsed.path if parsed.scheme or parsed.netloc else raw.split("#", 1)[0].split("?", 1)[0]
+        terminal = path.rstrip("/").rsplit("/", 1)[-1]
+        add(terminal)
+        add(unquote(terminal))
+        return out
+
+    @classmethod
+    def _listing_match_scalars(cls, listing: list[Any]) -> list[str]:
+        return [
+            variant.casefold()
+            for val in cls._listing_scalar_values(listing)
+            for variant in cls._listing_scalar_match_values(val)
+        ]
+
     @classmethod
     def _literal_absent_in_listing(cls, literal: str, listing: list[Any]) -> bool:
         want = literal.strip().casefold()
         if not want:
             return False
-        return all(val.casefold() != want for val in cls._listing_scalar_values(listing))
+        return all(val != want for val in cls._listing_match_scalars(listing))
 
     @classmethod
     def _target_absent_in_listing(cls, target: dict[str, Any], listing: list[Any]) -> bool:
         """Confirm a versioned or named target does not actually appear in the verified receipt listing."""
-        scalars = [val.casefold() for val in cls._listing_scalar_values(listing)]
+        scalars = cls._listing_match_scalars(listing)
         ver = str(target.get("version_key") or "").strip().casefold()
         if ver:
             # Major/prefix versions like "8" match "8", "v8", "8.1", and "8.1.2" (not "18" or "80").
@@ -7785,12 +7812,7 @@ class CompassEngine:
             if false_flag_key is not None:
                 flag_origins = origins_node.get(false_flag_key) if isinstance(origins_node, dict) else None
                 for key, child in value_node.items():
-                    absence_control_text = (
-                        isinstance(child, str)
-                        and re.search(r"\b(?:absent|missing|not\s+found|not\s+present|unavailable)\b", child, re.I)
-                        is not None
-                    )
-                    if key == false_flag_key or not (child is None or absence_control_text):
+                    if key == false_flag_key or child is not None:
                         continue
                     if _shape_grounded(_shape_at(provenance_node, [str(key)])):
                         continue
