@@ -1829,6 +1829,408 @@ def download_values(res: dict) -> set[str]:
     return out
 
 
+ROW_EVIDENCE_MAX_CHARS = 5200
+ROW_EVIDENCE_MAX_RECORDS = 100
+_ROW_COMPLETENESS_RE = re.compile(
+    r"\bhow\s+many\b|\b(?:count|number)\s+of\b|\btotal\s+count\b|"
+    r"\b(?:all|every|each)\s+(?:of\s+)?(?:the\s+)?(?:[\w-]+\s+){0,2}?"
+    r"(?:rows?|records?|items?|entries|results?|files?|commands?|products?|listings?)\b|"
+    r"\b(?:complete|entire|full)\s+(?:listing|list|table|inventory|catalog|set)\b",
+    re.I,
+)
+
+
+def _row_evidence_completeness_claim(task: dict, spec: contract.StepSpec) -> bool:
+    text = " ".join(str(x or "") for x in (task.get("task"), task.get("answer_format")))
+    if _ROW_COMPLETENESS_RE.search(text):
+        return True
+    schema = spec.output_schema if isinstance(spec.output_schema, dict) else {}
+    lo, hi = schema.get("min_items"), schema.get("max_items")
+    return bool(isinstance(lo, int) and not isinstance(lo, bool) and lo == hi)
+
+
+def _scalar_row_evidence_text(value) -> str:
+    if isinstance(value, bool):
+        return "True" if value else "False"
+    if isinstance(value, (str, int, float)) and not isinstance(value, bool):
+        return str(value).strip()
+    return ""
+
+
+def _structured_row_evidence_answer(answer):
+    if isinstance(answer, list):
+        if not answer or len(answer) > ROW_EVIDENCE_MAX_RECORDS or len(json.dumps(answer, ensure_ascii=False)) > 10000:
+            return None
+        groups = []
+        for record_index, row in enumerate(answer):
+            if not isinstance(row, dict) or not row:
+                return None
+            entries = []
+            for key, value in row.items():
+                if not isinstance(key, str) or not key.strip() or value is None or isinstance(value, (dict, list, tuple, set)):
+                    return None
+                text = _scalar_row_evidence_text(value)
+                if not text:
+                    return None
+                entries.append({"record": record_index, "field": key, "value": value, "text": text,
+                                "path": f"record {record_index + 1} field {key!r}"})
+            groups.append(entries)
+        return {"mode": "records", "groups": groups}
+    if not isinstance(answer, dict) or not answer or len(answer) > MAX_FIELDS:
+        return None
+    entries = []
+    for key, value in answer.items():
+        if not isinstance(key, str) or not key.strip() or value is None or isinstance(value, (dict, list, tuple, set)):
+            return None
+        text = _scalar_row_evidence_text(value)
+        if not text:
+            return None
+        entries.append({"record": None, "field": key, "value": value, "text": text,
+                        "path": f"field {key!r}"})
+    return {"mode": "dict", "groups": [entries]}
+
+
+def _append_row_evidence_unit(units: list[dict], seen: set[str], text, kind: str, source: str,
+                              evidence_index: int | None = None) -> None:
+    clean = " ".join(str(text or "").split())
+    if not clean or len(clean) > 1000:
+        return
+    key = fold(clean)
+    if key in seen:
+        return
+    seen.add(key)
+    unit = {"text": clean, "kind": kind, "source": source, "index": len(units)}
+    if evidence_index is not None:
+        unit["evidence_index"] = evidence_index
+    units.append(unit)
+
+
+def _row_evidence_units(res: dict) -> list[dict]:
+    units, seen = [], set()
+    for i, entry in enumerate(res.get("evidence") or []):
+        if isinstance(entry, dict):
+            label = str(entry.get("label") or "")[:80]
+            _append_row_evidence_unit(units, seen, entry.get("quote"), "recorded_evidence",
+                                      f"recorded evidence[{i}] {label!r}", i)
+    for ctx in _answer_contexts(res):
+        _append_row_evidence_unit(units, seen, ctx.get("row"), "answer_context_row", "answer-local DOM row")
+    for row in res.get("final_row_texts") or []:
+        _append_row_evidence_unit(units, seen, row, "captured_row", "captured DOM row")
+    for row in res.get("final_block_texts") or []:
+        _append_row_evidence_unit(units, seen, row, "captured_row", "captured DOM row")
+    for line in page_text(res).splitlines():
+        line = line.strip()
+        if line and line != "...":
+            _append_row_evidence_unit(units, seen, line, "page_line", "page line")
+    return units
+
+
+def _row_evidence_contains(unit: dict, entry: dict) -> bool:
+    return _word_bounded_search(unit.get("text") or "", entry.get("text") or "") is not None
+
+
+def _row_evidence_unit_priority(unit: dict) -> int:
+    return {"captured_row": 0, "answer_context_row": 1, "recorded_evidence": 2, "page_line": 3}.get(unit.get("kind"), 4)
+
+
+def _best_unit_for_entries(unit_entries: list[dict], units: list[dict]) -> dict | None:
+    candidates = []
+    for unit in units:
+        if all(_row_evidence_contains(unit, entry) for entry in unit_entries):
+            candidates.append(unit)
+    if not candidates:
+        return None
+    return min(candidates, key=lambda unit: (_row_evidence_unit_priority(unit), len(unit["text"]), unit["index"]))
+
+
+def _best_units_for_dict_entries(entries: list[dict], units: list[dict]) -> dict[tuple, dict]:
+    selected = {}
+    for entry in entries:
+        candidates = [unit for unit in units if _row_evidence_contains(unit, entry)]
+        if not candidates:
+            continue
+        key = str(entry.get("field") or "")
+
+        def rank(unit):
+            labelled = _field_label_present(key, unit.get("text") or "")
+            return (not labelled, _row_evidence_unit_priority(unit), len(unit["text"]), unit["index"])
+
+        selected[(entry["record"], entry["field"], entry["text"])] = min(candidates, key=rank)
+    return selected
+
+
+def _row_evidence_entry_keys(answer_info: dict) -> list[str]:
+    keys, seen = [], set()
+    for group in answer_info["groups"]:
+        for entry in group:
+            if entry["field"] not in seen:
+                seen.add(entry["field"])
+                keys.append(entry["field"])
+    return keys
+
+
+def _row_evidence_key_tokens(key: str) -> set[str]:
+    raw = re.findall(r"[a-z0-9]+", str(key or "").replace("_", " ").casefold())
+    out = set(raw)
+    for token in raw:
+        if token == "filename" or token.endswith("file_name"):
+            out.update({"file", "name"})
+        if token.endswith("modified"):
+            out.update({"modified", "date"})
+        if token.endswith("size") or token in {"sizebytes", "bytesize"}:
+            out.add("size")
+        if token.endswith("date"):
+            out.add("date")
+    return {token for token in out if len(token) >= 3}
+
+
+def _row_evidence_header_key_hit(key: str, line: str) -> bool:
+    if _field_label_present(key, line):
+        return True
+    line_tokens = set(re.findall(r"[a-z0-9]+", str(line or "").casefold()))
+    return bool(_row_evidence_key_tokens(key) & line_tokens)
+
+
+def _row_evidence_header_line(res: dict, answer_info: dict) -> str:
+    keys = _row_evidence_entry_keys(answer_info)
+    if len(keys) < 2:
+        return ""
+    candidates = []
+    for position, line in enumerate(str(res.get("final_text") or "").splitlines()[:120]):
+        clean = " ".join(line.split())
+        if clean and len(clean) <= 300:
+            candidates.append((position, clean))
+    base = len(candidates)
+    for position, row in enumerate(res.get("final_row_texts") or []):
+        clean = " ".join(str(row).split())
+        if clean and len(clean) <= 300:
+            candidates.append((base + position, clean))
+    identifiers = []
+    for group in answer_info["groups"]:
+        if group and len(group[0]["text"]) >= 3:
+            identifiers.append(group[0]["text"])
+    best = None
+    seen = set()
+    for position, line in candidates:
+        marker = fold(line)
+        if marker in seen:
+            continue
+        seen.add(marker)
+        if any(_word_bounded_search(line, value) for value in identifiers[:20]):
+            continue
+        score = sum(1 for key in keys if _row_evidence_header_key_hit(key, line))
+        if score < min(2, len(keys)):
+            continue
+        rank = (-score, position, len(line))
+        if best is None or rank < best[0]:
+            best = (rank, line)
+    return best[1] if best else ""
+
+
+def _row_evidence_context_lines(res: dict, task: dict, header: str) -> list[tuple[str, str]]:
+    out, seen = [], set()
+
+    def add(kind, text, limit=240):
+        clean = " ".join(str(text or "").split())
+        if not clean or len(clean) > limit:
+            return
+        marker = (kind, fold(clean))
+        if marker not in seen:
+            seen.add(marker)
+            out.append((kind, clean))
+
+    for heading in (res.get("final_headings") or [])[:2]:
+        add("heading", heading)
+    if header:
+        add("table header", header)
+    lines = str(res.get("final_text") or "").splitlines()
+    for phrase in _task_section_anchor_phrases(task.get("task", ""), limit=3):
+        for line in lines:
+            clean = " ".join(line.split())
+            if clean and len(clean) <= 240 and _word_bounded_search(clean, phrase):
+                add("section", clean)
+                break
+    for ctx in _answer_contexts(res):
+        for section in (ctx.get("sections") or [])[:2]:
+            add("section", section)
+        if len(out) >= 5:
+            break
+    return out[:5]
+
+
+def _row_evidence_select(task: dict, res: dict, spec: contract.StepSpec) -> dict:
+    answer_info = _structured_row_evidence_answer(res.get("answer"))
+    if answer_info is None:
+        return {"active": False, "reason": "answer is not a scalar record list or scalar-field object"}
+    if res.get("error") or res.get("downloads") or res.get("computation") is not None or absence_candidate(res, spec):
+        return {"active": False, "reason": "specialized verifier path"}
+    if spec.task_kind not in ("extract_value", "extract_records"):
+        return {"active": False, "reason": "not an extraction step"}
+    if _row_evidence_completeness_claim(task, spec):
+        return {"active": False, "reason": "completeness or count claim"}
+    units = _row_evidence_units(res)
+    if not units:
+        return {"active": True, "complete": False, "reason": "no captured rows or page lines", "missing": [],
+                "unlocated": [entry for group in answer_info["groups"] for entry in group]}
+    selected_records = {}
+    missing = []
+    if answer_info["mode"] == "records":
+        for group in answer_info["groups"]:
+            unit = _best_unit_for_entries(group, units)
+            if unit is None:
+                missing.extend(group)
+            else:
+                selected_records[group[0]["record"]] = unit
+        field_selected = {}
+    else:
+        entries = answer_info["groups"][0]
+        field_selected = _best_units_for_dict_entries(entries, units)
+        missing = [entry for entry in entries
+                   if (entry["record"], entry["field"], entry["text"]) not in field_selected]
+    all_entries = [entry for group in answer_info["groups"] for entry in group]
+    full = page_text(res)
+    evidence_quotes_text = "\n".join(str(e.get("quote") or "") for e in (res.get("evidence") or [])
+                                     if isinstance(e, dict))
+
+    def anywhere(entry) -> bool:
+        return bool(_word_bounded_search(full, entry["text"]) or _word_bounded_search(evidence_quotes_text, entry["text"]))
+
+    unlocated = [entry for entry in missing if not anywhere(entry)]
+    if missing:
+        return {"active": True, "complete": False, "reason": "not every returned value is covered by a verbatim row",
+                "missing": missing, "unlocated": unlocated, "answer_info": answer_info}
+    used_units = list(selected_records.values()) if answer_info["mode"] == "records" else list(field_selected.values())
+    unique_units = list({unit["index"]: unit for unit in used_units}.values())
+    evidence_chars = sum(len(unit["text"]) for unit in unique_units)
+    if evidence_chars > ROW_EVIDENCE_MAX_CHARS:
+        return {"active": True, "complete": False, "reason": "complete row evidence exceeds the compact budget",
+                "missing": [], "unlocated": [], "answer_info": answer_info}
+    if answer_info["mode"] == "records" and len(_row_evidence_entry_keys(answer_info)) > 1:
+        selected_units = list(selected_records.values())
+        if any(unit.get("kind") == "page_line" for unit in selected_units) and not _row_evidence_header_line(res, answer_info):
+            return {"active": True, "complete": False, "reason": "the table header row was not captured",
+                    "missing": [], "unlocated": [], "answer_info": answer_info}
+    return {"active": True, "complete": True, "answer_info": answer_info, "units": units,
+            "selected_records": selected_records, "field_selected": field_selected, "missing": [], "unlocated": []}
+
+
+def _row_evidence_compact_notes(res: dict) -> str:
+    notes = [str(note) for note in (res.get("grounding_notes") or [])[:8] if str(note).strip()]
+    if not notes:
+        return ""
+    return ("Grounding notes (Atlas matched these answer values in captured non-text or earlier-page evidence):\n"
+            + "\n".join(f"  - {note[:200]}" for note in notes) + "\n")
+
+
+def _row_evidence_observe_text(task: dict, res: dict, selection: dict) -> str:
+    answer_info = selection["answer_info"]
+    header = ""
+    if answer_info["mode"] == "records":
+        header = _row_evidence_header_line(res, answer_info)
+    context_lines = _row_evidence_context_lines(res, task, header)
+    rows_out = []
+    if context_lines:
+        rows_out.append("Page/header context:")
+        rows_out.extend(f"  [{kind}] {text}" for kind, text in context_lines)
+    if answer_info["mode"] == "records":
+        by_unit = {}
+        for record_index, unit in selection["selected_records"].items():
+            by_unit.setdefault(unit["index"], {"unit": unit, "refs": []})["refs"].append(str(record_index + 1))
+        rows_out.append("Record rows (one captured row for each returned record, deduplicated):")
+        for item in sorted(by_unit.values(), key=lambda x: int(x["refs"][0])):
+            refs = ", ".join(item["refs"])
+            unit = item["unit"]
+            rows_out.append(f"  [record {refs}; {unit['source']}] {unit['text']}")
+        coverage = f"all {len(answer_info['groups'])} records"
+    else:
+        by_unit = {}
+        for (record, field, _text), unit in selection["field_selected"].items():
+            by_unit.setdefault(unit["index"], {"unit": unit, "fields": []})
+            if field not in by_unit[unit["index"]]["fields"]:
+                by_unit[unit["index"]]["fields"].append(field)
+        rows_out.append("Field rows (the verbatim line/row containing each returned field, deduplicated):")
+        for item in sorted(by_unit.values(), key=lambda x: x["unit"]["index"]):
+            fields = ", ".join(repr(field) for field in item["fields"])
+            unit = item["unit"]
+            rows_out.append(f"  [fields {fields}; {unit['source']}] {unit['text']}")
+        coverage = f"all {len(answer_info['groups'][0])} fields"
+    evidence_block = "\n".join(rows_out)
+    return (f"Final URL: {res.get('final_url')}\nTitle: {res.get('final_title')}\nError: {res.get('error')}\n"
+            f"Answer returned: {_show(res.get('answer'))}\n{_row_evidence_compact_notes(res)}"
+            f"Exact row evidence ({coverage}; whitespace/case-flexible verbatim matches located by Atlas):\n"
+            f"{evidence_block}\n"
+            "The large generic page-text window is omitted because the rows above cover every returned scalar value. "
+            "A value not visible in these rows or the metadata above is not evidenced here.")
+
+
+def _row_evidence_fallback_note(selection: dict) -> str:
+    if not selection.get("active") or selection.get("complete"):
+        return ""
+
+    def fmt(entries):
+        parts = []
+        for entry in entries[:4]:
+            value = " ".join(str(entry.get("text") or "").split())[:90]
+            parts.append(f"{entry.get('path')} value {value!r}")
+        if len(entries) > 4:
+            parts.append(f"and {len(entries) - 4} more")
+        return "; ".join(parts)
+
+    lines = []
+    reason = str(selection.get("reason") or "").strip()
+    if reason:
+        lines.append("Row-evidence fallback: " + reason +
+                     "; using the generic captured page evidence instead. Any returned value not shown there is unverified.")
+    unlocated = selection.get("unlocated") or []
+    if unlocated:
+        lines.append("Returned value(s) not present verbatim in the captured final-page text or recorded evidence: "
+                     + fmt(unlocated))
+    elif selection.get("missing"):
+        lines.append("Returned value(s) not bound to one complete captured row/line: " + fmt(selection["missing"]))
+    return "\n" + "\n".join(lines) + "\n" if lines else ""
+
+
+def _legacy_verifier_input(task: dict, res: dict, spec: contract.StepSpec) -> str:
+    is_simple = (not absence_candidate(res, spec) and not res.get("evidence")
+                 and res.get("computation") is None and not res.get("downloads"))
+    lean_tight = is_simple and bool(answer_window(res, 1800) or _answer_contexts(res))
+    lean = lean_tight or _answer_located_for_verifier(res, 4500)
+    limit = 1800 if lean_tight else (4500 if lean else 12000)
+    tw = (task_window(res, task["task"], limit, width=600)
+          if (lean_tight and len(page_text(res)) > 12000)
+          else ("" if lean_tight else task_window(res, task["task"], limit)))
+    verify_res = res
+    focused_long_page = len(page_text(res)) > 12000
+    if focused_long_page:
+        answer = res.get("answer")
+        focus_budget = 8000
+        verify_res = {**res, "final_text": _focused_verify_excerpt(page_text(res), answer, task, focus_budget),
+                      "full_text": ""}
+        limit = max(limit, focus_budget)
+    return ("Task: " + str(task['task']) + chr(10)
+            + (f"Start URL: {task['start_url']}" + chr(10) if task.get("start_url") else "")
+            + (f"Answer format: {task['answer_format']}" + chr(10) if task.get("answer_format") else "")
+            + _contract_prompt(spec, verifier=True) + chr(10) + observe_text(verify_res, limit=limit) + tw)
+
+
+def build_verifier_input(task: dict, res: dict, spec: contract.StepSpec | None = None,
+                         row_evidence: bool | None = None) -> str:
+    """Pure verifier-input construction. The row-evidence experiment is explicit/env-gated; default is legacy."""
+    spec = spec or contract.StepSpec.from_task(task)
+    if row_evidence is None:
+        row_evidence = os.environ.get("ATLAS_VERIFY_ROW_EVIDENCE") == "1"
+    if not row_evidence:
+        return _legacy_verifier_input(task, res, spec)
+    selection = _row_evidence_select(task, res, spec)
+    if selection.get("complete"):
+        obs = _row_evidence_observe_text(task, res, selection)
+        return ("Task: " + str(task['task']) + chr(10)
+                + (f"Start URL: {task['start_url']}" + chr(10) if task.get("start_url") else "")
+                + (f"Answer format: {task['answer_format']}" + chr(10) if task.get("answer_format") else "")
+                + _contract_prompt(spec, verifier=True) + chr(10) + obs)
+    return _legacy_verifier_input(task, res, spec) + _row_evidence_fallback_note(selection)
+
+
 def evidence_error(res: dict, site: str) -> str | None:
     """Structural and provenance checks on the runtime evidence ledger. The live-page quote check happened inside
     rt at capture time; here defense-in-depth re-checks shape, host and sign-in provenance before trusting it."""
@@ -5204,26 +5606,7 @@ def _answer_located_for_verifier(res: dict, limit: int) -> bool:
 def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> dict:
     """Verifier call(s) on a finished run; an unreadable verdict is asked again, never counted as a fail."""
     spec = contract.StepSpec.from_task(task)
-    is_simple = (not absence_candidate(res, spec) and not res.get("evidence")
-                 and res.get("computation") is None and not res.get("downloads"))
-    lean_tight = is_simple and bool(answer_window(res, 1800) or _answer_contexts(res))
-    lean = lean_tight or _answer_located_for_verifier(res, 4500)
-    limit = 1800 if lean_tight else (4500 if lean else 12000)
-    tw = (task_window(res, task["task"], limit, width=600)
-          if (lean_tight and len(page_text(res)) > 12000)
-          else ("" if lean_tight else task_window(res, task["task"], limit)))
-    verify_res = res
-    focused_long_page = len(page_text(res)) > 12000
-    if focused_long_page:
-        answer = res.get("answer")
-        focus_budget = 8000
-        verify_res = {**res, "final_text": _focused_verify_excerpt(page_text(res), answer, task, focus_budget),
-                      "full_text": ""}
-        limit = max(limit, focus_budget)
-    vin = ("Task: " + str(task['task']) + chr(10)
-           + (f"Start URL: {task['start_url']}" + chr(10) if task.get("start_url") else "")
-           + (f"Answer format: {task['answer_format']}" + chr(10) if task.get("answer_format") else "")
-           + _contract_prompt(spec, verifier=True) + chr(10) + observe_text(verify_res, limit=limit) + tw)
+    vin = build_verifier_input(task, res, spec)
     max_out = 900 if isinstance(res.get("answer"), (dict, list)) else 500
     vj = {}
     for _ in range(2):
