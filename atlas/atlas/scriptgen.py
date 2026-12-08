@@ -72,7 +72,7 @@ Top level must define ONLY `def run(page, params):` (put any helpers inside `run
 When asked for a date, identifier, method name, or number, return the clean atomic value: "2009-10-01" not "3rd Edition, Patched at 2009-10-01"; "zero?" not "zero? → true or false".
 Use the site map and start-page structure below; do not explore.
 Return JSON {"reasoning": "", "shape": "...", "params": {"name": "value"}, "code": "def run(page, params):\\n ..."}.
-Leave "reasoning" empty ("") unless debugging a repair.
+Leave "reasoning" empty ("").
 Reuse rules:
 - params: every varying concrete entity, title, code, command, status code, year, number, query, form value or target
   URL component, copied VERBATIM from the task. Never parameterize hint prose (e.g. "the shipping policy description")
@@ -100,6 +100,10 @@ Rules:
 - Never return an ellipsis-truncated title or name ending in "..." or "…"; read the element's `title` attribute or open its detail page for the full text.
 - For extract_records, every field value must be a single verbatim string or number from the page (never a list/dict and never synthetic delimiters like ";").
   When extracting items from a bulleted list section (such as new features or libraries), collect ONLY direct top-level `li` elements of that section's `ul`/`ol` (e.g. `:scope > li` or `ul.children`), never `querySelectorAll('li')` which double-counts nested sub-bullets.
+- Directory/table listings: skip table header and parent-directory rows (`Name`, `Last modified`, `Size`, `Parent Directory`)
+  and preserve displayed timestamps verbatim, including the time portion (never drop `15:13` from `2018-12-30 15:13`).
+- List/array schema fields: whenever `output_schema` declares a field as a list/array (`"type": "array"` or
+  `field_types[k] == "list"`), ALWAYS return a JSON list `[...]` even when there is only 1 item (never return a bare string).
 - END ON THE PAGE SHOWING THE ANSWER (never navigate away after reading). A search-result URL is not that page: strip ?q=/?query=/?search= via goto() before reading.
 - Return the bare answer as str copied VERBATIM from that page (e.g. "1.8m", "v3.2.1"), never a composed/reformatted
   sentence. For a heading or section title, return ONLY the heading line itself (no following body text). For "how many..." counts return the numeric digit/integer (e.g. "4", not only a spelled-out word like "four"),
@@ -121,7 +125,8 @@ Rules:
   Never put `\\d`, `\\s`, `\\w` or `\\.` in a non-raw Python string.
 - Credentials: never invent a password. When the TASK itself gives one, type it as a string literal in the code (not via params);
   if sign-in is required without task credentials, raise RuntimeError("SIGN_IN_REQUIRED").
-- Stay on-site; no other imports/files/network calls; keep scripts concise (8-25 lines, <40 lines).
+- Stay on-site; no other imports/files/network calls. Write concise, compact Python (typically 12–30 lines):
+  no comments, no docstrings, minimal boilerplate; keep `"reasoning": ""`.
 - If the task asks to verify existence or abstain when absent and you confirm on the authoritative index/404 page that
   the target is missing, return {"found": False, "absent_target": "<target>", "evidence_span": "<exact raw substring from page>"}
   (never prepend a custom label or join multiple headings in evidence_span). Otherwise raise RuntimeError("why") instead of guessing."""
@@ -1296,6 +1301,57 @@ def _focused_list_answer_values(answer: list) -> list[str]:
     return out
 
 
+def _small_answer_record_lists(answer) -> list[list]:
+    """The primary small extraction list(s): a top-level <=25-item list, or <=25-item lists inside a dict."""
+    if isinstance(answer, list):
+        return [answer] if 0 < len(answer) <= 25 else []
+    if not isinstance(answer, dict):
+        return []
+    out = []
+
+    def walk(value) -> None:
+        if isinstance(value, list):
+            if 0 < len(value) <= 25:
+                out.append(value)
+            return
+        if isinstance(value, dict):
+            for item in value.values():
+                walk(item)
+
+    walk(answer)
+    return out
+
+
+def _focused_record_scalar_values(row) -> list[tuple[int, str]]:
+    if not isinstance(row, dict):
+        text = _flat_text("" if row is None else str(row))
+        return [(0, text)] if text else []
+    values = []
+    for position, value in enumerate(row.values()):
+        if isinstance(value, (dict, list)) or value is None:
+            continue
+        text = _flat_text(str(value))
+        if text:
+            values.append((position, text))
+    return values
+
+
+def _focused_distinctive_record_values(rows: list) -> list[list[str]]:
+    """Scalar values per small-list row, preferring non-trivial values not repeated by sibling rows."""
+    per_row = []
+    counts = Counter()
+    for row in rows:
+        values = _focused_record_scalar_values(row)
+        per_row.append(values)
+        counts.update({text for _position, text in values})
+    out = []
+    for values in per_row:
+        ordered = sorted(values, key=lambda item: (len(item[1]) < 3, counts[item[1]] > 1,
+                                                   -len(item[1]), item[0]))
+        out.append([text for _position, text in ordered])
+    return out
+
+
 def _focused_verify_excerpt(full_text: str, answer, task, max_chars: int = 8000) -> str:
     """Bounded verbatim excerpt: header plus tight windows around answer, section and task-term hits."""
     text = str(full_text or "")
@@ -1307,6 +1363,9 @@ def _focused_verify_excerpt(full_text: str, answer, task, max_chars: int = 8000)
     if len(text) <= max_chars:
         return text
     needles = []
+    small_record_lists = _small_answer_record_lists(answer)
+    small_rows = [row for rows in small_record_lists for row in rows]
+    small_record_mode = bool(small_rows)
 
     def add(x, kind):
         x = _flat_text(str(x or ""))
@@ -1321,7 +1380,7 @@ def _focused_verify_excerpt(full_text: str, answer, task, max_chars: int = 8000)
                 if flattened:
                     answer_values.append(flattened)
     elif isinstance(answer, list):
-        answer_values = _focused_list_answer_values(answer)
+        answer_values = [] if small_record_mode else _focused_list_answer_values(answer)
     else:
         flattened = _flat_text(str(answer or ""))
         if flattened:
@@ -1366,6 +1425,21 @@ def _focused_verify_excerpt(full_text: str, answer, task, max_chars: int = 8000)
             entries.append({"start": max(0, hit_start - radius), "end": min(len(text), hit_end + radius),
                             "priority": priority, "needle": index, "round": hit_order})
 
+    small_windows = []
+    if small_record_mode:
+        for values in _focused_distinctive_record_values(small_rows):
+            for value in values:
+                hits = verbatim_hits(value)
+                if not hits:
+                    continue
+                hit_start, hit_end = hits[0]
+                line_start = text.rfind("\n", 0, hit_start) + 1
+                line_end = text.find("\n", hit_end)
+                if line_end < 0:
+                    line_end = len(text)
+                small_windows.append((max(0, line_start - 120), min(len(text), line_end + 120)))
+                break
+
     def merged_cost(intervals) -> int:
         merged = []
         for start, end in sorted(intervals):
@@ -1391,7 +1465,12 @@ def _focused_verify_excerpt(full_text: str, answer, task, max_chars: int = 8000)
         used = after
         return True
 
+    for start, end in small_windows:
+        try_choose(start, end)
     try_choose(0, min(len(text), min(1200, max_chars // 4)))
+    if small_record_mode:
+        tail_width = min(800, max_chars // 5)
+        try_choose(max(0, len(text) - tail_width), len(text))
     for item in sorted(entries, key=lambda row: (row["priority"], row["round"], row["needle"], row["start"])):
         try_choose(item["start"], item["end"])
     if not chosen and entries:
@@ -2908,17 +2987,18 @@ def fix_shape(shape: str, fixed: dict) -> str:
 
 def _fresh_shape_name(shape: str, template: str | None, params: dict, task_text: str, start_url: str | None,
                       existing: dict) -> str:
-    """Fresh-writer shape name, salted deterministically by its start URL and again on collisions.
+    """Fresh-writer shape name, salted deterministically by its start URL and task, then again on collisions.
 
-    The same normalized task on the same canonical start URL may replace its earlier shape.  The same task on a
-    different start URL is a different shape identity even when the template and slot names coincide (multi-page
-    tasks often repeat one task text once per record URL).  Salting before the shapes table is read means two
-    concurrent fresh writers cannot pick the same unsalted key for different start URLs against an empty database."""
+    The same normalized task on the same canonical start URL may replace its earlier shape.  A different task or
+    start URL is a different shape identity even when the template and slot names coincide.  Salting before the
+    shapes table is read means concurrent fresh writers cannot pick one key for different tasks or start URLs
+    against an empty database."""
     task_norm = " ".join(str(task_text or "").lower().split())
     start_key = store.start_url_key(start_url)
     base_shape = shape
     if start_key:
-        start_tag = hashlib.sha1(start_key.encode("utf-8")).hexdigest()[:8]
+        identity = json.dumps([start_key, task_norm], separators=(",", ":"), ensure_ascii=False)
+        start_tag = hashlib.sha1(identity.encode("utf-8")).hexdigest()[:8]
         base_shape = f"{shape[:223]} [start {start_tag}]"
     shape = base_shape
     attempt_n = 0
@@ -2960,35 +3040,70 @@ def clean_answer(ans):
     return a
 
 
-def _list_field_counts(value, prefix: str = "") -> dict:
-    """Counts of every list-valued field in a structured answer, keyed by dotted field path."""
+def _contains_any_list(value) -> bool:
+    """Whether a JSON-like answer contains a list at any depth."""
+    if isinstance(value, list):
+        return True
+    return isinstance(value, dict) and any(_contains_any_list(item) for item in value.values())
+
+
+def _list_count_entries(value, path=()) -> list[dict]:
+    """Recursive list lengths under ``value``, excluding the root list itself (already stored as ``count``).
+
+    Paths are JSON-safe lists of dict keys and integer list indexes, so per-row nested fields such as
+    ``[0, "libs"]`` survive a store round trip without the ambiguity of dotted string paths."""
+    entries = []
+    if isinstance(value, list):
+        if path:
+            entries.append({"path": list(path), "count": len(value)})
+        for index, item in enumerate(value):
+            entries.extend(_list_count_entries(item, path + (index,)))
+        return entries
+    if isinstance(value, dict):
+        for key, item in value.items():
+            entries.extend(_list_count_entries(item, path + (str(key),)))
+    return entries
+
+
+def _format_list_count_path(path) -> str:
+    """Human-readable legacy spelling of a structured list-count path (``[0].libs``, ``meta.authors``)."""
+    out = ""
+    for part in path:
+        if isinstance(part, int) and not isinstance(part, bool):
+            out += f"[{part}]"
+        else:
+            out += ("." if out else "") + str(part)
+    return out
+
+
+def _list_field_counts(value) -> dict:
+    """Counts of every nested list in a structured answer, keyed by legacy dotted/indexed field path."""
     counts = {}
-    if not isinstance(value, dict):
-        return counts
-    for key, item in value.items():
-        name = str(key)
-        path = f"{prefix}.{name}" if prefix else name
-        if isinstance(item, list):
-            counts[path] = len(item)
-        elif isinstance(item, dict):
-            counts.update(_list_field_counts(item, path))
+    for entry in _list_count_entries(value):
+        counts.setdefault(_format_list_count_path(entry["path"]), entry["count"])
     return counts
+
+
+def _add_list_count_metadata(sig: dict, ans) -> dict:
+    entries = _list_count_entries(ans)
+    if entries:
+        sig["list_count_paths"] = entries
+        sig["list_field_counts"] = _list_field_counts(ans)
+    return sig
 
 
 def answer_sig(ans) -> dict:
     """The form of an accepted answer: punctuation around it, whether it is a number, its size. Compared on reuse.
     A structured answer has one form per field."""
     if isinstance(ans, list):
-        return {"records": True, "fields": sorted(ans[0].keys()) if ans and isinstance(ans[0], dict) else [],
-                "count": len(ans)}
+        return _add_list_count_metadata(
+            {"records": True, "fields": sorted(ans[0].keys()) if ans and isinstance(ans[0], dict) else [],
+             "count": len(ans)}, ans)
     if isinstance(ans, dict):
         sig = {"fields": {k: ({"scalar_list": True, "count": len(v)}
                               if isinstance(v, list) and not any(isinstance(x, dict) for x in v) else answer_sig(v))
                           for k, v in ans.items()}}
-        counts = _list_field_counts(ans)
-        if counts:
-            sig["list_field_counts"] = counts
-        return sig
+        return _add_list_count_metadata(sig, ans)
     a = " ".join(str(ans or "").split())
     kind = ("number" if re.fullmatch(r"[\d.,]+", a)
             else "bool" if a.casefold() in ("true", "false")
@@ -2999,33 +3114,58 @@ def answer_sig(ans) -> dict:
 
 
 def _observed_redirect_pairs(res: dict) -> list[list[str]]:
-    """Compact ``[from, to]`` pairs proven by observed 3xx main-frame document responses."""
-    rows: list[tuple[str, int]] = []
+    """Compact ``[from, to]`` pairs proven by explicit redirect parentage only.
+
+    Document-response array adjacency is not redirect evidence: an unrelated navigation may be the next row.
+    Only an explicit ``redirect_chain`` (or equivalent chain field) or a terminal row's ``redirected_from`` /
+    ``redirect_from`` parent may equate two start-URL spellings."""
+    def url_text(value) -> str:
+        if isinstance(value, str):
+            return value.strip()
+        if isinstance(value, dict):
+            for key in ("url", "to", "target", "href"):
+                text = url_text(value.get(key))
+                if text:
+                    return text
+        return ""
+
+    def add_pair(pairs: list[list[str]], source, target) -> None:
+        source_text, target_text = url_text(source), url_text(target)
+        pair = [source_text, target_text]
+        if source_text and target_text and source_text != target_text and pair not in pairs:
+            pairs.append(pair)
+
+    def add_chain(pairs: list[list[str]], chain) -> None:
+        urls = [url_text(item) for item in chain if url_text(item)]
+        for source, target in zip(urls, urls[1:]):
+            add_pair(pairs, source, target)
+
+    rows = []
     raw_rows = res.get("document_responses") if isinstance(res, dict) else []
     for row in raw_rows if isinstance(raw_rows, (list, tuple)) else ():
-        if not isinstance(row, dict) or not row.get("url"):
-            continue
-        try:
-            status = int(row.get("status") or 0)
-        except (TypeError, ValueError):
-            status = 0
-        rows.append((str(row["url"]), status))
+        if isinstance(row, dict) and row.get("url"):
+            rows.append(row)
     final = res.get("final_document_response") if isinstance(res, dict) else None
     if isinstance(final, dict) and final.get("url"):
-        try:
-            final_status = int(final.get("status") or 0)
-        except (TypeError, ValueError):
-            final_status = 0
-        final_row = (str(final["url"]), final_status)
-        if not rows or rows[-1] != final_row:
-            rows.append(final_row)
+        rows.append(final)
+
     pairs: list[list[str]] = []
-    for index in range(len(rows) - 1):
-        source, status = rows[index]
-        target = rows[index + 1][0]
-        pair = [source, target]
-        if 300 <= status < 400 and target and target != source and pair not in pairs:
-            pairs.append(pair)
+    for row in rows:
+        for key in ("redirect_chain", "redirected_from_chain", "redirects"):
+            chain = row.get(key)
+            if isinstance(chain, (list, tuple)):
+                add_chain(pairs, chain)
+                break
+        for key in ("redirected_from", "redirect_from"):
+            if row.get(key):
+                add_pair(pairs, row.get(key), row.get("url"))
+                break
+    if isinstance(res, dict):
+        for key in ("redirect_chain", "redirected_from_chain", "redirects"):
+            chain = res.get(key)
+            if isinstance(chain, (list, tuple)):
+                add_chain(pairs, chain)
+                break
     return pairs[:8]
 
 
@@ -3057,7 +3197,7 @@ def answer_contract_sig(sig: dict, res: dict) -> dict:
         absence = dict(res["verified_absence"])
         out["verified_absence"] = {k: absence.get(k) for k in ("query", "evidence_span", "scope", "url")
                                    if absence.get(k) is not None}
-    if out.get("records"):
+    if out.get("records") or _contains_any_list(res.get("answer")):
         line_count, link_count = _page_baseline_counts(res)
         out["_page_line_count"] = line_count
         out["_page_link_count"] = link_count
@@ -3185,28 +3325,87 @@ def _nested_signature_list_shrunk(sig: dict, ans) -> bool:
     return False
 
 
+def _list_count_path_value(ans, path) -> tuple[object, bool]:
+    """The value at a structured list-count path, plus whether any path segment is missing."""
+    current = ans
+    for part in path:
+        if isinstance(part, int) and not isinstance(part, bool):
+            if isinstance(current, list) and 0 <= part < len(current):
+                current = current[part]
+            else:
+                return None, True
+        else:
+            key = str(part)
+            if isinstance(current, dict) and key in current:
+                current = current[key]
+            else:
+                return None, True
+    return current, False
+
+
+def _recorded_list_count_paths_shrunk(entries, ans) -> bool:
+    for entry in entries if isinstance(entries, list) else ():
+        if not isinstance(entry, dict):
+            continue
+        count = entry.get("count")
+        path = entry.get("path")
+        if not isinstance(count, int) or isinstance(count, bool) or count <= 0 or not isinstance(path, list):
+            continue
+        current, missing = _list_count_path_value(ans, path)
+        if missing or not isinstance(current, list) or len(current) < count:
+            return True
+    return False
+
+
+def _parse_legacy_list_count_path(text: str) -> list:
+    """Parse the legacy dotted/indexed list-count spelling used before structured JSON paths."""
+    parts, buf = [], ""
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if char == ".":
+            if buf:
+                parts.append(buf)
+                buf = ""
+        elif char == "[":
+            end = text.find("]", index + 1)
+            if end > index + 1 and text[index + 1:end].isdigit():
+                if buf:
+                    parts.append(buf)
+                    buf = ""
+                parts.append(int(text[index + 1:end]))
+                index = end
+            else:
+                buf += char
+        else:
+            buf += char
+        index += 1
+    if buf:
+        parts.append(buf)
+    return parts
+
+
 def _recorded_list_field_shrunk(sig: dict, ans) -> bool:
-    """Compare the compact dotted-path list-field counts stored on newer verified bindings."""
-    counts = sig.get("list_field_counts") if isinstance(sig, dict) else None
+    """Compare recursive list counts stored on a verified binding, including per-row nested lists."""
+    if not isinstance(sig, dict):
+        return False
+    entries = sig.get("list_count_paths")
+    if isinstance(entries, list) and entries:
+        return _recorded_list_count_paths_shrunk(entries, ans)
+    counts = sig.get("list_field_counts")
     if not isinstance(counts, dict):
         return False
     for path, count in counts.items():
         if not isinstance(count, int) or isinstance(count, bool) or count <= 0:
             continue
-        current, missing = ans, False
-        for part in str(path).split("."):
-            if isinstance(current, dict) and part in current:
-                current = current[part]
-            else:
-                missing = True
-                break
+        current, missing = _list_count_path_value(ans, _parse_legacy_list_count_path(str(path)))
         if missing or not isinstance(current, list) or len(current) < count:
             return True
     return False
 
 
 def _exact_record_count_shrunk(sig: dict, ans) -> bool:
-    """Whether a replay returned fewer outermost rows or nested list-field items than verification recorded."""
+    """Whether a replay returned fewer outermost rows or nested list items than verification recorded."""
     if not isinstance(sig, dict):
         return False
     if isinstance(ans, list) and sig.get("records"):
@@ -3214,6 +3413,17 @@ def _exact_record_count_shrunk(sig: dict, ans) -> bool:
         if isinstance(count, int) and not isinstance(count, bool) and len(ans) < count:
             return True
     return _recorded_list_field_shrunk(sig, ans) or _nested_signature_list_shrunk(sig, ans)
+
+
+def _page_counts_grew(sig: dict, res: dict) -> bool:
+    """Whether unique page-text lines or final links increased since the verified list answer was captured."""
+    if not isinstance(sig, dict) or not isinstance(res, dict):
+        return False
+    old_lines, old_links = sig.get("_page_line_count"), sig.get("_page_link_count")
+    new_lines, new_links = _page_baseline_counts(res)
+    lines_grew = (isinstance(old_lines, int) and not isinstance(old_lines, bool) and new_lines > old_lines)
+    links_grew = (isinstance(old_links, int) and not isinstance(old_links, bool) and new_links > old_links)
+    return lines_grew or links_grew
 
 
 def _records_page_grew_without_answer(sig: dict, res: dict) -> bool:
@@ -3224,11 +3434,16 @@ def _records_page_grew_without_answer(sig: dict, res: dict) -> bool:
     ans = res.get("answer")
     if not (isinstance(count, int) and not isinstance(count, bool) and isinstance(ans, list) and len(ans) <= count):
         return False
-    old_lines, old_links = sig.get("_page_line_count"), sig.get("_page_link_count")
-    new_lines, new_links = _page_baseline_counts(res)
-    lines_grew = (isinstance(old_lines, int) and not isinstance(old_lines, bool) and new_lines > old_lines)
-    links_grew = (isinstance(old_links, int) and not isinstance(old_links, bool) and new_links > old_links)
-    return lines_grew or links_grew
+    return _page_counts_grew(sig, res)
+
+
+def _signature_has_list_shape(sig: dict) -> bool:
+    if not isinstance(sig, dict):
+        return False
+    if sig.get("records") or sig.get("scalar_list") or sig.get("list_count_paths") or sig.get("list_field_counts"):
+        return True
+    fields = sig.get("fields")
+    return isinstance(fields, dict) and any(_signature_has_list_shape(subsig) for subsig in fields.values())
 
 
 def _warm_list_completeness_risk(sig: dict, res: dict) -> str | None:
@@ -3236,8 +3451,8 @@ def _warm_list_completeness_risk(sig: dict, res: dict) -> str | None:
     ans = res.get("answer") if isinstance(res, dict) else None
     if _exact_record_count_shrunk(sig, ans):
         return "list count shrank below the verified count; browser verification required"
-    if _records_page_grew_without_answer(sig, res):
-        return "page content grew without the extracted record list growing; browser verification required"
+    if _signature_has_list_shape(sig) and _page_counts_grew(sig, res):
+        return "page content grew after the verified list answer; browser verification required"
     return None
 
 

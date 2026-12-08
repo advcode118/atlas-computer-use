@@ -64,6 +64,41 @@ def test_focused_verify_excerpt_tiny_word_is_never_substring_matched():
     assert "ca - ca command description row 1" in excerpt
 
 
+def test_focused_verify_excerpt_includes_every_small_record_even_late_row():
+    rows = [
+        {"filename": "proj-6.0.0.tar.gz", "modified": "2018-12-30 15:13", "size": "110"},
+        {"filename": "proj-7.0.0.tar.gz", "modified": "2019-01-30 15:13", "size": "120"},
+        {"filename": "proj-8.0.0.tar.gz", "modified": "2020-01-30 15:13", "size": "130"},
+        {"filename": "proj-9.0.0.tar.gz", "modified": "2021-01-30 15:13", "size": "140"},
+    ]
+
+    def pad(text, position):
+        n = 0
+        while len(text) < position:
+            remaining = position - len(text)
+            line = f"ordinary filler directory row {n:04d} neutral\n"
+            n += 1
+            text += line if len(line) <= remaining else line[:remaining - 1] + "\n"
+        return text
+
+    text = "Name Last modified Size\nParent Directory\n"
+    positions = [1000, 8000, 15000, 22000]
+    for position, row in zip(positions, rows):
+        text = pad(text, position)
+        text += f"{row['filename']} {row['modified']} {row['size']}\n"
+    assert [text.index(row["filename"]) for row in rows] == positions
+    while len(text) < 25000:
+        text += "trailing ordinary filler row neutral\n"
+    assert len(text) >= 25000
+
+    for answer in (rows, {"files": rows}):
+        excerpt = sg._focused_verify_excerpt(text, answer, {"task": "Extract the four release files"}, max_chars=8000)
+        assert len(excerpt) <= 8000
+        for row in rows:
+            assert row["filename"] in excerpt
+            assert row["modified"] in excerpt
+
+
 def _static_probe(monkeypatch, content_type, body, final_url=None):
     def probe(url, timeout=10.0, include_body=False, allowed_hosts=None):
         if url.endswith("/robots.txt"):

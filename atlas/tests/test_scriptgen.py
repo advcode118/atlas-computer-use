@@ -554,8 +554,8 @@ def _record_replay_env(monkeypatch, tmp_path, replay_rows):
     return task, calls
 
 
-@pytest.mark.parametrize("row_count, verify_calls", [(1, 1), (2, 0), (3, 0)])
-def test_exact_record_replay_verifies_only_a_shrinking_list(monkeypatch, tmp_path, row_count, verify_calls):
+@pytest.mark.parametrize("row_count, verify_calls", [(1, 1), (2, 0), (3, 1)])
+def test_exact_record_replay_verifies_a_shrinking_list_or_page_growth(monkeypatch, tmp_path, row_count, verify_calls):
     rows = [{"title": "Alpha", "version": "1"}, {"title": "Beta", "version": "2"},
             {"title": "Gamma", "version": "3"}][:row_count]
     task, calls = _record_replay_env(monkeypatch, tmp_path, rows)
@@ -602,6 +602,20 @@ def test_concurrent_empty_snapshot_fresh_shape_names_are_start_url_distinct():
     ]
     assert names[0] != names[1]
     assert store.shape_key(names[0], template, params) != store.shape_key(names[1], template, params)
+
+
+def test_concurrent_empty_snapshot_fresh_shape_names_are_task_distinct_on_same_start_url():
+    shape = "price of {item}"
+    params = {"item": "ignored-example-value"}
+    template = "price-page"
+    start = "https://shop.test/items"
+    empty_snapshot = {}
+    alpha = sg._fresh_shape_name(shape, template, params, "Price of Alpha", start, empty_snapshot)
+    beta = sg._fresh_shape_name(shape, template, params, "Price of Beta", start, empty_snapshot)
+    alpha_repeat = sg._fresh_shape_name(shape, template, params, "  price   of alpha ", start, empty_snapshot)
+    assert alpha != beta
+    assert alpha == alpha_repeat
+    assert store.shape_key(alpha, template, params) != store.shape_key(beta, template, params)
 
 
 def test_http_replay_lookup_uses_effective_mapped_start(monkeypatch):
