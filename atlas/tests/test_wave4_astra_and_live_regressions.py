@@ -862,6 +862,12 @@ def test_live_date_interval_label_forms_ground_and_trivial_aggregates_do_not():
     l1, l2, l3 = "'1.2.3_to_1.2.8'", "'1.2.8_to_1.2.11'", "'1.2.11_to_1.3'"
     assert prov(f"{l1} if {ab} > {bc} else {l2}") == "G"
     assert prov(f"{l1} if {ab} >= max([{bc}, {ce}]) else {l2} if {bc} >= {ce} else {l3}") == "G"
+    # v4 S1 (netlib) form: site-specific date text parsed with an explicit constant strptime format.
+    sab = "date_diff_days(date_iso(strptime(d['b'], '%d %b %Y')), date_iso(strptime(d['a'], '%d %B %Y')))"
+    sbc = "date_diff_days(strptime(d['c'], '%d %b %Y'), strptime(d['b'], '%d %b %Y'))"
+    assert prov(f"{l1} if {sab} > {sbc} else {l2}") == "G"
+    same = "date_diff_days(strptime(d['b'], '%d %b %Y'), strptime(d['b'], '%d %b %Y'))"
+    assert prov(f"{l1} if {same} < {sbc} else {l2}") != "G"
     for trivial in (f"{l1} if {ab} >= max([{ab}, {bc}]) else {l2}",
                     f"{l1} if {ab} <= min([{bc}, {ab}]) else {l2}",
                     f"{l1} if {ab} > {ab} else {l2}",

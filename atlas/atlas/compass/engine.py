@@ -1222,9 +1222,16 @@ def _grounded_operand_kind(
             a0, a1 = expr.args[0], expr.args[1]
 
             def _date_arg_ok(arg: ast.AST) -> bool:
-                # A direct grounded ref, or `date_iso(<direct grounded ref>)` (the live planners' normal form).
+                # A direct grounded ref, optionally wrapped as `date_iso(...)` and/or `strptime(..., '<const fmt>')`
+                # (the live planners' normal forms for ISO and site-specific date text).
                 if (isinstance(arg, ast.Call) and isinstance(arg.func, ast.Name) and arg.func.id == "date_iso"
                         and len(arg.args) == 1 and not arg.keywords):
+                    arg = arg.args[0]
+                if (isinstance(arg, ast.Call) and isinstance(arg.func, ast.Name) and arg.func.id == "strptime"
+                        and len(arg.args) == 2 and not arg.keywords):
+                    fmt = _const_comparable_val(arg.args[1], names, const_inputs)
+                    if not (fmt and fmt[0] == "const" and isinstance(fmt[1], str) and "%" in fmt[1]):
+                        return False
                     arg = arg.args[0]
                 return _grounded_ref_only(arg, names, const_inputs, container_inputs)
 
