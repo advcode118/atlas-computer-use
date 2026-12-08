@@ -69,6 +69,9 @@ EXPECTED_HELDOUT_V3_GRADER_SHA256 = "8fd58308f8d559837d28133a48cc634d063332a7a39
 EXPECTED_HELDOUT_V4_SUITE_SHA256 = "dfa73af05ce3b159cf361de73bf4ce22977229c5360513107a1aed7a99be5f8e"
 EXPECTED_HELDOUT_V4_MANIFEST_SHA256 = "2329999ffed982d646d7bea700d70b947949a2cebf62ad81b23e6203885f1a60"
 EXPECTED_HELDOUT_V4_GRADER_SHA256 = "03c496373841e1a51a4486f1d053c6d86450157f9717076b8222018c58e6f187"
+EXPECTED_HELDOUT_V5_SUITE_SHA256 = "2e6c7c0564e82c856adf2389c8c46f9256cdb7d3fc79db154643ee2854bfc3ec"
+EXPECTED_HELDOUT_V5_MANIFEST_SHA256 = "264f9bcec3c52dc2eb6acff077caabd9dfa7d0ed31c59f5ba91f55228555c632"
+EXPECTED_HELDOUT_V5_GRADER_SHA256 = "643e8deb86d57d3aeb90ad2f31442e99dd8ef3309402ec60660e58cdb7057b6e"
 TRUSTED_SUITES: dict[str, dict[str, Any]] = {
     "dev": {
         "directory": HERE,
@@ -146,6 +149,22 @@ TRUSTED_SUITES: dict[str, dict[str, Any]] = {
         "overlay_grader_file": "heldout_grader.py",
         "overlay_grader_sha256": EXPECTED_HELDOUT_V4_GRADER_SHA256,
         "overlay_grader_sha256_pin": "EXPECTED_HELDOUT_V4_GRADER_SHA256",
+    },
+    "heldout_v5": {
+        "directory": HERE.parent / "compass_heldout_v5",
+        "suite_file": "compass_heldout_v5.json",
+        "manifest_file": "compass_heldout_v5.sha256",
+        "grader_file": "triager_grader.py",
+        "grader_directory": HERE,
+        "suite_sha256": EXPECTED_HELDOUT_V5_SUITE_SHA256,
+        "manifest_sha256": EXPECTED_HELDOUT_V5_MANIFEST_SHA256,
+        "grader_sha256": EXPECTED_GRADER_SHA256,
+        "suite_sha256_pin": "EXPECTED_HELDOUT_V5_SUITE_SHA256",
+        "manifest_sha256_pin": "EXPECTED_HELDOUT_V5_MANIFEST_SHA256",
+        "grader_sha256_pin": "EXPECTED_GRADER_SHA256",
+        "overlay_grader_file": "heldout_grader.py",
+        "overlay_grader_sha256": EXPECTED_HELDOUT_V5_GRADER_SHA256,
+        "overlay_grader_sha256_pin": "EXPECTED_HELDOUT_V5_GRADER_SHA256",
     },
 }
 BASELINE_COMMIT = "bf839669fe9ac260fb8c7677724fe4384c548711"
