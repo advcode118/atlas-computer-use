@@ -14,6 +14,8 @@ auto-mapped (map that login state explicitly).
 """
 from __future__ import annotations
 
+import bisect
+import heapq
 import inspect
 import json
 import os
@@ -21,6 +23,7 @@ import re
 import threading
 import time
 from collections import defaultdict
+from functools import lru_cache
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlparse
 
@@ -127,19 +130,27 @@ _STATIC_SENSITIVE_HIDDEN = re.compile(
 _STATIC_ARTIFACT_EXT = re.compile(
     r"\.(pdf|zip|tar|gz|tgz|bz2|xz|7z|rar|csv|tsv|xls|xlsx|doc|docx|ppt|pptx|mp3|mp4|avi|mov|iso|dmg|exe|msi)(?:[?#]|$)",
     re.I)
+_STATIC_SIMPLE_RELATIVE_HREF = re.compile(r"^[A-Za-z0-9._%+~-]+$")
+_DISPLAY_NONE = re.compile(r"(?i)(?:^|;)\s*display\s*:\s*none\b")
+_VISIBILITY_HIDDEN = re.compile(r"(?i)(?:^|;)\s*visibility\s*:\s*hidden\b")
+_CHROME_CLASSES = {"vector-menu", "vector-dropdown", "mw-portlet"}
+
+
+_WS_RE = re.compile(r"\s+")
 
 
 def _cut(text: str, n: int = 120) -> str:
-    text = re.sub(r"\s+", " ", text or "").strip()
+    text = _WS_RE.sub(" ", text or "").strip()
     return text if len(text) <= n else text[:n] + "…"
 
 
 def _ws(text: str) -> str:
-    return re.sub(r"\s+", " ", text or "").strip()
+    return _WS_RE.sub(" ", text or "").strip()
 
 
 class _HTMLNode:
-    __slots__ = ("tag", "attrs", "parent", "children", "text_parts")
+    __slots__ = ("tag", "attrs", "parent", "children", "text_parts", "hidden", "chromeish",
+                 "classes_cache", "one_cache", "text_cache", "text_all_cache", "cache", "order", "subtree_end")
 
     def __init__(self, tag: str, attrs: dict | None = None, parent: "_HTMLNode | None" = None):
         self.tag = tag
@@ -147,6 +158,27 @@ class _HTMLNode:
         self.parent = parent
         self.children: list[_HTMLNode] = []
         self.text_parts: list[str] = []
+        attrs = self.attrs
+        if attrs:
+            aria_hidden = attrs.get("aria-hidden")
+            style = attrs.get("style", "")
+            own_hidden = ("hidden" in attrs or (aria_hidden is not None and aria_hidden.lower() == "true")
+                          or bool(style and (_DISPLAY_NONE.search(style) or _VISIBILITY_HIDDEN.search(style))))
+            class_text = attrs.get("class", "")
+            own_chrome = (tag in ("nav", "form", "label") or attrs.get("role") == "navigation"
+                          or bool(class_text and (set(class_text.split()) & _CHROME_CLASSES)))
+        else:
+            own_hidden = False
+            own_chrome = tag in ("nav", "form", "label")
+        self.hidden = bool(own_hidden or (parent.hidden if parent is not None else False))
+        self.chromeish = bool(own_chrome or (parent.chromeish if parent is not None else False))
+        self.classes_cache = None
+        self.one_cache = None
+        self.text_cache = None
+        self.text_all_cache = None
+        self.cache = None
+        self.order = 0
+        self.subtree_end = 0
 
 
 class _StaticHTMLParser(HTMLParser):
@@ -156,9 +188,41 @@ class _StaticHTMLParser(HTMLParser):
         self.stack = [self.root]
         self.has_script = False
 
+    def updatepos(self, i, j):
+        return j
+
+    def parse_starttag(self, i):
+        rawdata = self.rawdata
+        endpos = rawdata.find(">", i + 1)
+        if endpos > i + 1:
+            name = rawdata[i + 1:endpos]
+            if name.isascii() and name.isalnum() and name[0].isalpha():
+                tag = name.lower()
+                self._HTMLParser__starttag_text = rawdata[i:endpos + 1]
+                self.lasttag = tag
+                self.handle_starttag(tag, [])
+                if (tag in self.CDATA_CONTENT_ELEMENTS or (self.scripting and tag == "noscript")
+                        or tag == "plaintext"):
+                    self.set_cdata_mode(tag, escapable=False)
+                elif tag in self.RCDATA_CONTENT_ELEMENTS:
+                    self.set_cdata_mode(tag, escapable=True)
+                return endpos + 1
+        return super().parse_starttag(i)
+
+    def parse_endtag(self, i):
+        rawdata = self.rawdata
+        endpos = rawdata.find(">", i + 2)
+        if endpos > i + 2:
+            name = rawdata[i + 2:endpos]
+            if name.isascii() and name.isalnum() and name[0].isalpha():
+                self.handle_endtag(name.lower())
+                self.clear_cdata_mode()
+                return endpos + 1
+        return super().parse_endtag(i)
+
     def handle_starttag(self, tag, attrs):
         tag = tag.lower()
-        clean = {str(k).lower(): ("" if v is None else str(v)) for k, v in attrs}
+        clean = {k.lower(): ("" if v is None else v) for k, v in attrs}
         node = _HTMLNode(tag, clean, self.stack[-1])
         self.stack[-1].children.append(node)
         if tag == "script":
@@ -168,7 +232,7 @@ class _StaticHTMLParser(HTMLParser):
 
     def handle_startendtag(self, tag, attrs):
         tag = tag.lower()
-        clean = {str(k).lower(): ("" if v is None else str(v)) for k, v in attrs}
+        clean = {k.lower(): ("" if v is None else v) for k, v in attrs}
         self.stack[-1].children.append(_HTMLNode(tag, clean, self.stack[-1]))
         if tag == "script":
             self.has_script = True
@@ -185,9 +249,12 @@ class _StaticHTMLParser(HTMLParser):
 
 
 def _elements(node: _HTMLNode):
-    for child in node.children:
+    stack = list(reversed(node.children))
+    while stack:
+        child = stack.pop()
         yield child
-        yield from _elements(child)
+        if child.children:
+            stack.extend(reversed(child.children))
 
 
 def _contains(node: _HTMLNode, other: _HTMLNode) -> bool:
@@ -200,51 +267,78 @@ def _contains(node: _HTMLNode, other: _HTMLNode) -> bool:
 
 
 def _hidden(node: _HTMLNode) -> bool:
-    cur = node
-    while cur is not None:
-        attrs = cur.attrs
-        style = attrs.get("style", "")
-        if ("hidden" in attrs or attrs.get("aria-hidden", "").lower() == "true"
-                or re.search(r"(?i)(?:^|;)\s*display\s*:\s*none\b", style)
-                or re.search(r"(?i)(?:^|;)\s*visibility\s*:\s*hidden\b", style)):
-            return True
-        cur = cur.parent
-    return False
+    return node.hidden
 
 
 def _text(node: _HTMLNode, include_hidden: bool = False) -> str:
-    parts = []
-
-    def walk(cur):
-        if cur.tag in _STATIC_SKIP_TEXT or (not include_hidden and _hidden(cur)):
-            return
-        parts.extend(cur.text_parts)
-        for child in cur.children:
-            walk(child)
-
+    cached = node.text_all_cache if include_hidden else node.text_cache
+    if cached is not None:
+        return cached
     if node.tag != "#document" and (node.tag in _STATIC_SKIP_TEXT or (not include_hidden and _hidden(node))):
         return ""
-    parts.extend(node.text_parts)
-    for child in node.children:
-        walk(child)
-    return _ws(" ".join(parts))
+    stack = [(node, False)]
+    computed = {}
+    while stack:
+        cur, exiting = stack.pop()
+        cur_cached = cur.text_all_cache if include_hidden else cur.text_cache
+        if cur_cached is not None:
+            continue
+        if not exiting:
+            if cur is not node and cur.tag != "#document" and (
+                    cur.tag in _STATIC_SKIP_TEXT or (not include_hidden and _hidden(cur))):
+                if include_hidden:
+                    cur.text_all_cache = ""
+                else:
+                    cur.text_cache = ""
+                continue
+            stack.append((cur, True))
+            for child in reversed(cur.children):
+                child_cached = child.text_all_cache if include_hidden else child.text_cache
+                if child_cached is None:
+                    stack.append((child, False))
+            continue
+        parts = list(cur.text_parts)
+        for child in cur.children:
+            child_text = child.text_all_cache if include_hidden else child.text_cache
+            if child_text is None:
+                child_text = computed.get(child, "")
+            if child_text:
+                parts.append(child_text)
+        text = _ws(" ".join(parts))
+        if len(text) <= 4096 or not cur.children:
+            if include_hidden:
+                cur.text_all_cache = text
+            else:
+                cur.text_cache = text
+        else:
+            computed[cur] = text
+    result = node.text_all_cache if include_hidden else node.text_cache
+    return result if result is not None else computed.get(node, "")
+
+
+_BAD_CLASS = re.compile(r"\d{4,}|^(active|selected|hover|focus|open|current|visible|hidden|js-)", re.I)
+_GENERATED_CLASS = re.compile(r"^[a-z]{1,3}-[A-Za-z0-9]{5,}$")
+_ID_PREFIX = re.compile(r"^[a-z]{0,3}")
+_GENERATED_ID_SHAPE = re.compile(r"^[a-z]{0,3}[A-Za-z0-9]{1,6}$")
+_ID_UPPER_DIGIT = re.compile(r"[A-Z0-9]")
+_ID_LOWER_ONLY = re.compile(r"^[a-z]+$")
+_ID_SEP = re.compile(r"[-_]")
+_BAD_ID = re.compile(r"\d{3,}|^[0-9]|[:.]")
 
 
 def _ok_class(c: str) -> bool:
-    return bool(c and len(c) < 40
-                and not re.search(r"\d{4,}|^(active|selected|hover|focus|open|current|visible|hidden|js-)", c, re.I)
-                and not re.match(r"^[a-z]{1,3}-[A-Za-z0-9]{5,}$", c))
+    return bool(c and len(c) < 40 and not _BAD_CLASS.search(c) and not _GENERATED_CLASS.match(c))
 
 
 def _generated_id(id_: str) -> bool:
-    stripped = re.sub(r"^[a-z]{0,3}", "", id_)
-    return bool(re.match(r"^[a-z]{0,3}[A-Za-z0-9]{1,6}$", id_) and re.search(r"[A-Z0-9]", stripped)
-                and not re.match(r"^[a-z]+$", id_))
+    stripped = _ID_PREFIX.sub("", id_)
+    return bool(_GENERATED_ID_SHAPE.match(id_) and _ID_UPPER_DIGIT.search(stripped)
+                and not _ID_LOWER_ONLY.match(id_))
 
 
 def _ok_id(id_: str) -> bool:
-    return bool(id_ and len(id_) < 50 and (len(id_) >= 5 or re.search(r"[-_]", id_))
-                and not re.search(r"\d{3,}|^[0-9]|[:.]", id_) and not _generated_id(id_))
+    return bool(id_ and len(id_) < 50 and (len(id_) >= 5 or _ID_SEP.search(id_))
+                and not _BAD_ID.search(id_) and not _generated_id(id_))
 
 
 def _css_ident(value: str) -> str:
@@ -261,18 +355,34 @@ def _css_ident(value: str) -> str:
 
 
 def _classes(node: _HTMLNode) -> list[str]:
-    return [c for c in (node.attrs.get("class") or "").split() if _ok_class(c)]
+    if node.classes_cache is None:
+        node.classes_cache = [c for c in (node.attrs.get("class") or "").split() if _ok_class(c)]
+    return node.classes_cache
 
 
 def _one(node: _HTMLNode) -> str:
+    if node.one_cache is not None:
+        return node.one_cache
     tag = node.tag
+    if not node.attrs:
+        node.one_cache = tag
+        return tag
     id_ = node.attrs.get("id", "")
     if _ok_id(id_):
-        return tag + "#" + _css_ident(id_)
-    cls = "".join("." + _css_ident(c) for c in _classes(node)[:2])
-    return tag + cls
+        node.one_cache = tag + "#" + _css_ident(id_)
+    else:
+        cls = "".join("." + _css_ident(c) for c in _classes(node)[:2])
+        node.one_cache = tag + cls
+    return node.one_cache
 
 
+_CSS_ESCAPE = re.compile(r"\\([0-9a-fA-F]{1,6})\s?|\\(.)")
+_SIMPLE_SELECTOR = re.compile(r"^([a-zA-Z][a-zA-Z0-9_-]*)?((?:[#.](?:\\.|[^.#\s>]+))*)$")
+_SIMPLE_TOKEN = re.compile(r"([#.])((?:\\.|[^.#\s>])+)")
+_SEMANTIC_ANCESTORS = {"main", "article", "header", "footer", "nav", "aside", "table", "form", "ul", "ol", "dl", "section"}
+
+
+@lru_cache(maxsize=8192)
 def _css_unescape(token: str) -> str:
     def repl(m):
         if m.group(1):
@@ -281,28 +391,45 @@ def _css_unescape(token: str) -> str:
             except ValueError:
                 return ""
         return m.group(2) or ""
-    return re.sub(r"\\([0-9a-fA-F]{1,6})\s?|\\(.)", repl, token)
+    return _CSS_ESCAPE.sub(repl, token)
+
+
+@lru_cache(maxsize=8192)
+def _parse_simple(simple: str):
+    m = _SIMPLE_SELECTOR.match(simple or "")
+    if not m:
+        return None
+    tag, tail = (m.group(1) or "").lower(), m.group(2) or ""
+    tokens = []
+    pos = 0
+    for tm in _SIMPLE_TOKEN.finditer(tail):
+        if tm.start() != pos:
+            return None
+        tokens.append((tm.group(1), _css_unescape(tm.group(2))))
+        pos = tm.end()
+    if pos != len(tail):
+        return None
+    return tag, tuple(tokens)
 
 
 def _matches_simple(node: _HTMLNode, simple: str) -> bool:
-    m = re.match(r"^([a-zA-Z][a-zA-Z0-9_-]*)?((?:[#.](?:\\.|[^.#\s>]+))*)$", simple or "")
-    if not m or node.tag == "#document":
+    parsed = _parse_simple(simple or "")
+    if parsed is None or node.tag == "#document":
         return False
-    tag, tail = m.group(1) or "", m.group(2) or ""
-    if tag and node.tag != tag.lower():
+    tag, tokens = parsed
+    if tag and node.tag != tag:
         return False
-    pos = 0
-    for tm in re.finditer(r"([#.])((?:\\.|[^.#\s>])+)", tail):
-        if tm.start() != pos:
-            return False
-        value = _css_unescape(tm.group(2))
-        if tm.group(1) == "#":
+    classes = None
+    for kind, value in tokens:
+        if kind == "#":
             if node.attrs.get("id", "") != value:
                 return False
-        elif value not in (node.attrs.get("class") or "").split():
-            return False
-        pos = tm.end()
-    return pos == len(tail)
+        else:
+            if classes is None:
+                classes = (node.attrs.get("class") or "").split()
+            if value not in classes:
+                return False
+    return True
 
 
 def _matches_selector(node: _HTMLNode, selector: str) -> bool:
@@ -319,63 +446,202 @@ def _matches_selector(node: _HTMLNode, selector: str) -> bool:
     return True
 
 
+def _root_cache(root: _HTMLNode) -> dict:
+    if root.cache is None:
+        root.cache = {"selector_counts": {}, "tag_nodes": None, "uniq": {}}
+    return root.cache
+
+
+def _prepare_static_index(root: _HTMLNode) -> dict:
+    cache = _root_cache(root)
+    if cache.get("index_ready"):
+        return cache
+    mapping = defaultdict(list)
+    candidates = {"main": [], "buttons": [], "item_parents": [], "text_leaves": []}
+    order = 0
+    stack = [(root, False)]
+    while stack:
+        node, exiting = stack.pop()
+        if exiting:
+            node.subtree_end = order - 1
+            continue
+        node.order = order
+        order += 1
+        if node is not root:
+            mapping[node.tag].append(node)
+            attrs = node.attrs
+            role = attrs.get("role", "")
+            class_text = attrs.get("class", "")
+            classes = set(class_text.split()) if class_text else set()
+            if (node.tag == "main" or role == "main" or attrs.get("id") in ("content", "main", "bodyContent")
+                    or bool(classes & {"page_inner", "content"})):
+                candidates["main"].append(node)
+            if node.tag == "button" or role in ("button", "tab", "switch", "spinbutton"):
+                candidates["buttons"].append(node)
+            if len(node.children) >= 3:
+                candidates["item_parents"].append(node)
+            if attrs.get("id") or class_text or node.tag in ("h1", "h2", "h3", "h4", "p", "pre"):
+                candidates["text_leaves"].append(node)
+        stack.append((node, True))
+        for child in reversed(node.children):
+            stack.append((child, False))
+    cache["tag_nodes"] = mapping
+    cache["tag_orders"] = {tag: [node.order for node in nodes] for tag, nodes in mapping.items()}
+    for key, nodes in candidates.items():
+        cache[key] = nodes
+        cache[key + "_orders"] = [node.order for node in nodes]
+    cache["index_ready"] = True
+    return cache
+
+
+def _tag_nodes(root: _HTMLNode) -> dict:
+    return _prepare_static_index(root)["tag_nodes"]
+
+
+def _tree_root(node: _HTMLNode) -> _HTMLNode:
+    cur = node
+    while cur.parent is not None:
+        cur = cur.parent
+    return cur
+
+
+def _tagged_elements(scope: _HTMLNode, root: _HTMLNode, tags):
+    if isinstance(tags, str):
+        tags = (tags,)
+    cache = _prepare_static_index(root)
+    start = scope.order + 1
+    end = scope.subtree_end
+    iterators = []
+    for tag in tags:
+        nodes = cache["tag_nodes"].get(tag, [])
+        orders = cache["tag_orders"].get(tag, [])
+        lo = bisect.bisect_left(orders, start)
+        hi = bisect.bisect_right(orders, end)
+        if lo < hi:
+            iterators.append(iter(nodes[lo:hi]))
+    if not iterators:
+        return iter(())
+    if len(iterators) == 1:
+        return iterators[0]
+    return heapq.merge(*iterators, key=lambda node: node.order)
+
+
+def _indexed_elements(scope: _HTMLNode, root: _HTMLNode, key: str):
+    cache = _prepare_static_index(root)
+    nodes = cache[key]
+    orders = cache[key + "_orders"]
+    lo = bisect.bisect_left(orders, scope.order + 1)
+    hi = bisect.bisect_right(orders, scope.subtree_end)
+    return iter(nodes[lo:hi])
+
+
 def _count_selector(root: _HTMLNode, selector: str) -> int:
     try:
-        return sum(1 for node in _elements(root) if _matches_selector(node, selector))
+        cache = _root_cache(root)
+        counts = cache["selector_counts"]
+        if selector in counts:
+            return counts[selector]
+        parts = (selector or "").split()
+        simple_tags = []
+        for part in parts:
+            parsed_part = _parse_simple(part)
+            if parsed_part is None or parsed_part[1] or not parsed_part[0] or ">" in part:
+                simple_tags = []
+                break
+            simple_tags.append(parsed_part[0])
+        if simple_tags and len(simple_tags) == len(parts):
+            tag_nodes = _tag_nodes(root)
+            if len(simple_tags) == 1:
+                count = len(tag_nodes.get(simple_tags[0], []))
+            elif len(simple_tags) == 2:
+                ancestor_tag, descendant_tag = simple_tags
+                ancestors = tag_nodes.get(ancestor_tag, [])
+                descendant_orders = _prepare_static_index(root)["tag_orders"].get(descendant_tag, [])
+                intervals = []
+                for ancestor in ancestors:
+                    start, end = ancestor.order + 1, ancestor.subtree_end
+                    if start <= end:
+                        if intervals and start <= intervals[-1][1] + 1:
+                            intervals[-1][1] = max(intervals[-1][1], end)
+                        else:
+                            intervals.append([start, end])
+                count = 0
+                for start, end in intervals:
+                    count += (bisect.bisect_right(descendant_orders, end)
+                              - bisect.bisect_left(descendant_orders, start))
+            else:
+                count = sum(1 for node in tag_nodes.get(simple_tags[-1], []) if _matches_selector(node, selector))
+        else:
+            candidates = None
+            if parts and all(">" not in part for part in parts):
+                parsed = _parse_simple(parts[-1])
+                if parsed is not None and parsed[0]:
+                    candidates = _tag_nodes(root).get(parsed[0], [])
+            if candidates is None:
+                candidates = _elements(root)
+            count = sum(1 for node in candidates if _matches_selector(node, selector))
+        counts[selector] = count
+        return count
     except Exception:
         return -1
 
 
 def _uniq(node: _HTMLNode, root: _HTMLNode, max_depth: int = 5) -> str:
+    cache = _root_cache(root)
+    chain = [(node.tag, _one(node))]
+    cur = node.parent
+    for _depth in range(max_depth):
+        if cur is None or cur is root or cur.tag == "#document":
+            chain.append(("#end", ""))
+            break
+        chain.append((cur.tag, _one(cur)))
+        cur = cur.parent
+    else:
+        chain.append(("#truncated", ""))
+    key = (max_depth, tuple(chain))
+    cached = cache["uniq"].get(key)
+    if cached is not None:
+        return cached
     parts = [_one(node)]
     sel = parts[0]
     if _count_selector(root, sel) == 1:
+        cache["uniq"][key] = sel
         return sel
     cur = node.parent
-    semantic = {"main", "article", "header", "footer", "nav", "aside", "table", "form", "ul", "ol", "dl", "section"}
     for _depth in range(max_depth):
         if cur is None or cur is root or cur.tag == "#document":
             break
         part = _one(cur)
-        if part == cur.tag and cur.tag not in semantic:
+        if part == cur.tag and cur.tag not in _SEMANTIC_ANCESTORS:
             cur = cur.parent
             continue
         sel = part + " " + sel
         if _count_selector(root, sel) == 1:
+            cache["uniq"][key] = sel
             return sel
         if "#" in part:
             break
         cur = cur.parent
+    cache["uniq"][key] = sel
     return sel
 
 
 def _first_tag(root: _HTMLNode, tag: str) -> _HTMLNode | None:
-    return next((n for n in _elements(root) if n.tag == tag), None)
+    return next(_tagged_elements(root, root, tag), None)
 
 
 def _main_node(root: _HTMLNode) -> tuple[_HTMLNode, str]:
     body = _first_tag(root, "body") or root
     main = body
-    for node in _elements(root):
-        cls = set((node.attrs.get("class") or "").split())
-        marker = (node.tag == "main" or node.attrs.get("role") == "main"
-                  or node.attrs.get("id") in ("content", "main", "bodyContent")
-                  or bool(cls & {"page_inner", "content"}))
-        if marker and len(_text(node)) > 200:
+    for node in _indexed_elements(root, root, "main"):
+        if len(_text(node)) > 200:
             main = node
             break
     return main, "body" if main is body else _one(main)
 
 
 def _chromeish(node: _HTMLNode) -> bool:
-    cur = node
-    while cur is not None:
-        if cur.tag in ("nav", "form", "label") or cur.attrs.get("role") == "navigation":
-            return True
-        if set((cur.attrs.get("class") or "").split()) & {"vector-menu", "vector-dropdown", "mw-portlet"}:
-            return True
-        cur = cur.parent
-    return False
+    return node.chromeish
 
 
 def _static_title(root: _HTMLNode) -> str:
@@ -406,12 +672,12 @@ def _skeleton(body: _HTMLNode) -> list[str]:
 
 def _heading_data(main: _HTMLNode, root: _HTMLNode) -> list[dict]:
     return [{"sel": _uniq(h, root), "tag": h.tag, "text": _cut(_text(h), 100)}
-            for h in (n for n in _elements(main) if n.tag in ("h1", "h2", "h3"))][:20]
+            for h in _tagged_elements(main, root, ("h1", "h2", "h3"))][:20]
 
 
 def _label_texts(root: _HTMLNode) -> tuple[dict[str, str], dict[int, str]]:
     by_for, by_node = {}, {}
-    for label in (n for n in _elements(root) if n.tag == "label"):
+    for label in _tagged_elements(root, root, "label"):
         text = _cut(_text(label), 50)
         if label.attrs.get("for"):
             by_for[label.attrs["for"]] = text
@@ -476,9 +742,9 @@ def _submit_control(form: _HTMLNode) -> _HTMLNode | None:
 
 def _static_forms(root: _HTMLNode, main: _HTMLNode) -> list[dict]:
     labels_for, _ = _label_texts(root)
-    forms = [n for n in _elements(root) if n.tag == "form" and not _hidden(n)]
-    loose = [n for n in _elements(main) if n.tag in ("input", "select", "textarea")
-             and (n.attrs.get("type") or "").lower() != "hidden" and not _hidden(n)
+    forms = [n for n in _tagged_elements(root, root, "form") if not _hidden(n)]
+    loose = [n for n in _tagged_elements(main, root, ("input", "select", "textarea"))
+             if (n.attrs.get("type") or "").lower() != "hidden" and not _hidden(n)
              and not any((anc.tag == "form") for anc in _ancestors(n))]
     if len(loose) >= 2:
         box = loose[0].parent
@@ -494,10 +760,10 @@ def _static_forms(root: _HTMLNode, main: _HTMLNode) -> list[dict]:
     out = []
     for form in forms:
         method = (form.attrs.get("method") or "get").lower()
-        inputs = [_static_input(n, root, labels_for) for n in _elements(form)
-                  if n.tag in ("input", "select", "textarea") and (n.attrs.get("type") or "").lower() != "hidden"][:24]
+        inputs = [_static_input(n, root, labels_for) for n in _tagged_elements(form, root, ("input", "select", "textarea"))
+                  if (n.attrs.get("type") or "").lower() != "hidden"][:24]
         hidden = []
-        for inp in (n for n in _elements(form) if n.tag == "input" and (n.attrs.get("type") or "").lower() == "hidden"):
+        for inp in (n for n in _tagged_elements(form, root, "input") if (n.attrs.get("type") or "").lower() == "hidden"):
             name = inp.attrs.get("name", "")
             if not name or _STATIC_SENSITIVE_HIDDEN.search(name):
                 continue
@@ -527,19 +793,36 @@ def _hash_route(url: str) -> bool:
     return fragment.startswith(("/", "!"))
 
 
-def _pagination_hint(a: _HTMLNode) -> dict | None:
+_PAGER_TOKEN = re.compile(r"(?:^|[^a-z])(pager|pagination|pagenav|page-nav|page_nav|pages)(?:[^a-z]|$)", re.I)
+_NUMERIC_PAGE = re.compile(r"\d{1,4}")
+_NEXT_WORDS = re.compile(r"\bnext\b|older|›|»")
+_PREV_WORDS = re.compile(r"\bprev(?:ious)?\b|newer|‹|«")
+
+
+def _pagination_hint(a: _HTMLNode, raw_text: str | None = None) -> dict | None:
     rel = (a.attrs.get("rel") or "").lower().split()
-    aria = _cut(a.attrs.get("aria-label") or a.attrs.get("title") or "", 60)
-    text = _cut(_text(a), 40)
+    aria_raw = a.attrs.get("aria-label") or a.attrs.get("title") or ""
+    aria = _cut(aria_raw, 60) if aria_raw else ""
+    text = _cut(_text(a) if raw_text is None else raw_text, 40)
     words = (aria + " " + text).lower()
-    token_text = " ".join((x.attrs.get("id", "") + " " + x.attrs.get("class", "")).strip()
-                          for x in [a, *list(_ancestors(a))[:3]])
-    pager = bool(re.search(r"(?:^|[^a-z])(pager|pagination|pagenav|page-nav|page_nav|pages)(?:[^a-z]|$)", token_text, re.I))
-    numeric = bool(re.fullmatch(r"\d{1,4}", text))
+    token_parts = []
+    cur = a
+    for _depth in range(4):
+        if cur is None:
+            break
+        token_parts.append((cur.attrs.get("id", "") + " " + cur.attrs.get("class", "")).strip())
+        cur = cur.parent
+    token_text = " ".join(token_parts)
+    token_lower = token_text.lower()
+    pager = bool(any(token in token_lower for token in ("pager", "pagination", "pagenav", "page-nav", "page_nav", "pages"))
+                   and _PAGER_TOKEN.search(token_text))
+    numeric = bool(_NUMERIC_PAGE.fullmatch(text))
+    next_candidate = "next" in words or "older" in words or "›" in words or "»" in words
+    prev_candidate = "prev" in words or "newer" in words or "‹" in words or "«" in words
     kind = ""
-    if "next" in rel or re.search(r"\bnext\b|older|›|»", words):
+    if "next" in rel or (next_candidate and _NEXT_WORDS.search(words)):
         kind = "next"
-    elif "prev" in rel or "previous" in rel or re.search(r"\bprev(?:ious)?\b|newer|‹|«", words):
+    elif "prev" in rel or "previous" in rel or (prev_candidate and _PREV_WORDS.search(words)):
         kind = "prev"
     elif numeric and pager:
         kind = "page"
@@ -556,26 +839,38 @@ def _static_links(root: _HTMLNode, body: _HTMLNode, final_url: str) -> tuple[lis
     artifact_seen = set()
 
     def box(node):
+        if not node.attrs:
+            return None
         if _ok_id(node.attrs.get("id", "")):
             return node.tag + "#" + _css_ident(node.attrs["id"])
         cls = "".join("." + _css_ident(c) for c in _classes(node)[:2])
         return node.tag + cls if cls else None
 
-    for a in (n for n in _elements(root) if n.tag == "a" and n.attrs.get("href")):
+    probe_join = urljoin(final_url, "x")
+    join_prefix = probe_join[:-1] if probe_join.endswith("x") else None
+    for a in (n for n in _tagged_elements(root, root, "a") if n.attrs.get("href")):
         raw = a.attrs.get("href", "")
         if raw.strip().lower().startswith("javascript:"):
             continue
-        href = urljoin(final_url, raw)
+        simple_relative = (join_prefix is not None and raw not in (".", "..")
+                           and bool(_STATIC_SIMPLE_RELATIVE_HREF.fullmatch(raw)))
+        if simple_relative:
+            href = join_prefix + raw
+            artifact_path = raw
+        else:
+            href = urljoin(final_url, raw)
+            artifact_path = urlparse(href).path
         same_page_anchor = ("#" in href and not _hash_route(href)
                             and href.split("#", 1)[0] == final_url.split("#", 1)[0])
         if not href or same_page_anchor:
             continue
-        text = _cut(_text(a) or a.attrs.get("title", ""), 50)
-        hint = _pagination_hint(a)
+        raw_text = _text(a) or a.attrs.get("title", "")
+        text = _cut(raw_text, 50)
+        hint = _pagination_hint(a, raw_text)
         if hint and len(pagination) < 80:
             pagination.append({"href": href, **hint})
         download = "download" in a.attrs
-        artifact = _STATIC_ARTIFACT_EXT.search(urlparse(href).path)
+        artifact = _STATIC_ARTIFACT_EXT.search(artifact_path)
         if (artifact or download) and href not in artifact_seen and len(artifacts) < 120:
             artifact_seen.add(href)
             artifacts.append({"url": href, "text": _cut(text or a.attrs.get("title", ""), 80),
@@ -607,10 +902,12 @@ def _cell_texts(row: _HTMLNode) -> list[str]:
 
 def _static_tables(main: _HTMLNode) -> list[dict]:
     out = []
-    for table in (n for n in _elements(main) if n.tag == "table"):
+    root = _tree_root(main)
+    for table in _tagged_elements(main, root, "table"):
         if _hidden(table) or _chromeish(table):
             continue
-        rows = [n for n in _elements(table) if n.tag == "tr" and not any(anc.tag == "table" and anc is not table for anc in _ancestors(n))]
+        rows = [n for n in _tagged_elements(table, root, "tr")
+                if not any(anc.tag == "table" and anc is not table for anc in _ancestors(n))]
         headers = []
         start = 0
         thead = next((c for c in table.children if c.tag == "thead"), None)
@@ -639,10 +936,10 @@ def _static_tables(main: _HTMLNode) -> list[dict]:
 
 def _static_kv_tables(root: _HTMLNode) -> list[dict]:
     out = []
-    for table in (n for n in _elements(root) if n.tag in ("table", "dl")):
+    for table in _tagged_elements(root, root, ("table", "dl")):
         rows = []
         if table.tag == "table":
-            for tr in (n for n in _elements(table) if n.tag == "tr"):
+            for tr in _tagged_elements(table, root, "tr"):
                 cells = [c for c in tr.children if c.tag in ("td", "th")]
                 th = next((c for c in cells if c.tag == "th"), None)
                 td = next((c for c in cells if c.tag == "td"), None)
@@ -703,7 +1000,7 @@ def _scan_item_fields(row: _HTMLNode) -> list[dict]:
 
 def _static_item_groups(main: _HTMLNode, root: _HTMLNode) -> list[dict]:
     groups, seen = [], set()
-    for parent in _elements(main):
+    for parent in _indexed_elements(main, root, "item_parents"):
         children = list(parent.children)
         if len(children) < 3 or _chromeish(parent) or _hidden(parent):
             continue
@@ -711,10 +1008,10 @@ def _static_item_groups(main: _HTMLNode, root: _HTMLNode) -> list[dict]:
         for child in children:
             by_shape[_one(child)].append(child)
         for child_sel, items in by_shape.items():
-            if len(items) < 3 or not _text(items[0]):
+            if len(items) < 3:
                 continue
             item_sel = _uniq(parent, root) + " > " + child_sel
-            if item_sel in seen:
+            if item_sel in seen or not _text(items[0]):
                 continue
             seen.add(item_sel)
             fields = []
@@ -744,8 +1041,9 @@ def _static_item_groups(main: _HTMLNode, root: _HTMLNode) -> list[dict]:
 
 def _static_heading_groups(main: _HTMLNode, main_sel: str) -> list[dict]:
     out = []
+    root = _tree_root(main)
     for tag in ("h2", "h3"):
-        items = [n for n in _elements(main) if n.tag == tag]
+        items = list(_tagged_elements(main, root, tag))
         if len(items) >= 2:
             out.append({"item_sel": main_sel + " " + tag, "count": len(items),
                         "samples": [_cut(_text(n), 40) for n in items[:6]]})
@@ -756,7 +1054,7 @@ def _static_text_leaves(main: _HTMLNode, root: _HTMLNode) -> list[dict]:
     leaves, seen = [], set()
     skip = {"script", "style", "a", "li", "td", "tr", "tbody", "table", "ul", "ol", "input", "label",
             "button", "select", "header"}
-    for node in _elements(main):
+    for node in _indexed_elements(main, root, "text_leaves"):
         if len(leaves) >= 40:
             break
         tag = node.tag
@@ -788,10 +1086,8 @@ def _static_text_leaves(main: _HTMLNode, root: _HTMLNode) -> list[dict]:
 
 def _static_buttons(main: _HTMLNode, root: _HTMLNode) -> list[dict]:
     out = []
-    for node in _elements(main):
+    for node in _indexed_elements(main, root, "buttons"):
         role = node.attrs.get("role", "")
-        if node.tag != "button" and role not in ("button", "tab", "switch", "spinbutton"):
-            continue
         if _hidden(node) or any(a.tag in ("nav", "header", "footer") or a.attrs.get("role") == "navigation"
                                 for a in _ancestors(node)):
             continue

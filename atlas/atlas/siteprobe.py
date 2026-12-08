@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import threading
 import time
+from contextlib import contextmanager
 from urllib.parse import urljoin, urlparse
 
 CANONICAL_CHALLENGE_TITLE = re.compile(
@@ -190,6 +191,37 @@ def _cache_key(url: str, allowed_hosts: tuple[str, ...] | None):
     return url if envelope is None else (url, envelope)
 
 
+@contextmanager
+def _client_response(client, url: str):
+    if hasattr(client, "stream"):
+        with client.stream("GET", url) as response:
+            yield response
+    else:
+        yield client.get(url)
+
+
+def _bounded_response_text(response, max_chars: int = PROBE_BODY_MAX_CHARS) -> str:
+    if not hasattr(response, "iter_bytes"):
+        return (response.text or "")[:max_chars]
+    chunks = []
+    remaining = max_chars * 4
+    for chunk in response.iter_bytes():
+        if not chunk:
+            continue
+        take = chunk[:remaining]
+        chunks.append(take)
+        remaining -= len(take)
+        if remaining <= 0:
+            break
+    raw = b"".join(chunks)
+    encoding = getattr(response, "encoding", None) or "utf-8"
+    try:
+        text = raw.decode(encoding, errors="replace")
+    except (LookupError, TypeError):
+        text = raw.decode("utf-8", errors="replace")
+    return text[:max_chars]
+
+
 def probe(url: str, timeout: float = 10.0, fetch=None, allowed_hosts: tuple[str, ...] | None = None,
           include_body: bool = True) -> dict:
     """{"url", "status", "title", "verdict", "error"}; cached per URL and host envelope for TTL_S.
@@ -220,17 +252,17 @@ def probe(url: str, timeout: float = 10.0, fetch=None, allowed_hosts: tuple[str,
                 current = url
                 with httpx.Client(timeout=timeout, follow_redirects=False) as client:
                     for _hop in range(10):
-                        r = client.get(current)
-                        status = r.status_code
-                        content_type = r.headers.get("content-type", "")
-                        content_disposition = r.headers.get("content-disposition", "")
-                        raw_text = r.text if (_is_readable_probe_ctype(content_type) or status != 200) else ""
-                        full_body = raw_text[:PROBE_BODY_MAX_CHARS]
-                        body = full_body[:BODY_LIMIT]
-                        final_url = current
-                        location = r.headers.get("location", "")
-                        if r.status_code not in (301, 302, 303, 307, 308) or not location:
-                            break
+                        with _client_response(client, current) as r:
+                            status = r.status_code
+                            content_type = r.headers.get("content-type", "")
+                            content_disposition = r.headers.get("content-disposition", "")
+                            full_body = (_bounded_response_text(r, PROBE_BODY_MAX_CHARS)
+                                         if (_is_readable_probe_ctype(content_type) or status != 200) else "")
+                            body = full_body[:BODY_LIMIT]
+                            final_url = current
+                            location = r.headers.get("location", "")
+                            if r.status_code not in (301, 302, 303, 307, 308) or not location:
+                                break
                         target = urljoin(current, location)
                         redirect_chain.append(target)
                         try:
