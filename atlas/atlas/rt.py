@@ -2936,6 +2936,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         visit = {"value": 0}  # main-frame navigation count: occurrence budgets are per page visit
         visited_urls = []
         visited_seen = set()
+        visited_host_samples = {}
 
         def _nav_url(value):
             try:
@@ -2945,21 +2946,36 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 return ""
             return url if parts.scheme in ("http", "https") and parts.netloc else ""
 
+        def _remember_host_sample(url):
+            try:
+                host_key = urllib.parse.urlsplit(url).netloc.casefold()
+            except Exception:  # noqa: BLE001
+                host_key = ""
+            if host_key and host_key not in visited_host_samples:
+                visited_host_samples[host_key] = url
+
         def _remember_url(value):
             url = _nav_url(value)
-            if not url or url in visited_seen or len(visited_urls) >= 50:
+            if not url:
+                return
+            _remember_host_sample(url)
+            if url in visited_seen or len(visited_urls) >= 50:
                 return
             visited_seen.add(url)
             visited_urls.append(url)
 
         def _finish_visited_urls():
             final = _nav_url(page.url)
+            if final:
+                _remember_host_sample(final)
             if final and final not in visited_seen:
                 if len(visited_urls) >= 50:
                     visited_seen.discard(visited_urls.pop())
                 visited_seen.add(final)
                 visited_urls.append(final)
             out["visited_urls"] = list(visited_urls)
+            if visited_host_samples:
+                out["visited_host_urls"] = list(visited_host_samples.values())
 
         _remember_url(page.url)
 

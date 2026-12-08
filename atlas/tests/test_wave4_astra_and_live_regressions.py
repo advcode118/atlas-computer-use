@@ -371,4 +371,46 @@ def test_astra_r7_all_4_principled_fixes():
     assert s1 in pub10["page_excerpt"] and s2 in pub10["page_excerpt"] and s3 in pub10["page_excerpt"]
 
 
+def test_astra_r8_all_4_counterexamples():
+    # 1. High #7: runtime enrichment with 49 allowed + 1 off-scope + final URL still preserves off-scope host before cap
+    out = {
+        "final_url": "https://alpha.test/final",
+        "visited_urls": [f"https://alpha.test/p{i}" for i in range(49)] + ["https://beta.test/secret"],
+    }
+    runtime._enrich_navigation_provenance(out, allowed_origins=["https://alpha.test"])
+    assert "https://beta.test/secret" in (out.get("visited_host_urls") or [])
+    step = contract.StepSpec(id="s1", site="alpha.test", task="read", operator_allowed_hosts=("alpha.test",))
+    rec = contract.receipt_from_solve(step, {"answer": "ok", "verified": True, "last_run": out})
+    assert rec.status == "failed" and rec.verified is False and rec.output is None
+    assert "https://beta.test/secret" in (rec.evidence.get("operator_scope_violation_urls") or [])
+
+    # 2. High #3: nested comparison `(d == d) == (e == e)` rejected
+    s1_goal = "identify which interval was longer ('1.2.3_to_1.2.8' or '1.2.8_to_1.2.11')"
+    ev = engine._CompassProvenanceEvaluator(
+        {"d": "G", "e": "G"}, {"d": 1, "e": 2},
+        goal_text=s1_goal, input_origins={"d": {"leaf.d"}, "e": {"leaf.e"}},
+    )
+    assert ev._ifexp_shape(ast.parse("'1.2.3_to_1.2.8' if (d == d) == (e == e) else '1.2.8_to_1.2.11'", mode="eval").body) != "G"
+
+    # 3. High #2: "Order the list of groceries from Tesco" is external_commit
+    assert safety.classify_effect("Order the list of groceries from Tesco", "read_only") == "external_commit"
+    assert safety.classify_effect("Order the list of products", "read_only") == "read_only"
+
+    # 4. Medium #10: double-spaced scalar preserved verbatim AND genuine 2-pass fixed-point rescue
+    eng10 = engine.CompassEngine()
+    s1 = "Package  Release 2026"
+    s2 = "file-two-beta-long-name-0001.tar.gz"
+    s3 = "file-three-gamma-long-name-0002.tar.gz"
+    # Place s1 so it survives the first cut (48000 - len(tail1)), then gets pushed past the cut by rescuing s2!
+    base = ("x" * 47910) + "\n" + s1 + "\n" + ("y" * 20) + "\n" + s2 + "\n"
+    raw = base + ("z" * 4000) + "\n" + s3 + "\n"
+    pub10 = {"page_text_excerpt": base[:48000], "page_excerpt": base[:48000], "evidence": {"page_excerpt": base[:48000]}}
+    eng10._raw_final_texts[id(pub10)] = raw
+    eng10._cited_leaf_evidence = lambda s: [({"id": "r"}, pub10)]
+    eng10._attach_final_answer_source_lines(type("A", (), {"sources": ["r"]})(), {"a": s1, "b": s2, "c": s3})
+    assert len(pub10["page_excerpt"]) <= 48000
+    assert s1 in pub10["page_excerpt"] and s2 in pub10["page_excerpt"] and s3 in pub10["page_excerpt"]
+
+
+
 

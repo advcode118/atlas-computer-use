@@ -373,6 +373,8 @@ def _ordering_sort_action(text: str, start: int) -> bool:
     clause_cut = _CLAUSE_BOUNDARY_RE.search(full_clause)
     if clause_cut is not None:
         full_clause = full_clause[:clause_cut.start()]
+    if re.search(r"\b(?:from|at|on|in|for|via|with|to)\b", full_clause, re.I):
+        return False
     return bool(_ORDERING_BARE_DATA_COLLECTION_RE.fullmatch(full_clause.strip()))
 
 

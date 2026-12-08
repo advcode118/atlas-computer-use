@@ -1112,6 +1112,8 @@ def _guard_is_nontrivial_comparison(test: ast.AST, names: dict[str, str],
     if not _guard_has_grounded_input(test, names):
         return False
     operands = [test.left, *test.comparators]
+    if any(isinstance(sub, ast.Compare) for expr in operands for sub in ast.walk(expr)):
+        return False
     for left_expr, right_expr in zip(operands, operands[1:]):
         if ast.dump(left_expr, include_attributes=False) == ast.dump(right_expr, include_attributes=False):
             return False
@@ -6210,21 +6212,24 @@ class CompassEngine:
             pos = line.find(needle)
             if pos < 0:
                 continue
-            compact = " ".join(line.strip().split())
-            if len(compact) <= width:
-                return compact
+            raw_line = line.strip()
+            if len(raw_line) <= width:
+                return raw_line
             # Long table rows are still verbatim text: choose the smallest contiguous window that
-            # contains the answer token rather than clipping the token itself.
+            # contains the answer token verbatim without collapsing internal spaces.
             offset = max(0, pos - max(0, (width - len(needle)) // 2))
             window = line[offset:offset + width]
             if needle not in window:
                 window = line[pos:pos + width]
-            return " ".join(window.strip().split())[:width]
+            return window.strip()[:width]
         pos = final_text.find(needle)
         if pos < 0:
             return None
         offset = max(0, pos - max(0, (width - len(needle)) // 2))
-        return " ".join(final_text[offset:offset + width].strip().split())[:width]
+        window = final_text[offset:offset + width]
+        if needle not in window:
+            window = final_text[pos:pos + width]
+        return window.replace("\r", " ").replace("\n", " ").strip()[:width]
 
     def _attach_final_answer_source_lines(self, action: CompassAction, result: Any) -> None:
         """Expose verbatim source lines for final scalars hidden by page-text truncation.

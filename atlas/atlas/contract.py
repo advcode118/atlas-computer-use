@@ -4077,11 +4077,20 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         view.get("final_url"),
         limit=None,
     )
+    host_sample_urls: list[str] = []
+    for raw_hosts in (existing_evidence.get("visited_host_urls"), last_run.get("visited_host_urls"),
+                      out.get("visited_host_urls")):
+        if isinstance(raw_hosts, (list, tuple)):
+            for u in raw_hosts:
+                canon_u = _canonical_navigation_url(u)
+                if canon_u and canon_u not in host_sample_urls:
+                    host_sample_urls.append(canon_u)
     operator_scope_violation_msg: str | None = None
-    if visited_urls and navigation_scope.get("operator_present"):
+    if (visited_urls or host_sample_urls) and navigation_scope.get("operator_present"):
         op_groups = navigation_scope.get("operator_groups") or []
+        all_checked = list(dict.fromkeys(visited_urls + host_sample_urls))
         off_envelope_urls = [
-            url for url in visited_urls
+            url for url in all_checked
             if not (op_groups and all(_navigation_host_in_scope(url, group, exact_hosts=exact_navigation_scope)
                                       for group in op_groups))
         ]
