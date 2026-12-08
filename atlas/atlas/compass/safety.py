@@ -368,14 +368,15 @@ def _ordering_sort_action(text: str, start: int) -> bool:
     if _ORDERING_DIRECTIVE_RE.search(tail):
         return True
     # Without an explicit sorting directive ("by price", "alphabetically", "ascending", etc.),
-    # only exempt a clean, unmodified bare data collection with no trailing vendor/location/parenthetical phrase.
-    full_clause = text[tail_start:scan_end].split("\n", 1)[0]
+    # only exempt a clean, unmodified bare data collection with no trailing vendor/location/parenthetical
+    # or second-line qualifier anywhere in the remaining sentence.
+    full_clause = text[tail_start:scan_end]
     sentence_cut = re.search(r"[.;!?]", full_clause)
     if sentence_cut is not None:
         full_clause = full_clause[:sentence_cut.start()]
     if "(" in full_clause or ")" in full_clause or re.search(r"\b(?:from|at|on|in|for|via|with|to)\b", full_clause, re.I):
         return False
-    return bool(_ORDERING_BARE_DATA_COLLECTION_RE.fullmatch(full_clause.strip()))
+    return bool(_ORDERING_BARE_DATA_COLLECTION_RE.fullmatch(" ".join(full_clause.split())))
 
 
 def _search_form_submission(text: str, start: int) -> bool:

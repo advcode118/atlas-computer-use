@@ -3043,6 +3043,17 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 if len(chain) > 1:
                     row["redirect_chain"] = chain
                     row["redirect_from"] = chain[-2]
+                # Sample every observed document-response origin BEFORE the 50-row diagnostic cap.
+                _remember_host_sample(row["url"])
+                for hop in chain:
+                    _remember_host_sample(hop)
+                try:
+                    headers = getattr(response, "headers", None)
+                    loc = headers.get("location") if isinstance(headers, dict) else None
+                    if isinstance(loc, str) and loc.strip():
+                        _remember_host_sample(urllib.parse.urljoin(row["url"], loc.strip()))
+                except Exception:  # noqa: BLE001
+                    pass
                 final_document_response["value"] = dict(row)  # independent of the bounded diagnostic history
                 if len(document_responses) >= DOCUMENT_RESPONSE_LIMIT:
                     document_responses_truncated["value"] = True

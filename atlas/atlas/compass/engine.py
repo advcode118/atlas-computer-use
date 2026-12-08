@@ -1099,12 +1099,54 @@ def _guard_is_nontrivial_comparison(test: ast.AST, names: dict[str, str],
     """Validate guard boolean grammar strictly: Compare | BoolOp(and) | UnaryOp(not Compare).
 
     Disjunctions (``or``) are excluded so tautologies such as ``d >= e or d < e`` cannot pass.
-    Also rejects arithmetic/call wrappers, nested comparisons, self-comparisons, and same-origin comparisons.
+    Conjunctions (``and``) reject duplicate operand/origin pairs so contradictions such as
+    ``d >= e and d < e`` cannot force a constant ``else`` branch.
     """
     if isinstance(test, ast.BoolOp) and isinstance(test.op, ast.And):
-        return bool(test.values) and all(
-            _guard_is_nontrivial_comparison(val, names, source_paths_fn) for val in test.values
-        )
+        if not test.values:
+            return False
+        seen_ast_pairs: set[frozenset[str]] = set()
+        seen_origin_pairs: set[frozenset[frozenset[str]]] = set()
+
+        def _collect_and_compares(expr: ast.AST) -> list[ast.Compare] | None:
+            if isinstance(expr, ast.BoolOp) and isinstance(expr.op, ast.And):
+                out: list[ast.Compare] = []
+                for v in expr.values:
+                    sub = _collect_and_compares(v)
+                    if sub is None:
+                        return None
+                    out.extend(sub)
+                return out
+            if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, ast.Not) and isinstance(expr.operand, ast.Compare):
+                return [expr.operand]
+            if isinstance(expr, ast.Compare):
+                return [expr]
+            return None
+
+        compares = _collect_and_compares(test)
+        if not compares:
+            return False
+        for cmp_node in compares:
+            if not _guard_is_nontrivial_comparison(cmp_node, names, source_paths_fn):
+                return False
+            operands = [cmp_node.left, *cmp_node.comparators]
+            for left_expr, right_expr in zip(operands, operands[1:]):
+                ast_pair = frozenset((
+                    ast.dump(left_expr, include_attributes=False),
+                    ast.dump(right_expr, include_attributes=False),
+                ))
+                if ast_pair in seen_ast_pairs:
+                    return False
+                seen_ast_pairs.add(ast_pair)
+                if source_paths_fn is not None:
+                    lp = source_paths_fn(left_expr)
+                    rp = source_paths_fn(right_expr)
+                    if lp and rp:
+                        origin_pair = frozenset((frozenset(lp), frozenset(rp)))
+                        if origin_pair in seen_origin_pairs:
+                            return False
+                        seen_origin_pairs.add(origin_pair)
+        return True
     if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
         return isinstance(test.operand, ast.Compare) and _guard_is_nontrivial_comparison(
             test.operand, names, source_paths_fn

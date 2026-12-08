@@ -456,6 +456,46 @@ def test_astra_r9_all_4_counterexamples():
     assert multi in pub10["page_excerpt"] and late in pub10["page_excerpt"]
 
 
+def test_astra_r10_all_3_counterexamples():
+    # 1. High #7: scheme-relative Location + object-valued redirect_chain entry both captured in visited_host_urls
+    out = {
+        "final_url": "https://alpha.test/final",
+        "visited_urls": [f"https://alpha.test/p{i}" for i in range(49)],
+        "document_responses": [
+            {"url": "https://alpha.test/go", "status": 302, "location": "//beta.test/jump",
+             "redirect_chain": [{"url": "https://gamma.test/hop"}]},
+        ],
+    }
+    runtime._enrich_navigation_provenance(out, allowed_origins=["https://alpha.test"])
+    host_urls = out.get("visited_host_urls") or []
+    assert "https://beta.test/jump" in host_urls
+    assert "https://gamma.test/hop" in host_urls
+    step = contract.StepSpec(id="s1", site="alpha.test", task="read", operator_allowed_hosts=("alpha.test",))
+    rec = contract.receipt_from_solve(step, {"answer": "ok", "verified": True, "last_run": out})
+    assert rec.status == "failed" and rec.verified is False and rec.output is None
+
+    # 2. High #3: contradiction `d >= e and d < e` rejected, while 3-way `a >= b and a >= c` still grounds
+    s1_goal = "identify which interval was longer ('1.2.3_to_1.2.8' or '1.2.8_to_1.2.11')"
+    ev = engine._CompassProvenanceEvaluator(
+        {"d": "G", "e": "G"}, {"d": 1, "e": 2},
+        goal_text=s1_goal, input_origins={"d": {"leaf.d"}, "e": {"leaf.e"}},
+    )
+    assert ev._ifexp_shape(ast.parse("'1.2.3_to_1.2.8' if (d >= e and d < e) else '1.2.8_to_1.2.11'", mode="eval").body) != "G"
+    m5_goal = "identify the longest consecutive interval ('3.5.0_to_3.6.0', '3.6.0_to_3.7.0', or '3.7.0_to_3.8.0')"
+    ev3 = engine._CompassProvenanceEvaluator(
+        {"a": "G", "b": "G", "c": "G"}, {"a": 10, "b": 30, "c": 20},
+        goal_text=m5_goal, input_origins={"a": {"leaf.a"}, "b": {"leaf.b"}, "c": {"leaf.c"}},
+    )
+    assert ev3._ifexp_shape(
+        ast.parse("'3.5.0_to_3.6.0' if a >= b and a >= c else ('3.6.0_to_3.7.0' if b >= c else '3.7.0_to_3.8.0')", mode="eval").body
+    ) == "G"
+
+    # 3. High #2: newline-separated `(from Tesco)` is external_commit
+    assert safety.classify_effect("Order the list of groceries\n(from Tesco)", "read_only") == "external_commit"
+    assert safety.classify_effect("Order the list of products", "read_only") == "read_only"
+
+
+
 
 
 

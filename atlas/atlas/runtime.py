@@ -697,13 +697,25 @@ def _enrich_navigation_provenance(out: dict, allowed_origins=None) -> None:
             raw_pre_cap.extend(u for u in raw_list if isinstance(u, str) and u)
     for row in out.get("document_responses") if isinstance(out.get("document_responses"), (list, tuple)) else ():
         if isinstance(row, dict):
-            for key in ("url", "location", "redirected_from"):
+            base_row_url = str(row.get("url") or final_url or "")
+            if base_row_url:
+                raw_pre_cap.append(base_row_url)
+            for key in ("location", "redirected_from", "redirect_from"):
                 val = row.get(key)
-                if isinstance(val, str) and val:
-                    raw_pre_cap.append(val)
+                if isinstance(val, str) and val.strip():
+                    resolved = urljoin(base_row_url, val.strip()) if base_row_url else val.strip()
+                    raw_pre_cap.append(resolved)
             rc = row.get("redirect_chain")
             if isinstance(rc, (list, tuple)):
-                raw_pre_cap.extend(u for u in rc if isinstance(u, str) and u)
+                for entry in rc:
+                    if isinstance(entry, str) and entry.strip():
+                        raw_pre_cap.append(urljoin(base_row_url, entry.strip()) if base_row_url else entry.strip())
+                    elif isinstance(entry, dict):
+                        for ek in ("url", "to", "final_url"):
+                            ev = entry.get(ek)
+                            if isinstance(ev, str) and ev.strip():
+                                raw_pre_cap.append(urljoin(base_row_url, ev.strip()) if base_row_url else ev.strip())
+                                break
     for chain in candidates:
         raw_pre_cap.extend(u for u in chain if isinstance(u, str) and u)
     if isinstance(final_url, str) and final_url:
