@@ -763,3 +763,143 @@ def test_exact_version_identity_preserves_separator_characters():
     assert engine._target_identity_in_text(dashed, "Alpha 1.2.3") is False
     assert engine._target_identity_in_text(dotted, "Alpha 1.2.3") is True
     assert engine._target_identity_in_text(dotted, "Alpha 1.2-3") is False
+
+
+def test_wave2_null_alone_is_refused_even_with_unrelated_listing():
+    plan = {"actions": [
+        {"type": "run_step", "id": "read", "task": "extract every curl release row", "site": "curl.se",
+         "start_url": "https://curl.se/releases/", "task_kind": "extract_records"},
+        {"type": "compute", "id": "calc", "inputs": {"rows": "@read.output"},
+         "expression": '{"found": len(where(rows, "version", "==", "8.0.0")) > 0, "release_date": None}',
+         "depends_on": ["read"]},
+        {"type": "finish", "id": "done", "result": {"release_date": None},
+         "depends_on": ["calc"], "sources": ["read", "calc"]},
+    ]}
+    result = triage(
+        "Check curl version 99.0.0 and report its release date if listed, or confirm it does not exist.",
+        complete=planner([plan]),
+        solve_step=lambda spec, model, **kw: receipt(spec, [{"version": "8.0.0", "date": "2024-01-01"}]),
+        plan_reuse=False, max_finish_repairs=0,
+    )
+    assert result.status == "abstained"
+    assert "ungrounded" in (result.reason or "")
+
+
+def test_wave2_version_target_survives_nonoverlapping_exact_filename():
+    engine = CompassEngine(complete=lambda *a, **k: None, solve_step=lambda *a, **k: None)
+    engine._goal_text = "Check curl version 8.0.0 and check whether exact file curl-9.tar.gz exists on example.com"
+    keys = {target["key"] for target in engine._finish_target_specs()}
+    assert "curl-8.0.0" in keys
+    assert "curl-9-tar-gz" in keys
+
+
+def test_wave2_exact_filename_spans_bind_to_their_own_hosts():
+    engine = CompassEngine(complete=lambda *a, **k: None, solve_step=lambda *a, **k: None)
+    engine._goal_text = (
+        "Check whether exact file alpha-1.tar.gz exists on https://a.example/x and "
+        "whether exact file beta-2.tar.gz exists on https://b.example/y"
+    )
+    targets = {target["label"]: target for target in engine._finish_target_specs()}
+    assert targets["alpha-1.tar.gz"]["hosts"] == {"a.example"}
+    assert targets["beta-2.tar.gz"]["hosts"] == {"b.example"}
+    assert targets["alpha-1.tar.gz"]["span"] is not None
+
+
+def test_wave2_goal_verbatim_ifexp_label_is_grounded_and_fabricated_label_is_not():
+    expression = "'1.2.3_to_1.2.8' if days_a > days_b else '1.2.8_to_1.2.11'"
+    plan = {"actions": [
+        {"type": "run_step", "id": "read", "task": "extract release dates", "site": "zlib.example",
+         "start_url": "https://zlib.example/history", "task_kind": "extract_value"},
+        {"type": "compute", "id": "calc", "expression": expression,
+         "inputs": {"days_a": "@read.output.days_a", "days_b": "@read.output.days_b"}, "depends_on": ["read"]},
+        {"type": "finish", "id": "done", "result": {"longer_interval": "@calc.output"},
+         "depends_on": ["calc"], "sources": ["read", "calc"]},
+    ]}
+    goal = "Choose exactly one of the intervals 1.2.3_to_1.2.8 or 1.2.8_to_1.2.11 using the grounded dates."
+    result = triage(goal, complete=planner([plan]),
+                    solve_step=lambda spec, model, **kw: receipt(spec, {"days_a": 10, "days_b": 2}),
+                    plan_reuse=False, max_finish_repairs=0)
+    assert result.status == "completed", result.reason
+    assert result.result == {"longer_interval": "1.2.3_to_1.2.8"}
+
+    fabricated = dict(plan)
+    fabricated["actions"] = [dict(action) for action in plan["actions"]]
+    fabricated["actions"][1] = dict(fabricated["actions"][1], expression="'9.9_to_10.0' if days_a > days_b else '10.0_to_10.1'")
+    result = triage(goal, complete=planner([fabricated]),
+                    solve_step=lambda spec, model, **kw: receipt(spec, {"days_a": 10, "days_b": 2}),
+                    plan_reuse=False, max_finish_repairs=0)
+    assert result.status == "abstained"
+
+
+def test_wave2_compute_replay_accepts_ok_without_leaf_verified_flag():
+    engine = CompassEngine(complete=lambda *a, **k: None, solve_step=lambda *a, **k: None)
+    from atlas.compass.models import CompassAction as Action
+    action = Action(type="compute", id="planreplay1")
+    engine.values["planreplay1"] = {"status": "ok", "output": 3, "grounded": False}
+    assert engine._replay_action_ok(action) is True
+    engine.values["planreplay1"]["error"] = "boom"
+    assert engine._replay_action_ok(action) is False
+
+
+def test_wave2_adaptive_effort_low_only_on_first_physical_planner_attempt(monkeypatch):
+    monkeypatch.delenv("ATLAS_COMPASS_ADAPTIVE_EFFORT", raising=False)
+    engine = CompassEngine(compass_model="openai:gpt-6.1-sol", complete=lambda *a, **k: None,
+                           solve_step=lambda *a, **k: None)
+    assert engine._planner_model_for_call() == "openai:gpt-6.1-sol@low"
+    engine._planner_attempts = 1
+    assert engine._planner_model_for_call() == "openai:gpt-6.1-sol"
+    explicit = CompassEngine(compass_model="openai:gpt-6.1-sol@high", complete=lambda *a, **k: None,
+                             solve_step=lambda *a, **k: None)
+    assert explicit._planner_model_for_call() == "openai:gpt-6.1-sol@high"
+
+
+def test_wave2_turn1_overlap_is_disabled_for_mocked_offline_harness():
+    engine = CompassEngine(complete=lambda *a, **k: None, solve_step=lambda *a, **k: None)
+    from atlas.compass.models import GoalSpec
+    spec = GoalSpec("Inspect https://example.com/index.html")
+    assert engine._turn1_automap_overlap_candidates(spec) == []
+
+
+def test_wave2_final_answer_line_attachment_uses_captured_leaf_text():
+    from atlas.compass.models import CompassAction, StepTrace
+    engine = CompassEngine(complete=lambda *a, **k: None, solve_step=lambda *a, **k: None)
+    final_text = "head rows\nperl-5.28.0.tar.gz 2018-06-22\nperl-5.36.0.tar.gz 2022-05-27\n"
+    receipt_public = {
+        "ok": True, "verified": True, "output": "perl-5.36.0.tar.gz",
+        "page_text_excerpt": "head rows", "page_excerpt": "head rows", "evidence": {},
+        "raw_contract": {"final_text": final_text, "evidence": {}},
+    }
+    engine.traces.append(StepTrace(action_id="read", action_type="run_step", status="ok",
+                                   action={"type": "run_step"}, receipt=receipt_public))
+    finish = CompassAction(type="finish", id="done", result={"file": "perl-5.36.0.tar.gz"}, sources=["read"])
+    engine._attach_final_answer_source_lines(finish, {"file": "perl-5.36.0.tar.gz"})
+    assert "perl-5.36.0.tar.gz 2022-05-27" in receipt_public["page_text_excerpt"]
+    assert len(receipt_public["page_text_excerpt"].splitlines()) <= 17
+
+
+def test_wave2_turn1_overlap_runs_real_registry_path_only_and_is_joined(monkeypatch):
+    from atlas.compass.engine import _default_complete
+    from atlas.compass.models import GoalSpec
+    calls = []
+    prewarm = []
+    engine = CompassEngine(complete=_default_complete)
+    engine._granted_scope = None
+
+    class FakeRegistry:
+        def inspect_site(self, host, **kw):
+            return type("Report", (), {"mapped": False})()
+
+        def ensure_map(self, host, url, **kw):
+            calls.append((host, url, kw))
+            return None, {"mapped": False}
+
+    engine.registry = FakeRegistry()
+    monkeypatch.setattr(CompassEngine, "_registry_uses_verified_readonly_automap", lambda self: True)
+    monkeypatch.setattr("atlas.compass.engine.runtime.prewarm_worker", lambda: prewarm.append(True))
+    spec = GoalSpec("Inspect https://example.com/index.html")
+    futures = engine._start_turn1_automap_overlap(spec)
+    engine._join_turn1_automap_overlap(futures)
+    assert prewarm
+    assert calls and calls[0][0] == "example.com"
+    assert all(future.done() for future in futures)
+    assert not engine._inflight
