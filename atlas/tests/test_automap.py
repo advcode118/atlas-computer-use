@@ -1,6 +1,7 @@
 """Regression coverage for the pure-Python static automap bootstrap path."""
 from __future__ import annotations
 
+import re
 import time
 from html.parser import HTMLParser
 
@@ -26,6 +27,12 @@ def _tree(node):
     return (node.tag, node.attrs, node.text_parts, [_tree(child) for child in node.children])
 
 
+def _find(node, tag):
+    if node.tag == tag:
+        return node
+    return next((found for child in node.children if (found := _find(child, tag)) is not None), None)
+
+
 def test_fast_static_parser_matches_stdlib_parser_on_edge_cases():
     cases = [
         '<tr><td>x</td></tr>', '<a href="a>b">x</a>', '<custom-tag>x</custom-tag>',
@@ -43,20 +50,59 @@ def test_fast_static_parser_matches_stdlib_parser_on_edge_cases():
         assert _tree(fast.root) == _tree(reference.root)
 
 
-def test_html_bootstrap_page_2500_row_directory_is_fast_and_extracts_links():
+def test_fast_static_parser_supports_python_311_htmlparser_internals(monkeypatch):
+    body = ("<html><head><title>Example &amp; Title</title></head><body><div>"
+            "<p>Ordinary &amp; text</p>"
+            "<script><b>raw</b> &amp; script</script>"
+            "<style><b>raw</b> &amp; style</style>"
+            "<textarea>alpha &amp; beta</textarea>"
+            "</div></body></html>")
+    normal = automap._StaticHTMLParser()
+    normal.feed(body)
+    normal.close()
+
+    def py311_set_cdata_mode(self, elem):
+        self.cdata_elem = elem.lower()
+        self.interesting = re.compile(r"</\s*%s\s*>" % self.cdata_elem, re.I)
+
+    monkeypatch.setattr(HTMLParser, "set_cdata_mode", py311_set_cdata_mode)
+    monkeypatch.delattr(HTMLParser, "RCDATA_CONTENT_ELEMENTS", raising=False)
+    simulated = automap._StaticHTMLParser()
+    if hasattr(simulated, "scripting"):
+        delattr(simulated, "scripting")
+    simulated.feed(body)
+    simulated.close()
+
+    assert _tree(simulated.root) == _tree(normal.root)
+    script = _find(simulated.root, "script")
+    style = _find(simulated.root, "style")
+    textarea = _find(simulated.root, "textarea")
+    title = _find(simulated.root, "title")
+    assert script is not None and "".join(script.text_parts) == "<b>raw</b> &amp; script"
+    assert style is not None and "".join(style.text_parts) == "<b>raw</b> &amp; style"
+    assert textarea is not None and "".join(textarea.text_parts) == "alpha & beta"
+    assert title is not None and "".join(title.text_parts) == "Example & Title"
+
+
+def test_html_bootstrap_page_250kb_3000_link_directory_stays_under_150ms():
     rows = "".join(
         f'<tr><td><a href="pkg-{i}.tar.gz">pkg-{i}.tar.gz</a></td><td>2026-01-01</td><td>1K</td></tr>'
-        for i in range(2500)
+        for i in range(3000)
     )
     body = ("<!doctype html><html><head><title>Index of /releases</title></head><body>"
             "<main><h1>Index of /releases</h1><table>" + rows + "</table>"
             "<p>Static release directory with checksums and archive links.</p>"
             "</main></body></html>")
+    assert len(body) >= 250_000
 
-    start = time.perf_counter()
-    page, why = automap._html_bootstrap_page(
-        body, "https://example.test/releases/", "https://example.test/releases/", "text/html")
-    elapsed = time.perf_counter() - start
+    page = None
+    why = ""
+    elapsed = float("inf")
+    for _ in range(3):
+        start = time.perf_counter()
+        page, why = automap._html_bootstrap_page(
+            body, "https://example.test/releases/", "https://example.test/releases/", "text/html")
+        elapsed = min(elapsed, time.perf_counter() - start)
 
     assert why == ""
     assert page is not None
@@ -65,7 +111,7 @@ def test_html_bootstrap_page_2500_row_directory_is_fast_and_extracts_links():
     assert page["links"][0]["href"] == "https://example.test/releases/pkg-0.tar.gz"
     assert page["title"] == "Index of /releases"
     assert page["tables"] and page["item_groups"]
-    assert elapsed < 1.0
+    assert elapsed < 0.15
 
 
 def test_html_bootstrap_redacts_sensitive_values():

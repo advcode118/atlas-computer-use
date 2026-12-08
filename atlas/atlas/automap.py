@@ -187,9 +187,24 @@ class _StaticHTMLParser(HTMLParser):
         self.root = _HTMLNode("#document")
         self.stack = [self.root]
         self.has_script = False
+        try:
+            self._cdata_accepts_escapable = "escapable" in inspect.signature(self.set_cdata_mode).parameters
+        except (TypeError, ValueError):
+            self._cdata_accepts_escapable = False
 
     def updatepos(self, i, j):
         return j
+
+    def _set_cdata_mode(self, tag, escapable=False):
+        if self._cdata_accepts_escapable:
+            try:
+                self.set_cdata_mode(tag, escapable=escapable)
+                return
+            except TypeError:
+                self._cdata_accepts_escapable = False
+        self.set_cdata_mode(tag)
+        if hasattr(self, "_escapable"):
+            self._escapable = escapable
 
     def parse_starttag(self, i):
         rawdata = self.rawdata
@@ -201,11 +216,14 @@ class _StaticHTMLParser(HTMLParser):
                 self._HTMLParser__starttag_text = rawdata[i:endpos + 1]
                 self.lasttag = tag
                 self.handle_starttag(tag, [])
-                if (tag in self.CDATA_CONTENT_ELEMENTS or (self.scripting and tag == "noscript")
-                        or tag == "plaintext"):
-                    self.set_cdata_mode(tag, escapable=False)
-                elif tag in self.RCDATA_CONTENT_ELEMENTS:
-                    self.set_cdata_mode(tag, escapable=True)
+                cdata_elements = getattr(self, "CDATA_CONTENT_ELEMENTS", ())
+                rcdata_elements = getattr(self, "RCDATA_CONTENT_ELEMENTS", ())
+                scripting = getattr(self, "scripting", False)
+                plaintext_cdata = hasattr(self, "scripting") and tag == "plaintext"
+                if tag in cdata_elements or (scripting and tag == "noscript") or plaintext_cdata:
+                    self._set_cdata_mode(tag, escapable=False)
+                elif tag in rcdata_elements:
+                    self._set_cdata_mode(tag, escapable=True)
                 return endpos + 1
         return super().parse_starttag(i)
 
