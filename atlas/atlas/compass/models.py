@@ -523,6 +523,7 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
     requests = _request_entries(evidence.get("requests"))
     request_audit_malformed = "requests" in evidence and not _request_entries_audit_complete(evidence.get("requests"))
     redirects = _url_entries(evidence.get("redirect_chain"))
+    operator_scope_violations = _url_entries(evidence.get("operator_scope_violation_urls"))
     network: list[str] = []
     for url in _url_entries(evidence.get("network_urls")) + _url_entries(requests) + redirects:
         if url not in network:
@@ -592,6 +593,7 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
         "network_urls": network,
         "requests": requests,
         "redirect_chain": redirects,
+        "operator_scope_violation_urls": operator_scope_violations,
         "page_excerpt": final_text[:FINAL_TEXT_EXPORT_CHARS],
         "page_text_excerpt": final_text[:FINAL_TEXT_EXPORT_CHARS],
         "verifier_quote": " | ".join(quotes) or None,

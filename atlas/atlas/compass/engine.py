@@ -1096,22 +1096,30 @@ def _guard_has_grounded_input(test: ast.AST, names: dict[str, str]) -> bool:
 
 def _guard_is_nontrivial_comparison(test: ast.AST, names: dict[str, str],
                                     source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None) -> bool:
-    """Reject constant/self comparisons (including compound/same-origin/non-compare) and ungrounded guards."""
+    """Validate guard boolean grammar strictly: Compare | BoolOp(and/or) | UnaryOp(not).
+
+    Rejects arithmetic/call/container wrappers (e.g. ``1 + (d > e)``, ``not (d - e)``),
+    self-comparisons, identical-origin comparisons, and ungrounded guards.
+    """
+    if isinstance(test, ast.BoolOp) and isinstance(test.op, (ast.And, ast.Or)):
+        return bool(test.values) and all(
+            _guard_is_nontrivial_comparison(val, names, source_paths_fn) for val in test.values
+        )
+    if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
+        return _guard_is_nontrivial_comparison(test.operand, names, source_paths_fn)
+    if not isinstance(test, ast.Compare):
+        return False
     if not _guard_has_grounded_input(test, names):
         return False
-    compares = [sub for sub in ast.walk(test) if isinstance(sub, ast.Compare)]
-    if not compares:
-        return False
-    for cmp_node in compares:
-        operands = [cmp_node.left, *cmp_node.comparators]
-        for left_expr, right_expr in zip(operands, operands[1:]):
-            if ast.dump(left_expr, include_attributes=False) == ast.dump(right_expr, include_attributes=False):
+    operands = [test.left, *test.comparators]
+    for left_expr, right_expr in zip(operands, operands[1:]):
+        if ast.dump(left_expr, include_attributes=False) == ast.dump(right_expr, include_attributes=False):
+            return False
+        if source_paths_fn is not None:
+            left_paths = source_paths_fn(left_expr)
+            right_paths = source_paths_fn(right_expr)
+            if left_paths and right_paths and left_paths == right_paths:
                 return False
-            if source_paths_fn is not None:
-                left_paths = source_paths_fn(left_expr)
-                right_paths = source_paths_fn(right_expr)
-                if left_paths and right_paths and left_paths == right_paths:
-                    return False
     return True
 
 
@@ -1959,7 +1967,8 @@ class CompassEngine:
             entries.append(("visited_urls", url))
         for url in list(public.get("redirect_chain") or []) + list(evidence.get("redirect_chain") or []):
             entries.append(("redirect_chain", url))
-        for url in list(evidence.get("operator_scope_violation_urls") or []):
+        for url in (list(public.get("operator_scope_violation_urls") or [])
+                    + list(evidence.get("operator_scope_violation_urls") or [])):
             entries.append(("visited_urls", url))
         return self._operator_check_values(entries, hosts)
 
@@ -6255,20 +6264,24 @@ class CompassEngine:
                 tail = "\n...\n" + "\n".join(extra_lines)
                 if len(base_text) + len(tail) <= cap:
                     return base_text + tail
-                # Preserve any other final-answer scalars cut off or straddling the head_budget boundary.
-                head_budget = max(0, cap - len(tail))
-                prefix = base_text[:head_budget]
-                for scalar in scalars:
-                    if scalar in prefix or scalar in tail or scalar not in base_text:
-                        continue
-                    rescue = self._verbatim_source_window(base_text, scalar)
-                    if rescue and rescue not in extra_lines:
-                        candidate = "\n...\n" + "\n".join([*extra_lines, rescue])
-                        if len(candidate) <= cap:
-                            extra_lines.append(rescue)
-                            tail = candidate
-                            head_budget = max(0, cap - len(tail))
-                            prefix = base_text[:head_budget]
+                # Loop rescue to a fixed point so shrinking head_budget never evicts an earlier scalar.
+                while True:
+                    head_budget = max(0, cap - len(tail))
+                    prefix = base_text[:head_budget]
+                    changed = False
+                    for scalar in scalars:
+                        if scalar in prefix or scalar in tail or scalar not in base_text:
+                            continue
+                        rescue = self._verbatim_source_window(base_text, scalar)
+                        if rescue and rescue not in extra_lines:
+                            candidate = "\n...\n" + "\n".join([*extra_lines, rescue])
+                            if len(candidate) <= cap:
+                                extra_lines.append(rescue)
+                                tail = candidate
+                                changed = True
+                                break
+                    if not changed:
+                        break
                 return base_text[:max(0, cap - len(tail))] + tail
 
             for key in ("page_text_excerpt", "page_excerpt"):

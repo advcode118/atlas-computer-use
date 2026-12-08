@@ -343,20 +343,23 @@ def _ordering_commercial_cue(text: str) -> bool:
     ))
 
 
-_ORDERING_INDEFINITE_TABLE_RE = re.compile(r"^\s*(?:a|an)\s+(?:\w+\s+){0,2}tables?\b", re.I)
-_ORDERING_PHYSICAL_TABLE_RE = re.compile(
-    r"\b(?:coffee|dining|side|end|kitchen|folding|picnic|console|accent|bedside|wooden|wood|glass|marble|round)\s+tables?\b",
+_ORDERING_SHOPPING_CONTAINER_RE = re.compile(
+    r"\b(?:shopping\s+(?:cart|basket|bag)|my\s+(?:cart|basket|bag|wishlist)|wishlist)\b",
     re.I,
 )
-_ORDERING_SOURCE_FROM_RE = re.compile(r"\bfrom\b", re.I)
-_ORDERING_WEBSITE_SHOP_RE = re.compile(r"\bon\s+(?:the\s+)?(?:\w+\s+){0,2}(?:website|site|store|shop|app)\b", re.I)
+_ORDERING_BARE_DATA_COLLECTION_RE = re.compile(
+    r"^\s*(?:the|these|those)?\s*"
+    r"(?:list(?:\s+of\s+[\w\s-]{1,40})?|table\s+of\s+[\w\s-]{1,40}|"
+    r"rows|results|search\s+results|records|entries|catalog|items)\s*$",
+    re.I,
+)
 
 
 def _ordering_sort_action(text: str, start: int) -> bool:
     verb = re.match(r"order\b", text[start:], re.I)
     if verb is None or re.match(r"order\s+now\b", text[start:], re.I):
         return False
-    if _ordering_commercial_cue(text):
+    if _ordering_commercial_cue(text) or _ORDERING_SHOPPING_CONTAINER_RE.search(text):
         return False
     tail_start = start + verb.end()
     scan_end = min(len(text), tail_start + _ORDERING_SORT_LOOKAHEAD_CHARS)
@@ -364,16 +367,13 @@ def _ordering_sort_action(text: str, start: int) -> bool:
     tail = text[tail_start:tail_end]
     if _ORDERING_DIRECTIVE_RE.search(tail):
         return True
-    if not _ordering_collection_object(tail):
-        return False
-    if _ORDERING_INDEFINITE_TABLE_RE.match(tail) or _ORDERING_PHYSICAL_TABLE_RE.search(tail):
-        return False
-    if _ORDERING_WEBSITE_SHOP_RE.search(text[tail_start:scan_end]):
-        return False
-    after_tail = text[tail_end:scan_end]
-    if _ORDERING_SOURCE_FROM_RE.match(after_tail.lstrip()) and not _ORDERING_RANGE_AFTER_FROM_RE.match(after_tail.lstrip()):
-        return False
-    return True
+    # Without an explicit sorting directive ("by price", "alphabetically", "ascending", etc.),
+    # only exempt a clean, unmodified bare data collection with no trailing vendor/location/container phrase.
+    full_clause = text[tail_start:scan_end].split("\n", 1)[0]
+    clause_cut = _CLAUSE_BOUNDARY_RE.search(full_clause)
+    if clause_cut is not None:
+        full_clause = full_clause[:clause_cut.start()]
+    return bool(_ORDERING_BARE_DATA_COLLECTION_RE.fullmatch(full_clause.strip()))
 
 
 def _search_form_submission(text: str, start: int) -> bool:

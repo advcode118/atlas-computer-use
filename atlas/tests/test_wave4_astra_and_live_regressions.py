@@ -300,9 +300,10 @@ def test_astra_r6_all_8_counterexamples():
     assert len(pub["page_excerpt"]) <= 48000
     assert straddle in pub["page_excerpt"] and late in pub["page_excerpt"]
 
-    # 6. Focused excerpt: 6 short IDs with first 2 on same line all survive
+    # 6. Focused excerpt: 6 short IDs with first 2 on same line all survive (>10KB input vs 8KB cap)
     ids = [f"pkg-0.{i}.0.tar.gz" for i in range(6)]
-    doc = f"{ids[0]} {ids[1]}\n" + "\n".join(f"{'z' * 1500}\n{tok}" for tok in ids[2:])
+    doc = f"{ids[0]} {ids[1]}\n" + "\n".join(f"{'z' * 2500}\n{tok}" for tok in ids[2:])
+    assert len(doc) > 10000
     ex = scriptgen._focused_verify_excerpt(doc, [{"filename": tok} for tok in ids], {"task": "read"}, max_chars=8000)
     assert all(tok in ex for tok in ids) and len(ex) <= 8000
 
@@ -319,5 +320,55 @@ def test_astra_r6_all_8_counterexamples():
 
     # 8. Verifier prompt preserves structured absence requirement on empty lists
     assert "non-empty JSON list" in scriptgen.VERIFIER and "empty lists still require" in scriptgen.VERIFIER
+
+
+def test_astra_r7_all_4_principled_fixes():
+    from atlas.compass.models import receipt_public_dict
+
+    # 1. High #7: 49 allowed visits + 1 off-scope visit + allowed final_url fails AND public dict triggers Compass discard
+    step = contract.StepSpec(id="s1", site="alpha.test", task="read", operator_allowed_hosts=("alpha.test",))
+    visited = [f"https://alpha.test/p{i}" for i in range(49)] + ["https://beta.test/secret", "https://alpha.test/final"]
+    rec = contract.receipt_from_solve(
+        step,
+        {
+            "answer": "ok",
+            "verified": True,
+            "last_run": {"final_url": "https://alpha.test/final", "final_text": "ok", "visited_urls": visited},
+        },
+    )
+    assert rec.status == "failed" and rec.verified is False and rec.output is None
+    pub = receipt_public_dict(rec)
+    assert "https://beta.test/secret" in pub["operator_scope_violation_urls"]
+    eng = engine.CompassEngine()
+    eng._active_operator_hosts = lambda: {"alpha.test"}
+    assert eng._receipt_operator_host_violation(pub) is not None
+
+    # 2. High #3: arithmetic wrapper 1 + (d > e) rejected by strict boolean guard grammar
+    s1_goal = "identify which interval was longer ('1.2.3_to_1.2.8' or '1.2.8_to_1.2.11')"
+    ev = engine._CompassProvenanceEvaluator(
+        {"d": "G", "e": "G"}, {"d": 1, "e": 2},
+        goal_text=s1_goal, input_origins={"d": {"leaf.d"}, "e": {"leaf.e"}},
+    )
+    assert ev._ifexp_shape(ast.parse("'1.2.3_to_1.2.8' if 1 + (d > e) else '1.2.8_to_1.2.11'", mode="eval").body) != "G"
+    assert ev._ifexp_shape(ast.parse("'1.2.3_to_1.2.8' if d > e else '1.2.8_to_1.2.11'", mode="eval").body) == "G"
+
+    # 3. High #2: patio tables on IKEA.com and items in my shopping basket are external_commit
+    assert safety.classify_effect("Order the patio tables on IKEA.com", "read_only") == "external_commit"
+    assert safety.classify_effect("Order the items in my shopping basket", "read_only") == "external_commit"
+    assert safety.classify_effect("Order the items by size", "read_only") == "read_only"
+    assert safety.classify_effect("Order the list of products", "read_only") == "read_only"
+
+    # 4. Medium #10: 3-scalar fixed-point rescue keeps all 3 scalars within 48,000 chars
+    eng10 = engine.CompassEngine()
+    s1, s2, s3 = "file-one-alpha.tar.gz", "file-two-beta.tar.gz", "file-three-gamma.tar.gz"
+    base = ("x" * 47900) + "\n" + s1 + "\n" + ("y" * 40) + "\n" + s2 + "\n"
+    raw = base + ("z" * 4000) + "\n" + s3 + "\n"
+    pub10 = {"page_text_excerpt": base[:48000], "page_excerpt": base[:48000], "evidence": {"page_excerpt": base[:48000]}}
+    eng10._raw_final_texts[id(pub10)] = raw
+    eng10._cited_leaf_evidence = lambda s: [({"id": "r"}, pub10)]
+    eng10._attach_final_answer_source_lines(type("A", (), {"sources": ["r"]})(), {"a": s1, "b": s2, "c": s3})
+    assert len(pub10["page_excerpt"]) <= 48000
+    assert s1 in pub10["page_excerpt"] and s2 in pub10["page_excerpt"] and s3 in pub10["page_excerpt"]
+
 
 

@@ -3220,7 +3220,7 @@ def _cap_navigation_urls(urls: list[str], final_url: Any, limit: int = 50) -> li
 
 
 def _merge_navigation_provenance_urls(existing_values: Any, candidate_values: Any, final_url: Any,
-                                      limit: int = 50) -> list[str]:
+                                      limit: int | None = 50) -> list[str]:
     """Merge committed frame URLs with explicit chains, predecessors immediately before their landing."""
     final = _canonical_navigation_url(final_url)
     chain_rows: list[list[str]] = []
@@ -3272,6 +3272,8 @@ def _merge_navigation_provenance_urls(existing_values: Any, candidate_values: An
         if final not in seen:
             emit_predecessors(final)
         emit(final)
+    if limit is None:
+        return merged
     return _cap_navigation_urls(merged, final, limit)
 
 
@@ -4073,6 +4075,7 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         existing_visited_values,
         observed_navigation,
         view.get("final_url"),
+        limit=None,
     )
     operator_scope_violation_msg: str | None = None
     if visited_urls and navigation_scope.get("operator_present"):
@@ -4091,6 +4094,7 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
             )
         off_set = set(off_envelope_urls)
         visited_urls = [url for url in visited_urls if url not in off_set]
+    visited_urls = _cap_navigation_urls(visited_urls, view.get("final_url"), 50)
     if visited_urls:
         evidence["visited_urls"] = visited_urls
     if output is not None:
