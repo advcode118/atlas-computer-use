@@ -1487,24 +1487,30 @@ _SIZE_UNIT_FACTORS = {
 _SIZE_BYTES_RE = re.compile(r"^\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)\s*([A-Za-z]*)\s*$")
 
 
-def size_bytes(value: Any) -> float:
+def size_bytes(value: Any) -> int | float:
     """Parse a human-readable size string (e.g. '4.1M', '2.3 MiB', '1,234', '512K') into bytes."""
     if isinstance(value, bool):
         raise ComputeError("size_bytes does not accept booleans")
-    if isinstance(value, (int, float)):
+    if isinstance(value, int):
+        if value < 0:
+            raise ComputeError(f"size_bytes invalid numeric size: {value!r}")
+        return _check_size(value)
+    if isinstance(value, float):
         if math.isnan(value) or math.isinf(value) or value < 0:
             raise ComputeError(f"size_bytes invalid numeric size: {value!r}")
-        return float(value)
+        return _check_size(value)
     text = _text_value(value, "size_bytes")
     match = _SIZE_BYTES_RE.match(text)
     if not match:
         raise ComputeError(f"size_bytes cannot parse {text[:60]!r}")
-    num = float(match.group(1).replace(",", ""))
+    raw_num = match.group(1).replace(",", "")
     unit = match.group(2).casefold()
     factor = _SIZE_UNIT_FACTORS.get(unit)
     if factor is None:
         raise ComputeError(f"size_bytes unknown unit {match.group(2)!r}")
-    return _check_size(num * factor)
+    if "." not in raw_num:
+        return _check_size(int(raw_num) * factor)
+    return _check_size(float(raw_num) * factor)
 
 
 _FUNCTIONS = {

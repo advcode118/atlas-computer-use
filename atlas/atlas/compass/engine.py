@@ -167,8 +167,10 @@ Planning rules:
   concise grounded "summary" string computed in the compute action (for example with an f-string over verified values),
   alongside the underlying grounded fields.
 - For file sizes, extract displayed size text verbatim (e.g. `'2.3 MiB'`, `'4.1M'`); never ask a leaf to convert human-readable units into exact byte counts, and compare sizes in compute with `size_bytes(s)` (never string-sort sizes or write manual unit multipliers).
+- Always normalize displayed dates with `date_iso(...)` BEFORE `min`/`max`/`sorted` date comparisons (never compare raw date strings like `'2022-Mar-01'` vs `'2022-Jul-01'`).
+- On retry, always keep the exact `start_url` from the goal (never substitute a redirect destination URL).
 - Whenever a leaf extracts a list of items into an object field (e.g. `new_libraries`), declare `"type": "array"` / `field_types: {"<field>": "list"}` so even a 1-item list is returned as a JSON array.
-- Keep Turn-1 output compact: leave `thought` empty `""`, write crisp one-sentence leaf `task` descriptions, and never put ungrounded literal constants directly in `finish.result` (always use `@step.output` or `@calc.output` references).
+- Keep Turn-1 output compact for speed: leave `thought` empty `""`, omit default fields (`effect_class`, `postcondition`), write crisp one-sentence leaf `task` descriptions, combine all derived fields into ONE `compute` action returning the exact final JSON object, and set `finish.result` to `"@calc.output"` directly instead of repeating every key (never put ungrounded literal constants in `finish.result`).
 - Final results should be compact JSON using exactly the keys requested by the goal. Include no unsupported extra keys.
   CRITICAL: EVERY value inside finish.result MUST be an "@..." reference string (for example "@step-1.output",
   "@step-1.output.release_date", or "@calc-1.output") pointing to a verified leaf or compute action — NEVER copy a
@@ -1106,8 +1108,7 @@ def _guard_is_nontrivial_comparison(test: ast.AST, names: dict[str, str],
             if source_paths_fn is not None:
                 left_paths = source_paths_fn(left_expr)
                 right_paths = source_paths_fn(right_expr)
-                if (left_paths and right_paths and left_paths == right_paths
-                        and len(left_paths) == 1):
+                if left_paths and right_paths and left_paths == right_paths:
                     return False
     return True
 
@@ -6243,14 +6244,30 @@ class CompassEngine:
                 addition_chars += len(line) + 1
             if not additions:
                 continue
-            tail = "\n...\n" + "\n".join(additions)
             cap = 48000
 
             def append_bounded(base_text: str) -> str:
+                extra_lines = list(additions)
+                tail = "\n...\n" + "\n".join(extra_lines)
                 if len(base_text) + len(tail) <= cap:
                     return base_text + tail
+                # Preserve any other final-answer scalars that sit in the trimmed suffix of base_text.
                 head_budget = max(0, cap - len(tail))
-                return base_text[:head_budget] + tail
+                prefix = base_text[:head_budget]
+                dropped = base_text[head_budget:]
+                for scalar in scalars:
+                    if scalar in prefix or scalar in tail or scalar not in dropped:
+                        continue
+                    rescue = self._verbatim_source_window(base_text, scalar)
+                    if rescue and rescue not in extra_lines:
+                        candidate = "\n...\n" + "\n".join([*extra_lines, rescue])
+                        if len(candidate) <= cap:
+                            extra_lines.append(rescue)
+                            tail = candidate
+                            head_budget = max(0, cap - len(tail))
+                            prefix = base_text[:head_budget]
+                            dropped = base_text[head_budget:]
+                return base_text[:max(0, cap - len(tail))] + tail
 
             for key in ("page_text_excerpt", "page_excerpt"):
                 base = str(receipt.get(key) or "")
@@ -8048,14 +8065,15 @@ class CompassEngine:
             nonlocal has_absence_null
             if value_node is None or shape_node == "absence_null":
                 return False  # a bare or list-element null is valid only inside an enclosing false-flagged object
-            if isinstance(value_node, dict) and isinstance(shape_node, dict):
+            if isinstance(value_node, dict):
+                is_dict_shape = isinstance(shape_node, dict)
                 has_grounded_false = any(
                     child is False and self._false_flag_key(str(key))
-                    and _shape_grounded(_shape_at(shape_node, [str(key)]))
+                    and _shape_grounded(_shape_at(shape_node, [str(key)]) if is_dict_shape else shape_node)
                     for key, child in value_node.items()
                 )
                 for key, child in value_node.items():
-                    child_shape = _shape_at(shape_node, [str(key)])
+                    child_shape = _shape_at(shape_node, [str(key)]) if is_dict_shape else shape_node
                     child_path = f"{path}.{key}" if path != "$" else f"$.{key}"
                     if child is None or child_shape == "absence_null":
                         has_absence_null = True
@@ -8067,9 +8085,13 @@ class CompassEngine:
                     elif not _shape_grounded(child_shape):
                         return False
                 return True
-            if isinstance(value_node, (list, tuple)) and isinstance(shape_node, list):
+            if isinstance(value_node, (list, tuple)):
+                is_list_shape = isinstance(shape_node, list)
                 for index, child in enumerate(value_node):
-                    if index >= len(shape_node) or not walk(child, shape_node[index], f"{path}[{index}]"):
+                    if is_list_shape and index >= len(shape_node):
+                        return False
+                    child_shape = shape_node[index] if is_list_shape else shape_node
+                    if not walk(child, child_shape, f"{path}[{index}]"):
                         return False
                 return True
             return _shape_grounded(shape_node)

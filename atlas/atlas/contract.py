@@ -1872,10 +1872,17 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
 
         if evidence["final"] and not url_claim and _filename_scalar(text):
             page_origin = _url_origin_key(evidence["url"]) if evidence["url"] else None
+
+            def _same_origin_or_relative_href(href: Any) -> bool:
+                if page_origin is not None:
+                    return _url_origin_key(href, evidence["url"]) == page_origin
+                # Without a page URL we cannot verify an absolute URL's origin; only accept relative hrefs.
+                return _url_origin_key(href) is None
+
             filename_link = next(
                 (row for row in evidence["link_rows"]
                  if _decoded_link_basename(row.get("href")) == text
-                 and (page_origin is None or _url_origin_key(row.get("href"), evidence["url"]) == page_origin)),
+                 and _same_origin_or_relative_href(row.get("href"))),
                 None,
             )
             if filename_link is not None:
@@ -4061,6 +4068,15 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         observed_navigation,
         view.get("final_url"),
     )
+    if visited_urls and navigation_scope.get("operator_present"):
+        op_groups = navigation_scope.get("operator_groups") or []
+        final_canon = _canonical_navigation_url(view.get("final_url"))
+        visited_urls = [
+            url for url in visited_urls
+            if url == final_canon
+            or (op_groups and all(_navigation_host_in_scope(url, group, exact_hosts=exact_navigation_scope)
+                                  for group in op_groups))
+        ]
     if visited_urls:
         evidence["visited_urls"] = visited_urls
     if output is not None:

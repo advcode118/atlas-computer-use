@@ -22,7 +22,7 @@ import httpx
 _ORIG_HTTPX_POST = httpx.post
 _HTTP_CLIENT_LOCK = threading.Lock()
 _HTTP_CLIENT: httpx.Client | None = None
-_HTTP_CLIENT_LIMITS = httpx.Limits(max_keepalive_connections=16, max_connections=32)
+_HTTP_CLIENT_LIMITS = httpx.Limits(max_keepalive_connections=16, max_connections=32, keepalive_expiry=15.0)
 
 
 def _http_client() -> httpx.Client:
@@ -52,16 +52,7 @@ atexit.register(_close_http_client)
 def _http_post(url: str, *, json: dict, timeout: float, headers: dict[str, str]) -> httpx.Response:
     if httpx.post is not _ORIG_HTTPX_POST:
         return httpx.post(url, json=json, timeout=timeout, headers=headers)
-    t0 = time.monotonic()
-    try:
-        return _http_client().post(url, json=json, timeout=timeout, headers=headers)
-    except (httpx.RemoteProtocolError, httpx.ConnectError, httpx.WriteError, httpx.ReadError) as exc:
-        # Stale keep-alive connections closed by the peer (e.g. WinError 10054) fail immediately
-        # before the server processes the request; rebuild the pooled client and retry once.
-        _close_http_client()
-        if isinstance(exc, httpx.ReadError) and (time.monotonic() - t0) > 0.5:
-            raise
-        return _http_client().post(url, json=json, timeout=timeout, headers=headers)
+    return _http_client().post(url, json=json, timeout=timeout, headers=headers)
 
 KEY_FILE = Path(os.environ.get("ATLAS_OPENAI_KEY_FILE", Path.home() / ".cu-optimisation" / "openai.key"))
 LEDGER = Path(os.environ.get("ATLAS_LEDGER", Path.home() / ".cu-optimisation" / "openai-spend-atlas.json"))
@@ -471,6 +462,7 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
                 r = _http_post("https://api.openai.com/v1/responses", json=body, timeout=attempt_timeout,
                                headers={"Authorization": f"Bearer {key}"})
             except _UNSENT_ERRORS as e:
+                _close_http_client()
                 _finish_reservation(reservation, None)
                 last_err = e
                 if more and backoff(3 * (attempt + 1)):

@@ -125,8 +125,8 @@ Rules:
   Never put `\\d`, `\\s`, `\\w` or `\\.` in a non-raw Python string.
 - Credentials: never invent a password. When the TASK itself gives one, type it as a string literal in the code (not via params);
   if sign-in is required without task credentials, raise RuntimeError("SIGN_IN_REQUIRED").
-- Stay on-site; no other imports/files/network calls. Write concise, compact Python (typically 12–30 lines):
-  no comments, no docstrings, minimal boilerplate; keep `"reasoning": ""`.
+- Stay on-site; no other imports/files/network calls. Write terse, minimal Python+JS (8–18 lines max):
+  no comments, no docstrings, no debug header/row-count payloads; keep `"reasoning": ""`.
 - If the task asks to verify existence or abstain when absent and you confirm on the authoritative index/404 page that
   the target is missing, return {"found": False, "absent_target": "<target>", "evidence_span": "<exact raw substring from page>"}
   (never prepend a custom label or join multiple headings in evidence_span). Otherwise raise RuntimeError("why") instead of guessing."""
@@ -148,7 +148,7 @@ Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "n
 - Verified absence (extract_records or found:false): pass with scope="results_region" on explicit 0-results/404 pages,
   OR scope="exhaustive_index" on an authoritative index/table/history page listing all existing items where the target
   never appears and evidence_span quotes a verbatim heading or table row from the page. Blank pages/errors never qualify.
-- On verdict="pass", leave "reason" and "next" empty (""). On verdict="fail", put a concise (<=2 sentences) reason and exact corrective step in `next`."""
+- On verdict="pass", leave "reason" and "next" empty (""); for JSON list (`extract_records`) answers on verdict="pass", return ONLY {"verdict": "pass"}. On verdict="fail", put a concise (<=2 sentences) reason and exact corrective step in `next`."""
 
 MATCHER = """You match a new task on one website to saved, verified scripts. Each saved script answers one kind of
 question (its shape) and takes slot values. Return JSON {"key": "<shape key or empty>", "params": {"slot": "value"},
@@ -1427,19 +1427,24 @@ def _focused_verify_excerpt(full_text: str, answer, task, max_chars: int = 8000)
 
     small_windows = []
     if small_record_mode:
+        n_rows = max(1, len(small_rows))
+        per_record_budget = max(240, (max_chars - 800) // n_rows)
         for values in _focused_distinctive_record_values(small_rows):
             for value in values:
                 hits = verbatim_hits(value)
                 if not hits:
                     continue
                 hit_start, hit_end = hits[0]
+                hit_len = hit_end - hit_start
                 line_start = text.rfind("\n", 0, hit_start) + 1
                 line_end = text.find("\n", hit_end)
                 if line_end < 0:
                     line_end = len(text)
                 full_win = (max(0, line_start - 120), min(len(text), line_end + 120))
-                fallback_win = (max(0, hit_start - 200), min(len(text), hit_end + 200))
-                small_windows.append((full_win, fallback_win))
+                half = max(64, (per_record_budget - hit_len) // 2)
+                centered_win = (max(0, hit_start - half), min(len(text), hit_end + half))
+                primary_win = full_win if (full_win[1] - full_win[0]) <= per_record_budget else centered_win
+                small_windows.append((primary_win, centered_win, (hit_start, hit_end)))
                 break
 
     def merged_cost(intervals) -> int:
@@ -1467,12 +1472,13 @@ def _focused_verify_excerpt(full_text: str, answer, task, max_chars: int = 8000)
         used = after
         return True
 
-    for full_win, fallback_win in small_windows:
-        if not try_choose(full_win[0], full_win[1]):
-            if not try_choose(fallback_win[0], fallback_win[1]):
-                # Last-resort tight window around the hit itself if budget is nearly full
-                tight_end = min(fallback_win[1], fallback_win[0] + max(64, max_chars - used - 16))
-                try_choose(fallback_win[0], tight_end)
+    for primary_win, centered_win, (hit_start, hit_end) in small_windows:
+        if not try_choose(primary_win[0], primary_win[1]):
+            if not try_choose(centered_win[0], centered_win[1]):
+                # Hit-centered last-resort slice so the record identifier itself is never cut off.
+                avail = max(hit_end - hit_start, max_chars - used - 16)
+                pad = max(0, (avail - (hit_end - hit_start)) // 2)
+                try_choose(max(0, hit_start - pad), min(len(text), hit_end + pad))
     try_choose(0, min(len(text), min(1200, max_chars // 4)))
     if small_record_mode:
         tail_width = min(800, max_chars // 5)

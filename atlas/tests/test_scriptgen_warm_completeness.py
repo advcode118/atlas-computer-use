@@ -365,6 +365,6 @@ def test_writer_prompt_covers_directory_rows_arrays_and_compact_cold_code():
     assert '`field_types[k] == "list"`' in sg.WRITER
     assert "even when there is only 1 item" in sg.WRITER
     assert "never return a bare string" in sg.WRITER
-    assert "typically 12–30 lines" in sg.WRITER
-    assert "no comments, no docstrings, minimal boilerplate" in sg.WRITER
+    assert "8–18 lines" in sg.WRITER
+    assert "no comments, no docstrings, no debug header/row-count payloads" in sg.WRITER
     assert 'keep `"reasoning": ""`' in sg.WRITER

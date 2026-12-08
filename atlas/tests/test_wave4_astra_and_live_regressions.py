@@ -165,3 +165,83 @@ def test_astra_r4_focused_excerpt_long_line_and_compute_size_bytes():
     assert compute.size_bytes("2.3 MiB") == pytest.approx(2.3 * 1024 * 1024)
     assert compute.size_bytes("4.1M") == pytest.approx(4.1 * 1024 * 1024)
     assert compute.size_bytes("512K") == pytest.approx(512 * 1024)
+
+
+def test_astra_r5_all_9_counterexamples():
+    # 1. Critical #1: nested list with single "G" shape containing None must be rejected
+    eng = engine.CompassEngine()
+    eng.values["calc"] = {
+        "status": "ok",
+        "output": {"found": False, "release_date": None, "other": [None]},
+        "provenance": {"found": "G", "release_date": "absence_null", "other": "G"},
+    }
+    eng._literal_absence_allowed = lambda path, sources: path == "$.release_date"
+    assert not eng._reference_absence_null_container_valid("@calc.output", {"leaf"})
+
+    # 2. High #2: "Order the coffee table from IKEA" is external_commit
+    assert safety.classify_effect("Order the coffee table from IKEA", "read_only") == "external_commit"
+    assert safety.classify_effect("Order the table of products", "read_only") == "read_only"
+
+    # 3. High #3: identical multi-endpoint origin sets on d == e must not ground
+    s1_goal = "identify which interval was longer ('1.2.3_to_1.2.8' or '1.2.8_to_1.2.11')"
+    ev = engine._CompassProvenanceEvaluator(
+        {"d": "G", "e": "G"}, {"d": 100, "e": 100},
+        goal_text=s1_goal, input_origins={"d": {"leaf.d1", "leaf.d2"}, "e": {"leaf.d1", "leaf.d2"}},
+    )
+    assert ev._ifexp_shape(ast.parse("'1.2.3_to_1.2.8' if d == e else '1.2.8_to_1.2.11'", mode="eval").body) != "G"
+
+    # 4. High #7: last_run.visited_urls cannot leak beta.test/old past alpha.test operator scope
+    step = contract.StepSpec(id="s1", site="alpha.test", task="read", operator_allowed_hosts=("alpha.test",))
+    rec = contract.receipt_from_solve(
+        step,
+        {
+            "answer": "ok",
+            "verified": True,
+            "last_run": {
+                "final_url": "https://alpha.test/page",
+                "final_text": "ok",
+                "visited_urls": ["https://beta.test/old", "https://alpha.test/page"],
+            },
+        },
+    )
+    assert "https://beta.test/old" not in (rec.evidence.get("visited_urls") or [])
+
+    # 5. Medium #10: capping at 48K preserves another final-answer scalar in the trimmed tail
+    eng10 = engine.CompassEngine()
+    early_scalar = "perl-5.28.0.tar.gz"
+    late_scalar = "perl-5.36.0.tar.gz"
+    base = ("x" * 47950) + "\n" + early_scalar + "\n"
+    raw = base + ("y" * 5000) + "\n" + late_scalar + "\n"
+    pub = {"page_text_excerpt": base[:48000], "page_excerpt": base[:48000], "evidence": {"page_excerpt": base[:48000]}}
+    eng10._raw_final_texts[id(pub)] = raw
+    eng10._cited_leaf_evidence = lambda s: [({"id": "r"}, pub)]
+    eng10._attach_final_answer_source_lines(type("A", (), {"sources": ["r"]})(), {"a": early_scalar, "b": late_scalar})
+    assert len(pub["page_excerpt"]) <= 48000
+    assert early_scalar in pub["page_excerpt"] and late_scalar in pub["page_excerpt"]
+
+    # 6. Medium focused excerpt: two records on long lines both appear in excerpt
+    line1 = ("a" * 4000) + " rec-one.tar.gz " + ("a" * 4000)
+    line2 = ("b" * 4000) + " rec-two.tar.gz " + ("b" * 4000)
+    ex = scriptgen._focused_verify_excerpt(
+        line1 + "\n" + line2,
+        [{"filename": "rec-one.tar.gz"}, {"filename": "rec-two.tar.gz"}],
+        {"task": "read"}, max_chars=8000,
+    )
+    assert "rec-one.tar.gz" in ex and "rec-two.tar.gz" in ex and len(ex) <= 8000
+
+    # 7. S5: absolute href without page URL cannot ground filename basename
+    ok_no_origin, _ = contract._value_grounding_in_pages(
+        "busybox-1.0.tar.bz2.sign",
+        contract._build_evidence_pages(
+            "listing", [("busybox..>", "https://evil.test/busybox-1.0.tar.bz2.sign")],
+            "", "", None, None, None, False,
+        ),
+        set(), set(), "file_name", [], None,
+    )
+    assert not ok_no_origin
+
+    # 8. size_bytes preserves exact int precision above 2**53
+    a = compute.size_bytes("9,007,199,254,740,993")
+    b = compute.size_bytes("9,007,199,254,740,992")
+    assert isinstance(a, int) and isinstance(b, int) and a != b
+
