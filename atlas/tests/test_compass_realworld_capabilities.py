@@ -148,8 +148,8 @@ def test_capability_06_attachment_content_disposition_never_refetched(monkeypatc
 
 def test_capability_07_multi_segment_re_extract_linear_and_redos_safe():
     assert compute.evaluate(r"re_extract(text, r'£(\d+\.\d+)', 1)", {"text": "Price: £51.77"}) == "51.77"
-    assert compute.evaluate(r"re_extract(text, r'(\d+)-(\d+)-(\d+)', 0)", {"text": "Date: 2026-12-07"}) == "2026-12-07"
-    assert compute.evaluate(r"re_extract(text, r'([A-Za-z]+):\s+(\d+)', 2)", {"text": "Count: 42"}) == "42"
+    assert compute.evaluate(r"re_extract(text, r'(\d{4}-\d{2}-\d{2})', 0)", {"text": "Date: 2026-12-07"}) == "2026-12-07"
+    assert compute.evaluate(r"re_extract(text, r'^([A-Za-z]+): (\d+)', 2)", {"text": "Count: 42"}) == "42"
     for evil in (r"(a+)+$", r"(ab)+(ab)+$", r"\d+x?\d+", r"(\d\s)+(\d\s)+", r"(a)\1"):
         with pytest.raises(compute.ComputeError):
             compute.evaluate(f"re_extract(text, {evil!r})", {"text": "abababab1234"})

@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from atlas.compass.compute import ComputeError, evaluate, evaluate_with_provenance
@@ -54,11 +56,78 @@ def test_where_text_membership_and_regex_operators(field, op, target, expected):
     r"(a+)+",
     r"(a|aa)+",
     r".*.*x",
+    r"\S+foo",
+    r"\d+foo",
+    r".*foo",
+    r".*foo.*bar",
+    r"a\w+foo",
+    r"^\d+\.\d+\.\d+$",
+    pytest.param("a" * 121, id="121-char-pattern"),
     pytest.param("a" * 161, id="oversized-pattern"),
 ])
 def test_where_regex_rejects_unsafe_or_oversized_patterns(pattern):
     with pytest.raises(ComputeError):
         evaluate("where(rows, 'name', 'regex', pattern)", {"rows": _operator_rows(), "pattern": pattern})
+
+
+@pytest.mark.parametrize(("pattern", "matching", "nonmatching"), [
+    (r"^perl-5\.(?:28|30|32)\.\d+\.tar\.gz$", "perl-5.30.1.tar.gz", "perl-5.31.1.tar.gz"),
+    (r"^gnupg-2\.2\.\d+\.tar\.bz2$", "gnupg-2.2.4.tar.bz2", "gnupg-2.3.4.tar.bz2"),
+    (r"\.tar\.(?:gz|xz|bz2)$", "package.tar.xz", "package.tar.zip"),
+])
+def test_where_regex_allows_practical_archive_patterns(pattern, matching, nonmatching):
+    rows = [{"filename": matching}, {"filename": nonmatching}]
+    assert evaluate("pluck(where(rows, 'filename', 'regex', pattern), 'filename')",
+                    {"rows": rows, "pattern": pattern}) == [matching]
+
+
+def test_where_regex_never_stringifies_non_string_fields():
+    rows = [
+        {"filename": {"text": "anything"}},
+        {"filename": ["anything"]},
+        {"filename": 12345},
+        {"filename": None},
+        {"filename": "keep"},
+    ]
+    assert evaluate("pluck(where(rows, 'filename', 'regex', '^'), 'filename')", {"rows": rows}) == ["keep"]
+
+
+def test_where_regex_bounds_each_field_string():
+    assert evaluate("len(where(rows, 'filename', 'regex', '^x'))",
+                    {"rows": [{"filename": "x" * 2048}]}) == 1
+    with pytest.raises(ComputeError, match="field exceeds safety size limit"):
+        evaluate("where(rows, 'filename', 'regex', '^x')", {"rows": [{"filename": "x" * 2049}]})
+
+
+def test_where_regex_caps_total_scanned_characters():
+    accepted = [{"filename": "x" * 2000} for _ in range(125)]
+    assert evaluate("len(where(rows, 'filename', 'regex', '^x'))", {"rows": accepted}) == 125
+    rejected = [{"filename": "x" * 2000} for _ in range(126)]
+    with pytest.raises(ComputeError, match="workload exceeds safety size limit"):
+        evaluate("where(rows, 'filename', 'regex', '^x')", {"rows": rejected})
+
+
+def test_where_regex_archive_benchmark_on_5000_rows_stays_within_step_deadline():
+    rows = [{"filename": f"perl-5.30.{index % 10}.tar.xz"} for index in range(5000)]
+    pattern = r"^perl-5\.\d+\.\d+\.tar\.gz$"
+    started = time.perf_counter()
+    assert evaluate("len(where(rows, 'filename', 'regex', pattern))", {"rows": rows, "pattern": pattern}) == 0
+    elapsed = time.perf_counter() - started
+    assert elapsed < 0.05, f"5000-row regex scan took {elapsed:.3f}s"
+
+
+def test_where_regex_adversarial_nonmatches_stay_within_step_deadline():
+    rows = [{"filename": "x" + "1" * 40} for _ in range(5000)]
+    for pattern in (r"x\d+foo", r"\S+foo", r"\d+foo", r".*foo", r".*foo.*bar", r"a\w+foo"):
+        started = time.perf_counter()
+        if pattern == r"x\d+foo":
+            assert evaluate("len(where(rows, 'filename', 'regex', pattern))",
+                            {"rows": rows, "pattern": pattern}) == 0
+        else:
+            with pytest.raises(ComputeError):
+                evaluate("where(rows, 'filename', 'regex', pattern)", {"rows": rows, "pattern": pattern})
+        elapsed = time.perf_counter() - started
+        assert elapsed < 0.05, f"adversarial regex {pattern!r} took {elapsed:.3f}s"
 
 
 @pytest.mark.parametrize("field,op,target,expected_indexes", [

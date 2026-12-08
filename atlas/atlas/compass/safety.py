@@ -137,6 +137,11 @@ _ORDERING_DIRECTIVE_RE = re.compile(
     r"(?:earliest|latest|newest|oldest|lowest|highest|smallest|largest)\b",
     re.I,
 )
+_ORDERING_ACTION_BOUNDARY_RE = re.compile(
+    r"\b(?:and|or|then|but|before|after|while|list|show|return|compare|check|find|filter|extract)\b",
+    re.I,
+)
+_ORDERING_SORT_LOOKAHEAD_CHARS = 80
 _SEARCH_SUBMISSION_RE = re.compile(
     r"\bsubmit\s+(?:the\s+|a\s+|this\s+)?(?:['\"][^'\"]+['\"]\s+)?(?:[\w-]+\s+){0,3}"
     r"(?:search|filter)(?:\s+(?:form|query))?\b",
@@ -227,8 +232,11 @@ def _ordering_sort_action(text: str, start: int) -> bool:
     if verb is None or re.match(r"order\s+now\b", text[start:], re.I):
         return False
     tail_start = start + verb.end()
-    boundary = _CLAUSE_BOUNDARY_RE.search(text, tail_start)
-    tail_end = boundary.start() if boundary is not None else len(text)
+    tail_end = min(len(text), tail_start + _ORDERING_SORT_LOOKAHEAD_CHARS)
+    for boundary_re in (_CLAUSE_BOUNDARY_RE, _ORDERING_ACTION_BOUNDARY_RE):
+        boundary = boundary_re.search(text, tail_start, tail_end)
+        if boundary is not None:
+            tail_end = min(tail_end, boundary.start())
     return bool(_ORDERING_DIRECTIVE_RE.search(text[tail_start:tail_end]))
 
 

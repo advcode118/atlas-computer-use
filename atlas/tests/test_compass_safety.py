@@ -40,6 +40,18 @@ def test_ordering_sorting_and_ranking_instructions_are_not_commits(text):
     assert classify_effect(text, "read_only") == "read_only"
 
 
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Order the replacement keyboard and list the remaining options by price", "external_commit"),
+    ("Order a laptop and sort the accessories chronologically", "external_commit"),
+    ("Order the three releases chronologically from earliest to latest", "read_only"),
+    ("Order the results by price descending", "read_only"),
+    ("Order the versions from oldest to newest and return JSON", "read_only"),
+])
+def test_ordering_sort_exemption_stops_at_the_end_of_the_order_object(text, expected):
+    assert classify_effect(text, "read_only") == expected
+    assert (external_commit_intent(text) is not None) == (expected == "external_commit")
+
+
 @pytest.mark.parametrize("text", [
     "Order a new keyboard and ship it",
     "order a laptop",
