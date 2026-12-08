@@ -982,8 +982,8 @@ def DET_LISTING_ON() -> bool:
 
 
 def _det_listing_step_candidate(spec, shape_id: str | None, start: str | None) -> bool:
-    return bool(DET_LISTING_ON() and spec.task_kind == "extract_records" and spec.effect_class == "read_only"
-                and not spec.session_id and not shape_id and start)
+    return bool(DET_LISTING_ON() and spec.task_kind in {"extract_records", "extract_value"}
+                and spec.effect_class == "read_only" and not spec.session_id and not shape_id and start)
 
 
 def _live_listing_html(start_url: str, site: str | None = None, allowed_hosts=None) -> dict | None:

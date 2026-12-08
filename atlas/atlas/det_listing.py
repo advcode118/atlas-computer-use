@@ -11,6 +11,7 @@ from html.parser import HTMLParser
 from typing import Any
 
 from . import contract
+from .rt import EVIDENCE_MAX_ITEMS
 
 _INDEX_WORDS = ("index of", "directory listing")
 
@@ -28,8 +29,13 @@ _PRE_ROW_DATE_SIZE_RX = re.compile(
     re.I,
 )
 _INTEGER_SIZE_RX = re.compile(r"\d+")
-_UNSUPPORTED_TASK_RX = re.compile(r"(?i)(?:\bexcept\b|\bexcluding\b|\bother than\b|\binstead of\b|\brather than\b|\blatest\b|\boldest\b|\blargest\b|\bsmallest\b|\balphabetical\b|\btop\s+\d+\b|\bfirst\s+\d+\b|\bsort(?:ed|ing)?\b)")
+_ISO_DATE_RX = re.compile(r"\d{4}-\d{2}-\d{2}")
+_TRUNCATED_NAME_RX = re.compile(r"(?:\.\.>|\.\.\.|…)$")
+_UNSUPPORTED_TASK_RX = re.compile(r"(?i)(?:\bexcept\b|\bexcluding\b|\bother than\b|\binstead of\b|\brather than\b|\blatest\b|\boldest\b|\blargest\b|\bsmallest\b|\blarger\b|\bgreater\b|\balphabetical\b|\btop\s+\d+\b|\bfirst\s+\d+\b|\bsort(?:ed|ing)?\b|\bfilter(?:ed|ing)?\b|\bonly\b|\bmatching\b|\bwhose\b|\bwhere\b|\bcontains?\b|\bcontaining\b|\breverse(?:d)?\b|\bdescending\b|\bascending\b|\bdedup(?:e|ed|ing)?\b|\bunique\b|\bcount(?:ed|ing)?\b|\bhow\s+many\b|\btotals?\b)")
 _PAGE_ORDER_RX = re.compile(r"(?i)(?:order (?:in which )?they appear|as they appear|as listed|listing order|order shown|order in the listing)")
+_ALL_FILE_ROWS_RX = re.compile(r"(?i)\b(?:every|all)\s+(?:of\s+)?(?:the\s+)?file\s+rows?\b")
+_ALL_FILES_RX = re.compile(r"(?i)\b(?:every|all)\s+(?:of\s+)?(?:the\s+)?files\b")
+_ALL_ROWS_RX = re.compile(r"(?i)\b(?:every|all)\s+(?:of\s+)?(?:the\s+)?rows?\b")
 
 
 def _clean(text: Any) -> str:
@@ -108,7 +114,7 @@ class _ListingHTMLParser(HTMLParser):
             self._pre = {"text": [], "anchors": []}
             self._pre_len = 0
         elif tag == "table" and self._table is None:
-            self._table = {"rows": []}
+            self._table = {"rows": [], "attrs": attrs}
         elif self._table is not None and tag == "tr" and self._row is None:
             self._row = []
         elif self._row is not None and tag in {"td", "th"} and self._cell is None:
@@ -184,6 +190,46 @@ def _parent_name(name: str) -> bool:
     return not name or name == "../" or _header_norm(name) in {"parent directory", "parent directory/", "to parent directory"}
 
 
+def _href_basename(href: Any) -> str:
+    try:
+        path = urllib.parse.urlsplit(str(href or "")).path
+    except ValueError:
+        return ""
+    base = path.rstrip("/").rsplit("/", 1)[-1]
+    try:
+        return urllib.parse.unquote(base)
+    except Exception:  # noqa: BLE001 - a malformed escape only means the visible text is safer
+        return ""
+
+
+def _canonical_listing_name(display: Any, href: Any) -> str:
+    """The exact row filename, recovering Apache's visibly truncated `name..>` form from its href."""
+    text = _clean(display)
+    if text and _TRUNCATED_NAME_RX.search(text):
+        base = _href_basename(href)
+        if base:
+            return base
+    return text
+
+
+def _href_is_directory(href: Any) -> bool:
+    try:
+        return urllib.parse.urlsplit(str(href or "")).path.endswith("/")
+    except ValueError:
+        return False
+
+
+def _row_values(link: dict) -> dict:
+    display = _clean(link.get("text"))
+    href = str(link.get("href") or "")
+    return {
+        "name": _canonical_listing_name(display, href),
+        "display_name": display,
+        "href": href,
+        "directory": bool(display.endswith("/") or _href_is_directory(href)),
+    }
+
+
 def _table_plan(tables: list[dict], indexish: bool) -> dict | None:
     candidates = []
     for table in tables:
@@ -226,15 +272,15 @@ def _table_plan(tables: list[dict], indexish: bool) -> dict | None:
             links = name_cell.get("links") or []
             if len(links) != 1:
                 continue
-            name = _clean(links[0].get("text"))
-            if _parent_name(name):
+            identity = _row_values(links[0])
+            if _parent_name(identity["display_name"]):
                 continue
-            values = {"name": name}
+            values = dict(identity)
             for semantic, idx in columns.items():
                 if semantic != "name":
                     values[semantic] = _clean(row[idx].get("text"))
             data_rows.append(values)
-            names.append(name)
+            names.append(identity["name"])
         if data_rows and (len(data_rows) >= 2 or indexish):
             candidate = {
                 "kind": "table", "columns": columns, "header_texts": header_texts,
@@ -263,26 +309,67 @@ def _pre_plan(pre_blocks: list[dict], indexish: bool) -> dict | None:
         rows = []
         names = []
         for link in pre.get("anchors") or []:
-            name = _clean(link.get("text"))
-            if _parent_name(name):
+            identity = _row_values(link)
+            display = identity["display_name"]
+            if _parent_name(display):
                 continue
             line = _pre_line(text, link.get("pos"))
             compact = _clean(line)
-            pos = compact.find(name)
+            pos = compact.find(display)
             if pos < 0:
                 continue
-            rest = compact[pos + len(name):].strip()
+            rest = compact[pos + len(display):].strip()
             match = _PRE_ROW_DATE_SIZE_RX.match(rest)
             if not match:
                 continue
-            rows.append({"name": name, "date": match.group(1), "size": match.group(2), "line": line.strip()})
-            names.append(name)
+            row = dict(identity)
+            row.update({"date": match.group(1), "size": match.group(2), "line": line.strip()})
+            rows.append(row)
+            names.append(identity["name"])
         if len(rows) >= 2 or (rows and indexish):
             candidate = {
                 "kind": "pre", "columns": {"name": 0, "date": 1, "size": 2}, "header_texts": {},
                 "rows": rows, "names": names, "row_count": len(rows),
             }
             candidates.append(candidate)
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def _headerless_ftp_table_plan(tables: list[dict]) -> dict | None:
+    """GnuPG-style `table.ftp` rows: icon, file link, ISO date and compact size, with no header row."""
+    candidates = []
+    for table in tables:
+        attrs = table.get("attrs") or {}
+        classes = str(attrs.get("class") or "").casefold().split()
+        if "ftp" not in classes:
+            continue
+        rows = []
+        names = []
+        for row in table.get("rows") or []:
+            if len(row) < 4 or any(cell.get("header") for cell in row):
+                continue
+            if _clean(row[0].get("text")):
+                continue
+            links = row[1].get("links") or []
+            if len(links) != 1:
+                continue
+            identity = _row_values(links[0])
+            if _parent_name(identity["display_name"]):
+                continue
+            date = _clean(row[2].get("text"))
+            size = _clean(row[3].get("text"))
+            if not _ISO_DATE_RX.fullmatch(date) or not size or any(ch.isspace() for ch in size):
+                continue
+            values = dict(identity)
+            values.update({"date": date, "size": size,
+                           "line": " ".join(_clean(cell.get("text")) for cell in row if _clean(cell.get("text")))})
+            rows.append(values)
+            names.append(identity["name"])
+        if len(rows) >= 3:
+            candidates.append({
+                "kind": "table", "layout": "ftp", "columns": {"name": 1, "date": 2, "size": 3},
+                "header_texts": {}, "rows": rows, "names": names, "row_count": len(rows),
+            })
     return candidates[0] if len(candidates) == 1 else None
 
 
@@ -302,7 +389,7 @@ def recognize_listing(html: str, base_url: str) -> dict | None:
     pre = _pre_plan(parser.pre_blocks, indexish)
     if table and pre:
         return table if len(table["rows"]) >= len(pre["rows"]) else pre
-    return table or pre
+    return table or pre or _headerless_ftp_table_plan(parser.tables)
 
 
 def _strings_from_params(value) -> list[str]:
@@ -403,13 +490,18 @@ def _byte_sizes_confident(plan: dict) -> bool:
 
 
 def _emit_script(start_url: str, plan: dict, fields: list[str], field_map: dict[str, str], targets: list[str],
-                   integer_fields: set[str] | None = None) -> str:
+                   integer_fields: set[str] | None = None, mode: str = "targets",
+                   include_directories: bool = False) -> str:
     cfg = {
         "kind": plan["kind"],
+        "layout": plan.get("layout") or "",
         "columns": plan["columns"],
         "header_texts": plan.get("header_texts") or {},
         "field_map": field_map,
         "integer_fields": sorted(integer_fields or set()),
+        "mode": mode,
+        "include_directories": bool(include_directories),
+        "evidence_max_items": EVIDENCE_MAX_ITEMS,
     }
     target_refs = ", ".join(f"params['target_{i}']" for i in range(1, len(targets) + 1))
     js = r"""(cfg) => {
@@ -418,31 +510,87 @@ def _emit_script(start_url: str, plan: dict, fields: list[str], field_map: dict[
   const text = (el) => clean(el ? (el.innerText || el.textContent || '') : '');
   const rawText = (el) => (el ? (el.innerText || el.textContent || '') : '');
   const isParent = (name) => !name || name === '../' || normHeader(name) === 'parent directory';
-  const rows = [];
+  const identity = (a) => {
+    const shown = text(a);
+    const href = a.getAttribute('href') || '';
+    let base = '';
+    try {
+      const parts = new URL(href, location.href).pathname.split('/').filter(Boolean);
+      if (parts.length) base = decodeURIComponent(parts[parts.length - 1]);
+    } catch (e) {}
+    const truncated = /(?:\.\.>|\.\.\.|…)$/.test(shown);
+    return {name: truncated && base ? base : shown, displayName: shown,
+            directory: shown.endsWith('/') || href.split(/[?#]/, 1)[0].endsWith('/')};
+  };
+  const makeRow = (a, line, cells) => {
+    const id = identity(a);
+    if (isParent(id.displayName)) return null;
+    const row = {name: id.name, displayName: id.displayName, directory: id.directory, line};
+    if (cells) {
+      for (const [sem, idx] of Object.entries(cfg.columns)) {
+        if (sem !== 'name') row[sem] = cells[idx] ? text(cells[idx]) : null;
+      }
+    }
+    return row;
+  };
   if (cfg.kind === 'table') {
+    if (cfg.layout === 'ftp') {
+      let best = [];
+      let tied = false;
+      for (const candidate of document.querySelectorAll('table')) {
+        const found = [];
+        for (const tr of candidate.querySelectorAll('tr')) {
+          const cells = [...tr.children].filter((c) => ['TD', 'TH'].includes(c.tagName));
+          const nameIndex = cfg.columns.name;
+          const dateIndex = cfg.columns.date;
+          const sizeIndex = cfg.columns.size;
+          if (!cells[nameIndex] || !cells[dateIndex] || !cells[sizeIndex] || clean(text(cells[0]))) continue;
+          const a = cells[nameIndex].querySelector('a[href]');
+          if (!a) continue;
+          const date = text(cells[dateIndex]);
+          const size = text(cells[sizeIndex]);
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !size || /\s/.test(size)) continue;
+          const row = makeRow(a, rawText(tr), cells);
+          if (row) found.push(row);
+        }
+        if (found.length > best.length) { best = found; tied = false; }
+        else if (found.length && found.length === best.length) tied = true;
+      }
+      return tied ? [] : best;
+    }
     let table = null;
+    let headerRow = null;
     for (const candidate of document.querySelectorAll('table')) {
       const headRow = [...candidate.querySelectorAll('tr')].find((tr) => {
         const cells = [...tr.children].filter((c) => ['TD', 'TH'].includes(c.tagName));
         return Object.entries(cfg.columns).every(([sem, idx]) => idx < cells.length &&
           normHeader(text(cells[idx])) === cfg.header_texts[sem]);
       });
-      if (headRow) { table = candidate; break; }
+      if (headRow) { table = candidate; headerRow = headRow; break; }
     }
     if (!table) return [];
+    const rows = [];
+    let afterHeader = false;
     for (const tr of table.querySelectorAll('tr')) {
+      if (tr === headerRow) { afterHeader = true; continue; }
+      if (!afterHeader) continue;
       const cells = [...tr.children].filter((c) => ['TD', 'TH'].includes(c.tagName));
       const nameIndex = cfg.columns.name;
       if (!cells[nameIndex]) continue;
       const a = cells[nameIndex].querySelector('a[href]');
       if (!a) continue;
-      const name = text(a);
-      if (isParent(name)) continue;
-      const row = {name, line: rawText(tr)};
-      for (const [sem, idx] of Object.entries(cfg.columns)) {
-        if (sem !== 'name') row[sem] = cells[idx] ? text(cells[idx]) : null;
+      const row = makeRow(a, rawText(tr), cells);
+      if (row) {
+        let headerTotal = 0;
+        let headerMatches = 0;
+        for (const [sem] of Object.entries(cfg.columns)) {
+          const expected = cfg.header_texts[sem];
+          if (!expected || row[sem] === undefined || row[sem] === null) continue;
+          headerTotal++;
+          if (normHeader(row[sem]) === expected) headerMatches++;
+        }
+        if (!(headerTotal >= 2 && headerMatches === headerTotal)) rows.push(row);
       }
-      rows.push(row);
     }
     return rows;
   }
@@ -450,23 +598,25 @@ def _emit_script(start_url: str, plan: dict, fields: list[str], field_map: dict[
   if (!pre) return [];
   const lines = (pre.innerText || pre.textContent || '').split(/\r?\n/);
   const used = new Set();
+  const rows = [];
   for (const a of pre.querySelectorAll('a[href]')) {
-    const name = text(a);
-    if (isParent(name)) continue;
+    const id = identity(a);
+    if (isParent(id.displayName)) continue;
     let found = null;
     for (let i = 0; i < lines.length; i++) {
       if (used.has(i)) continue;
       const rawLine = lines[i].trim();
       const compact = clean(rawLine);
-      const pos = compact.indexOf(name);
+      const pos = compact.indexOf(id.displayName);
       if (pos < 0) continue;
-      const rest = compact.slice(pos + name.length).trim();
+      const rest = compact.slice(pos + id.displayName.length).trim();
       const match = rest.match(/^((?:\d{2}-[A-Za-z]{3}-\d{4}|\d{4}-\d{2}-\d{2})\s+\d{2}:\d{2}(?::\d{2})?)\s+(\S+)\s*$/);
       if (match) { found = {lineIndex: i, rawLine, match}; break; }
     }
     if (!found) continue;
     used.add(found.lineIndex);
-    rows.push({name, date: found.match[1], size: found.match[2], line: found.rawLine});
+    rows.push({name: id.name, displayName: id.displayName, directory: id.directory,
+               date: found.match[1], size: found.match[2], line: found.rawLine});
   }
   return rows;
 }"""
@@ -474,17 +624,9 @@ def _emit_script(start_url: str, plan: dict, fields: list[str], field_map: dict[
     goto(page, {start_url!r})
     cfg = {cfg!r}
     targets = [{target_refs}]
-    rows = page.evaluate(r\"\"\"{js}\"\"\", cfg)
-    by_name = {{}}
-    for row in rows or []:
-        name = str(row.get('name') or '')
-        if name and name not in by_name:
-            by_name[name] = row
-    out = []
-    for target in targets:
-        row = by_name.get(target)
-        if row is None:
-            raise RuntimeError('missing directory row: ' + target)
+    rows = page.evaluate(r\"\"\"{js}\"\"\", cfg) or []
+
+    def item_for(row, target):
         item = {{}}
         for field, semantic in cfg['field_map'].items():
             value = row.get(semantic)
@@ -498,21 +640,73 @@ def _emit_script(start_url: str, plan: dict, fields: list[str], field_map: dict[
                 item[field] = int(digits)
             else:
                 item[field] = text_value
+        return item
+
+    def note_row(row, target):
         quote = str(row.get('line') or '').strip()
         if not quote:
             raise RuntimeError('missing row evidence for ' + target)
         record_evidence(page, ('directory row ' + target)[:180], quote)
+
+    if cfg['mode'] == 'all':
+        selected = []
+        for row in rows:
+            if row.get('directory') and not cfg['include_directories']:
+                continue
+            if str(row.get('name') or ''):
+                selected.append(row)
+        if not selected:
+            raise RuntimeError('no directory rows found')
+        record_rows = len(selected) <= cfg['evidence_max_items']
+        out = []
+        for row in selected:
+            target = str(row.get('name') or '')
+            item = item_for(row, target)
+            if record_rows:
+                note_row(row, target)
+            out.append(item)
+        return out
+
+    by_name = {{}}
+    for row in rows:
+        name = str(row.get('name') or '')
+        if name and name not in by_name:
+            by_name[name] = row
+    if cfg['mode'] == 'value':
+        target = targets[0]
+        row = by_name.get(target)
+        if row is None:
+            raise RuntimeError('missing directory row: ' + target)
+        item = item_for(row, target)
+        note_row(row, target)
+        return item
+
+    out = []
+    for target in targets:
+        row = by_name.get(target)
+        if row is None:
+            raise RuntimeError('missing directory row: ' + target)
+        item = item_for(row, target)
+        note_row(row, target)
         out.append(item)
     return out"""
 
 
+def _all_rows_mode(task_text: str) -> str | None:
+    """Whether the task unambiguously asks for every file row in the complete listing."""
+    text = str(task_text or "")
+    if (_ALL_FILE_ROWS_RX.search(text) or _ALL_FILES_RX.search(text) or _ALL_ROWS_RX.search(text)):
+        return "files"
+    return None
+
+
 def listing_writer_payload(task: dict, html: str, base_url: str) -> dict | None:
-    """A writer-shaped payload for a confident directory-listing extract_records step, or None."""
+    """A writer-shaped payload for a confident directory-listing extraction step, or None."""
     try:
         spec = contract.StepSpec.from_task(task)
     except (TypeError, ValueError):
         return None
-    if spec.task_kind != "extract_records" or spec.effect_class != "read_only" or spec.session_id:
+    if spec.task_kind not in {"extract_records", "extract_value"} or spec.effect_class != "read_only" or spec.session_id:
         return None
     if _UNSUPPORTED_TASK_RX.search(spec.task or ""):
         return None
@@ -532,19 +726,41 @@ def listing_writer_payload(task: dict, html: str, base_url: str) -> dict | None:
     if isinstance(task.get("forced_params"), dict):
         params_in.update(task.get("forced_params") or {})
     targets = extract_targets(spec.task, params_in, plan.get("names") or [])
-    if not targets or len(targets) > 200:
-        return None
-    if _PAGE_ORDER_RX.search(spec.task or ""):
-        order = {name: i for i, name in enumerate(plan.get("names") or [])}
-        if any(name not in order for name in targets):
-            return None
-        targets = sorted(targets, key=lambda name: order[name])
+    mode = "targets"
+    include_directories = False
     minimum = _schema_bound(schema, "min_items")
     maximum = _schema_bound(schema, "max_items")
-    if minimum is not None and len(targets) < minimum:
-        return None
-    if maximum is not None and len(targets) > maximum:
-        return None
+
+    if spec.task_kind == "extract_value":
+        if len(targets) != 1:
+            return None
+        mode = "value"
+    else:
+        all_mode = _all_rows_mode(spec.task or "")
+        if all_mode:
+            if targets:
+                return None
+            mode = "all"
+            include_directories = False
+            selected = [row for row in plan.get("rows") or []
+                        if include_directories or not row.get("directory")]
+            if not selected or len(selected) > contract.MAX_RECORDS:
+                return None
+            count = len(selected)
+        else:
+            if not targets or len(targets) > 200:
+                return None
+            if _PAGE_ORDER_RX.search(spec.task or ""):
+                order = {name: i for i, name in enumerate(plan.get("names") or [])}
+                if any(name not in order for name in targets):
+                    return None
+                targets = sorted(targets, key=lambda name: order[name])
+            count = len(targets)
+        if minimum is not None and count < minimum:
+            return None
+        if maximum is not None and count > maximum:
+            return None
+
     field_map: dict[str, str] = {}
     for field in fields:
         semantic = _field_semantic(field)
@@ -554,10 +770,16 @@ def listing_writer_payload(task: dict, html: str, base_url: str) -> dict | None:
     types = contract.schema_field_types(schema)
     integer_fields = {field for field, semantic in field_map.items()
                       if semantic == "size" and types.get(field) == "integer"}
-    if integer_fields and (plan["kind"] != "pre" or not _byte_sizes_confident(plan)):
+    if integer_fields and not _byte_sizes_confident(plan):
         return None
     params = {f"target_{i}": target for i, target in enumerate(targets, 1)}
-    slots = ", ".join("{target_%d}" % i for i in range(1, len(targets) + 1))
-    shape = f"extract exact directory rows for {slots}"
-    code = _emit_script(start_url, plan, fields, field_map, targets, integer_fields)
+    if mode == "value":
+        shape = "extract directory row for {target_1} as one object"
+    elif mode == "all":
+        shape = "extract every directory file row in page order"
+    else:
+        slots = ", ".join("{target_%d}" % i for i in range(1, len(targets) + 1))
+        shape = f"extract exact directory rows for {slots}"
+    code = _emit_script(start_url, plan, fields, field_map, targets, integer_fields,
+                        mode=mode, include_directories=include_directories)
     return {"reasoning": "", "shape": shape, "params": params, "code": code}

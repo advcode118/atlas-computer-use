@@ -384,3 +384,213 @@ def test_deterministic_solve_end_to_end_uses_real_runtime(monkeypatch, listing_s
     assert calls["write"] == []
     assert calls["verify"]
     assert len((out.get("last_run") or {}).get("evidence") or []) == len(case["targets"])
+
+
+VALUE_SPECS = [
+    (
+        "python_ftp_3_8.html",
+        "Read the directory listing row for Python-3.8.0.tgz and extract its filename, displayed modification date, and exact integer byte size.",
+        {"fields": ["filename", "date", "bytes"],
+         "field_types": {"filename": "string", "date": "string", "bytes": "integer"}},
+        {"filename": "Python-3.8.0.tgz", "date": "14-Oct-2019 16:24", "bytes": 23949883},
+    ),
+    (
+        "haproxy_2_4_src.html",
+        "Read the filename, displayed modification date, and displayed size of haproxy-2.4.0.tar.gz in this directory listing.",
+        {"fields": ["filename", "date", "size"]},
+        {"filename": "haproxy-2.4.0.tar.gz", "date": "14-May-2021 07:39", "size": "3.4M"},
+    ),
+    (
+        "gnupg_libgcrypt.html",
+        "Extract the filename, displayed date and displayed size of the libgcrypt-1.10.0.tar.bz2 entry.",
+        {"fields": ["filename", "date", "size"]},
+        {"filename": "libgcrypt-1.10.0.tar.bz2", "date": "2022-02-01", "size": "3M"},
+    ),
+    (
+        "cairo_releases.html",
+        "Extract the filename and displayed date for the cairo-1.16.0.tar.xz directory entry.",
+        {"fields": ["filename", "date"]},
+        {"filename": "cairo-1.16.0.tar.xz", "date": "2018-10-19 20:26"},
+    ),
+]
+
+ALL_ROWS_SPECS = [
+    (
+        "cpan_src_5.html",
+        "Extract every file row from the archive index, preserving exact filename, displayed date, and displayed size.",
+        {"fields": ["filename", "date", "size"], "min_items": 1},
+        3428,
+        {"filename": "CA-97.17.sperl", "date": "1997-11-17 08:01", "size": "28K"},
+        {"filename": "perl5.005_04.tar.gz.sha256.txt", "date": "2011-06-17 16:14", "size": "64"},
+    ),
+    (
+        "gnupg_gnupg.html",
+        "Extract every file row from the directory listing with its exact filename and displayed modification date.",
+        {"fields": ["filename", "date"]},
+        575,
+        {"filename": "GnuPG-FAQ.old.txt", "date": "2012-12-19"},
+        {"filename": "gnupg-w32-2.4.7_20241125.tar.xz.sig", "date": "2024-11-25"},
+    ),
+    (
+        "busybox_downloads.html",
+        "Extract every file row from the downloads directory in default listing order, preserving exact file names and displayed last-modified text.",
+        {"fields": ["file_name", "last_modified"], "min_items": 1, "strict_fields": True},
+        288,
+        {"file_name": "BusyBox.1", "last_modified": "2009-10-02 09:23"},
+        {"file_name": "busybox_with_common_bc.tar.bz2", "last_modified": "2018-12-07 22:57"},
+    ),
+]
+
+
+def live_spec(fixture_name, task_text, schema, kind, base):
+    return {"task": task_text, "site": base.split("//", 1)[1].rstrip("/"), "start_url": base,
+            "id": "det-listing-live-shape", "task_kind": kind, "effect_class": "read_only",
+            "output_schema": schema}
+
+
+def run_listing_payload(spec, payload, base, tmp_path, monkeypatch, timeout=45):
+    monkeypatch.setattr(sg, "OUT", tmp_path)
+    path = sg.write_file(spec["site"], spec["task"], payload["code"], 1)
+    params = dict(payload["params"])
+    params["__atlas_allowed_host"] = spec["site"]
+    return runtime.run_script(str(path), timeout=timeout, key=spec["site"], params=params,
+                              start_url=base, allowed_hosts=[base])
+
+
+@pytest.mark.parametrize("fixture_name,task_text,schema,expected", VALUE_SPECS)
+def test_extract_value_directory_row_specs_run_verbatim(fixture_name, task_text, schema, expected,
+                                                        listing_server, tmp_path, monkeypatch):
+    raw = (FIXTURES / fixture_name).read_bytes()
+    listing_server.handler.body = raw
+    html = raw.decode("utf-8", errors="replace")
+    base = listing_server.url + "/"
+    spec = live_spec(fixture_name, task_text, schema, "extract_value", base)
+    payload = det_listing.listing_writer_payload(spec, html, base)
+    assert payload is not None
+    assert len(payload["params"]) == 1
+    assert sg.guard(payload["code"], task_text) is None
+
+    result = run_listing_payload(spec, payload, base, tmp_path, monkeypatch)
+    assert result["error"] is None
+    assert result["answer"] == expected
+    assert len(result.get("evidence") or []) == 1
+    quote = result["evidence"][0]["quote"]
+    assert expected["filename"] in quote
+    assert expected["date"] in quote
+    if "size" in expected:
+        assert expected["size"] in quote
+    if "bytes" in expected:
+        assert str(expected["bytes"]) in quote
+
+
+@pytest.mark.parametrize("fixture_name,task_text,schema,count,first,last", ALL_ROWS_SPECS)
+def test_every_file_row_specs_run_in_page_order(fixture_name, task_text, schema, count, first, last,
+                                                listing_server, tmp_path, monkeypatch):
+    raw = (FIXTURES / fixture_name).read_bytes()
+    listing_server.handler.body = raw
+    html = raw.decode("utf-8", errors="replace")
+    base = listing_server.url + "/"
+    spec = live_spec(fixture_name, task_text, schema, "extract_records", base)
+    payload = det_listing.listing_writer_payload(spec, html, base)
+    assert payload is not None
+    assert payload["params"] == {}
+    assert sg.guard(payload["code"], task_text) is None
+
+    result = run_listing_payload(spec, payload, base, tmp_path, monkeypatch)
+    assert result["error"] is None
+    answer = result["answer"]
+    assert len(answer) == count
+    assert answer[0] == first
+    assert answer[-1] == last
+    assert all(isinstance(row, dict) for row in answer)
+
+    plan = det_listing.recognize_listing(html, base)
+    file_rows = [row for row in plan["rows"] if not row.get("directory")]
+    assert len(file_rows) == count
+    semantics = {field: det_listing._field_semantic(field) for field in schema["fields"]}
+    expected_all = [{field: row[semantics[field]] for field in schema["fields"]} for row in file_rows]
+    assert answer == expected_all
+    name_field = schema["fields"][0]
+    assert not any(row[name_field].endswith("/") for row in answer)
+    assert all(row[name_field] != "Name" for row in answer)
+    assert len(result.get("evidence") or []) == 0
+
+
+def test_busybox_truncated_apache_names_are_recovered_from_href():
+    html = fixture_html("busybox_downloads.html")
+    plan = det_listing.recognize_listing(html, "https://www.busybox.net/downloads/")
+    assert plan is not None
+    assert "busybox_with_common_bc.tar.bz2" in plan["names"]
+    assert "busybox_with_common_..>" not in plan["names"]
+
+
+def test_extract_value_and_complete_listing_uncertainty_returns_none():
+    html = fixture_html("gnupg_libgcrypt.html")
+    base = "https://www.gnupg.org/ftp/gcrypt/libgcrypt/"
+    spec = live_spec("gnupg_libgcrypt.html", VALUE_SPECS[2][1] + " Also include libgcrypt-1.11.0.tar.bz2.",
+                     VALUE_SPECS[2][2], "extract_value", base)
+    assert det_listing.listing_writer_payload(spec, html, base) is None
+
+    html = fixture_html("cpan_src_5.html")
+    base = "https://www.cpan.org/src/5.0/"
+    spec = live_spec("cpan_src_5.html", ALL_ROWS_SPECS[0][1] + " Include perl5.005_04.tar.gz.",
+                     ALL_ROWS_SPECS[0][2], "extract_records", base)
+    assert det_listing.listing_writer_payload(spec, html, base) is None
+
+    spec = live_spec("cpan_src_5.html", "Extract every file row except the .sig files.",
+                     ALL_ROWS_SPECS[0][2], "extract_records", base)
+    assert det_listing.listing_writer_payload(spec, html, base) is None
+
+    spec = live_spec("cpan_src_5.html", "Extract every file row whose name contains perl5.",
+                     ALL_ROWS_SPECS[0][2], "extract_records", base)
+    assert det_listing.listing_writer_payload(spec, html, base) is None
+
+
+def test_generic_every_row_means_file_rows_and_small_listings_keep_row_evidence(listing_server, tmp_path, monkeypatch):
+    raw = (FIXTURES / "haproxy_2_4_src.html").read_bytes()
+    listing_server.handler.body = raw
+    html = raw.decode("utf-8", errors="replace")
+    base = listing_server.url + "/"
+    schema = {"fields": ["filename", "date", "size"], "min_items": 1}
+    spec = live_spec("haproxy_2_4_src.html",
+                     "Extract every row from this directory listing, preserving filename, displayed date, and displayed size.",
+                     schema, "extract_records", base)
+    payload = det_listing.listing_writer_payload(spec, html, base)
+    assert payload is not None
+
+    result = run_listing_payload(spec, payload, base, tmp_path, monkeypatch)
+    assert result["error"] is None
+    assert len(result["answer"]) == 113
+    assert all(not row["filename"].endswith("/") for row in result["answer"])
+    assert len(result.get("evidence") or []) == 113
+
+
+def test_headerless_ftp_table_requires_repeated_strict_shape():
+    one_row = """<html><body><table class="ftp">
+    <tr><td></td><td><a href="a.tar.bz2">a.tar.bz2</a></td><td><abbr>2024-01-01</abbr></td><td align="right"><abbr>4M</abbr></td></tr>
+    </table></body></html>"""
+    assert det_listing.recognize_listing(one_row, "https://x/") is None
+
+    malformed = """<html><body><table class="ftp">
+    <tr><td>icon</td><td><a href="a.tar.bz2">a.tar.bz2</a></td><td><abbr>2024-01-01</abbr></td><td><abbr>4M</abbr></td></tr>
+    <tr><td></td><td><a href="b.tar.bz2">b.tar.bz2</a></td><td><abbr>2024-01-02</abbr></td><td><abbr>5M</abbr></td></tr>
+    <tr><td></td><td><a href="c.tar.bz2">c.tar.bz2</a></td><td><abbr>2024-01-03</abbr></td><td><abbr>6M</abbr></td></tr>
+    </table></body></html>"""
+    assert det_listing.recognize_listing(malformed, "https://x/") is None
+
+
+def test_deterministic_extract_value_solve_skips_writer_llm(monkeypatch):
+    base = "http://127.0.0.1:8123/"
+    html = fixture_html("python_ftp_3_8.html")
+    task_text, schema, expected = VALUE_SPECS[0][1], VALUE_SPECS[0][2], VALUE_SPECS[0][3]
+    spec = live_spec("python_ftp_3_8.html", task_text, schema, "extract_value", base)
+    monkeypatch.setenv("ATLAS_DETERMINISTIC_LISTING", "1")
+    monkeypatch.setattr(sg, "_live_listing_html", lambda *a, **k: {"html": html, "final_url": base})
+    calls = install_solve_fakes(monkeypatch, expected, base)
+
+    out = sg.solve_script(spec, "model", max_writes=2, reuse=False)
+    assert out["det_listing"] is True
+    assert out["writer_llm_calls"] == 0
+    assert calls["write"] == []
+    assert calls["verify"]
+    assert out["answer"] == expected
