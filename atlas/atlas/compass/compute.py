@@ -3422,6 +3422,10 @@ class ProvenanceEvaluator:
                 args[0], args[1], args[2], args[3] if len(args) > 3 else None,
                 args[4:] + keywords, func_inputs,
             )
+        if name == "where" and len(args) == 4 and not keywords and not func_inputs:
+            membership = self._where_membership_shape(args)
+            if membership is not None:
+                return membership
         if name == "get" and args:
             return self._get_shape(node, args)
         if name in ("any", "all") and args:
@@ -3612,6 +3616,35 @@ class ProvenanceEvaluator:
         if not isinstance(result, list):
             return "U"
         return [data_shape] * len(result)
+
+    def _where_membership_shape(self, args: list[ast.expr]) -> Any:
+        """Provenance of where(rows, path, 'in', [goal strings]), or None when it is not that form.
+
+        The listed strings are planner parameters (usually goal names). The selection is grounded only when, on the
+        verified rows, every listed value matches exactly one row: a missing name would otherwise silently shrink a
+        sum or count, and a duplicated row would double it.
+        """
+        op, wanted_node = args[2], args[3]
+        if not (isinstance(op, ast.Constant) and op.value == "in" and isinstance(wanted_node, (ast.List, ast.Tuple))):
+            return None
+        if not wanted_node.elts:
+            return "U"  # an empty membership list selects nothing: never page evidence
+        if not all(isinstance(e, ast.Constant) and isinstance(e.value, str) and e.value for e in wanted_node.elts):
+            return None
+        if _derive([self._parameter_shape(args[1])]) == "U":
+            return "U"
+        wanted = [e.value for e in wanted_node.elts]
+        if len(set(wanted)) != len(wanted):
+            return "U"
+        try:
+            rows = self._value(args[0])
+            path = self._value(args[1])
+            for value in wanted:
+                if len(where(rows, path, "==", value)) != 1:
+                    return "U"
+        except Exception:  # noqa: BLE001 - an unprovable selection is ungrounded
+            return "U"
+        return _all_of([self.shape(args[0])])
 
     def _sum_shape(self, args: list[ast.expr], keyword_nodes: list[tuple[str | None, ast.expr]],
                    func_inputs: list[Any]) -> Any:

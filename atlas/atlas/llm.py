@@ -58,10 +58,10 @@ KEY_FILE = Path(os.environ.get("ATLAS_OPENAI_KEY_FILE", Path.home() / ".cu-optim
 LEDGER = Path(os.environ.get("ATLAS_LEDGER", Path.home() / ".cu-optimisation" / "openai-spend-atlas.json"))
 CAP_USD = float(os.environ.get("ATLAS_CAP_USD", "15.0"))
 
-# USD per million tokens. gpt-6.2-sol has no public price we could find: assumed 2.5x 6.1-sol (overestimate).
+# USD per million tokens, Standard tier (developers.openai.com/api/docs/pricing, read 8 Dec 2026).
 PRICES = {
     "gpt-6.1-sol": {"in": 2.0, "cached": 0.10, "out": 10.0},
-    "gpt-6.2-sol": {"in": 5.0, "cached": 0.50, "out": 25.0, "assumed": True},
+    "gpt-6.2-sol": {"in": 2.0, "cached": 0.10, "out": 10.0},
     "gpt-6-luna": {"in": 0.10, "cached": 0.01, "out": 0.50},
 }
 

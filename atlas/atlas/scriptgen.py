@@ -30,6 +30,7 @@ import contextvars
 import copy
 import hashlib
 import inspect
+import ipaddress
 import json
 import os
 import re
@@ -42,6 +43,7 @@ from collections import Counter
 from html.parser import HTMLParser
 from urllib.robotparser import RobotFileParser
 from collections.abc import Callable
+from dataclasses import replace
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import urlparse
@@ -8067,4 +8069,64 @@ def solve_step(spec: contract.StepSpec | dict, model: str, max_writes: int = 3,
     task_dict = spec.to_task_dict()
     out = solve_script(task_dict, model, max_writes=max_writes, verify_model=verify_model,
                        reuse=reuse, legacy=legacy, deadline=deadline, shape_id=shape_id)
-    return contract.receipt_from_solve(spec, out, site=site_of(task_dict))
+    alias = _mirror_redirect_alias(spec, out)
+    if alias is None:
+        return contract.receipt_from_solve(spec, out, site=site_of(task_dict))
+    # A read-only step whose start URL the server itself redirects to another host (a download mirror such as
+    # downloads.xiph.org -> ftp.osuosl.org) runs once more on the redirect target, under that host's own strict
+    # scope. The receipt stays bound to the planned step and records the original URL as the redirect source.
+    alias_spec = replace(spec, site=alias["host"], start_url=alias["url"])
+    alias_task = alias_spec.to_task_dict()
+    alias_out = solve_script(alias_task, model, max_writes=max_writes, verify_model=verify_model,
+                             reuse=reuse, legacy=legacy, deadline=deadline, shape_id=shape_id)
+    receipt = contract.receipt_from_solve(alias_spec, alias_out, site=site_of(alias_task))
+    receipt.site = contract.receipt_from_solve(spec, out, site=site_of(task_dict)).site
+    evidence = dict(receipt.evidence or {})
+    source = str(spec.start_url)
+    evidence["visited_urls"] = list(dict.fromkeys([source, *(evidence.get("visited_urls") or [])]))
+    evidence["redirect_chain"] = list(dict.fromkeys([source, alias["url"], *(evidence.get("redirect_chain") or [])]))
+    evidence["redirected_from"] = source
+    receipt.evidence = evidence
+    receipt.llm_calls = float(receipt.llm_calls or 0) + float(out.get("llm_calls") or 0)
+    receipt.usd = float(receipt.usd or 0) + float(out.get("usd") or 0)
+    receipt.errors = [f"start URL redirected to mirror {alias['url']}", *(receipt.errors or [])]
+    return receipt
+
+
+_MIRROR_REDIRECT_RX = re.compile(r"redirect target is outside the allowed host scope: (https?://\S+)")
+
+
+def _mirror_redirect_alias(spec: contract.StepSpec, out: dict) -> dict | None:
+    """The cross-host redirect target of an anonymous read-only step's start URL, when it is safe to follow.
+
+    Only the exact siteprobe refusal of the start URL counts. Mutating, signed-in and operator-scoped steps never
+    follow; IP literals and localhost never count as a mirror (the egress proxy also refuses private addresses).
+    """
+    if out.get("verified") or out.get("ok_run"):
+        return None
+    if spec.effect_class != "read_only" or spec.task_kind == "mutate" or spec.session_id:
+        return None
+    if (spec.auth_state or auth.ANON) != auth.ANON or not spec.start_url:
+        return None
+    if spec.allowed_hosts or spec.operator_allowed_hosts:
+        return None
+    for err in out.get("errors") or []:
+        m = _MIRROR_REDIRECT_RX.search(str(err))
+        if not m:
+            continue
+        url = m.group(1)
+        if len(url) >= 160:  # siteprobe truncates at 160 chars; never follow a truncated URL
+            return None
+        p = urlparse(url)
+        host = (p.hostname or "").lower().rstrip(".")
+        if not host or host == "localhost" or p.username or p.password or p.port not in (None, 80, 443):
+            return None
+        try:
+            ipaddress.ip_address(host)
+            return None
+        except ValueError:
+            pass
+        if "." not in host or host == (urlparse(str(spec.start_url)).hostname or "").lower():
+            return None
+        return {"url": url, "host": host}
+    return None
