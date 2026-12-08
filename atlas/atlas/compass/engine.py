@@ -35,6 +35,7 @@ from .compute import (
     _shape_grounded,
     _specific_label_matches,
     evaluate,
+    parse_compute_expression,
 )
 from .models import (AUDIT_TRUNCATED_ERROR, TERMINAL_ACTIONS, GoalSpec, StepTrace, CompassAction, CompassResult,
                      receipt_public_dict, receipt_usd_held)
@@ -249,6 +250,32 @@ _COMPUTE_INPUT_FUNCTIONS = {
     "zip", "enumerate", "date_iso", "date_diff_days", "parse_date", "fromisoformat", "strptime", "days_between",
     "re_extract", "ascii_hex", "size_bytes",
 }
+
+_COMPACT_PLANNER_ADDENDUM = """
+
+COMPACT PLANNER MODE (required when this section is present):
+- Omit JSON fields when they are defaults: task_kind="extract_value", effect_class="read_only", stale=false,
+  allow_mutation_retry=false, and empty inputs/depends_on/sources/params objects. Omit depends_on entries already
+  implied by @id references. Omit redundant site when it is exactly derivable from start_url. Keep
+  id/type/task/start_url and any non-default grounding fields.
+- In compute expressions prefer sugar: row(rows, field, value) instead of first(where(rows, field, '==', value));
+  rows_by for where(...,'==',...); has(rows, field, value) for existence; iso/days/sz/rmpre/rmsuf/strp/rex/pdate
+  for date_iso/date_diff_days/size_bytes/removeprefix/removesuffix/strptime/re_extract/parse_date.
+- Inside one dict-valued compute expression, later values may use v(0),
+  v(1), ... for earlier positional values, or unambiguous named intermediates through lets. Use this instead of repeating the same extraction. For repeated rows[i]
+  templates use imap(rows, count, 'x', template); concatenate adjacent indexed runs with
+  imapcat(imap(...), imap(...)). Use isop(x, fmt) for date_iso(strptime(x, fmt)), isod(x) for
+  date_iso(first(split(x, ' '))), fb(x) for {'filename': x['filename'], 'bytes': size_bytes(x['size'])},
+  fds(x) for {'filename': x['filename'], 'date': date_iso(x['date']), 'size': size_bytes(x['size'])}, and
+  ld(label, days) for {'label': label, 'days': days}. For expensive reused row extractions use lets({'name': expr}, body).
+  These forms are expanded before validation/evaluation, so use them exactly as documented and do not invent others.
+"""
+
+
+def _planner_system_prompt() -> str:
+    if os.environ.get("ATLAS_COMPACT_PLANNER") == "1":
+        return PLANNER_SYSTEM + _COMPACT_PLANNER_ADDENDUM
+    return PLANNER_SYSTEM
 
 
 def _callable_accepts_kwarg(func: Callable, name: str) -> bool:
@@ -837,8 +864,8 @@ def _expression_input_names(expression: str) -> set[str]:
                 self.visit(keyword.value)
 
     try:
-        tree = ast.parse(expression or "", mode="eval")
-    except SyntaxError:
+        tree = parse_compute_expression(expression or "")
+    except (SyntaxError, ComputeError):
         return set()
     visitor = Visitor()
     visitor.visit(tree)
@@ -1019,7 +1046,7 @@ def _evaluate_compute(expression: str, inputs: dict[str, Any]) -> Any:
         message = str(error)
         if "function get failed: cannot access key" not in message or "NoneType" not in message:
             raise
-        tree = ast.parse(expression or "", mode="eval")
+        tree = parse_compute_expression(expression or "")
         rewritten = ast.fix_missing_locations(_NoneMissingGetRewrite().visit(tree))
         rewritten_expression = ast.unparse(rewritten)
         if rewritten_expression == expression:
@@ -3873,7 +3900,7 @@ class CompassEngine:
         if _callable_accepts_kwarg(self.complete, "max_attempts"):
             call_kwargs["max_attempts"] = 1 if adaptive_first_attempt else remaining_attempts
         try:
-            response = self.complete(call_model, PLANNER_SYSTEM, prompt, json_schema=None,
+            response = self.complete(call_model, _planner_system_prompt(), prompt, json_schema=None,
                                      timeout_s=timeout_s, **call_kwargs)
         except Exception as e:
             # A failed call may still have sent (and been billed for) attempts: count them before giving up.
@@ -4971,7 +4998,7 @@ class CompassEngine:
                 return
             if action.type == "compute":
                 try:
-                    parsed_expression = ast.parse(action.expression or "", mode="eval")
+                    parsed_expression = parse_compute_expression(action.expression or "")
                 except SyntaxError as e:
                     raise ResolutionError(f"compute expression is invalid: {e}") from e
                 if any(isinstance(node, ast.Slice) for node in ast.walk(parsed_expression)):
@@ -7803,7 +7830,7 @@ class CompassEngine:
         """
         expression = str(action.get("expression") or "")
         try:
-            tree = ast.parse(expression, mode="eval")
+            tree = parse_compute_expression(expression)
         except (SyntaxError, ValueError):
             return None
         output_node = _ast_output_node_at_path(tree.body, output_path)
@@ -7904,7 +7931,7 @@ class CompassEngine:
             raw_inputs = compute_action.get("inputs") if isinstance(compute_action.get("inputs"), dict) else {}
             expr = str(compute_action.get("expression") or "")
             try:
-                tree = ast.parse(expr, mode="eval")
+                tree = parse_compute_expression(expr)
                 inputs = self._resolve_refs(raw_inputs)
             except (SyntaxError, ValueError, ResolutionError):
                 continue
@@ -8364,7 +8391,7 @@ class CompassEngine:
             if not isinstance(inputs, dict):
                 continue
             try:
-                tree = ast.parse(expr, mode="eval")
+                tree = parse_compute_expression(expr)
             except (SyntaxError, ValueError):
                 continue
             for false_path in false_paths:
@@ -9194,7 +9221,7 @@ class CompassEngine:
             names[name] = "G" if kind == "grounded" else "C"
             origins[name] = self._planner_input_origin_shape(raw_value)
         try:
-            tree = ast.parse(action.expression or "", mode="eval")
+            tree = parse_compute_expression(action.expression or "")
             container_inputs = frozenset(
                 name for name, raw_val in action.inputs.items() if isinstance(raw_val, (list, dict))
             )

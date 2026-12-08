@@ -16,6 +16,8 @@ from datetime import date, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any
 
+from .compact_syntax import CompactSyntaxError, expand_compact_expression
+
 
 class ComputeError(ValueError):
     """An expression is outside the safe compute subset or cannot be evaluated."""
@@ -3833,7 +3835,7 @@ def evaluate_with_provenance(expression: str, inputs: dict[str, Any] | None = No
     """
     inputs = inputs or {}
     value = evaluate(expression, inputs)
-    tree = ast.parse(expression, mode="eval")
+    tree = parse_compute_expression(expression)
     input_origins = input_origins or {}
     if input_provenance is None:
         input_provenance = {}
@@ -4318,14 +4320,32 @@ class _Evaluator:
         raise ComputeError(f"syntax {type(node).__name__} is not allowed")
 
 
-def evaluate(expression: str, inputs: dict[str, Any] | None = None) -> Any:
-    """Evaluate one safe expression over explicit inputs, or raise ComputeError."""
+def expand_expression(expression: str) -> str:
+    """Return the canonical long form of one compute expression.
+
+    Compact helpers are pure syntax; evaluators and provenance checks only ever see
+    this canonical expansion.  The same input/output length limits as the historical
+    canonical grammar are enforced here.
+    """
     if not isinstance(expression, str) or not expression.strip():
         raise ComputeError("compute expression must be a non-empty string")
     if len(expression) > 4000:
         raise ComputeError("compute expression exceeds safety length limit")
     try:
-        tree = ast.parse(expression, mode="eval")
+        return expand_compact_expression(expression)
+    except CompactSyntaxError as e:
+        raise ComputeError(str(e)) from e
+
+
+def parse_compute_expression(expression: str) -> ast.Expression:
+    """Parse the canonical expansion of one compute expression."""
+    return ast.parse(expand_expression(expression), mode="eval")
+
+
+def evaluate(expression: str, inputs: dict[str, Any] | None = None) -> Any:
+    """Evaluate one safe expression over explicit inputs, or raise ComputeError."""
+    try:
+        tree = parse_compute_expression(expression)
     except SyntaxError as e:
         raise ComputeError(f"invalid compute expression: {e.msg}") from e
     return _Evaluator(inputs or {}).eval(tree)
