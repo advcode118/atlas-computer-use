@@ -1101,10 +1101,6 @@ _NEGATED_CMP_OP: dict[type[ast.cmpop], type[ast.cmpop]] = {
     ast.GtE: ast.Lt,
     ast.Eq: ast.NotEq,
     ast.NotEq: ast.Eq,
-    ast.In: ast.NotIn,
-    ast.NotIn: ast.In,
-    ast.Is: ast.IsNot,
-    ast.IsNot: ast.Is,
 }
 
 
@@ -1180,8 +1176,6 @@ def _constraints_satisfiable_for_keys(
 
     edges: list[tuple[int, int, int]] = []
     neq_pairs: list[tuple[int, int]] = []
-    pos_rel: set[tuple[str, int, int]] = set()
-    neg_rel: set[tuple[str, int, int]] = set()
 
     for op_t, lk, rk, lconst, rconst in constraints:
         u = _nid(lk, lconst)
@@ -1199,17 +1193,8 @@ def _constraints_satisfiable_for_keys(
             edges.append((v, u, 0))
         elif op_t is ast.NotEq:
             neq_pairs.append((u, v))
-        elif op_t is ast.In:
-            pos_rel.add(("in", u, v))
-        elif op_t is ast.NotIn:
-            neg_rel.add(("in", u, v))
-        elif op_t is ast.Is:
-            pos_rel.add(("is", u, v))
-        elif op_t is ast.IsNot:
-            neg_rel.add(("is", u, v))
-
-    if pos_rel & neg_rel:
-        return False
+        else:
+            return False
 
     n = len(node_ids)
     if n == 0:
@@ -1220,27 +1205,33 @@ def _constraints_satisfiable_for_keys(
         if w < dist[u][v]:
             dist[u][v] = w
 
-    # Add exact ordering edges between comparable literal constant nodes (numbers or strings).
+    # Add exact ordering / equality / inequality edges between literal constant nodes.
     const_items = list(node_consts.items())
-    for idx_a, (u, va) in enumerate(const_items):
-        for v, vb in const_items[idx_a + 1:]:
-            comparable = (
-                (isinstance(va, (int, float)) and not isinstance(va, bool) and isinstance(vb, (int, float)) and not isinstance(vb, bool))
+    for idx_a, (u, (_, va)) in enumerate(const_items):
+        for v, (_, vb) in const_items[idx_a + 1:]:
+            orderable = (
+                (isinstance(va, (int, float)) and isinstance(vb, (int, float)))
                 or (isinstance(va, str) and isinstance(vb, str))
             )
-            if not comparable:
-                continue
-            if va < vb:
-                if -1 < dist[u][v]:
-                    dist[u][v] = -1
-            elif va > vb:
-                if -1 < dist[v][u]:
-                    dist[v][u] = -1
-            else:
+            if orderable:
+                if va < vb:
+                    if -1 < dist[u][v]:
+                        dist[u][v] = -1
+                elif va > vb:
+                    if -1 < dist[v][u]:
+                        dist[v][u] = -1
+                else:
+                    if 0 < dist[u][v]:
+                        dist[u][v] = 0
+                    if 0 < dist[v][u]:
+                        dist[v][u] = 0
+            elif va == vb:
                 if 0 < dist[u][v]:
                     dist[u][v] = 0
                 if 0 < dist[v][u]:
                     dist[v][u] = 0
+            else:
+                neq_pairs.append((u, v))
 
     for k in range(n):
         dk = dist[k]
@@ -1263,17 +1254,17 @@ def _constraints_satisfiable_for_keys(
     return True
 
 
-def _const_comparable_val(expr: ast.AST) -> Any:
+def _const_comparable_val(expr: ast.AST) -> tuple[bool, Any] | None:
     if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, (ast.UAdd, ast.USub)):
         inner = _const_comparable_val(expr.operand)
-        if isinstance(inner, (int, float)) and not isinstance(inner, bool):
-            return -inner if isinstance(expr.op, ast.USub) else +inner
+        if inner is not None and isinstance(inner[1], (int, float)) and not isinstance(inner[1], bool):
+            val = -inner[1] if isinstance(expr.op, ast.USub) else +inner[1]
+            return (True, val)
         return None
     if isinstance(expr, ast.Constant) and (
-        isinstance(expr.value, str)
-        or (isinstance(expr.value, (int, float)) and not isinstance(expr.value, bool))
+        expr.value is None or isinstance(expr.value, (bool, int, float, str))
     ):
-        return expr.value
+        return (True, expr.value)
     return None
 
 

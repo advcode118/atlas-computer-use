@@ -630,6 +630,18 @@ def test_astra_r12_all_3_counterexamples():
         ast.parse("('1.0_to_2.0' if a > 1 else '2.0_to_3.0') if a >= 0 else '3.0_to_4.0'", mode="eval").body
     ) == "G"
 
+    # Astra R15: membership (`in`/`not in`) and identity (`is`/`is not`) guards fail closed,
+    # and distinct scalar constants (`a == True and a == False`) are proven contradictory
+    ev_in = engine._CompassProvenanceEvaluator(
+        {"a": "G"}, {"a": 1}, goal_text=then_goal, input_origins={"a": {"leaf.a"}},
+    )
+    assert ev_in._ifexp_shape(
+        ast.parse("('1.0_to_2.0' if (a == 1 and a in [1, 2]) else '2.0_to_3.0') if a == 1 else '3.0_to_4.0'", mode="eval").body
+    ) != "G"
+    assert ev_in._ifexp_shape(
+        ast.parse("'1.0_to_2.0' if (a == True and a == False) else '2.0_to_3.0'", mode="eval").body
+    ) != "G"
+
 
 
 
