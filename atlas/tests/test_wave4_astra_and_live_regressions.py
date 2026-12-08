@@ -733,6 +733,7 @@ def test_astra_r12_all_3_counterexamples():
     eng.values["leaf"] = {
         "status": "ok",
         "grounded": True,
+        "receipt_origin": "leaf",
         "output": {"len": 9, "a": 5, "b": 2, "size_bytes": 5},
     }
     act_len = engine.CompassAction(
@@ -769,28 +770,38 @@ def test_astra_r12_all_3_counterexamples():
         prov_bad, _ = eng._compute_provenance(act_bad, {"size_bytes": 5}, output_value="1.0_to_2.0")
         assert prov_bad != "G", bad_expr
 
-    # Astra R24: constant-result calls (`days_between(d, d) == 0`, `len(date_iso(d)) == 10`),
-    # `!=`-exhausted integer bounds (`len(x) <= 1 and len(x) != 0 and len(x) != 1`),
-    # incompatible return types (`date_iso(d) != len(x)`, `days_between(d, e) == None`),
-    # AND positive fractional byte-size control (`size_bytes(x) == 0.5`)
-    eng.values["leaf"]["output"].update({"d": "2020-01-01", "e": "2020-02-01", "x": [1, 2], "s": "0.5 B"})
+    # Astra R24 & R25: restricted-range calls (`len`, `days_between` with literal, `date_iso` mixed
+    # with vars/constants) all fail closed while homogeneous grounded-vs-grounded comparisons ground cleanly
+    eng.values["leaf"]["output"].update({"d": "2020-01-01", "e": "2020-02-01", "f": "2020-03-01", "x": [1, 2], "s": "0.5 B", "n": 0.5})
     for bad_expr, inps, vals in (
         ("'1.0_to_2.0' if (days_between(d, d) == 0) else '2.0_to_3.0'", {"d": "@leaf.output.d"}, {"d": "2020-01-01"}),
+        ("'1.0_to_2.0' if (days_between(d, '0001-01-01') >= 0) else '2.0_to_3.0'", {"d": "@leaf.output.d"}, {"d": "2020-01-01"}),
         ("'1.0_to_2.0' if (len(date_iso(d)) == 10) else '2.0_to_3.0'", {"d": "@leaf.output.d"}, {"d": "2020-01-01"}),
         ("'1.0_to_2.0' if (len(x) <= 1 and len(x) != 0 and len(x) != 1) else '2.0_to_3.0'", {"x": "@leaf.output.x"}, {"x": [1, 2]}),
+        ("'1.0_to_2.0' if (len(x) == 1) else '2.0_to_3.0'", {"x": ["@leaf.output.d"]}, {"x": ["2020-01-01"]}),
+        ("'1.0_to_2.0' if (len(x) != len(y) and len(x) <= n and len(y) <= n and n == 0.5) else '2.0_to_3.0'", {"x": "@leaf.output.x", "y": "@leaf.output.x", "n": "@leaf.output.n"}, {"x": [1], "y": [1], "n": 0.5}),
         ("'1.0_to_2.0' if (date_iso(d) != len(x)) else '2.0_to_3.0'", {"d": "@leaf.output.d", "x": "@leaf.output.x"}, {"d": "2020-01-01", "x": [1, 2]}),
+        ("'1.0_to_2.0' if (date_iso(d) == v and v == 'x') else '2.0_to_3.0'", {"d": "@leaf.output.d", "v": "@leaf.output.s"}, {"d": "2020-01-01", "v": "0.5 B"}),
         ("'1.0_to_2.0' if (days_between(d, e) == None) else '2.0_to_3.0'", {"d": "@leaf.output.d", "e": "@leaf.output.e"}, {"d": "2020-01-01", "e": "2020-02-01"}),
     ):
         act_b = engine.CompassAction(type="compute", inputs=inps, expression=bad_expr)
         prov_b, _ = eng._compute_provenance(act_b, vals, output_value="1.0_to_2.0")
         assert prov_b != "G", bad_expr
-    act_frac = engine.CompassAction(
+    # Legitimate homogeneous grounded-vs-grounded `days_between` and `date_iso` comparisons ground cleanly
+    act_dd = engine.CompassAction(
         type="compute",
-        inputs={"s": "@leaf.output.s"},
-        expression="'1.0_to_2.0' if (size_bytes(s) == 0.5) else '2.0_to_3.0'",
+        inputs={"d": "@leaf.output.d", "e": "@leaf.output.e", "f": "@leaf.output.f"},
+        expression="'1.0_to_2.0' if (days_between(d, e) >= days_between(e, f)) else '2.0_to_3.0'",
     )
-    prov_frac, _ = eng._compute_provenance(act_frac, {"s": "0.5 B"}, output_value="1.0_to_2.0")
-    assert prov_frac == "G"
+    prov_dd, _ = eng._compute_provenance(act_dd, {"d": "2020-01-01", "e": "2020-02-01", "f": "2020-03-01"}, output_value="1.0_to_2.0")
+    assert prov_dd == "G"
+    act_di = engine.CompassAction(
+        type="compute",
+        inputs={"d": "@leaf.output.d", "e": "@leaf.output.e"},
+        expression="'1.0_to_2.0' if (date_iso(d) < date_iso(e)) else '2.0_to_3.0'",
+    )
+    prov_di, _ = eng._compute_provenance(act_di, {"d": "2020-01-01", "e": "2020-02-01"}, output_value="1.0_to_2.0")
+    assert prov_di == "G"
 
 
 

@@ -1149,40 +1149,44 @@ def _const_comparable_val(
 
 
 _UNCONSTRAINED_GUARD_FUNCS = frozenset({"get", "first"})
-_INT_GUARD_FUNCS = frozenset({"days_between", "date_diff_days"})
-_NONNEG_INT_GUARD_FUNCS = frozenset({"len"})
-_NONNEG_NUM_GUARD_FUNCS = frozenset({"size_bytes"})
-_DATE_ISO_GUARD_FUNCS = frozenset({"date_iso"})
+_HOMOGENEOUS_DATE_DIFF_FUNCS = frozenset({"days_between", "date_diff_days"})
+_HOMOGENEOUS_DATE_ISO_FUNCS = frozenset({"date_iso"})
 
 
 def _grounded_ref_only(
     expr: ast.AST,
     names: dict[str, str],
     const_inputs: dict[str, Any] | None = None,
+    container_inputs: frozenset[str] = frozenset(),
+    allow_container_root: bool = False,
 ) -> bool:
-    """Whether `expr` is a direct grounded data reference (`Name`/`Subscript`/`Attribute`/`get`/`first`) with no nested typed calls."""
+    """Whether `expr` is a direct grounded data reference (`Name`/`Subscript`/`Attribute`/`get`/`first`)."""
     if isinstance(expr, ast.Name):
-        return names.get(expr.id) == "G"
+        if names.get(expr.id) != "G":
+            return False
+        if not allow_container_root and expr.id in container_inputs:
+            return False
+        return True
     if isinstance(expr, ast.Attribute):
-        return _grounded_ref_only(expr.value, names, const_inputs)
+        return _grounded_ref_only(expr.value, names, const_inputs, container_inputs, allow_container_root=True)
     if isinstance(expr, ast.Subscript):
-        if not _grounded_ref_only(expr.value, names, const_inputs):
+        if not _grounded_ref_only(expr.value, names, const_inputs, container_inputs, allow_container_root=True):
             return False
         sl_const = _const_comparable_val(expr.slice, names, const_inputs)
         if sl_const is not None and sl_const[0] == "const":
             return True
-        return _grounded_ref_only(expr.slice, names, const_inputs)
+        return _grounded_ref_only(expr.slice, names, const_inputs, container_inputs)
     if isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name) and expr.func.id in _UNCONSTRAINED_GUARD_FUNCS:
         if expr.keywords:
             return False
         has_g = False
-        for arg in expr.args:
+        for idx, arg in enumerate(expr.args):
             ac = _const_comparable_val(arg, names, const_inputs)
             if ac is not None:
                 if ac[0] == "invalid":
                     return False
                 continue
-            if not _grounded_ref_only(arg, names, const_inputs):
+            if not _grounded_ref_only(arg, names, const_inputs, container_inputs, allow_container_root=(idx == 0)):
                 return False
             has_g = True
         return has_g
@@ -1194,58 +1198,44 @@ def _grounded_operand_kind(
     names: dict[str, str],
     const_inputs: dict[str, Any] | None = None,
     source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None,
+    container_inputs: frozenset[str] = frozenset(),
 ) -> str | None:
-    """Strictly whitelist grounded guard operands so range-restricted or constant-result calls fail closed.
+    """Strictly whitelist grounded guard operands so no range-restricted function can violate SAT completeness.
 
-    Returns `"any"` for unconstrained grounded references, `"int"` for distinct-arg date-diff calls
-    (`days_between`, `date_diff_days`), `"nonneg_int"` for `len`, `"nonneg_num"` for `size_bytes`,
-    `"date_iso"` for grounded-vs-grounded `date_iso(...)` comparisons, or `None` to fail closed.
+    Returns:
+    - `"any"` for unconstrained direct grounded references (`Name`, `Subscript`, `Attribute`, `get`, `first`, unary `+/-`),
+    - `"date_diff"` for `days_between(g1, g2)` / `date_diff_days(g1, g2)` with TWO distinct-origin grounded refs,
+    - `"date_iso"` for `date_iso(g)` on one grounded ref,
+    - `None` to fail closed on all other expressions (including `len`, `size_bytes`, `BinOp`, etc.).
     """
-    if _grounded_ref_only(expr, names, const_inputs):
+    if _grounded_ref_only(expr, names, const_inputs, container_inputs):
         return "any"
     if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, (ast.UAdd, ast.USub)):
-        return "any" if _grounded_ref_only(expr.operand, names, const_inputs) else None
+        return "any" if _grounded_ref_only(expr.operand, names, const_inputs, container_inputs) else None
     if isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name):
         fname = expr.func.id
-        if (
-            fname not in _INT_GUARD_FUNCS
-            and fname not in _NONNEG_INT_GUARD_FUNCS
-            and fname not in _NONNEG_NUM_GUARD_FUNCS
-            and fname not in _DATE_ISO_GUARD_FUNCS
-        ):
-            return None
         if expr.keywords:
             return None
-        # Arguments to typed calls must be direct grounded refs or valid constants (no nested typed calls like `len(date_iso(d))`).
-        has_grounded_arg = False
-        for arg in expr.args:
-            ac = _const_comparable_val(arg, names, const_inputs)
-            if ac is not None:
-                if ac[0] == "invalid":
-                    return None
-                continue
-            if not _grounded_ref_only(arg, names, const_inputs):
-                return None
-            has_grounded_arg = True
-        if not has_grounded_arg:
-            return None
-        if fname in _INT_GUARD_FUNCS:
+        if fname in _HOMOGENEOUS_DATE_DIFF_FUNCS:
             if len(expr.args) != 2:
                 return None
             a0, a1 = expr.args[0], expr.args[1]
+            if not (
+                _grounded_ref_only(a0, names, const_inputs, container_inputs)
+                and _grounded_ref_only(a1, names, const_inputs, container_inputs)
+            ):
+                return None
             if ast.dump(a0, include_attributes=False) == ast.dump(a1, include_attributes=False):
                 return None
             if source_paths_fn is not None:
                 p0, p1 = source_paths_fn(a0), source_paths_fn(a1)
-                if p0 and p1 and p0 == p1:
+                if not p0 or not p1 or p0 == p1:
                     return None
-            return "int"
-        if fname in _NONNEG_INT_GUARD_FUNCS:
-            return "nonneg_int" if len(expr.args) == 1 else None
-        if fname in _NONNEG_NUM_GUARD_FUNCS:
-            return "nonneg_num" if len(expr.args) == 1 else None
-        if fname in _DATE_ISO_GUARD_FUNCS:
-            return "date_iso" if len(expr.args) == 1 else None
+            return "date_diff"
+        if fname in _HOMOGENEOUS_DATE_ISO_FUNCS:
+            if len(expr.args) != 1 or not _grounded_ref_only(expr.args[0], names, const_inputs, container_inputs):
+                return None
+            return "date_iso"
     return None
 
 
@@ -1254,6 +1244,7 @@ def _collect_guard_constraints(
     names: dict[str, str],
     source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None,
     const_inputs: dict[str, Any] | None = None,
+    container_inputs: frozenset[str] = frozenset(),
 ) -> list[tuple[type[ast.cmpop], ast.AST, ast.AST]] | None:
     """Flatten a guard in grammar `Compare | UnaryOp(not single-op Compare) | BoolOp(and)` to atomic constraints."""
     if isinstance(test, ast.BoolOp) and isinstance(test.op, ast.And):
@@ -1261,7 +1252,7 @@ def _collect_guard_constraints(
             return None
         out: list[tuple[type[ast.cmpop], ast.AST, ast.AST]] = []
         for sub in test.values:
-            part = _collect_guard_constraints(sub, names, source_paths_fn, const_inputs)
+            part = _collect_guard_constraints(sub, names, source_paths_fn, const_inputs, container_inputs)
             if part is None:
                 return None
             out.extend(part)
@@ -1269,7 +1260,7 @@ def _collect_guard_constraints(
     if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
         if not isinstance(test.operand, ast.Compare) or len(test.operand.ops) != 1:
             return None
-        part = _collect_guard_constraints(test.operand, names, source_paths_fn, const_inputs)
+        part = _collect_guard_constraints(test.operand, names, source_paths_fn, const_inputs, container_inputs)
         if not part:
             return None
         neg_op = _NEGATED_CMP_OP.get(part[0][0])
@@ -1289,13 +1280,16 @@ def _collect_guard_constraints(
                 return None
             operand_kinds.append("const")
             continue
-        okind = _grounded_operand_kind(expr, names, const_inputs, source_paths_fn)
+        okind = _grounded_operand_kind(expr, names, const_inputs, source_paths_fn, container_inputs)
         if okind is None:
             return None
         operand_kinds.append(okind)
-    # `date_iso(...)` has a discrete calendar-date range; allow it only in grounded-vs-grounded comparisons.
-    if "date_iso" in operand_kinds and "const" in operand_kinds:
-        return None
+    # `date_iso(...)` and `days_between(...)`/`date_diff_days(...)` are allowed ONLY in homogeneous
+    # comparisons where every operand in the Compare has that exact same kind (never mixed with
+    # constants, unconstrained variables, or other typed calls).
+    for special in ("date_iso", "date_diff"):
+        if special in operand_kinds and any(k != special for k in operand_kinds):
+            return None
     constraints: list[tuple[type[ast.cmpop], ast.AST, ast.AST]] = []
     for op, left_expr, right_expr in zip(test.ops, operands, operands[1:]):
         op_t = type(op)
@@ -1343,17 +1337,15 @@ def _python_numeric_gap(va: int | float, vb: int | float, cap: int) -> int | Non
 
 def _constraints_satisfiable_for_keys(
     constraints: list[tuple[type[ast.cmpop], Any, Any, Any, Any]],
-    int_keys: set[Any] | None = None,
-    nonneg_keys: set[Any] | None = None,
-    nonneg_num_keys: set[Any] | None = None,
-    key_domains: dict[Any, str] | None = None,
     _neq_depth: int = 0,
 ) -> bool:
-    """Exact satisfiability check for a conjunction of linear-order/equality/membership constraints.
+    """Exact satisfiability check for a conjunction of linear-order/equality constraints over unconstrained
+    Python scalar variables (`int | float | str | None`) and concrete scalar constants.
 
-    Uses Floyd-Warshall over difference constraints (`<` weight -1, `<=` weight 0, `==` weight 0 both ways)
-    plus constant ordering edges and inequality/membership contradictions. Unsatisfiable iff a strict cycle
-    (`dist[i][i] < 0`) or a forced equality contradicting `!=` exists.
+    Uses Floyd-Warshall over difference constraints (`<` weight -1, `<=` weight 0, `==` weight 0 both ways),
+    domain compatibility across connected components, exact Python string (`""` min, `s + "\\x00"*k` gap)
+    and numeric (`int | float` via `math.nextafter`) finite gaps, and recursive `!=` splitting into
+    `(u < v) OR (u > v)`.
     """
     node_ids: dict[Any, int] = {}
     node_consts: dict[int, Any] = {}
@@ -1394,65 +1386,11 @@ def _constraints_satisfiable_for_keys(
         else:
             return False
 
-    int_node_ids: set[int] = set()
-    if int_keys:
-        for key in int_keys:
-            if key in node_ids:
-                int_node_ids.add(node_ids[key])
-    zero_idx: int | None = None
-    if nonneg_keys:
-        for key in nonneg_keys:
-            if key in node_ids:
-                int_node_ids.add(node_ids[key])
-                if zero_idx is None:
-                    zero_idx = _nid(("__nonneg_zero__",), ("const", 0))
-                edges.append((zero_idx, node_ids[key], 0))
-                order_edges.append((zero_idx, node_ids[key]))
-    if nonneg_num_keys:
-        for key in nonneg_num_keys:
-            if key in node_ids:
-                if zero_idx is None:
-                    zero_idx = _nid(("__nonneg_zero__",), ("const", 0))
-                edges.append((zero_idx, node_ids[key], 0))
-                order_edges.append((zero_idx, node_ids[key]))
-
-    # Tighten numeric constant bounds directly against integer-valued nodes:
-    # `va < k` -> `floor(va)+1 <= k`, `va <= k` -> `ceil(va) <= k`,
-    # `k < vb` -> `k <= ceil(vb)-1`, `k <= vb` -> `k <= floor(vb)`.
-    if int_node_ids:
-        extra_int_edges: list[tuple[int, int, int]] = []
-        for u, v, w in list(edges):
-            if v in int_node_ids and u in node_consts:
-                _, va = node_consts[u]
-                if isinstance(va, (int, float)) and not isinstance(va, bool):
-                    bound = (math.floor(va) + 1) if w < 0 else math.ceil(va)
-                    c_idx = _nid(("__int_bound__", bound), ("const", bound))
-                    extra_int_edges.append((c_idx, v, 0))
-            if u in int_node_ids and v in node_consts:
-                _, vb = node_consts[v]
-                if isinstance(vb, (int, float)) and not isinstance(vb, bool):
-                    bound = (math.ceil(vb) - 1) if w < 0 else math.floor(vb)
-                    f_idx = _nid(("__int_bound__", bound), ("const", bound))
-                    extra_int_edges.append((u, f_idx, 0))
-        for u, v, w in extra_int_edges:
-            edges.append((u, v, w))
-            order_edges.append((u, v))
-        # Integer nodes cannot equal non-integer floats: check `Eq` edges directly.
-        for op_t, lk, rk, lconst, rconst in constraints:
-            if op_t is ast.Eq:
-                u, v = node_ids[lk], node_ids[rk]
-                if u in int_node_ids and v in node_consts and isinstance(node_consts[v][1], float) and not node_consts[v][1].is_integer():
-                    return False
-                if v in int_node_ids and u in node_consts and isinstance(node_consts[u][1], float) and not node_consts[u][1].is_integer():
-                    return False
-
     n = len(node_ids)
     if n == 0:
         return True
 
-    # Union-Find over order/equality-linked nodes to enforce domain compatibility:
-    # `None` cannot participate in ordering or equal a non-None constant; `str` and numeric
-    # domains cannot share an order/equality component.
+    # Union-Find over order/equality-linked nodes to enforce domain compatibility.
     parent = list(range(n))
 
     def _find(x: int) -> int:
@@ -1474,10 +1412,6 @@ def _constraints_satisfiable_for_keys(
     for idx, (_, val) in node_consts.items():
         dom = "none" if val is None else ("str" if isinstance(val, str) else "num")
         comp_domains.setdefault(_find(idx), set()).add(dom)
-    if key_domains:
-        for key, dom in key_domains.items():
-            if key in node_ids:
-                comp_domains.setdefault(_find(node_ids[key]), set()).add(dom)
     for root, doms in comp_domains.items():
         if len(doms) > 1:
             return False
@@ -1485,7 +1419,6 @@ def _constraints_satisfiable_for_keys(
             return False
 
     # In Python `str`, `""` is the global minimum and `s + "\x00"*k` has exact gap `k` above `s`.
-    # Ensure a virtual `""` node exists for any string component containing a zero-prefix constant.
     str_comps = {root for root, doms in comp_domains.items() if doms == {"str"}}
     comp_empty_node: dict[int, int] = {}
     for idx, (_, val) in list(node_consts.items()):
@@ -1499,7 +1432,7 @@ def _constraints_satisfiable_for_keys(
         if has_null_only and root not in comp_empty_node:
             v_idx = len(node_ids)
             node_ids[("__virtual_empty_str__", root)] = v_idx
-            node_consts[v_idx] = (True, "")
+            node_consts[v_idx] = ("const", "")
             parent.append(root)
             comp_empty_node[root] = v_idx
             n += 1
@@ -1510,44 +1443,25 @@ def _constraints_satisfiable_for_keys(
         if w < dist[u][v]:
             dist[u][v] = w
 
-    # Every node in a string component with `""` satisfies `"" <= node`.
     for root, empty_idx in comp_empty_node.items():
         for i in range(n):
             if _find(i) == root and 0 < dist[empty_idx][i]:
                 dist[empty_idx][i] = 0
 
-    comp_all_int: set[int] = set()
-    if int_node_ids:
-        for root, doms in comp_domains.items():
-            if doms == {"num"}:
-                non_const = [i for i in range(n) if _find(i) == root and i not in node_consts]
-                if non_const and all(i in int_node_ids for i in non_const):
-                    comp_all_int.add(root)
-
-    # Add exact ordering / equality / inequality / finite-gap edges between literal constant nodes.
     const_items = list(node_consts.items())
     for idx_a, (u, (_, va)) in enumerate(const_items):
         for v, (_, vb) in const_items[idx_a + 1:]:
             if isinstance(va, (int, float)) and isinstance(vb, (int, float)):
-                int_only = _find(u) == _find(v) and _find(u) in comp_all_int
                 if va < vb:
                     if -1 < dist[u][v]:
                         dist[u][v] = -1
-                    if int_only:
-                        lo_i, hi_i = math.floor(va) + 1, math.ceil(vb) - 1
-                        gap = (max(0, hi_i - lo_i + 1) + 1) if (hi_i - lo_i + 1) <= n else None
-                    else:
-                        gap = _python_numeric_gap(va, vb, n + 1)
+                    gap = _python_numeric_gap(va, vb, n + 1)
                     if gap is not None and gap < dist[v][u]:
                         dist[v][u] = gap
                 elif va > vb:
                     if -1 < dist[v][u]:
                         dist[v][u] = -1
-                    if int_only:
-                        lo_i, hi_i = math.floor(vb) + 1, math.ceil(va) - 1
-                        gap = (max(0, hi_i - lo_i + 1) + 1) if (hi_i - lo_i + 1) <= n else None
-                    else:
-                        gap = _python_numeric_gap(vb, va, n + 1)
+                    gap = _python_numeric_gap(vb, va, n + 1)
                     if gap is not None and gap < dist[u][v]:
                         dist[u][v] = gap
                 else:
@@ -1607,8 +1521,6 @@ def _constraints_satisfiable_for_keys(
     if not _floyd_ok(dist):
         return False
 
-    # Resolve `!=` constraints by recursively splitting the first orderable `u != v` into
-    # `(u < v) OR (u > v)` so integer tightening, domain checks, and gap bounds reapply identically.
     split_indices: list[int] = []
     for c_idx, (op_t, lk, rk, _lc, _rc) in enumerate(constraints):
         if op_t is not ast.NotEq:
@@ -1636,14 +1548,7 @@ def _constraints_satisfiable_for_keys(
     for replacement_op in (ast.Lt, ast.Gt):
         nxt_constraints = list(constraints)
         nxt_constraints[first_idx] = (replacement_op, lk, rk, lc, rc)
-        if _constraints_satisfiable_for_keys(
-            nxt_constraints,
-            int_keys=int_keys,
-            nonneg_keys=nonneg_keys,
-            nonneg_num_keys=nonneg_num_keys,
-            key_domains=key_domains,
-            _neq_depth=_neq_depth + 1,
-        ):
+        if _constraints_satisfiable_for_keys(nxt_constraints, _neq_depth=_neq_depth + 1):
             return True
     return False
 
@@ -1654,45 +1559,17 @@ def _constraints_are_satisfiable(
     names: dict[str, str] | None = None,
     const_inputs: dict[str, Any] | None = None,
 ) -> bool:
-    def _record_kind(kind: str | None, key: Any, int_s: set[Any], nn_int_s: set[Any],
-                     nn_num_s: set[Any], doms: dict[Any, str]) -> None:
-        if kind == "nonneg_int":
-            nn_int_s.add(key)
-            doms[key] = "num"
-        elif kind == "nonneg_num":
-            nn_num_s.add(key)
-            doms[key] = "num"
-        elif kind == "int":
-            int_s.add(key)
-            doms[key] = "num"
-        elif kind == "date_iso":
-            doms[key] = "str"
-
     ast_items = []
-    ast_int: set[Any] = set()
-    ast_nonneg: set[Any] = set()
-    ast_nonneg_num: set[Any] = set()
-    ast_doms: dict[Any, str] = {}
     for op_t, le, re_ in constraints:
         lc = _const_comparable_val(le, names, const_inputs)
         rc = _const_comparable_val(re_, names, const_inputs)
         if (lc is not None and lc[0] == "invalid") or (rc is not None and rc[0] == "invalid"):
             return False
-        lk = ast.dump(le, include_attributes=False)
-        rk = ast.dump(re_, include_attributes=False)
-        if lc is None and names is not None:
-            _record_kind(_grounded_operand_kind(le, names, const_inputs, source_paths_fn), lk, ast_int, ast_nonneg, ast_nonneg_num, ast_doms)
-        if rc is None and names is not None:
-            _record_kind(_grounded_operand_kind(re_, names, const_inputs, source_paths_fn), rk, ast_int, ast_nonneg, ast_nonneg_num, ast_doms)
-        ast_items.append((op_t, lk, rk, lc, rc))
-    if not _constraints_satisfiable_for_keys(ast_items, ast_int, ast_nonneg, ast_nonneg_num, ast_doms):
+        ast_items.append((op_t, ast.dump(le, include_attributes=False), ast.dump(re_, include_attributes=False), lc, rc))
+    if not _constraints_satisfiable_for_keys(ast_items):
         return False
     if source_paths_fn is not None:
         origin_items = []
-        origin_int: set[Any] = set()
-        origin_nonneg: set[Any] = set()
-        origin_nonneg_num: set[Any] = set()
-        origin_doms: dict[Any, str] = {}
         for op_t, le, re_ in constraints:
             lc = _const_comparable_val(le, names, const_inputs)
             rc = _const_comparable_val(re_, names, const_inputs)
@@ -1700,12 +1577,8 @@ def _constraints_are_satisfiable(
             rp = source_paths_fn(re_)
             lk = ("origin", frozenset(lp)) if lp else ("ast", ast.dump(le, include_attributes=False))
             rk = ("origin", frozenset(rp)) if rp else ("ast", ast.dump(re_, include_attributes=False))
-            if lc is None and names is not None:
-                _record_kind(_grounded_operand_kind(le, names, const_inputs, source_paths_fn), lk, origin_int, origin_nonneg, origin_nonneg_num, origin_doms)
-            if rc is None and names is not None:
-                _record_kind(_grounded_operand_kind(re_, names, const_inputs, source_paths_fn), rk, origin_int, origin_nonneg, origin_nonneg_num, origin_doms)
             origin_items.append((op_t, lk, rk, lc, rc))
-        if not _constraints_satisfiable_for_keys(origin_items, origin_int, origin_nonneg, origin_nonneg_num, origin_doms):
+        if not _constraints_satisfiable_for_keys(origin_items):
             return False
     return True
 
@@ -1722,7 +1595,8 @@ def _guard_is_nontrivial_comparison(test: ast.AST, names: dict[str, str],
 
 def _goal_choice_ifexp_valid(node: ast.IfExp, names: dict[str, str], goal_text: str,
                              source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None,
-                             const_inputs: dict[str, Any] | None = None) -> bool:
+                             const_inputs: dict[str, Any] | None = None,
+                             container_inputs: frozenset[str] = frozenset()) -> bool:
     """Structural floor for inheriting evidence into a planner-written goal-enumerated label choice."""
     if not _goal_choice_branches_valid(node, goal_text):
         return False
@@ -1761,7 +1635,7 @@ def _goal_choice_ifexp_valid(node: ast.IfExp, names: dict[str, str], goal_text: 
             guard_count += 1
             if guard_count > 6:
                 return False
-            constraints = _collect_guard_constraints(expr.test, names, source_paths_fn, const_inputs)
+            constraints = _collect_guard_constraints(expr.test, names, source_paths_fn, const_inputs, container_inputs)
             if not constraints or len(constraints) > 8 or not _constraints_are_satisfiable(constraints, source_paths_fn, names, const_inputs):
                 return False
             return (
@@ -1776,6 +1650,10 @@ def _goal_choice_ifexp_valid(node: ast.IfExp, names: dict[str, str], goal_text: 
 class _CompassProvenanceEvaluator(_ProvenanceEvaluator):
     """Compass provenance evaluator with a strictly validated goal-enumerated choice fallback."""
 
+    def __init__(self, *args, container_inputs: frozenset[str] = frozenset(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self._container_inputs = frozenset(container_inputs)
+
     def _ifexp_shape(self, node: ast.IfExp) -> Any:
         tests, terminals = _ProvenanceEvaluator._conditional_parts(node)
         is_goal_choice = _goal_choice_branches_valid(node, self.goal_text)
@@ -1787,7 +1665,7 @@ class _CompassProvenanceEvaluator(_ProvenanceEvaluator):
         # Apply satisfiability and branch-reachability validation BEFORE accepting inherited
         # grounding for goal-enumerated string choices with comparison/boolean guards.
         if is_goal_choice and has_cmp_or_bool_guard:
-            if not _goal_choice_ifexp_valid(node, self.names, self.goal_text, self._source_paths, self.inputs):
+            if not _goal_choice_ifexp_valid(node, self.names, self.goal_text, self._source_paths, self.inputs, self._container_inputs):
                 return "U"
         shaped = super()._ifexp_shape(node)
         if _shape_grounded(shaped):
@@ -1796,7 +1674,7 @@ class _CompassProvenanceEvaluator(_ProvenanceEvaluator):
         # ("Alpha Prime" vs "Beta Prime"), strict contestant validation remains mandatory; for
         # explicit goal-enumerated interval/category labels (e.g. "1.2.3_to_1.2.8"), every branch
         # must be a distinct verbatim goal option and every guard a nontrivial distinct-origin comparison.
-        if not is_goal_choice or not _goal_choice_ifexp_valid(node, self.names, self.goal_text, self._source_paths, self.inputs):
+        if not is_goal_choice or not _goal_choice_ifexp_valid(node, self.names, self.goal_text, self._source_paths, self.inputs, self._container_inputs):
             return shaped
         strict_valid = self._valid_goal_label_if(node)
         interval_labels = all(
@@ -9224,9 +9102,13 @@ class CompassEngine:
             origins[name] = self._planner_input_origin_shape(raw_value)
         try:
             tree = ast.parse(action.expression or "", mode="eval")
+            container_inputs = frozenset(
+                name for name, raw_val in action.inputs.items() if isinstance(raw_val, (list, dict))
+            )
             evaluator = _CompassProvenanceEvaluator(
                 names, resolved_inputs, goal_text=self._goal_text, input_origins=origins,
                 label_binding=self._origin_label_bound, origin_canonicalizer=self._canonical_origin_path,
+                container_inputs=container_inputs,
             )
             provenance = evaluator.shape(tree)
             origin_shape = self._expression_origin_shape(tree, origins, resolved_inputs)
