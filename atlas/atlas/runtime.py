@@ -264,31 +264,56 @@ def _origin_allows_host(origin: tuple[str, int | None], host: str, port: int) ->
     return host == pattern
 
 
-def _request_navigation_url(row) -> str:
-    if isinstance(row, (list, tuple)) and len(row) >= 3 and row[2]:
-        return _navigation_url(row[1])
-    if isinstance(row, dict) and (row.get("navigation") or row.get("main_frame")
-                                  or row.get("is_navigation") or row.get("nav")):
-        return _navigation_url(row.get("url"))
-    return ""
+_REDIRECT_DOCUMENT_STATUSES = {301, 302, 303, 307, 308}
 
 
-def _chain_navigation_urls(chain) -> list[str]:
-    if isinstance(chain, dict):
-        chain = chain.get("urls") or chain.get("chain") or chain.get("hops")
-    if not isinstance(chain, (list, tuple)):
-        return []
-    urls = []
-    for hop in chain:
-        value = hop.get("url") if isinstance(hop, dict) else hop
-        url = _navigation_url(value)
-        if url and url not in urls:
-            urls.append(url)
-    return urls
+def _document_response_status(value) -> int:
+    if isinstance(value, bool):
+        return 0
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
 
 
-def _observed_navigation_candidates(out: dict) -> list[str]:
-    """Real browser top-level navigation candidates observed by rt, never task/request prose."""
+def _document_response_row(row) -> dict | None:
+    """A top-level document response row, or None for subresources/downloads/malformed rows."""
+    if not isinstance(row, dict):
+        return None
+    url = _navigation_url(row.get("url"))
+    if not url:
+        return None
+    resource_type = str(row.get("resource_type") or row.get("type") or "").strip().casefold()
+    if resource_type and resource_type != "document":
+        return None
+    for key in ("navigation", "main_frame", "is_navigation", "nav"):
+        if row.get(key) is False:
+            return None
+    if row.get("attachment") or row.get("download") or row.get("is_download"):
+        return None
+    headers = row.get("headers")
+    if isinstance(headers, dict):
+        for name, value in headers.items():
+            if str(name).casefold() == "content-disposition" and "attachment" in str(value).casefold():
+                return None
+    return {"url": url, "status": _document_response_status(row.get("status"))}
+
+
+def _document_response_rows(out: dict) -> list[dict]:
+    rows: list[dict] = []
+    raw_rows = out.get("document_responses")
+    for raw in raw_rows if isinstance(raw_rows, (list, tuple)) else ():
+        row = _document_response_row(raw)
+        if row is not None:
+            rows.append(row)
+    final_row = _document_response_row(out.get("final_document_response"))
+    if final_row is not None and (not rows or rows[-1] != final_row):
+        rows.append(final_row)
+    return rows
+
+
+def _committed_navigation_urls(out: dict, final_url: str) -> list[str]:
+    """Frame-commit proof already captured by rt's framenavigated listener and final page.url read."""
     urls: list[str] = []
 
     def add(value) -> None:
@@ -296,19 +321,54 @@ def _observed_navigation_candidates(out: dict) -> list[str]:
         if url and url not in urls:
             urls.append(url)
 
-    rows = out.get("requests")
-    for row in rows if isinstance(rows, (list, tuple)) else ():
-        add(_request_navigation_url(row))
-    rows = out.get("document_responses")
-    for row in rows if isinstance(rows, (list, tuple)) else ():
-        if isinstance(row, dict):
-            add(row.get("url"))
-    final_document = out.get("final_document_response")
-    if isinstance(final_document, dict):
-        add(final_document.get("url"))
-    for url in _chain_navigation_urls(out.get("redirect_chain")):
-        add(url)
+    existing = out.get("visited_urls")
+    if isinstance(existing, str):
+        existing = [existing]
+    for value in existing if isinstance(existing, (list, tuple)) else ():
+        add(value)
+    add(final_url)
     return urls
+
+
+def _response_backed_redirect_predecessors(out: dict, committed_urls: list[str], host_allowed) -> list[str]:
+    """3xx document responses whose contiguous redirect chain ends at a committed document URL.
+
+    A navigation-marked request alone is not evidence of a visit: it may have been canceled, failed before
+    send, or turned into an attachment download. Only the ordered document-response log can prove a redirect
+    predecessor, and the first non-3xx response after it must be a URL for which rt observed a frame commit.
+    """
+    rows = _document_response_rows(out)
+    committed = set(committed_urls)
+    urls: list[str] = []
+
+    def add(url: str) -> None:
+        if url and url not in urls:
+            urls.append(url)
+
+    index = 0
+    while index < len(rows):
+        if rows[index]["status"] not in _REDIRECT_DOCUMENT_STATUSES:
+            index += 1
+            continue
+        chain: list[dict] = []
+        while index < len(rows) and rows[index]["status"] in _REDIRECT_DOCUMENT_STATUSES:
+            chain.append(rows[index])
+            index += 1
+        if index >= len(rows):
+            break
+        terminal = rows[index]
+        if terminal["url"] in committed and host_allowed(terminal["url"]):
+            for row in chain:
+                add(row["url"])
+        index += 1
+    return urls
+
+
+def _observed_navigation_candidates(out: dict, host_allowed) -> list[str]:
+    """Response-backed redirect predecessors; committed frame URLs are already in visited_urls/page.url."""
+    final_url = _navigation_url(out.get("final_url"))
+    committed = _committed_navigation_urls(out, final_url)
+    return _response_backed_redirect_predecessors(out, committed, host_allowed)
 
 
 def _cap_navigation_urls(urls: list[str], final_url: str, limit: int = 50) -> list[str]:
@@ -360,25 +420,27 @@ def _enrich_navigation_provenance(out: dict, allowed_origins=None) -> None:
     if not isinstance(out, dict):
         return
     final_url = _navigation_url(out.get("final_url"))
-    candidates = _observed_navigation_candidates(out)
-    if not candidates and not final_url:
-        return
     origins = _coerce_egress_origins(allowed_origins)
     fallback_host = ""
     if not origins and final_url:
         target = _navigation_target(final_url)
         fallback_host = target[0] if target else ""
-    scoped: list[str] = []
-    for url in candidates:
+
+    def host_allowed(url: str) -> bool:
         target = _navigation_target(url)
         if target is None:
-            continue
+            return False
         host, port = target
         if origins:
-            allowed = any(_origin_allows_host(origin, host, port) for origin in origins)
-        else:
-            allowed = bool(fallback_host) and host == fallback_host
-        if allowed and url not in scoped:
+            return any(_origin_allows_host(origin, host, port) for origin in origins)
+        return bool(fallback_host) and host == fallback_host
+
+    candidates = _observed_navigation_candidates(out, host_allowed)
+    if not candidates and not final_url:
+        return
+    scoped: list[str] = []
+    for url in candidates:
+        if host_allowed(url) and url not in scoped:
             scoped.append(url)
     merged = _merge_navigation_candidates(out.get("visited_urls"), scoped, final_url)
     if merged:

@@ -4,6 +4,7 @@ from __future__ import annotations
 import http.server
 import json
 import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -178,6 +179,36 @@ def test_page_export_uses_compound_answer_version_fragments_for_changelog_rows()
 
     assert line in enriched
     assert len(enriched) <= contract.FINAL_TEXT_EXPORT_CHARS
+
+
+@pytest.mark.parametrize("literal,equivalent", [
+    ("2003-03-09", "9 Mar 2003"),
+    ("1.2.0_to_1.2.5", "1.2.0"),
+])
+def test_page_export_antieviction_requires_the_exact_initially_visible_literal(literal, equivalent):
+    budget = 1000
+    head = ("x" * 965 + literal).ljust(budget, "y")
+    missing_line = f"MISSING_TOKEN {equivalent}"
+    final_text = head + "\n" + missing_line + "\n" + ("z" * 200)
+    answer = {"kept": literal, "late": "MISSING_TOKEN"}
+
+    enriched = contract._final_text_with_answer_provenance(answer, final_text, "", budget=budget)
+
+    assert missing_line in enriched
+    assert literal in enriched
+    assert len(enriched) <= budget
+
+
+def test_page_export_missing_provenance_search_is_bounded_for_five_thousand_scalars():
+    rows = [{"value": f"Absent Value {i:04d} Token"} for i in range(5000)]
+    final_text = ("ordinary table filler with no matching tokens\n" * 3200)[:160000]
+
+    started = time.perf_counter()
+    enriched = contract._final_text_with_answer_provenance(rows, final_text, "")
+    elapsed = time.perf_counter() - started
+
+    assert enriched == final_text[:contract.FINAL_TEXT_EXPORT_CHARS]
+    assert elapsed < 0.5
 
 
 @pytest.mark.parametrize("name", ["__cf_bm", "cf_clearance", "_cfuvid", "_abck", "bm_sz", "ak_bmsc", "aws-waf-token"])

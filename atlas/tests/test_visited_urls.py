@@ -178,6 +178,134 @@ def test_receipt_merges_visited_url_sources_in_order():
     assert receipt.evidence["visited_urls"] == [a, b, c]
 
 
+def test_runtime_navigation_provenance_ignores_uncommitted_failed_and_download_requests():
+    old = "https://www.boost.org/users/history/version_1_81_0.html"
+    final = "https://www.boost.org/releases/1.81.0/"
+    canceled = "https://www.boost.org/canceled-navigation"
+    failed = "https://www.boost.org/failed-navigation"
+    attachment = "https://www.boost.org/download.zip"
+    out = {
+        "final_url": final,
+        "visited_urls": [final],
+        "requests": [
+            ["GET", canceled, True, False],
+            ["GET", failed, True, False],
+            ["GET", attachment, True, False],
+            ["GET", old, True, False],
+        ],
+        "document_responses": [
+            {"url": attachment, "status": 200, "resource_type": "document", "attachment": True},
+            {"url": failed, "status": 500},
+            {"url": old, "status": 301},
+            {"url": final, "status": 200},
+        ],
+        "final_document_response": {"url": final, "status": 200},
+    }
+
+    runtime._enrich_navigation_provenance(out, ["www.boost.org"])
+
+    assert out["visited_urls"] == [old, final]
+
+
+def test_receipt_navigation_provenance_ignores_uncommitted_downloads_and_prior_attempts():
+    old = "https://www.boost.org/users/history/version_1_81_0.html"
+    final = "https://www.boost.org/releases/1.81.0/"
+    canceled = "https://www.boost.org/canceled-navigation"
+    attachment = "https://www.boost.org/download.zip"
+    bare_chain = "https://www.boost.org/bare-chain-entry"
+    prior = "https://www.boost.org/prior-attempt"
+    out = {
+        "answer": "done",
+        "verified": True,
+        "ok_run": True,
+        "shots": 1,
+        "errors": [],
+        "redirect_chain": [bare_chain, old, final],
+        "attempts": [{
+            "final_url": prior,
+            "visited_urls": [prior],
+            "requests": [["GET", prior, True, False]],
+            "document_responses": [{"url": prior, "status": 200}],
+        }],
+        "last_run": {
+            "final_url": final,
+            "visited_urls": [final],
+            "requests": [
+                ["GET", canceled, True, False],
+                ["GET", attachment, True, False],
+                ["GET", old, True, False],
+            ],
+            "document_responses": [
+                {"url": attachment, "status": 200, "resource_type": "document", "attachment": True},
+                {"url": old, "status": 301},
+                {"url": final, "status": 200},
+            ],
+            "final_document_response": {"url": final, "status": 200},
+        },
+    }
+
+    receipt = contract.receipt_from_solve({"task": "Extract", "site": "boost.org"}, out)
+
+    assert receipt.evidence["visited_urls"] == [old, final]
+    audited = {row["url"] for row in receipt.evidence["requests"]}
+    assert prior in audited and canceled in audited
+    assert bare_chain in receipt.evidence["redirect_chain"]
+
+
+@pytest.mark.parametrize("as_object", [True, False])
+def test_receipt_explicit_allowed_hosts_exactly_reject_www_twin(as_object):
+    final = "https://example.com/final"
+    www_predecessor = "https://www.example.com/old"
+    spec = (contract.StepSpec(task="Extract", site="example.com", allowed_hosts=("example.com",))
+            if as_object else
+            {"task": "Extract", "site": "example.com", "allowed_hosts": ("example.com",)})
+    out = {
+        "answer": "done",
+        "verified": True,
+        "ok_run": True,
+        "shots": 1,
+        "errors": [],
+        "last_run": {
+            "final_url": final,
+            "visited_urls": [final],
+            "document_responses": [
+                {"url": www_predecessor, "status": 301},
+                {"url": final, "status": 200},
+            ],
+            "final_document_response": {"url": final, "status": 200},
+        },
+    }
+
+    receipt = contract.receipt_from_solve(spec, out)
+
+    assert receipt.evidence["visited_urls"] == [final]
+
+
+def test_receipt_default_site_scope_keeps_www_apex_twin_alias():
+    old = "https://www.example.com/old"
+    final = "https://www.example.com/final"
+    out = {
+        "answer": "done",
+        "verified": True,
+        "ok_run": True,
+        "shots": 1,
+        "errors": [],
+        "last_run": {
+            "final_url": final,
+            "visited_urls": [final],
+            "document_responses": [
+                {"url": old, "status": 301},
+                {"url": final, "status": 200},
+            ],
+            "final_document_response": {"url": final, "status": 200},
+        },
+    }
+
+    receipt = contract.receipt_from_solve({"task": "Extract", "site": "example.com"}, out)
+
+    assert receipt.evidence["visited_urls"] == [old, final]
+
+
 def test_compiled_replay_reports_fetched_urls(monkeypatch):
     hop = "https://example.test/results#q"
     final = "https://example.test/detail#section"

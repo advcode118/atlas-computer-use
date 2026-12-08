@@ -127,6 +127,7 @@ class StepSpec:
     allow_mutation_retry: bool = False
     forced_params: dict | None = None
     max_external_operations: int | None = None
+    allowed_hosts: tuple[str, ...] | list[str] | str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.task, str):
@@ -176,6 +177,7 @@ class StepSpec:
             allow_mutation_retry=task.get("allow_mutation_retry", False),
             forced_params=forced_params_from(task),
             max_external_operations=max_external_operations_from(task),
+            allowed_hosts=task.get("allowed_hosts"),
         )
 
     def to_task_dict(self) -> dict:
@@ -201,6 +203,8 @@ class StepSpec:
         max_ops = max_external_operations_from(self)
         if max_ops is not None:
             out["max_external_operations"] = max_ops
+        if self.allowed_hosts is not None:
+            out["allowed_hosts"] = self.allowed_hosts
         return out
 
     def to_dict(self) -> dict:
@@ -2568,7 +2572,7 @@ def _flatten_scope_values(value: Any) -> list[Any]:
     return []
 
 
-def _url_target_host_port(url: str) -> tuple[str, int] | None:
+def _url_target_host_port(url: str, *, strip_www: bool = True) -> tuple[str, int] | None:
     try:
         parts = urlsplit(url)
         host = (parts.hostname or "").lower().rstrip(".")
@@ -2579,15 +2583,15 @@ def _url_target_host_port(url: str) -> tuple[str, int] | None:
         return None
     if port is None:
         port = 443 if parts.scheme == "https" else 80
-    if host.startswith("www."):
+    if strip_www and host.startswith("www."):
         host = host[4:]
     return host, port
 
 
-def _scope_host_port(value: Any) -> tuple[str, int | None] | None:
+def _scope_host_port(value: Any, *, strip_www: bool = True) -> tuple[str, int | None] | None:
     """Canonical host scope entry; a bare host has no port restriction, matching the egress proxy."""
     if isinstance(value, (list, tuple)) and len(value) == 2 and isinstance(value[0], str):
-        base = _scope_host_port(value[0])
+        base = _scope_host_port(value[0], strip_www=strip_www)
         if base is None:
             return None
         try:
@@ -2612,7 +2616,7 @@ def _scope_host_port(value: Any) -> tuple[str, int | None] | None:
         return None
     if not host:
         return None
-    if host.startswith("www."):
+    if strip_www and host.startswith("www."):
         host = host[4:]
     if explicit_scheme and port is None:
         port = 443 if parts.scheme == "https" else 80 if parts.scheme == "http" else None
@@ -2621,13 +2625,19 @@ def _scope_host_port(value: Any) -> tuple[str, int | None] | None:
     return host, port
 
 
-def _navigation_host_in_scope(url: str, scope_values: list[Any]) -> bool:
-    target = _url_target_host_port(url)
+def _navigation_host_in_scope(url: str, scope_values: list[Any], *, exact_hosts: bool = False) -> bool:
+    """Host-scope check for reconstructed navigation provenance.
+
+    Explicit operator envelopes are exact, matching runtime/siteprobe. The legacy www./apex twin alias applies
+    only when scope was derived from the task site/start URL rather than explicitly granted.
+    """
+    strip_www = not exact_hosts
+    target = _url_target_host_port(url, strip_www=strip_www)
     if target is None:
         return False
     host, port = target
     for value in scope_values:
-        scope = _scope_host_port(value)
+        scope = _scope_host_port(value, strip_www=strip_www)
         if scope is None:
             continue
         pattern, scope_port = scope
@@ -2642,9 +2652,14 @@ def _navigation_host_in_scope(url: str, scope_values: list[Any]) -> bool:
 
 
 def _scoped_navigation_hosts(spec: StepSpec | dict, step: StepSpec, out: dict, view: dict,
-                             site: str | None) -> list[Any]:
-    """Operator/task host scope for navigation provenance; never task prose."""
+                             site: str | None) -> tuple[list[Any], bool]:
+    """Operator/task host scope for navigation provenance; never task prose.
+
+    Returns ``(scope_values, explicit)``. ``explicit`` means an operator allowed_hosts tuple was present, so
+    matching must stay exact and must not widen example.com to www.example.com.
+    """
     explicit: list[Any] = []
+    explicit.extend(_flatten_scope_values(getattr(step, "allowed_hosts", None)))
     containers = [spec if isinstance(spec, dict) else None, out, view,
                   out.get("last_run") if isinstance(out.get("last_run"), dict) else None]
     for container in containers:
@@ -2653,20 +2668,78 @@ def _scoped_navigation_hosts(spec: StepSpec | dict, step: StepSpec, out: dict, v
         for key in ("allowed_hosts", "operator_allowed_hosts"):
             explicit.extend(_flatten_scope_values(container.get(key)))
     if explicit:
-        return explicit
+        return explicit, True
     values: list[Any] = []
     for value in (site, step.site, step.start_url, out.get("start_url"), view.get("start_url")):
         if value and value not in values:
             values.append(value)
     if values:
-        return values
-    return [view.get("final_url")] if view.get("final_url") else []
+        return values, False
+    return ([view.get("final_url")] if view.get("final_url") else []), False
 
 
-def _container_navigation_urls(container: Any) -> list[str]:
-    """Harness-observed top-level navigation candidates from one run container."""
+_REDIRECT_DOCUMENT_STATUSES = {301, 302, 303, 307, 308}
+
+
+def _document_response_status(value: Any) -> int:
+    if isinstance(value, bool):
+        return 0
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _document_response_row(row: Any) -> dict | None:
+    """A top-level document response row, or None for subresources/downloads/malformed rows."""
+    if not isinstance(row, dict):
+        return None
+    url = _canonical_navigation_url(row.get("url"))
+    if not url:
+        return None
+    resource_type = str(row.get("resource_type") or row.get("type") or "").strip().casefold()
+    if resource_type and resource_type != "document":
+        return None
+    for key in ("navigation", "main_frame", "is_navigation", "nav"):
+        if row.get(key) is False:
+            return None
+    if row.get("attachment") or row.get("download") or row.get("is_download"):
+        return None
+    headers = row.get("headers")
+    if isinstance(headers, dict):
+        for name, value in headers.items():
+            if str(name).casefold() == "content-disposition" and "attachment" in str(value).casefold():
+                return None
+    return {"url": url, "status": _document_response_status(row.get("status"))}
+
+
+def _document_response_rows(container: Any) -> list[dict]:
     if not isinstance(container, dict):
         return []
+    rows: list[dict] = []
+    raw_rows = container.get("document_responses")
+    for raw in raw_rows if isinstance(raw_rows, (list, tuple)) else ():
+        row = _document_response_row(raw)
+        if row is not None:
+            rows.append(row)
+    final_row = _document_response_row(container.get("final_document_response"))
+    if final_row is not None and (not rows or rows[-1] != final_row):
+        rows.append(final_row)
+    return rows
+
+
+def _accepted_navigation_containers(out: dict) -> list[dict]:
+    """The accepted solve run only: last_run plus legacy top-level run fields, never prior attempts."""
+    containers: list[dict] = []
+    last_run = out.get("last_run")
+    if isinstance(last_run, dict):
+        containers.append(last_run)
+    containers.append(out)
+    return containers
+
+
+def _committed_navigation_urls(containers: list[dict], existing_values: Any, final_url: Any) -> list[str]:
+    """Frame-commit proof carried by rt's visited_urls/framenavigated capture and final page.url."""
     urls: list[str] = []
 
     def add(value: Any) -> None:
@@ -2674,28 +2747,59 @@ def _container_navigation_urls(container: Any) -> list[str]:
         if url and url not in urls:
             urls.append(url)
 
-    requests = container.get("requests")
-    for req in requests if isinstance(requests, (list, tuple)) else ():
-        parts = _raw_request_parts(req)
-        if parts is not None and parts[2]:
-            add(parts[1])
-    rows = container.get("document_responses")
-    for row in rows if isinstance(rows, (list, tuple)) else ():
-        if isinstance(row, dict):
-            add(row.get("url"))
-    final_document = container.get("final_document_response")
-    if isinstance(final_document, dict):
-        add(final_document.get("url"))
-    for url in _chain_urls(container.get("redirect_chain")):
-        add(url)
+    for value in _flatten_url_values(existing_values):
+        add(value)
+    for container in containers:
+        add(container.get("final_url"))
+    add(final_url)
     return urls
 
 
-def _observed_navigation_urls(out: dict) -> list[str]:
-    """Chronological harness navigation candidates across every solve attempt."""
+def _response_backed_redirect_predecessors(rows: list[dict], committed_urls: list[str],
+                                           host_allowed) -> list[str]:
+    """3xx redirect predecessors whose contiguous chain ends at a committed in-scope document URL.
+
+    Bare navigation requests and redirect-chain strings are deliberately insufficient evidence here: canceled
+    navigations, failed sends, subresources, error responses and attachment downloads must not become visits.
+    """
+    committed = set(committed_urls)
     urls: list[str] = []
-    for container in [*_attempt_outputs(out), out]:
-        for url in _container_navigation_urls(container):
+
+    def add(url: str) -> None:
+        if url and url not in urls:
+            urls.append(url)
+
+    index = 0
+    while index < len(rows):
+        if rows[index]["status"] not in _REDIRECT_DOCUMENT_STATUSES:
+            index += 1
+            continue
+        chain: list[dict] = []
+        while index < len(rows) and rows[index]["status"] in _REDIRECT_DOCUMENT_STATUSES:
+            chain.append(rows[index])
+            index += 1
+        if index >= len(rows):
+            break
+        terminal = rows[index]
+        if terminal["url"] in committed and host_allowed(terminal["url"]):
+            for row in chain:
+                add(row["url"])
+        index += 1
+    return urls
+
+
+def _observed_navigation_urls(out: dict, existing_values: Any, final_url: Any,
+                              scope_values: list[Any], exact_hosts: bool) -> list[str]:
+    """Accepted-run response-backed redirect predecessors, excluding every prior attempt."""
+    containers = _accepted_navigation_containers(out)
+    committed = _committed_navigation_urls(containers, existing_values, final_url)
+
+    def host_allowed(url: str) -> bool:
+        return _navigation_host_in_scope(url, scope_values, exact_hosts=exact_hosts)
+
+    urls: list[str] = []
+    for container in containers:
+        for url in _response_backed_redirect_predecessors(_document_response_rows(container), committed, host_allowed):
             if url not in urls:
                 urls.append(url)
     return urls
@@ -2756,6 +2860,8 @@ def _merge_navigation_provenance_urls(existing_values: Any, candidate_values: An
 
 FINAL_TEXT_EXPORT_CHARS = 48000
 PAGE_EXCERPT_ANSWER_WINDOW_CHARS = 180
+MAX_MISSING_PROVENANCE_SEARCHES = 128
+MAX_MISSING_PROVENANCE_SCAN_CHARS = 8_000_000
 
 
 def _folded_literal_pattern(value: Any) -> str:
@@ -2886,17 +2992,20 @@ def _final_text_with_answer_provenance(answer: Any, final_text: Any, full_text: 
         row = matcher_cache.get(val)
         if row is None:
             simple = val.lower() if val.isascii() and not any(ch.isspace() for ch in val) else None
-            semantic = simple is None or _ISO_DATE_VALUE_RE.fullmatch(val) is not None
-            if not semantic:
+            synonyms = _ISO_DATE_VALUE_RE.fullmatch(val) is not None
+            if not synonyms:
                 for match in _VERSION_FRAGMENT_RE.finditer(val):
                     if match.group(0) == val:
                         continue
                     before = val[match.start() - 1] if match.start() else ""
                     after = val[match.end()] if match.end() < len(val) else ""
                     if not ((before and (before.isalnum() or before in ".-")) or (after and (after.isalnum() or after in ".-"))):
-                        semantic = True
+                        synonyms = True
                         break
-            row = {"simple": simple, "semantic": semantic, "rx": None, "compiled": False}
+            semantic = simple is None or synonyms
+            ascii_tokens = [part.lower() for part in val.split()] if val.isascii() else []
+            row = {"simple": simple, "semantic": semantic, "synonyms": synonyms, "rx": None, "compiled": False,
+                   "exact_rx": None, "exact_compiled": False, "ascii_tokens": ascii_tokens}
             matcher_cache[val] = row
         return row
 
@@ -2912,10 +3021,38 @@ def _final_text_with_answer_provenance(answer: Any, final_text: Any, full_text: 
                     return pos, pos + len(simple)
                 if not row["semantic"]:
                     return None
+        elif not row["synonyms"] and val.isascii():
+            folded = _ascii_folded(text)
+            if folded is not None:
+                tokens = sorted(row["ascii_tokens"], key=len, reverse=True)
+                if any(token and folded.find(token) < 0 for token in tokens[:2]):
+                    return None
         if not row["compiled"]:
             row["rx"] = _answer_provenance_rx(val)
             row["compiled"] = True
         rx = row["rx"]
+        match = rx.search(text) if rx is not None else None
+        return match.span() if match is not None else None
+
+    def _search_exact_value(text: str, val: str) -> tuple[int, int] | None:
+        """First folded-whitespace/case match for the answer literal itself, never a provenance synonym."""
+        row = _get_matcher(val)
+        simple = row["simple"]
+        if simple is not None:
+            folded = _ascii_folded(text)
+            if folded is not None:
+                pos = folded.find(simple)
+                return (pos, pos + len(simple)) if pos >= 0 else None
+        elif val.isascii():
+            folded = _ascii_folded(text)
+            if folded is not None:
+                tokens = sorted(row["ascii_tokens"], key=len, reverse=True)
+                if any(token and folded.find(token) < 0 for token in tokens[:2]):
+                    return None
+        if not row["exact_compiled"]:
+            row["exact_rx"] = _folded_answer_rx(val)
+            row["exact_compiled"] = True
+        rx = row["exact_rx"]
         match = rx.search(text) if rx is not None else None
         return match.span() if match is not None else None
 
@@ -2927,41 +3064,60 @@ def _final_text_with_answer_provenance(answer: Any, final_text: Any, full_text: 
     initially_visible: list[tuple[str, int]] = []
     missing: list[str] = []
     for value in values:
-        span = _search_value(base, value)
+        span = _search_exact_value(base, value)
         if span is not None:
             initially_visible.append((value, span[1]))
         else:
             missing.append(value)
     if not missing:
         return base
+    if len(missing) > MAX_MISSING_PROVENANCE_SEARCHES:
+        head_count = MAX_MISSING_PROVENANCE_SEARCHES // 2
+        missing = missing[:head_count] + missing[-(MAX_MISSING_PROVENANCE_SEARCHES - head_count):]
 
     # Sort descending by end offset so checking evicted values only inspects the tail that crosses `head_keep`.
     initially_visible.sort(key=lambda pair: pair[1], reverse=True)
-    snippet_cache: dict[str, str] = {}
+    snippet_cache: dict[tuple[str, bool], str] = {}
+    scan_chars_used = 0
 
-    def _find_snippet(value: str) -> str:
-        if value in snippet_cache:
-            return snippet_cache[value]
+    def _bounded_source_search(src: str, value: str, *, exact: bool) -> tuple[int, int] | None:
+        """Search at most the remaining provenance scan budget of *src* for one scalar."""
+        nonlocal scan_chars_used
+        remaining = MAX_MISSING_PROVENANCE_SCAN_CHARS - scan_chars_used
+        if remaining <= 0:
+            return None
+        limit = min(len(src), remaining)
+        scan_text = src if limit == len(src) else src[:limit]
+        span = (_search_exact_value(scan_text, value) if exact else _search_value(scan_text, value))
+        scan_chars_used += span[1] if span is not None else limit
+        return span
+
+    def _find_snippet(value: str, *, exact: bool = False) -> str:
+        key = (value, exact)
+        if key in snippet_cache:
+            return snippet_cache[key]
         res = ""
         for src in (final_text, full_source):
             if not src:
                 continue
-            span = _search_value(src, value)
+            span = _bounded_source_search(src, value, exact=exact)
             if span is None:
                 continue
             start, end = span
-            line_start = src.rfind("\n", 0, start) + 1
-            line_end = src.find("\n", end)
-            if line_end < 0:
-                line_end = len(src)
-            if 0 < line_end - line_start <= (end - start) + (2 * PAGE_EXCERPT_ANSWER_WINDOW_CHARS):
+            radius = PAGE_EXCERPT_ANSWER_WINDOW_CHARS
+            max_line_len = (end - start) + (2 * radius)
+            earliest_start = max(0, end - max_line_len)
+            before = src.rfind("\n", max(0, earliest_start - 1), start)
+            line_start = before + 1 if before >= 0 else 0 if end <= max_line_len else -1
+            after = src.find("\n", end, min(len(src), start + max_line_len + 1))
+            line_end = after if after >= 0 else len(src)
+            if line_start >= 0 and 0 < line_end - line_start <= max_line_len:
                 res = src[line_start:line_end].strip(" \t\r\n")
             else:
-                res = src[max(0, start - PAGE_EXCERPT_ANSWER_WINDOW_CHARS):
-                          min(len(src), end + PAGE_EXCERPT_ANSWER_WINDOW_CHARS)].strip(" \t\r\n")
+                res = src[max(0, start - radius):min(len(src), end + radius)].strip(" \t\r\n")
             if res:
                 break
-        snippet_cache[value] = res
+        snippet_cache[key] = res
         return res
     chosen: list[str] = []
     seen: set[str] = set()
@@ -2990,11 +3146,12 @@ def _final_text_with_answer_provenance(answer: Any, final_text: Any, full_text: 
             if vis in protected:
                 continue
             suffix_text = separator + separator.join(snippets)
-            if _search_value(suffix_text, vis) is not None:
+            if _search_exact_value(suffix_text, vis) is not None:
                 protected.add(vis)
                 continue
-            vis_snip = _find_snippet(vis)
-            if not vis_snip or vis_snip in snippet_seen:
+            vis_snip = _find_snippet(vis, exact=True)
+            if (not vis_snip or vis_snip in snippet_seen
+                    or _search_exact_value(vis_snip, vis) is None):
                 return None
             snippets.append(vis_snip)
             snippet_seen.add(vis_snip)
@@ -3407,11 +3564,16 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         evidence["usd_held"] = round(usd_held, 6)
     last_run = out.get("last_run") if isinstance(out.get("last_run"), dict) else {}
     existing_evidence = view.get("evidence") if isinstance(view.get("evidence"), dict) else {}
-    navigation_scope = _scoped_navigation_hosts(spec, step, out, view, site)
-    observed_navigation = [url for url in _observed_navigation_urls(out)
-                           if _navigation_host_in_scope(url, navigation_scope)]
+    navigation_scope, exact_navigation_scope = _scoped_navigation_hosts(spec, step, out, view, site)
+    existing_visited_values = (existing_evidence.get("visited_urls"), last_run.get("visited_urls"),
+                               out.get("visited_urls"))
+    observed_navigation = [
+        url for url in _observed_navigation_urls(out, existing_visited_values, view.get("final_url"),
+                                                 navigation_scope, exact_navigation_scope)
+        if _navigation_host_in_scope(url, navigation_scope, exact_hosts=exact_navigation_scope)
+    ]
     visited_urls = _merge_navigation_provenance_urls(
-        (existing_evidence.get("visited_urls"), last_run.get("visited_urls"), out.get("visited_urls")),
+        existing_visited_values,
         observed_navigation,
         view.get("final_url"),
     )
