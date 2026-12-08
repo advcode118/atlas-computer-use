@@ -435,3 +435,20 @@ def test_fast_write_model_used_on_contextual_shot_one_and_escalates_on_repair(mo
         ("write", "fast-writer", "low"),
         ("write", "full-writer", "medium"),
     ]
+
+
+def test_focused_verify_excerpt_stays_compact_for_large_record_listings():
+    rows = [{"name": f"row-{i:03d}", "size": str(i)} for i in range(30)]
+    text = "\n".join(part for i in range(30)
+                     for part in ("filler " + "x" * 400, f"row-{i:03d} size {i}"))
+    excerpt = sg._focused_verify_excerpt(text, rows, {"task": "extract rows"})
+    assert len(excerpt) <= 8000
+    assert "row-000" in excerpt and "row-015" in excerpt and "row-029" in excerpt
+
+
+def test_verified_binding_is_start_url_specific_for_strict_shape_reuse():
+    binding = {"answer_sig": {"_start_url": "https://x.test/items/alpha#top"}}
+    assert sg._verified_binding_matches_start(binding, "https://x.test/items/alpha/") is True
+    assert sg._verified_binding_matches_start(binding, "https://x.test/items/beta") is False
+    assert sg._verified_binding_matches_start({"answer_sig": {}}, "https://x.test/items/alpha") is False
+    assert sg._verified_binding_matches_start({"answer_sig": {}}, "") is True

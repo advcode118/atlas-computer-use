@@ -117,8 +117,8 @@ def test_existing_sqlite_db_migrates_contract_primary_keys_and_preserves_default
 
     first = store.conn()  # triggers the migration
     first.close()
-    assert _pk_cols("task_index") == ["site", "task_key", "contract_key"]
-    assert _pk_cols("compiled") == ["site", "task_key", "contract_key"]
+    assert _pk_cols("task_index") == ["site", "task_key", "contract_key", "start_url_key"]
+    assert _pk_cols("compiled") == ["site", "task_key", "contract_key", "start_url_key"]
     row = store.conn().execute("SELECT contract_key FROM task_index WHERE site=? AND task_key=?",
                                (SITE, TASK)).fetchone()
     assert row == ("",)
@@ -138,7 +138,7 @@ def test_existing_sqlite_db_migrates_contract_primary_keys_and_preserves_default
     # Running the migration path again is a no-op, not a second rebuild or an error.
     again = store.conn()
     again.close()
-    assert _pk_cols("task_index") == ["site", "task_key", "contract_key"]
+    assert _pk_cols("task_index") == ["site", "task_key", "contract_key", "start_url_key"]
 
 
 def test_matching_sqlite_contract_pk_is_still_hardened_and_nulls_normalized(isolated_store):

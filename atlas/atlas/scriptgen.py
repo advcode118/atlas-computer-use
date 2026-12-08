@@ -1295,16 +1295,14 @@ def _focused_list_answer_values(answer: list) -> list[str]:
     return out
 
 
-def _focused_verify_excerpt(full_text: str, answer, task, max_chars: int = 12000) -> str:
+def _focused_verify_excerpt(full_text: str, answer, task, max_chars: int = 8000) -> str:
     """Bounded verbatim excerpt: header plus tight windows around answer, section and task-term hits."""
     text = str(full_text or "")
     try:
         requested_max = int(max_chars or 12000)
     except (TypeError, ValueError):
-        requested_max = 12000
+        requested_max = 8000
     max_chars = max(1000, requested_max)
-    if isinstance(answer, list) and len(answer) >= 10 and requested_max == 12000:
-        max_chars = max(max_chars, 18000)
     if len(text) <= max_chars:
         return text
     needles = []
@@ -3018,6 +3016,8 @@ def answer_fix(script_answer, accepted) -> dict:
     the same digit-free label is there again; anything else means every reuse must be verified.
     Structured answers: one fix per field; any field that needs the verifier makes the whole answer need it."""
     if isinstance(script_answer, list) or isinstance(accepted, list):
+        if isinstance(script_answer, list) and isinstance(accepted, list) and script_answer == accepted:
+            return {"wrap": ["", ""], "verify_always": False}
         return {"wrap": None, "verify_always": True}
     if isinstance(script_answer, dict) or isinstance(accepted, dict):
         if not (isinstance(script_answer, dict) and isinstance(accepted, dict)) or set(script_answer) != set(accepted):
@@ -4790,7 +4790,7 @@ def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> 
     focused_long_page = len(page_text(res)) > 12000
     if focused_long_page:
         answer = res.get("answer")
-        focus_budget = 18000 if isinstance(answer, list) and len(answer) >= 10 else 12000
+        focus_budget = 8000
         verify_res = {**res, "final_text": _focused_verify_excerpt(page_text(res), answer, task, focus_budget),
                       "full_text": ""}
         limit = max(limit, focus_budget)
@@ -5657,7 +5657,7 @@ def _compile_hosts_for_run(site: str, final_url: str | None) -> list[str]:
 
 def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = False,
                   params: dict | None = None, code_sha: str | None = None,
-                  binding: dict | None = None, contract_key: str = "",
+                  binding: dict | None = None, contract_key: str = "", start_url: str = "",
                   allowed_hosts: list[str] | None = None, auth_state: str | None = None,
                   effect_class: str | None = None, write_observed: bool = False,
                   requests_truncated: bool = False) -> None:
@@ -5674,10 +5674,11 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
     hosts = list(allowed_hosts or [site])
     if hosts and not _url_allowed_for_compile(res.get("final_url"), hosts):
         return
-    if store.compiled_for(site, task_text, **({"contract_key": contract_key} if contract_key else {})) or not _compileable_answer_value(res.get("answer")) or res.get("downloads")             or res.get("evidence") or res.get("computation") or _answer_has_exact_json_provenance(res, res.get("answer")):
+    compile_kwargs = {"contract_key": contract_key, "start_url": start_url}
+    if store.compiled_for(site, task_text, **_accepted_kwargs(store.compiled_for, compile_kwargs)) or not _compileable_answer_value(res.get("answer")) or res.get("downloads")             or res.get("evidence") or res.get("computation") or _answer_has_exact_json_provenance(res, res.get("answer")):
         return  # HTTP replay cannot reproduce multi-page evidence capture or deterministic recomputation
 
-    attempt_key = (str(store.DB), site, task_text, str(code_sha or ""))
+    attempt_key = (str(store.DB), site, task_text, str(code_sha or ""), store.start_url_key(start_url))
     with COMPILE_THREADS_LOCK:
         if code_sha and attempt_key in _COMPILE_ATTEMPTED:
             return
@@ -5694,8 +5695,9 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
                                             effect_class=effect_class, write_observed=write_observed,
                                             requests_truncated=requests_truncated, require_navigation=True)
                 if entry and (not hosts or _compiled_entry_hosts_allowed(entry, hosts)):
-                    store.save_compiled(site, task_text, entry, expected_code_sha=code_sha, expected_binding=binding,
-                                       **({"contract_key": contract_key} if contract_key else {}))
+                    save_kwargs = {"expected_code_sha": code_sha, "expected_binding": binding,
+                                   "contract_key": contract_key, "start_url": start_url}
+                    store.save_compiled(site, task_text, entry, **_accepted_kwargs(store.save_compiled, save_kwargs))
         except Exception:  # noqa: BLE001 - compiling is an optimisation; a failure leaves the browser path
             pass
     th = threading.Thread(target=work)
@@ -5717,7 +5719,8 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
 def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = None, audit=None,
                  attempt_stop=None, verified_binding=None):
     contract_key = contract.output_contract_key(spec) if spec is not None else ""
-    contract_kwargs = {"contract_key": contract_key} if contract_key else {}
+    start_url = task.get("start_url") or ""
+    contract_kwargs = {"contract_key": contract_key, "start_url": start_url}
     """Exact repeat over plain HTTP. Returns an accepted result, or None (browser path follows). Every
     CANARY_EVERY-th use also runs the browser: out["canary"] is set and the caller compares the answers."""
     if spec is not None and (spec.postcondition or {}).get("require_side_effect"):
@@ -5727,7 +5730,8 @@ def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = 
     if (ix.get("answer_sig") or {}).get("exact_json_required"):
         return None  # HTML replay normalizes entities/whitespace and cannot reproduce exact JSON scalar text
     expected_sha = exact_binding_sha(ix)
-    cx = store.compiled_for(site, task["task"], expected_binding_sha=expected_sha, **contract_kwargs)
+    cx_kwargs = {"expected_binding_sha": expected_sha, **contract_kwargs}
+    cx = store.compiled_for(site, task["task"], **_accepted_kwargs(store.compiled_for, cx_kwargs))
     if not cx:
         return None
     t = time.perf_counter()
@@ -5764,7 +5768,8 @@ def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = 
     if (cx["uses"] + 1) % compiled.CANARY_EVERY == 0:
         out["canary"], out["canary_answer"] = False, res["answer"]
         return None
-    store.compiled_used(site, task["task"], expected_binding_sha=expected_sha, **contract_kwargs)
+    used_kwargs = {"expected_binding_sha": expected_sha, **contract_kwargs}
+    store.compiled_used(site, task["task"], **_accepted_kwargs(store.compiled_used, used_kwargs))
     out["last_run"] = res
     return res
 
@@ -5788,6 +5793,20 @@ def _verified_param_binding_for_hit(site: str, hit: dict, contract_key: str, par
     return store.get_verified_param_binding(
         site, hit["key"], contract_key, params, map_version=hit.get("shape_map_version"),
         expected_code_sha256=expected)
+
+
+def _verified_binding_matches_start(verified_binding: dict, start_url: str | None) -> bool:
+    """A strict zero-verifier slot binding is URL-specific whenever this run has an explicit start URL.
+
+    Shape reuse across another page in the same family is still allowed; it simply falls back to the ordinary
+    verifier unless the binding itself was verified on this canonical start URL.
+    """
+    current = store.start_url_key(start_url)
+    if not current:
+        return True
+    sig = (verified_binding or {}).get("answer_sig") or {}
+    verified_start = sig.get("_start_url")
+    return bool(verified_start) and store.start_url_key(verified_start) == current
 
 
 # --- overlap and parallel writes (21 Nov experiment; all off by default) ------------------------------------------
@@ -5936,6 +5955,7 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
             errs.append("refusing redispatch after unsafe/incomplete patched-attempt audit")
         return None
     answer_before_quote = copy.deepcopy(res2.get("answer"))
+    res2["_raw_answer_before_verify"] = copy.deepcopy(answer_before_quote)
     bad = apply_quote_then_enforce_absence(task, res2, vj, site, spec)
     if bad is None and answer_before_quote != res2.get("answer"):
         bad = shape_target_refusal(task["task"], res2, entry, run_params, start_url=task.get("start_url"))
@@ -6539,7 +6559,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
 
     def compile_after_browser_run(path, res, params, code_sha, binding):
         maybe_compile(site, task["task"], path, res, params=params or {}, code_sha=code_sha, binding=binding,
-                      contract_key=exact_contract_key, allowed_hosts=_compile_hosts_for_run(site, res.get("final_url")), auth_state=spec.auth_state,
+                      contract_key=exact_contract_key, start_url=start or "", allowed_hosts=_compile_hosts_for_run(site, res.get("final_url")), auth_state=spec.auth_state,
                       effect_class=spec.effect_class,
                       write_observed=bool(out.get("write_observed") or res.get("write_observed")),
                       requests_truncated=bool(out.get("requests_truncated") or res.get("requests_truncated")
@@ -6589,8 +6609,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                         record_identity=_build_record_identity(res, params or {}),
                         verifier_tightened=bool((accepted_sig.get("fix") or {}).get("verify_always")),
                         expected_code_sha256=entry.get("shape_code_sha"))
-                indexed = store.index_task(site, task["task"], entry["key"], params or {}, accepted_sig, **expected,
-                                        **exact_contract_kwargs)
+                index_kwargs = {**expected, **exact_contract_kwargs, "start_url": start or ""}
+                indexed = store.index_task(site, task["task"], entry["key"], params or {}, accepted_sig,
+                                           **_accepted_kwargs(store.index_task, index_kwargs))
                 if indexed is False:
                     out["errors"].append("not indexed: the shape changed while this task was being solved")
                 elif indexed and how != "exact" and HTTP_ON() and entry.get("path"):
@@ -6626,10 +6647,44 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         path, res2 = got
         out["scripts"].append(str(path))
         out["patched"] = True
-        if not shared:  # not indexed: this task's exact repeat must not replay the unpatched shared script
-            return accept(res2, "patched")
+        raw_before_verify = res2.pop("_raw_answer_before_verify", _RAW_UNSET)
+        if not shared:
+            # A patch made while borrowing another task's shape must not overwrite that shared script.  It still
+            # needs its own verified shape row, though: exact replay resolves through shapes, and multi-page tasks
+            # repeat the same task text at another start URL.  Salt the shape name with the canonical start URL so
+            # the variant cannot clobber the donor shape or a variant for another page.
+            patch_code = _code_of(str(path))
+            parent_sig = entry.get("answer_sig") or {}
+            variant_sig = answer_contract_sig(accepted_answer_sig(parent_sig, res2, raw_before_verify), res2)
+            variant_sig["_final_url"] = res2.get("final_url") or ""
+            variant_sig["_start_url"] = start or ""
+            variant_sig["_url_slot_map"] = (parent_sig.get("_url_slot_map")
+                                            or infer_url_slot_map(patch_code, params, variant_sig["_final_url"]))
+            reason = url_slot_map_reason(patch_code, params, variant_sig["_final_url"], variant_sig["_url_slot_map"])
+            if reason:
+                variant_sig["slot_map_reason"] = reason
+            url_key = store.start_url_key(start) or hashlib.sha1(str(path).encode("utf-8")).hexdigest()[:12]
+            tag_src = "|".join([url_key, str(task.get("task") or ""), exact_contract_key])
+            tag = hashlib.sha1(tag_src.encode("utf-8")).hexdigest()[:10]
+            variant_shape = f"{str(entry.get('shape') or task['task'])[:224]} [start {tag}]"
+            template = ((res2.get("drift") or {}).get("template_got") or entry.get("template")
+                        or final_template(m, res2.get("final_url")))
+            variant_slots = {k: params.get(k, v) for k, v in (entry.get("slots") or {}).items()}
+            variant_key = store.save_shape(
+                site, variant_shape, template, variant_slots, str(path), variant_sig, task["task"], entry.get("fixed"),
+                fingerprint=entry.get("fingerprint"), live_verified=not m,
+                expected_map_version=(m or {}).get("version"), step_contract=entry.get("step_contract"))
+            if variant_key is None:
+                out["errors"].append("patched shape variant not saved: the map changed while this task was being solved")
+                return accept(res2, "patched")
+            patched_entry = {**entry, "key": variant_key, "shape": variant_shape, "path": str(path),
+                             "answer_sig": variant_sig, "shape_code_sha": _file_sha(path),
+                             "shape_map_version": (m or {}).get("version")}
+            return accept(res2, "patched", patched_entry, {**entry.get("fixed", {}), **params},
+                          raw_answer=raw_before_verify)
         patched_entry = {**entry, "shape_code_sha": _file_sha(path)}
-        return accept(res2, "patched", patched_entry, {**entry.get("fixed", {}), **params})
+        return accept(res2, "patched", patched_entry, {**entry.get("fixed", {}), **params},
+                      raw_answer=raw_before_verify)
 
     def apply_quote_then_recheck_identity(res: dict, vj: dict, entry: dict, params: dict) -> str | None:
         """Verifier quote replacement is part of the accepted answer, so replay identity is re-proven after it."""
@@ -6835,6 +6890,17 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             return done()
         return None
 
+    prewarmed = [False]
+
+    def prewarm_worker_once():
+        if prewarmed[0]:
+            return
+        prewarmed[0] = True
+        try:
+            getattr(runtime_module, "prewarm_worker", lambda: None)()
+        except Exception:
+            pass
+
     if not m:
         from . import automap
         if reuse and not skip_reuse and not shape_id and automap.ON() and auth.split(site)[1] == auth.ANON:
@@ -6848,6 +6914,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                                      "(map this login state first)")
                 return done()
         else:
+            prewarm_worker_once()  # Chromium launch overlaps automap and the writer call
             t = time.perf_counter()
             out["automap_started"] = True  # if the map call escapes, browser dispatch is ambiguous
             m, info = automap.ensure_map(site, start)
@@ -6915,7 +6982,6 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             return fast
         return model
 
-    prewarmed = [False]
     write_attempt_count = [0]
     write_attempt_lock = threading.Lock()
 
@@ -6923,12 +6989,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         with write_attempt_lock:
             write_attempt_count[0] += 1
             attempt_number = write_attempt_count[0]
-        if not prewarmed[0]:
-            prewarmed[0] = True
-            try:
-                getattr(runtime_module, "prewarm_worker", lambda: None)()
-            except Exception:
-                pass
+        prewarm_worker_once()
         return _llm(write_model(), WRITER, write_ctx() + extra, what="write", max_out=3000,
                     effort=write_effort(attempt_number), tag=f"script:{task.get('id', '')}{tag}")
 
@@ -6938,7 +6999,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         reuse = False
     if reuse and (m or mapless_live):
         t = time.perf_counter()
-        ix = store.indexed_task(site, task["task"], **exact_contract_kwargs)
+        ix_kwargs = {**exact_contract_kwargs, "start_url": start or ""}
+        ix = store.indexed_task(site, task["task"], **_accepted_kwargs(store.indexed_task, ix_kwargs))
         tick("reuse_lookup", t)
         if ix and shape_id:
             # A forced shape constrains exact reuse BEFORE the browser or HTTP lookup: the hit must be that shape,
@@ -6951,11 +7013,11 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             stored_start = (ix.get("answer_sig") or {}).get("_start_url")
             if start:
                 if stored_start:
-                    if stored_start.rstrip("/") != start.rstrip("/"):
+                    if store.start_url_key(stored_start) != store.start_url_key(start):
                         ix = None
                 elif Path(ix["path"]).exists():
                     first_url = drift.first_goto(_code_of(ix["path"]))
-                    if first_url and first_url.rstrip("/") != start.rstrip("/"):
+                    if first_url and store.start_url_key(first_url) != store.start_url_key(start):
                         ix = None
                     elif not first_url and urlparse(start).query:
                         ix = None
@@ -6963,6 +7025,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             always_verify = (ix["answer_sig"].get("fix") or {}).get("verify_always")
             exact_verified_binding = _verified_param_binding_for_hit(site, ix, exact_contract_key,
                                                                       ix.get("params") or {})
+            if exact_verified_binding and not _verified_binding_matches_start(exact_verified_binding, start):
+                exact_verified_binding = None
             hres = (_http_replay(task, site, m, ix, out, tick, spec=spec, audit=note_request_audit,
                                  attempt_stop=stop_for_attempt_audit, verified_binding=exact_verified_binding)
                     if HTTP_ON() and not always_verify and not stateful_step else None)
@@ -7011,8 +7075,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     return done()
                 if out.get("canary") is not None:  # the browser checked a compiled HTTP replay
                     agree = compiled.same_answer(out.pop("canary_answer"), res["answer"])
-                    store.compiled_used(site, task["task"], agree, expected_binding_sha=exact_binding_sha(ix),
-                                        **exact_contract_kwargs)
+                    canary_kwargs = {"expected_binding_sha": exact_binding_sha(ix), **exact_contract_kwargs,
+                                     "start_url": start or ""}
+                    store.compiled_used(site, task["task"], agree, **_accepted_kwargs(store.compiled_used, canary_kwargs))
                     out["canary"] = agree
                 elif HTTP_ON() and not always_verify and not stateful_step:
                     compile_after_browser_run(ix["path"], res, ix["params"], ix.get("shape_code_sha"),
@@ -7124,6 +7189,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             if hit:
                 params = {**hit.get("fixed", {}), **params}
                 verified_binding = _verified_param_binding_for_hit(site, hit, exact_contract_key, params)
+                if verified_binding and not _verified_binding_matches_start(verified_binding, start):
+                    out["errors"].append("verified params binding skipped: start URL was not previously verified")
+                    verified_binding = None
                 shape_http = try_shape_http(hit, params, verified_binding)
                 if shape_http[0] in ("accept", "stop"):
                     return shape_http[1]

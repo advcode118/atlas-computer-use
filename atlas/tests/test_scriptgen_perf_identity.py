@@ -210,6 +210,40 @@ def test_prewarm_worker_called_before_first_cold_write(monkeypatch, tmp_path):
     assert events[:2] == ["prewarm", "write"]
 
 
+def test_prewarm_worker_starts_before_automap(monkeypatch, tmp_path):
+    events = []
+
+    def fake_prewarm():
+        events.append("prewarm")
+
+    def fake_ensure_map(site, start, **kw):
+        events.append("automap")
+        return {"site": site, "base_url": start, "version": 1, "templates": [], "pages": [], "links": [],
+                "connectors": [], "site_actions": []}, {"mapped": False, "reused": True}
+
+    def fake_llm(model, system, user, **kw):
+        if system == sg.WRITER:
+            events.append("write")
+            return {"json": {"shape": "read value", "params": {},
+                             "code": "def run(page, params):\n    return '42'\n"},
+                    "text": "{}", "usd": 0, "latency_s": 0}
+        return {"json": {"verdict": "pass", "answer_span": "42"}, "text": "{}", "usd": 0, "latency_s": 0}
+
+    monkeypatch.setattr(sg.runtime_module, "prewarm_worker", fake_prewarm, raising=False)
+    monkeypatch.setattr(automap, "ensure_map", fake_ensure_map)
+    monkeypatch.setattr(sg, "OUT", tmp_path / "gen")
+    monkeypatch.setattr(sg.llm, "call", fake_llm)
+    monkeypatch.setattr(sg, "execute", lambda path, **kw: {
+        "answer": "42", "error": None, "final_url": "https://x.test/", "final_text": "42", "full_text": "42",
+        "final_links": [], "requests": [], "evidence": [], "downloads": [], "run_s": 0.01})
+    monkeypatch.setattr(sg, "map_context", lambda *a, **k: "map")
+    monkeypatch.setattr(sg.store, "get", lambda site, version=None: None)
+    out = sg.solve_script({"id": "cold-map", "site": "x.test", "start_url": "https://x.test/",
+                           "task": "read value"}, "model", reuse=False)
+    assert out["verified"] is True
+    assert events[:3] == ["prewarm", "automap", "write"]
+
+
 def test_static_http_bootstrap_marks_readonly_audit_clean(monkeypatch, tmp_path):
     monkeypatch.setenv("ATLAS_AUTOMAP_FAST", "1")
     monkeypatch.setattr(store, "DB", tmp_path / "store.db")
@@ -675,7 +709,7 @@ def test_shape_http_charges_speculative_writer_and_indexes_fresh_answer_signatur
     sg.wait_background()
     assert out["spec"]["write_used"] is False and out["wasted_usd"] == pytest.approx(0.0128)
     assert out["usd"] == pytest.approx(0.001 + 0.005 + 0.0128)
-    indexed = store.indexed_task(site, task["task"])
+    indexed = store.indexed_task(site, task["task"], start_url=task["start_url"])
     assert indexed["task_answer_sig"]["len"] == len("B234567")
 
 
@@ -795,7 +829,7 @@ def test_shape_http_non_donor_saves_verified_binding_and_preserves_verify_always
     assert binding is not None
     assert binding["final_template"] == "item"
     assert binding["verifier_tightened"] is True
-    ix = store.indexed_task(site, "Read price of beta")
+    ix = store.indexed_task(site, "Read price of beta", start_url=f"https://{site}/items/beta")
     assert ix is not None
     assert (ix["answer_sig"].get("fix") or {}).get("verify_always") is True
 

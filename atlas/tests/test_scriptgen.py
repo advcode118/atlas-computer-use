@@ -482,3 +482,17 @@ def test_patch_failure_invokes_attempt_audit_stop_before_any_redispatch(monkeypa
     assert got is None
     assert stopped and stopped[0]["requests"][0][0] == "POST"
     assert any("refusing redispatch" in e for e in errs)
+
+
+def test_answer_fix_identical_lists_do_not_force_verify_but_changed_lists_do():
+    rows = [{"name": "Python 3.8.0", "size": "10"}, {"name": "Python 3.8.1", "size": "11"}]
+    assert sg.answer_fix(rows, [dict(row) for row in rows]) == {"wrap": ["", ""], "verify_always": False}
+    changed = [dict(rows[0]), {**rows[1], "size": "12"}]
+    assert sg.answer_fix(rows, changed)["verify_always"] is True
+    assert sg.answer_fix(rows, rows[:-1])["verify_always"] is True
+
+    sig = sg.answer_sig(rows)
+    replayed = [{"name": f"Python 3.8.{i}", "size": str(20 + i)} for i in range(2)]
+    assert sg.sig_mismatch(sig, replayed, exact=True) is None
+    assert "fields changed" in sg.sig_mismatch(sig, [{"name": "Python 3.8.0"}], exact=True)
+    assert "outside" in sg.sig_mismatch(sig, rows * 5, exact=True)

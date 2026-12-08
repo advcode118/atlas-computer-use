@@ -102,3 +102,54 @@ def test_null_contract_key_is_rejected_by_not_null_schema(db):
     c.rollback()
     assert store.indexed_task(SITE, text) is None
     assert store.indexed_task(SITE, text, contract_key="") is None
+
+
+def test_start_url_key_normalizes_fragment_trailing_slash_scheme_and_host():
+    assert store.start_url_key("HTTPS://EXAMPLE.test/a/b/#frag") == "https://example.test/a/b"
+    assert store.start_url_key("https://example.test/a/b") == "https://example.test/a/b"
+    assert store.start_url_key("https://example.test/a/b?x=1#frag") == "https://example.test/a/b?x=1"
+    assert store.start_url_key("https://example.test/a/b?x=/") == "https://example.test/a/b?x=/"
+    assert store.start_url_key("") == ""
+
+
+def test_same_task_text_indexes_independently_by_start_url(db):
+    key = store.save_shape(SITE, "price of the book {title}", "book", {"title": "Sharp Objects"}, str(db), {}, TASK)
+    u38 = "https://s.org/ftp/python/3.8.0/"
+    u39 = "https://s.org/ftp/python/3.9.0/"
+    assert store.index_task(SITE, TASK, key, {"title": "3.8.0"}, {}, start_url=u38) is True
+    assert store.index_task(SITE, TASK, key, {"title": "3.9.0"}, {}, start_url=u39) is True
+
+    assert store.indexed_task(SITE, TASK, start_url=u38)["params"] == {"title": "3.8.0"}
+    assert store.indexed_task(SITE, TASK, start_url=u39)["params"] == {"title": "3.9.0"}
+    # Canonical spelling differences share the row; a different URL and a legacy URL-less lookup do not.
+    assert store.indexed_task(SITE, TASK, start_url="HTTPS://S.ORG/ftp/python/3.8.0/#readme")["params"] == {"title": "3.8.0"}
+    assert store.indexed_task(SITE, TASK, start_url="https://s.org/ftp/python/3.10.0/") is None
+    assert store.indexed_task(SITE, TASK) is None
+
+
+def test_legacy_urlless_exact_row_is_only_a_fallback_for_explicit_urls(db):
+    key = store.save_shape(SITE, "price of the book {title}", "book", {"title": "Sharp Objects"}, str(db), {}, TASK)
+    u38 = "https://s.org/ftp/python/3.8.0/"
+    u39 = "https://s.org/ftp/python/3.9.0/"
+    assert store.index_task(SITE, TASK, key, {"title": "legacy"}, {}) is True
+    assert store.indexed_task(SITE, TASK, start_url=u38)["params"] == {"title": "legacy"}
+
+    assert store.index_task(SITE, TASK, key, {"title": "3.8.0"}, {}, start_url=u38) is True
+    assert store.indexed_task(SITE, TASK, start_url=u38)["params"] == {"title": "3.8.0"}
+    assert store.indexed_task(SITE, TASK)["params"] == {"title": "legacy"}
+    assert store.indexed_task(SITE, TASK, start_url=u39)["params"] == {"title": "legacy"}
+
+
+def test_compiled_exact_replays_are_independent_by_start_url(db):
+    key = store.save_shape(SITE, "price of the book {title}", "book", {"title": "Sharp Objects"}, str(db), {}, TASK)
+    u38 = "https://s.org/ftp/python/3.8.0/"
+    u39 = "https://s.org/ftp/python/3.9.0/"
+    assert store.index_task(SITE, TASK, key, {"title": "3.8.0"}, {}, start_url=u38) is True
+    assert store.index_task(SITE, TASK, key, {"title": "3.9.0"}, {}, start_url=u39) is True
+    assert store.save_compiled(SITE, TASK, {"url": u38, "answer": "3.8"}, start_url=u38) is True
+    assert store.save_compiled(SITE, TASK, {"url": u39, "answer": "3.9"}, start_url=u39) is True
+
+    assert store.compiled_for(SITE, TASK, start_url=u38)["answer"] == "3.8"
+    assert store.compiled_for(SITE, TASK, start_url=u39)["answer"] == "3.9"
+    assert store.compiled_for(SITE, TASK, start_url="https://s.org/ftp/python/3.10.0/") is None
+    assert store.compiled_for(SITE, TASK) is None
