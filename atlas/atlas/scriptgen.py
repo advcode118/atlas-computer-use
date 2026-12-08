@@ -48,7 +48,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import auth, compiled, contract, drift, llm, lookup, sandbox_proxy, siteprobe, store
+from . import auth, compiled, contract, det_listing, drift, llm, lookup, sandbox_proxy, siteprobe, store
 from . import rt as rt_impl
 from .actions import catalog
 from .codegen import classify
@@ -975,6 +975,54 @@ def _live_start_page_digest(start_url: str, site: str | None = None, allowed_hos
     if _text_data_content_type(ctype):
         return _text_page_digest(body, ctype)
     return None
+
+
+def DET_LISTING_ON() -> bool:
+    return os.environ.get("ATLAS_DETERMINISTIC_LISTING") == "1"
+
+
+def _det_listing_step_candidate(spec, shape_id: str | None, start: str | None) -> bool:
+    return bool(DET_LISTING_ON() and spec.task_kind == "extract_records" and spec.effect_class == "read_only"
+                and not spec.session_id and not shape_id and start)
+
+
+def _live_listing_html(start_url: str, site: str | None = None, allowed_hosts=None) -> dict | None:
+    """Bounded raw-HTML preview used only by the opt-in deterministic listing writer."""
+    url = str(start_url or "").strip()
+    if os.environ.get("ATLAS_OFFLINE") == "1" or not url:
+        return None
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return None
+    if parsed.scheme not in ("http", "https") or not parsed.netloc or parsed.username or parsed.password:
+        return None
+    if site and not same_host(url, auth.split(site)[0]):
+        return None
+    if allowed_hosts is not None:
+        envelope = siteprobe.normalize_allowed_hosts(allowed_hosts)
+    elif site:
+        envelope = _www_twin_host_envelope([auth.split(site)[0]])
+    else:
+        envelope = None
+    if envelope is not None and not siteprobe.host_allowed(url, envelope):
+        return None
+    deadline = time.monotonic() + 3.5
+    if not _robots_allows_preview(url, deadline, allowed_hosts=envelope):
+        return None
+    remaining = deadline - time.monotonic()
+    if remaining <= 0.15:
+        return None
+    probe = _preview_probe(url, remaining, allowed_hosts=envelope)
+    if probe.get("policy_blocked") or probe.get("verdict") != "ok" or probe.get("status") != 200:
+        return None
+    if "attachment" in str(probe.get("content_disposition") or "").casefold():
+        return None
+    body = probe.get("body_text") or ""
+    ctype = _content_type_base(probe.get("content_type") or "")
+    if not _htmlish_preview_content(body, ctype):
+        return None
+    return {"html": body, "final_url": str(probe.get("final_url") or url)}
 
 def map_context(m: dict, task_text: str, start_url: str, *, live_preview: bool = True,
                 auth_required: bool = False, allowed_hosts=None) -> str:
@@ -7459,6 +7507,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         with write_attempt_lock:
             write_attempt_count[0] += 1
             attempt_number = write_attempt_count[0]
+        if DET_LISTING_ON() and "writer_llm_calls" in out:
+            out["writer_llm_calls"] = int(out.get("writer_llm_calls") or 0) + 1
         prewarm_worker_once()
         return _llm(write_model(), WRITER, write_ctx() + extra, what="write", max_out=3000,
                     effort=write_effort(attempt_number), tag=f"script:{task.get('id', '')}{tag}")
@@ -7651,7 +7701,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                                 pending_runs.append(f)
                                 spec_run = (g["key"], gp, f)
                                 out["spec"] = {"run": g["key"]}
-                            elif SPEC_WRITE_ON():
+                            elif SPEC_WRITE_ON() and not _det_listing_step_candidate(spec, shape_id, start):
                                 write_ctx()
                                 spec_write = _pool().submit(write_call, "", ":spec")
                                 out["spec"] = {"write": True}
@@ -8014,7 +8064,35 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
     if not m and not (unmapped_mutating_write or mapless_live):
         return finish_failure(0)
 
-    write_ctx()
+    det_payload = None
+    if _det_listing_step_candidate(spec, shape_id, start):
+        t = time.perf_counter()
+        try:
+            preview = _live_listing_html(start, site=site, allowed_hosts=task.get("allowed_hosts"))
+            if preview:
+                det_task = dict(task)
+                det_task["start_url"] = start
+                det_payload = det_listing.listing_writer_payload(
+                    det_task, preview.get("html") or "", preview.get("final_url") or start)
+        except Exception as e:  # noqa: BLE001 - deterministic generation is only an optimisation
+            out["errors"].append(f"deterministic listing skipped: {type(e).__name__}")
+        tick("det_listing", t)
+
+    shot = 0
+    if det_payload is not None:
+        out["det_listing_attempted"] = True
+        out["writer_llm_calls"] = 0
+        det_r = {"json": det_payload, "text": json.dumps(det_payload, ensure_ascii=False),
+                 "usd": 0.0, "latency_s": 0.0, "attempts": 0}
+        verdict, got = attempt(det_r, 0)
+        if verdict == "accept":
+            got["det_listing"] = True
+            return got
+        if verdict == "stop":
+            return finish_failure(shot)
+        feedback = got
+    else:
+        write_ctx()
     first: list[tuple[Future, str]] = []  # writer calls already in flight, taken in the order they land
     if spec_write is not None:
         if feedback:  # a shape run was tried and refused: the writer must see it, so the early write is not used
@@ -8027,7 +8105,6 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         n = min(WRITES_PARALLEL(), max_writes)
         first = [(_pool().submit(write_call, DIVERSE if i else "", f":p{i + 1}"), "write_llm_bg") for i in range(n)]
         out["parallel_writes"] = n
-    shot = 0
     while shot < max_writes:
         if first:
             t = time.perf_counter()
