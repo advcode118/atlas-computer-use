@@ -2948,11 +2948,15 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
 
         def _remember_host_sample(url):
             try:
-                host_key = urllib.parse.urlsplit(url).netloc.casefold()
+                parts = urllib.parse.urlsplit(url)
+                scheme = (parts.scheme or "").casefold()
+                host = (parts.hostname or "").casefold()
+                port = parts.port or (443 if scheme == "https" else 80 if scheme == "http" else None)
+                origin_key = (scheme, host, port) if (scheme and host) else None
             except Exception:  # noqa: BLE001
-                host_key = ""
-            if host_key and host_key not in visited_host_samples:
-                visited_host_samples[host_key] = url
+                origin_key = None
+            if origin_key and origin_key not in visited_host_samples:
+                visited_host_samples[origin_key] = url
 
         def _remember_url(value):
             url = _nav_url(value)

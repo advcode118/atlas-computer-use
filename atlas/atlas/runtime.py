@@ -687,13 +687,23 @@ def _enrich_navigation_provenance(out: dict, allowed_origins=None) -> None:
                 scoped_chain.append(url)
         if len(scoped_chain) > 1:
             scoped.append(scoped_chain)
-    # Preserve one representative URL per distinct observed host BEFORE the 50-URL cap so an
-    # off-envelope host crossing can never be silently evicted by high same-host navigation volume.
-    host_samples: dict[str, str] = {}
+    # Preserve one representative URL per distinct observed origin (scheme, host, effective port)
+    # BEFORE the 50-URL cap across visited_urls, document_responses, and redirect candidates so
+    # neither port/scheme changes nor high same-host volume can hide an off-envelope crossing.
+    host_samples: dict[tuple[str, str, int | None], str] = {}
     raw_pre_cap: list[str] = []
     for raw_list in (out.get("visited_host_urls"), out.get("visited_urls")):
         if isinstance(raw_list, (list, tuple)):
             raw_pre_cap.extend(u for u in raw_list if isinstance(u, str) and u)
+    for row in out.get("document_responses") if isinstance(out.get("document_responses"), (list, tuple)) else ():
+        if isinstance(row, dict):
+            for key in ("url", "location", "redirected_from"):
+                val = row.get(key)
+                if isinstance(val, str) and val:
+                    raw_pre_cap.append(val)
+            rc = row.get("redirect_chain")
+            if isinstance(rc, (list, tuple)):
+                raw_pre_cap.extend(u for u in rc if isinstance(u, str) and u)
     for chain in candidates:
         raw_pre_cap.extend(u for u in chain if isinstance(u, str) and u)
     if isinstance(final_url, str) and final_url:
@@ -702,9 +712,16 @@ def _enrich_navigation_provenance(out: dict, allowed_origins=None) -> None:
         canon_u = _navigation_url(raw_u)
         if not canon_u:
             continue
-        host_key = urlparse(canon_u).netloc.casefold()
-        if host_key and host_key not in host_samples:
-            host_samples[host_key] = canon_u
+        parsed = urlparse(canon_u)
+        scheme = (parsed.scheme or "").casefold()
+        host = (parsed.hostname or "").casefold()
+        try:
+            port = parsed.port or (443 if scheme == "https" else 80 if scheme == "http" else None)
+        except ValueError:
+            port = None
+        origin_key = (scheme, host, port) if (scheme and host) else None
+        if origin_key and origin_key not in host_samples:
+            host_samples[origin_key] = canon_u
     if host_samples:
         out["visited_host_urls"] = list(host_samples.values())
     merged = _merge_navigation_candidates(out.get("visited_urls"), scoped, final_url)

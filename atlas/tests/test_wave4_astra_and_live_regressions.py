@@ -412,5 +412,50 @@ def test_astra_r8_all_4_counterexamples():
     assert s1 in pub10["page_excerpt"] and s2 in pub10["page_excerpt"] and s3 in pub10["page_excerpt"]
 
 
+def test_astra_r9_all_4_counterexamples():
+    # 1. High #7: http://alpha.test vs https://alpha.test (port 80 vs 443) preserved distinctly across 50-URL cap
+    out = {
+        "final_url": "https://alpha.test/final",
+        "visited_urls": [f"https://alpha.test/p{i}" for i in range(49)] + ["http://alpha.test/plain"],
+        "document_responses": [
+            {"url": "https://gamma.test/hop", "status": 302, "location": "https://alpha.test/p1"},
+        ],
+    }
+    runtime._enrich_navigation_provenance(out, allowed_origins=["https://alpha.test"])
+    host_urls = out.get("visited_host_urls") or []
+    assert "http://alpha.test/plain" in host_urls
+    assert "https://gamma.test/hop" in host_urls
+    step = contract.StepSpec(id="s1", site="alpha.test", task="read", operator_allowed_hosts=("alpha.test:443",))
+    rec = contract.receipt_from_solve(step, {"answer": "ok", "verified": True, "last_run": out})
+    assert rec.status == "failed" and rec.verified is False and rec.output is None
+    assert "http://alpha.test/plain" in (rec.evidence.get("operator_scope_violation_urls") or [])
+
+    # 2. High #3: tautological disjunction `d >= e or d < e` rejected
+    s1_goal = "identify which interval was longer ('1.2.3_to_1.2.8' or '1.2.8_to_1.2.11')"
+    ev = engine._CompassProvenanceEvaluator(
+        {"d": "G", "e": "G"}, {"d": 1, "e": 2},
+        goal_text=s1_goal, input_origins={"d": {"leaf.d"}, "e": {"leaf.e"}},
+    )
+    assert ev._ifexp_shape(ast.parse("'1.2.3_to_1.2.8' if (d >= e or d < e) else '1.2.8_to_1.2.11'", mode="eval").body) != "G"
+
+    # 3. High #2: parenthetical vendor "Order the list of groceries (from Tesco)" is external_commit
+    assert safety.classify_effect("Order the list of groceries (from Tesco)", "read_only") == "external_commit"
+    assert safety.classify_effect("Order the list of products", "read_only") == "read_only"
+
+    # 4. Medium #10: multiline scalar preserved verbatim without collapsing internal newline
+    eng10 = engine.CompassEngine()
+    multi = "Line One\nLine Two"
+    late = "late-scalar-token.tar.gz"
+    base = ("x" * 47960) + multi + ("x" * 30)
+    raw = base + ("z" * 4000) + "\n" + late + "\n"
+    pub10 = {"page_text_excerpt": base[:48000], "page_excerpt": base[:48000], "evidence": {"page_excerpt": base[:48000]}}
+    eng10._raw_final_texts[id(pub10)] = raw
+    eng10._cited_leaf_evidence = lambda s: [({"id": "r"}, pub10)]
+    eng10._attach_final_answer_source_lines(type("A", (), {"sources": ["r"]})(), {"a": multi, "b": late})
+    assert len(pub10["page_excerpt"]) <= 48000
+    assert multi in pub10["page_excerpt"] and late in pub10["page_excerpt"]
+
+
+
 
 

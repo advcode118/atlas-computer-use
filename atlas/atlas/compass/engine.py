@@ -1096,17 +1096,19 @@ def _guard_has_grounded_input(test: ast.AST, names: dict[str, str]) -> bool:
 
 def _guard_is_nontrivial_comparison(test: ast.AST, names: dict[str, str],
                                     source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None) -> bool:
-    """Validate guard boolean grammar strictly: Compare | BoolOp(and/or) | UnaryOp(not).
+    """Validate guard boolean grammar strictly: Compare | BoolOp(and) | UnaryOp(not Compare).
 
-    Rejects arithmetic/call/container wrappers (e.g. ``1 + (d > e)``, ``not (d - e)``),
-    self-comparisons, identical-origin comparisons, and ungrounded guards.
+    Disjunctions (``or``) are excluded so tautologies such as ``d >= e or d < e`` cannot pass.
+    Also rejects arithmetic/call wrappers, nested comparisons, self-comparisons, and same-origin comparisons.
     """
-    if isinstance(test, ast.BoolOp) and isinstance(test.op, (ast.And, ast.Or)):
+    if isinstance(test, ast.BoolOp) and isinstance(test.op, ast.And):
         return bool(test.values) and all(
             _guard_is_nontrivial_comparison(val, names, source_paths_fn) for val in test.values
         )
     if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
-        return _guard_is_nontrivial_comparison(test.operand, names, source_paths_fn)
+        return isinstance(test.operand, ast.Compare) and _guard_is_nontrivial_comparison(
+            test.operand, names, source_paths_fn
+        )
     if not isinstance(test, ast.Compare):
         return False
     if not _guard_has_grounded_input(test, names):
@@ -6229,7 +6231,7 @@ class CompassEngine:
         window = final_text[offset:offset + width]
         if needle not in window:
             window = final_text[pos:pos + width]
-        return window.replace("\r", " ").replace("\n", " ").strip()[:width]
+        return window.strip()[:width]
 
     def _attach_final_answer_source_lines(self, action: CompassAction, result: Any) -> None:
         """Expose verbatim source lines for final scalars hidden by page-text truncation.
