@@ -255,7 +255,8 @@ _COMPACT_PLANNER_ADDENDUM = """
 
 COMPACT PLANNER MODE (required when this section is present):
 - Omit JSON fields when they are defaults: task_kind="extract_value", effect_class="read_only", stale=false,
-  allow_mutation_retry=false, and empty inputs/depends_on/sources/params objects. Omit depends_on entries already
+  allow_mutation_retry=false, and empty inputs/depends_on/params objects. Never omit a finish/abstain "sources" list:
+  list every leaf and compute id the answer comes from. Omit depends_on entries already
   implied by @id references. Omit redundant site when it is exactly derivable from start_url. Keep
   id/type/task/start_url and any non-default grounding fields.
 - In compute expressions prefer sugar: row(rows, field, value) instead of first(where(rows, field, '==', value));
