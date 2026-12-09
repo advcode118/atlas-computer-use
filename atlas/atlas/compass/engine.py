@@ -610,6 +610,15 @@ _SUBJECT_STRUCTURAL_KEYS = {
     # Positional table structure names no subject (row.cells[0] is a column of the row, not another entity).
     "cell", "cells", "column", "columns", "cols", "field", "fields", "entry", "entries", "table", "tables",
 }
+# Generic attribute/unit words never identify an entity: "runway_subsection_types" is still about runways.
+# Entity words (codes, names, versions) are deliberately absent, so "runway_lengths_lax" stays a mismatch.
+_SUBJECT_ATTRIBUTE_WORDS = {
+    "type", "types", "kind", "kinds", "length", "lengths", "width", "widths", "size", "sizes", "date", "dates",
+    "name", "names", "label", "labels", "title", "titles", "text", "texts", "count", "counts", "number", "numbers",
+    "total", "totals", "list", "lists", "id", "ids", "code", "codes", "status", "year", "years", "heading",
+    "headings", "detail", "details", "fact", "facts", "info", "subsection", "subsections", "section", "sections",
+    "feet", "ft", "meters", "metres", "m", "km", "miles", "mi", "kg", "lbs", "usd", "percent", "pct",
+}
 
 
 def _subject_key_tokens(value: Any) -> list[str]:
@@ -9430,6 +9439,13 @@ class CompassEngine:
                 tokens = _subject_key_tokens(part)
                 if (len(tokens) >= 2 and tokens[-1] in _SUBJECT_STRUCTURAL_KEYS
                         and _subject_key_in_text("_".join(tokens[:-1]), self._goal_text)):
+                    continue
+                # "runway_lengths_feet" for a goal about runway lengths in feet: a goal-named head whose every
+                # other word is also goal wording (or structural) is an attribute container of that subject.
+                if (len(tokens) >= 2 and tokens[0] not in _SUBJECT_STRUCTURAL_KEYS
+                        and _subject_key_in_text(tokens[0], self._goal_text)
+                        and all(t in _SUBJECT_STRUCTURAL_KEYS or t in _SUBJECT_ATTRIBUTE_WORDS
+                                or _subject_key_in_text(t, self._goal_text) for t in tokens[1:])):
                     continue
                 return part
         return None

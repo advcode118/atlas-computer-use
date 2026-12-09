@@ -265,3 +265,14 @@ def test_ranking_by_a_list_valued_key_is_refused_instead_of_lexicographic():
         with pytest.raises(compute.ComputeError):
             compute.evaluate(expr, {"r": rows})
     assert compute.evaluate("max([len(r[0]['events']), len(r[1]['events'])])", {"r": rows}) == 3
+
+
+def test_attribute_container_whose_words_are_all_goal_wording_is_the_subject():
+    eng = engine.CompassEngine()
+    eng._goal_text = ("On airnav open /airport/KJFK. Count only Runway subsections and find the longest runway by the "
+                      "feet dimension. Return runway_count, longest_runway_length_ft.")
+    assert eng._subject_mismatch_in_path_parts(["runway_lengths_feet", "0"]) is None
+    assert eng._subject_mismatch_in_path_parts(["taxiway_lengths_feet", "0"]) == "taxiway_lengths_feet"
+    assert eng._subject_mismatch_in_path_parts(["runway_subsection_types", "0"]) is None
+    assert eng._subject_mismatch_in_path_parts(["runway_lengths_lax", "0"]) == "runway_lengths_lax"
+    assert eng._subject_mismatch_in_path_parts(["rows_runway", "0"]) == "rows_runway"
