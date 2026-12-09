@@ -335,6 +335,8 @@ def guard(code: str, task_text: str = "") -> None:
         if isinstance(n, ast.For) and isinstance(n.iter, ast.Call) and _call_name(n.iter.func) == "read_pre_lines":
             raise GuardError('read_pre_lines(...) returns a dict; iterate block["lines"] '
                              '(for example `for line in block["lines"]:`), not the call result')
+        if isinstance(n, ast.comprehension) and isinstance(n.iter, ast.Call) and _call_name(n.iter.func) == "read_pre_lines":
+            raise GuardError('read_pre_lines(...) returns a dict; iterate block["lines"], not the call result')
         if isinstance(n, ast.Subscript) and isinstance(n.value, ast.Call) and _call_name(n.value.func) == "read_pre_lines":
             raise GuardError('read_pre_lines(...) returns a dict; use block["lines"] before indexing lines')
         # Entering credentials is banned; detecting a sign-in form (count(), is_visible()) and raising is fine.

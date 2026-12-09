@@ -797,7 +797,7 @@ def read_json_ld(page, which=0):
     except (TypeError, ValueError) as exc:
         raise RuntimeError(f"JSON_LD_INVALID: index {index} is not one complete JSON document") from exc
     entry = {"url": page.url, "index": index, "selector": 'script[type="application/ld+json"]',
-             "text": text, "json": parsed}
+             "text": text, "json": json.loads(json.dumps(parsed))}
     entries = getattr(_RECORD_OBS, "json_ld_entries", None)
     if isinstance(entries, list) and entry not in entries:
         entries.append(entry)

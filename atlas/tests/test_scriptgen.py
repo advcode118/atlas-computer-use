@@ -41,6 +41,7 @@ def test_guard_rejects_iterating_or_indexing_read_pre_lines_result():
     for code in (
         "def run(page):\n    for line in read_pre_lines(page, 0):\n        pass\n    return 1",
         "def run(page):\n    return read_pre_lines(page, 0)[0]",
+        "def run(page):\n    return [line for line in read_pre_lines(page, 0)]",
     ):
         with pytest.raises(GuardError, match='block\\["lines"\\]'):
             guard(code)
