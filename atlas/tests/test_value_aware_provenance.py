@@ -100,6 +100,18 @@ def test_len_counts_row_presence_not_every_defaulted_field():
     assert analysis.provenance == "G"
 
 
+def test_len_rejects_duplicate_rows_without_independent_cardinality_origins():
+    rows = [{"quantity": "same"}, {"quantity": "same"}]
+    analysis = evaluate_with_provenance(
+        "len(rows)",
+        {"rows": rows},
+        input_provenance={"rows": [{"quantity": "G"}, {"quantity": "G"}]},
+        input_origins={"rows": [frozenset({"same.row"}), frozenset({"same.row"})]},
+    )
+    assert analysis.value == 2
+    assert analysis.provenance == "U"
+
+
 def _s8_engine_and_target():
     goal = (
         "On openaccess-api.clevelandart.org open /api/artworks?q=zxqvltatlantisnonexistent&limit=5 "

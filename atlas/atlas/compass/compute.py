@@ -4279,6 +4279,46 @@ class ProvenanceEvaluator:
             else:
                 element_states.append("U")
         if all(state == "G" for state in element_states):
+            # Counting rows is cardinality evidence.  When element provenance is structured,
+            # require every row to carry at least one receipt origin no other row carries;
+            # otherwise duplicating one grounded row could fabricate a larger count.
+            try:
+                scalar_types = (str, int, float, bool)
+                if all(not isinstance(element_shape, (dict, list)) and _shape_grounded(element_shape)
+                       and isinstance(item, scalar_types) for element_shape, item in zip(shape, value)):
+                    independent_values = len(set(value)) == len(value)
+                else:
+                    independent_values = False
+                if not independent_values and all(isinstance(element_shape, dict) and isinstance(item, dict)
+                                                    for element_shape, item in zip(shape, value)):
+                    common_keys = set(shape[0])
+                    for element_shape in shape[1:]:
+                        common_keys.intersection_update(element_shape)
+                    for key in sorted(common_keys):
+                        if not all(_shape_grounded(element_shape.get(key)) for element_shape in shape):
+                            continue
+                        key_values = [item.get(key) for item in value]
+                        if all(isinstance(item, scalar_types) for item in key_values) and len(set(key_values)) == len(key_values):
+                            independent_values = True
+                            break
+
+                if not independent_values:
+                    sequence_origin = OriginEvaluator(self.input_origins, self.inputs).shape(args[0])
+                    element_origins = _origin_elements(sequence_origin, value)
+                    flattened = [_flatten_origin_shape(origin) for origin in element_origins]
+                    if len(flattened) != len(value) or any(flat is None or not flat for flat in flattened):
+                        return "U"
+                    origin_use_counts: dict[str, int] = {}
+                    for flat in flattened:
+                        for path in flat:
+                            origin_use_counts[path] = origin_use_counts.get(path, 0) + 1
+                    independent_origins = all(
+                        any(origin_use_counts[path] == 1 for path in flat) for flat in flattened
+                    )
+                    if not independent_origins:
+                        return "U"
+            except Exception:  # noqa: BLE001 - unknown cardinality provenance fails closed
+                return "U"
             return "G"
         if all(state == "C" for state in element_states):
             return "C"
