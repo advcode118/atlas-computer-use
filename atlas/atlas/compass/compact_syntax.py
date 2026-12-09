@@ -31,9 +31,9 @@ _CANONICAL_FUNCTION_NAMES = {
     "pluck", "where", "first", "join", "get", "replace", "lower", "upper", "strip", "lstrip", "rstrip",
     "removeprefix", "removesuffix", "startswith", "endswith", "split", "re_extract", "ascii_hex", "any", "all",
     "zip", "enumerate", "date_iso", "parse_date", "fromisoformat", "strptime", "date_diff_days",
-    "days_between", "size_bytes", "num", "map", "filter", "sum_by", "count_by",
+    "days_between", "size_bytes", "num", "map", "filter", "sum_by", "count_by", "dict_by",
 }
-_LAZY_SEQUENCE_NAMES = frozenset({"map", "filter", "sum_by", "count_by"})
+_LAZY_SEQUENCE_NAMES = frozenset({"map", "filter", "sum_by", "count_by", "dict_by"})
 _COMPACT_RESERVED = frozenset(
     _CANONICAL_FUNCTION_NAMES | set(_COMPACT_ALIASES) | {"row", "rows_by", "has", "imap", "imapcat", "lets", "v", "isop", "isod", "fb", "fds", "ld"}
 )
@@ -64,6 +64,74 @@ def _substitute_name(node: ast.AST, name: str, replacement: ast.AST) -> ast.AST:
     return out
 
 
+_REWRITABLE_COMPREHENSION_TYPES = (ast.ListComp, ast.DictComp, ast.GeneratorExp)
+_COMPREHENSION_TYPES = (*_REWRITABLE_COMPREHENSION_TYPES, ast.SetComp)
+
+
+def _contains_comprehension(node: ast.AST) -> bool:
+    return any(isinstance(child, _COMPREHENSION_TYPES) for child in ast.walk(node))
+
+
+def _validate_comprehension(node: ast.AST) -> ast.comprehension:
+    if isinstance(node, ast.SetComp):
+        raise CompactSyntaxError("set comprehensions are not supported; use a single-generator list comprehension")
+    if len(node.generators) != 1:
+        raise CompactSyntaxError(
+            "only single-generator comprehensions are supported; nested or multiple generators are not allowed"
+        )
+    generator = node.generators[0]
+    if generator.is_async:
+        raise CompactSyntaxError("async comprehensions are not supported")
+    if not isinstance(generator.target, ast.Name):
+        raise CompactSyntaxError("comprehension tuple targets are not supported; use one simple loop-variable name")
+    target = generator.target.id
+    if not _compact_name_valid(target) or target.startswith("_"):
+        raise CompactSyntaxError("comprehension target must be a non-reserved identifier")
+
+    pieces = [generator.iter, *generator.ifs]
+    if isinstance(node, ast.DictComp):
+        pieces.extend([node.key, node.value])
+    else:
+        pieces.append(node.elt)
+    for piece in pieces:
+        if any(isinstance(child, ast.NamedExpr) for child in ast.walk(piece)):
+            raise CompactSyntaxError("walrus assignments are not supported in comprehensions")
+        if _contains_comprehension(piece):
+            raise CompactSyntaxError(
+                "Nested comprehensions are not supported; rewrite one level with map/filter/dict_by"
+            )
+    return generator
+
+
+def _lazy_ast_call(name: str, args: list[ast.AST]) -> ast.Call:
+    return ast.Call(func=ast.Name(id=name, ctx=ast.Load()), args=args, keywords=[])
+
+
+def _expand_comprehension(node: ast.AST, env: dict[str, ast.AST], positional: dict[str, Any] | None,
+                          budget: list[int], stack: tuple[str, ...]) -> ast.AST:
+    """Rewrite one supported comprehension into the provenance-preserving lazy sequence forms."""
+    generator = _validate_comprehension(node)
+    target = generator.target.id
+    sequence = _expand_node(generator.iter, env, positional, budget, stack)
+
+    inner_env = dict(env)
+    inner_env.pop(target, None)
+    predicates = [
+        _expand_node(condition, inner_env, positional, budget, stack)
+        for condition in generator.ifs
+    ]
+    if predicates:
+        predicate = predicates[0] if len(predicates) == 1 else ast.BoolOp(op=ast.And(), values=predicates)
+        sequence = _lazy_ast_call("filter", [sequence, ast.Constant(value=target), predicate])
+
+    if isinstance(node, ast.DictComp):
+        key = _expand_node(node.key, inner_env, positional, budget, stack)
+        value = _expand_node(node.value, inner_env, positional, budget, stack)
+        return _lazy_ast_call("dict_by", [sequence, ast.Constant(value=target), key, value])
+    element = _expand_node(node.elt, inner_env, positional, budget, stack)
+    return _lazy_ast_call("map", [sequence, ast.Constant(value=target), element])
+
+
 def _expand_node(node: ast.AST, env: dict[str, ast.AST], positional: dict[str, Any] | None,
                  budget: list[int], stack: tuple[str, ...] = ()) -> ast.AST:
     budget[0] += 1
@@ -75,6 +143,9 @@ def _expand_node(node: ast.AST, env: dict[str, ast.AST], positional: dict[str, A
                 raise CompactSyntaxError("compact compute bindings are cyclic")
             return _expand_node(copy.deepcopy(env[node.id]), env, positional, budget, stack + (node.id,))
         return copy.deepcopy(node)
+
+    if isinstance(node, _COMPREHENSION_TYPES):
+        return _expand_comprehension(node, env, positional, budget, stack)
 
     if isinstance(node, ast.Dict):
         keys: list[ast.AST] = []
@@ -123,7 +194,10 @@ def _expand_node(node: ast.AST, env: dict[str, ast.AST], positional: dict[str, A
                 inner_env[name] = copy.deepcopy(value_node)
             return _expand_node(node.args[1], inner_env, positional, budget, stack)
         if helper in _LAZY_SEQUENCE_NAMES:
-            if len(node.args) != 3 or node.keywords:
+            expected = 4 if helper == "dict_by" else 3
+            if len(node.args) != expected or node.keywords:
+                if helper == "dict_by":
+                    raise CompactSyntaxError("dict_by expects sequence, placeholder, key template, and value template")
                 raise CompactSyntaxError(f"{helper} expects sequence, placeholder, and template")
             sequence = _expand_node(node.args[0], env, positional, budget, stack)
             placeholder_node = node.args[1]
@@ -132,10 +206,13 @@ def _expand_node(node: ast.AST, env: dict[str, ast.AST], positional: dict[str, A
             placeholder = str(placeholder_node.value)
             template_env = dict(env)
             template_env.pop(placeholder, None)
-            template = _expand_node(node.args[2], template_env, positional, budget, stack)
+            templates = [
+                _expand_node(template_node, template_env, positional, budget, stack)
+                for template_node in node.args[2:]
+            ]
             return ast.Call(
                 func=ast.Name(id=helper, ctx=ast.Load()),
-                args=[sequence, copy.deepcopy(placeholder_node), template],
+                args=[sequence, copy.deepcopy(placeholder_node), *templates],
                 keywords=[],
             )
         if helper in {"imap", "imapcat"}:
@@ -251,10 +328,12 @@ def expand_compact_expression(expression: str) -> str:
     """Return the canonical long form of one compact compute expression."""
     tree = ast.parse(expression, mode="eval")
     compact_names = set(_COMPACT_ALIASES) | {"row", "rows_by", "has", "imap", "imapcat", "lets", "v", "isop", "isod", "fb", "fds", "ld"} | set(_LAZY_SEQUENCE_NAMES)
-    if not any(
+    has_compact_call = any(
         isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in compact_names
         for node in ast.walk(tree)
-    ):
+    )
+    has_comprehension = any(isinstance(node, _COMPREHENSION_TYPES) for node in ast.walk(tree))
+    if not has_compact_call and not has_comprehension:
         return expression
     expanded = _expand_node(tree.body, {}, None, [0])
     if ast.dump(tree.body, include_attributes=False) == ast.dump(expanded, include_attributes=False):

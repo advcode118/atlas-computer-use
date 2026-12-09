@@ -31,7 +31,7 @@ _MAX_WHERE_REGEX_TOTAL_CHARS = 250_000
 _MAX_INT_BITS = 4096
 _MAX_ABS_EXPONENT = 12
 _MAX_DEPTH = 32
-_LAZY_FUNCTION_NAMES = frozenset({"map", "filter", "sum_by", "count_by"})
+_LAZY_FUNCTION_NAMES = frozenset({"map", "filter", "sum_by", "count_by", "dict_by"})
 
 _BINOPS = {
     ast.Add: operator.add,
@@ -1179,10 +1179,11 @@ def _validate_regex_pattern(pattern: Any, *, max_pattern_length: int, max_variab
     # ``(?u)`` defeats that external ASCII pin (and CPython then rejects the compile), while
     # scoped ``(?u:...)``/``(?-a:...)`` nodes are tracked by the recursive validator.
     initial_unicode = "u" in global_flags if any_ignorecase else "a" not in global_flags
-    state = {"variable_repeats": 0, "max_variable_repeats": max_variable_repeats}
-    _validate_regex_ops(parsed_ops, sre_parse, state=state, ignorecase=global_ignorecase, unicode=initial_unicode)
     multiline = bool(parsed.state.flags & int(re.MULTILINE)) or _regex_has_scoped_multiline(parsed_ops)
     anchored = _regex_pattern_start_anchored(parsed_ops, multiline)
+    effective_max_variable_repeats = max(max_variable_repeats, 3) if anchored else max_variable_repeats
+    state = {"variable_repeats": 0, "max_variable_repeats": effective_max_variable_repeats}
+    _validate_regex_ops(parsed_ops, sre_parse, state=state, ignorecase=global_ignorecase, unicode=initial_unicode)
     _validate_regex_variable_layout(parsed_ops, sre_parse, anchored, reject_unanchored=strict_unanchored)
     compiled_pattern = pattern
     if add_scan_guard and state["variable_repeats"] >= 1:
@@ -1683,17 +1684,24 @@ def _lazy_placeholder_valid(name: Any) -> bool:
     return isinstance(name, str) and name.isidentifier() and not name.startswith("_") and name not in reserved
 
 
-def _lazy_call_parts(node: ast.AST) -> tuple[str, ast.AST, str, ast.AST] | None:
-    """Validated ``map/filter/sum_by/count_by(seq, 'x', template)`` call parts."""
+def _lazy_call_parts(node: ast.AST) -> tuple[str, ast.AST, str, tuple[ast.AST, ...]] | None:
+    """Validated lazy sequence call parts.
+
+    Most helpers are ``name(seq, 'x', template)``; ``dict_by`` additionally carries a
+    value template as ``dict_by(seq, 'x', key_template, value_template)``.
+    """
     if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _LAZY_FUNCTION_NAMES):
         return None
     name = node.func.id
-    if len(node.args) != 3 or node.keywords:
+    expected = 4 if name == "dict_by" else 3
+    if len(node.args) != expected or node.keywords:
+        if name == "dict_by":
+            raise ComputeError("dict_by expects sequence, placeholder, key template, and value template")
         raise ComputeError(f"{name} expects sequence, placeholder, and template")
     placeholder_node = node.args[1]
     if not isinstance(placeholder_node, ast.Constant) or not _lazy_placeholder_valid(placeholder_node.value):
         raise ComputeError(f"{name} placeholder must be a non-reserved identifier string")
-    return name, node.args[0], str(placeholder_node.value), node.args[2]
+    return name, node.args[0], str(placeholder_node.value), tuple(node.args[2:])
 
 
 # ---------------------------------------------------------------- compute provenance
@@ -2320,7 +2328,8 @@ class OriginEvaluator:
             return None
         if parts is None:
             return None
-        name, sequence_node, placeholder, template = parts
+        name, sequence_node, placeholder, templates = parts
+        template = templates[0]
         try:
             sequence = self._value(sequence_node)
         except Exception:  # noqa: BLE001 - lazy input behavior cannot be proven
@@ -2377,6 +2386,21 @@ class OriginEvaluator:
             if merged is None:
                 return None
             return {key: merged for key in dict.fromkeys(keys)}
+
+        if name == "dict_by":
+            value_template = templates[1]
+            if not children:
+                return _merge_origin_shapes([sequence_shape])
+            grouped: dict[str, Any] = {}
+            for child, _item_shape in children:
+                try:
+                    key = child._value(template)
+                except Exception:  # noqa: BLE001 - key behavior cannot be proven
+                    return None
+                if not isinstance(key, str) or key in grouped:
+                    return None
+                grouped[key] = _merge_origin_shapes([child.shape(template), child.shape(value_template)])
+            return grouped
         return None
 
     def _call_shape(self, node: ast.Call) -> Any:
@@ -3977,7 +4001,8 @@ class ProvenanceEvaluator:
             return "U"
         if parts is None:
             return "U"
-        name, sequence_node, placeholder, template = parts
+        name, sequence_node, placeholder, templates = parts
+        template = templates[0]
         try:
             sequence = self._value(sequence_node)
         except Exception:  # noqa: BLE001 - lazy input behavior cannot be proven
@@ -4037,6 +4062,21 @@ class ProvenanceEvaluator:
                 return _all_of([sequence_shape])
             count_shape = _all_of(key_shapes)
             return {key: count_shape for key in dict.fromkeys(keys)}
+
+        if name == "dict_by":
+            value_template = templates[1]
+            if not children:
+                return _all_of([sequence_shape])
+            grouped: dict[str, Any] = {}
+            for child in children:
+                try:
+                    key = child._value(template)
+                except Exception:  # noqa: BLE001 - key behavior cannot be proven
+                    return "U"
+                if not isinstance(key, str) or key in grouped:
+                    return "U"
+                grouped[key] = _all_of([child.shape(template), child.shape(value_template)])
+            return grouped
         return "U"
 
     def _call_shape(self, node: ast.Call) -> Any:
@@ -4861,12 +4901,21 @@ class _Evaluator:
         parts = _lazy_call_parts(node)
         if parts is None:
             raise ComputeError("invalid lazy sequence call")
-        name, sequence_node, placeholder, template = parts
+        name, sequence_node, placeholder, templates = parts
+        template = templates[0]
         sequence = _bounded_sequence(self.eval(sequence_node), name)
         out: list[Any] = []
-        grouped: dict[str, int] = {}
+        grouped: dict[str, Any] = {}
         for index, item in enumerate(sequence):
             child = self._bound_child(placeholder, item)
+            if name == "dict_by":
+                key = child.eval(template)
+                if not isinstance(key, str):
+                    raise ComputeError(f"dict_by() keys must be strings; element {index} is {type(key).__name__}")
+                if key in grouped:
+                    raise ComputeError(f"dict_by() duplicate key {key[:80]!r} at element {index}")
+                grouped[key] = _check_size(child.eval(templates[1]))
+                continue
             value = child.eval(template)
             if name == "map":
                 out.append(_check_size(value))
@@ -4883,7 +4932,7 @@ class _Evaluator:
                 if not isinstance(value, str):
                     raise ComputeError(f"count_by() keys must be strings; element {index} is {type(value).__name__}")
                 grouped[value] = grouped.get(value, 0) + 1
-        if name == "count_by":
+        if name in {"count_by", "dict_by"}:
             return _check_size(grouped)
         if name == "sum_by":
             return _sum(out)

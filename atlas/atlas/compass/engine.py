@@ -92,18 +92,21 @@ Action types:
    pluck, where, first, join, get, replace, lower, upper, strip, lstrip, rstrip, removeprefix, removesuffix,
    startswith, endswith, split, any, all, zip, enumerate, date_iso,
    date_diff_days(later, earlier) and days_between(later, earlier) return (later - earlier).days (use abs(...) for unsigned gaps),
-   parse_date, fromisoformat, strptime, re_extract, ascii_hex, num, map, filter, sum_by, count_by.
+   parse_date, fromisoformat, strptime, re_extract, ascii_hex, num, map, filter, sum_by, count_by, dict_by.
    re_extract(text, pattern, group=0) takes text FIRST, pattern SECOND; never write re_extract(pattern, text).
    join(items, sep) joins a list of strings with sep.
    For per-row work use the lazy bounded forms map(rows, 'x', template), filter(rows, 'x', predicate),
-   sum_by(rows, 'x', numeric_template), and count_by(rows, 'x', string_key_template); the element count comes
-   from the runtime sequence (maximum 5000). Use num(x['field']) explicitly before summing numeric-looking text
+   sum_by(rows, 'x', numeric_template), count_by(rows, 'x', string_key_template), and
+   dict_by(rows, 'x', string_key_template, value_template); the element count comes
+   from the runtime sequence (maximum 5000). The accepted single-generator comprehensions are:
+   [template for x in rows] or [template for x in rows if predicate] mean the corresponding map/filter form,
+   and {key: value for x in rows} means dict_by. Use num(x['field']) explicitly before summing numeric-looking text
    such as '1,836' — sum never coerces strings, and unit/prose text such as '$2.5 billion' is not numeric.
    For sorted/min/max/sum, key may be a field-path string; pluck(rows, "field") extracts a field list,
    where(rows, "field", "<", value) filters, and get(row, "field", None) reads an optional field cleanly. get also accepts
    an integer list index, replace accepts an optional count, and strip/lstrip/rstrip accept optional chars.
    extract_records output is a top-level list: reference it as @step.output, then index or aggregate its records in compute.
-   To rank/order grounded items without list comprehensions, use pluck(sorted([{"v": a_name, "k": a_val}, ...], key="k", reverse=True), "v").
+   To rank/order grounded items, use pluck(sorted([{"v": a_name, "k": a_val}, ...], key="k", reverse=True), "v").
    In that form, each "v" MUST reference a grounded field from each receipt/record (for example a["name"] or a["title"]), never a bare string literal answer.
    For derived strings or notes (e.g. composite labels or evidence_note), build them in compute with an f-string citing grounded values (e.g. f"{a}_to_{b}" or f"Absent; listing starts with {first}") so provenance stays grounded.
 7. {"type":"finish","id":"finish","result":<final JSON result>,"sources":["step-1","calc-1"]} — only when every web
@@ -144,7 +147,7 @@ Planning rules:
 - A leaf/action should extract raw page data at medium grain: all needed records on a list page, or all needed metadata fields for one detail page. Do arithmetic, filtering, comparisons and ranking in a compute action, never inside an action.
 - When the goal names a category/member type (for example runways), either extract only rows explicitly belonging to that category or mark the leaf as a raw superset for later compute filtering and include each row's explicit category/type identity. Always use compute membership filtering before counting, summing, comparing, or finishing such rows.
 - Once compute over verified receipts is enough to answer, emit finish immediately in that same planning turn.
-- In compute expressions, do NOT use list comprehensions (`[x for x in ...]`) or Python slicing (`rows[1:]`); use `where(rows, field, op, val)`, `pluck(rows, field)`, `len(...)`, `sum(...)`, `first(...)`, `sorted(...)`, and for runtime-sized row transformations `map(rows, 'x', template)` / `filter(rows, 'x', predicate)` / `sum_by` / `count_by`. Never unroll hundreds of rows with indexed template duplication.
+- In compute expressions, do NOT use Python slicing (`rows[1:]`), loops, assignments, lambdas, nested comprehensions, or multiple-generator comprehensions. Single-generator comprehensions are allowed in the forms `[template for x in rows]`, `[template for x in rows if predicate]`, and `{key: value for x in rows}`; they compile to the same provenance-preserving lazy forms as `map(rows, 'x', template)` / `filter(rows, 'x', predicate)` / `dict_by`. Also use `where(rows, field, op, val)`, `pluck(rows, field)`, `len(...)`, `sum(...)`, `first(...)`, `sorted(...)`, `sum_by`, and `count_by` where they are clearer. Never unroll hundreds of rows with indexed template duplication.
 - To name a winner or group label, prefer selecting a field of the winning verified record (for example,
   rowA["title"] if a > b else rowB["title"]); that form stays grounded through receipt origins. Quoted labels
   that appear verbatim in the goal are a fallback for a two-way comparison, never a substitute for evidence.
@@ -262,7 +265,7 @@ _COMPUTE_INPUT_FUNCTIONS = {
     "pluck", "where", "first", "join", "get", "replace", "lower", "upper", "strip", "lstrip", "rstrip",
     "removeprefix", "removesuffix", "startswith", "endswith", "split", "any", "all",
     "zip", "enumerate", "date_iso", "date_diff_days", "parse_date", "fromisoformat", "strptime", "days_between",
-    "re_extract", "ascii_hex", "size_bytes", "num", "map", "filter", "sum_by", "count_by",
+    "re_extract", "ascii_hex", "size_bytes", "num", "map", "filter", "sum_by", "count_by", "dict_by",
 }
 
 _COMPACT_PLANNER_ADDENDUM = """
@@ -279,7 +282,9 @@ COMPACT PLANNER MODE (required when this section is present):
 - Inside one dict-valued compute expression, later values may use v(0),
   v(1), ... for earlier positional values, or unambiguous named intermediates through lets. Use this instead of repeating the same extraction. For repeated rows[i]
   templates prefer the lazy runtime-sized forms map(rows, 'x', template), filter(rows, 'x', predicate),
-  sum_by(rows, 'x', numeric_template), and count_by(rows, 'x', string_key_template). Literal-count
+  sum_by(rows, 'x', numeric_template), count_by(rows, 'x', string_key_template), and
+  dict_by(rows, 'x', string_key_template, value_template). Single-generator comprehensions
+  [template for x in rows], [template for x in rows if predicate], and {key: value for x in rows} compile to those forms. Literal-count
   imap(rows, count, 'x', template) remains available for small fixed runs; imap(rows, len(rows), 'x', template)
   is accepted and routes to lazy map. Concatenate adjacent fixed indexed runs with
   imapcat(imap(...), imap(...)). Use isop(x, fmt) for date_iso(strptime(x, fmt)), isod(x) for
@@ -998,12 +1003,14 @@ def _expression_input_names(expression: str) -> set[str]:
             # A direct function position is allowlisted syntax, but a method receiver is data.
             if isinstance(node.func, ast.Attribute):
                 self.visit(node.func.value)
-            if (isinstance(node.func, ast.Name) and node.func.id in {"map", "filter", "sum_by", "count_by"}
-                    and len(node.args) == 3 and isinstance(node.args[1], ast.Constant)
+            if (isinstance(node.func, ast.Name) and node.func.id in {"map", "filter", "sum_by", "count_by", "dict_by"}
+                    and len(node.args) == (4 if node.func.id == "dict_by" else 3)
+                    and isinstance(node.args[1], ast.Constant)
                     and isinstance(node.args[1].value, str)):
                 self.visit(node.args[0])
                 child = Visitor(self.bound | {node.args[1].value})
-                child.visit(node.args[2])
+                for template in node.args[2:]:
+                    child.visit(template)
                 self.names.update(child.names)
                 return
             for arg in node.args:
@@ -1138,11 +1145,13 @@ def _ast_input_names(node: ast.AST) -> set[str]:
                 names.add(expr.id)
             return
         if (isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name)
-                and expr.func.id in {"map", "filter", "sum_by", "count_by"}
-                and len(expr.args) == 3 and isinstance(expr.args[1], ast.Constant)
+                and expr.func.id in {"map", "filter", "sum_by", "count_by", "dict_by"}
+                and len(expr.args) == (4 if expr.func.id == "dict_by" else 3)
+                and isinstance(expr.args[1], ast.Constant)
                 and isinstance(expr.args[1].value, str)):
             walk(expr.args[0], bound)
-            walk(expr.args[2], bound | {expr.args[1].value})
+            for template in expr.args[2:]:
+                walk(template, bound | {expr.args[1].value})
             return
         for child in ast.iter_child_nodes(expr):
             if isinstance(child, ast.AST):

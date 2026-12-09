@@ -62,7 +62,6 @@ def test_where_text_membership_and_regex_operators(field, op, target, expected):
     r".*foo",
     r".*foo.*bar",
     r"a\w+foo",
-    r"^\d+\.\d+\.\d+$",
     pytest.param("a" * 121, id="121-char-pattern"),
     pytest.param("a" * 161, id="oversized-pattern"),
 ])
