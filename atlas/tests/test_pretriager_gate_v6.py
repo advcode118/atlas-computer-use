@@ -13,12 +13,14 @@ from urllib.parse import urlparse
 from atlas.rt import LOGIN_PATH_RX
 from eval.pretriager_gate import run_eval
 from eval.pretriager_gate.grade import grade_extract_value
+from registered_paths import paths_at
 
 HERE = Path(__file__).resolve().parents[1]
 REPO_ROOT = HERE.parent
 TASKS_PATH = HERE / "eval" / "pretriager_gate_v6" / "tasks.json"
 TASKS = json.loads(TASKS_PATH.read_text(encoding="utf-8"))
 
+REGISTERED_AT = "7e8f2e4f"  # last commit that changed this suite's tasks.json
 SCAN_DIRS = ("docs", "bench", "tests", "atlas/tests", "atlas/eval", "atlas/maps", "atlas/data", "atlas/docs", "data")
 SCAN_SUFFIXES = {".md", ".json", ".jsonl", ".py", ".txt", ".html"}
 URL_RE = re.compile(r"https?://[^\s<>\"')\]\}]+", re.IGNORECASE)
@@ -246,6 +248,7 @@ def scan_repository_hosts(root: Path = REPO_ROOT) -> tuple[set[str], set[str]]:
     Only the round-6 suite and this test are excluded.  Round-1, round-2, round-3 and round-4 pretriager_gate material is scan input,
     so overlap with prior development, diagnostic, or evaluation sites is impossible.
     """
+    registered = paths_at(root, REGISTERED_AT) if root == REPO_ROOT else None
     hosts: set[str] = set()
     domains: set[str] = set()
     for dirname in SCAN_DIRS:
@@ -256,6 +259,8 @@ def scan_repository_hosts(root: Path = REPO_ROOT) -> tuple[set[str], set[str]]:
             if not path.is_file() or path.suffix.casefold() not in SCAN_SUFFIXES:
                 continue
             relative = path.relative_to(root).as_posix().casefold()
+            if registered is not None and relative not in registered:
+                continue  # added after this suite was registered
             if relative.startswith(("atlas/eval/pretriager_gate_v6/", "atlas/eval/pretriager_gate_v7/", "atlas/eval/pretriager_gate_v8/", "atlas/eval/pretriager_gate_v9/")):
                 continue
             if relative in ("atlas/tests/test_pretriager_gate_v6.py", "atlas/tests/test_pretriager_gate_v7.py", "atlas/tests/test_pretriager_gate_v8.py", "atlas/tests/test_pretriager_gate_v9.py"):
