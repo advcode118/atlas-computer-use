@@ -294,3 +294,24 @@ def test_replay_rejects_changed_leaf_output_when_cached_step_embeds_stale_litera
     assert second.metadata["plan_reuse"] == "fallback"
     assert "output changed" in second.metadata["plan_reuse_fallback_reason"]
     assert planner_calls["count"] == 2
+
+
+def test_read_target_identity_separates_different_requested_fields_but_not_rephrasings():
+    engine = CompassEngine(complete=lambda *a, **k: None, solve_step=lambda *a, **k: None, registry=MappedRegistry())
+
+    def spec(task, fields):
+        return StepSpec(id="facts", task=task, site="one.test", start_url="http://one.test/airport/KJFK",
+                        task_kind="extract_value", effect_class="read_only",
+                        output_schema={"type": "object", "properties": {f: {"type": "string"} for f in fields}})
+
+    full = engine._read_target_key(spec("extract all airport facts", ["name", "elevation", "runways"]))
+    rephrased = engine._read_target_key(spec("read every airport fact on the page", ["runways", "elevation", "name"]))
+    smaller = engine._read_target_key(spec("extract the airport elevation", ["elevation"]))
+    assert full == rephrased
+    assert smaller != full
+
+
+def test_year_first_english_dates_parse():
+    from atlas.compass.compute import date_iso
+    assert date_iso("2024 Apr 08") == "2024-04-08"
+    assert date_iso("2017 August 21") == "2017-08-21"

@@ -1435,6 +1435,7 @@ def _date_value(text: Any) -> date:
         "%d %B %Y", "%d %b %Y",
         "%d %B, %Y", "%d %b, %Y",
         "%B %d %Y", "%b %d %Y",
+        "%Y %B %d", "%Y %b %d",  # year-first English (astronomy catalogs: "2024 Apr 08")
     )
     for fmt in formats:
         try:

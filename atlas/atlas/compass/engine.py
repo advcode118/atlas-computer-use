@@ -6499,7 +6499,12 @@ class CompassEngine:
             if not has_subpath:
                 return None
             canonical_url = start_url.rstrip("/") if not parsed.query and not parsed.fragment else start_url
-            return _canonical_json([site, canonical_url, spec.task_kind, ["url"], spec.auth_state or None])
+            # A read of a different set of fields on the same page is a different target (v6 S4: runway rows
+            # verified, then smaller airport-fact reads were hard-stopped by the earlier full-page failures).
+            schema = spec.output_schema if isinstance(spec.output_schema, dict) else {}
+            props = schema.get("properties") if isinstance(schema.get("properties"), dict) else schema
+            fields = sorted(str(k) for k in props if k not in {"type", "required", "items", "additionalProperties"})
+            return _canonical_json([site, canonical_url, spec.task_kind, ["url", *fields], spec.auth_state or None])
         return _canonical_json([
             site,
             start_url,
