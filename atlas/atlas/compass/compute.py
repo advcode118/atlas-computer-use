@@ -191,18 +191,34 @@ def _ordered_values(values, name):
     return values
 
 
+def _refuse_numeric_text_order(seq, key, name):
+    """Ordering number-like strings compares text: max('8400', '14511') is '8400' (dev v6 S4 false accept)."""
+    keyf = _key_function(key)
+    ranked = [keyf(item) if keyf else item for item in seq]
+    texts = [value for value in ranked if isinstance(value, str)]
+    if len(texts) < 2 or len(texts) != len(ranked):
+        return
+    if all(_NUMERIC_TEXT_RE.fullmatch(text) for text in texts) and len({len(text.strip()) for text in texts}) > 1:
+        field = f" key {key!r}" if key is not None else ""
+        raise ComputeError(f"{name}{field} would compare number-like text alphabetically ('8400' > '14511'); "
+                           "convert with num(...) first, e.g. max(map(rows, 'x', num(x['field'])))")
+
+
 def _sorted(values, key=None, reverse=False):
     seq = _bounded_sequence(values, "sorted") if key is not None else _ordered_values(values, "sorted")
+    _refuse_numeric_text_order(seq, key, "sorted")
     return sorted(seq, key=_key_function(key), reverse=bool(reverse))
 
 
 def _min(values, key=None):
     seq = _bounded_sequence(values, "min") if key is not None else _ordered_values(values, "min")
+    _refuse_numeric_text_order(seq, key, "min")
     return min(seq, key=_key_function(key))
 
 
 def _max(values, key=None):
     seq = _bounded_sequence(values, "max") if key is not None else _ordered_values(values, "max")
+    _refuse_numeric_text_order(seq, key, "max")
     return max(seq, key=_key_function(key))
 
 

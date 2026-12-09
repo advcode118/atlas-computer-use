@@ -297,3 +297,16 @@ def test_ranked_list_output_must_come_from_sorted_not_page_order():
     # page/table order and an already-ranked input stay allowed (dev v6 L2: top_three_teams by table order)
     evaluate_with_provenance("{'top_three_teams': [rows[0]['name'], rows[1]['name']], 'descending_x': pluck(rows, 'name')}",
                              {"rows": rows}, input_origins={"rows": "r"}, goal_text=goal)
+
+
+def test_ordering_number_like_text_of_different_lengths_is_refused():
+    import pytest
+
+    rows = [{"d": "13R/31L", "l": "14511"}, {"d": "4R/22L", "l": "8400"}]
+    for expr in ("max(rows, key='l')['d']", "min(rows, key='l')['d']", "sorted(rows, key='l')[0]['d']",
+                 "max(['8400', '14511'])"):
+        with pytest.raises(compute.ComputeError, match="num"):
+            compute.evaluate(expr, {"rows": rows})
+    assert compute.evaluate("max(map(rows, 'x', {'d': x['d'], 'l': num(x['l'])}), key='l')['d']", {"rows": rows}) == "13R/31L"
+    assert compute.evaluate("max(['2023-01-05', '2024-02-01'])", {}) == "2024-02-01"
+    assert compute.evaluate("max(['10', '20'])", {}) == "20"

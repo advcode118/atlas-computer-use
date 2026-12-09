@@ -480,6 +480,7 @@ def test_done_can_request_answer_after_rewrite_fails(task, base, script_env, mon
 
 def test_flag_off_preserves_result_and_model_sequence(task, script_env, monkeypatch):
     monkeypatch.delenv("ATLAS_LOOK")
+    monkeypatch.setenv("ATLAS_DETERMINISTIC_TABLES", "0")
     monkeypatch.setattr(scriptgen, "time", SimpleNamespace(perf_counter=lambda: 0.0))
     monkeypatch.setattr(scriptgen, "write_file", lambda *args: Path("original.py"))
     run = run_at(task["start_url"], error="broken")
