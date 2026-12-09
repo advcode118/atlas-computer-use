@@ -48,7 +48,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import auth, compiled, contract, det_listing, drift, llm, lookup, sandbox_proxy, siteprobe, store
+from . import auth, compiled, contract, det_listing, det_tables, drift, llm, lookup, sandbox_proxy, siteprobe, store
 from . import rt as rt_impl
 from .actions import catalog
 from .codegen import classify
@@ -981,13 +981,22 @@ def DET_LISTING_ON() -> bool:
     return os.environ.get("ATLAS_DETERMINISTIC_LISTING") == "1"
 
 
+def DET_TABLES_ON() -> bool:
+    return os.environ.get("ATLAS_DETERMINISTIC_TABLES", "1") != "0"
+
+
 def _det_listing_step_candidate(spec, shape_id: str | None, start: str | None) -> bool:
     return bool(DET_LISTING_ON() and spec.task_kind in {"extract_records", "extract_value"}
                 and spec.effect_class == "read_only" and not spec.session_id and not shape_id and start)
 
 
+def _det_table_step_candidate(spec, shape_id: str | None, start: str | None) -> bool:
+    return bool(DET_TABLES_ON() and spec.task_kind in {"extract_records", "extract_value"}
+                and spec.effect_class == "read_only" and not spec.session_id and not shape_id and start)
+
+
 def _live_listing_html(start_url: str, site: str | None = None, allowed_hosts=None) -> dict | None:
-    """Bounded raw-HTML preview used only by the opt-in deterministic listing writer."""
+    """Bounded raw-HTML preview used only by gated deterministic extraction writers."""
     url = str(start_url or "").strip()
     if os.environ.get("ATLAS_OFFLINE") == "1" or not url:
         return None
@@ -2440,7 +2449,7 @@ def _scalar_quote_replacement(current, quote: str, schema: dict | None):
     return current, bad
 
 
-MAX_LIST_FIELD_ITEMS = 50
+MAX_LIST_FIELD_ITEMS = contract.MAX_RECORDS
 _JOIN_SPLIT = re.compile(r"\s*[,;|]\s*|\s+(?:and|&)\s+")
 
 
@@ -2448,6 +2457,7 @@ def _list_field_grounding_error(k: str, items: list, page: str, value_kwargs: di
                                 *, allow_empty: bool = False) -> str | None:
     if len(items) > MAX_LIST_FIELD_ITEMS or (not items and not allow_empty):
         return f"list field {k!r} needs 1-{MAX_LIST_FIELD_ITEMS} items, got {len(items)}"
+    grounding_cache: dict[str, tuple[bool, str | None]] = {}
     for i, item in enumerate(items):
         if isinstance(item, (int, float)) and not isinstance(item, bool):
             item = str(item)
@@ -2455,8 +2465,10 @@ def _list_field_grounding_error(k: str, items: list, page: str, value_kwargs: di
             return f"field {k!r} item {i} is empty or not text ({type(item).__name__})"
         if len(re.findall(r"\w", item)) < 2:
             return f"field {k!r} item {item[:40]!r} is too short to ground as a list element"
-        grounded, note = contract.validate_value_grounding(item, page, context=f"field {k!r} item {i}",
-                                                           **value_kwargs)
+        if item not in grounding_cache:
+            grounding_cache[item] = contract.validate_value_grounding(
+                item, page, context=f"field {k!r} item {i}", **value_kwargs)
+        grounded, note = grounding_cache[item]
         if not grounded:
             return f"field {k!r} item {item[:120]!r} is not verbatim on the final page or in a recorded download"
         if note and note not in notes and len(notes) < contract.GROUNDING_NOTE_MAX_ITEMS:
@@ -7971,7 +7983,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         with write_attempt_lock:
             write_attempt_count[0] += 1
             attempt_number = write_attempt_count[0]
-        if DET_LISTING_ON() and "writer_llm_calls" in out:
+        if (DET_LISTING_ON() or DET_TABLES_ON()) and "writer_llm_calls" in out:
             out["writer_llm_calls"] = int(out.get("writer_llm_calls") or 0) + 1
         prewarm_worker_once()
         prompt = write_prompt(extra) if WRITER_RETRY_V2() else write_ctx() + extra
@@ -8546,28 +8558,36 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         return finish_failure(0)
 
     det_payload = None
-    if _det_listing_step_candidate(spec, shape_id, start):
+    det_kind = None
+    listing_candidate = _det_listing_step_candidate(spec, shape_id, start)
+    table_candidate = _det_table_step_candidate(spec, shape_id, start)
+    if listing_candidate or table_candidate:
         t = time.perf_counter()
         try:
             preview = _live_listing_html(start, site=site, allowed_hosts=task.get("allowed_hosts"))
             if preview:
                 det_task = dict(task)
                 det_task["start_url"] = start
-                det_payload = det_listing.listing_writer_payload(
-                    det_task, preview.get("html") or "", preview.get("final_url") or start)
+                html, final_url = preview.get("html") or "", preview.get("final_url") or start
+                if listing_candidate:
+                    det_payload = det_listing.listing_writer_payload(det_task, html, final_url)
+                    det_kind = "listing" if det_payload is not None else None
+                if det_payload is None and table_candidate:
+                    det_payload = det_tables.table_writer_payload(det_task, html, final_url)
+                    det_kind = "table" if det_payload is not None else None
         except Exception as e:  # noqa: BLE001 - deterministic generation is only an optimisation
-            out["errors"].append(f"deterministic listing skipped: {type(e).__name__}")
-        tick("det_listing", t)
+            out["errors"].append(f"deterministic extraction skipped: {type(e).__name__}")
+        tick("det_extract", t)
 
     shot = 0
     if det_payload is not None:
-        out["det_listing_attempted"] = True
+        out[f"det_{det_kind}_attempted"] = True
         out["writer_llm_calls"] = 0
         det_r = {"json": det_payload, "text": json.dumps(det_payload, ensure_ascii=False),
                  "usd": 0.0, "latency_s": 0.0, "attempts": 0}
         verdict, got = attempt(det_r, 0)
         if verdict == "accept":
-            got["det_listing"] = True
+            got[f"det_{det_kind}"] = True
             return got
         if verdict == "stop":
             return finish_failure(shot)
