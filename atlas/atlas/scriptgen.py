@@ -3686,6 +3686,9 @@ def answer_contract_sig(sig: dict, res: dict) -> dict:
         out["_page_line_count"] = line_count
         out["_page_link_count"] = link_count
         out["_page_text_sha256"] = _page_text_digest(res)
+        window_digest = _data_window_digest(res, res.get("answer"))
+        if window_digest:
+            out["_page_data_window_sha256"] = window_digest
     redirect_pairs = []
     existing_pairs = out.get("_observed_redirects_v2")
     for pair in existing_pairs if isinstance(existing_pairs, list) else ():
@@ -3907,6 +3910,69 @@ def _page_text_digest(res: dict) -> str:
     return hashlib.sha256(text.encode("utf-8", errors="ignore")).hexdigest()
 
 
+def _answer_anchor_values(answer) -> list[str]:
+    """Scalar leaf values of an answer specific enough (>=4 normalized chars) to anchor a page region."""
+    out: list[str] = []
+
+    def walk(x) -> None:
+        if isinstance(x, bool) or x is None:
+            return
+        if isinstance(x, (str, int, float)):
+            norm = " ".join(str(x).split()).casefold()
+            if len(norm) >= 4 and norm not in out:
+                out.append(norm)
+        elif isinstance(x, dict):
+            for value in x.values():
+                walk(value)
+        elif isinstance(x, (list, tuple)):
+            for value in x:
+                walk(value)
+
+    walk(answer)
+    return out
+
+
+def _data_window_digest(res: dict, answer) -> str | None:
+    """Digest of the contiguous page-text window covering every line an answer value is grounded in.
+
+    Whole-page digests are noise-sensitive: unrelated dynamic copy (timestamps, user counters, live
+    weather) rewrites the digest even when the extracted data region is byte-identical, forcing a
+    verifier model call on every warm replay. The window digest covers only the answer-bearing region
+    (plus a small margin): change inside the window still escalates, noise outside it does not.
+    """
+    if not isinstance(res, dict):
+        return None
+    lines = [" ".join(line.split()).casefold() for line in page_text(res).splitlines() if line.strip()]
+    if not lines:
+        return None
+    anchors = _answer_anchor_values(answer)
+    if not anchors:
+        return None
+    hits = [i for i, line in enumerate(lines) if any(anchor in line for anchor in anchors)]
+    if not hits:
+        return None
+    margin = 3
+    lo = max(0, min(hits) - margin)
+    hi = min(len(lines), max(hits) + margin + 1)
+    window = "\n".join(lines[lo:hi])
+    return hashlib.sha256(window.encode("utf-8", errors="ignore")).hexdigest()
+
+
+def _page_change_outside_data_window(sig: dict, res: dict) -> bool:
+    """Whether a detected page change is provably confined outside the answer-bearing data window.
+
+    True only when the verified window digest exists and the current window — re-anchored on the
+    replayed answer's own values — is byte-identical. Any doubt (no window, unanchored answer,
+    digest mismatch) returns False, so the caller keeps its conservative escalation.
+    """
+    if not isinstance(sig, dict) or not isinstance(res, dict):
+        return False
+    want = sig.get("_page_data_window_sha256")
+    if not isinstance(want, str) or not want:
+        return False
+    return _data_window_digest(res, res.get("answer")) == want
+
+
 def _page_counts_grew(sig: dict, res: dict) -> bool:
     """Whether unique page-text lines, final links, or list page text changed since verification."""
     if not isinstance(sig, dict) or not isinstance(res, dict):
@@ -3928,7 +3994,11 @@ def _records_page_grew_without_answer(sig: dict, res: dict) -> bool:
     ans = res.get("answer")
     if not (isinstance(count, int) and not isinstance(count, bool) and isinstance(ans, list) and len(ans) <= count):
         return False
-    return _page_counts_grew(sig, res)
+    if not _page_counts_grew(sig, res):
+        return False
+    # Growth confined outside the answer-bearing data window (page chrome, counters, timestamps)
+    # cannot be list rows the extraction missed; only in-window change is a completeness threat.
+    return not _page_change_outside_data_window(sig, res)
 
 
 def _signature_has_list_shape(sig: dict) -> bool:
@@ -3950,7 +4020,7 @@ def _warm_list_completeness_risk(sig: dict, res: dict) -> str | None:
             return None  # empty exhaustive absence is validated by absence_contract_mismatch
         if not isinstance(sig.get("_page_text_sha256"), str) or not sig.get("_page_text_sha256"):
             return "legacy list signature lacks page-change baseline; browser verification required"
-        if _page_counts_grew(sig, res):
+        if _page_counts_grew(sig, res) and not _page_change_outside_data_window(sig, res):
             return "page content changed after the verified list answer; browser verification required"
     return None
 

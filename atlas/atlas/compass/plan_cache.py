@@ -512,3 +512,82 @@ def mark_stale(key: dict[str, Any], reason: str, root: Path | None = None, *, tr
     except OSError:
         return False
     return True
+
+
+PARTIAL_SCHEMA_VERSION = 1
+PARTIAL_DIRNAME = "compass-partial-leaf-cache"
+
+
+def partial_root() -> Path:
+    """Sibling of the plan cache holding verified leaf-step specs from incomplete runs.
+
+    A full plan is only saved for completed, grounded runs. Runs that abstain or fail after
+    verifying individual leaf steps still leave reusable knowledge: the exact leaf-step specs
+    whose scripts are in the exact script cache. Surfacing them to the planner on a later
+    attempt lets it re-emit the same leaf verbatim so the zero-model exact replay verifies
+    the live page again, instead of paying for a fresh write/match plus verification.
+    """
+    root = cache_root()
+    base = root.parent if root.name == CACHE_DIRNAME else root
+    return base / PARTIAL_DIRNAME
+
+
+def partial_path_for_key(key: dict[str, Any]) -> Path:
+    return partial_root() / f"{key_digest(key)}.json"
+
+
+def load_partial(key: dict[str, Any]) -> dict[str, Any] | None:
+    try:
+        record = json.loads(partial_path_for_key(key).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(record, dict) or record.get("schema_version") != PARTIAL_SCHEMA_VERSION:
+        return None
+    if record.get("key") != key:
+        return None
+    specs = record.get("leaf_specs")
+    if not isinstance(specs, list):
+        return None
+    return record
+
+
+def save_partial(key: dict[str, Any], leaf_specs: list[dict[str, Any]], max_specs: int = 12) -> dict[str, Any] | None:
+    """Merge verified leaf specs for this exact goal/scope, newest first, capped. Never raises."""
+    if not leaf_specs:
+        return load_partial(key)
+    try:
+        existing = load_partial(key) or {}
+        merged: list[dict[str, Any]] = []
+        seen: set[str] = set()
+
+        def identity(spec: dict[str, Any]) -> str:
+            return _canonical_json([
+                spec.get("site") or "", spec.get("start_url") or "",
+                " ".join(str(spec.get("task") or "").split()).casefold(),
+                spec.get("output_schema") or None,
+            ])
+
+        for spec in list(leaf_specs) + list(existing.get("leaf_specs") or []):
+            if not isinstance(spec, dict) or not spec.get("task") or not spec.get("start_url"):
+                continue
+            marker = identity(spec)
+            if marker in seen:
+                continue
+            seen.add(marker)
+            merged.append(spec)
+            if len(merged) >= max_specs:
+                break
+        if not merged:
+            return None
+        now = time.time()
+        record = {
+            "schema_version": PARTIAL_SCHEMA_VERSION,
+            "key": key,
+            "created_at": existing.get("created_at") or now,
+            "updated_at": now,
+            "leaf_specs": merged,
+        }
+        atomic_write_json(partial_path_for_key(key), record)
+        return record
+    except Exception:  # noqa: BLE001 - partial caching is strictly an optimization
+        return None
