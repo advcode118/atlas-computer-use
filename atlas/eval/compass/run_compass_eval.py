@@ -187,6 +187,7 @@ TRUSTED_SUITES: dict[str, dict[str, Any]] = {
         "overlay_grader_file": "heldout_grader.py",
         "overlay_grader_sha256": EXPECTED_HELDOUT_V6_GRADER_SHA256,
         "overlay_grader_sha256_pin": "EXPECTED_HELDOUT_V6_GRADER_SHA256",
+    },
     "heldout_v7": {
         "directory": HERE.parent / "compass_heldout_v7",
         "suite_file": "compass_heldout_v7.json",
