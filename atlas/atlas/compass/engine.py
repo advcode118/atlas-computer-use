@@ -7048,6 +7048,10 @@ class CompassEngine:
             run_remaining = 0.0
         if run_remaining <= 2.0:
             return None
+        if self._blocked_hosts:
+            # A diagnosed external block (bot challenge, 403, out-of-scope redirect) already explains the
+            # abstain; in the recorded runs every such audit could only certify, so skip the model call.
+            return None
 
         self._abstain_audit_attempts += 1
         started_mono = time.monotonic()

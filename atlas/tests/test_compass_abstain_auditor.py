@@ -244,3 +244,20 @@ def test_audit_action_budget_rejects_oversized_alternative(monkeypatch):
     assert solve_calls == []
     assert len(fake.state["prompts"]) == 2
     assert result.metadata["abstain_audit"]["outcome"] == "invalid_alternative"
+
+
+def test_no_audit_call_when_a_host_is_diagnosed_externally_blocked(monkeypatch):
+    give_up = {"actions": [abstain(reason="HTTP 403 bot challenge blocks the only required page")]}
+    fake = queue_planner([give_up])
+    original = engine_module.CompassEngine._reset_run_state
+
+    def reset_with_block(self, *a, **kw):
+        original(self, *a, **kw)
+        self._blocked_hosts.add("one.test")
+
+    monkeypatch.setattr(engine_module.CompassEngine, "_reset_run_state", reset_with_block)
+    result = triage("read one.test and return the price", complete=fake,
+                    solve_step=lambda spec, model, **kw: receipt(spec, {"price": 5}), plan_reuse=False)
+
+    assert result.status == "abstained"
+    assert len(fake.state["prompts"]) == 1
