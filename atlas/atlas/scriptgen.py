@@ -94,6 +94,8 @@ find_text(page, phrase) -> row/item/paragraph text; page_title(page); fill_form(
 choose(page, select_sel, option_text); type_and_pick(page, input_sel, text, pick=None);
 pick_date(page, input_sel, date_text); network_json(page, url_contains=None, action=None);
 download_file(page, link_sel) -> {filename, extension, file_type, content_type, size_bytes, sha256} (never goto() file URL);
+download_url(page, url, parse="csv"|"tsv"|"json"|"text"|"auto") -> metadata plus rows/records, data, or text
+  (audited same-host direct document download; NEVER goto() the document URL and never use fetch/request/expect_response);
 record_evidence(page, label, quote) -> index (verifies quote live on allowed page);
 computed_answer(op, indices, unit="", precision=2) for "count"|"sum"|"avg"|"mean"|"min"|"max"|"diff"|"compare"|"argmin"|"argmax"
   (unit in {"","$","£","€","¥","USD","GBP","EUR","%","kg","g","lb","oz","cm","mm","m","km","mi","items"});
@@ -101,7 +103,10 @@ plus re, json, time, and Playwright `page` (get_by_role, get_by_text, locator, .
 
 Rules:
 - Start with goto(page, "<exact start URL string>") using the quoted URL string literal from the prompt (never an
-  undefined variable name like START_URL) unless a known mapped URL goes straight to the target.
+  undefined variable name like START_URL) unless a known mapped URL goes straight to the target. If the start URL itself
+  is a direct .csv/.tsv/.txt/.json document or uses accessType=DOWNLOAD, NEVER goto() it: begin with
+  download_url(page, "<exact start URL string>", parse="auto"), parse its returned rows/records/data/text, and return
+  only values present in those parsed bytes.
 - Never return an ellipsis-truncated title or name ending in "..." or "…"; read the element's `title` attribute or open its detail page for the full text.
 - For extract_records, every field value must be a single verbatim string or number from the page (except fields explicitly declared as list/array in output_schema, which MUST always be returned as a JSON list [...] even for 1 item; never use synthetic delimiters like ";").
   When extracting items from a bulleted list section (such as new features or libraries), collect ONLY direct top-level `li` elements of that section's `ul`/`ol` (e.g. `:scope > li` or `ul.children`), never `querySelectorAll('li')` which double-counts nested sub-bullets.
@@ -147,7 +152,9 @@ Be strict: a wrong "pass" is much worse than a "fail".
 Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "next": "...", "absence": {"verified": true, "query": "...", "evidence_span": "...", "scope": "results_region|exhaustive_index"}}. The absence object is optional and only for verified negative/empty results.
 - pass ONLY if the final page matches the task AND shows the requested value. Exceptions: "Deterministic computation"
   (verify evidence quotes & computation match the task), "Recorded evidence" (exact earlier-page quote), or grounding
-  notes (attributes, links, earlier pages, same-site JSON, "Downloads", or "Deterministic record check PASSED" where
+  notes (attributes, links, earlier pages, same-site JSON, "Downloads" — for a direct document download,
+  its byte-derived lines/excerpts are the evidence document and answer_span may quote the exact value from them —
+  or "Deterministic record check PASSED" where
   Atlas already matched every record and field verbatim against the complete captured document — in that case, even if
   Answer returned shows an "[Atlas display preview ...]" sample of a full JSON list and the page text is truncated, the
   script DID return the complete JSON list of all N records; verify task alignment, column mapping, completeness, and
@@ -235,11 +242,14 @@ SEL_TEXT = re.compile(r"""(?:has-text|:text|:text-is)\(\s*['"](.*?)['"]\s*\)|(?:
 FIND_CALLS = {"click", "dblclick", "tap", "get_by_role", "get_by_text", "get_by_label", "get_by_title", "locator",
               "filter", "dispatch_event", "check", "follow", "fill_form", "query_selector", "query_selector_all",
               "wait_for_selector", "get_by_test_id", "evaluate", "ev", "evaluate_handle", "eval_on_selector",
-              "eval_on_selector_all", "type_and_pick", "download_file", "press", "focus", "hover"}
+              "eval_on_selector_all", "type_and_pick", "download_file", "download_url", "press", "focus", "hover"}
 # Runtime internals a script must not touch or redefine (download and evidence records are Atlas's grounding evidence).
 RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_public",
               "_peer_check", "_CheckedHTTP", "_CheckedHTTPS", "_SafeRedirect", "_safe_name", "_sniff",
               "DOWNLOAD_MAX_BYTES", "DOWNLOAD_TIMEOUT_S", "DOWNLOAD_MAX_REDIRECTS", "DOWNLOAD_MAX_FILES",
+              "DOWNLOAD_PARSE_MAX_BYTES", "DOWNLOAD_CONTENT_TEXT_CHARS", "DOWNLOAD_CONTENT_VALUE_MAX_ITEMS",
+              "DOWNLOAD_CONTENT_VALUE_MAX_CHARS", "_download_confined", "_download_in_scope", "_download_parse_kind",
+              "_append_download_value", "_flatten_download_json_values", "_parse_download_bytes", "_direct_download_scope",
               "_fold_text", "_netloc_of", "_host_key", "_allowed_host", "_url_on_allowed_host", "_login_page",
               "_login_url", "_quote_match_spans", "_quote_occurrences", "_evidence_json_copy",
               "_make_evidence_runtime", "_parse_evidence_number",
@@ -491,6 +501,23 @@ _TEXT_DATA_CONTENT_TYPES = {"text/plain", "text/csv", "application/json"}
 
 def _content_type_base(content_type: str) -> str:
     return str(content_type or "").split(";", 1)[0].strip().lower()
+
+
+def direct_document_url(url: str) -> bool:
+    """Whether a URL is itself a direct text document download rather than a browser-renderable page."""
+    try:
+        parsed = urllib.parse.urlsplit(str(url or ""))
+    except ValueError:
+        return False
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return False
+    if re.search(r"\.(?:csv|tsv|txt|json)$", parsed.path, re.I):
+        return True
+    try:
+        query = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
+    except ValueError:
+        return False
+    return any(key.casefold() == "accesstype" and value.casefold() == "download" for key, value in query)
 
 
 def _text_data_content_type(content_type: str) -> bool:
@@ -1911,10 +1938,100 @@ def _show(ans) -> str:
     return repr(ans)
 
 
+def _download_answer_needles(value, out=None, seen=None) -> list[str]:
+    """Bounded scalar answer values used only to select measured download excerpts for the verifier."""
+    out = [] if out is None else out
+    seen = set() if seen is None else seen
+    if len(out) >= 30:
+        return out
+    if isinstance(value, dict):
+        for child in value.values():
+            _download_answer_needles(child, out, seen)
+    elif isinstance(value, (list, tuple)):
+        for child in value[:80]:
+            _download_answer_needles(child, out, seen)
+    elif isinstance(value, (str, int, float)) and not isinstance(value, bool):
+        text = str(value).strip()
+        key = fold(text)
+        if text and len(text) <= 200 and key and key not in seen:
+            seen.add(key)
+            out.append(text)
+    return out
+
+
+def _clip_download_evidence(text: str, limit: int = 500) -> str:
+    text = str(text or "").replace("\r", "")
+    return text if len(text) <= limit else text[:limit - 3].rstrip() + "..."
+
+
+def _direct_download_evidence_lines(d: dict, answer) -> list[str]:
+    """Bounded verifier view of trusted byte-derived direct-document content (never script-returned rows)."""
+    lines = []
+    detail = []
+    if d.get("parse"):
+        detail.append(f"parse={d.get('parse')}")
+    for key in ("row_count", "column_count", "line_count"):
+        if isinstance(d.get(key), int) and not isinstance(d.get(key), bool):
+            detail.append(f"{key}={d[key]}")
+    headers = [str(h) for h in (d.get("headers") or [])[:20] if str(h)]
+    if headers:
+        detail.append("headers=" + json.dumps(headers, ensure_ascii=False))
+    if detail:
+        lines.append("    direct document structure: " + "; ".join(detail))
+    needles = _download_answer_needles(answer)
+    folded_needles = [fold(x) for x in needles]
+    content_lines = [str(x) for x in (d.get("content_lines") or []) if isinstance(x, str) and x.strip()]
+    chosen = []
+    for line in content_lines:
+        folded_line = fold(line)
+        if any(n and n in folded_line for n in folded_needles):
+            if line not in chosen:
+                chosen.append(line)
+        if len(chosen) >= 7:
+            break
+    for line in content_lines[:3]:  # headers/context are useful even when the answer line is not first
+        if line not in chosen:
+            chosen.insert(0 if not chosen else min(1, len(chosen)), line)
+        if len(chosen) >= 10:
+            break
+    if chosen:
+        lines.append("    byte-derived document lines (measured by Atlas, verbatim):")
+        used = 0
+        for i, line in enumerate(chosen[:10], 1):
+            shown = _clip_download_evidence(line, 500)
+            if used + len(shown) > 1800:
+                break
+            used += len(shown)
+            lines.append(f"      E{i}: {shown}")
+        return lines
+    content = str(d.get("content_text") or "")
+    excerpts = []
+    lowered = content.casefold()
+    for needle in needles:
+        pos = lowered.find(needle.casefold())
+        if pos < 0:
+            continue
+        excerpt = content[max(0, pos - 180):pos + len(needle) + 180]
+        if excerpt not in excerpts:
+            excerpts.append(excerpt)
+        if len(excerpts) >= 3:
+            break
+    if excerpts:
+        lines.append("    byte-derived document excerpts (measured by Atlas, verbatim):")
+        for i, excerpt in enumerate(excerpts, 1):
+            lines.append(f"      X{i}: {_clip_download_evidence(excerpt, 500)}")
+    return lines
+
+
 def _downloads_text(res: dict) -> str:
-    rows = [json.dumps({k: d.get(k) for k in DOWNLOAD_KEYS + ("final_url",)}, ensure_ascii=False)
-            for d in res.get("downloads") or [] if isinstance(d, dict)]
-    return ("Downloads (measured by Atlas from the downloaded bytes and headers):\n  " + "\n  ".join(rows) + "\n"
+    rows = []
+    for d in res.get("downloads") or []:
+        if not isinstance(d, dict):
+            continue
+        row = json.dumps({k: d.get(k) for k in DOWNLOAD_KEYS + ("final_url",)}, ensure_ascii=False)
+        extra = _direct_download_evidence_lines(d, res.get("answer")) if d.get("direct") else []
+        rows.append("  " + row + ("\n" + "\n".join(extra) if extra else ""))
+    return ("Downloads (measured by Atlas from the downloaded bytes and headers):\n" + "\n".join(rows) + "\n"
             if rows else "")
 
 
@@ -2097,8 +2214,21 @@ def download_values(res: dict) -> set[str]:
     The script's own return value never feeds this set; guard() keeps scripts away from the records."""
     out = set()
     for d in res.get("downloads") or []:
-        if isinstance(d, dict):
-            out |= {fold(str(d[k])) for k in DOWNLOAD_KEYS if d.get(k) not in (None, "")}
+        if not isinstance(d, dict):
+            continue
+        out |= {fold(str(d[k])) for k in DOWNLOAD_KEYS if d.get(k) not in (None, "")}
+        # Direct-document parsing happens inside trusted runtime code before the sandboxed bytes are deleted.
+        # Only these measured byte-derived values may ground a script answer; rows/records returned to model code
+        # never re-enter the evidence set.
+        if d.get("direct") and isinstance(d.get("content_text"), str) and d["content_text"]:
+            out.add(fold(d["content_text"]))
+        for key in ("content_values", "content_lines", "headers"):
+            for value in d.get(key) or []:
+                if isinstance(value, str) and value:
+                    out.add(fold(value))
+        for key in ("row_count", "column_count", "line_count"):
+            if isinstance(d.get(key), int) and not isinstance(d.get(key), bool):
+                out.add(fold(str(d[key])))
     return out
 
 
@@ -2628,8 +2758,29 @@ def computation_error(res: dict, site: str, schema: dict | None = None) -> str |
 
 def raw_download_values(res: dict) -> list[str]:
     """download_values before case folding: URL/filename claims compare case-preserving (contract M5)."""
-    return [str(d[k]) for d in res.get("downloads") or [] if isinstance(d, dict)
-            for k in DOWNLOAD_KEYS if d.get(k) not in (None, "")]
+    out = [str(d[k]) for d in res.get("downloads") or [] if isinstance(d, dict)
+           for k in DOWNLOAD_KEYS if d.get(k) not in (None, "")]
+    for d in res.get("downloads") or []:
+        if not isinstance(d, dict) or not d.get("direct"):
+            continue
+        for key in ("content_values", "content_lines", "headers"):
+            out.extend(value for value in (d.get(key) or []) if isinstance(value, str) and value)
+        for key in ("row_count", "column_count", "line_count"):
+            if isinstance(d.get(key), int) and not isinstance(d.get(key), bool):
+                out.append(str(d[key]))
+    return out
+
+
+def download_texts(res: dict) -> list[str]:
+    """Harness-measured direct-document text blobs/lines for substring and numeric grounding."""
+    out = []
+    for d in res.get("downloads") or []:
+        if not isinstance(d, dict) or not d.get("direct"):
+            continue
+        if isinstance(d.get("content_text"), str) and d["content_text"]:
+            out.append(d["content_text"])
+        out.extend(x for x in (d.get("content_lines") or []) if isinstance(x, str) and x.strip())
+    return out
 
 
 def raw_evidence_quotes(res: dict) -> list[str]:
@@ -2654,6 +2805,7 @@ def _grounded(v: str, res: dict, page: str, dl: set[str]) -> bool:
         final_title_folded=res.get("final_title") or "", download_vals=dl,
         evidence_quotes=evidence_quotes(res), page_url=page_url,
         raw_download_vals=raw_download_values(res), raw_evidence_quotes=raw_evidence_quotes(res),
+        download_texts=download_texts(res),
         attribute_values=res.get("final_attributes"), attribute_details=res.get("final_attribute_details"),
         page_snapshots=res.get("page_snapshots"), page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
         network_json=res.get("network_json"), allowed_host=urlparse(page_url or "").netloc)
@@ -3145,6 +3297,7 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
         final_links=res.get("final_links"), final_title_folded=res.get("final_title") or "",
         download_vals=dl, evidence_quotes=quotes, schema=schema, page_url=res.get("final_url"),
         raw_download_vals=raw_download_values(res), raw_evidence_quotes=raw_evidence_quotes(res),
+        download_texts=download_texts(res),
         attribute_values=res.get("final_attributes"), attribute_details=res.get("final_attribute_details"),
         page_snapshots=res.get("page_snapshots"),
         page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
@@ -3168,6 +3321,7 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
             page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
             network_json=res.get("network_json"), allowed_host=auth.split(site)[0], notes_out=notes,
             raw_download_vals=raw_download_values(res), raw_evidence_quotes=raw_evidence_quotes(res),
+            download_texts=download_texts(res),
             control_states=res.get("final_control_states") or res.get("control_states"),
             json_matches_out=json_matches)
         if why:
@@ -8291,6 +8445,11 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 out["errors"].append(f"no active map for signed-in key {site}: automap maps anonymous sites only "
                                      "(map this login state first)")
                 return done()
+        elif direct_document_url(start):
+            # A direct CSV/TXT/JSON leaf has no navigable DOM template to reuse. Crawling it only trips the
+            # browser's download path; the audited download_url runtime is the intended extraction path.
+            out["automap"] = {"mapped": False, "skipped": "direct_document"}
+            mapless_live = True
         else:
             prewarm_worker_once()  # Chromium launch overlaps automap and the writer call
             t = time.perf_counter()

@@ -1832,7 +1832,7 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
                               parsed_number: Any = _PARSE_UNSET, raw_downloads: Any = None,
                               raw_quotes: Any = None, matches_out: list[dict] | None = None,
                               json_matches_out: list[dict] | None = None,
-                              need_note: bool = True) -> tuple[bool, str | None]:
+                              need_note: bool = True, download_texts: Any = None) -> tuple[bool, str | None]:
     """Ground one scalar and, when the verifier cannot see that source directly, explain it.
 
     A URL claim is compared case-preserving against EVERY source (visible text, hrefs, attributes, input values,
@@ -1864,8 +1864,16 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
         if any(_url_values_equal(text, raw, final_base)
                for raw in _raw_strings(raw_downloads) + _raw_strings(raw_quotes)):
             return True, None
-    elif folded in downloads or folded in quotes:
-        return True, None
+    else:
+        download_hit = folded in downloads
+        if not download_hit:
+            text_blobs = _raw_strings(download_texts)
+            if parsed_number is not None:
+                download_hit = any(_numeric_in_text(parsed_number, blob) for blob in text_blobs)
+            elif text_blobs:
+                download_hit = any(folded in fold_text(blob) for blob in text_blobs)
+        if download_hit or folded in quotes:
+            return True, None
 
     for evidence in evidence_pages:
         where = evidence["url"] or "the final page"
@@ -2004,7 +2012,8 @@ def validate_value_grounding(value: Any, page_text_folded: str, final_links: lis
                              page_snapshots_truncated: bool = False, network_json: Any = None,
                              allowed_host: str | None = None, raw_download_vals: Any = None,
                              raw_evidence_quotes: Any = None, context: str = "value",
-                             json_matches_out: list[dict] | None = None) -> tuple[bool, str | None]:
+                             json_matches_out: list[dict] | None = None,
+                             download_texts: Any = None) -> tuple[bool, str | None]:
     """Ground one scalar against the same captured evidence as record fields.
 
     Returns (grounded, verifier note). The note is present only for evidence the verifier does not see in the
@@ -2018,7 +2027,7 @@ def validate_value_grounding(value: Any, page_text_folded: str, final_links: lis
     rows = network_json_scalars(network_json, page_url)
     return _value_grounding_in_pages(str(value), pages, downloads, quotes, context, rows,
                                      raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes,
-                                     json_matches_out=json_matches_out)
+                                     json_matches_out=json_matches_out, download_texts=download_texts)
 
 
 _STRICT_INTEGER_TEXT_RE = re.compile(r"[+-]?\d+")
@@ -2323,7 +2332,8 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                                raw_evidence_quotes: Any = None, notes_out: list[str] | None = None,
                                control_states: Any = None,
                                json_matches_out: list[dict] | None = None,
-                               allow_null_fields: bool = False) -> str | None:
+                               allow_null_fields: bool = False,
+                               download_texts: Any = None) -> str | None:
     """Validate structured records and require every scalar field value to be grounded in captured page data.
 
     Final-page text remains the baseline. Link titles/ARIA labels/alts/input values are exact-match evidence,
@@ -2386,7 +2396,7 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
         res_grounded, res_note = _value_grounding_in_pages(
             val_text, evidence_pages, downloads, quotes, ctx, network_rows, num,
             raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes,
-            json_matches_out=json_matches_out, need_note=want_note)
+            json_matches_out=json_matches_out, need_note=want_note, download_texts=download_texts)
         if val_text not in scalar_ground_cache and json_matches_out is None:
             scalar_ground_cache[val_text] = (res_grounded, res_note)
         elif val_text not in scalar_ground_cache and not (res_note and "json_exact_match:" in res_note):

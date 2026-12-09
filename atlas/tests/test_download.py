@@ -2,7 +2,9 @@
 a per-run sandbox dir that is deleted; metadata measured from the bytes and headers. Local HTTP server only."""
 import hashlib
 import http.server
+import json
 import os
+import urllib.parse
 import socket
 import threading
 
@@ -11,6 +13,8 @@ import pytest
 from atlas import rt
 
 PDF = b"%PDF-1.7\n" + b"x" * 5000 + b"\n%%EOF\n"
+CSV = ("Name,Population" + chr(10) + "Alabama,5024279" + chr(10) + "Alaska,733391" + chr(10)).encode()
+JSON_DOC = b'{"meta":{"name":"Example dataset","row_count":2}}'
 
 
 class _H(http.server.BaseHTTPRequestHandler):
@@ -18,7 +22,27 @@ class _H(http.server.BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        if self.path.startswith("/form.pdf"):
+        if self.path.startswith("/apportionment.csv"):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            self.send_header("Content-Length", str(len(CSV)))
+            self.end_headers()
+            self.wfile.write(CSV)
+        elif self.path.startswith("/meta.json"):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(JSON_DOC)))
+            self.end_headers()
+            self.wfile.write(JSON_DOC)
+        elif self.path == "/redirect-csv":
+            self.send_response(302)
+            self.send_header("Location", "/apportionment.csv")
+            self.end_headers()
+        elif self.path == "/redirect-offhost":
+            self.send_response(302)
+            self.send_header("Location", "http://example.com/apportionment.csv")
+            self.end_headers()
+        elif self.path.startswith("/form.pdf"):
             self.send_response(200)
             self.send_header("Content-Type", "application/pdf")
             self.send_header("Content-Length", str(len(PDF)))
@@ -173,3 +197,121 @@ def test_egress_nets_setting_admits_only_the_named_non_private_range(monkeypatch
     for bad in ("10.0.0.2", "127.0.0.1", "169.254.169.254", "192.168.1.1", "::1"):
         with pytest.raises(RuntimeError):
             rt._public_ip(bad)  # never private, loopback or metadata, whatever the setting says
+
+
+
+def _allow_host(monkeypatch, server):
+    host = urllib.parse.urlsplit(server).netloc
+    monkeypatch.setenv("ATLAS_PARAMS", json.dumps({"__atlas_allowed_host": host}))
+    return host
+
+
+def test_download_url_parses_csv_and_detaches_model_visible_evidence(server, public_loopback, monkeypatch):
+    _allow_host(monkeypatch, server)
+    d = rt.download_url(_Page("a", ""), server + "/apportionment.csv", parse="csv")
+    assert d["rows"] == [["Name", "Population"], ["Alabama", "5024279"], ["Alaska", "733391"]]
+    assert d["records"][0] == {"Name": "Alabama", "Population": "5024279"}
+    assert d["filename"] == "apportionment.csv" and d["file_type"] == "csv" and d["direct"] is True
+    assert d["row_count"] == 2 and "5024279" in d["content_values"]
+
+    d["content_values"].append("INVENTED-BY-MODEL")
+    d["headers"].append("INVENTED-HEADER")
+    recs = rt._dl_finish()
+    assert len(recs) == 1
+    assert "INVENTED-BY-MODEL" not in recs[0]["content_values"]
+    assert "INVENTED-HEADER" not in recs[0]["headers"]
+    assert "rows" not in recs[0] and "records" not in recs[0]  # convenience data is not receipt evidence
+
+
+def test_download_url_auto_detects_access_type_download_and_json(server, public_loopback, monkeypatch):
+    _allow_host(monkeypatch, server)
+    csv_doc = rt.download_url(_Page("a", ""), server + "/apportionment.csv?accessType=DOWNLOAD", parse="auto")
+    assert csv_doc["parse"] == "csv" and csv_doc["records"][1]["Name"] == "Alaska"
+    json_doc = rt.download_url(_Page("a", ""), server + "/meta.json", parse="auto")
+    assert json_doc["data"]["meta"]["name"] == "Example dataset"
+    assert "row_count" in json_doc["content_values"] and "2" in json_doc["content_values"]
+    rt._dl_finish()
+
+
+def test_download_url_same_host_redirect_is_allowed_and_offhost_redirect_is_blocked(server, public_loopback, monkeypatch):
+    _allow_host(monkeypatch, server)
+    d = rt.download_url(_Page("a", ""), server + "/redirect-csv", parse="csv")
+    assert d["final_url"] == server + "/apportionment.csv" and d["records"][0]["Population"] == "5024279"
+    rt._dl_finish()
+    with pytest.raises(RuntimeError, match="outside the allowed host scope"):
+        rt.download_url(_Page("a", ""), server + "/redirect-offhost", parse="csv")
+    rt._dl_finish()
+
+
+def test_download_url_initial_url_outside_scope_is_blocked_before_network(server, public_loopback, monkeypatch):
+    _allow_host(monkeypatch, server)
+    with pytest.raises(RuntimeError, match="outside the allowed host scope"):
+        rt.download_url(_Page("a", ""), "http://example.com/apportionment.csv", parse="csv")
+
+
+def test_downloaded_csv_values_ground_and_invented_values_fail(server, public_loopback, monkeypatch):
+    from atlas import contract, scriptgen
+
+    _allow_host(monkeypatch, server)
+    rt.download_url(_Page("a", ""), server + "/apportionment.csv", parse="csv")
+    res = {"downloads": rt._dl_finish()}
+    vals = scriptgen.download_values(res)
+    raw = scriptgen.raw_download_values(res)
+    grounded, _note = contract.validate_value_grounding(
+        "5024279", "", download_vals=vals, raw_download_vals=raw, page_url=server + "/apportionment.csv")
+    assert grounded is True
+    invented, _note = contract.validate_value_grounding(
+        "9999999", "", download_vals=vals, raw_download_vals=raw, page_url=server + "/apportionment.csv")
+    assert invented is False
+    row_grounded, _note = contract.validate_value_grounding(
+        "Alabama,5024279", "", download_vals=vals, raw_download_vals=raw, page_url=server + "/apportionment.csv")
+    assert row_grounded is True  # the raw CSV line itself is bounded byte evidence
+
+
+def test_leaf_run_records_direct_csv_provenance_and_sandbox_cleanup(server, public_loopback, monkeypatch):
+    pw = pytest.importorskip("playwright.sync_api")
+    _allow_host(monkeypatch, server)
+    url = server + "/apportionment.csv"
+    ns = dict(vars(rt))
+    exec(  # noqa: S102 - a leaf-shaped local fixture script, not model code
+        "def run(page, params=None):\n"
+        f"    doc = download_url(page, {url!r}, parse='csv')\n"
+        "    row = next(r for r in doc['records'] if r['Name'] == 'Alabama')\n"
+        "    return row['Population']\n",
+        ns,
+    )
+    with pw.sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        try:
+            out = rt.run_in_browser(browser, ns["run"])
+        finally:
+            browser.close()
+    assert out["error"] is None and out["answer"] == "5024279"
+    assert out["final_url"] == url and url in out["visited_urls"]
+    assert len(out["downloads"]) == 1
+    receipt = out["downloads"][0]
+    assert receipt["direct"] is True and receipt["sha256"] == hashlib.sha256(CSV).hexdigest()
+    assert "5024279" in receipt["content_values"] and "Alabama,5024279" in receipt["content_lines"]
+    assert not rt._DL_STATE["dir"] and rt._DL_STATE["records"] == []
+
+
+def test_direct_document_text_grounds_numeric_formatting_and_verbatim_phrases():
+    from atlas import contract
+
+    blob = 'Name,Population\nAlabama,"5,024,279"\nNote alpha beta gamma\n'
+    assert contract.validate_value_grounding("5024279", "", download_texts=[blob])[0] is True
+    assert contract.validate_value_grounding("beta gamma", "", download_texts=[blob])[0] is True
+    assert contract.validate_value_grounding("beta delta", "", download_texts=[blob])[0] is False
+
+
+def test_verifier_download_view_shows_measured_csv_context_not_model_rows():
+    from atlas import scriptgen
+
+    receipt = {"filename": "data.csv", "extension": "csv", "file_type": "csv", "content_type": "text/csv",
+               "size_bytes": 30, "sha256": "abc", "final_url": "https://x.test/data.csv", "direct": True,
+               "parse": "csv", "row_count": 1, "headers": ["Name", "Population"],
+               "content_lines": ["Name,Population", "Alabama,5024279"],
+               "content_values": ["Name", "Population", "Alabama", "5024279"]}
+    text = scriptgen._downloads_text({"answer": "5024279", "downloads": [receipt]})
+    assert "byte-derived document lines" in text and "Alabama,5024279" in text
+    assert "rows" not in text and "records" not in text
