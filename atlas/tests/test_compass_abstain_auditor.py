@@ -99,6 +99,30 @@ def test_audit_alternative_leaf_path_completes_through_normal_verification():
     assert result.metadata["abstain_audit"]["attempts"] == 1
 
 
+def test_finish_repair_prompt_quotes_exact_refusal_before_audit():
+    bad_finish = {"actions": [
+        leaf(),
+        finish("bad-finish", {"answer": "planner literal"}, ["read"]),
+    ]}
+    repair = {"actions": [
+        {"type": "compute", "id": "repair-calc", "expression": "x + 1",
+         "inputs": {"x": "@read.output.price"}, "depends_on": ["read"]},
+        finish("repair-finish", {"answer": "@repair-calc.output"}, ["read", "repair-calc"], depends_on=["repair-calc"]),
+    ]}
+    fake = queue_planner([bad_finish, repair])
+
+    result = triage("read one.test and return price plus one", complete=fake,
+                    solve_step=lambda spec, model, **kw: receipt(spec, {"price": 7}),
+                    plan_reuse=False, max_abstain_audits=0)
+
+    assert result.status == "completed", result.reason
+    assert result.result == {"answer": 8}
+    assert len(fake.state["prompts"]) == 2
+    assert "finish_refusal_to_repair_exactly" in fake.state["prompts"][1]
+    assert "final result contains literal or ungrounded values" in fake.state["prompts"][1]
+    assert "ABSTAIN AUDITOR" not in fake.state["systems"][1]
+
+
 def test_audit_compute_rewrite_uses_verified_receipts_without_new_leaf():
     initial = {"actions": [
         leaf(),
