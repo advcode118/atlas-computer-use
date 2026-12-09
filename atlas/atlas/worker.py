@@ -218,8 +218,8 @@ def _drop_session(sessions: dict[str, tuple[Any, Any, str]], closed_sessions: se
     return bool(entry)
 
 
-def _new_session(browser, storage_state: str | dict | None = None) -> tuple[Any, Any]:
-    ctx = browser.new_context(user_agent=TRUSTED_RT.UA,
+def _new_session(browser, storage_state: str | dict | None = None, static_dom: bool = False) -> tuple[Any, Any]:
+    ctx = browser.new_context(user_agent=TRUSTED_RT.UA, java_script_enabled=not static_dom,
                               **({"storage_state": storage_state} if storage_state else {}))
     try:
         return ctx, ctx.new_page()
@@ -337,7 +337,13 @@ def _serve() -> None:
                                                 ctx, page, _bound_identity = entry
                                             ephemeral_ctx = None
                                         else:
-                                            ctx, page = _new_session(browser, storage_state_value)
+                                            try:
+                                                worker_params = json.loads(os.environ.get("ATLAS_PARAMS") or "{}")
+                                            except (TypeError, ValueError):
+                                                worker_params = {}
+                                            static_cfg = worker_params.get("__atlas_static_first") if isinstance(worker_params, dict) else None
+                                            static_dom = bool(isinstance(static_cfg, dict) and static_cfg.get("enabled"))
+                                            ctx, page = _new_session(browser, storage_state_value, static_dom=static_dom)
                                             ephemeral_ctx = ctx
                                         try:
                                             res = TRUSTED_RT.run_in_browser(

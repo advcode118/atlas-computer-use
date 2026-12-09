@@ -2707,6 +2707,270 @@ def _compute_operation(op, entries, *, unit="", precision=2):
     return default, computed
 
 
+# Static-first document execution. The harness preflights a read-only leaf with plain GETs; when the static HTML is
+# enough, this runtime serves every main-frame document from the same plain-GET policy and disables page JavaScript.
+# Extraction still runs in Chromium, so selectors, innerText and visibility semantics are the browser's own.
+STATIC_FIRST_MAX_BYTES = 3 * 1024 * 1024
+STATIC_FIRST_REDIRECT_STATUSES = {301, 302, 303, 307, 308}
+STATIC_FIRST_ROBOTS_CACHE = {}
+STATIC_FIRST_ROBOTS_TTL_S = 120.0
+
+
+class _StaticNoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _static_hostport(url, default_port=True):
+    try:
+        parts = urllib.parse.urlsplit(str(url or ""))
+        host = (parts.hostname or "").lower().rstrip(".")
+        port = parts.port
+    except (TypeError, ValueError):
+        return "", None
+    if not host:
+        return "", None
+    if port is None and default_port:
+        port = 443 if parts.scheme.lower() == "https" else 80 if parts.scheme.lower() == "http" else None
+    return host, port
+
+
+def _static_scope_entries(cfg):
+    entries = []
+    for raw in cfg.get("hosts") or []:
+        text = str(raw or "").strip()
+        if not text:
+            continue
+        wildcard = text.startswith("*.")
+        if wildcard:
+            text = text[2:]
+        parsed = urllib.parse.urlsplit(text if "://" in text else "//" + text)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        if not host:
+            continue
+        try:
+            port = parsed.port
+        except ValueError:
+            continue
+        item = (host, port, wildcard)
+        if item not in entries:
+            entries.append(item)
+    return entries
+
+
+def _static_host_allowed(url, cfg):
+    try:
+        parts = urllib.parse.urlsplit(str(url or ""))
+    except ValueError:
+        return False
+    if parts.scheme.lower() not in ("http", "https") or parts.username or parts.password:
+        return False
+    host, port = _static_hostport(url)
+    if not host or port is None:
+        return False
+    for allowed_host, allowed_port, wildcard in _static_scope_entries(cfg):
+        host_ok = host.endswith("." + allowed_host) if wildcard else host == allowed_host
+        port_ok = allowed_port is None or int(allowed_port) == int(port)
+        if host_ok and port_ok:
+            return True
+    return False
+
+
+def _static_loopback_host(host):
+    if str(host or "").lower() == "localhost":
+        return True
+    try:
+        return __import__("ipaddress").ip_address(str(host or "").strip("[]")).is_loopback
+    except ValueError:
+        return False
+
+
+def _static_opener(allow_local=False):
+    handlers = [urllib.request.ProxyHandler({}), _StaticNoRedirect()]
+    if not allow_local:
+        handlers.extend([_CheckedHTTP(), _CheckedHTTPS()])
+    return urllib.request.build_opener(*handlers)
+
+
+def _static_decode(body, content_type=""):
+    import codecs
+    data = bytes(body or b"")
+    encoding = ""
+    match = re.search(r"(?:^|;)\s*charset\s*=\s*([^;\s]+)", str(content_type or ""), re.I)
+    if match:
+        encoding = match.group(1).strip("\"'").lower()
+    if not encoding:
+        if data.startswith(codecs.BOM_UTF8):
+            encoding = "utf-8"
+        elif data.startswith(codecs.BOM_UTF16_LE) or data.startswith(codecs.BOM_UTF16_BE):
+            encoding = "utf-16"
+        else:
+            head = data[:4096].decode("ascii", errors="ignore")
+            meta = re.search(r"<meta\b[^>]*(?:charset\s*=\s*[\"']?([\w.-]+)|content\s*=\s*[\"'][^\"']*charset\s*=\s*([\w.-]+))", head, re.I)
+            if meta:
+                encoding = (meta.group(1) or meta.group(2) or "").lower()
+    for enc in (encoding or "utf-8", "utf-8"):
+        try:
+            return data.decode(enc, errors="replace")
+        except (LookupError, UnicodeError):
+            continue
+    return data.decode("utf-8", errors="replace")
+
+
+def _static_robots_allows(url, cfg, opener):
+    """robots.txt for static GETs; unreadable/missing robots allows, matching the existing preview policy."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+        origin = urllib.parse.urlunsplit((parts.scheme, parts.netloc, "", "", ""))
+        robots_url = origin + "/robots.txt"
+    except Exception:  # noqa: BLE001
+        return False
+    now = time.monotonic()
+    cached = STATIC_FIRST_ROBOTS_CACHE.get(robots_url)
+    if cached and now - cached[0] < STATIC_FIRST_ROBOTS_TTL_S:
+        body = cached[1]
+    else:
+        body = ""
+        try:
+            req = urllib.request.Request(robots_url, method="GET", headers={"User-Agent": UA})
+            try:
+                resp = opener.open(req, timeout=min(4.0, float(cfg.get("timeout") or 10.0)))
+            except urllib.error.HTTPError as e:
+                resp = e
+            with resp:
+                if getattr(resp, "status", getattr(resp, "code", 200)) == 200:
+                    body = _static_decode(resp.read(65536), resp.headers.get("Content-Type") or "")
+                else:
+                    body = ""
+        except Exception:  # noqa: BLE001 - an unreadable robots.txt is treated as absent by the crawler too
+            body = ""
+        STATIC_FIRST_ROBOTS_CACHE[robots_url] = (now, body)
+        if len(STATIC_FIRST_ROBOTS_CACHE) > 200:
+            for key, _row in sorted(STATIC_FIRST_ROBOTS_CACHE.items(), key=lambda item: item[1][0])[:50]:
+                STATIC_FIRST_ROBOTS_CACHE.pop(key, None)
+    if not body:
+        return True
+    try:
+        from urllib.robotparser import RobotFileParser
+        parser = RobotFileParser()
+        parser.parse(str(body).splitlines())
+        return bool(parser.can_fetch("*", url))
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def static_fetch_once(url, cfg):
+    """One plain GET, never a redirect follow. Host scope and every connection obey the same public-egress policy."""
+    url = str(url or "")
+    if not _static_host_allowed(url, cfg):
+        raise RuntimeError("STATIC_FIRST_BLOCKED: URL is outside the allowed host scope")
+    host, _port = _static_hostport(url)
+    opener = _static_opener(allow_local=bool(cfg.get("allow_local")) and _static_loopback_host(host))
+    if not _static_robots_allows(url, cfg, opener):
+        raise RuntimeError("STATIC_FIRST_ROBOTS: robots.txt disallows this URL")
+    headers = {
+        "User-Agent": UA,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+    req = urllib.request.Request(url, method="GET", headers=headers)
+    try:
+        try:
+            resp = opener.open(req, timeout=float(cfg.get("timeout") or 10.0))
+        except urllib.error.HTTPError as e:
+            resp = e
+        with resp:
+            status = int(getattr(resp, "status", getattr(resp, "code", 0)) or 0)
+            raw_headers = {str(k).lower(): str(v) for k, v in resp.headers.items()}
+            declared = raw_headers.get("content-length")
+            if declared and declared.isdigit() and int(declared) > STATIC_FIRST_MAX_BYTES:
+                raise RuntimeError(f"STATIC_FIRST_TOO_LARGE: {declared} bytes")
+            body = resp.read(STATIC_FIRST_MAX_BYTES + 1)
+            if len(body) > STATIC_FIRST_MAX_BYTES:
+                raise RuntimeError(f"STATIC_FIRST_TOO_LARGE: over {STATIC_FIRST_MAX_BYTES} bytes")
+    except RuntimeError:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise RuntimeError(f"STATIC_FIRST_FETCH: {type(e).__name__}: {str(e)[:160]}") from e
+    import hashlib
+    ctype = raw_headers.get("content-type", "")
+    return {"url": url, "status": status, "headers": raw_headers, "content_type": ctype,
+            "body": body, "text": _static_decode(body, ctype), "bytes": len(body),
+            "sha256": hashlib.sha256(body).hexdigest()}
+
+
+def static_fetch_resolve(url, cfg, max_hops=10):
+    """Resolve a document GET redirect chain manually; every hop is authorized and robots-checked before use."""
+    chain, rows = [], []
+    current = str(url or "")
+    seen = set()
+    for _ in range(max_hops + 1):
+        if current in seen:
+            raise RuntimeError("STATIC_FIRST_REDIRECT_LOOP")
+        seen.add(current)
+        row = static_fetch_once(current, cfg)
+        rows.append(row)
+        chain.append(current)
+        location = row["headers"].get("location") if row["status"] in STATIC_FIRST_REDIRECT_STATUSES else None
+        if not location:
+            break
+        if len(rows) > max_hops:
+            raise RuntimeError("STATIC_FIRST_REDIRECTS: too many hops")
+        current = urllib.parse.urljoin(current, location)
+    final = rows[-1]
+    return {"initial_url": str(url or ""), "final_url": str(final.get("url") or current),
+            "status": final.get("status"), "content_type": final.get("content_type") or "",
+            "headers": final.get("headers") or {}, "body": final.get("body") or b"",
+            "text": final.get("text") or "", "bytes": final.get("bytes") or 0,
+            "sha256": final.get("sha256") or "", "redirect_chain": chain, "responses": rows}
+
+
+def _static_first_config(env=None):
+    source = __import__("os").environ if env is None else env
+    try:
+        params = json.loads(source.get("ATLAS_PARAMS") or "{}")
+    except Exception:  # noqa: BLE001
+        return None
+    cfg = params.get("__atlas_static_first") if isinstance(params, dict) else None
+    return dict(cfg) if isinstance(cfg, dict) and cfg.get("enabled") else None
+
+
+def _install_static_first_routes(ctx, cfg):
+    """Serve main-frame documents from plain GETs; every other resource stays offline in the static DOM run."""
+    state = {"documents": [], "errors": []}
+
+    def _document(route):
+        request = route.request
+        try:
+            if request.resource_type != "document":
+                return route.abort()
+            if str(request.method or "GET").upper() != "GET":
+                state["errors"].append({"url": str(request.url or ""), "error": "non-GET document aborted"})
+                return route.abort()
+            row = static_fetch_once(str(request.url or ""), cfg)
+            headers = {}
+            for key, value in (row.get("headers") or {}).items():
+                if key.lower() in {"content-length", "content-encoding", "transfer-encoding", "connection"}:
+                    continue
+                headers[key] = value
+            status = int(row.get("status") or 0)
+            body = b"" if status in STATIC_FIRST_REDIRECT_STATUSES else (row.get("body") or b"")
+            state["documents"].append({"url": row.get("url"), "status": status, "sha256": row.get("sha256"),
+                                       "content_type": row.get("content_type"), "bytes": row.get("bytes")})
+            del state["documents"][:-50]
+            return route.fulfill(status=status, headers=headers, body=body)
+        except Exception as e:  # noqa: BLE001 - a static miss must become a browser fallback, never content
+            state["errors"].append({"url": str(getattr(request, "url", "") or ""),
+                                    "error": f"{type(e).__name__}: {str(e)[:160]}"})
+            try:
+                return route.abort()
+            except Exception:  # noqa: BLE001
+                return None
+
+    ctx.route("**/*", _document)
+    return state
+
+
 def launch_chromium(pw, **kwargs):
     """Headless Chromium on the full build (new headless) by default: some sites 403 the headless shell
     (openjdk.org, 8 Dec). ATLAS_BROWSER_CHANNEL='' keeps the shell; a missing full build falls back to it."""
@@ -2814,6 +3078,8 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
     out = {"answer": None, "error": None, "final_url": None}
     persistent = session_ctx is not None and session_page is not None
     page = session_page if persistent else None
+    static_cfg = _static_first_config(env)
+    static_state = None
     if (str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold() == "external_commit"
             and env.get("ATLAS_COMMIT_APPROVED") != "1"):
         out["error"] = "COMMIT_BLOCKED: external_commit requires explicit approval"
@@ -2823,12 +3089,15 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         ctx = session_ctx
     else:
         ss = env.get("ATLAS_STORAGE_STATE")  # signed-in runs: cookies from a temp file
-        ctx = browser.new_context(user_agent=UA, **({"storage_state": ss} if ss else {}))
+        ctx = browser.new_context(user_agent=UA, java_script_enabled=not bool(static_cfg),
+                                  **({"storage_state": ss} if ss else {}))
     blocked = []
     form_nav_events = []
     nav_listener = req_listener = network_listener = response_listener = None
     snapshot_listeners = []
     try:
+        if static_cfg:
+            static_state = _install_static_first_routes(ctx, static_cfg)
         ctx._atlas_block_media = env.get("ATLAS_BLOCK_MEDIA", "1") == "1"
         if ctx._atlas_block_media and not getattr(ctx, "_atlas_media_route_installed", False):
             media_context_ref = __import__("weakref").ref(ctx)
@@ -3875,6 +4144,18 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             ctx._atlas_form_nav_sink = None
         if not persistent or not keep_open:
             ctx.close()
+    if static_cfg:
+        provenance = {"mode": "static_dom", "documents": list((static_state or {}).get("documents") or [])}
+        if (static_state or {}).get("errors"):
+            provenance["errors"] = list(static_state.get("errors") or [])[:20]
+        final_url = str(out.get("final_url") or "")
+        for row in reversed(provenance["documents"]):
+            if row.get("url") and final_url and str(row.get("url")).split("#", 1)[0] == final_url.split("#", 1)[0]:
+                provenance["final_document"] = dict(row)
+                break
+        if provenance.get("final_document") is None and provenance["documents"]:
+            provenance["final_document"] = dict(provenance["documents"][-1])
+        out["static_first"] = provenance
     out["session_alive"] = bool(persistent and keep_open and page is not None and not page.is_closed())
     return out
 # --- end helpers ---

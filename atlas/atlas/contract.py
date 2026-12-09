@@ -4225,6 +4225,11 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
             evidence["external_status"] = external_block.get("status")
         if external_block.get("url"):
             evidence["external_url"] = external_block.get("url")
+    static_provenance = view.get("static_first") if isinstance(view.get("static_first"), dict) else None
+    if static_provenance is None and isinstance(out.get("static_first"), dict):
+        static_provenance = out.get("static_first")
+    if isinstance(static_provenance, dict):
+        evidence["static_first"] = json.loads(json.dumps(static_provenance, ensure_ascii=False))
     timing = out.get("timing_s")
     external = out.get("external")
 

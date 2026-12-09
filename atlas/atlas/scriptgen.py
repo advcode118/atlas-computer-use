@@ -48,7 +48,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import auth, compiled, contract, det_listing, drift, llm, lookup, sandbox_proxy, siteprobe, store
+from . import auth, compiled, contract, det_listing, drift, llm, lookup, sandbox_proxy, siteprobe, static_first, store
 from . import rt as rt_impl
 from .actions import catalog
 from .codegen import classify
@@ -7302,6 +7302,73 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     note_request_audit({})
         pending_runs.clear()
 
+    static_preflight_box = {"done": False, "result": None}
+    static_fallback_run_s = [0.0]
+
+    def static_preflight():
+        if not static_preflight_box["done"]:
+            static_preflight_box["done"] = True
+            try:
+                static_preflight_box["result"] = static_first.preflight(spec, site=site)
+            except Exception as e:  # noqa: BLE001 - preflight uncertainty is always a browser run
+                static_preflight_box["result"] = {"eligible": False, "reason": f"preflight error: {type(e).__name__}: {e}"}
+        return static_preflight_box["result"] or {}
+
+    def dispatch_execute(path, run_params):
+        if spec.session_id or spec.effect_class != "read_only" or commit_approved:
+            return execute(Path(path), key=site, params=run_params, session_id=spec.session_id,
+                           effect_class=spec.effect_class, commit_approved=commit_approved,
+                           max_external_operations=max_external_operations)
+        if max_external_operations is not None:
+            # The browser's write guard recognises benign POST search forms only on a declared read_only
+            # step, so the allowance must travel with its effect class (never an unset/unknown one).
+            return execute(Path(path), key=site, params=run_params, effect_class=spec.effect_class,
+                           max_external_operations=max_external_operations)
+        # keep legacy execute(path, key=..., params=...) test doubles fully compatible
+        extra = _accepted_kwargs(execute, {"effect_class": spec.effect_class})
+        return execute(Path(path), key=site, params=run_params, **extra)
+
+    def dispatch_static_then_browser(path, run_params):
+        """One optional static-DOM execution, transparently redispatched live unless code grounding already passes."""
+        pf = static_preflight()
+        cfg = pf.get("config") if isinstance(pf, dict) else None
+        if not isinstance(cfg, dict) or not cfg.get("enabled"):
+            return dispatch_execute(path, run_params)
+        if pf.get("external_block"):
+            res = static_first.external_result(pf, task_start_url=start or spec.start_url or "")
+            res["static_first_preflight"] = {k: pf.get(k) for k in
+                                             ("eligible", "reason", "status", "final_url", "sha256", "redirect_chain")}
+            return res
+        if not pf.get("eligible"):
+            return dispatch_execute(path, run_params)
+        static_params = dict(run_params or {})
+        static_params["__atlas_static_first"] = dict(cfg)
+        static_res = dispatch_execute(path, static_params)
+        if not isinstance(static_res, dict):
+            return dispatch_execute(path, run_params)
+        static_res["static_first_preflight"] = {k: pf.get(k) for k in
+                                                ("eligible", "reason", "status", "final_url", "sha256", "redirect_chain")}
+        if static_res.get("external_block"):
+            return static_res
+        static_error = str(static_res.get("error") or "")
+        static_why = None if static_error else grounding(static_res, site, spec)
+        if not static_error and static_why is None:
+            return static_res
+        # A static miss is not a writer signal: the same script gets its ordinary live-browser chance first.
+        note_request_audit(static_res)
+        for call in static_res.get("script_calls") or []:
+            if call not in script_calls_all:
+                script_calls_all.append(call)
+        try:
+            static_fallback_run_s[0] += float(static_res.get("run_s") or static_res.get("wall_s") or 0.0)
+        except (TypeError, ValueError):
+            pass
+        reason = static_error or static_why or "static extraction incomplete"
+        out.setdefault("static_first_fallbacks", []).append({
+            "reason": " ".join(reason.split())[:240], "run_s": static_res.get("run_s"),
+            "preflight": static_res.get("static_first_preflight")})
+        return dispatch_execute(path, run_params)
+
     def run(path, params=None, fut=None):
         if fut is None:
             _check_deadline("a script run")  # a speculative run already started; waiting for it starts nothing
@@ -7327,18 +7394,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                        "mutation_repeat_blocked": True}
             elif fut:
                 res = fut.result()
-            elif spec.session_id or spec.effect_class != "read_only" or commit_approved:
-                res = execute(Path(path), key=site, params=params, session_id=spec.session_id,
-                              effect_class=spec.effect_class, commit_approved=commit_approved,
-                              max_external_operations=max_external_operations)
-            elif max_external_operations is not None:
-                # The browser's write guard recognises benign POST search forms only on a declared read_only
-                # step, so the allowance must travel with its effect class (never an unset/unknown one).
-                res = execute(Path(path), key=site, params=params, effect_class=spec.effect_class,
-                              max_external_operations=max_external_operations)
-            else:  # keep legacy execute(path, key=..., params=...) test doubles fully compatible
-                extra = _accepted_kwargs(execute, {"effect_class": spec.effect_class})
-                res = execute(Path(path), key=site, params=params, **extra)
+            else:
+                res = dispatch_static_then_browser(path, params)
         except Exception as e:
             if not is_mutating:
                 note_request_audit({}, log_lost=True)
@@ -7360,7 +7417,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         res["_raw_answer"] = res.get("answer")
         res["answer"] = clean_answer(res.get("answer"))
         tick("exec", t)  # for a speculative run: only the time still spent waiting for it
-        timing["browser_run"] = round(timing.get("browser_run", 0.0) + (res.get("run_s") or 0.0), 3)
+        timing["browser_run"] = round(timing.get("browser_run", 0.0) + (res.get("run_s") or 0.0)
+                                      + static_fallback_run_s[0], 3)
+        static_fallback_run_s[0] = 0.0
         out["last_run"] = res
         return res
 
