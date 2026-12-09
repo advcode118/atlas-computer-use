@@ -8,3 +8,6 @@ atlas/eval/compass_heldout_v1/compass_heldout_v1.sha256 -text
 atlas/eval/compass_heldout_v2/compass_heldout_v2.json -text
 atlas/eval/compass_heldout_v2/heldout_grader.py -text
 atlas/eval/compass_heldout_v2/compass_heldout_v2.sha256 -text
+atlas/eval/compass_heldout_v8/compass_heldout_v8.json -text
+atlas/eval/compass_heldout_v8/heldout_grader.py -text
+atlas/eval/compass_heldout_v8/compass_heldout_v8.sha256 -text

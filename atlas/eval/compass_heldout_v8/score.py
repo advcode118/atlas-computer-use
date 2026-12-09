@@ -30,7 +30,8 @@ def load(path: str, task_ids: list[str]) -> dict[int, dict[str, dict]]:
     passes: dict[int, dict[str, dict]] = {0: {}, 1: {}}
     for line in Path(path).read_text(encoding="utf-8").splitlines():
         row = json.loads(line)
-        if "passed" in row:
+        # A model-provider outage or a budget stop is not an attempt; the resumed row for that task counts instead.
+        if "passed" in row and row.get("harness_error") not in ("provider_unavailable", "budget_stop"):
             unit = passes[int(row.get("pass_index") or 0)]
             if row["task_id"] in unit:
                 raise SystemExit(f"{path}: duplicate {row['task_id']}")
