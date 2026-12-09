@@ -234,3 +234,24 @@ def test_positional_table_containers_are_structural_but_named_entities_are_not()
     assert eng._subject_mismatch_in_path_parts(["20", "cells", "0"]) is None
     assert eng._subject_mismatch_in_path_parts(["columns", "2"]) is None
     assert eng._subject_mismatch_in_path_parts(["norway", "0", "name"]) == "norway"
+
+
+def test_compound_container_with_goal_named_head_and_structural_tail_is_the_subject():
+    eng = engine.CompassEngine()
+    eng._goal_text = "Open /vlc/releases/ and the release-note pages; count the rows in the 2.2.x branch section."
+    assert eng._subject_mismatch_in_path_parts(["release_rows", "0", "name"]) is None
+    assert eng._subject_mismatch_in_path_parts(["norway_rows", "0", "name"]) == "norway_rows"
+    assert eng._subject_mismatch_in_path_parts(["rows_release", "0", "name"]) == "rows_release"
+
+
+def test_date_separator_swap_inside_a_numeric_date_stays_grounded_only_for_pure_dates():
+    eng = _engine("Extract the General Availability date in ISO format. Return ga_date.", {
+        "r": ("https://openjdk.org/projects/jdk/21/", "Extract GA date",
+              {"ga": "2023/09/19", "note": "Released 2023/09/19 GA"})})
+    assert _prov(eng, "date_iso(replace(r['ga'], '/', '-'))", {"r": "@r.output"}) == ("2023-09-19", "G")
+    assert _prov(eng, "replace(r['note'], '/', '-')", {"r": "@r.output"})[1] != "G"
+    assert _prov(eng, "replace(r['ga'], '/', 'x')", {"r": "@r.output"})[1] != "G"
+
+
+def test_split_accepts_python_maxsplit():
+    assert compute.evaluate("split(x, ':', 1)", {"x": "430:\tA: B"}) == ["430", "\tA: B"]

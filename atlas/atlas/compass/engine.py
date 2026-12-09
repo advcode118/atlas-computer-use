@@ -8787,6 +8787,11 @@ class CompassEngine:
             if normalized in _SUBJECT_STRUCTURAL_KEYS:
                 continue
             if not _subject_key_in_text(part, self._goal_text):
+                # "release_rows": a goal-named head plus a structural tail names the same subject as its head.
+                tokens = _subject_key_tokens(part)
+                if (len(tokens) >= 2 and tokens[-1] in _SUBJECT_STRUCTURAL_KEYS
+                        and _subject_key_in_text("_".join(tokens[:-1]), self._goal_text)):
+                    continue
                 return part
         return None
 

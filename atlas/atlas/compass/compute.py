@@ -330,6 +330,15 @@ def _whitespace_normalizing_replacement(old: Any, new: Any) -> bool:
 
 
 _ORDINAL_SUFFIXES = {"st", "nd", "rd", "th"}
+_DATE_SEPARATORS = {"/", "-", "."}
+_NUMERIC_DATE_RE = re.compile(r"\d{1,4}([/.-])\d{1,2}\1\d{1,4}")
+
+
+def _date_separator_swap(text: Any, old: Any, new: Any) -> bool:
+    """Whether a replace only swaps the separators of one purely numeric date (2023/09/19 -> 2023-09-19)."""
+    return (isinstance(text, str) and isinstance(old, str) and isinstance(new, str)
+            and old in _DATE_SEPARATORS and new in _DATE_SEPARATORS
+            and _NUMERIC_DATE_RE.fullmatch(text.strip()) is not None)
 
 
 def _ordinal_suffix_normalizing_replacement(text: Any, old: Any, new: Any, count: Any) -> bool:
@@ -499,8 +508,10 @@ def _whitespace_word_count(text: str) -> int:
     return count
 
 
-def split(x: Any, sep: Any = None) -> list[str]:
+def split(x: Any, sep: Any = None, maxsplit: Any = -1) -> list[str]:
     text = _text_value(x, "split")
+    if isinstance(maxsplit, bool) or not isinstance(maxsplit, int) or maxsplit < -1:
+        raise ComputeError("split maxsplit must be an integer >= -1")
     if sep is None:
         predicted = _whitespace_word_count(text)
     else:
@@ -511,7 +522,7 @@ def split(x: Any, sep: Any = None) -> list[str]:
         predicted = text.count(sep) + 1
     if predicted > _MAX_ITEMS:
         raise ComputeError("split output exceeds safety size limit")
-    return _check_size(text.split(sep))
+    return _check_size(text.split(sep, maxsplit))
 
 
 _MAX_WHERE_REGEX_PATTERN = 120
@@ -2212,7 +2223,7 @@ class OriginEvaluator:
             return _merge_origin_shapes([receiver_shape, *grounded_params]) if grounded_params else receiver_shape
         if new != "" and _origin_shape_state(new_shape) != "G":
             parameter_states = {_origin_shape_state(old_shape), _origin_shape_state(new_shape)}
-            if (_ordinal_suffix_normalizing_replacement(text, old, new, count)
+            if ((_ordinal_suffix_normalizing_replacement(text, old, new, count) or _date_separator_swap(text, old, new))
                     and parameter_states <= {"G", "C"}):
                 return receiver_shape
             return None
@@ -3672,6 +3683,10 @@ class ProvenanceEvaluator:
         except Exception:  # noqa: BLE001 - replacement behavior cannot be proven
             return "U"
         if result == text:
+            return receiver_shape
+        if (_date_separator_swap(text, old, new) and _shape_grounded(receiver_shape)
+                and all(_derive([shape]) != "U" for shape in (old_shape, new_shape))):
+            # 2023/09/19 -> 2023-09-19 rewrites only the separators of a numeric date: every digit is page data.
             return receiver_shape
         params = []
         if count_node is not None:
