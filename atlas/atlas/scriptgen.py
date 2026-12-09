@@ -5923,9 +5923,12 @@ def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> 
     vin = build_verifier_input(task, res, spec)
     max_out = 900 if isinstance(res.get("answer"), (dict, list)) else 500
     vj = {}
-    for _ in range(2):
-        v = _llm(model, VERIFIER, vin, what="verify", max_out=max_out, effort=_env_effort("ATLAS_VERIFY_EFFORT", "low"),
-                     tag=f"verify:{task.get('id', '')}")
+    for verify_try in range(2):
+        # Long answer_fields JSON is the common malformed-verdict failure. Keep the first response small,
+        # but give the one retry enough room to finish the required JSON instead of truncating it.
+        retry_max_out = max_out if verify_try == 0 else max_out * 2
+        v = _llm(model, VERIFIER, vin, what="verify", max_out=retry_max_out,
+                 effort=_env_effort("ATLAS_VERIFY_EFFORT", "low"), tag=f"verify:{task.get('id', '')}")
         spend(v, "verify_llm")
         vj = v["json"] if isinstance(v["json"], dict) and v["json"].get("verdict") in ("pass", "fail") else {}
         if vj:

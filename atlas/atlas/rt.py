@@ -177,6 +177,7 @@ ATLAS_DOM_API_JS = r"""(() => {
     const headRows = table.tHead ? table.tHead.rows.length : 0;
     if (headRows) n = Math.min(headRows, rows.length);
     else if (table.rows && table.rows[0] && [...table.rows[0].cells].every((c) => c.tagName === 'TH')) n = 1;
+    if (!n) return {count: 0, headers: []};
     const width = Math.max(0, ...rows.map((r) => r.length));
     const headers = [];
     for (let c = 0; c < width; c++) {
