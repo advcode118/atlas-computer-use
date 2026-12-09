@@ -602,7 +602,8 @@ def _start_page_structure_block(digest: dict, task_text: str) -> str:
     if title:
         lines.append(f"  title: {title}")
     headings = []
-    for h in (digest.get("headings") or [])[:12]:
+    heading_rows = digest.get("heading_details") or digest.get("headings") or []
+    for h in heading_rows[:12]:
         if isinstance(h, dict):
             text = _digest_compact_text(h.get("text"), 120)
             sel = _digest_css_path(h)
