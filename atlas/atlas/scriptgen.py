@@ -34,6 +34,7 @@ import ipaddress
 import json
 import os
 import re
+import tempfile
 import threading
 import time
 import unicodedata
@@ -7302,19 +7303,32 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     note_request_audit({})
         pending_runs.clear()
 
-    static_preflight_box = {"done": False, "result": None}
+    static_preflight_box = {"done": False, "result": None, "future": None}
+    if static_first.spec_eligible(spec):
+        try:
+            # The plain GET is independent of script selection/writing, so overlap it with those model-side phases.
+            # The verdict is still consumed only immediately before dispatching a browser run.
+            static_preflight_box["future"] = _pool().submit(static_first.preflight, spec, site=site)
+        except Exception:  # noqa: BLE001 - a preflight scheduling failure falls back to the synchronous path
+            static_preflight_box["future"] = None
     static_fallback_run_s = [0.0]
 
     def static_preflight():
         if not static_preflight_box["done"]:
             static_preflight_box["done"] = True
             try:
-                static_preflight_box["result"] = static_first.preflight(spec, site=site)
+                future = static_preflight_box.get("future")
+                static_preflight_box["result"] = (future.result() if future is not None
+                                                  else static_first.preflight(spec, site=site))
             except Exception as e:  # noqa: BLE001 - preflight uncertainty is always a browser run
                 static_preflight_box["result"] = {"eligible": False, "reason": f"preflight error: {type(e).__name__}: {e}"}
         return static_preflight_box["result"] or {}
 
-    def dispatch_execute(path, run_params):
+    def dispatch_execute(path, run_params, _static_allowed=False):
+        if isinstance(run_params, dict) and not _static_allowed:
+            # This key is harness-owned: model/template params must never be able to turn JavaScript off or
+            # choose a static host scope for themselves.
+            run_params = {k: v for k, v in run_params.items() if k != "__atlas_static_first"}
         if spec.session_id or spec.effect_class != "read_only" or commit_approved:
             return execute(Path(path), key=site, params=run_params, session_id=spec.session_id,
                            effect_class=spec.effect_class, commit_approved=commit_approved,
@@ -7327,6 +7341,40 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         # keep legacy execute(path, key=..., params=...) test doubles fully compatible
         extra = _accepted_kwargs(execute, {"effect_class": spec.effect_class})
         return execute(Path(path), key=site, params=run_params, **extra)
+
+    def static_cache_config(cfg, pf):
+        """Hand the preflight's exact initial document bytes to the worker, avoiding a second plain GET.
+
+        Only a direct (unredirected) start document is cacheable. The body stays out of ATLAS_PARAMS itself:
+        Windows environment values are too small for real pages, so the harness writes a short-lived temp file
+        and the runtime verifies its sha256 before use.
+        """
+        fetch = pf.get("_fetch") if isinstance(pf, dict) else None
+        chain = list((fetch or {}).get("redirect_chain") or [])
+        body = (fetch or {}).get("body") if isinstance(fetch, dict) else None
+        initial = str((spec.start_url or ""))
+        if (not isinstance(fetch, dict) or not isinstance(body, (bytes, bytearray)) or len(chain) != 1
+                or str(fetch.get("initial_url") or "") != initial or str(fetch.get("final_url") or "") != initial):
+            return dict(cfg), ""
+        import hashlib
+        data = bytes(body)
+        if hashlib.sha256(data).hexdigest() != str(fetch.get("sha256") or ""):
+            return dict(cfg), ""
+        fd, cache_path = tempfile.mkstemp(prefix="atlas-static-first-", suffix=".body")
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(data)
+        except Exception:
+            with contextlib.suppress(Exception):
+                os.unlink(cache_path)
+            return dict(cfg), ""
+        cached = dict(cfg)
+        cached["cached_document"] = {"url": initial, "path": cache_path, "status": int(fetch.get("status") or 0),
+                                     "headers": dict(fetch.get("headers") or {}),
+                                     "content_type": str(fetch.get("content_type") or ""),
+                                     "sha256": str(fetch.get("sha256") or ""), "bytes": len(data),
+                                     "fetched_at": float(fetch.get("fetched_at") or time.time())}
+        return cached, cache_path
 
     def dispatch_static_then_browser(path, run_params):
         """One optional static-DOM execution, transparently redispatched live unless code grounding already passes."""
@@ -7341,9 +7389,15 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             return res
         if not pf.get("eligible"):
             return dispatch_execute(path, run_params)
+        cache_cfg, cache_path = static_cache_config(cfg, pf)
         static_params = dict(run_params or {})
-        static_params["__atlas_static_first"] = dict(cfg)
-        static_res = dispatch_execute(path, static_params)
+        static_params["__atlas_static_first"] = cache_cfg
+        try:
+            static_res = dispatch_execute(path, static_params, _static_allowed=True)
+        finally:
+            if cache_path:
+                with contextlib.suppress(Exception):
+                    os.unlink(cache_path)
         if not isinstance(static_res, dict):
             return dispatch_execute(path, run_params)
         static_res["static_first_preflight"] = {k: pf.get(k) for k in
@@ -7352,6 +7406,10 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             return static_res
         static_error = str(static_res.get("error") or "")
         static_why = None if static_error else grounding(static_res, site, spec)
+        static_prov = static_res.get("static_first") if isinstance(static_res.get("static_first"), dict) else {}
+        static_resource_errors = list(static_prov.get("errors") or [])
+        if not static_error and static_why is None and static_resource_errors:
+            static_why = "static provenance/resource error: " + str(static_resource_errors[0].get("error") or "unknown")
         if not static_error and static_why is None:
             return static_res
         # A static miss is not a writer signal: the same script gets its ordinary live-browser chance first.

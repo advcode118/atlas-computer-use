@@ -1017,6 +1017,56 @@ class _Worker:
             self.proxy = None
         self.p = None
 
+    def _stage_static_first_cache(self, request_env: dict) -> dict:
+        """Copy the harness-owned preflight body into this worker's scratch before the sandboxed script reads it.
+
+        The source must be the exact kind of short-lived file scriptgen creates in the parent temp directory, and
+        the bytes are hash-checked before staging. Anything unexpected simply drops the cache metadata; the static
+        route can still perform its own checked plain GET.
+        """
+        params = {}
+        cfg = {}
+        try:
+            params = json.loads(request_env.get("ATLAS_PARAMS") or "{}")
+            cfg = params.get("__atlas_static_first") if isinstance(params, dict) else None
+            cached = cfg.get("cached_document") if isinstance(cfg, dict) else None
+            if not isinstance(cached, dict) or not cached.get("path"):
+                return request_env
+            if self.scratch is None:
+                return request_env  # no Python filesystem sandbox: the original temp file is readable
+            source = Path(str(cached.get("path") or "")).resolve()
+            temp_root = Path(tempfile.gettempdir()).resolve()
+            if (source.parent != temp_root or not source.name.startswith("atlas-static-first-")
+                    or not source.name.endswith(".body")):
+                raise ValueError("unexpected static cache path")
+            body = source.read_bytes()
+            if len(body) > 3 * 1024 * 1024 or hashlib.sha256(body).hexdigest() != str(cached.get("sha256") or ""):
+                raise ValueError("static cache hash/size mismatch")
+            staged = Path(self.scratch.name) / "atlas-static-first.body"
+            staged.write_bytes(body)
+            cached = dict(cached)
+            cached["path"] = str(staged)
+            cfg = dict(cfg)
+            cfg["cached_document"] = cached
+            params = dict(params)
+            params["__atlas_static_first"] = cfg
+            out = dict(request_env)
+            out["ATLAS_PARAMS"] = json.dumps(params)
+            return out
+        except Exception:  # noqa: BLE001 - cache staging is an optimization, never a reason to fail the run
+            try:
+                if isinstance(params, dict) and isinstance(cfg, dict):
+                    cfg = dict(cfg)
+                    cfg.pop("cached_document", None)
+                    params = dict(params)
+                    params["__atlas_static_first"] = cfg
+                    out = dict(request_env)
+                    out["ATLAS_PARAMS"] = json.dumps(params)
+                    return out
+            except Exception:  # noqa: BLE001
+                pass
+            return request_env
+
     def run(self, path: str, env: dict, timeout: float, session_id: str | None = None,
             session_identity: str | None = None, existing_session: bool = False,
             deadline: float | None = None, allowed_hosts=None, allow_loopback_origins=None) -> dict | None:
@@ -1055,7 +1105,7 @@ class _Worker:
                     allow_loopback_origins = policy_loopbacks
                 self.proxy.set_allowed_hosts(allowed_hosts or (), allow_loopback_origins=allow_loopback_origins)
                 blocked_since = max((int(entry.get("seq") or 0) for entry in self.proxy.blocked_requests()), default=0)
-            request_env = dict(env)
+            request_env = self._stage_static_first_cache(dict(env))
             if self.proxy is not None and self.proxy.running:
                 request_env["ATLAS_SANDBOX_ALLOWED_HOSTS"] = json.dumps(_egress_audit_hosts(allowed_hosts or []))
                 request_env["ATLAS_SANDBOX_ALLOWED_ORIGINS"] = json.dumps(_egress_origin_env(allowed_hosts or []))

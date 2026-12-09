@@ -529,7 +529,7 @@ def _make_audit_system():
             except Exception:  # noqa: BLE001
                 filename = ""
             if rt_path and filename == rt_path and code.co_name in {
-                "_checked_connection", "_resolve_public", "download_file",
+                "_checked_connection", "_resolve_public", "download_file", "static_fetch_once", "_static_robots_allows",
             }:
                 return True
             frame = frame.f_back

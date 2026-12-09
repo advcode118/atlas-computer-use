@@ -121,7 +121,14 @@ def _fold(text: str) -> str:
 
 def _label_present(label: str, folded_text: str) -> bool:
     folded = _fold(label)
-    return bool(folded and folded in folded_text)
+    if not folded:
+        return False
+    if folded in folded_text:
+        return True
+    # Table headers often put a unit on a separate line/column ("Path Width" ... "km"), so exact contiguity is
+    # too strict for machine field names such as width_km. Require every substantive label token instead.
+    tokens = [token for token in folded.split() if len(token) > 1]
+    return bool(tokens) and all(re.search(rf"(?:^|\s){re.escape(token)}(?:\s|$)", folded_text) for token in tokens)
 
 
 def _schema_labels(schema: dict | None) -> list[str]:
@@ -186,6 +193,11 @@ def assess(spec: contract.StepSpec, fetch: dict) -> dict:
         base["eligible"] = False
         base["reason"] = verdict
         return base
+    if len(base["redirect_chain"]) > 1:
+        # Browser route interception cannot intercept Chromium's follow-up request after a fulfilled redirect
+        # (Playwright limitation), so redirects use the live browser path. The chain is still recorded above.
+        base.update(eligible=False, reason="redirected document uses browser fallback")
+        return base
     if status != 200:
         base.update(eligible=False, reason=f"HTTP {status}")
         return base
@@ -199,12 +211,13 @@ def assess(spec: contract.StepSpec, fetch: dict) -> dict:
     text = _static_text(html)
     folded = _fold(text)
     base["visible_chars"] = len(folded)
-    if not folded or len(folded) < 80:
-        base.update(eligible=False, reason="empty or near-empty static DOM")
-        return base
-    shell = bool(_SHELL_MARKERS.search(text) or (_SHELL_ROOTS.search(html) and len(folded) < 500))
+    shell = bool(_SHELL_MARKERS.search(text) or _SHELL_MARKERS.search(html)
+                 or (_SHELL_ROOTS.search(html) and len(folded) < 500))
     if shell and len(folded) < 500:
         base.update(eligible=False, reason="JavaScript application shell")
+        return base
+    if not folded or len(folded) < 30:
+        base.update(eligible=False, reason="empty or near-empty static DOM")
         return base
     labels = _schema_labels(spec.output_schema)
     if labels:
@@ -225,7 +238,7 @@ def assess(spec: contract.StepSpec, fetch: dict) -> dict:
         token_hits = [t for t in tokens if t in folded]
         base["target_phrase_hits"] = phrase_hits
         base["target_token_hits"] = token_hits
-        if len(folded) < 240 and not phrase_hits:
+        if len(folded) < 240 and not phrase_hits and len(token_hits) < 2:
             base.update(eligible=False, reason="sparse static page without target header evidence")
             return base
         if not phrase_hits and len(token_hits) < min(2, max(1, len(tokens))):
@@ -245,6 +258,7 @@ def preflight(spec: contract.StepSpec, site: str | None = None, timeout: float =
         return {"eligible": False, "reason": str(e)[:220], "config": cfg}
     out = assess(spec, fetch)
     out["config"] = cfg
+    out["_fetch"] = fetch  # process-local handoff for the optional static execution cache; filtered from receipts
     return out
 
 

@@ -2919,6 +2919,7 @@ def static_fetch_resolve(url, cfg, max_hops=10):
         current = urllib.parse.urljoin(current, location)
     final = rows[-1]
     return {"initial_url": str(url or ""), "final_url": str(final.get("url") or current),
+            "fetched_at": time.time(),
             "status": final.get("status"), "content_type": final.get("content_type") or "",
             "headers": final.get("headers") or {}, "body": final.get("body") or b"",
             "text": final.get("text") or "", "bytes": final.get("bytes") or 0,
@@ -2935,19 +2936,73 @@ def _static_first_config(env=None):
     return dict(cfg) if isinstance(cfg, dict) and cfg.get("enabled") else None
 
 
+def _static_cached_document(url, cfg):
+    """The preflight's exact initial document body, if this navigation is that URL.
+
+    Playwright routes cannot share Python memory with the parent solver (warm worker/cold subprocess), so the
+    harness hands over a small metadata dict plus a body-file path in ATLAS_PARAMS. The hash check makes a missing,
+    truncated or replaced file unusable as content.
+    """
+    if not isinstance(cfg, dict):
+        return None
+    cached = cfg.get("cached_document")
+    if not isinstance(cached, dict):
+        return None
+    want = str(cached.get("url") or "").split("#", 1)[0]
+    got = str(url or "").split("#", 1)[0]
+    if not want or want != got:
+        return None
+    cfg.pop("cached_document", None)  # one consistent first document; later revisits are fresh GETs
+    try:
+        age = time.time() - float(cached.get("fetched_at") or cached.get("created_at") or 0.0)
+    except (TypeError, ValueError):
+        age = 999999.0
+    if age > 180.0:
+        return None  # too stale to be the preflight document; fetch the current bytes instead
+    path = str(cached.get("path") or "")
+    if not path:
+        return None
+    try:
+        body = __import__("pathlib").Path(path).read_bytes()
+    except Exception as e:  # noqa: BLE001
+        raise RuntimeError(f"STATIC_FIRST_CACHE: {type(e).__name__}: {str(e)[:120]}") from e
+    if len(body) > STATIC_FIRST_MAX_BYTES:
+        raise RuntimeError("STATIC_FIRST_CACHE: cached body over size cap")
+    import hashlib
+    digest = hashlib.sha256(body).hexdigest()
+    if digest != str(cached.get("sha256") or ""):
+        raise RuntimeError("STATIC_FIRST_CACHE: sha256 mismatch")
+    try:
+        declared_bytes = int(cached.get("bytes") or len(body))
+    except (TypeError, ValueError):
+        declared_bytes = -1
+    if declared_bytes != len(body):
+        raise RuntimeError("STATIC_FIRST_CACHE: byte-count mismatch")
+    headers = ({str(k).lower(): str(v) for k, v in (cached.get("headers") or {}).items()}
+               if isinstance(cached.get("headers"), dict) else {})
+    ctype = str(cached.get("content_type") or headers.get("content-type") or "")
+    status = int(cached.get("status") or 0)
+    return {"url": str(url or ""), "status": status, "headers": headers, "content_type": ctype,
+            "body": body, "text": _static_decode(body, ctype), "bytes": len(body), "sha256": digest,
+            "cache": True}
+
+
 def _install_static_first_routes(ctx, cfg):
-    """Serve main-frame documents from plain GETs; every other resource stays offline in the static DOM run."""
-    state = {"documents": [], "errors": []}
+    """Serve documents/stylesheets from plain GETs; other resources stay offline in the static DOM run."""
+    state = {"documents": [], "resources": [], "errors": []}
 
     def _document(route):
         request = route.request
         try:
-            if request.resource_type != "document":
+            resource_type = str(request.resource_type or "")
+            if resource_type not in {"document", "stylesheet"}:
                 return route.abort()
             if str(request.method or "GET").upper() != "GET":
-                state["errors"].append({"url": str(request.url or ""), "error": "non-GET document aborted"})
+                state["errors"].append({"url": str(request.url or ""), "error": f"non-GET {resource_type} aborted"})
                 return route.abort()
-            row = static_fetch_once(str(request.url or ""), cfg)
+            row = _static_cached_document(str(request.url or ""), cfg) if resource_type == "document" else None
+            if row is None:
+                row = static_fetch_once(str(request.url or ""), cfg)
             headers = {}
             for key, value in (row.get("headers") or {}).items():
                 if key.lower() in {"content-length", "content-encoding", "transfer-encoding", "connection"}:
@@ -2955,9 +3010,26 @@ def _install_static_first_routes(ctx, cfg):
                 headers[key] = value
             status = int(row.get("status") or 0)
             body = b"" if status in STATIC_FIRST_REDIRECT_STATUSES else (row.get("body") or b"")
-            state["documents"].append({"url": row.get("url"), "status": status, "sha256": row.get("sha256"),
-                                       "content_type": row.get("content_type"), "bytes": row.get("bytes")})
-            del state["documents"][:-50]
+            provenance = {"url": row.get("url"), "status": status, "sha256": row.get("sha256"),
+                          "content_type": row.get("content_type"), "bytes": row.get("bytes"),
+                          **({"cache": True} if row.get("cache") else {})}
+            if resource_type == "document":
+                state["documents"].append(provenance)
+                del state["documents"][:-50]
+            else:
+                state["resources"].append({**provenance, "resource_type": resource_type})
+                del state["resources"][:-80]
+            if status in STATIC_FIRST_REDIRECT_STATUSES:
+                # Playwright routing intercepts only the initial request: fulfilling a redirect lets Chromium follow
+                # the Location outside this route, bypassing host scope, robots.txt and provenance capture. Abort and
+                # let the transparent live-browser fallback perform the redirect instead.
+                state["errors"].append({"url": str(request.url or ""), "status": status,
+                                        "error": f"STATIC_FIRST_REDIRECT_UNSUPPORTED: redirected {resource_type} uses the browser fallback"})
+                return route.abort()
+            if resource_type == "stylesheet" and status == 200 and "css" not in str(row.get("content_type") or "").lower():
+                state["errors"].append({"url": str(request.url or ""), "status": status,
+                                        "error": "STATIC_FIRST_STYLESHEET_TYPE: stylesheet response was not CSS"})
+                return route.abort()
             return route.fulfill(status=status, headers=headers, body=body)
         except Exception as e:  # noqa: BLE001 - a static miss must become a browser fallback, never content
             state["errors"].append({"url": str(getattr(request, "url", "") or ""),
@@ -4146,6 +4218,8 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             ctx.close()
     if static_cfg:
         provenance = {"mode": "static_dom", "documents": list((static_state or {}).get("documents") or [])}
+        if (static_state or {}).get("resources"):
+            provenance["resources"] = list(static_state.get("resources") or [])[:80]
         if (static_state or {}).get("errors"):
             provenance["errors"] = list(static_state.get("errors") or [])[:20]
         final_url = str(out.get("final_url") or "")
