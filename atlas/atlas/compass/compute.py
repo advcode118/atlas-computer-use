@@ -31,6 +31,7 @@ _MAX_WHERE_REGEX_TOTAL_CHARS = 250_000
 _MAX_INT_BITS = 4096
 _MAX_ABS_EXPONENT = 12
 _MAX_DEPTH = 32
+_LAZY_FUNCTION_NAMES = frozenset({"map", "filter", "sum_by", "count_by"})
 
 _BINOPS = {
     ast.Add: operator.add,
@@ -1607,6 +1608,30 @@ def size_bytes(value: Any) -> int | float:
     return _check_size(float(raw_num) * factor)
 
 
+_NUMERIC_TEXT_RE = re.compile(r"^\s*([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*$")
+
+
+def num(value: Any) -> int | float:
+    """Convert an explicitly numeric string or number to a number.
+
+    Accepted strings are plain integers/decimals and correctly thousands-grouped forms such as
+    ``1,836`` or ``1,836.25``.  Unit/prose forms such as ``$2.5 billion`` are not numeric input.
+    """
+    if isinstance(value, bool):
+        raise ComputeError("num() does not accept booleans")
+    if _plain_int(value) or isinstance(value, float):
+        return _check_size(value)
+    text = _text_value(value, "num")
+    match = _NUMERIC_TEXT_RE.fullmatch(text)
+    if match is None:
+        raise ComputeError(f"num() cannot parse non-numeric text {text.strip()[:60]!r}")
+    cleaned = match.group(1).replace(",", "")
+    try:
+        return _check_size(float(cleaned) if "." in cleaned else int(cleaned))
+    except ValueError as e:
+        raise ComputeError(f"num() cannot parse non-numeric text {text.strip()[:60]!r}") from e
+
+
 _FUNCTIONS = {
     "len": len,
     "sum": _sum,
@@ -1649,7 +1674,26 @@ _FUNCTIONS = {
     "date_diff_days": date_diff_days,
     "days_between": days_between,
     "size_bytes": size_bytes,
+    "num": num,
 }
+
+
+def _lazy_placeholder_valid(name: Any) -> bool:
+    reserved = set(_FUNCTIONS) | set(_LAZY_FUNCTION_NAMES)
+    return isinstance(name, str) and name.isidentifier() and not name.startswith("_") and name not in reserved
+
+
+def _lazy_call_parts(node: ast.AST) -> tuple[str, ast.AST, str, ast.AST] | None:
+    """Validated ``map/filter/sum_by/count_by(seq, 'x', template)`` call parts."""
+    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _LAZY_FUNCTION_NAMES):
+        return None
+    name = node.func.id
+    if len(node.args) != 3 or node.keywords:
+        raise ComputeError(f"{name} expects sequence, placeholder, and template")
+    placeholder_node = node.args[1]
+    if not isinstance(placeholder_node, ast.Constant) or not _lazy_placeholder_valid(placeholder_node.value):
+        raise ComputeError(f"{name} placeholder must be a non-reserved identifier string")
+    return name, node.args[0], str(placeholder_node.value), node.args[2]
 
 
 # ---------------------------------------------------------------- compute provenance
@@ -2257,9 +2301,89 @@ class OriginEvaluator:
         shapes.extend(self.shape(parameter) for parameter in parameter_nodes)
         return _merge_origin_shapes(shapes)
 
+    def _lazy_child(self, placeholder: str, item: Any, item_origin: Any) -> "OriginEvaluator":
+        inputs = dict(self.inputs)
+        inputs[placeholder] = item
+        input_origins = dict(self.input_origins)
+        input_origins[placeholder] = item_origin
+        return OriginEvaluator(
+            input_origins,
+            inputs,
+            inherit_grounded_constants=self.inherit_grounded_constants,
+            label_if_validator=self.label_if_validator,
+        )
+
+    def _lazy_shape(self, node: ast.Call) -> Any:
+        try:
+            parts = _lazy_call_parts(node)
+        except ComputeError:
+            return None
+        if parts is None:
+            return None
+        name, sequence_node, placeholder, template = parts
+        try:
+            sequence = self._value(sequence_node)
+        except Exception:  # noqa: BLE001 - lazy input behavior cannot be proven
+            return None
+        if not isinstance(sequence, (list, tuple)) or len(sequence) > _MAX_ITEMS:
+            return None
+        sequence_shape = self.shape(sequence_node)
+        element_shapes = _origin_elements(sequence_shape, sequence)
+        if len(element_shapes) != len(sequence):
+            return None
+        children = [
+            (self._lazy_child(placeholder, item, item_shape), item_shape)
+            for item, item_shape in zip(sequence, element_shapes)
+        ]
+
+        if name == "map":
+            return [child.shape(template) for child, _item_shape in children]
+
+        if name == "filter":
+            selected = []
+            for child, item_shape in children:
+                try:
+                    keep = bool(child._value(template))
+                except Exception:  # noqa: BLE001 - predicate behavior cannot be proven
+                    return None
+                if child.shape(template) is None:
+                    return None
+                if keep:
+                    selected.append(item_shape)
+            if not selected:
+                return _merge_origin_shapes([sequence_shape])
+            return selected
+
+        if name == "sum_by":
+            if not children:
+                return _merge_origin_shapes([sequence_shape])
+            return _merge_origin_shapes([child.shape(template) for child, _item_shape in children])
+
+        if name == "count_by":
+            key_shapes = []
+            keys = []
+            for child, _item_shape in children:
+                try:
+                    key = child._value(template)
+                except Exception:  # noqa: BLE001 - key behavior cannot be proven
+                    return None
+                if not isinstance(key, str):
+                    return None
+                keys.append(key)
+                key_shapes.append(child.shape(template))
+            if not children:
+                return _merge_origin_shapes([sequence_shape])
+            merged = _merge_origin_shapes(key_shapes)
+            if merged is None:
+                return None
+            return {key: merged for key in dict.fromkeys(keys)}
+        return None
+
     def _call_shape(self, node: ast.Call) -> Any:
         name, func_inputs = self._call_name(node)
         args = list(node.args)
+        if name in _LAZY_FUNCTION_NAMES:
+            return self._lazy_shape(node)
         if isinstance(node.func, ast.Attribute) and node.func.attr == "replace":
             if len(args) < 2:
                 return None
@@ -2514,7 +2638,7 @@ _AGGREGATE_HELPERS = {"sum", "len", "round", "abs", "int", "float", "str", "bool
 _TRANSFORM_HELPERS = {
     "lower", "upper", "strip", "lstrip", "rstrip", "removeprefix", "removesuffix",
     "startswith", "endswith", "split", "re_extract", "ascii_hex", "any", "all", "replace",
-    "date_iso", "parse_date", "fromisoformat", "strptime", "date_diff_days", "days_between", "size_bytes",
+    "date_iso", "parse_date", "fromisoformat", "strptime", "date_diff_days", "days_between", "size_bytes", "num",
 }
 
 # Comparative language is domain-independent ordering evidence.  Output keys such as max_tablet do
@@ -3734,6 +3858,96 @@ class ProvenanceEvaluator:
         data_shapes = [receiver_shape, old_shape, new_shape]
         return _derive(data_shapes)
 
+    def _lazy_child(self, placeholder: str, item: Any, item_shape: Any, item_origin: Any) -> "ProvenanceEvaluator":
+        names = dict(self.names)
+        names[placeholder] = item_shape
+        inputs = dict(self.inputs)
+        inputs[placeholder] = item
+        input_origins = dict(self.input_origins)
+        input_origins[placeholder] = item_origin
+        kwargs: dict[str, Any] = {}
+        if hasattr(self, "_container_inputs"):
+            kwargs["container_inputs"] = self._container_inputs
+        return type(self)(
+            names,
+            inputs,
+            goal_text=self.goal_text,
+            input_origins=input_origins,
+            label_binding=self.label_binding,
+            origin_canonicalizer=self.origin_canonicalizer,
+            inherit_grounded_literals=self.inherit_grounded_literals,
+            **kwargs,
+        )
+
+    def _lazy_shape(self, node: ast.Call) -> Any:
+        try:
+            parts = _lazy_call_parts(node)
+        except ComputeError:
+            return "U"
+        if parts is None:
+            return "U"
+        name, sequence_node, placeholder, template = parts
+        try:
+            sequence = self._value(sequence_node)
+        except Exception:  # noqa: BLE001 - lazy input behavior cannot be proven
+            return "U"
+        if not isinstance(sequence, (list, tuple)) or len(sequence) > _MAX_ITEMS:
+            return "U"
+        sequence_shape = self.shape(sequence_node)
+        element_shapes = _element_shapes(sequence_shape, sequence)
+        if len(element_shapes) != len(sequence):
+            return "U"
+        sequence_origin = OriginEvaluator(self.input_origins, self.inputs).shape(sequence_node)
+        element_origins = _origin_elements(sequence_origin, sequence)
+        if len(element_origins) != len(sequence):
+            return "U"
+        children = [
+            self._lazy_child(placeholder, item, item_shape, item_origin)
+            for item, item_shape, item_origin in zip(sequence, element_shapes, element_origins)
+        ]
+
+        if name == "map":
+            return [child.shape(template) for child in children]
+
+        if name == "filter":
+            selected = []
+            for child, item_shape in zip(children, element_shapes):
+                try:
+                    keep = bool(child._value(template))
+                except Exception:  # noqa: BLE001 - predicate behavior cannot be proven
+                    return "U"
+                predicate_shape = child.shape(template)
+                if _shape_leaf_state(predicate_shape) == "U":
+                    return "U"
+                if keep:
+                    selected.append(item_shape)
+            if not selected:
+                return _all_of([sequence_shape])
+            return selected
+
+        if name == "sum_by":
+            if not children:
+                return _all_of([sequence_shape])
+            return _all_of([child.shape(template) for child in children])
+
+        if name == "count_by":
+            key_shapes = []
+            keys = []
+            for child in children:
+                try:
+                    key = child._value(template)
+                except Exception:  # noqa: BLE001 - key behavior cannot be proven
+                    return "U"
+                if not isinstance(key, str):
+                    return "U"
+                keys.append(key)
+                key_shapes.append(child.shape(template))
+            if not children:
+                return _all_of([sequence_shape])
+            count_shape = _all_of(key_shapes)
+            return {key: count_shape for key in dict.fromkeys(keys)}
+        return "U"
+
     def _call_shape(self, node: ast.Call) -> Any:
         """Per-helper provenance: a selection is its selected element's; an aggregate needs grounded data."""
         if isinstance(node.func, ast.Name):
@@ -3745,6 +3959,8 @@ class ProvenanceEvaluator:
         else:
             name = ""
             func_inputs = [self.shape(node.func)]
+        if name in _LAZY_FUNCTION_NAMES:
+            return self._lazy_shape(node)
         args = list(node.args)
         keyword_nodes = [(kw.arg, kw.value) for kw in node.keywords]
         keywords = [value for _name, value in keyword_nodes]
@@ -4486,6 +4702,45 @@ class _Evaluator:
             _validate_input_value(value, name)
         self.inputs = inputs
 
+    def _bound_child(self, name: str, value: Any) -> "_Evaluator":
+        """Evaluator for a lazy-template binding, without revalidating the already checked inputs."""
+        child = object.__new__(_Evaluator)
+        child.inputs = dict(self.inputs)
+        child.inputs[name] = value
+        return child
+
+    def _eval_lazy_call(self, node: ast.Call) -> Any:
+        parts = _lazy_call_parts(node)
+        if parts is None:
+            raise ComputeError("invalid lazy sequence call")
+        name, sequence_node, placeholder, template = parts
+        sequence = _bounded_sequence(self.eval(sequence_node), name)
+        out: list[Any] = []
+        grouped: dict[str, int] = {}
+        for index, item in enumerate(sequence):
+            child = self._bound_child(placeholder, item)
+            value = child.eval(template)
+            if name == "map":
+                out.append(_check_size(value))
+            elif name == "filter":
+                if value:
+                    out.append(item)
+            elif name == "sum_by":
+                if not (_plain_int(value) or isinstance(value, float)):
+                    raise ComputeError(
+                        f"sum_by() accepts only numeric operands; element {index} is {type(value).__name__}"
+                    )
+                out.append(value)
+            elif name == "count_by":
+                if not isinstance(value, str):
+                    raise ComputeError(f"count_by() keys must be strings; element {index} is {type(value).__name__}")
+                grouped[value] = grouped.get(value, 0) + 1
+        if name == "count_by":
+            return _check_size(grouped)
+        if name == "sum_by":
+            return _sum(out)
+        return _check_size(out)
+
     def _eval_inline_dict_dispatch(self, table_node: ast.Dict, key: Any, default: Any,
                                    has_default: bool) -> Any:
         entries = _inline_dispatch_entry_nodes(table_node)
@@ -4618,6 +4873,8 @@ class _Evaluator:
                 return _check_size(value[node.attr])
             raise ComputeError("attribute access is allowed only on dict values")
         if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name) and node.func.id in _LAZY_FUNCTION_NAMES:
+                return self._eval_lazy_call(node)
             if (isinstance(node.func, ast.Attribute) and node.func.attr == "get"
                     and isinstance(node.func.value, ast.Dict)):
                 if node.keywords:

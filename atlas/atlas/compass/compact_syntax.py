@@ -31,8 +31,9 @@ _CANONICAL_FUNCTION_NAMES = {
     "pluck", "where", "first", "join", "get", "replace", "lower", "upper", "strip", "lstrip", "rstrip",
     "removeprefix", "removesuffix", "startswith", "endswith", "split", "re_extract", "ascii_hex", "any", "all",
     "zip", "enumerate", "date_iso", "parse_date", "fromisoformat", "strptime", "date_diff_days",
-    "days_between", "size_bytes",
+    "days_between", "size_bytes", "num", "map", "filter", "sum_by", "count_by",
 }
+_LAZY_SEQUENCE_NAMES = frozenset({"map", "filter", "sum_by", "count_by"})
 _COMPACT_RESERVED = frozenset(
     _CANONICAL_FUNCTION_NAMES | set(_COMPACT_ALIASES) | {"row", "rows_by", "has", "imap", "imapcat", "lets", "v", "isop", "isod", "fb", "fds", "ld"}
 )
@@ -121,8 +122,24 @@ def _expand_node(node: ast.AST, env: dict[str, ast.AST], positional: dict[str, A
                 names.add(name)
                 inner_env[name] = copy.deepcopy(value_node)
             return _expand_node(node.args[1], inner_env, positional, budget, stack)
+        if helper in _LAZY_SEQUENCE_NAMES:
+            if len(node.args) != 3 or node.keywords:
+                raise CompactSyntaxError(f"{helper} expects sequence, placeholder, and template")
+            sequence = _expand_node(node.args[0], env, positional, budget, stack)
+            placeholder_node = node.args[1]
+            if not isinstance(placeholder_node, ast.Constant) or not _compact_name_valid(placeholder_node.value):
+                raise CompactSyntaxError(f"{helper} placeholder must be a non-reserved identifier string")
+            placeholder = str(placeholder_node.value)
+            template_env = dict(env)
+            template_env.pop(placeholder, None)
+            template = _expand_node(node.args[2], template_env, positional, budget, stack)
+            return ast.Call(
+                func=ast.Name(id=helper, ctx=ast.Load()),
+                args=[sequence, copy.deepcopy(placeholder_node), template],
+                keywords=[],
+            )
         if helper in {"imap", "imapcat"}:
-            def expand_one_imap(call_node: ast.AST) -> list[ast.AST]:
+            def expand_one_imap(call_node: ast.AST) -> ast.AST:
                 if not (isinstance(call_node, ast.Call) and isinstance(call_node.func, ast.Name) and call_node.func.id == "imap"):
                     raise CompactSyntaxError("imapcat arguments must be imap expressions")
                 if len(call_node.args) != 4 or call_node.keywords:
@@ -130,26 +147,47 @@ def _expand_node(node: ast.AST, env: dict[str, ast.AST], positional: dict[str, A
                 sequence = _expand_node(call_node.args[0], env, positional, budget, stack)
                 count_node = call_node.args[1]
                 placeholder_node = call_node.args[2]
-                if not isinstance(count_node, ast.Constant) or not _plain_int(count_node.value):
-                    raise CompactSyntaxError("imap count must be an integer")
-                count = int(count_node.value)
-                if count < 0 or count > _MAX_IMAP_ITEMS:
-                    raise CompactSyntaxError("imap count exceeds safety size limit")
                 if not isinstance(placeholder_node, ast.Constant) or not _compact_name_valid(placeholder_node.value):
                     raise CompactSyntaxError("imap placeholder must be a non-reserved identifier string")
                 placeholder = str(placeholder_node.value)
+                template_env = dict(env)
+                template_env.pop(placeholder, None)
+
+                if (isinstance(count_node, ast.Call) and isinstance(count_node.func, ast.Name)
+                        and count_node.func.id == "len" and len(count_node.args) == 1 and not count_node.keywords):
+                    count_sequence = _expand_node(count_node.args[0], env, positional, budget, stack)
+                    if ast.dump(count_sequence, include_attributes=False) != ast.dump(sequence, include_attributes=False):
+                        raise CompactSyntaxError("imap dynamic count must be len(sequence)")
+                    template = _expand_node(call_node.args[3], template_env, positional, budget, stack)
+                    return ast.Call(
+                        func=ast.Name(id="map", ctx=ast.Load()),
+                        args=[sequence, copy.deepcopy(placeholder_node), template],
+                        keywords=[],
+                    )
+
+                if not isinstance(count_node, ast.Constant) or not _plain_int(count_node.value):
+                    raise CompactSyntaxError("imap count must be an integer or len(sequence)")
+                count = int(count_node.value)
+                if count < 0 or count > _MAX_IMAP_ITEMS:
+                    raise CompactSyntaxError("imap count exceeds safety size limit")
                 elements = []
                 for index in range(count):
                     indexed = ast.Subscript(value=copy.deepcopy(sequence), slice=ast.Constant(value=index), ctx=ast.Load())
                     instance = _substitute_name(call_node.args[3], placeholder, indexed)
                     elements.append(_expand_node(instance, env, positional, budget, stack))
-                return elements
+                return ast.List(elts=elements, ctx=ast.Load())
 
             if helper == "imap":
-                return ast.List(elts=expand_one_imap(node), ctx=ast.Load())
+                return expand_one_imap(node)
             if not node.args or node.keywords:
                 raise CompactSyntaxError("imapcat expects one or more imap expressions")
-            return ast.List(elts=[item for arg in node.args for item in expand_one_imap(arg)], ctx=ast.Load())
+            parts = [expand_one_imap(arg) for arg in node.args]
+            if all(isinstance(part, ast.List) for part in parts):
+                return ast.List(elts=[item for part in parts for item in part.elts], ctx=ast.Load())
+            combined = parts[0]
+            for part in parts[1:]:
+                combined = ast.BinOp(left=combined, op=ast.Add(), right=part)
+            return combined
         if helper in {"isop", "isod", "fb", "fds", "ld"}:
             expected = {"isop": 2, "isod": 1, "fb": 1, "fds": 1, "ld": 2}[helper]
             if len(node.args) != expected or node.keywords:
@@ -212,7 +250,7 @@ def _expand_node(node: ast.AST, env: dict[str, ast.AST], positional: dict[str, A
 def expand_compact_expression(expression: str) -> str:
     """Return the canonical long form of one compact compute expression."""
     tree = ast.parse(expression, mode="eval")
-    compact_names = set(_COMPACT_ALIASES) | {"row", "rows_by", "has", "imap", "imapcat", "lets", "v", "isop", "isod", "fb", "fds", "ld"}
+    compact_names = set(_COMPACT_ALIASES) | {"row", "rows_by", "has", "imap", "imapcat", "lets", "v", "isop", "isod", "fb", "fds", "ld"} | set(_LAZY_SEQUENCE_NAMES)
     if not any(
         isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in compact_names
         for node in ast.walk(tree)
