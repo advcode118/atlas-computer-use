@@ -86,7 +86,10 @@ Built-in helpers (no import needed): goto(page, url); read_field(page, sel, attr
 read_list(page, item_sel, {"name": ("rel_sel", "text"|"href"|attr)}, limit) (raises on 0 matches);
 read_results_list(page, item_sel, {"name": ("rel_sel", "text"|"href"|attr)}, results_selector=None, limit=100)
   (verifies results landmark exists; returns [] if empty — use for search/listing extraction);
-read_kv(page, table_sel, key=None); follow(page, link_sel, match_text); search_form(page, input_sel, query);
+read_kv(page, table_sel, key=None); read_table(page, table_index_or_css, max_rows) -> rowspan/colspan-aware
+  {selector, headers, rows, records, row_count}; table_records(page, table_index_or_css); find_label_value(page, label)
+  for table/dl key-value facts; read_pre_lines(page, index_or_css) -> whitespace-preserving fixed-width lines;
+dom_outline(page) -> current-page headings/tables/kv/pre structure; follow(page, link_sel, match_text); search_form(page, input_sel, query);
 find_text(page, phrase) -> row/item/paragraph text; page_title(page); fill_form(page, {sel: val}, submit_sel);
 choose(page, select_sel, option_text); type_and_pick(page, input_sel, text, pick=None);
 pick_date(page, input_sel, date_text); network_json(page, url_contains=None, action=None);
@@ -104,6 +107,12 @@ Rules:
   When extracting items from a bulleted list section (such as new features or libraries), collect ONLY direct top-level `li` elements of that section's `ul`/`ol` (e.g. `:scope > li` or `ul.children`), never `querySelectorAll('li')` which double-counts nested sub-bullets.
 - Directory/table listings: skip table header and parent-directory rows (`Name`, `Last modified`, `Size`, `Parent Directory`)
   and preserve displayed timestamps verbatim, including the time portion (never drop `15:13` from `2018-12-30 15:13`).
+- Tables/key-value facts: use the structural outline and read_table()/find_label_value() instead of hand-written header
+  detection. read_table() rows/records are evidence, not final schema: project and rename scalar values exactly as the
+  output contract requires; never return metadata, nested raw row dicts, or debug payloads. For aligned text/catalog data
+  use read_pre_lines() and preserve the column positions shown in the preformatted block.
+- In custom JavaScript, never call string methods on possibly-null/non-string values; use `window.__atlasDom.text(value)`
+  or guard with `typeof value === "string"` before `.toLowerCase()`, `.replace()` or `.trim()`.
 - List/array schema fields: whenever `output_schema` declares a field as a list/array (`"type": "array"` or
   `field_types[k] == "list"`), ALWAYS return a JSON list `[...]` even when there is only 1 item (never return a bare string).
 - END ON THE PAGE SHOWING THE ANSWER (never navigate away after reading). A search-result URL is not that page: strip ?q=/?query=/?search= via goto() before reading.
@@ -1995,6 +2004,16 @@ def _records_summary_text(res: dict) -> str:
     return out
 
 
+def _current_page_structure_block(structure: dict, task_text: str = "", cap: int = 1800) -> str:
+    if not isinstance(structure, dict) or not any(structure.get(k) for k in ("tables", "kv_tables", "pre_blocks", "headings")):
+        return ""
+    block = _start_page_structure_block(structure, task_text)
+    if not block:
+        return ""
+    block = block.replace("Start-page live structure:", "Current page structure (final DOM):", 1)
+    return _bounded_line_block(block.splitlines(), cap)
+
+
 def observe_text(res: dict, limit: int = 6000) -> str:
     tight = limit <= 1800
     link_cap = 6 if tight else 60
@@ -2009,11 +2028,47 @@ def observe_text(res: dict, limit: int = 6000) -> str:
     text_prefix = (res.get("final_text") or "")[:(700 if (tight and win) else limit)]
     links_block = f"Links on the page:\n{links}\n" if links else ""
     ctl_block = f"Buttons/tabs: {ctl}\n" if ctl else ""
+    structure_block = _current_page_structure_block(res.get("final_structure"), cap=(900 if tight else 1800))
+    structure_block = structure_block + "\n" if structure_block else ""
     return (f"Final URL: {res.get('final_url')}\nTitle: {res.get('final_title')}\nError: {res.get('error')}\n"
             f"Answer returned: {_show(res.get('answer'))}\n{rec_summary_block}{_evidence_text(res)}{_downloads_text(res)}"
             f"{_grounding_notes_text(res)}{inputs_block}{forms_block}"
-            f"{links_block}{ctl_block}"
+            f"{structure_block}{links_block}{ctl_block}"
             f"Page text (headings first):\n{text_prefix}" + win)
+
+
+def _repair_observation_text(task: str, res: dict, why: str, limit: int = 4000) -> str:
+    """Repair context: current DOM structure first, then the error-relevant table/kv/pre excerpt."""
+    base = observe_text(res, limit)
+    structure = res.get("final_structure")
+    if not isinstance(structure, dict):
+        return base
+    stop = {"script", "error", "missing", "required", "table", "row", "rows", "field", "value", "observed", "check", "failed"}
+    keywords = {w for w in (_task_keywords(task) | _task_keywords(why)) if len(w) >= 3 and w not in stop}
+    if not keywords:
+        return base
+    lines = []
+    for table in (structure.get("tables") or [])[:18]:
+        hay = json.dumps({k: table.get(k) for k in ("selector", "headers", "heading", "sample_rows")}, ensure_ascii=False).casefold()
+        if any(k in hay for k in keywords):
+            lines.append(f"  table index {table.get('index')}, css {table.get('selector')!r}, rows {table.get('row_count')}, "
+                         f"headers {json.dumps(table.get('headers') or [], ensure_ascii=False)[:500]}, "
+                         f"samples {json.dumps((table.get('sample_rows') or [])[:4], ensure_ascii=False)[:900]}")
+    for kv in (structure.get("kv_tables") or [])[:8]:
+        hay = json.dumps(kv.get("rows") or [], ensure_ascii=False).casefold()
+        if any(k in hay for k in keywords):
+            lines.append(f"  key/value block css {kv.get('selector')!r}, rows {kv.get('n_rows')}, "
+                         f"pairs {json.dumps((kv.get('rows') or [])[:10], ensure_ascii=False)[:900]}")
+    for pre in (structure.get("pre_blocks") or [])[:3]:
+        pre_lines = pre.get("lines") or []
+        hit_lines = [(i + 1, line) for i, line in enumerate(pre_lines) if any(k in line.casefold() for k in keywords)]
+        if hit_lines:
+            lines.append(f"  pre block css {pre.get('selector')!r}, matching lines (whitespace significant):")
+            lines.extend(f"    L{n}|{line[:180]}" for n, line in hit_lines[:10])
+    if not lines:
+        return base
+    excerpt = _bounded_line_block(["Failure-relevant DOM excerpt:"] + lines, 1600)
+    return base.replace("Page text (headings first):", excerpt + "\nPage text (headings first):", 1)
 
 
 _ZERO_WIDTH = re.compile(r"[\u200b\u200c\u200d\ufeff\u00ad]")
@@ -8419,7 +8474,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 feedback = (f"\n\nA saved script for a similar task ({hit['shape']}) was run with params "
                             f"{json.dumps(params, ensure_ascii=False)} and did not finish this task: {why}\n"
                             f"Its code:\n{_code_of(hit['path'])[:3000]}\nWhat it saw at the end:\n"
-                            f"{observe_text(res, 3000)}\nWrite code for THIS task (reuse what worked).")
+                            f"{_repair_observation_text(task['task'], res, why, 3000)}\nWrite code for THIS task (reuse what worked).")
             elif spec_run:
                 out["spec"]["run_used"] = False
 
@@ -8574,7 +8629,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             if schema_bad:
                 contract_hint += "\nCorrect the returned JSON shape/types exactly; this was checked locally before verification."
         return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}{contract_hint}\n"
-                        f"What the script saw at the end:\n{observe_text(res, 4000)}\nWrite corrected code.")
+                        f"What the script saw at the end:\n{_repair_observation_text(task['task'], res, why, 4000)}\nWrite corrected code.")
 
     def check_fallback(res):
         res["answer"] = clean_answer(res["answer"])
