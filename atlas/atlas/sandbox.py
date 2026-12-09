@@ -101,6 +101,11 @@ def scrub_worker_env(source: dict | None = None, scratch_dir: str | os.PathLike 
     env["TEMP"] = str(tmp)
     env["TMP"] = str(tmp)
     env["TMPDIR"] = str(tmp)
+    if sys.platform.startswith("linux") and "PLAYWRIGHT_BROWSERS_PATH" not in env:
+        # Playwright finds its browsers under the user cache, which is redirected to the empty scratch dir below.
+        user_cache = env.get("XDG_CACHE_HOME") or (env.get("HOME") and os.path.join(env["HOME"], ".cache"))
+        if user_cache:
+            env["PLAYWRIGHT_BROWSERS_PATH"] = os.path.join(user_cache, "ms-playwright")
     if sys.platform != "win32":
         env.setdefault("HOME", str(home))
         env.setdefault("XDG_CACHE_HOME", str(cache))

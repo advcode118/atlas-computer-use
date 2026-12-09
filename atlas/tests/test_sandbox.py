@@ -371,6 +371,19 @@ def test_worker_sandbox_latch_is_immutable_and_result_copy_is_json_safe():
     assert "copy={'answer': None, 'items': [1, True]}" in result.stdout
 
 
+@pytest.mark.parametrize("extra, cache", [
+    ({}, "/home/u/.cache"),
+    ({"XDG_CACHE_HOME": "/srv/cache"}, "/srv/cache"),
+])
+def test_linux_worker_keeps_the_installed_browser_path(tmp_path, monkeypatch, extra, cache):
+    monkeypatch.setattr(sandbox.sys, "platform", "linux")
+    source = {"PATH": "/usr/bin", "HOME": "/home/u", **extra}
+    env = sandbox.scrub_worker_env(source, scratch_dir=tmp_path)
+    assert env["PLAYWRIGHT_BROWSERS_PATH"].replace("\\", "/") == f"{cache}/ms-playwright"
+    explicit = sandbox.scrub_worker_env({**source, "PLAYWRIGHT_BROWSERS_PATH": "/pw"}, scratch_dir=tmp_path)
+    assert explicit["PLAYWRIGHT_BROWSERS_PATH"] == "/pw"
+
+
 def test_scrub_worker_env_strips_credentials_and_preserves_execution_parameters(tmp_path):
     source = {
         "PATH": r"C:\Windows\System32" if sys.platform == "win32" else "/usr/bin",
