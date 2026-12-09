@@ -2120,15 +2120,6 @@ def execute_model_run(
             )
             row["cold_ineligible"] = bool(pass_index == 0 and key in interrupted and not seed_store)
             workers_outlived = isinstance(harness_error, WorkersOutlivedTask)
-            if getattr(args, "fallback_arm", "none") == "browser_use" and not args.dry_run and not workers_outlived:
-                from fallback import compass_only_cascade, needs_fallback, run_browser_use_fallback
-                if needs_fallback(row):
-                    row["cascade"] = run_browser_use_fallback(
-                        task, row, suite_name=suite_name, grade_fn=grade_fn,
-                        ledger=str(Path(args.ledger).with_name(Path(args.ledger).stem + "-fallback.json")),
-                        cap_usd=float(args.fallback_cap_usd), model=str(args.fallback_model))
-                else:
-                    row["cascade"] = compass_only_cascade(row)
             if early_gate and pass_index == 0 and not early_evaluated and not workers_outlived:
                 if early_stop_scored_cold_row(row):
                     early_scored_rows.append(row)
@@ -2824,10 +2815,6 @@ def parser() -> argparse.ArgumentParser:
                     help="evaluate the cold-pass safety gate once this fraction of selected tasks has scored")
     ap.add_argument("--early-stop-min-pass-rate", type=float, default=None,
                     help="stop the model run when the one-time cold-pass gate is below this pass rate")
-    ap.add_argument("--fallback-arm", choices=("none", "browser_use"), default="none",
-                    help="cascade: hand tasks Compass abstains/fails on to this arm and record a combined row")
-    ap.add_argument("--fallback-model", default="gpt-6.1-sol", help="model for the fallback arm")
-    ap.add_argument("--fallback-cap-usd", type=float, default=3.0, help="OpenAI cap for the fallback ledger")
     # Test hooks: production use should leave both unset so the selected suite's registry paths are used.
     ap.add_argument("--suite-dir", default="", help=argparse.SUPPRESS)
     ap.add_argument("--lock-path", default="", help=argparse.SUPPRESS)
