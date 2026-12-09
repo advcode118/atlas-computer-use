@@ -2697,10 +2697,66 @@ MAX_LIST_FIELD_ITEMS = contract.MAX_RECORDS
 _JOIN_SPLIT = re.compile(r"\s*[,;|]\s*|\s+(?:and|&)\s+")
 
 
+def _nested_record_flat_error(k: str, items: list) -> str | None:
+    for i, record in enumerate(items):
+        for name, value in record.items():
+            if isinstance(value, bool) or not isinstance(value, (str, int, float, type(None))):
+                return (f"field {k!r} record {i} field {name!r} must be a flat scalar "
+                        f"(string, number, or null), got {type(value).__name__}")
+    return None
+
+
+def _nested_record_contract_error(k: str, items: list, schema: dict | None) -> str | None:
+    if schema is None:
+        return None
+    why = contract.validate_output_keys(items, schema)
+    if why:
+        return why
+    types = contract.schema_field_types(schema)
+    for index, record in enumerate(items):
+        for name, kind in types.items():
+            if name not in record or record[name] is None:
+                continue
+            if not contract._schema_scalar_value_matches(record[name], kind):
+                return (f"record {index} field {name!r} is {type(record[name]).__name__}, "
+                        f"not schema type {kind}")
+    return None
+
+
+def _nested_record_list_grounding_error(k: str, items: list, page: str, value_kwargs: dict,
+                                        notes: list) -> str | None:
+    nested_kwargs = dict(value_kwargs)
+    parent_schema = nested_kwargs.pop("schema", None)
+    record_schema = contract.schema_array_records_schema(parent_schema, k)
+    nested_notes: list[str] = []
+    why = contract.validate_records_grounding(
+        items, page, schema=record_schema, notes_out=nested_notes, allow_null_fields=True,
+        **nested_kwargs)
+    if why:
+        return f"field {k!r} nested record list is invalid: {why}"
+    if record_schema is not None:
+        contract.coerce_records_schema_types(items, record_schema)
+        why = _nested_record_contract_error(k, items, record_schema)
+        if why:
+            return f"field {k!r} nested record list is invalid: {why}"
+    for note in nested_notes:
+        if note not in notes and len(notes) < contract.GROUNDING_NOTE_MAX_ITEMS:
+            notes.append(note)
+    return None
+
+
 def _list_field_grounding_error(k: str, items: list, page: str, value_kwargs: dict, notes: list,
                                 *, allow_empty: bool = False) -> str | None:
     if len(items) > MAX_LIST_FIELD_ITEMS or (not items and not allow_empty):
         return f"list field {k!r} needs 1-{MAX_LIST_FIELD_ITEMS} items, got {len(items)}"
+    dict_items = [isinstance(item, dict) for item in items]
+    if any(dict_items):
+        if not all(dict_items):
+            return f"field {k!r} has mixed scalar and record items; nested record lists must contain only flat dicts"
+        why = _nested_record_flat_error(k, items)
+        if why:
+            return why
+        return _nested_record_list_grounding_error(k, items, page, value_kwargs, notes)
     grounding_cache: dict[str, tuple[bool, str | None]] = {}
     for i, item in enumerate(items):
         if isinstance(item, (int, float)) and not isinstance(item, bool):
@@ -3161,29 +3217,36 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
             if isinstance(v, list):
                 # A list field (authors, tags, obsoletes, updates): every element must be a grounded scalar.
                 # Empty list [] is allowed inside a multi-field object when other fields are grounded and the
-                # field schema does not explicitly require minItems >= 1.
+                # field schema neither requires minItems nor declares an object-item record shape.
                 prop_schema = schema_props.get(k) if isinstance(schema_props.get(k), dict) else {}
                 min_items = prop_schema.get("minItems")
                 allow_empty_list = len(ans) > 1 and not (isinstance(min_items, int) and min_items >= 1)
+                nested_record_schema = contract.schema_array_records_schema(schema, k)
+                if not v and nested_record_schema is not None and nested_record_schema.get("min_items") != 0:
+                    allow_empty_list = False
                 why = _list_field_grounding_error(k, v, page, value_kwargs, notes, allow_empty=allow_empty_list)
                 if why:
                     return why
                 if v:
                     non_empty_grounded += 1
                 continue
-            if not isinstance(v, str) or not v.strip():
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                scalar_text = str(v)
+            elif isinstance(v, str) and v.strip():
+                scalar_text = v
+            else:
                 return f"field {k!r} is empty or not text ({type(v).__name__})"
             grounded, note = contract.validate_value_grounding(
-                v, page, context=f"field {k!r}", **value_kwargs)
-            if not grounded:
+                scalar_text, page, context=f"field {k!r}", **value_kwargs)
+            if not grounded and isinstance(v, str):
                 # A joined list ("A, B, C" or "A | B | C") whose separately displayed parts are each grounded on the page.
                 grounded, note = _joined_parts_grounding(k, v, page, value_kwargs)
             if not grounded:
                 suffix = ", in a recorded download, or in verified evidence" if quotes else " or in a recorded download"
-                return f"field {k!r} value {v[:120]!r} is not verbatim on the final page{suffix}"
+                return f"field {k!r} value {scalar_text[:120]!r} is not verbatim on the final page{suffix}"
             if note and note not in notes and len(notes) < contract.GROUNDING_NOTE_MAX_ITEMS:
                 notes.append(note)
-            if k in contract.schema_field_array_types(schema):
+            if isinstance(v, str) and k in contract.schema_field_array_types(schema):
                 # An array-declared field returned as one grounded string ("A, B, C" or a lone "A") becomes the
                 # list of its grounded parts, so the strict array type check sees a real list.
                 parts = [p.strip() for p in _JOIN_SPLIT.split(v) if p.strip()]

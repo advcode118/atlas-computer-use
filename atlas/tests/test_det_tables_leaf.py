@@ -144,8 +144,15 @@ def test_uncertain_or_wrong_task_shapes_fall_back_to_writer():
     object_task = spec_for("Extract airport elevation and every Runway Information subsection.",
                            "extract_value", ["elevation_ft", "runways"], "https://www.airnav.com/airport/KJFK",
                            types={"elevation_ft": "number", "runways": "list"})
-    assert det_tables.table_writer_payload(object_task, fixture_html("airnav_kjfk_facts_runways.html"),
-                                           object_task["start_url"]) is None
+    nested = det_tables.table_writer_payload(object_task, fixture_html("airnav_kjfk_facts_runways.html"),
+                                             object_task["start_url"])
+    assert nested is not None and "'mode': 'airnav_object_runways'" in nested["code"]
+
+    unknown_nested = spec_for("Extract airport elevation and every surrounding noise section.",
+                              "extract_value", ["elevation_ft", "noise"], "https://www.airnav.com/airport/KJFK",
+                              types={"elevation_ft": "number", "noise": "list"})
+    assert det_tables.table_writer_payload(unknown_nested, fixture_html("airnav_kjfk_facts_runways.html"),
+                                           unknown_nested["start_url"]) is None
 
 
 class TableHandler(http.server.BaseHTTPRequestHandler):
@@ -350,6 +357,67 @@ def test_airnav_fact_object_script_returns_exact_fact_wording(table_server, tmp_
         "fss": "NEW YORK FLIGHT SERVICE STATION",
         "attendance": "CONTINUOUS",
     }
+
+
+def test_airnav_nested_fact_runway_object_script_returns_typed_rows(table_server, tmp_path, monkeypatch):
+    raw = (FIXTURES / "airnav_kjfk_facts_runways.html").read_bytes()
+    table_server.handler.body = raw
+    base = table_server.url + "/"
+    spec = spec_for("Extract airport elevation in feet and every runway in all Runway Information subsections, "
+                    "with exact slash-form designator, length and width in feet; include only runway subsections.",
+                    "extract_value", ["elevation_ft", "runways"], base,
+                    types={"elevation_ft": "number", "runways": "list"},
+                    schema_extra={"runways": {
+                        "fields": ["designator", "length_ft", "width_ft"],
+                        "field_types": {"length_ft": "integer", "width_ft": "integer"},
+                    }})
+    spec["site"] = "127.0.0.1"
+    payload = det_tables.table_writer_payload(spec, raw.decode("utf-8", errors="replace"), base)
+    assert payload is not None and "'mode': 'airnav_object_runways'" in payload["code"]
+    assert sg.guard(payload["code"], spec["task"]) is None
+    result = run_generated(spec, payload, base, tmp_path, monkeypatch)
+    assert result["error"] is None
+    assert result["answer"] == {
+        "elevation_ft": 13,
+        "runways": [
+            {"designator": "13R/31L", "length_ft": 14511, "width_ft": 200},
+            {"designator": "4L/22R", "length_ft": 12079, "width_ft": 200},
+            {"designator": "13L/31R", "length_ft": 10000, "width_ft": 200},
+            {"designator": "4R/22L", "length_ft": 8400, "width_ft": 200},
+        ],
+    }
+    assert sg.grounding(result, base.split("//", 1)[1].rstrip("/"), contract.StepSpec.from_task(spec)) is None
+
+
+def test_adw_nested_species_classification_object_script_returns_rank_rows(table_server, tmp_path, monkeypatch):
+    raw = (FIXTURES / "adw_panthera_leo.html").read_bytes()
+    table_server.handler.body = raw
+    base = table_server.url + "/"
+    spec = spec_for("Extract the page's exact scientific binomial, lower-case vernacular common name, and every "
+                    "rank/value row in its classification table.",
+                    "extract_value", ["scientific_name", "common_name", "classification"], base,
+                    types={"scientific_name": "string", "common_name": "string", "classification": "list"})
+    spec["site"] = "127.0.0.1"
+    payload = det_tables.table_writer_payload(spec, raw.decode("utf-8", errors="replace"), base)
+    assert payload is not None and "'mode': 'adw_object_classification'" in payload["code"]
+    assert sg.guard(payload["code"], spec["task"]) is None
+    result = run_generated(spec, payload, base, tmp_path, monkeypatch)
+    assert result["error"] is None
+    assert result["answer"] == {
+        "scientific_name": "Panthera leo",
+        "common_name": "lion",
+        "classification": [
+            {"rank": "Kingdom", "name": "Animalia"},
+            {"rank": "Phylum", "name": "Chordata"},
+            {"rank": "Subphylum", "name": "Vertebrata"},
+            {"rank": "Class", "name": "Mammalia"},
+            {"rank": "Order", "name": "Carnivora"},
+            {"rank": "Family", "name": "Felidae"},
+            {"rank": "Genus", "name": "Panthera"},
+            {"rank": "Species", "name": "Panthera leo"},
+        ],
+    }
+    assert sg.grounding(result, base.split("//", 1)[1].rstrip("/"), contract.StepSpec.from_task(spec)) is None
 
 
 def test_fabricated_record_fails_grounding(table_server, tmp_path, monkeypatch):

@@ -785,6 +785,53 @@ def schema_field_array_types(schema: dict | None) -> set[str]:
     return out
 
 
+def schema_array_item_schema(schema: dict | None, field: str) -> dict | None:
+    """The JSON-schema ``items`` object for one array-typed object field, when declared."""
+    if not isinstance(schema, dict) or not isinstance(field, str) or not field.strip():
+        return None
+    field = field.strip()
+    containers = [schema]
+    if isinstance(schema.get("items"), dict):
+        containers.append(schema["items"])
+    for container in containers:
+        properties = container.get("properties")
+        if not isinstance(properties, dict):
+            continue
+        prop = properties.get(field)
+        if not _schema_array_type(prop) or not isinstance(prop, dict):
+            continue
+        items = prop.get("items")
+        if isinstance(items, dict):
+            return items
+    return None
+
+
+def schema_array_records_schema(schema: dict | None, field: str) -> dict | None:
+    """Array wrapper around a declared object-item schema, suitable for record-list validation."""
+    if not isinstance(schema, dict) or not isinstance(field, str) or not field.strip():
+        return None
+    field = field.strip()
+    compact = schema.get(field)
+    if isinstance(compact, dict) and any(key in compact for key in ("fields", "field_types", "types", "properties", "items")):
+        out = dict(compact)
+        out["type"] = "array"
+        return out
+    item = schema_array_item_schema(schema, field)
+    if item is None:
+        return None
+    out = {"type": "array", "items": item}
+    prop = None
+    properties = schema.get("properties")
+    if isinstance(properties, dict):
+        prop = properties.get(field)
+    if isinstance(prop, dict):
+        if isinstance(prop.get("minItems"), int) and not isinstance(prop.get("minItems"), bool):
+            out["min_items"] = prop["minItems"]
+        if isinstance(prop.get("maxItems"), int) and not isinstance(prop.get("maxItems"), bool):
+            out["max_items"] = prop["maxItems"]
+    return out
+
+
 def normalized_output_schema(schema: dict | None) -> dict:
     """Canonical key/type view of the compact and JSON-schema output-schema shapes.
 
@@ -2275,7 +2322,8 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                                allowed_host: str | None = None, raw_download_vals: Any = None,
                                raw_evidence_quotes: Any = None, notes_out: list[str] | None = None,
                                control_states: Any = None,
-                               json_matches_out: list[dict] | None = None) -> str | None:
+                               json_matches_out: list[dict] | None = None,
+                               allow_null_fields: bool = False) -> str | None:
     """Validate structured records and require every scalar field value to be grounded in captured page data.
 
     Final-page text remains the baseline. Link titles/ARIA labels/alts/input values are exact-match evidence,
@@ -2388,6 +2436,8 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
         first_empty = None
         for name, value in record.items():
             declared_type = field_types.get(name)
+            if value is None and allow_null_fields:
+                continue
             if isinstance(value, bool):
                 if declared_type == "boolean":
                     if _boolean_value_grounded(value, record, name, evidence_pages, control_states):
@@ -2459,6 +2509,8 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                 return f"record {index} field {name!r} value {text[:120]!r} is not grounded verbatim"
             _append_grounding_note(grounding_notes, note)
         if non_empty == 0:
+            if allow_null_fields and all(value is None for value in record.values()):
+                return f"record {index} has no non-null scalar fields"
             return f"record {index} field {first_empty!r} is empty"
     if notes_out is not None:
         notes_out.extend(grounding_notes[:GROUNDING_NOTE_MAX_ITEMS])

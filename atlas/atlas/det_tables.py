@@ -602,6 +602,156 @@ def _fact_object_plan(root: _Node, fields: list[str], schema: dict | None, task_
             "numeric_fields": sorted(numeric)}
 
 
+def _nested_array_field(schema: dict | None, fields: list[str]) -> tuple[str, dict | None, list[str]] | None:
+    array_fields = sorted(_array_fields(schema) & set(fields))
+    if len(array_fields) != 1:
+        return None
+    field = array_fields[0]
+    item_schema = contract.schema_array_records_schema(schema, field)
+    item_fields = _schema_fields(item_schema) if item_schema is not None else []
+    return field, item_schema, item_fields
+
+
+def _airnav_nested_object_plan(root: _Node, fields: list[str], schema: dict | None, task_text: str) -> dict | None:
+    nested = _nested_array_field(schema, fields)
+    if nested is None:
+        return None
+    list_field, item_schema, item_fields = nested
+    if "runway" not in _norm(list_field) or not re.search(r"(?i)runway", task_text or ""):
+        return None
+    scalar_fields = [field for field in fields if field != list_field]
+    if not scalar_fields:
+        return None
+    scalar = _fact_object_plan(root, scalar_fields, schema, task_text)
+    if scalar is None:
+        return None
+    if not item_fields:
+        item_fields = ["designator", "length_ft", "width_ft"]
+    kinds = {}
+    for field in item_fields:
+        kind = _RUNWAY_FIELD_KINDS.get(field)
+        if kind is None:
+            return None
+        kinds[field] = kind
+    count = _runway_section_count(root)
+    if not count or not _count_matches_schema(count, item_schema):
+        return None
+    types = contract.schema_field_types(item_schema)
+    numeric = sorted(field for field, kind in kinds.items()
+                     if kind in {"length", "width", "elevation"} and types.get(field) in {"integer", "number"})
+    return {"mode": "airnav_object_runways", "fields": list(fields), "scalar_fields": scalar_fields,
+            "field_map": scalar["field_map"], "numeric_fields": scalar["numeric_fields"],
+            "list_field": list_field, "nested_fields": item_fields, "nested_field_kinds": kinds,
+            "nested_numeric_fields": numeric, "expected_min_rows": count}
+
+
+def _has_class(node: _Node, class_name: str) -> bool:
+    return class_name in str(node.attrs.get("class") or "").split()
+
+
+def _find_class(node: _Node, class_name: str) -> _Node | None:
+    for child in _walk(node):
+        if _has_class(child, class_name):
+            return child
+    return None
+
+
+def _next_element(node: _Node) -> _Node | None:
+    parent = node.parent
+    if parent is None:
+        return None
+    try:
+        index = parent.children.index(node)
+    except ValueError:
+        return None
+    for sibling in parent.children[index + 1:]:
+        if isinstance(sibling, _Node):
+            return sibling
+    return None
+
+
+def _adw_classification_table(root: _Node) -> tuple[_Node, int] | None:
+    for heading in _walk(root):
+        if heading.tag not in {"h1", "h2", "h3"} or _norm(heading.text()) != "scientific classification":
+            continue
+        sibling = _next_element(heading)
+        while sibling is not None and sibling.tag != "table":
+            sibling = _next_element(sibling)
+        if sibling is None:
+            continue
+        grid = _expand_table(sibling)
+        if not grid or len(grid[0]) < 2:
+            continue
+        if _norm(grid[0][0].get("text")) != "rank" or _norm(grid[0][1].get("text")) != "scientific name":
+            continue
+        rows = 0
+        structured = 0
+        for tr in _direct_rows(sibling):
+            cells = _cells(tr)
+            if len(cells) < 2 or cells[0].tag != "td":
+                continue
+            if not cells[0].text() or not cells[1].text():
+                continue
+            rows += 1
+            if _find_class(cells[1], "taxon-link") is not None and _find_class(cells[1], "vernacular-name") is not None:
+                structured += 1
+        if rows >= 5 and rows == structured:
+            return sibling, rows
+    return None
+
+
+_ADW_SCALAR_FIELD_KINDS = {
+    "species": "scientific", "scientific_name": "scientific", "binomial": "scientific",
+    "common_name": "common", "vernacular_name": "common",
+}
+_ADW_NESTED_FIELD_KINDS = {
+    "rank": "rank", "name": "name", "taxon": "name", "scientific_name": "name",
+    "common_name": "common", "vernacular_name": "common",
+}
+
+
+def _adw_nested_object_plan(root: _Node, fields: list[str], schema: dict | None, task_text: str) -> dict | None:
+    nested = _nested_array_field(schema, fields)
+    if nested is None:
+        return None
+    list_field, item_schema, item_fields = nested
+    if "classification" not in _norm(list_field) or not re.search(r"(?i)classification|taxonomy", task_text or ""):
+        return None
+    scalar_fields = [field for field in fields if field != list_field]
+    if not scalar_fields:
+        return None
+    scalar_kinds = {}
+    for field in scalar_fields:
+        kind = _ADW_SCALAR_FIELD_KINDS.get(field)
+        if kind is None:
+            return None
+        scalar_kinds[field] = kind
+    scientific = next((node for node in _walk(root) if node.tag == "h1" and _has_class(node, "rank--Species")), None)
+    vernacular = next((node for node in _walk(root)
+                       if node.tag == "p" and _has_class(node, "vernacular-name")), None)
+    if scientific is None or not scientific.text() or vernacular is None or not vernacular.text():
+        return None
+    found = _adw_classification_table(root)
+    if found is None:
+        return None
+    _table, count = found
+    if not item_fields:
+        item_fields = ["rank", "name"]
+    if not 2 <= len(item_fields) <= 3:
+        return None
+    kinds = {}
+    for field in item_fields:
+        kind = _ADW_NESTED_FIELD_KINDS.get(field)
+        if kind is None:
+            return None
+        kinds[field] = kind
+    if not _count_matches_schema(count, item_schema):
+        return None
+    return {"mode": "adw_object_classification", "fields": list(fields), "scalar_fields": scalar_fields,
+            "scalar_field_kinds": scalar_kinds, "list_field": list_field,
+            "nested_fields": item_fields, "nested_field_kinds": kinds, "expected_min_rows": count}
+
+
 def _payload_for_plan(plan: dict, start_url: str) -> dict:
     code = _emit_script(start_url, plan)
     shape = "extract table-shaped verbatim records deterministically"
@@ -613,6 +763,8 @@ def _payload_for_plan(plan: dict, start_url: str) -> dict:
         shape = "extract runway key/value sections as verbatim records"
     elif plan["mode"] == "fact_rows":
         shape = "extract key/value fact rows verbatim"
+    elif plan["mode"] in {"airnav_object_runways", "adw_object_classification"}:
+        shape = "extract scalar facts plus one nested verbatim record list deterministically"
     return {"reasoning": "", "shape": shape, "params": {}, "code": code}
 
 
@@ -648,7 +800,14 @@ def table_writer_payload(task: dict, html: str, base_url: str) -> dict | None:
         return None
     schema = spec.output_schema or {}
     fields = _schema_fields(schema)
-    if not fields or len(fields) > contract.MAX_RECORD_FIELDS or _array_fields(schema):
+    if not fields or len(fields) > contract.MAX_RECORD_FIELDS:
+        return None
+    declared_array_fields = _array_fields(schema)
+    if declared_array_fields - set(fields):
+        return None
+    array_fields = declared_array_fields & set(fields)
+    nested_object = bool(array_fields)
+    if nested_object and (spec.task_kind != "extract_value" or len(array_fields) != 1):
         return None
     start_url = str(spec.start_url or task.get("start_url") or "").strip()
     if not start_url:
@@ -663,7 +822,10 @@ def table_writer_payload(task: dict, html: str, base_url: str) -> dict | None:
     infos = _table_infos(root)
 
     plan = None
-    if spec.task_kind == "extract_records":
+    if nested_object:
+        plan = (_airnav_nested_object_plan(root, fields, schema, spec.task)
+                or _adw_nested_object_plan(root, fields, schema, spec.task))
+    elif spec.task_kind == "extract_records":
         # Specific record shapes first; the generic matrix path is intentionally last.
         plan = (_runway_plan(root, fields, schema, spec.task)
                 or _cell_group_plan(infos, fields, schema, spec.task)
@@ -842,7 +1004,7 @@ _EXTRACT_JS = r"""(cfg) => {
     const pairs = kvPairs(true);
     const byNorm = new Map(pairs.map((row) => [norm(row.label), row.value]));
     const out = {};
-    for (const field of cfg.fields) {
+    for (const field of (cfg.scalar_fields || cfg.fields)) {
       const spec = cfg.field_map[field];
       let value = '';
       if (spec.kind === 'airport_name') {
@@ -959,17 +1121,73 @@ _EXTRACT_JS = r"""(cfg) => {
                     elevation_text: byNorm.get('elevation') || ''};
       if (dim) { base.length = dim[1]; base.width = dim[2]; }
       const out = {};
-      for (const field of cfg.fields) {
-        const kind = cfg.field_kinds[field];
+      const rowFields = cfg.nested_fields || cfg.fields;
+      const rowKinds = cfg.nested_field_kinds || cfg.field_kinds;
+      const rowNumeric = cfg.nested_numeric_fields || cfg.numeric_fields || [];
+      for (const field of rowFields) {
+        const kind = rowKinds[field];
         let value = base[kind] || '';
         if (!value) throw new Error('runway field missing: ' + field);
-        if (cfg.numeric_fields.includes(field)) value = numeric(value);
+        if (rowNumeric.includes(field)) value = numeric(value);
         out[field] = value;
       }
       rows.push(out);
     }
     if (rows.length < (cfg.expected_min_rows || 1)) throw new Error('runway rows missing');
     return rows;
+  };
+  const airnavObjectRunways = () => {
+    const out = factObject();
+    const rows = runwayRows();
+    if (!rows.length) throw new Error('nested runway rows missing');
+    out[cfg.list_field] = rows;
+    return out;
+  };
+  const adwClassificationRows = () => {
+    const heading = [...document.querySelectorAll('h1,h2,h3')]
+      .find((h) => norm(text(h)) === 'scientific classification');
+    if (!heading) throw new Error('scientific classification heading missing');
+    let table = heading.nextElementSibling;
+    while (table && table.tagName !== 'TABLE') table = table.nextElementSibling;
+    if (!table) throw new Error('scientific classification table missing');
+    const grid = expand(table);
+    const header = grid[0] || [];
+    if (norm((header[0] || {}).text || '') !== 'rank' || norm((header[1] || {}).text || '') !== 'scientific name') {
+      throw new Error('scientific classification headers changed');
+    }
+    const rows = [];
+    for (const tr of directRows(table)) {
+      const cells = cellsOf(tr);
+      if (cells.length < 2 || cells[0].tagName !== 'TD') continue;
+      const rank = text(cells[0]);
+      const taxonNode = cells[1].querySelector('.taxon-link');
+      const commonNode = cells[1].querySelector('.vernacular-name');
+      const taxon = text(taxonNode);
+      const common = text(commonNode);
+      if (!rank || !taxon || !common) throw new Error('scientific classification row malformed');
+      const out = {};
+      for (const field of cfg.nested_fields) {
+        const kind = cfg.nested_field_kinds[field];
+        out[field] = kind === 'rank' ? rank : kind === 'common' ? common : taxon;
+      }
+      rows.push(out);
+    }
+    if (rows.length < (cfg.expected_min_rows || 1)) throw new Error('scientific classification rows missing');
+    return rows;
+  };
+  const adwObjectClassification = () => {
+    const scientificNode = [...document.querySelectorAll('h1')]
+      .find((h) => (h.getAttribute('class') || '').split(/\s+/).includes('rank--Species'));
+    const commonNode = document.querySelector('hgroup p.vernacular-name') || document.querySelector('p.vernacular-name');
+    const scientific = text(scientificNode);
+    const common = text(commonNode);
+    if (!scientific || !common) throw new Error('species identity missing');
+    const out = {};
+    for (const field of cfg.scalar_fields) {
+      out[field] = cfg.scalar_field_kinds[field] === 'scientific' ? scientific : common;
+    }
+    out[cfg.list_field] = adwClassificationRows();
+    return out;
   };
   if (cfg.mode === 'matrix') return matrix(false);
   if (cfg.mode === 'matrix_first') return matrix(true);
@@ -978,6 +1196,8 @@ _EXTRACT_JS = r"""(cfg) => {
   if (cfg.mode === 'fact_rows') return factRows();
   if (cfg.mode === 'fact_object') return factObject();
   if (cfg.mode === 'runway_rows') return runwayRows();
+  if (cfg.mode === 'airnav_object_runways') return airnavObjectRunways();
+  if (cfg.mode === 'adw_object_classification') return adwObjectClassification();
   throw new Error('unknown deterministic table mode');
 }"""
 
