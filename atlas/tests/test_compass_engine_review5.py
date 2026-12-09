@@ -68,7 +68,8 @@ def test_planner_success_counts_retry_attempts_and_tracks_held_spend_separately(
         text="", json={"actions": [STOP]}, provider="openai", billing_mode="api", model="gpt-6.1-sol",
         latency_s=0.1, usd=0.01, tokens=None, attempts=2, usd_held=0.04,
     )
-    result = triage("answer", complete=lambda *a, **k: response, solve_step=lambda s, m, **k: receipt(s, {}))
+    result = triage("answer", complete=lambda *a, **k: response, solve_step=lambda s, m, **k: receipt(s, {}),
+                    max_abstain_audits=0)
     assert result.planner_calls == 2
     assert result.planner_usd == pytest.approx(0.01)
     assert result.planner_usd_held == pytest.approx(0.04)
