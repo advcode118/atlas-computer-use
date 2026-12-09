@@ -431,6 +431,27 @@ def _parallel_start_url_key(value: Any) -> str:
         return text
 
 
+def _parallel_read_target_key(spec: StepSpec) -> tuple[str, str, str]:
+    """Conservative identity for work that must not run beside itself.
+
+    Distinct read-only extractions may share one URL (for example one leaf reads a catalog
+    table while another reads the summary table on the same page). Those are independent
+    browser reads and can overlap. Only the same normalized request on that same URL is
+    treated as a duplicate target and kept sequential.
+    """
+    host_key = normalize_host(spec.site or spec.start_url) or spec.site or ""
+    url_key = _parallel_start_url_key(spec.start_url)
+    request_key = _canonical_json({
+        "task": " ".join(str(spec.task or "").split()).casefold(),
+        "task_kind": spec.task_kind,
+        "output_schema": spec.output_schema or {},
+        "postcondition": spec.postcondition or {},
+        "forced_params": spec.forced_params or {},
+        "answer_format": spec.answer_format or "",
+    })
+    return host_key, url_key, request_key
+
+
 def _created_action_call_params(created_sig: dict[str, Any], declared_params: dict[str, Any]) -> dict[str, Any]:
     """Drop creation-time values that script generation demoted out of the callable signature."""
     signature_params = created_sig.get("params") if isinstance(created_sig.get("params"), dict) else {}
@@ -4867,7 +4888,7 @@ class CompassEngine:
     def _execute_ready(self, ready: list[CompassAction], tracker: BudgetTracker) -> dict[str, StepSpec]:
         prepared: dict[str, StepSpec] = {}
         parallel: list[tuple[CompassAction, StepSpec]] = []
-        parallel_targets: set[tuple[str, str]] = set()
+        parallel_targets: set[tuple[str, str, str]] = set()
         parallel_maps: list[tuple[CompassAction, dict[str, Any], float]] = []
         parallel_map_hosts: set[str] = set()
         sequential: list[CompassAction] = []
@@ -4883,7 +4904,8 @@ class CompassEngine:
                     continue
                 prepared[action.id] = spec
                 host_key = normalize_host(spec.site or spec.start_url) or spec.site or ""
-                target_key = (host_key, _parallel_start_url_key(spec.start_url))
+                target_key = ((host_key, _parallel_start_url_key(spec.start_url), "interactive")
+                              if self._interactive_state is not None else _parallel_read_target_key(spec))
                 if (spec.effect_class == "read_only" and not spec.session_id
                         and host_key and target_key not in parallel_targets):
                     parallel_targets.add(target_key)
@@ -4912,7 +4934,7 @@ class CompassEngine:
             else:
                 sequential.append(action)
 
-        # Sequential actions include sessioned/mutating writes, duplicate-host reads, and non-browser actions.
+        # Sequential actions include sessioned/mutating writes, exact duplicate read targets, and non-browser actions.
         for item in sequential:
             if self._approval_violation is not None:
                 action = item[0] if isinstance(item, tuple) else item

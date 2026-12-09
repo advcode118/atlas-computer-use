@@ -140,7 +140,11 @@ time until the complete result.
 
 ## Implementation mapping in this branch
 
-All levers are opt-in; with no environment variables the request body is byte-identical to the previous implementation.
+Most levers are opt-in. Verifier-tagged calls are the one measured exception: they default to explicit cache mode
+with no breakpoints because the v6 cold ledger showed zero verifier cache hits while every large evidence payload
+paid cache-write rates. That request keeps the same instructions/input roles and only disables cache reads/writes;
+set `ATLAS_OPENAI_PROMPT_CACHE_MODE_VERIFIER=legacy` to restore the old implicit-cache behavior. With no environment
+variables, untagged and non-verifier request bodies remain byte-identical to the previous implementation.
 
 - `ATLAS_OPENAI_SERVICE_TIER`: one of `fast`, `priority`, `flex`, `default`, `auto`.
 - `ATLAS_OPENAI_SERVICE_TIER_<STAGE>`: stage-specific override. The stage comes from the ledger `tag` prefix before
@@ -152,5 +156,8 @@ All levers are opt-in; with no environment variables the request body is byte-id
 - `ATLAS_OPENAI_PROMPT_CACHE_EXPLICIT=1`: moves nonempty `system` instructions into a leading developer `input_text`
   block, marks that block with `prompt_cache_breakpoint: {"mode": "explicit"}`, and sends
   `prompt_cache_options.mode: "explicit"` so the stable system prefix is actually eligible for cache writes.
+- `ATLAS_OPENAI_PROMPT_CACHE_MODE` / `ATLAS_OPENAI_PROMPT_CACHE_MODE_<STAGE>`: `legacy`, `system`, or `off`.
+  `legacy` is implicit caching; `system` is the explicit system-prefix breakpoint above; `off` is explicit mode
+  without breakpoints, which performs no cache reads or writes.
 - `ATLAS_OPENAI_STREAM=1`: sends `stream: true`, consumes SSE, invokes the optional `on_text_delta(delta)` hook for
   each text delta, and returns the normal `llm.call` result shape using the terminal response object where available.
