@@ -276,3 +276,24 @@ def test_attribute_container_whose_words_are_all_goal_wording_is_the_subject():
     assert eng._subject_mismatch_in_path_parts(["runway_subsection_types", "0"]) is None
     assert eng._subject_mismatch_in_path_parts(["runway_lengths_lax", "0"]) == "runway_lengths_lax"
     assert eng._subject_mismatch_in_path_parts(["rows_runway", "0"]) == "rows_runway"
+
+
+def test_ranked_list_output_must_come_from_sorted_not_page_order():
+    import pytest
+    from atlas.compass.compute import ComputeError, evaluate_with_provenance
+    rows = [{"n": 1, "name": "Katrina", "w": 150}, {"n": 2, "name": "Rita", "w": 155}, {"n": 3, "name": "Wilma", "w": 160},
+            {"n": 4, "name": "Arlene", "w": 60}]
+    goal = "Rank storms by maximum winds descending. Return top_three_wind_storms (ordered list of strings)."
+    bad = "{'top_three_wind_storms': pluck(where(rows, 'w', '>=', 150), 'name')}"
+    with pytest.raises(ComputeError, match="must be produced by sorted"):
+        evaluate_with_provenance(bad, {"rows": rows}, input_origins={"rows": "r"}, goal_text=goal)
+    good = ("{'top_three_wind_storms': [sorted(rows, key='w', reverse=True)[0]['name'], "
+            "sorted(rows, key='w', reverse=True)[1]['name'], sorted(rows, key='w', reverse=True)[2]['name']]}")
+    out = evaluate_with_provenance(good, {"rows": rows}, input_origins={"rows": "r"}, goal_text=goal)
+    assert out.value == {"top_three_wind_storms": ["Wilma", "Rita", "Katrina"]}
+    # no ranking language in the goal, or a non-order key: page order stays allowed
+    evaluate_with_provenance("{'names': pluck(rows, 'name')}", {"rows": rows}, input_origins={"rows": "r"}, goal_text=goal)
+    evaluate_with_provenance(bad, {"rows": rows}, input_origins={"rows": "r"}, goal_text="List the storms on the page.")
+    # page/table order and an already-ranked input stay allowed (dev v6 L2: top_three_teams by table order)
+    evaluate_with_provenance("{'top_three_teams': [rows[0]['name'], rows[1]['name']], 'descending_x': pluck(rows, 'name')}",
+                             {"rows": rows}, input_origins={"rows": "r"}, goal_text=goal)

@@ -23,6 +23,7 @@ from ..compass_defaults import DEFAULT_COMPASS_MODEL
 from ..contract import ExecutionReceipt, StepSpec, output_contract_key, request_is_write_for_read_only
 from .compute import (
     ComputeError,
+    _check_ranked_outputs_are_sorted,
     OriginEvaluator as _OriginEvaluator,
     _derive,
     _dict_dispatch_parts,
@@ -5341,6 +5342,7 @@ class CompassEngine:
                 if not isinstance(inputs, dict):
                     raise ResolutionError("compute inputs must resolve to an object")
                 value = _evaluate_compute(action.expression or "", inputs)
+                _check_ranked_outputs_are_sorted(parsed_expression, value, self._goal_text)
                 provenance, origin_shape = self._compute_provenance(action, inputs, output_value=value)
                 origin_paths = self._flatten_origin_paths(origin_shape)
                 grounded = _shape_grounded(provenance)

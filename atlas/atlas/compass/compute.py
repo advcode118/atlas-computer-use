@@ -4507,6 +4507,60 @@ def _provenance_from_origin_shape(shape: Any) -> Any:
     return "U"
 
 
+_RANKING_GOAL_RE = re.compile(
+    r"(?<![A-Za-z])(?:rank(?:ed|ing|s)?|ordered list|in order|descending|ascending|top[ -]\w+|"
+    r"sorted|highest|lowest|largest|smallest|longest|shortest)(?![A-Za-z])", re.I)
+_RANKED_KEY_RE = re.compile(
+    r"(?:^|_)(?:top|rank|ranked|ranking|order|ordered|sorted|descending|ascending)(?:_|$)", re.I)
+# Calls whose list result keeps its first argument's order; a sorted() anywhere down that chain orders it.
+_ORDER_PRESERVING_CALLS = {"pluck", "list", "map", "filter", "where", "imap"}
+
+
+def _spine_selects_without_sorting(node: ast.AST) -> bool:
+    """True when an ordered list is chosen by where()/filter() (a threshold pick) and never passes sorted()."""
+    if isinstance(node, ast.List):
+        return any(_spine_selects_without_sorting(elt) for elt in node.elts)
+    selected = False
+    while True:
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            if node.func.id == "sorted":
+                return False
+            if node.func.id in _ORDER_PRESERVING_CALLS and node.args:
+                selected = selected or node.func.id in {"where", "filter"}
+                node = node.args[0]
+                continue
+            return selected
+        if isinstance(node, ast.Subscript):
+            node = node.value
+            continue
+        return selected
+
+
+def _check_ranked_outputs_are_sorted(tree: ast.AST, value: Any, goal_text: str) -> None:
+    """A ranked/ordered list output must be produced by sorted(): where()/filter()/map() keep page order.
+
+    Dev v6 M2: top_three_wind_storms = pluck(where(rows, rank_key <= third_key)) returned the right three storms
+    in document order (Katrina, Rita, Wilma) instead of rank order (Wilma, Rita, Katrina).
+    """
+    body = getattr(tree, "body", None)
+    if not goal_text or not _RANKING_GOAL_RE.search(goal_text) or not isinstance(body, ast.Dict):
+        return
+    if not isinstance(value, dict):
+        return
+    for key_node, value_node in zip(body.keys, body.values):
+        if not (isinstance(key_node, ast.Constant) and isinstance(key_node.value, str)):
+            continue
+        key = key_node.value
+        if not _RANKED_KEY_RE.search(key):
+            continue
+        produced = value.get(key)
+        if isinstance(produced, list) and len(produced) >= 2 and _spine_selects_without_sorting(value_node):
+            raise ComputeError(
+                f"ordered output {key!r} must be produced by sorted(...) with the goal's ranking key and direction "
+                "(where/filter/map/pluck keep page order); e.g. [sorted(rows, key='k', reverse=True)[0]['name'], "
+                "sorted(rows, key='k', reverse=True)[1]['name'], ...] or pluck(sorted(rows, key='k', reverse=True), 'name')")
+
+
 def evaluate_with_provenance(expression: str, inputs: dict[str, Any] | None = None, *,
                              input_provenance: dict[str, Any] | None = None,
                              input_origins: dict[str, Any] | None = None,
@@ -4527,6 +4581,7 @@ def evaluate_with_provenance(expression: str, inputs: dict[str, Any] | None = No
     inputs = inputs or {}
     value = evaluate(expression, inputs)
     tree = parse_compute_expression(expression)
+    _check_ranked_outputs_are_sorted(tree, value, goal_text)
     input_origins = input_origins or {}
     if input_provenance is None:
         input_provenance = {}
