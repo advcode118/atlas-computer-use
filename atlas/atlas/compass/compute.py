@@ -2373,7 +2373,7 @@ class OriginEvaluator:
                 key_shapes.append(child.shape(template))
             if not children:
                 return _merge_origin_shapes([sequence_shape])
-            merged = _merge_origin_shapes([sequence_shape, *key_shapes])
+            merged = _merge_origin_shapes(key_shapes)
             if merged is None:
                 return None
             return {key: merged for key in dict.fromkeys(keys)}
@@ -3944,7 +3944,7 @@ class ProvenanceEvaluator:
                 key_shapes.append(child.shape(template))
             if not children:
                 return _all_of([sequence_shape])
-            count_shape = _all_of([sequence_shape, *key_shapes])
+            count_shape = _all_of(key_shapes)
             return {key: count_shape for key in dict.fromkeys(keys)}
         return "U"
 

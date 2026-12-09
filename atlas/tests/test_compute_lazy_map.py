@@ -143,6 +143,13 @@ def test_num_keeps_provenance_and_literal_template_values_do_not():
     assert fabricated.value == ["invented-result", "invented-result"]
     assert fabricated.provenance == ["C", "C"]
 
+    fabricated_sum = evaluate_with_provenance("sum_by(rows, 'x', 42)", {"rows": rows}, input_origins=origins)
+    assert fabricated_sum.value == 84
+    assert fabricated_sum.provenance == "C"
+    fabricated_count = evaluate_with_provenance("count_by(rows, 'x', 'invented-key')", {"rows": rows}, input_origins=origins)
+    assert fabricated_count.value == {"invented-key": 2}
+    assert fabricated_count.provenance == {"invented-key": "C"}
+
 
 def test_swapped_contestant_label_binding_is_still_refused():
     goal = "Which of 'Alpha' or 'Beta' is larger?"
@@ -232,3 +239,91 @@ def test_finish_accepts_a_lazy_map_over_verified_rows():
     )
     assert result.status == "completed"
     assert result.result == {"total": 1838, "names": ["Arlene", "Dennis"]}
+
+
+def _offline_replay_engine(jsonl_name, task_prefix):
+    """Replay verified leaf receipts from a recorded run through the current engine, with no network/model use."""
+    from pathlib import Path
+    import json
+    from atlas.compass import engine as compass_engine
+
+    atlas_dir = Path(__file__).resolve().parents[1]
+    rows = [json.loads(line) for line in open(atlas_dir / jsonl_name, encoding="utf-8")]
+    row = next(
+        item for item in rows
+        if item.get("task_id", "").startswith(task_prefix) and "run_output" in item and item.get("pass_index", 0) == 0
+    )
+    suite = json.load(open(atlas_dir / "eval/compass_heldout_v6/compass_heldout_v6.json", encoding="utf-8"))
+    goal = next(task["goal"] for task in suite["tasks"] if task["id"] == row["task_id"])
+    eng = compass_engine.CompassEngine()
+    eng._goal_text = goal
+    for trace in row["run_output"]["traces"]:
+        if trace["action_type"] == "run_step" and trace["status"] == "ok":
+            receipt = trace["receipt"]
+            eng.receipts.append(receipt)
+            eng.values[trace["action_id"]] = {
+                "status": "ok", "grounded": True, "receipt_origin": trace["action_id"], "output": receipt["output"],
+            }
+            action = compass_engine.CompassAction(**{
+                key: value for key, value in trace["action"].items()
+                if key in compass_engine.CompassAction.__dataclass_fields__
+            })
+            eng._record_value_trace(action, status="ok", output=receipt["output"], receipt=receipt, grounded=True)
+    return eng
+
+
+def _execute_replayed_compute(eng, action_id, expression, inputs, depends_on):
+    from atlas.compass import engine as compass_engine
+
+    action = compass_engine.CompassAction(
+        type="compute", id=action_id, expression=expression, inputs=inputs, depends_on=depends_on,
+    )
+    eng._execute_non_run(action, compass_engine.BudgetTracker(compass_engine.Budgets()))
+    return eng.values[action_id]
+
+
+def test_offline_replay_m2_leaf_rows_with_rewritten_lazy_compute_are_grounded():
+    eng = _offline_replay_engine("eval/results/v6_blind_20261209/compass.jsonl", "M2_")
+    value = _execute_replayed_compute(
+        eng,
+        "lazy-m2",
+        "{'direct_deaths_total': sum_by(losses, 'x', num(x['direct_deaths_text'])), "
+        "'us_damage_million_total': sum_by(losses, 'x', num(x['us_damage_million_text'])), "
+        "'type_counts': count_by(storms, 'x', x['type']), "
+        "'ranked_names': map(sorted(sorted(storms, key='storm_number'), key='winds_kt', reverse=True), 'x', x['name'])}",
+        {"storms": "@storm-rows.output", "losses": "@storm-loss-records.output"},
+        ["storm-rows", "storm-loss-records"],
+    )
+    assert value["status"] == "ok"
+    assert value["grounded"] is True
+    losses = eng.values["storm-loss-records"]["output"]
+    storms = eng.values["storm-rows"]["output"]
+    assert value["output"]["direct_deaths_total"] == sum(int(row["direct_deaths_text"].replace(",", "")) for row in losses)
+    assert value["output"]["us_damage_million_total"] == sum(int(row["us_damage_million_text"].replace(",", "")) for row in losses)
+    assert len(value["output"]["ranked_names"]) == len(storms) == 31
+    assert sum(value["output"]["type_counts"].values()) == len(storms)
+
+
+def test_offline_replay_l1_leaf_rows_with_rewritten_lazy_compute_are_grounded():
+    eng = _offline_replay_engine("eval/results/v6_ab_20261209/tipsol/compass.jsonl", "L1_")
+    value = _execute_replayed_compute(
+        eng,
+        "lazy-l1",
+        "{'solar_row_count': len(solar), 'lunar_row_count': len(lunar), "
+        "'combined_row_count': len(solar) + len(lunar), "
+        "'absolute_row_count_difference': abs(len(solar) - len(lunar)), "
+        "'solar_type_counts': count_by(solar, 'x', x['type_code']), "
+        "'lunar_type_counts': count_by(lunar, 'x', x['type_code']), "
+        "'solar_2024_type_codes': map(filter(solar, 'x', x['year'] == 2024), 'x', x['type_code']), "
+        "'lunar_2024_type_codes': map(filter(lunar, 'x', x['year'] == 2024), 'x', x['type_code'])}",
+        {"solar": "@solar.output", "lunar": "@lunar.output"},
+        ["solar", "lunar"],
+    )
+    assert value["status"] == "ok"
+    assert value["grounded"] is True
+    assert value["output"]["solar_row_count"] == 224
+    assert value["output"]["lunar_row_count"] == 228
+    assert value["output"]["combined_row_count"] == 452
+    assert value["output"]["absolute_row_count_difference"] == 4
+    assert len(value["output"]["solar_2024_type_codes"]) == 2
+    assert len(value["output"]["lunar_2024_type_codes"]) == 2
