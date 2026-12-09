@@ -25,6 +25,7 @@ from .compute import (
     ComputeError,
     OriginEvaluator as _OriginEvaluator,
     _derive,
+    _dict_dispatch_parts,
     ProvenanceEvaluator as _ProvenanceEvaluator,
     _label_core_spans,
     _origin_shape_at,
@@ -140,6 +141,7 @@ Planning rules:
   is covered by a verified fact or grounded compute, compute any remaining derived values and emit finish in that
   same turn. Never re-extract a field that is already verified; use the receipt already in context.
 - A leaf/action should extract raw page data at medium grain: all needed records on a list page, or all needed metadata fields for one detail page. Do arithmetic, filtering, comparisons and ranking in a compute action, never inside an action.
+- When the goal names a category/member type (for example runways), either extract only rows explicitly belonging to that category or mark the leaf as a raw superset for later compute filtering and include each row's explicit category/type identity. Always use compute membership filtering before counting, summing, comparing, or finishing such rows.
 - Once compute over verified receipts is enough to answer, emit finish immediately in that same planning turn.
 - In compute expressions, do NOT use list comprehensions (`[x for x in ...]`) or Python slicing (`rows[1:]`); use `where(rows, field, op, val)`, `pluck(rows, field)`, `len(...)`, `sum(...)`, `first(...)`, `sorted(...)`, and for runtime-sized row transformations `map(rows, 'x', template)` / `filter(rows, 'x', predicate)` / `sum_by` / `count_by`. Never unroll hundreds of rows with indexed template duplication.
 - To name a winner or group label, prefer selecting a field of the winning verified record (for example,
@@ -5623,6 +5625,7 @@ class CompassEngine:
                 auth_state=auth_state,
                 answer_format=answer_format,
                 approved_commit=self._commit_approved,
+                original_goal=self._goal_text or None,
                 # The compass owns mutation replay policy. A planner can never opt a write back
                 # into the leaf's internal retry path.
                 allow_mutation_retry=False,
@@ -7269,6 +7272,161 @@ class CompassEngine:
                 return audited
         return self._make_result(status="abstained", result=None, reason=reason)
 
+    @staticmethod
+    def _membership_lemma(word: str) -> str:
+        word = word.casefold()
+        if len(word) > 4 and word.endswith("ies"):
+            return word[:-3] + "y"
+        if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
+            return word[:-1]
+        return word
+
+    def _goal_inclusion_category_words(self) -> set[str]:
+        """High-precision category nouns mentioned positively in the goal.
+
+        This is not a general NLU pass.  It deliberately extracts only simple lowercase tokens
+        so it can make a deterministic wrong-category check for rows that explicitly identify
+        their own kind (for example ``Runway 10L/28R`` versus ``Helipad H1``).
+        """
+        out: set[str] = set()
+        stop = {
+            "the", "and", "for", "all", "each", "every", "count", "counts", "length", "lengths",
+            "total", "totals", "information", "subsection", "subsections", "airport", "airports",
+            "what", "which", "with", "from", "into", "using", "report", "answer", "record", "records",
+        }
+        goal = self._goal_text or ""
+        for match in re.finditer(r"\b[A-Za-z][A-Za-z-]{2,}\b", goal):
+            word = self._membership_lemma(match.group(0))
+            if word in stop:
+                continue
+            prefix = goal[max(0, match.start() - 100):match.start()].casefold()
+            excluded = re.search(
+                r"(?:exclude|excluding|except(?:\s+for)?|other\s+than|not\s+including|ignore|omit)\W[^.;\n]{0,80}$",
+                prefix,
+            ) is not None
+            if not excluded:
+                out.add(word)
+        return out
+
+    def _explicit_row_kind(self, row: Any) -> str | None:
+        if not isinstance(row, dict):
+            return None
+        generic = {"information", "section", "details", "detail", "item", "row", "record", "type", "name", "code"}
+        for field in ("heading", "designator", "name", "title", "label", "category", "kind"):
+            value = row.get(field)
+            if not isinstance(value, str) or len(value) > 120:
+                continue
+            tokens = value.split()
+            if not (2 <= len(tokens) <= 5):
+                continue
+            identifier_index = None
+            for index, token in enumerate(tokens):
+                stripped = token.strip("()[]{}#")
+                if any(ch.isdigit() for ch in stripped) or "/" in stripped:
+                    identifier_index = index
+                    break
+            if identifier_index is None:
+                continue
+            candidates: list[str] = []
+            for index in range(identifier_index - 1, -1, -1):
+                token = tokens[index].strip("()[]{}#,:;").casefold()
+                if token.isalpha() and len(token) > 2:
+                    candidates.append(token)
+                    break
+            if not candidates:
+                for index in range(identifier_index + 1, len(tokens)):
+                    token = tokens[index].strip("()[]{}#,:;").casefold()
+                    if token.isalpha() and len(token) > 2:
+                        candidates.append(token)
+                        break
+            if candidates:
+                kind = self._membership_lemma(candidates[0])
+                if kind not in generic:
+                    return kind
+        return None
+
+    def _leaf_output_for_root(self, root: str) -> Any:
+        for trace in reversed(self.traces):
+            if trace.action_id == root and isinstance(trace.receipt, dict):
+                return trace.receipt.get("output")
+        return None
+
+    def _origin_row_reference(self, path: str) -> tuple[str, str, int, list[Any], Any] | None:
+        parts = str(path or "").split(".")
+        if len(parts) < 2:
+            return None
+        root = parts[0]
+        current = self._leaf_output_for_root(root)
+        prefix = root
+        for part in parts[1:]:
+            if isinstance(current, (list, tuple)) and part.isdigit():
+                index = int(part)
+                if index < 0 or index >= len(current):
+                    return None
+                return root, prefix, index, list(current), current[index]
+            if isinstance(current, dict) and part in current:
+                current = current[part]
+                prefix += "." + part
+                continue
+            return None
+        return None
+
+    def _wrong_category_row_paths(self, origin_paths: set[str]) -> list[str]:
+        """Explicit wrong-category rows among referenced collection members.
+
+        The check fires only when the collection itself contains at least one explicit member of
+        a category positively named by the goal.  Rows with no explicit kind are ignored: many
+        correct tables use bare designators, and the LLM verifier remains responsible there.
+        """
+        inclusion = self._goal_inclusion_category_words()
+        if not inclusion or not origin_paths:
+            return []
+        refs: dict[tuple[str, str], tuple[list[Any], set[int]]] = {}
+        for raw_path in list(origin_paths)[:20000]:
+            if not isinstance(raw_path, str):
+                continue
+            ref = self._origin_row_reference(self._canonical_origin_path(raw_path))
+            if ref is None:
+                continue
+            root, prefix, index, rows, _row = ref
+            key = (root, prefix)
+            if key not in refs:
+                refs[key] = (rows, set())
+            refs[key][1].add(index)
+        bad: set[str] = set()
+        for (root, prefix), (rows, referenced_indexes) in refs.items():
+            kinds = {index: self._explicit_row_kind(row) for index, row in enumerate(rows) if isinstance(row, dict)}
+            explicit_kinds = {kind for kind in kinds.values() if kind}
+            if not explicit_kinds or not (explicit_kinds & inclusion):
+                continue
+            for index, kind in kinds.items():
+                if kind and kind not in inclusion and index in referenced_indexes:
+                    bad.add(f"{prefix}.{index}")
+        return sorted(bad)
+
+    def _finish_membership_violation(self, value: Any) -> list[str]:
+        refs: set[str] = set()
+
+        def walk(node: Any, depth: int = 0) -> None:
+            if depth > 12 or len(refs) > 20000:
+                return
+            if isinstance(node, dict):
+                if set(node) == {"$ref"} and isinstance(node.get("$ref"), str):
+                    paths = self._reference_origin_paths(node["$ref"]) or set()
+                    refs.update(self._canonical_origin_path(path) for path in paths)
+                    return
+                for child in node.values():
+                    walk(child, depth + 1)
+            elif isinstance(node, list):
+                for child in node:
+                    walk(child, depth + 1)
+            elif isinstance(node, str) and node.strip().startswith("@"):
+                paths = self._reference_origin_paths(node) or set()
+                refs.update(self._canonical_origin_path(path) for path in paths)
+
+        walk(value)
+        return self._wrong_category_row_paths(refs)
+
     def _execute_terminal(self, action: CompassAction, *, allow_finish_repair: bool = True) -> CompassResult | None:
         if action.type == "request_approval":
             reason = action.reason or "external commit approval is required"
@@ -7393,6 +7551,20 @@ class CompassEngine:
                       "(for composite/interval labels like 'a_to_b', build them in compute with an f-string citing grounded values)")
             return self._finish_refusal(action, reason, "ungrounded_literal", bad_paths=bad_paths,
                                         has_ok_leaf=bool(ok_leaf), allow_repair=allow_finish_repair)
+        membership_bad = self._finish_membership_violation(action.result)
+        if membership_bad:
+            bad_text = ", ".join(membership_bad[:4])
+            reason = (
+                "finish refused: final result depends on wrong-category collection row(s) "
+                f"({bad_text}); filter collection rows to the category named by the original goal "
+                "in a compute step before aggregating or finishing"
+            )
+            return self._finish_refusal(
+                action, reason, "membership_mismatch",
+                bad_paths=membership_bad,
+                has_ok_leaf=bool(ok_leaf),
+                allow_repair=allow_finish_repair,
+            )
         subject_mismatch = self._finish_subject_mismatch(action.result)
         if subject_mismatch is not None:
             result_path, reference_path, subject = subject_mismatch
@@ -9586,13 +9758,19 @@ class CompassEngine:
         walk(shape, "")
         return out
 
-    def _expression_origin_shape(self, node: ast.AST, origins: dict[str, Any], inputs: dict[str, Any]) -> Any:
+    def _expression_origin_shape(self, node: ast.AST, origins: dict[str, Any], inputs: dict[str, Any],
+                                 choice_validator: Any = None) -> Any:
         evaluator = _OriginEvaluator(origins, inputs, inherit_grounded_constants=True)
 
-        def goal_choice_inherits_origins(if_node: ast.AST) -> bool:
-            if not isinstance(if_node, ast.IfExp):
+        def goal_choice_inherits_origins(choice_node: ast.AST) -> bool:
+            if _dict_dispatch_parts(choice_node) is not None:
+                try:
+                    return bool(choice_validator(choice_node)) if choice_validator is not None else False
+                except Exception:  # noqa: BLE001 - dispatch evidence fails closed
+                    return False
+            if not isinstance(choice_node, ast.IfExp):
                 return False
-            terminal, guards, resolved = evaluator._selected_conditional_terminal(if_node)
+            terminal, guards, resolved = evaluator._selected_conditional_terminal(choice_node)
             if not resolved or terminal is None or not isinstance(terminal, ast.Constant):
                 return False
             if not _goal_verbatim_choice_label(terminal.value, self._goal_text):
@@ -9679,6 +9857,50 @@ class CompassEngine:
             if isinstance(value, (str, int, float)) and not isinstance(value, bool) and str(value):
                 out.add(str(value))
         return out
+
+    def _origin_evidence_text_for_paths(self, paths: frozenset[str] | set[str]) -> str:
+        """Captured page text for the leaf roots behind origin paths (never the model's answer).
+
+        Compute provenance uses this only to validate site-declared normalization legends such as
+        ``P = Partial``.  Verifier quotes and answer text are deliberately excluded.
+        """
+        roots = set()
+        for path in paths:
+            if isinstance(path, str) and path:
+                roots.add(self._canonical_origin_path(path).split(".", 1)[0])
+        if not roots:
+            return ""
+        texts: list[str] = []
+        seen: set[str] = set()
+
+        def add(text: Any) -> None:
+            if not isinstance(text, str) or not text.strip() or len(texts) >= 12:
+                return
+            clipped = text[:60000]
+            if clipped not in seen:
+                seen.add(clipped)
+                texts.append(clipped)
+
+        for trace in self.traces:
+            if trace.action_id not in roots or not isinstance(trace.receipt, dict):
+                continue
+            receipt = trace.receipt
+            add(self._raw_final_texts.get(id(receipt)))
+            add(receipt.get("_raw_final_text"))
+            add(receipt.get("page_text_excerpt"))
+            add(receipt.get("page_excerpt"))
+            add(receipt.get("final_text"))
+            raw_contract = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
+            add(raw_contract.get("final_text"))
+            evidence = receipt.get("evidence") if isinstance(receipt.get("evidence"), dict) else {}
+            add(evidence.get("page_excerpt"))
+            entries = evidence.get("evidence")
+            if isinstance(entries, list):
+                for entry in entries[:80]:
+                    if isinstance(entry, dict) and entry.get("label") == "page excerpt":
+                        add(entry.get("quote"))
+        return '\n'.join(texts)[:180000]
+
 
     def _origin_label_bound(self, paths: frozenset[str] | set[str], label: str,
                             peer_paths: frozenset[str] | set[str] | None = None,
@@ -9885,9 +10107,10 @@ class CompassEngine:
                 names, resolved_inputs, goal_text=self._goal_text, input_origins=origins,
                 label_binding=self._origin_label_bound, origin_canonicalizer=self._canonical_origin_path,
                 container_inputs=container_inputs,
+                evidence_text_for_paths=self._origin_evidence_text_for_paths,
             )
             provenance = evaluator.shape(tree)
-            origin_shape = self._expression_origin_shape(tree, origins, resolved_inputs)
+            origin_shape = self._expression_origin_shape(tree, origins, resolved_inputs, evaluator._valid_grounded_choice)
             return self._repair_grounded_absence_none_provenance(output_value, provenance, origin_shape)
         except Exception:  # noqa: BLE001 - unknown provenance fails closed
             return "U", None

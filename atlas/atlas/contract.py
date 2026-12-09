@@ -129,6 +129,7 @@ class StepSpec:
     max_external_operations: int | None = None
     allowed_hosts: tuple[str, ...] | list[str] | str | None = None
     operator_allowed_hosts: tuple[str, ...] | list[str] | str | None = None
+    original_goal: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.task, str):
@@ -180,6 +181,7 @@ class StepSpec:
             max_external_operations=max_external_operations_from(task),
             allowed_hosts=task.get("allowed_hosts"),
             operator_allowed_hosts=task.get("operator_allowed_hosts"),
+            original_goal=task.get("original_goal"),
         )
 
     def to_task_dict(self) -> dict:
@@ -209,6 +211,8 @@ class StepSpec:
             out["allowed_hosts"] = self.allowed_hosts
         if self.operator_allowed_hosts is not None:
             out["operator_allowed_hosts"] = self.operator_allowed_hosts
+        if self.original_goal is not None:
+            out["original_goal"] = self.original_goal
         return out
 
     def to_dict(self) -> dict:

@@ -2780,13 +2780,49 @@ def _specific_label_matches(labels: set[str] | frozenset[str], text: str) -> set
     return specific
 
 
+def _verbatim_label_occurs(label: str, text: str) -> bool:
+    """Exact surface occurrence of a label in evidence text, with alphanumeric boundaries."""
+    if not label or not text:
+        return False
+    return re.search(r"(?<![A-Za-z0-9_])" + re.escape(label) + r"(?![A-Za-z0-9_])", text) is not None
+
+
+def _text_declares_code_label(code: str, label: str, text: str) -> bool:
+    """Whether text explicitly adjoins/equates one machine code with one human label.
+
+    This is deliberately much narrower than co-occurrence: a catalog sentence mentioning both
+    "P" and "Total" is not evidence that P means Total.  Adjacent table cells, parenthetical
+    legends and ``P = Partial``-style declarations are evidence; prose co-occurrence is not.
+    The code match is case-sensitive because one-letter symbols are themselves case-sensitive
+    catalog data.
+    """
+    code = str(code or "").strip()
+    label = str(label or "").strip()
+    if not code or not label or len(code) > 24 or len(label) > 100 or not text:
+        return False
+    q = r"['\"]?"
+    key = q + re.escape(code) + q
+    lab = q + re.escape(label) + q
+    boundary_left = r"(?<![A-Za-z0-9_])"
+    boundary_right = r"(?![A-Za-z0-9_])"
+    separator = r"(?:\s*(?:=|:|->|→|—|–|-|\|)\s*|[^\S\r\n]+)"
+    patterns = (
+        boundary_left + key + separator + lab + boundary_right,
+        boundary_left + lab + separator + key + boundary_right,
+        boundary_left + key + r"\s*\(\s*" + lab + r"\s*\)" + boundary_right,
+        boundary_left + lab + r"\s*\(\s*" + key + r"\s*\)" + boundary_right,
+    )
+    return any(re.search(pattern, text) is not None for pattern in patterns)
+
+
 class ProvenanceEvaluator:
     """Conservative abstract interpretation of a compute expression over input provenance."""
 
     def __init__(self, names: dict[str, str], inputs: dict[str, Any], goal_text: str = "",
                  input_origins: dict[str, Any] | None = None,
                  label_binding: Any = None, origin_canonicalizer: Any = None,
-                 inherit_grounded_literals: bool = False):
+                 inherit_grounded_literals: bool = False,
+                 evidence_text_for_paths: Any = None):
         self.names = names
         self.inputs = inputs
         self.goal_text = goal_text or ""
@@ -2794,6 +2830,7 @@ class ProvenanceEvaluator:
         self.label_binding = label_binding
         self.origin_canonicalizer = origin_canonicalizer
         self.inherit_grounded_literals = inherit_grounded_literals
+        self.evidence_text_for_paths = evidence_text_for_paths
         self._valid_goal_label_if_cache: dict[int, bool] = {}
 
     def _value(self, node: ast.AST) -> Any:
@@ -3174,6 +3211,53 @@ class ProvenanceEvaluator:
                 children.append(self.shape(child))
         return _derive(children)
 
+    def _valid_code_label_normalization(self, entries: dict[Any, ast.AST], key_node: ast.AST) -> bool:
+        """Validate an inline machine-code -> human-label normalization table.
+
+        The table itself is planner-written, so injectivity and vocabulary are not enough:
+        every pair must be explicitly declared either by the goal or by captured page evidence
+        for the leaf that supplied the grounded key.  Otherwise swapping two labels would be
+        indistinguishable from a correct normalization.
+        """
+        if len(entries) < 2 or len(entries) > 32:
+            return False
+        labels: list[str] = []
+        pairs: list[tuple[str, str]] = []
+        for code, value_node in entries.items():
+            if not isinstance(code, str) or not code.strip() or len(code.strip()) > 24:
+                return False
+            if not isinstance(value_node, ast.Constant) or not isinstance(value_node.value, str):
+                return False
+            label = value_node.value.strip()
+            if not label or label != value_node.value or len(label) > 100:
+                return False
+            labels.append(label)
+            pairs.append((code.strip(), label))
+        if len(set(labels)) != len(labels):
+            return False
+
+        key_paths = self._source_paths(key_node)
+        if not key_paths:
+            return False
+        evidence_text = ""
+        if self.evidence_text_for_paths is not None:
+            try:
+                evidence_text = str(self.evidence_text_for_paths(frozenset(key_paths)) or "")
+            except Exception:  # noqa: BLE001 - normalization evidence fails closed
+                evidence_text = ""
+        for code, label in pairs:
+            label_declared = (
+                bool(_label_core_match_spans(label, self.goal_text))
+                or _verbatim_label_occurs(label, evidence_text)
+            )
+            pair_declared = (
+                _text_declares_code_label(code, label, self.goal_text)
+                or _text_declares_code_label(code, label, evidence_text)
+            )
+            if not label_declared or not pair_declared:
+                return False
+        return True
+
     def _dict_dispatch_shape(self, node: ast.AST) -> Any:
         parts = _dict_dispatch_parts(node)
         if parts is None:
@@ -3233,6 +3317,10 @@ class ProvenanceEvaluator:
         if not self._meaningful_choice_outcomes(value_nodes):
             return "U"
         canonical_months = _is_canonical_month_lookup_table(entries)
+        code_label_normalization = (
+            not boolean_key and self._valid_code_label_normalization(entries, key_node)
+        )
+        normalization_entry_nodes = {id(value_node) for value_node in entries.values()}
         for value_node in value_nodes:
             if value_node is None:
                 continue
@@ -3240,6 +3328,9 @@ class ProvenanceEvaluator:
             if _shape_grounded(value_shape) or self._control_or_goal_option_constant(value_node):
                 continue
             if canonical_months and isinstance(value_node, ast.Constant) and _plain_int(value_node.value):
+                continue
+            if (code_label_normalization and id(value_node) in normalization_entry_nodes
+                    and isinstance(value_node, ast.Constant) and isinstance(value_node.value, str)):
                 continue
             return "U"
 
@@ -3254,7 +3345,7 @@ class ProvenanceEvaluator:
         if isinstance(node, ast.IfExp):
             return self._grounded_conditional_tree(node) or self._valid_goal_label_if(node)
         if _dict_dispatch_parts(node) is not None:
-            return self._dict_dispatch_shape(node) == "G"
+            return _shape_grounded(self._dict_dispatch_shape(node))
         return False
 
     def _label_selection_shape(self, if_node: ast.IfExp, branch: ast.AST, test_shape: Any) -> Any:
@@ -4422,7 +4513,8 @@ def evaluate_with_provenance(expression: str, inputs: dict[str, Any] | None = No
                              goal_text: str = "",
                              label_binding: Any = None,
                              origin_canonicalizer: Any = None,
-                             inherit_grounded_literals: bool = False) -> ComputeAnalysis:
+                             inherit_grounded_literals: bool = False,
+                             evidence_text_for_paths: Any = None) -> ComputeAnalysis:
     """Evaluate an expression and analyze how its result depends on grounded inputs.
 
     ``input_provenance`` leaves use ``"G"`` for verified/receipt-derived inputs, ``"C"``
@@ -4448,6 +4540,7 @@ def evaluate_with_provenance(expression: str, inputs: dict[str, Any] | None = No
         label_binding=label_binding,
         origin_canonicalizer=origin_canonicalizer,
         inherit_grounded_literals=inherit_grounded_literals,
+        evidence_text_for_paths=evidence_text_for_paths,
     )
     provenance = provenance_evaluator.shape(tree)
     origin_shape = OriginEvaluator(
