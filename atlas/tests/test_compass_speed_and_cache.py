@@ -8,6 +8,7 @@ import pytest
 from atlas import automap, store
 from atlas.compass.compute import evaluate, evaluate_with_provenance
 from atlas.compass.engine import CompassEngine, triage
+from atlas.compass.models import GoalSpec
 from atlas.compass.site_registry import SiteRegistry
 from atlas.contract import ExecutionReceipt, StepSpec
 
@@ -168,7 +169,7 @@ def test_turn_one_prompt_contains_preinjected_site_inventory():
         return planner_response([{"type": "abstain", "id": "stop", "result": None, "reason": "enough evidence"}])
 
     engine = CompassEngine(complete=complete, solve_step=lambda *a, **k: None, registry=Registry())
-    result = engine.run("check example.com")
+    result = engine.run(GoalSpec("check example.com", max_abstain_audits=0))
 
     assert result.status == "abstained"
     assert len(prompts) == 1

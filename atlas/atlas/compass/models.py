@@ -57,6 +57,7 @@ class GoalSpec:
     plan_reuse: bool = True
     approved_commit_count: int = 1
     max_finish_repairs: int = 2
+    max_abstain_audits: int = 1
 
     def __post_init__(self) -> None:
         if not isinstance(self.goal, str) or not self.goal.strip():
@@ -91,6 +92,10 @@ class GoalSpec:
             raise TypeError("max_finish_repairs must be an integer")
         if self.max_finish_repairs < 0:
             raise ValueError("max_finish_repairs must be at least 0")
+        if isinstance(self.max_abstain_audits, bool) or not isinstance(self.max_abstain_audits, int):
+            raise TypeError("max_abstain_audits must be an integer")
+        if self.max_abstain_audits < 0:
+            raise ValueError("max_abstain_audits must be at least 0")
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

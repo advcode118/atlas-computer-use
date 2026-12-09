@@ -287,6 +287,34 @@ COMPACT PLANNER MODE (required when this section is present):
 """
 
 
+_ABSTAIN_AUDIT_MAX_TIME_S = 90.0
+_ABSTAIN_AUDIT_MAX_ACTIONS = 8
+_ABSTAIN_AUDIT_MAX_FOLLOWUP_TURNS = 1
+
+_ABSTAIN_AUDIT_SYSTEM = """You are the ABSTAIN AUDITOR for Atlas Compass.
+You see a goal, the verified receipts, the failed actions with their errors, and the exact reason Compass is about to abstain.
+Decide only whether the abstention is necessary. You do not browse directly, you never use parametric memory for web facts,
+and you must never output or invent an answer value.
+
+Return exactly one JSON object, no prose:
+1. {"decision":"CERTIFY_ABSTAIN","reason":"<why no materially different verified path exists>"}
+2. {"decision":"TRY_ALTERNATIVE","reason":"<why this is materially different>","actions":[<one normal Compass action batch>]}
+
+Choose TRY_ALTERNATIVE only for a concrete, materially different evidence path or a compute/finish rewrite:
+another page on the same required site, a visible download/CSV/API/sub-page, a smaller/raw extraction that avoids the prior
+schema failure, or a compute expression over already verified receipts that avoids the refused construct. Do not rephrase
+the same failed lookup. If the failure is only compute/finish wiring over verified receipts, prefer a compute rewrite with
+no new leaf. If every required page is blocked by an access-control challenge and the evidence contains no allowed alternate
+same-site path, certify the abstain.
+
+Action objects use the normal Compass schema. Use fresh ids prefixed "audit-". Leaf actions are run_step/call_action/create_action;
+compute actions use {"type":"compute","id":"audit-calc","expression":"<safe expression>","inputs":{"name":"@step.output"},"depends_on":["step"]};
+finish uses {"type":"finish","id":"audit-finish","result":...,"sources":[...],"depends_on":[...]}. Do not emit abstain or
+request_approval. Every value inside finish.result must be an "@..." reference to verified leaf output or grounded compute output.
+The normal verifier will reject literals, references to failed receipts, ungrounded compute, and any fabricated value.
+"""
+
+
 def _planner_system_prompt() -> str:
     if os.environ.get("ATLAS_COMPACT_PLANNER") == "1":
         return PLANNER_SYSTEM + _COMPACT_PLANNER_ADDENDUM
@@ -2254,6 +2282,15 @@ class CompassEngine:
         self._last_finish_refusal_reason: str | None = None
         self._last_refused_finish_fp: str | None = None
         self._finish_refusal_progress_mark = 0
+        self._current_goal_spec: GoalSpec | None = None
+        self._abstain_audit_attempts = 0
+        self._max_abstain_audits = 1
+        self._abstain_audit_active = False
+        self._abstain_audit_started_monotonic = 0.0
+        self._abstain_audit_deadline_monotonic = 0.0
+        self._abstain_audit_action_start = 0
+        self._abstain_audit_followup_turns = 0
+        self._abstain_audit_metadata: dict[str, Any] | None = None
         self._diagnostic_counts: dict[str, int] = {}
         self._unparameterisable_actions: set[tuple[str, str]] = set()
         self._replay_contract_validation = False
@@ -2419,6 +2456,10 @@ class CompassEngine:
                     if self._time_expired():
                         raise DeadlineExceeded(self._timeout_reason()) from e
                     if isinstance(e, (StopIteration, IndexError)) and self._last_finish_refusal_reason:
+                        audited = self._run_abstain_audit(self._last_finish_refusal_reason)
+                        if audited is not None:
+                            audited.latency_s = time.perf_counter() - started
+                            return audited
                         result = self._make_result(status="abstained", result=None,
                                                    reason=self._last_finish_refusal_reason,
                                                    latency_s=time.perf_counter() - started)
@@ -2503,6 +2544,10 @@ class CompassEngine:
         self._reset_run_state(commit_approved=spec.commit_approved, approved_commit_count=spec.approved_commit_count)
         self._plan_trust_domain = trust_domain
         self._max_finish_repairs = spec.max_finish_repairs
+        self._current_goal_spec = spec
+        self._max_abstain_audits = int(spec.max_abstain_audits)
+        if os.environ.get("ATLAS_ABSTAIN_AUDITOR", "1").strip().casefold() in {"0", "false", "no", "off"}:
+            self._max_abstain_audits = 0
         self._run_started_epoch = int(time.time())
         self._goal_text = spec.goal
         budgets = Budgets(
@@ -4708,6 +4753,8 @@ class CompassEngine:
             },
             "planner_errors_to_correct": self._planner_parse_errors[-4:],
         }
+        if self._last_finish_refusal_reason:
+            ctx["finish_refusal_to_repair_exactly"] = self._last_finish_refusal_reason
         if site_inventory:
             # Keep the legacy inventory spelling for prompt compatibility while making the zero-network
             # Turn-1 preload explicit to planners and prompt-cache consumers.
@@ -5022,6 +5069,8 @@ class CompassEngine:
     def _consume_step(self, tracker: BudgetTracker) -> bool:
         self._require_time("step execution")
         if tracker.steps >= tracker.budgets.sanity_max_actions or tracker.time_expired():
+            return False
+        if self._abstain_audit_active and self._abstain_audit_budget_error(tracker):
             return False
         tracker.count_step()
         return True
@@ -6840,6 +6889,257 @@ class CompassEngine:
             "final_url": public.get("final_url"), "grounded": bool(status == "ok" and obs_receipt.output is not None),
         }
 
+    # ------------------------------------------------------------------ abstain audit
+
+    def _abstain_audit_budget_error(self, tracker: BudgetTracker) -> str | None:
+        if not self._abstain_audit_active:
+            return None
+        if time.monotonic() >= self._abstain_audit_deadline_monotonic:
+            return "abstain audit time budget exhausted"
+        if tracker.steps - self._abstain_audit_action_start >= _ABSTAIN_AUDIT_MAX_ACTIONS:
+            return "abstain audit action budget exhausted"
+        return None
+
+    def _abstain_audit_prompt(self, spec: GoalSpec, reason: str | None) -> str:
+        verified_facts = []
+        for action_id, rec in self.values.items():
+            if len(verified_facts) >= 14:
+                break
+            if rec.get("type") in LEAF_ACTION_TYPES and rec.get("status") == "ok" and rec.get("verified") is True:
+                kind = "leaf"
+            elif rec.get("type") == "compute" and rec.get("status") == "ok" and rec.get("grounded") is True:
+                kind = "compute"
+            else:
+                continue
+            verified_facts.append({
+                "id": action_id,
+                "kind": kind,
+                "host": rec.get("host"),
+                "final_url": _clip_text(rec.get("final_url"), _PLANNER_FINAL_URL_MAX_CHARS),
+                "output_type": type(rec.get("output")).__name__,
+                "shape": _describe_output_shape(rec.get("output")),
+                "output": _shrink(rec.get("output"), max_items=10, max_chars=420),
+            })
+
+        failed_actions = []
+        observations = []
+        for trace in self.traces[-30:]:
+            if isinstance(trace.action, dict) and trace.action.get("replay_discarded"):
+                continue
+            row = {
+                "id": trace.action_id,
+                "type": trace.action_type,
+                "status": trace.status,
+                "host": trace.host,
+                "error": _clip_text(trace.error, 1000),
+                "output": _shrink(trace.output, max_items=6, max_chars=240),
+            }
+            observations.append(row)
+            if trace.status != "ok" and len(failed_actions) < 12:
+                failed_actions.append({
+                    "id": trace.action_id,
+                    "type": trace.action_type,
+                    "status": trace.status,
+                    "error": _clip_text(trace.error, 1000),
+                    "action": _shrink(trace.action, max_items=10, max_chars=360),
+                })
+
+        ctx = {
+            "goal": spec.goal,
+            "terminal_abstain_reason_exact": reason or "",
+            "last_finish_refusal_exact": self._last_finish_refusal_reason or "",
+            "required_output_coverage": self._required_output_coverage(),
+            "already_verified_facts": verified_facts,
+            "failed_actions_and_errors": failed_actions,
+            "observations_newest_last": observations,
+            "available_finish_refs": self._available_finish_refs(),
+            "blocked_hosts": self._blocked_hosts_bounded(),
+            "abstain_audit_budget": {
+                "max_actions": _ABSTAIN_AUDIT_MAX_ACTIONS,
+                "max_followup_planner_turns": _ABSTAIN_AUDIT_MAX_FOLLOWUP_TURNS,
+                "max_time_s": _ABSTAIN_AUDIT_MAX_TIME_S,
+            },
+        }
+        return self._serialize_planner_context(ctx)
+
+    def _call_abstain_auditor(self, spec: GoalSpec, reason: str | None, timeout_s: float) -> Any:
+        prompt = self._abstain_audit_prompt(spec, reason)
+        call_kwargs = {}
+        if _callable_accepts_kwarg(self.complete, "max_attempts"):
+            call_kwargs["max_attempts"] = 1
+        try:
+            response = self.complete(self._planner_model_for_call(), _ABSTAIN_AUDIT_SYSTEM, prompt,
+                                     json_schema=None, timeout_s=timeout_s, **call_kwargs)
+        except Exception as e:
+            sent = self._planner_exception_attempts(e)
+            self.planner_calls += sent
+            self._planner_attempts += sent
+            self.planner_usd += float(getattr(e, "usd_settled", 0.0) or 0.0)
+            self.planner_usd_held += float(getattr(e, "usd_reserved", 0.0) or 0.0)
+            raise
+        text, obj, meta = _response_parts(response)
+        try:
+            successful_attempts = max(1, int(meta.get("attempts") or 1))
+        except (TypeError, ValueError):
+            successful_attempts = 1
+        self.planner_calls += successful_attempts
+        self._planner_attempts += successful_attempts
+        try:
+            if meta.get("usd") is None:
+                self.usd_unknown_calls += 1
+            self.planner_usd += float(meta.get("usd") or 0.0)
+            self.planner_usd_held += float(meta.get("usd_held") or 0.0)
+            self.planner_latency_s += float(meta.get("latency_s") or 0.0)
+        except (TypeError, ValueError):
+            pass
+        if meta:
+            audit_meta = dict(meta)
+            audit_meta["abstain_audit"] = True
+            self.provider_responses.append(audit_meta)
+        if obj is None:
+            raise PlannerError(f"abstain auditor returned no JSON object: {text[:240]!r}")
+        return obj
+
+    def _parse_abstain_audit_alternative(self, obj: Any) -> tuple[bool, list[CompassAction], str]:
+        if not isinstance(obj, dict):
+            raise ValueError("auditor response must be a JSON object")
+        decision = str(obj.get("decision") or "").strip().upper()
+        reason = str(obj.get("reason") or "")[:500]
+        if decision == "CERTIFY_ABSTAIN":
+            return True, [], reason
+        if decision != "TRY_ALTERNATIVE":
+            raise ValueError("auditor decision must be CERTIFY_ABSTAIN or TRY_ALTERNATIVE")
+        raw_actions = obj.get("actions")
+        if not isinstance(raw_actions, list) or not raw_actions:
+            raise ValueError("TRY_ALTERNATIVE requires a non-empty actions list")
+        if len(raw_actions) > _ABSTAIN_AUDIT_MAX_ACTIONS:
+            raise ValueError(f"alternative exceeds audit action budget ({len(raw_actions)}/{_ABSTAIN_AUDIT_MAX_ACTIONS})")
+        actions: list[CompassAction] = []
+        for raw in raw_actions:
+            if not isinstance(raw, dict):
+                raise ValueError("alternative actions must be objects")
+            action = self._validated_incoming_action(raw, batch_actions=actions)
+            if action.type in {"abstain", "request_approval"}:
+                raise ValueError("alternative may not emit abstain or request_approval")
+            actions.append(action)
+        work_actions = [action for action in actions if action.type not in TERMINAL_ACTIONS]
+        if len(work_actions) > _ABSTAIN_AUDIT_MAX_ACTIONS:
+            raise ValueError(f"alternative exceeds audit action budget ({len(work_actions)}/{_ABSTAIN_AUDIT_MAX_ACTIONS})")
+        if work_actions and all(self._action_failure_counts.get(self._action_fingerprint(action), 0) > 0
+                                for action in work_actions):
+            raise ValueError("alternative repeats only action shapes that already failed")
+        return False, actions, reason
+
+    def _run_abstain_audit(self, reason: str | None) -> CompassResult | None:
+        """Run the one-shot abstain audit and any bounded verified alternative.
+
+        ``None`` means the original abstain should be accepted (certified, unauditable, or the
+        alternative did not verify).  A returned CompassResult is already terminal and replaces it.
+        """
+        if self._abstain_audit_active or self._abstain_audit_attempts >= self._max_abstain_audits:
+            return None
+        spec = self._current_goal_spec
+        tracker = self._budget_tracker
+        if spec is None or tracker is None:
+            return None
+        try:
+            run_remaining = tracker.remaining_s()
+        except Exception:  # noqa: BLE001 - a fake clock in tests may not implement the full tracker API
+            run_remaining = 0.0
+        if run_remaining <= 2.0:
+            return None
+
+        self._abstain_audit_attempts += 1
+        started_mono = time.monotonic()
+        self._abstain_audit_started_monotonic = started_mono
+        self._abstain_audit_deadline_monotonic = started_mono + min(_ABSTAIN_AUDIT_MAX_TIME_S, run_remaining)
+        self._abstain_audit_action_start = tracker.steps
+        self._abstain_audit_followup_turns = 0
+        audit_meta: dict[str, Any] = {
+            "attempts": int(self._abstain_audit_attempts),
+            "max_attempts": int(self._max_abstain_audits),
+            "trigger_reason": _clip_text(reason, 1000),
+            "certified": False,
+            "alternative_action_ids": [],
+            "followup_planner_turns": 0,
+            "max_actions": _ABSTAIN_AUDIT_MAX_ACTIONS,
+            "max_followup_planner_turns": _ABSTAIN_AUDIT_MAX_FOLLOWUP_TURNS,
+            "max_time_s": _ABSTAIN_AUDIT_MAX_TIME_S,
+        }
+        self._abstain_audit_metadata = audit_meta
+        self._abstain_audit_active = True
+        terminal_result: CompassResult | None = None
+        try:
+            timeout_s = max(0.001, min(self.planner_timeout_s, run_remaining,
+                                       self._abstain_audit_deadline_monotonic - started_mono))
+            try:
+                obj = self._call_abstain_auditor(spec, reason, timeout_s)
+            except Exception as e:  # noqa: BLE001 - audit is best-effort; never turn the original abstain into a crash
+                audit_meta["outcome"] = "auditor_call_failed"
+                audit_meta["error"] = f"{type(e).__name__}: {str(e)[:300]}"
+                self.errors.append("abstain auditor call failed: " + audit_meta["error"])
+                return None
+
+            try:
+                certified, alternative, alternative_reason = self._parse_abstain_audit_alternative(obj)
+            except (ValueError, TypeError) as e:
+                audit_meta["outcome"] = "invalid_alternative"
+                audit_meta["error"] = str(e)[:500]
+                return None
+            audit_meta["auditor_reason"] = alternative_reason
+            if certified:
+                audit_meta["outcome"] = "certified"
+                audit_meta["certified"] = True
+                return None
+
+            audit_meta["alternative_action_ids"] = [action.id for action in alternative]
+            terminal = self._execute_batch(alternative, tracker)
+            if terminal is not None:
+                terminal_result = terminal
+                audit_meta["outcome"] = ("alternative_completed" if terminal.status == "completed"
+                                         else f"terminal_{terminal.status}")
+                return terminal
+
+            while self._abstain_audit_followup_turns < _ABSTAIN_AUDIT_MAX_FOLLOWUP_TURNS:
+                budget_error = self._abstain_audit_budget_error(tracker)
+                if budget_error:
+                    audit_meta["budget_stop"] = budget_error
+                    break
+                self._abstain_audit_followup_turns += 1
+                audit_meta["followup_planner_turns"] = int(self._abstain_audit_followup_turns)
+                followup_actions = self._plan(spec)
+                repeated = self._repeated_failed_action(followup_actions)
+                if repeated is not None:
+                    audit_meta["budget_stop"] = "followup repeated an action that already failed twice"
+                    break
+                terminal = self._execute_batch(followup_actions, tracker)
+                if terminal is not None:
+                    terminal_result = terminal
+                    audit_meta["outcome"] = ("alternative_completed" if terminal.status == "completed"
+                                             else f"terminal_{terminal.status}")
+                    return terminal
+
+            budget_error = self._abstain_audit_budget_error(tracker)
+            if budget_error:
+                audit_meta["budget_stop"] = budget_error
+                audit_meta["outcome"] = "budget_exhausted"
+            else:
+                audit_meta["outcome"] = "alternative_incomplete"
+            return None
+        except DeadlineExceeded:
+            raise
+        except Exception as e:  # noqa: BLE001 - audit failure must not weaken or crash the original terminal path
+            audit_meta["outcome"] = "auditor_execution_error"
+            audit_meta["error"] = f"{type(e).__name__}: {str(e)[:300]}"
+            self.errors.append("abstain auditor execution failed: " + audit_meta["error"])
+            return None
+        finally:
+            self._abstain_audit_active = False
+            audit_meta["elapsed_s"] = round(max(0.0, time.monotonic() - started_mono), 3)
+            audit_meta["followup_planner_turns"] = int(self._abstain_audit_followup_turns)
+            if terminal_result is not None:
+                terminal_result.metadata["abstain_audit"] = copy.deepcopy(audit_meta)
+
     # ------------------------------------------------------------------ progress stopping
 
     def _progress_total(self) -> int:
@@ -6860,6 +7160,10 @@ class CompassEngine:
         if repeated is not None:
             metadata["no_progress"]["repeated_action_type"] = repeated.type
         reason = self._last_finish_refusal_reason or "no progress"
+        audited = self._run_abstain_audit(reason)
+        if audited is not None:
+            audited.latency_s = time.perf_counter() - started
+            return audited
         return self._make_result(status="abstained", result=None, reason=reason,
                                  latency_s=time.perf_counter() - started, metadata=metadata)
 
@@ -6955,6 +7259,10 @@ class CompassEngine:
         if can_repair:
             self._finish_repair_attempts += 1
             return None
+        if allow_repair:
+            audited = self._run_abstain_audit(reason)
+            if audited is not None:
+                return audited
         return self._make_result(status="abstained", result=None, reason=reason)
 
     def _execute_terminal(self, action: CompassAction, *, allow_finish_repair: bool = True) -> CompassResult | None:
@@ -7026,6 +7334,9 @@ class CompassEngine:
                 combined_reason = reason or withhold_reason
                 if reason and withhold_reason.casefold() not in reason.casefold():
                     combined_reason = f"{reason} ({withhold_reason})"
+                audited = self._run_abstain_audit(combined_reason)
+                if audited is not None:
+                    return audited
                 return self._make_result(
                     status="abstained",
                     result=None,
@@ -7033,6 +7344,10 @@ class CompassEngine:
                     metadata={"payload_withheld_reason": withhold_reason},
                 )
             status = "not_found" if wants_not_found else "abstained"
+            if status == "abstained":
+                audited = self._run_abstain_audit(reason)
+                if audited is not None:
+                    return audited
             self._record_value_trace(action, status="ok", output=result)
             return self._make_result(status=status, result=result, reason=reason)
 
@@ -9717,6 +10032,8 @@ class CompassEngine:
             "unclean_attempts": len(unclean_audits),
             "unclean": unclean_audits[-8:],
         }
+        if self._abstain_audit_metadata is not None:
+            merged_metadata["abstain_audit"] = copy.deepcopy(self._abstain_audit_metadata)
         merged_metadata["diagnostics"] = {
             "finish_repairs_used": int(self._finish_repair_attempts),
             "readonly_retries_used": int(self._readonly_retries_used),
@@ -9807,7 +10124,7 @@ def triage(goal: str | GoalSpec, *, compass_model: Any = None, triager_model: An
            max_parallel: int = DEFAULT_MAX_PARALLEL, metadata: dict | None = None,
            granted_hosts: list[str] | None = None, granted_auth_states: list[str] | None = None,
            plan_reuse: bool | None = None, approved_commit_count: int | None = None,
-           max_finish_repairs: int | None = None) -> CompassResult:
+           max_finish_repairs: int | None = None, max_abstain_audits: int | None = None) -> CompassResult:
     """Programmatic triage API.
 
     ``complete`` and ``solve_step`` are injectable for offline tests; production defaults are the provider
@@ -9831,6 +10148,8 @@ def triage(goal: str | GoalSpec, *, compass_model: Any = None, triager_model: An
             updates["approved_commit_count"] = approved_commit_count
         if max_finish_repairs is not None:
             updates["max_finish_repairs"] = max_finish_repairs
+        if max_abstain_audits is not None:
+            updates["max_abstain_audits"] = max_abstain_audits
         if max_turns is not None:
             updates["sanity_max_turns"] = max_turns
         if max_steps is not None:
@@ -9849,6 +10168,7 @@ def triage(goal: str | GoalSpec, *, compass_model: Any = None, triager_model: An
             plan_reuse=True if plan_reuse is None else bool(plan_reuse),
             approved_commit_count=1 if approved_commit_count is None else approved_commit_count,
             max_finish_repairs=2 if max_finish_repairs is None else max_finish_repairs,
+            max_abstain_audits=1 if max_abstain_audits is None else max_abstain_audits,
         )
     engine = CompassEngine(compass_model=compass_model, triager_model=triager_model, leaf_model=leaf_model,
                            complete=complete, solve_step=solve_step, registry=registry,
