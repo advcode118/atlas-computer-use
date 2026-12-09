@@ -37,6 +37,16 @@ def test_guard_accepts_plain_playwright():
           "    page.get_by_role('link', name='Docs', exact=True).click()\n    return page_title(page)")
 
 
+def test_guard_rejects_iterating_or_indexing_read_pre_lines_result():
+    for code in (
+        "def run(page):\n    for line in read_pre_lines(page, 0):\n        pass\n    return 1",
+        "def run(page):\n    return read_pre_lines(page, 0)[0]",
+    ):
+        with pytest.raises(GuardError, match='block\\["lines"\\]'):
+            guard(code)
+    guard("def run(page):\n    block = read_pre_lines(page, 0)\n    return [line for line in block['lines']]")
+
+
 def _res(**k):
     base = {"answer": "1.8m", "error": None, "final_url": "https://www.eso.org/public/vlt/", "final_text": "four movable 1.8m diameter ATs"}
     return {**base, **k}

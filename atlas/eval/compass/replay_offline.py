@@ -5,6 +5,7 @@ import json, sys, warnings
 warnings.filterwarnings("ignore")
 sys.path.insert(0, sys.argv[1])
 from atlas.compass import engine
+from atlas.contract import decode_json_document_literals
 rows = [json.loads(l) for l in open(sys.argv[2], encoding="utf-8")]
 r = [r for r in rows if r.get("task_id", "").startswith(sys.argv[3]) and "run_output" in r and r.get("pass_index", 0) == 0][0]
 suite = json.load(open(sys.argv[4], encoding="utf-8"))
@@ -15,6 +16,10 @@ traces = r["run_output"]["traces"]
 for t in traces:
     if t["action_type"] == "run_step" and t["status"] == "ok":
         rc = t["receipt"]
+        document_text = (rc.get("raw_contract") or {}).get("final_text") or rc.get("page_excerpt")
+        decoded_output = decode_json_document_literals(rc.get("output"), document_text)
+        if decoded_output != rc.get("output"):
+            rc = dict(rc, output=decoded_output)
         eng.receipts.append(rc)
         eng.values[t["action_id"]] = {"status": "ok", "grounded": True, "receipt_origin": t["action_id"], "output": rc["output"]}
         la = engine.CompassAction(**{k: v for k, v in t["action"].items() if k in engine.CompassAction.__dataclass_fields__})

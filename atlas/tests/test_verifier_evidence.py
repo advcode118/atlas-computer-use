@@ -128,3 +128,76 @@ def test_wrong_json_string_is_still_refused_and_records_no_exact_match():
     assert why and "not grounded verbatim" in why
     assert "json_exact_matches" not in res
     assert "grounding_notes" not in res
+
+
+def test_direct_json_document_escape_decodes_exactly_and_wrong_dash_does_not_ground():
+    escape = r"\u2013"
+    document = '{"creator":"Claude Monet (French, 1840' + escape + '1926)"}'
+    schema = {"properties": {"creator": {"type": "string"}}}
+    literal = "Claude Monet (French, 1840" + escape + "1926)"
+    res = result_res({"creator": literal}, final_text=document)
+
+    assert sg.grounding(res, "example.test", value_spec(schema)) is None
+    assert res["answer"] == {"creator": "Claude Monet (French, 1840–1926)"}
+    matches = res.get("json_exact_matches") or []
+    assert matches and matches[0]["kind"] == "json_document_exact_match"
+    assert matches[0]["path"] == "$.creator"
+
+    wrong = result_res({"creator": "Claude Monet (French, 1840—1926)"}, final_text=document)
+    why = sg.grounding(wrong, "example.test", value_spec(schema))
+    assert why and "not verbatim" in why
+    assert "json_exact_matches" not in wrong
+
+
+def test_json_document_object_keys_are_not_value_evidence_for_escape_decoding():
+    escape = r"\u2013"
+    document = '{"1840' + escape + '1926":"metadata"}'
+    value = {"date": "1840" + escape + "1926"}
+    assert sg.contract.decode_json_document_literals(value, document) == value
+
+
+def test_json_ld_grounds_only_when_explicitly_requested_and_exactly_captured():
+    data = {"name": "Hidden Fixture", "datePublished": "2024-01-02"}
+    entry = {"url": "https://example.test/items", "index": 0,
+             "selector": 'script[type="application/ld+json"]',
+             "text": json.dumps(data, separators=(",", ":")), "json": data}
+    schema = {"properties": {"name": {"type": "string"}}}
+    explicit = StepSpec.from_task({
+        "task": "Extract the JSON-LD structured data name", "site": "example.test",
+        "start_url": "https://example.test/items", "id": "jsonld", "task_kind": "extract_value",
+        "output_schema": schema,
+    })
+    res = result_res({"name": "Hidden Fixture"}, final_text="Visible page without the hidden name",
+                     json_ld=[entry])
+    assert sg.grounding(res, "example.test", explicit) is None
+    matches = res.get("json_exact_matches") or []
+    assert matches and matches[0]["kind"] == "json_ld_exact_match" and matches[0]["path"] == "$.name"
+
+    ordinary = value_spec(schema)
+    gated = result_res({"name": "Hidden Fixture"}, final_text="Visible page without the hidden name",
+                       json_ld=[entry])
+    why = sg.grounding(gated, "example.test", ordinary)
+    assert why and "not verbatim" in why
+
+    inconsistent = dict(entry, json={"name": "Different Fixture"})
+    bad = result_res({"name": "Hidden Fixture"}, final_text="Visible page without the hidden name",
+                     json_ld=[inconsistent])
+    why = sg.grounding(bad, "example.test", explicit)
+    assert why and "not verbatim" in why
+
+
+def test_pre_block_capture_grounds_fixed_width_line_and_exports_exact_whitespace():
+    line = "             10L/28R    14511   "
+    spec = record_spec({"fields": ["raw_line"]})
+    res = result_res([{"raw_line": line}], final_text="truncated visible text",
+                     pre_blocks=[{"url": "https://example.test/items", "selector": "pre#main",
+                                  "text": "header\n" + line + "\ntail", "line_count": 3}])
+    assert sg.grounding(res, "example.test", spec) is None
+
+    out = {"answer": res["answer"], "verified": True, "ok_run": True, "shots": 1, "errors": [],
+           "last_run": res}
+    receipt = sg.contract.receipt_from_solve(spec, out, site="example.test")
+    rows = [e for e in receipt.evidence.get("evidence", [])
+            if e.get("label") == "preformatted block line (exact whitespace)"]
+    assert rows and rows[0]["quote"] == line
+    assert rows[0]["quote"].startswith(" " * 13) and rows[0]["quote"].endswith("   ")

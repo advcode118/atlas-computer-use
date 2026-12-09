@@ -20,7 +20,8 @@ from urllib.parse import unquote, urlparse
 
 from .. import auth, llm, providers, runtime, scriptgen, store
 from ..compass_defaults import DEFAULT_COMPASS_MODEL
-from ..contract import ExecutionReceipt, StepSpec, output_contract_key, request_is_write_for_read_only
+from ..contract import (ExecutionReceipt, StepSpec, decode_json_document_literals, output_contract_key,
+                        request_is_write_for_read_only)
 from .compute import (
     ComputeError,
     _check_ranked_outputs_are_sorted,
@@ -144,7 +145,7 @@ Planning rules:
 - "required_output_coverage" is the closure table for the goal's requested output keys. Once every required key
   is covered by a verified fact or grounded compute, compute any remaining derived values and emit finish in that
   same turn. Never re-extract a field that is already verified; use the receipt already in context.
-- A leaf/action should extract raw page data at medium grain: all needed records on a list page, or all needed metadata fields for one detail page. Do arithmetic, filtering, comparisons and ranking in a compute action, never inside an action.
+- A leaf/action should extract raw page data at medium grain: the needed records on a list page, or all needed metadata fields for one detail page. Do arithmetic, filtering, comparisons and ranking in a compute action, never inside an action. Bound leaf extraction with the goal's explicit year/category/target/section and fields; never ask for an unfiltered dump expected to exceed Atlas's 5000-record output cap. For dates/times, instruct the leaf to prefer visible text/`<time>` nodes over hidden metadata unless the goal explicitly asks for JSON-LD or structured data.
 - When the goal names a category/member type (for example runways), either extract only rows explicitly belonging to that category or mark the leaf as a raw superset for later compute filtering and include each row's explicit category/type identity. Always use compute membership filtering before counting, summing, comparing, or finishing such rows.
 - Once compute over verified receipts is enough to answer, emit finish immediately in that same planning turn.
 - In compute expressions, do NOT use Python slicing (`rows[1:]`), loops, assignments, lambdas, nested comprehensions, or multiple-generator comprehensions. Single-generator comprehensions are allowed in the forms `[template for x in rows]`, `[template for x in rows if predicate]`, and `{key: value for x in rows}`; they compile to the same provenance-preserving lazy forms as `map(rows, 'x', template)` / `filter(rows, 'x', predicate)` / `dict_by`. Also use `where(rows, field, op, val)`, `pluck(rows, field)`, `len(...)`, `sum(...)`, `first(...)`, `sorted(...)`, `sum_by`, and `count_by` where they are clearer. Never unroll hundreds of rows with indexed template duplication.
@@ -2174,6 +2175,10 @@ def normalize_receipt(value: Any, spec: StepSpec) -> ExecutionReceipt:
         if AUDIT_TRUNCATED_ERROR not in errors:
             errors.insert(0, AUDIT_TRUNCATED_ERROR)
         receipt = dataclass_replace(receipt, status="failed", verified=False, errors=errors)
+    document_text = getattr(receipt, "_raw_final_text", None) or receipt.final_text
+    decoded_output = decode_json_document_literals(receipt.output, document_text)
+    if decoded_output != receipt.output:
+        receipt = dataclass_replace(receipt, output=decoded_output)
     return receipt
 
 

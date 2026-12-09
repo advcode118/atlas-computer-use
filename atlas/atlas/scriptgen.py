@@ -88,11 +88,13 @@ read_results_list(page, item_sel, {"name": ("rel_sel", "text"|"href"|attr)}, res
   (verifies results landmark exists; returns [] if empty — use for search/listing extraction);
 read_kv(page, table_sel, key=None); read_table(page, table_index_or_css, max_rows) -> rowspan/colspan-aware
   {selector, headers, rows, records, row_count}; table_records(page, table_index_or_css); find_label_value(page, label)
-  for table/dl key-value facts; read_pre_lines(page, index_or_css) -> whitespace-preserving fixed-width lines;
+  for table/dl key-value facts; read_pre_lines(page, index_or_css, limit=600) -> a dict
+  {index, selector, line_count, lines, text}; iterate/index `block["lines"]` (example: `block = read_pre_lines(page, 0); rows = block["lines"]`), never the call result itself; use `block["text"]` only when the task requires the whole raw preformatted document;
 dom_outline(page) -> current-page headings/tables/kv/pre structure; follow(page, link_sel, match_text); search_form(page, input_sel, query);
 find_text(page, phrase) -> row/item/paragraph text; page_title(page); fill_form(page, {sel: val}, submit_sel);
 choose(page, select_sel, option_text); type_and_pick(page, input_sel, text, pick=None);
 pick_date(page, input_sel, date_text); network_json(page, url_contains=None, action=None);
+read_json_ld(page, which=0) -> exact json.loads value of an application/ld+json script (use only when the task explicitly asks for JSON-LD/structured data);
 download_file(page, link_sel) -> {filename, extension, file_type, content_type, size_bytes, sha256} (never goto() file URL);
 record_evidence(page, label, quote) -> index (verifies quote live on allowed page);
 computed_answer(op, indices, unit="", precision=2) for "count"|"sum"|"avg"|"mean"|"min"|"max"|"diff"|"compare"|"argmin"|"argmax"
@@ -104,13 +106,15 @@ Rules:
   undefined variable name like START_URL) unless a known mapped URL goes straight to the target.
 - Never return an ellipsis-truncated title or name ending in "..." or "…"; read the element's `title` attribute or open its detail page for the full text.
 - For extract_records, every field value must be a single verbatim string or number from the page (except fields explicitly declared as list/array in output_schema, which MUST always be returned as a JSON list [...] even for 1 item; never use synthetic delimiters like ";").
+  Extract only the rows/records the goal actually needs: filter by the requested year, section, category, target rows, or schema fields before returning. Never return thousands of unfiltered rows when the goal asks for a bounded subset; the hard output cap is 5000 records.
   When extracting items from a bulleted list section (such as new features or libraries), collect ONLY direct top-level `li` elements of that section's `ul`/`ol` (e.g. `:scope > li` or `ul.children`), never `querySelectorAll('li')` which double-counts nested sub-bullets.
 - Directory/table listings: skip table header and parent-directory rows (`Name`, `Last modified`, `Size`, `Parent Directory`)
   and preserve displayed timestamps verbatim, including the time portion (never drop `15:13` from `2018-12-30 15:13`).
 - Tables/key-value facts: use the structural outline and read_table()/find_label_value() instead of hand-written header
   detection. read_table() rows/records are evidence, not final schema: project and rename scalar values exactly as the
   output contract requires; never return metadata, nested raw row dicts, or debug payloads. For aligned text/catalog data
-  use read_pre_lines() and preserve the column positions shown in the preformatted block.
+  use `block = read_pre_lines(...)` and parse `block["lines"]`, preserving leading spaces and column positions exactly;
+  do not strip a fixed-width field before copying it into the answer.
 - In custom JavaScript, never call string methods on possibly-null/non-string values; use `window.__atlasDom.text(value)`
   or guard with `typeof value === "string"` before `.toLowerCase()`, `.replace()` or `.trim()`.
 - List/array schema fields: whenever `output_schema` declares a field as a list/array (`"type": "array"` or
@@ -122,7 +126,10 @@ Rules:
 - NEVER do arithmetic/counting/comparisons in Python: call record_evidence() on tight single-number quotes and return
   computed_answer(...). For a non-arithmetic value from an earlier page, return the recorded quote.
 - For multiple values return a dict {"snake_case_field": "verbatim bare value", ...} (no labels; absolute link hrefs).
-  Prefer network_json(...) for AJAX/dynamic data.
+  Prefer network_json(...) for AJAX/dynamic data. When the page body or response is JSON, parse it with json.loads and copy
+  the decoded scalar exactly (for example a decoded en dash), never string-replace literal `\\uXXXX` escape text.
+  For dates/times prefer visible text nodes and `<time>` text/datetime on the answer page over guessing hidden meta tags;
+  use read_json_ld only when the task explicitly asks for JSON-LD/structured data.
 - Search results: pick an item of the exact kind requested (not an accessory/part/adapter).
 - Never confirm, book, reserve, pay, check out, or place an order; stop on review/cart/availability page.
 - Prefer map selectors, start-page structure, visible role/text locators, or a single page.evaluate(...) over Python
@@ -248,7 +255,7 @@ RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_p
               "NETWORK_JSON_MAX_BODY_BYTES", "NETWORK_JSON_MAX_TOTAL_BYTES", "NETWORK_JSON_RESOURCE_TYPES",
               "LOGIN_PATH_RX", "PASSWORD_VISIBLE_JS", "NUMERIC_RX", "UNIT_ALLOWLIST",
               "EVIDENCE_MAX_ITEMS", "EVIDENCE_MAX_LABEL_CHARS", "EVIDENCE_MAX_QUOTE_CHARS", "COMMIT_GUARD_JS",
-              "_EFFECT", "_effect_suspended", "_note_call", "_install_call_recorder", "_trusted_read",
+              "_EFFECT", "_effect_suspended", "_note_call", "_install_call_recorder", "_trusted_read", "_RECORD_OBS",
               "_greenlet_key", "READ_ONLY_CALLS", "READ_ONLY_PAIRS", "_PATCHED_CLASSES",
               "getattr", "setattr", "delattr"}
 # every top-level name rt defines: the script shares rt's module, so it must not rebind any of them
@@ -325,6 +332,11 @@ def guard(code: str, task_text: str = "") -> None:
     if not any(f.name == "run" and len(f.args.args) in (1, 2) for f in funcs):  # 1 arg: scripts saved before params
         raise GuardError("must define exactly `def run(page, params):` at top level")
     for n in ast.walk(tree):
+        if isinstance(n, ast.For) and isinstance(n.iter, ast.Call) and _call_name(n.iter.func) == "read_pre_lines":
+            raise GuardError('read_pre_lines(...) returns a dict; iterate block["lines"] '
+                             '(for example `for line in block["lines"]:`), not the call result')
+        if isinstance(n, ast.Subscript) and isinstance(n.value, ast.Call) and _call_name(n.value.func) == "read_pre_lines":
+            raise GuardError('read_pre_lines(...) returns a dict; use block["lines"] before indexing lines')
         # Entering credentials is banned; detecting a sign-in form (count(), is_visible()) and raising is fine.
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ENTER:
             if n.func.attr in ("type", "insert_text") and isinstance(n.func.value, ast.Attribute) and n.func.value.attr == "keyboard":
@@ -3075,6 +3087,12 @@ def _verified_binding_absence_failure(res: dict, hit: dict, spec: contract.StepS
     return "verified absence required: verified-param replay did not reproduce exhaustive-index evidence"
 
 
+def _json_ld_explicitly_requested(spec: contract.StepSpec | None) -> bool:
+    """Hidden JSON-LD is evidence only when the step text itself asks for structured data/JSON-LD."""
+    text = (str(getattr(spec, "task", "") or "") + "\n" + str(getattr(spec, "original_goal", "") or "")).casefold()
+    return bool(re.search(r"json-ld|ld\+json|structured\s+data|application/ld\+json", text))
+
+
 def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> str | None:
     """Code checks that need no model. Returns a failure reason or None.
     A single answer must be verbatim on the final page (or be its title, a link href, or a value Atlas measured
@@ -3085,6 +3103,9 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
     res.pop("json_exact_matches", None)
     if res.get("error"):
         return f"script error: {res['error']}"
+    decoded_answer = contract.decode_json_document_literals(res.get("answer"), res.get("final_text"))
+    if decoded_answer != res.get("answer"):
+        res["answer"] = decoded_answer
     _restore_exact_json_scalar(res)
     ans = res.get("answer")
     if spec is not None and spec.task_kind == "extract_records" and not isinstance(ans, list):
@@ -3149,7 +3170,9 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
         page_snapshots=res.get("page_snapshots"),
         page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
         network_json=res.get("network_json"), allowed_host=auth.split(site)[0],
-        json_matches_out=json_matches)
+        json_matches_out=json_matches,
+        json_ld=res.get("json_ld") if _json_ld_explicitly_requested(spec) else None,
+        pre_blocks=res.get("pre_blocks"))
 
     def remember_notes() -> None:
         if notes:
@@ -3169,7 +3192,9 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
             network_json=res.get("network_json"), allowed_host=auth.split(site)[0], notes_out=notes,
             raw_download_vals=raw_download_values(res), raw_evidence_quotes=raw_evidence_quotes(res),
             control_states=res.get("final_control_states") or res.get("control_states"),
-            json_matches_out=json_matches)
+            json_matches_out=json_matches,
+            json_ld=res.get("json_ld") if _json_ld_explicitly_requested(spec) else None,
+            pre_blocks=res.get("pre_blocks"))
         if why:
             return why
         remember_notes()

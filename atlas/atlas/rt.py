@@ -268,10 +268,15 @@ ATLAS_DOM_API_JS = r"""(() => {
     else if (which) { el = document.querySelector(String(which)); index = pres.indexOf(el); }
     else { el = pres[0] || null; index = 0; }
     if (!el) return {error: 'PRE_MISSING', pre_count: pres.length};
-    const raw = String(el.textContent || '').replace(/\r\n?/g, '\n').replace(/^\n+|\n+$/g, '');
+    const raw = String(el.textContent || '').replace(/\r\n?/g, '\n');
     const lines = raw ? raw.split('\n') : [];
-    const limit = Math.max(1, Math.min((opts && opts.limit) || 600, 2000));
-    return {index, selector: cssPath(el), line_count: lines.length, lines: lines.slice(0, limit)};
+    const limit = Math.max(1, Math.min((opts && opts.limit) || 600, 6000));
+    const out = {index, selector: cssPath(el), line_count: lines.length, lines: lines.slice(0, limit)};
+    if (opts && opts.includeText) {
+      out.text = raw.length <= 1000000 ? raw : raw.slice(0, 1000000);
+      if (raw.length > 1000000) out.text_truncated = true;
+    }
+    return out;
   };
   const findLabelValue = (label) => {
     const needle = norm(label).toLowerCase();
@@ -749,14 +754,54 @@ def find_label_value(page, label):
 @_trusted_read
 def read_pre_lines(page, which=0, limit=600):
     """Read a preformatted block as lines with whitespace/column positions preserved."""
-    data = _dom_call(page, "preLines", which, {"limit": limit})
+    data = _dom_call(page, "preLines", which, {"limit": limit, "includeText": True})
     if isinstance(data, dict) and data.get("error"):
         raise RuntimeError(f"PRE_MISSING: {which!r}; page has {data.get('pre_count', 0)} pre block(s)")
     if not isinstance(data, dict) or not isinstance(data.get("lines"), list):
         raise RuntimeError(f"PRE_MISSING: {which!r}")
     if data.get("selector"):
         _note_dom_selector(data["selector"])
+    text = data.get("text")
+    if isinstance(text, str):
+        entry = {"url": page.url, "selector": str(data.get("selector") or ""), "text": text,
+                 "line_count": int(data.get("line_count") or 0)}
+        if data.get("text_truncated") or len(data["lines"]) < entry["line_count"]:
+            entry["truncated"] = True
+        entries = getattr(_RECORD_OBS, "pre_block_entries", None)
+        if isinstance(entries, list) and entry not in entries:
+            entries.append(entry)
     return data
+
+
+JSON_LD_JS = r"""(which) => {
+  const nodes = [...document.querySelectorAll('script[type="application/ld+json"]')];
+  const el = nodes[which] || null;
+  if (!el) return {error: 'JSON_LD_MISSING', count: nodes.length};
+  return {index: which, count: nodes.length, text: String(el.textContent || '')};
+}"""
+
+
+@_trusted_read
+def read_json_ld(page, which=0):
+    """Read one ``application/ld+json`` script as exact DOM text and return its exact json.loads value."""
+    index = int(which or 0)
+    data = page.evaluate(JSON_LD_JS, index)
+    if not isinstance(data, dict) or data.get("error"):
+        count = data.get("count", 0) if isinstance(data, dict) else 0
+        raise RuntimeError(f"JSON_LD_MISSING: index {index}; page has {count} JSON-LD script(s)")
+    text = data.get("text")
+    if not isinstance(text, str) or not text.strip():
+        raise RuntimeError(f"JSON_LD_MISSING: index {index} has no JSON text")
+    try:
+        parsed = json.loads(text)
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError(f"JSON_LD_INVALID: index {index} is not one complete JSON document") from exc
+    entry = {"url": page.url, "index": index, "selector": 'script[type="application/ld+json"]',
+             "text": text, "json": parsed}
+    entries = getattr(_RECORD_OBS, "json_ld_entries", None)
+    if isinstance(entries, list) and entry not in entries:
+        entries.append(entry)
+    return parsed
 
 
 def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=8):
@@ -2516,7 +2561,7 @@ def _write_request_class(request, env, form_events=None):
 NETWORK_JSON_MAX_RESPONSES = 60
 NETWORK_JSON_MAX_BODY_BYTES = 256 * 1024
 NETWORK_JSON_MAX_TOTAL_BYTES = 2 * 1024 * 1024
-NETWORK_JSON_RESOURCE_TYPES = frozenset({"fetch", "xhr"})
+NETWORK_JSON_RESOURCE_TYPES = frozenset({"fetch", "xhr", "document"})
 
 
 def _json_content_type(content_type):
@@ -3575,8 +3620,14 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         missing_record_state = object()
         old_bind_record = getattr(_RECORD_OBS, "bind_record", missing_record_state)
         old_dom_selector = getattr(_RECORD_OBS, "dom_selector", missing_record_state)
+        old_json_ld_entries = getattr(_RECORD_OBS, "json_ld_entries", missing_record_state)
+        old_pre_block_entries = getattr(_RECORD_OBS, "pre_block_entries", missing_record_state)
+        json_ld_entries = []
+        pre_block_entries = []
         _RECORD_OBS.bind_record = _bind_record_impl
         _RECORD_OBS.dom_selector = _record_dom_selector
+        _RECORD_OBS.json_ld_entries = json_ld_entries
+        _RECORD_OBS.pre_block_entries = pre_block_entries
         # Model-written clicks/fills/waits default to Playwright's 30 s; a missing element then holds the whole
         # shot for 30 s before the repair can start. Navigation keeps 30 s (slow sites load, they don't vanish).
         act_ms = int(env.get("ATLAS_ACTION_TIMEOUT_MS", "10000") or 0)
@@ -3938,6 +3989,16 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                     delattr(_RECORD_OBS, "dom_selector")
             else:
                 _RECORD_OBS.dom_selector = old_dom_selector
+            if old_json_ld_entries is missing_record_state:
+                with __import__("contextlib").suppress(Exception):
+                    delattr(_RECORD_OBS, "json_ld_entries")
+            else:
+                _RECORD_OBS.json_ld_entries = old_json_ld_entries
+            if old_pre_block_entries is missing_record_state:
+                with __import__("contextlib").suppress(Exception):
+                    delattr(_RECORD_OBS, "pre_block_entries")
+            else:
+                _RECORD_OBS.pre_block_entries = old_pre_block_entries
 
             effect = str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold()
             mutations = []
@@ -4014,6 +4075,10 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 out["network_json"] = json.loads(json.dumps(network_entries))
             if network_state["truncated"]:
                 out["network_json_truncated"] = True
+            if json_ld_entries:
+                out["json_ld"] = json.loads(json.dumps(json_ld_entries))
+            if pre_block_entries:
+                out["pre_blocks"] = json.loads(json.dumps(pre_block_entries))
         _capture_page_snapshot(force=True)
         if snapshots_by_url:
             out["page_snapshots"] = list(snapshots_by_url.values())

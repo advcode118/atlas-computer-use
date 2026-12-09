@@ -175,3 +175,13 @@ def test_filename_grounding_decodes_percent_encoded_same_page_link_basename():
         page_url="https://www.busybox.net/downloads/")
 
     assert grounded is True
+
+
+def test_fixed_width_answer_provenance_preserves_edge_whitespace_and_marks_omission():
+    line = "             10L/28R    14511   "
+    final_text = ("x" * contract.FINAL_TEXT_EXPORT_CHARS) + "\n" + line + "\n"
+
+    exported = contract._final_text_with_answer_provenance({"raw_line": line}, final_text, "")
+
+    assert line in exported
+    assert "[... page text omitted ...]" in exported

@@ -63,7 +63,9 @@ def test_repair_observation_includes_current_structure_and_relevant_excerpt():
 def test_writer_prompt_teaches_structural_helpers():
     assert "read_table(page, table_index_or_css" in sg.WRITER
     assert "find_label_value(page, label)" in sg.WRITER
-    assert "read_pre_lines(page, index_or_css)" in sg.WRITER
+    assert "read_pre_lines(page, index_or_css, limit=600)" in sg.WRITER
+    assert 'block["lines"]' in sg.WRITER
+    assert "read_json_ld(page, which=0)" in sg.WRITER
     assert "window.__atlasDom.text(value)" in sg.WRITER
 
 
@@ -109,6 +111,7 @@ def leaf_fixture_site():
     <pre id="eclipse">Catalog  Width   Dur.
 09511    200     04m57s
 09512    126     03m53s</pre>
+    <script type="application/ld+json">{"name":"Fixture payload","position":2}</script>
     </main></body></html>"""
 
     class Handler(http.server.BaseHTTPRequestHandler):
@@ -151,6 +154,7 @@ def test_runtime_dom_helpers_extract_modeled_failure_fixtures(leaf_browser, leaf
         assert season["rows"][2] == ["Katrina", "$125 billion", "1,392"]
         assert season["records"][0]["damage"] == "$125 billion"
         pre = rt.read_pre_lines(page, "pre#eclipse")
+        assert rt.read_json_ld(page, 0)["name"] == "Fixture payload"
         header, row = pre["lines"][0], pre["lines"][1]
         width = row[header.index("Width"):header.index("Dur.")].strip()
         duration = row[header.index("Dur."):].strip()
@@ -163,6 +167,9 @@ def test_runtime_dom_helpers_extract_modeled_failure_fixtures(leaf_browser, leaf
     assert out["answer"] == {"elevation": "13 ft. / 4 m", "runways": "04R/22L",
                              "species": "Ailuropoda melanoleuca", "width": "200",
                              "duration": "04m57s", "tables": 4}
+    assert out["pre_blocks"][0]["text"].startswith("Catalog  Width")
+    assert out["json_ld"][0]["text"] == '{"name":"Fixture payload","position":2}'
+    assert out["json_ld"][0]["json"] == {"name": "Fixture payload", "position": 2}
     structure = out.get("final_structure") or {}
     assert any(t.get("selector", "").endswith("table#taxonomy") and t.get("row_count") == 3
                for t in structure.get("tables", []))

@@ -1440,6 +1440,154 @@ def _flatten_json_scalars(value: Any, path: str, rows: list[dict], url: str,
             _flatten_json_scalars(child, f"{path}[{index}]", rows, url, limit, depth + 1)
 
 
+def _json_value_string_tokens(text: str) -> list[str]:
+    """Raw contents of JSON strings in value position (never object keys).
+
+    ``text`` must already have passed ``json.loads``.  In valid JSON an object key is exactly the string
+    whose closing quote is followed by ``:``; value strings never are.  Keeping keys out prevents a key's
+    raw spelling from laundering itself into value evidence.
+    """
+    out: list[str] = []
+    n = len(text)
+    i = 0
+    while i < n:
+        if text[i] != '"':
+            i += 1
+            continue
+        j = i + 1
+        end = -1
+        while j < n:
+            if text[j] == "\\":
+                if j + 1 >= n:
+                    return []
+                j += 6 if text[j + 1] == "u" else 2
+                continue
+            if text[j] == '"':
+                end = j
+                break
+            j += 1
+        if end < 0:
+            return []
+        raw = text[i + 1:end]
+        k = end + 1
+        while k < n and text[k] in " \t\r\n":
+            k += 1
+        if k >= n or text[k] != ":":
+            out.append(raw)
+        i = end + 1
+    return out
+
+
+def _flattened_json_strings(value: Any, out: set[str] | None = None) -> set[str]:
+    if out is None:
+        out = set()
+    if isinstance(value, str):
+        out.add(value)
+    elif isinstance(value, dict):
+        for child in value.values():
+            _flattened_json_strings(child, out)
+    elif isinstance(value, (list, tuple)):
+        for child in value:
+            _flattened_json_strings(child, out)
+    return out
+
+
+def json_document_string_decodings(document_text: Any) -> dict[str, str]:
+    """Map exact raw JSON string contents to their exact ``json.loads`` values for one complete document."""
+    if not isinstance(document_text, str):
+        return {}
+    stripped = document_text.strip()
+    if not stripped or stripped[0] not in "[{" or len(stripped) > 1024 * 1024:
+        return {}
+    try:
+        parsed = json.loads(document_text)
+    except (TypeError, ValueError, RecursionError):
+        return {}
+    values = _flattened_json_strings(parsed)
+    out: dict[str, str] = {}
+    for raw in _json_value_string_tokens(document_text):
+        if "\\" not in raw:
+            continue
+        try:
+            decoded = json.loads('"' + raw + '"')
+        except (TypeError, ValueError):
+            continue
+        if decoded in values and raw != decoded:
+            out[raw] = decoded
+    return out
+
+
+def decode_json_document_literals(value: Any, document_text: Any) -> Any:
+    """Decode output strings only when they are exact raw JSON string tokens in ``document_text``."""
+    mapping = json_document_string_decodings(document_text)
+    if not mapping:
+        return value
+
+    def convert(item: Any) -> Any:
+        if isinstance(item, str):
+            return mapping.get(item, item)
+        if isinstance(item, dict):
+            return {key: convert(child) for key, child in item.items()}
+        if isinstance(item, list):
+            return [convert(child) for child in item]
+        if isinstance(item, tuple):
+            return tuple(convert(child) for child in item)
+        return item
+
+    return convert(value)
+
+
+def json_document_scalars(document_text: Any, page_url: str | None) -> list[dict]:
+    """Flattened scalar values from one complete JSON document body, decoded by exact json.loads semantics."""
+    if not isinstance(document_text, str) or not page_url:
+        return []
+    stripped = document_text.strip()
+    if not stripped or stripped[0] not in "[{" or len(stripped) > 1024 * 1024:
+        return []
+    try:
+        data = json.loads(document_text)
+    except (TypeError, ValueError, RecursionError):
+        return []
+    rows: list[dict] = []
+    _flatten_json_scalars(data, "$", rows, str(page_url))
+    for row in rows:
+        row["kind"] = "json_document_exact_match"
+        row["source"] = "json_document"
+    return rows
+
+
+def json_ld_scalars(json_ld: Any, page_url: str | None) -> list[dict]:
+    """Flattened scalars from runtime-captured JSON-LD blocks, re-parsed from exact DOM text.
+
+    A captured entry is evidence only when its exact script text parses cleanly and equals the detached
+    parsed value recorded by the runtime.  Cross-site or manually inconsistent entries never count.
+    """
+    if not isinstance(json_ld, (list, tuple)) or not page_url:
+        return []
+    rows: list[dict] = []
+    for entry in json_ld:
+        if not isinstance(entry, dict):
+            continue
+        url = entry.get("url")
+        text = entry.get("text")
+        if not isinstance(url, str) or not _same_site_url(url, page_url) or not isinstance(text, str):
+            continue
+        try:
+            parsed = json.loads(text)
+        except (TypeError, ValueError, RecursionError):
+            continue
+        recorded = entry.get("json", _JSON_MISSING)
+        if recorded is not _JSON_MISSING and recorded != parsed:
+            continue
+        before = len(rows)
+        _flatten_json_scalars(parsed, "$", rows, url)
+        for row in rows[before:]:
+            row["kind"] = "json_ld_exact_match"
+            row["source"] = "json_ld"
+            row["selector"] = str(entry.get("selector") or "")
+    return rows
+
+
 def network_json_scalars(network_json: Any, page_url: str | None) -> list[dict]:
     """Flattened scalar values from captured same-site JSON response bodies, with response provenance."""
     if not isinstance(network_json, (list, tuple)) or not page_url:
@@ -1458,7 +1606,11 @@ def network_json_scalars(network_json: Any, page_url: str | None) -> list[dict]:
             except (TypeError, ValueError):
                 continue
         if data is not _JSON_MISSING:
+            before = len(rows)
             _flatten_json_scalars(data, "$", rows, url)
+            for row in rows[before:]:
+                row["kind"] = "json_exact_match"
+                row["source"] = "network_json"
     return rows
 
 
@@ -1498,8 +1650,10 @@ def _append_json_exact_match(matches_out: list[dict] | None, row: dict, context:
         return
     if not isinstance(row.get("value"), str):
         return
-    entry = {"kind": "json_exact_match", "context": context, "url": row.get("url") or "",
-             "path": row.get("path") or "$", "value": row["value"]}
+    entry = {"kind": str(row.get("kind") or "json_exact_match"), "context": context,
+             "url": row.get("url") or "", "path": row.get("path") or "$", "value": row["value"]}
+    if row.get("selector"):
+        entry["selector"] = row["selector"]
     if entry not in matches_out:
         matches_out.append(entry)
 
@@ -1535,7 +1689,8 @@ def literal_unicode_escape_mismatch(answer: Any, page_text: Any, network_json: A
     decoded answer string is demonstrably present in the captured page text or exactly in a same-site parsed
     JSON string; the message names both spellings so a repair can copy the decoded value.
     """
-    rows = network_json_scalars(network_json, page_url)
+    rows = (network_json_scalars(network_json, page_url)
+            + json_document_scalars(page_text, page_url))
     folded_page = fold_text(page_text)
     for path, text in _iter_answer_strings(answer):
         if not _LITERAL_UNICODE_RE.search(text):
@@ -1711,7 +1866,7 @@ def _path_url_keys_match(claimed: tuple | None, captured: tuple | None) -> bool:
 def _build_evidence_pages(page_text: Any, final_links: list | None, final_title: Any,
                           page_url: str | None, attribute_values: Any, attribute_details: Any,
                           page_snapshots: Any, page_snapshots_truncated: bool,
-                          allowed_host: str | None = None) -> list[dict]:
+                          allowed_host: str | None = None, pre_blocks: Any = None) -> list[dict]:
     pages = []
 
     def add_page(url: str, text: Any, title: Any, links: Any, attrs: Any, details: Any, final: bool) -> None:
@@ -1759,6 +1914,17 @@ def _build_evidence_pages(page_text: Any, final_links: list | None, final_title:
             links = snapshot.get("links") if snapshot.get("links") is not None else snapshot.get("hrefs")
             add_page(str(snapshot.get("url") or ""), snapshot.get("text") or snapshot.get("page_text") or "",
                      snapshot.get("title") or "", links, attrs, details, False)
+    if isinstance(pre_blocks, (list, tuple)):
+        final_key = str(final_url or "").split("#", 1)[0].rstrip("/")
+        for entry in pre_blocks[:20]:
+            if not isinstance(entry, dict):
+                continue
+            url = str(entry.get("url") or "")
+            text = entry.get("text")
+            if not url or not isinstance(text, str) or not text or not _same_site_url(url, final_url):
+                continue
+            is_final = url.split("#", 1)[0].rstrip("/") == final_key
+            add_page(url, text, "", [], [], [], is_final)
     return pages
 
 
@@ -1851,8 +2017,8 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
         shown = _json_visible(row["value"])
         return True, _grounding_note_verbatim(
             context,
-            f'json_exact_match: answer value {shown} exactly equals the parsed JSON string at {row["path"]} '
-            f'in same-site JSON response {row["url"]}')
+            f'{str(row.get("kind") or "json_exact_match")}: answer value {shown} exactly equals the parsed JSON string at {row["path"]} '
+            f'in same-site JSON evidence {row["url"]}')
 
     exact_json = next((row for row in (network_rows or [])
                        if isinstance(row.get("value"), str) and row["value"] == text), None)
@@ -2004,7 +2170,8 @@ def validate_value_grounding(value: Any, page_text_folded: str, final_links: lis
                              page_snapshots_truncated: bool = False, network_json: Any = None,
                              allowed_host: str | None = None, raw_download_vals: Any = None,
                              raw_evidence_quotes: Any = None, context: str = "value",
-                             json_matches_out: list[dict] | None = None) -> tuple[bool, str | None]:
+                             json_matches_out: list[dict] | None = None,
+                             json_ld: Any = None, pre_blocks: Any = None) -> tuple[bool, str | None]:
     """Ground one scalar against the same captured evidence as record fields.
 
     Returns (grounded, verifier note). The note is present only for evidence the verifier does not see in the
@@ -2012,10 +2179,12 @@ def validate_value_grounding(value: Any, page_text_folded: str, final_links: lis
     del schema  # scalar object fields use the caller's schema only for coercion, not for grounding shape
     pages = _build_evidence_pages(page_text_folded, final_links, final_title_folded, page_url,
                                   attribute_values, attribute_details, page_snapshots, page_snapshots_truncated,
-                                  allowed_host=allowed_host)
+                                  allowed_host=allowed_host, pre_blocks=pre_blocks)
     downloads = {fold_text(value) for value in (download_vals or set()) if fold_text(value)}
     quotes = {fold_text(value) for value in (evidence_quotes or set()) if fold_text(value)}
-    rows = network_json_scalars(network_json, page_url)
+    rows = (network_json_scalars(network_json, page_url)
+            + json_document_scalars(page_text_folded, page_url)
+            + json_ld_scalars(json_ld, page_url))
     return _value_grounding_in_pages(str(value), pages, downloads, quotes, context, rows,
                                      raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes,
                                      json_matches_out=json_matches_out)
@@ -2323,7 +2492,8 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                                raw_evidence_quotes: Any = None, notes_out: list[str] | None = None,
                                control_states: Any = None,
                                json_matches_out: list[dict] | None = None,
-                               allow_null_fields: bool = False) -> str | None:
+                               allow_null_fields: bool = False, json_ld: Any = None,
+                               pre_blocks: Any = None) -> str | None:
     """Validate structured records and require every scalar field value to be grounded in captured page data.
 
     Final-page text remains the baseline. Link titles/ARIA labels/alts/input values are exact-match evidence,
@@ -2367,10 +2537,13 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
     final_url = str(page_url or "")
     evidence_pages = _build_evidence_pages(page_text_folded, final_links, final_title_folded, final_url,
                                            attribute_values, attribute_details, page_snapshots,
-                                           page_snapshots_truncated, allowed_host=allowed_host)
+                                           page_snapshots_truncated, allowed_host=allowed_host,
+                                           pre_blocks=pre_blocks)
     downloads = {fold_text(value) for value in (download_vals or set()) if fold_text(value)}
     quotes = {fold_text(value) for value in (evidence_quotes or set()) if fold_text(value)}
-    network_rows = network_json_scalars(network_json, final_url)
+    network_rows = (network_json_scalars(network_json, final_url)
+                    + json_document_scalars(page_text_folded, final_url)
+                    + json_ld_scalars(json_ld, final_url))
     field_types = schema_field_types(schema)
     array_fields = schema_field_array_types(schema)
     grounding_notes: list[str] = []
@@ -2610,6 +2783,62 @@ def answer_page_evidence_excerpts(answer: Any, run: dict, allowed_host: str | No
             if len(out) >= limit:
                 return out
         processed = len(rows)
+    return out
+
+
+def answer_pre_block_evidence_excerpts(answer: Any, run: dict, allowed_host: str | None = None,
+                                       limit: int = PAGE_EVIDENCE_EXCERPT_MAX_ITEMS) -> list[dict]:
+    """Bounded exact fixed-width lines captured by ``read_pre_lines`` that contain answer scalars.
+
+    Unlike folded text excerpts these rows keep leading and trailing spaces byte-for-byte; the runtime captured
+    the complete DOM ``textContent`` before the script could edit it.  They are evidence samples, not the answer.
+    """
+    if not isinstance(run, dict) or answer in (None, "", []):
+        return []
+    final_url = str(run.get("final_url") or "")
+    base_url = final_url
+    if not base_url and allowed_host:
+        host_text = str(allowed_host)
+        base_url = host_text if host_text.startswith(("http://", "https://")) else "https://" + host_text
+    blocks = run.get("pre_blocks")
+    if not isinstance(blocks, (list, tuple)):
+        return []
+    values = list(dict.fromkeys(_answer_scalar_texts(answer)))[:300]
+    if not values:
+        return []
+    out: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for block in blocks[:20]:
+        if not isinstance(block, dict):
+            continue
+        url = str(block.get("url") or "")
+        text = block.get("text")
+        if not url or not isinstance(text, str) or not text:
+            continue
+        if base_url and not _same_site_url(url, base_url):
+            continue
+        lines = text.split("\n")
+        folded_lines = [fold_text(line) for line in lines]
+        for value in values:
+            needle = fold_text(value)
+            if len(needle) < 3:
+                continue
+            index = next((i for i, line in enumerate(folded_lines) if needle in line), None)
+            if index is None:
+                continue
+            excerpt = lines[index]
+            if len(excerpt) > 1000:
+                continue
+            key = (url, excerpt)
+            if key in seen:
+                continue
+            seen.add(key)
+            row = {"url": url, "excerpt": excerpt, "source": "pre_block"}
+            if block.get("selector"):
+                row["selector"] = str(block.get("selector") or "")[:240]
+            out.append(row)
+            if len(out) >= limit:
+                return out
     return out
 
 
@@ -3489,7 +3718,7 @@ def _final_text_with_answer_provenance(answer: Any, final_text: Any, full_text: 
     if not values:
         return base
 
-    separator = "\n...\n"
+    separator = "\n[... page text omitted ...]\n"
     full_source = str(full_text or "")
     stable_source_ids = {id(base), id(final_text), id(full_source)}
     scan_cache: dict[int, tuple[str, str | None]] = {}
@@ -3654,9 +3883,9 @@ def _final_text_with_answer_provenance(answer: Any, final_text: Any, full_text: 
             after = src.find("\n", end, min(len(src), start + max_line_len + 1))
             line_end = after if after >= 0 else len(src)
             if line_start >= 0 and 0 < line_end - line_start <= max_line_len:
-                res = src[line_start:line_end].strip(" \t\r\n")
+                res = src[line_start:line_end].strip("\r\n")
             else:
-                res = src[max(0, start - radius):min(len(src), end + radius)].strip(" \t\r\n")
+                res = src[max(0, start - radius):min(len(src), end + radius)].strip("\r\n")
             if res:
                 break
         snippet_cache[key] = res
@@ -4185,9 +4414,11 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
                 if key in seen_json:
                     continue
                 seen_json.add(key)
-                entries.append({"label": "json_exact_match", "quote": _json_visible(row["value"]),
+                entries.append({"label": str(row.get("kind") or "json_exact_match"),
+                                "quote": _json_visible(row["value"]),
                                 "value": row["value"], "url": key[0], "path": key[1] or "$"})
-                count = sum(1 for e in entries if isinstance(e, dict) and e.get("label") == "json_exact_match")
+                count = sum(1 for e in entries
+                            if isinstance(e, dict) and str(e.get("label") or "").endswith("json_exact_match"))
                 if count >= PAGE_EVIDENCE_EXCERPT_MAX_ITEMS:
                     break
             evidence["evidence"] = entries
@@ -4202,6 +4433,22 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
                     continue
                 seen_quotes.add(key)
                 entries.append({"label": "page excerpt", "quote": row["excerpt"], "value": None, "url": row["url"]})
+            evidence["evidence"] = entries
+        pre_rows = answer_pre_block_evidence_excerpts(output, view, allowed_host=site or step.site or view.get("final_url"))
+        if pre_rows:
+            entries = list(evidence.get("evidence") or [])
+            seen_quotes = {(str(e.get("url") or ""), str(e.get("quote") or ""))
+                           for e in entries if isinstance(e, dict)}
+            for row in pre_rows:
+                key = (row["url"], row["excerpt"])
+                if key in seen_quotes:
+                    continue
+                seen_quotes.add(key)
+                item = {"label": "preformatted block line (exact whitespace)", "quote": row["excerpt"],
+                        "value": None, "url": row["url"]}
+                if row.get("selector"):
+                    item["selector"] = row["selector"]
+                entries.append(item)
             evidence["evidence"] = entries
         if deferred_text_rows:
             entries = list(evidence.get("evidence") or [])
