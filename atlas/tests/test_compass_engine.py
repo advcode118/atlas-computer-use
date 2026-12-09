@@ -340,10 +340,19 @@ def test_same_host_read_only_steps_with_distinct_urls_run_in_parallel():
     assert state["max_active"] == 2
 
 
-def test_same_host_read_only_steps_with_same_url_stay_sequential():
+def test_same_host_read_only_steps_with_same_url_but_distinct_requests_run_in_parallel():
     plan = _parallel_read_plan("http://same.test/3.8.0/", "http://same.test/3.8.0/")
     solve, state = _overlap_solver()
-    result = triage("compare two same-host pages", complete=planner([plan]), solve_step=solve, max_parallel=2)
+    result = triage("read two different tables on one page", complete=planner([plan]), solve_step=solve, max_parallel=2)
+    assert result.status == "completed", result.reason
+    assert state["max_active"] == 2
+
+
+def test_exact_duplicate_read_only_steps_with_same_url_stay_sequential():
+    plan = _parallel_read_plan("http://same.test/3.8.0/", "http://same.test/3.8.0/")
+    plan["actions"][1]["task"] = "read a"
+    solve, state = _overlap_solver()
+    result = triage("compare duplicate reads", complete=planner([plan]), solve_step=solve, max_parallel=2)
     assert result.status == "completed", result.reason
     assert state["max_active"] == 1
 

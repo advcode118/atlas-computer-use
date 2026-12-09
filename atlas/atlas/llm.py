@@ -552,26 +552,64 @@ def _service_tier_config(model: str, tag: str) -> str:
     return value
 
 
-def _prompt_cache_config() -> tuple[str, str, bool]:
+_PROMPT_CACHE_MODE_VALUES = {"legacy", "system", "off"}
+
+
+def _prompt_cache_config(tag: str) -> tuple[str, str, str]:
+    """Prompt-cache mode for one tagged call.
+
+    ``legacy`` is OpenAI implicit caching (the old default). ``system`` uses an explicit
+    breakpoint on a leading developer-message system prompt, so dynamic user evidence is not
+    written to cache. ``off`` is explicit mode without breakpoints: no cache reads or writes.
+    Verifier calls default to ``off`` because the large evidence payload is almost never a
+    repeated prefix; in the v6 cold ledger it had zero cached tokens while every call paid
+    the cache-write rate. Operators can opt back in with a mode override.
+    """
     key = (os.environ.get("ATLAS_OPENAI_PROMPT_CACHE_KEY") or "").strip()
     ttl = (os.environ.get("ATLAS_OPENAI_PROMPT_CACHE_TTL") or "").strip().lower()
     if ttl and ttl not in ("30m", "12h"):
         raise ValueError("ATLAS_OPENAI_PROMPT_CACHE_TTL must be '30m' or '12h'")
     explicit = os.environ.get("ATLAS_OPENAI_PROMPT_CACHE_EXPLICIT") == "1"
-    return key, ttl, explicit
+    stage_names = _stage_env_names(tag)
+    mode = ""
+    mode_env = "ATLAS_OPENAI_PROMPT_CACHE_MODE"
+    for stage in stage_names:
+        candidate_env = f"ATLAS_OPENAI_PROMPT_CACHE_MODE_{stage}"
+        mode = (os.environ.get(candidate_env) or "").strip().lower()
+        if mode:
+            mode_env = candidate_env
+            break
+    if not mode:
+        mode = (os.environ.get(mode_env) or "").strip().lower()
+    if mode and mode not in _PROMPT_CACHE_MODE_VALUES:
+        raise ValueError(f"{mode_env} must be one of {sorted(_PROMPT_CACHE_MODE_VALUES)}")
+    if explicit:
+        return key, ttl, "system"
+    if mode:
+        return key, ttl, mode
+    if any(stage in {"VERIFY", "VERIFIER"} for stage in stage_names):
+        return key, ttl, "off"
+    return key, ttl, "legacy"
 
 
-def _worst_case_usd(model: str, est_in: int, max_out: int, service_tier: str, cache_ttl: str) -> float:
-    """Reservation worst case for this request's tier and the highest cache-write rate it can incur."""
+def _worst_case_usd(model: str, est_in: int, max_out: int, service_tier: str, cache_ttl: str,
+                    cache_mode: str = "legacy", system_est_in: int = 0) -> float:
+    """Reservation worst case for this request's tier and cache-write exposure."""
     p = PRICES[model]
     multiplier = _tier_multiplier(model, service_tier or "default")
-    input_rate = p["in"]
-    # GPT-5.6+ implicit caching can write cacheable prefixes of at least 1,024 tokens even when the caller did
-    # not opt into explicit breakpoints.  A write replaces the uncached-input rate rather than adding to it.
-    if est_in >= 1024:
+    input_cost = est_in * p["in"]
+    if cache_mode != "off" and est_in >= 1024:
         write_rate = p["cache_write_12h" if cache_ttl == "12h" else "cache_write_30m"]
-        input_rate = max(input_rate, write_rate)
-    return (est_in * input_rate * multiplier + max_out * p["out"] * multiplier) / 1e6
+        if cache_mode == "system":
+            # Only the stable system prefix is breakpointed in system mode.  The rest of the
+            # input remains ordinary uncached input even if it is large or unique.
+            write_tokens = min(est_in, max(0, int(system_est_in)))
+            input_cost += write_tokens * max(0.0, write_rate - p["in"])
+        else:
+            # GPT-5.6+ implicit caching can write cacheable prefixes of at least 1,024 tokens.
+            # A write replaces the uncached-input rate rather than adding to it.
+            input_cost = est_in * max(p["in"], write_rate)
+    return (input_cost * multiplier + max_out * p["out"] * multiplier) / 1e6
 
 
 def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str = "medium",
@@ -639,12 +677,12 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
     if model not in PRICES:
         raise ValueError(f"unknown model {model}")
     service_tier = _service_tier_config(model, tag)
-    prompt_cache_key, prompt_cache_ttl, prompt_cache_explicit = _prompt_cache_config()
+    prompt_cache_key, prompt_cache_ttl, prompt_cache_mode = _prompt_cache_config(tag)
     stream = os.environ.get("ATLAS_OPENAI_STREAM") == "1"
     user_content = user
     if json_schema is None and json_mode and "json" not in user.lower():  # the API requires the word in the input
         user_content = user + "\n\nAnswer with one JSON object."
-    if prompt_cache_explicit and system:
+    if prompt_cache_mode == "system" and system:
         input_items = [
             {"role": "developer", "content": [{
                 "type": "input_text", "text": system,
@@ -680,7 +718,9 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
     if prompt_cache_key:
         body["prompt_cache_key"] = prompt_cache_key
     prompt_cache_options = {}
-    if prompt_cache_explicit and system:
+    if prompt_cache_mode == "system" and system:
+        prompt_cache_options["mode"] = "explicit"
+    elif prompt_cache_mode == "off":
         prompt_cache_options["mode"] = "explicit"
     if prompt_cache_ttl:
         prompt_cache_options["ttl"] = prompt_cache_ttl
@@ -689,7 +729,9 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
     if stream:
         body["stream"] = True
     est_in = _input_token_upper_bound(system, user_content, schema_text)
-    worst = _worst_case_usd(model, est_in, max_out, service_tier, prompt_cache_ttl)
+    system_est_in = len(system.encode("utf-8")) + 512
+    worst = _worst_case_usd(model, est_in, max_out, service_tier, prompt_cache_ttl,
+                            cache_mode=prompt_cache_mode, system_est_in=system_est_in)
     key = _key()
     last_err: BaseException | None = None
     sent = 0  # requests that may have reached the provider

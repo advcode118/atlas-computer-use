@@ -17,6 +17,14 @@ _ENV_NAMES = [
     "ATLAS_OPENAI_PROMPT_CACHE_KEY",
     "ATLAS_OPENAI_PROMPT_CACHE_TTL",
     "ATLAS_OPENAI_PROMPT_CACHE_EXPLICIT",
+    "ATLAS_OPENAI_PROMPT_CACHE_MODE",
+    "ATLAS_OPENAI_PROMPT_CACHE_MODE_PLAN",
+    "ATLAS_OPENAI_PROMPT_CACHE_MODE_PLANNER",
+    "ATLAS_OPENAI_PROMPT_CACHE_MODE_SCRIPT",
+    "ATLAS_OPENAI_PROMPT_CACHE_MODE_WRITE",
+    "ATLAS_OPENAI_PROMPT_CACHE_MODE_WRITER",
+    "ATLAS_OPENAI_PROMPT_CACHE_MODE_VERIFY",
+    "ATLAS_OPENAI_PROMPT_CACHE_MODE_VERIFIER",
     "ATLAS_OPENAI_STREAM",
 ]
 
@@ -148,6 +156,57 @@ def test_fast_reservation_covers_fast_output_and_input_rates(monkeypatch, tmp_pa
     est = llm._input_token_upper_bound("sys", user)
     assert est < 1024
     expected = (est * 2.0 * 2.0 + max_out * 10.0 * 2.0) / 1e6
+    assert seen == [pytest.approx(expected)]
+
+
+def test_verifier_calls_default_to_cache_off_without_changing_prompt_roles(monkeypatch):
+    calls = _post_capture(monkeypatch, _Resp(_payload()))
+    system = "verifier system"
+    user = "json evidence"
+    llm.call("gpt-6.1-sol", system, user, max_out=25, retries=0, tag="verify:leaf-1")
+    body = calls[0][1]["json"]
+    assert body["instructions"] == system
+    assert body["input"] == [{"role": "user", "content": user}]
+    assert body["prompt_cache_options"] == {"mode": "explicit"}
+    assert "prompt_cache_breakpoint" not in json.dumps(body)
+
+
+def test_verifier_cache_mode_override_restores_implicit_legacy(monkeypatch):
+    monkeypatch.setenv("ATLAS_OPENAI_PROMPT_CACHE_MODE_VERIFIER", "legacy")
+    calls = _post_capture(monkeypatch, _Resp(_payload()))
+    llm.call("gpt-6.1-sol", "sys", "json", max_out=25, retries=0, tag="verify:leaf-1")
+    body = calls[0][1]["json"]
+    assert body["instructions"] == "sys"
+    assert "prompt_cache_options" not in body
+
+
+def test_stage_system_cache_mode_uses_explicit_system_breakpoint(monkeypatch):
+    monkeypatch.setenv("ATLAS_OPENAI_PROMPT_CACHE_MODE_WRITER", "system")
+    calls = _post_capture(monkeypatch, _Resp(_payload()))
+    llm.call("gpt-6.1-sol", "writer system", "json context", max_out=25, retries=0, tag="script:leaf-1")
+    body = calls[0][1]["json"]
+    assert "instructions" not in body
+    assert body["input"][0]["role"] == "developer"
+    assert body["input"][0]["content"][0]["prompt_cache_breakpoint"] == {"mode": "explicit"}
+    assert body["input"][1] == {"role": "user", "content": "json context"}
+    assert body["prompt_cache_options"] == {"mode": "explicit"}
+
+
+def test_cache_off_reservation_does_not_charge_cache_write_rates(monkeypatch, tmp_path):
+    seen = []
+
+    def post(url, **kwargs):
+        led = _ledger(tmp_path)
+        seen.append(next(iter(led["reservations"].values()))["usd"])
+        return _Resp(_payload())
+
+    monkeypatch.setattr(llm.httpx, "post", post)
+    system = "s" * 1100
+    user = "json evidence"
+    max_out = 25
+    llm.call("gpt-6.1-sol", system, user, max_out=max_out, retries=0, tag="verify:leaf-1")
+    est = llm._input_token_upper_bound(system, user)
+    expected = (est * 2.0 + max_out * 10.0) / 1e6
     assert seen == [pytest.approx(expected)]
 
 
