@@ -2875,6 +2875,53 @@ def _nested_record_contract_error(k: str, items: list, schema: dict | None) -> s
     return None
 
 
+def _csv_document_rows(res: dict) -> list[list[str]] | None:
+    """Data rows of the one complete direct CSV/TSV download, or None when row identity cannot be checked."""
+    import csv
+
+    direct = [d for d in res.get("downloads") or [] if isinstance(d, dict) and d.get("direct")]
+    if len(direct) != 1 or direct[0].get("parse") not in ("csv", "tsv") or direct[0].get("content_truncated"):
+        return None
+    lines = [x for x in direct[0].get("content_lines") or [] if isinstance(x, str)]
+    if not lines or len(lines) >= 1000:  # capped lines: later rows are not visible
+        return None
+    try:
+        return [list(row) for row in csv.reader(lines, delimiter="	" if direct[0]["parse"] == "tsv" else ",")]
+    except csv.Error:
+        return None
+
+
+def _csv_row_mix_error(records, res: dict) -> str | None:
+    """Refuse a record whose values all come from the downloaded table but never from one row together.
+
+    Scalar grounding proves each cell exists somewhere in the file; only row identity proves the cells belong
+    together. Header cells (wide-to-long reshapes) and values outside the table are not constrained."""
+    rows = _csv_document_rows(res)
+    if not rows or not isinstance(records, list):
+        return None
+
+    def cell_key(value):
+        number = contract._parse_numeric_value(value)
+        return ("n", number.value) if number is not None else ("s", fold(str(value)))
+
+    header = {cell_key(cell) for cell in rows[0] if str(cell).strip()}
+    table = [{cell_key(cell) for cell in row if str(cell).strip()} for row in rows[1:]]
+    for index, record in enumerate(records):
+        if not isinstance(record, dict):
+            continue
+        keys = {}
+        for name, value in record.items():
+            if isinstance(value, bool) or not isinstance(value, (str, int, float)) or not str(value).strip():
+                continue
+            key = cell_key(value)
+            if key not in header and any(key in row for row in table):
+                keys[name] = key
+        if len(keys) >= 2 and not any(all(key in row for key in keys.values()) for row in table):
+            return (f"record {index} fields {sorted(keys)} come from different rows of the downloaded table; "
+                    "read every field of a record from the same row")
+    return None
+
+
 def _nested_record_list_grounding_error(k: str, items: list, page: str, value_kwargs: dict,
                                         notes: list) -> str | None:
     nested_kwargs = dict(value_kwargs)
@@ -3324,6 +3371,7 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
             download_texts=download_texts(res),
             control_states=res.get("final_control_states") or res.get("control_states"),
             json_matches_out=json_matches)
+        why = why or _csv_row_mix_error(ans, res)
         if why:
             return why
         remember_notes()
@@ -3379,6 +3427,7 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
                 if not v and nested_record_schema is not None and nested_record_schema.get("min_items") != 0:
                     allow_empty_list = False
                 why = _list_field_grounding_error(k, v, page, value_kwargs, notes, allow_empty=allow_empty_list)
+                why = why or _csv_row_mix_error(v, res)
                 if why:
                     return why
                 if v:
