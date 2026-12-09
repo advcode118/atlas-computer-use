@@ -210,16 +210,34 @@ def _sorted(values, key=None, reverse=False):
     return sorted(seq, key=_key_function(key), reverse=bool(reverse))
 
 
-def _min(values, key=None):
-    seq = _bounded_sequence(values, "min") if key is not None else _ordered_values(values, "min")
-    _refuse_numeric_text_order(seq, key, "min")
-    return min(seq, key=_key_function(key))
+def _minmax_sequence(args: tuple[Any, ...], key: Any, name: str) -> tuple[Any, Any]:
+    """Python-compatible single-iterable or variadic-scalar min/max inputs.
+
+    A two-argument ``max(rows, 'field')`` call is kept as the historical positional-key
+    spelling only when the first argument really is a sequence and the second is text.
+    Otherwise multiple positional arguments are the candidates, as in Python.
+    """
+    if len(args) == 1:
+        return args[0], key
+    if len(args) == 2 and key is None and isinstance(args[0], (list, tuple)) and isinstance(args[1], str):
+        return args[0], args[1]
+    if len(args) >= 2:
+        return list(args), key
+    raise ComputeError(f"{name} expects a list or at least two scalar arguments")
 
 
-def _max(values, key=None):
-    seq = _bounded_sequence(values, "max") if key is not None else _ordered_values(values, "max")
-    _refuse_numeric_text_order(seq, key, "max")
-    return max(seq, key=_key_function(key))
+def _min(*args, key=None):
+    values, effective_key = _minmax_sequence(args, key, "min")
+    seq = _bounded_sequence(values, "min") if effective_key is not None else _ordered_values(values, "min")
+    _refuse_numeric_text_order(seq, effective_key, "min")
+    return min(seq, key=_key_function(effective_key))
+
+
+def _max(*args, key=None):
+    values, effective_key = _minmax_sequence(args, key, "max")
+    seq = _bounded_sequence(values, "max") if effective_key is not None else _ordered_values(values, "max")
+    _refuse_numeric_text_order(seq, effective_key, "max")
+    return max(seq, key=_key_function(effective_key))
 
 
 def _sum(values, start=0, key=None):
@@ -2495,7 +2513,32 @@ class OriginEvaluator:
             return _merge_origin_shapes([seq_shape])
         return frozenset() if result is None else None
 
+    def _variadic_minmax_values(self, node: ast.Call, args: list[ast.expr]) -> list[Any] | None:
+        if not (isinstance(node.func, ast.Name) and node.func.id in ("min", "max")) or len(args) < 2:
+            return None
+        try:
+            values = [self._value(arg) for arg in args]
+        except Exception:  # noqa: BLE001
+            return None
+        if len(values) == 2 and isinstance(values[0], (list, tuple)) and isinstance(values[1], str):
+            return None  # positional-key spelling: max(rows, 'field')
+        return values
+
+    def _variadic_selection_shape(self, node: ast.Call, args: list[ast.expr], values: list[Any]) -> Any:
+        try:
+            result = self._value(node)
+        except Exception:  # noqa: BLE001
+            return None
+        shapes = [self.shape(arg) for arg in args]
+        matches = [shape for shape, value in zip(shapes, values) if _same_value(value, result)]
+        if len(matches) == 1:
+            return matches[0]
+        return _merge_origin_shapes(matches) if matches else None
+
     def _selection_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        variadic_values = self._variadic_minmax_values(node, args)
+        if variadic_values is not None:
+            return self._variadic_selection_shape(node, args, variadic_values)
         seq_shape = self.shape(args[0])
         try:
             seq_value = self._value(args[0])
@@ -4129,6 +4172,7 @@ class ProvenanceEvaluator:
             membership = self._where_membership_shape(args)
             if membership is not None:
                 return membership
+            return self._where_shape(node, args)
         if name == "get" and args:
             return self._get_shape(node, args)
         if name in ("any", "all") and args:
@@ -4140,6 +4184,12 @@ class ProvenanceEvaluator:
         if name in _TRANSFORM_HELPERS and args:
             return self._transform_shape(node, name, args, keywords, func_inputs)
         if name in _SELECTOR_HELPERS and args:
+            variadic_values = self._variadic_minmax_values(name, args)
+            if variadic_values is not None:
+                params = [self._parameter_shape(a) for a in keywords] + func_inputs
+                if any(_derive([p]) == "U" for p in params):
+                    return "U"
+                return self._variadic_selection_shape(node, args, variadic_values)
             # first(values, default): the default is a candidate result, not a parameter.
             n_candidates = 2 if name == "first" else 1
             params = [self._parameter_shape(a) for a in args[n_candidates:] + keywords] + func_inputs
@@ -4153,6 +4203,8 @@ class ProvenanceEvaluator:
                 if args[0].keys and all(key is not None for key in args[0].keys):
                     key_shapes = [self.shape(key) for key in args[0].keys]
                     return "G" if all(_shape_grounded(s) for s in key_shapes) else _all_of(key_shapes)
+            if name == "len":
+                return self._len_shape(node, args)
             if name == "join" and isinstance(node.func, ast.Name) and len(args) == 2:
                 try:
                     if isinstance(self._value(args[0]), str) and isinstance(self._value(args[1]), (list, tuple)):
@@ -4201,6 +4253,76 @@ class ProvenanceEvaluator:
         if default_node is None:
             return "C"
         return self.shape(default_node)
+
+    def _len_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        """Provenance of len(): element presence, not the content of every element field."""
+        if len(args) != 1 or node.keywords:
+            return "U"
+        shape = self.shape(args[0])
+        try:
+            value = self._value(args[0])
+        except Exception:  # noqa: BLE001
+            return "U"
+        if not isinstance(value, (list, tuple)) or not isinstance(shape, list) or len(shape) != len(value):
+            return _all_of([shape])
+        if not value:
+            return _all_of([shape])
+        element_states = []
+        for element_shape in shape:
+            leaves = list(_shape_leaves(element_shape))
+            if any(leaf == "G" for leaf in leaves):
+                element_states.append("G")
+            elif leaves and all(leaf == "C" for leaf in leaves):
+                element_states.append("C")
+            elif not leaves:
+                element_states.append("C")
+            else:
+                element_states.append("U")
+        if all(state == "G" for state in element_states):
+            # Counting rows is cardinality evidence.  When element provenance is structured,
+            # require every row to carry at least one receipt origin no other row carries;
+            # otherwise duplicating one grounded row could fabricate a larger count.
+            try:
+                scalar_types = (str, int, float, bool)
+                if all(not isinstance(element_shape, (dict, list)) and _shape_grounded(element_shape)
+                       and isinstance(item, scalar_types) for element_shape, item in zip(shape, value)):
+                    independent_values = len(set(value)) == len(value)
+                else:
+                    independent_values = False
+                if not independent_values and all(isinstance(element_shape, dict) and isinstance(item, dict)
+                                                    for element_shape, item in zip(shape, value)):
+                    common_keys = set(shape[0])
+                    for element_shape in shape[1:]:
+                        common_keys.intersection_update(element_shape)
+                    for key in sorted(common_keys):
+                        if not all(_shape_grounded(element_shape.get(key)) for element_shape in shape):
+                            continue
+                        key_values = [item.get(key) for item in value]
+                        if all(isinstance(item, scalar_types) for item in key_values) and len(set(key_values)) == len(key_values):
+                            independent_values = True
+                            break
+
+                if not independent_values:
+                    sequence_origin = OriginEvaluator(self.input_origins, self.inputs).shape(args[0])
+                    element_origins = _origin_elements(sequence_origin, value)
+                    flattened = [_flatten_origin_shape(origin) for origin in element_origins]
+                    if len(flattened) != len(value) or any(flat is None or not flat for flat in flattened):
+                        return "U"
+                    origin_use_counts: dict[str, int] = {}
+                    for flat in flattened:
+                        for path in flat:
+                            origin_use_counts[path] = origin_use_counts.get(path, 0) + 1
+                    independent_origins = all(
+                        any(origin_use_counts[path] == 1 for path in flat) for flat in flattened
+                    )
+                    if not independent_origins:
+                        return "U"
+            except Exception:  # noqa: BLE001 - unknown cardinality provenance fails closed
+                return "U"
+            return "G"
+        if all(state == "C" for state in element_states):
+            return "C"
+        return "U"
 
     def _any_all_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
         if len(args) != 1 or node.keywords:
@@ -4320,6 +4442,39 @@ class ProvenanceEvaluator:
             return "U"
         return [data_shape] * len(result)
 
+    def _where_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        """Value-aware provenance of an eager where() selection.
+
+        Rows rejected by the predicate no longer taint the rows that are actually returned.
+        The predicate parameters still participate fail-closed: an unknown comparison value
+        makes the selection itself unprovable, while planner constants remain parameters.
+        """
+        if len(args) != 4:
+            return "U"
+        parameter_shapes = [self._parameter_shape(arg) for arg in args[1:]]
+        if any(_derive([shape]) == "U" for shape in parameter_shapes):
+            return "U"
+        seq_shape = self.shape(args[0])
+        try:
+            rows = self._value(args[0])
+            result = self._value(node)
+        except Exception:  # noqa: BLE001 - selection behavior cannot be proven
+            return "U"
+        if not isinstance(rows, (list, tuple)) or not isinstance(result, list):
+            return "U"
+        try:
+            path = self._value(args[1])
+            elements = _element_shapes(seq_shape, rows)
+            if len(elements) != len(rows):
+                return "U"
+            for row, element_shape in zip(rows, elements):
+                field_shape = _shape_at(element_shape, _path_parts(row, path))
+                if _shape_leaf_state(field_shape) == "U":
+                    return "U"
+        except Exception:  # noqa: BLE001 - predicate field provenance cannot be established
+            return "U"
+        return _selected_element_provenance_shapes(seq_shape, rows, result)
+
     def _where_membership_shape(self, args: list[ast.expr]) -> Any:
         """Provenance of where(rows, path, 'in', [goal strings]), or None when it is not that form.
 
@@ -4345,9 +4500,17 @@ class ProvenanceEvaluator:
             for value in wanted:
                 if len(where(rows, path, "==", value)) != 1:
                     return "U"
+            selected = where(rows, path, "in", wanted)
+            row_shape = self.shape(args[0])
+            elements = _element_shapes(row_shape, rows)
+            if len(elements) != len(rows):
+                return "U"
+            for row, element_shape in zip(rows, elements):
+                if _shape_leaf_state(_shape_at(element_shape, _path_parts(row, path))) == "U":
+                    return "U"
         except Exception:  # noqa: BLE001 - an unprovable selection is ungrounded
             return "U"
-        return _all_of([self.shape(args[0])])
+        return _selected_element_provenance_shapes(row_shape, rows, selected)
 
     def _sum_shape(self, args: list[ast.expr], keyword_nodes: list[tuple[str | None, ast.expr]],
                    func_inputs: list[Any]) -> Any:
@@ -4395,6 +4558,31 @@ class ProvenanceEvaluator:
         except Exception:  # noqa: BLE001
             return None
         return value if isinstance(value, str) and value else None
+
+    def _variadic_minmax_values(self, name: str, args: list[ast.expr]) -> list[Any] | None:
+        """Concrete candidates when min/max is used in Python's variadic scalar form."""
+        if name not in ("min", "max") or len(args) < 2:
+            return None
+        try:
+            values = [self._value(arg) for arg in args]
+        except Exception:  # noqa: BLE001 - fall back to the conservative sequence path
+            return None
+        if len(values) == 2 and isinstance(values[0], (list, tuple)) and isinstance(values[1], str):
+            return None  # historical positional-key spelling: min(rows, 'field')
+        return values
+
+    def _variadic_selection_shape(self, node: ast.Call, candidate_nodes: list[ast.expr],
+                                  candidate_values: list[Any]) -> Any:
+        """Attribute a variadic scalar min/max result to the argument that produced it."""
+        try:
+            result = self._value(node)
+        except Exception:  # noqa: BLE001 - selection not attributable
+            return "U"
+        shapes = [self.shape(candidate) for candidate in candidate_nodes]
+        matches = [shape for shape, value in zip(shapes, candidate_values) if _same_value(value, result)]
+        if len(matches) == 1:
+            return matches[0]
+        return _all_of(matches) if matches else "U"
 
     def _sorted_first_selection_shape(self, sorted_node: ast.Call) -> Any | None:
         """Shape of ``first(sorted(candidates, key=...))`` as an explicit extremum."""
@@ -4519,6 +4707,35 @@ def _element_shapes(shape: Any, value: list | tuple) -> list[Any]:
     if isinstance(shape, dict):
         return ["U"] * len(value)
     return [shape] * len(value)
+
+
+def _selected_element_provenance_shapes(shape: Any, values: list | tuple, selected: list[Any]) -> Any:
+    """Attribute each selected sequence item to its original element provenance.
+
+    Indistinguishable duplicate items cannot be attributed to just one duplicate, so their
+    element shapes are combined conservatively.  An empty selection has no selected element
+    whose shape can be carried; use the whole input as the conservative emptiness witness.
+    """
+    elements = _element_shapes(shape, values)
+    if len(elements) != len(values):
+        return "U"
+    if not selected:
+        return _all_of([shape])
+    out = []
+    for item in selected:
+        if isinstance(item, (dict, list, tuple)):
+            indexes = [i for i, value in enumerate(values) if value is item]
+            if not indexes:
+                indexes = [i for i, value in enumerate(values) if _same_value(value, item)]
+        else:
+            indexes = [i for i, value in enumerate(values) if _same_value(value, item)]
+        if not indexes:
+            return "U"
+        matches = [elements[i] for i in indexes]
+        out.append(matches[0] if len(matches) == 1 else _all_of(matches))
+    if out and all(not isinstance(shape, (dict, list)) for shape in out):
+        return _all_of(out)
+    return out
 
 
 def _same_value(a: Any, b: Any) -> bool:

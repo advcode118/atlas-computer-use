@@ -16,7 +16,7 @@ from concurrent.futures import (FIRST_COMPLETED, Future, ThreadPoolExecutor, Tim
 from dataclasses import replace as dataclass_replace
 from decimal import Decimal, InvalidOperation
 from typing import Any, Callable
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qsl, unquote, unquote_plus, urlparse
 
 from .. import auth, llm, providers, runtime, scriptgen, store
 from ..compass_defaults import DEFAULT_COMPASS_MODEL
@@ -7836,6 +7836,27 @@ class CompassEngine:
         return False
 
     @staticmethod
+    def _zero_count_empty_data_output(output: Any) -> bool:
+        """Structured verified-empty API evidence: an explicit zero count plus empty data."""
+        if not isinstance(output, dict):
+            return False
+        count_keys = ("result_count", "total", "total_count", "count", "num_results")
+        zero_count = any(
+            isinstance(output.get(key), int) and not isinstance(output.get(key), bool) and output.get(key) == 0
+            for key in count_keys
+        )
+        if not zero_count:
+            return False
+        data_keys = ("data_json", "results_json", "items_json", "records_json", "data", "results", "items", "records")
+        for key in data_keys:
+            value = output.get(key)
+            if isinstance(value, str) and value.strip() in {"[]", "{}"}:
+                return True
+            if isinstance(value, (list, dict)) and not value:
+                return True
+        return False
+
+    @staticmethod
     def _verified_absence_output(output: Any, status: str = "", evidence: dict[str, Any] | None = None) -> bool:
         """A verified empty extraction, explicit not-found receipt, or structured absence verdict."""
         if isinstance(evidence, dict) and evidence.get("absence_verified") is True:
@@ -7850,6 +7871,8 @@ class CompassEngine:
             if output_status in {"not found", "absent"}:
                 return True
             if output.get("found") is False or output.get("exists") is False:
+                return True
+            if CompassEngine._zero_count_empty_data_output(output):
                 return True
             for key in ("records", "items", "results"):
                 if isinstance(output.get(key), list) and not output[key]:
@@ -8213,6 +8236,79 @@ class CompassEngine:
             return False
         return any(_target_version_value_matches(target, value) for value in values)
 
+    @staticmethod
+    def _url_search_values(url: Any) -> list[str]:
+        if not isinstance(url, str) or not url.strip():
+            return []
+        try:
+            pairs = parse_qsl(urlparse(url).query, keep_blank_values=True)
+        except (TypeError, ValueError):
+            return []
+        return [value for key, value in pairs if key.casefold() in {"q", "query", "search"} and value]
+
+    @staticmethod
+    def _echoed_search_values(value: Any):
+        """Scalar values echoed under explicit q/query/search keys in structured receipt data."""
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if str(key).casefold() in {"q", "query", "search"}:
+                    if isinstance(child, (str, int, float)) and not isinstance(child, bool):
+                        yield str(child)
+                    elif isinstance(child, (list, tuple)):
+                        for item in child:
+                            if isinstance(item, (str, int, float)) and not isinstance(item, bool):
+                                yield str(item)
+                else:
+                    yield from CompassEngine._echoed_search_values(child)
+        elif isinstance(value, (list, tuple)):
+            for child in value:
+                yield from CompassEngine._echoed_search_values(child)
+
+    def _exact_query_absence_binding(self, target: dict[str, Any], receipt: dict[str, Any],
+                                     evidence: dict[str, Any]) -> bool:
+        """Exact host+query binding for structured zero-count/empty-data absence evidence."""
+        output = receipt.get("output")
+        if not self._zero_count_empty_data_output(output):
+            return False
+        bound_hosts = {
+            host for host in (self._canonical_host_or_none(host) for host in (target.get("hosts") or set()))
+            if host
+        }
+        if not bound_hosts:
+            return False
+
+        identity = plan_cache.receipt_record_identity(receipt) or {}
+        identity_urls = [identity.get("source_url"), identity.get("canonical_url")] if isinstance(identity, dict) else []
+        urls = [receipt.get("final_url"), *identity_urls]
+        receipt_hosts = {
+            host for host in (self._canonical_host_or_none(url) for url in urls)
+            if host
+        }
+        if not receipt_hosts or receipt_hosts.isdisjoint(bound_hosts):
+            return False
+
+        expected = {
+            str(target.get("label") or "").strip().casefold(),
+            str(target.get("entity") or "").strip().casefold(),
+            str(target.get("key") or "").strip().casefold(),
+        } - {""}
+        if not expected:
+            return False
+
+        query_values: list[str] = []
+        for url in urls:
+            query_values.extend(self._url_search_values(url))
+        query_values.extend(self._echoed_search_values(output))
+        query_values.extend(self._echoed_search_values(evidence))
+        if isinstance(identity, dict):
+            for row in identity.get("bindings") if isinstance(identity.get("bindings"), list) else []:
+                if not isinstance(row, dict):
+                    continue
+                parameter = str(row.get("param") or row.get("kind") or "").casefold()
+                if parameter in {"q", "query", "search"}:
+                    query_values.extend(self._scalar_values(row.get("value")))
+        return any(value.strip().casefold() in expected for value in query_values)
+
     def _leaf_entity_bound(self, target: dict[str, Any], receipt: dict[str, Any]) -> bool:
         """Bind a leaf to the target by verified location or page/record identity, never task text."""
         host_bound = any(self._target_host_matches(target, host) for host in self._receipt_hosts(receipt))
@@ -8281,6 +8377,8 @@ class CompassEngine:
             # When the verified location/page identity belongs to another goal target, structured
             # absence metadata cannot be rebound back to this target.
             return False
+        if self._exact_query_absence_binding(target, receipt, evidence):
+            return True
         if evidence.get("absence_verified") is True and evidence_targets:
             high_intent_metadata: list[str] = []
             for key in ("absence_target", "target_token", "target", "subject", "query", "q"):
@@ -8842,6 +8940,38 @@ class CompassEngine:
                 if span not in seen_spans:
                     seen_spans.add(span)
                     found.append((raw.casefold(), span))
+
+        existence_task = re.search(
+            r"\b(?:whether|if)\b[^.?;\n]*\b(?:exists?|listed|present|available|found)\b"
+            r"|\b(?:do|does|is|are)\b[^.?;\n]*\b(?:exists?|listed|present|available|found)\b"
+            r"|\b(?:absent|missing|not\s+found|not\s+listed|not\s+present|unavailable)\b",
+            goal_text, re.I,
+        )
+        if existence_task:
+            url_pattern = r"(?:https?://[^\s\"'<>]+|(?<!\w)/[^\s\"'<>?]*\?[^\s\"'<>]+)"
+            for url_match in re.finditer(url_pattern, goal_text):
+                url_text = url_match.group(0).rstrip(".,;:!?)")
+                try:
+                    query = urlparse(url_text).query
+                except (TypeError, ValueError):
+                    continue
+                for raw_pair in query.split("&"):
+                    raw_key, separator, raw_value = raw_pair.partition("=")
+                    if not separator or unquote_plus(raw_key).casefold() not in {"q", "query", "search"}:
+                        continue
+                    value = unquote_plus(raw_value).strip()
+                    if len(value) < 2:
+                        continue
+                    value_offset = url_text.find(raw_value, max(0, url_text.find(raw_key)))
+                    if value_offset < 0:
+                        value_offset = url_text.find(raw_value)
+                    if value_offset < 0:
+                        continue
+                    start = url_match.start() + value_offset
+                    span = (start, start + len(raw_value))
+                    if span not in seen_spans:
+                        seen_spans.add(span)
+                        found.append((value.casefold(), span))
         return sorted(found, key=lambda item: item[1])
 
     @classmethod
@@ -9746,6 +9876,20 @@ class CompassEngine:
             return [self._planner_input_origin_shape(child) for child in value]
         return frozenset()
 
+    def _planner_input_provenance_shape(self, value: Any) -> Any:
+        """Provenance shape of a planner-supplied compute input, preserving container structure."""
+        token = self._reference_token(value)
+        if token is not None:
+            shape = self._reference_provenance_shape(token)
+            if shape is not None:
+                return shape
+            return "G" if self._reference_is_grounded(token) else "U"
+        if isinstance(value, dict):
+            return {str(key): self._planner_input_provenance_shape(child) for key, child in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [self._planner_input_provenance_shape(child) for child in value]
+        return "C"
+
     @staticmethod
     def _flatten_origin_shape(shape: Any) -> set[str] | None:
         if shape is None:
@@ -10113,17 +10257,13 @@ class CompassEngine:
         used_names = _expression_input_names(action.expression or "")
         if not used_names or not isinstance(action.inputs, dict):
             return "U", None
-        names: dict[str, str] = {}
+        names: dict[str, Any] = {}
         origins: dict[str, Any] = {}
         for name, raw_value in action.inputs.items():
             # Finish-time false absence exceptions are answer-shape allowances, not evidence.
-            # A planner-supplied compute input is therefore grounded only by a structural reference
-            # whose own provenance reaches a verified receipt.
-            kind, _bad = self._provenance_detail(
-                raw_value, f"$.{name}", allow_absence_literals=False, allow_intermediate_null=True)
-            if kind not in ("grounded", "constant"):
-                return "U", None
-            names[name] = "G" if kind == "grounded" else "C"
+            # Unsupported reference leaves stay U here; a value-aware expression may still avoid them,
+            # while using one taints exactly the result paths it affects.
+            names[name] = self._planner_input_provenance_shape(raw_value)
             origins[name] = self._planner_input_origin_shape(raw_value)
         try:
             tree = parse_compute_expression(action.expression or "")
