@@ -568,6 +568,20 @@ def _text_data_structure_block(digest: dict) -> str:
     return _bounded_line_block(lines, 2500) if len(lines) > 1 else ""
 
 
+def _digest_compact_text(value, limit: int = 160) -> str:
+    return " ".join(str(value or "").split())[:limit]
+
+
+def _digest_css_path(value) -> str:
+    if not isinstance(value, dict):
+        return ""
+    for key in ("sel", "selector", "css", "path"):
+        text = _digest_compact_text(value.get(key), 180)
+        if text:
+            return text
+    return ""
+
+
 def _start_page_structure_block(digest: dict, task_text: str) -> str:
     """Render mapper.py's compact start-page digest as high-signal writer context."""
     if not isinstance(digest, dict):
@@ -575,28 +589,83 @@ def _start_page_structure_block(digest: dict, task_text: str) -> str:
     if _text_data_content_type(digest.get("content_type")):
         return _text_data_structure_block(digest)
     lines = ["Start-page live structure:"]
-    title = " ".join(str(digest.get("title") or "").split())
+    title = _digest_compact_text(digest.get("title"))
     if title:
-        lines.append(f"  title: {title[:160]}")
-    headings = [" ".join(str(h).split()) for h in (digest.get("headings") or []) if str(h).strip()]
+        lines.append(f"  title: {title}")
+    headings = []
+    for h in (digest.get("headings") or [])[:12]:
+        if isinstance(h, dict):
+            text = _digest_compact_text(h.get("text"), 120)
+            sel = _digest_css_path(h)
+        else:
+            text = _digest_compact_text(h, 120)
+            sel = ""
+        if text:
+            headings.append((sel, text))
     if headings:
-        lines.append("  headings: " + json.dumps(headings[:12], ensure_ascii=False))
+        lines.append("  headings: " + json.dumps([text for _sel, text in headings], ensure_ascii=False))
+        if any(sel for sel, _text in headings):
+            lines.append("  heading CSS paths:")
+            lines.extend(f"    - {sel or '(no path)'} -> {text}" for sel, text in headings)
     tables = [t for t in (digest.get("tables") or []) if isinstance(t, dict)]
-    for i, table in enumerate(tables[:3], 1):
-        headers = [f"[{idx}] {' '.join(str(c).split())}"
-                   for idx, c in enumerate((table.get("headers") or [])[:12])]
+    for i, table in enumerate(tables[:6], 1):
+        headers = [f"[{idx}] {_digest_compact_text(c, 100)}"
+                   for idx, c in enumerate((table.get("headers") or [])[:14])]
         rows = []
         for row in (table.get("sample_rows") or [])[:2]:
             if isinstance(row, (list, tuple)):
-                rows.append([f"[{idx}] {' '.join(str(c).split())[:100]}" for idx, c in enumerate(row[:12])])
-        lines.append(f"  table {i}: headers {json.dumps(headers, ensure_ascii=False)}; "
+                rows.append([f"[{idx}] {_digest_compact_text(c, 100)}" for idx, c in enumerate(row[:14])])
+        sel = _digest_css_path(table)
+        ordinal = table.get("index", i - 1)
+        row_count = table.get("row_count", table.get("n_rows", table.get("count")))
+        where = f"css {sel!r}" if sel else f"ordinal page.locator('table').nth({ordinal})"
+        count = f"; row count {row_count}" if isinstance(row_count, int) else ""
+        lines.append(f"  table {i}: {where}{count}; headers {json.dumps(headers, ensure_ascii=False)}; "
                      f"sample rows {json.dumps(rows, ensure_ascii=False)}")
+    item_groups = [g for g in (digest.get("item_groups") or []) if isinstance(g, dict)]
+    table_groups = [g for g in item_groups if g.get("table_headers") or "tr" in str(g.get("item_sel") or "").lower()]
+    if table_groups:
+        lines.append("  repeated row groups (use these item selectors/field selectors):")
+        for group in table_groups[:5]:
+            headers = [_digest_compact_text(h, 60) for h in (group.get("table_headers") or [])[:12]]
+            fields = []
+            for field in (group.get("fields") or [])[:8]:
+                if not isinstance(field, dict):
+                    continue
+                name = _digest_compact_text(field.get("name") or field.get("header") or field.get("tag"), 40)
+                rel = _digest_compact_text(field.get("rel"), 80)
+                if rel:
+                    fields.append(f"{name}={rel}")
+            lines.append(f"    - items {str(group.get('item_sel') or '')[:160]!r}, count {group.get('count')}; "
+                         f"headers {json.dumps(headers, ensure_ascii=False)}; fields {', '.join(fields[:8])}")
+    kv_blocks = [kv for kv in (digest.get("kv_tables") or digest.get("kv_blocks") or []) if isinstance(kv, dict)]
+    if kv_blocks:
+        lines.append("  key/value blocks:")
+        for i, kv in enumerate(kv_blocks[:4], 1):
+            pairs = []
+            for pair in (kv.get("rows") or kv.get("pairs") or [])[:6]:
+                if isinstance(pair, (list, tuple)) and len(pair) >= 2:
+                    pairs.append([_digest_compact_text(pair[0], 60), _digest_compact_text(pair[1], 100)])
+            sel = _digest_css_path(kv)
+            count = kv.get("n_rows", kv.get("row_count", len(kv.get("rows") or kv.get("pairs") or [])))
+            lines.append(f"    - block {i}: css {sel!r}; rows {count}; first pairs "
+                         f"{json.dumps(pairs, ensure_ascii=False)}")
+    pre_blocks = [p for p in (digest.get("pre_blocks") or []) if isinstance(p, dict)]
+    for i, pre in enumerate(pre_blocks[:3], 1):
+        pre_lines = [str(x).rstrip("\r") for x in (pre.get("lines") or [])[:14]]
+        if not pre_lines:
+            continue
+        sel = _digest_css_path(pre)
+        lines.append(f"  preformatted block {i}: css {sel!r}; {pre.get('line_count', len(pre_lines))} lines "
+                     "(whitespace is significant; use column positions):")
+        start = int(pre.get("first_line") or 1)
+        lines.extend(f"    L{start + n}|{line[:190]}" for n, line in enumerate(pre_lines))
     keywords = _task_keywords(task_text)
     links = []
     for order, link in enumerate(digest.get("links") or []):
         if not isinstance(link, dict):
             continue
-        text = " ".join(str(link.get("text") or "").split())
+        text = _digest_compact_text(link.get("text"), 100)
         href = str(link.get("href") or "").strip()
         if text or href:
             links.append((_digest_link_relevance(link, keywords), -order, text, href))
@@ -607,12 +676,14 @@ def _start_page_structure_block(digest: dict, task_text: str) -> str:
     excerpt = _focused_text_excerpt(str(digest.get("text_preview") or ""), task_text, 1500)
     if excerpt:
         lines.append("  focused text preview (verbatim excerpt):" + chr(10) + excerpt)
-    return chr(10).join(lines) if len(lines) > 1 else ""
+    return _bounded_line_block(lines, 4200) if len(lines) > 1 else ""
 
 
 
 class _StartDigestHTMLParser(HTMLParser):
     """Small stdlib HTML digester for the read-only start-page preview."""
+
+    _VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
 
     def __init__(self, base_url: str):
         super().__init__(convert_charrefs=True)
@@ -621,6 +692,8 @@ class _StartDigestHTMLParser(HTMLParser):
         self.headings = []
         self.links = []
         self.tables = []
+        self.kv_tables = []
+        self.pre_blocks = []
         self.text_parts = []
         self._title = False
         self._skip = 0
@@ -633,14 +706,56 @@ class _StartDigestHTMLParser(HTMLParser):
         self._cell = None
         self._cell_header = False
         self._cell_text = []
+        self._dl = None
+        self._dt = None
+        self._dd = None
+        self._dt_text = []
+        self._dd_text = []
+        self._pre = None
+        self._pre_text = []
+        self._stack = []
+        self._root_counts = Counter()
+
+    @staticmethod
+    def _css_ident(value: str) -> str:
+        value = str(value or "").strip()
+        return value if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]{0,60}", value) else ""
+
+    def _push_path(self, tag: str, attrs: dict) -> str:
+        parent = self._stack[-1] if self._stack else None
+        counts = parent["counts"] if parent else self._root_counts
+        counts[tag] += 1
+        ident = self._css_ident(attrs.get("id"))
+        classes = [self._css_ident(x) for x in str(attrs.get("class") or "").split()]
+        classes = [x for x in classes if x][:2]
+        if ident:
+            part = f"{tag}#{ident}"
+        elif classes:
+            part = tag + "".join(f".{x}" for x in classes)
+        else:
+            part = f"{tag}:nth-of-type({counts[tag]})"
+        path = (parent["path"] + " " + part) if parent else part
+        if tag not in self._VOID:
+            self._stack.append({"tag": tag, "path": path, "counts": Counter()})
+        return path
+
+    def _pop_path(self, tag: str) -> None:
+        for i in range(len(self._stack) - 1, -1, -1):
+            if self._stack[i]["tag"] == tag:
+                del self._stack[i:]
+                return
 
     def handle_starttag(self, tag, attrs):
         tag = tag.lower()
         attrs = dict(attrs)
+        path = self._push_path(tag, attrs)
         if tag in ("script", "style", "noscript", "template", "svg"):
             self._skip += 1
         elif tag == "title":
             self._title = True
+        elif tag == "pre" and self._pre is None and len(self.pre_blocks) < 3:
+            self._pre = {"selector": path, "lines": []}
+            self._pre_text = []
         elif tag in ("h1", "h2", "h3", "h4", "h5", "h6") and self._heading is None:
             self._heading, self._heading_text = tag, []
         elif tag == "a" and self._link_href is None:
@@ -648,9 +763,18 @@ class _StartDigestHTMLParser(HTMLParser):
             if href and not href.startswith(("javascript:", "mailto:", "tel:", "#")):
                 self._link_href = urllib.parse.urljoin(self.base_url, href)
                 self._link_text = []
-        elif tag == "table" and self._table is None and len(self.tables) < 4:
-            self._table = {"headers": [], "sample_rows": []}
+        elif tag == "table" and self._table is None and len(self.tables) < 6:
+            ordinal = sum(1 for row in self.tables) + 1
+            self._table = {"headers": [], "sample_rows": [], "row_count": 0, "selector": path,
+                           "index": ordinal - 1, "kv_rows": []}
+        elif tag == "dl" and self._dl is None and len(self.kv_tables) < 4:
+            self._dl = {"selector": path, "rows": []}
+        elif self._dl is not None and tag == "dt" and self._dt is None:
+            self._dt, self._dt_text = tag, []
+        elif self._dl is not None and tag == "dd" and self._dd is None:
+            self._dd, self._dd_text = tag, []
         elif self._table is not None and tag == "tr" and self._row is None:
+            self._table["row_count"] += 1
             self._row = []
         elif self._row is not None and tag in ("th", "td") and self._cell is None:
             self._cell = tag
@@ -663,6 +787,13 @@ class _StartDigestHTMLParser(HTMLParser):
             self._skip -= 1
         elif tag == "title":
             self._title = False
+        elif tag == "pre" and self._pre is not None:
+            raw = "".join(self._pre_text).strip("\r\n")
+            lines = raw.splitlines()
+            if lines:
+                self.pre_blocks.append({"selector": self._pre["selector"], "line_count": len(lines),
+                                        "lines": [line[:220] for line in lines[:40]], "first_line": 1})
+            self._pre, self._pre_text = None, []
         elif self._heading == tag:
             text = " ".join("".join(self._heading_text).split())
             if text and len(self.headings) < 15:
@@ -673,27 +804,50 @@ class _StartDigestHTMLParser(HTMLParser):
             if len(self.links) < 80 and (text or self._link_href):
                 self.links.append({"text": text[:100], "href": self._link_href[:240]})
             self._link_href, self._link_text = None, []
+        elif tag == "dt" and self._dt is not None:
+            self._dt, self._dt_text = None, self._dt_text
+        elif tag == "dd" and self._dd is not None and self._dl is not None:
+            key = " ".join("".join(self._dt_text).split())[:60]
+            val = " ".join("".join(self._dd_text).split())[:120]
+            if key and val and len(self._dl["rows"]) < 20:
+                self._dl["rows"].append([key, val])
+            self._dd, self._dd_text = None, []
+        elif tag == "dl" and self._dl is not None:
+            if self._dl["rows"]:
+                self.kv_tables.append({**self._dl, "n_rows": len(self._dl["rows"])})
+            self._dl = None
         elif self._cell == tag and self._row is not None:
             self._row.append((" ".join("".join(self._cell_text).split())[:100], self._cell_header))
             self._cell, self._cell_text = None, []
         elif tag == "tr" and self._row is not None:
             row = [text for text, _is_header in self._row]
             headers = [text for text, is_header in self._row if is_header]
+            if len(self._row) == 2 and ((self._row[0][1] and not self._row[1][1])
+                                        or not any(is_header for _text, is_header in self._row)):
+                if all(text for text, _is_header in self._row) and len(self._table["kv_rows"]) < 20:
+                    self._table["kv_rows"].append(row[:2])
             if headers and not self._table["headers"]:
-                self._table["headers"] = headers[:12]
-            elif row and len(self._table["sample_rows"]) < 2:
-                self._table["sample_rows"].append(row[:12])
+                self._table["headers"] = headers[:14]
+            elif row and len(self._table["sample_rows"]) < 3:
+                self._table["sample_rows"].append(row[:14])
             self._row = None
         elif tag == "table" and self._table is not None:
             if any(self._table["headers"]) or self._table["sample_rows"]:
+                if self._table["kv_rows"] and len(self.kv_tables) < 4:
+                    self.kv_tables.append({"selector": self._table["selector"], "rows": self._table["kv_rows"][:14],
+                                           "n_rows": len(self._table["kv_rows"])})
+                self._table.pop("kv_rows", None)
                 self.tables.append(self._table)
             self._table = None
             self._row = None
             self._cell = None
+        self._pop_path(tag)
 
     def handle_data(self, data):
         if self._skip:
             return
+        if self._pre is not None:
+            self._pre_text.append(data)
         if self._title:
             self.title_parts.append(data)
         if self._heading is not None:
@@ -702,6 +856,10 @@ class _StartDigestHTMLParser(HTMLParser):
             self._link_text.append(data)
         if self._cell is not None:
             self._cell_text.append(data)
+        if self._dt is not None:
+            self._dt_text.append(data)
+        if self._dd is not None:
+            self._dd_text.append(data)
         text = " ".join(str(data).split())
         if text:
             self.text_parts.append(text)
@@ -726,7 +884,9 @@ def _html_page_digest(html: str, base_url: str) -> dict | None:
         "title": " ".join("".join(parser.title_parts).split())[:160],
         "headings": parser.headings[:15],
         "links": parser.links[:80],
-        "tables": parser.tables[:4],
+        "tables": parser.tables[:6],
+        "kv_tables": parser.kv_tables[:4],
+        "pre_blocks": parser.pre_blocks[:3],
         "text_preview": "\n".join(parts)[:2800],
     }
     return digest if any(digest.values()) else None
