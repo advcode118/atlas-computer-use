@@ -3718,7 +3718,7 @@ def _final_text_with_answer_provenance(answer: Any, final_text: Any, full_text: 
     if not values:
         return base
 
-    separator = "\n[... page text omitted ...]\n"
+    separator = "\n...\n[... page text omitted ...]\n"
     full_source = str(full_text or "")
     stable_source_ids = {id(base), id(final_text), id(full_source)}
     scan_cache: dict[int, tuple[str, str | None]] = {}
