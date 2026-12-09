@@ -163,31 +163,54 @@ def _path_value_or_default(value: Any, path: str, default: Any = None) -> tuple[
         return default, False
 
 
+_ORDER_CONTAINERS = (list, tuple, dict, set, frozenset)
+
+
 def _key_function(path: Any):
     if path is None:
         return None
     if not isinstance(path, str):
         raise ComputeError("key must be a field path string")
-    return lambda item: _path_value(item, path)
+
+    def key(item):
+        value = _path_value(item, path)
+        if isinstance(value, _ORDER_CONTAINERS):
+            # max(rows, key='events') would compare the event lists lexicographically, never by size.
+            raise ComputeError(f"key {path!r} selects a {type(value).__name__}, which has no meaningful order; "
+                               "rank by a scalar field or by a count such as len(row['field']) instead")
+        return value
+
+    return key
+
+
+def _ordered_values(values, name):
+    values = _bounded_sequence(values, name)
+    if any(isinstance(value, _ORDER_CONTAINERS) and not isinstance(value, dict) for value in values):
+        raise ComputeError(f"{name} over lists compares them lexicographically; rank by len(...) or a scalar key")
+    return values
 
 
 def _sorted(values, key=None, reverse=False):
-    return sorted(_bounded_sequence(values, "sorted"), key=_key_function(key), reverse=bool(reverse))
+    seq = _bounded_sequence(values, "sorted") if key is not None else _ordered_values(values, "sorted")
+    return sorted(seq, key=_key_function(key), reverse=bool(reverse))
 
 
 def _min(values, key=None):
-    return min(_bounded_sequence(values, "min"), key=_key_function(key))
+    seq = _bounded_sequence(values, "min") if key is not None else _ordered_values(values, "min")
+    return min(seq, key=_key_function(key))
 
 
 def _max(values, key=None):
-    return max(_bounded_sequence(values, "max"), key=_key_function(key))
+    seq = _bounded_sequence(values, "max") if key is not None else _ordered_values(values, "max")
+    return max(seq, key=_key_function(key))
 
 
 def _sum(values, start=0, key=None):
     values = _bounded_sequence(values, "sum")
     if key is not None:
-        keyfn = _key_function(key)
-        values = [keyfn(item) for item in values]
+        if not isinstance(key, str):
+            raise ComputeError("key must be a field path string")
+        values = [_path_value(item, key) for item in values]
     # Restrict sum() to numbers: list/tuple/str start values would concatenate collections whose
     # size is only checked after allocation, so they are rejected before any addition happens.
     for label, item in (("start", start), *((f"element {i}", v) for i, v in enumerate(values))):

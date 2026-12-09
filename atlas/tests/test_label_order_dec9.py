@@ -255,3 +255,13 @@ def test_date_separator_swap_inside_a_numeric_date_stays_grounded_only_for_pure_
 
 def test_split_accepts_python_maxsplit():
     assert compute.evaluate("split(x, ':', 1)", {"x": "430:\tA: B"}) == ["430", "\tA: B"]
+
+
+def test_ranking_by_a_list_valued_key_is_refused_instead_of_lexicographic():
+    import pytest
+    rows = [{"name": "wl_surface", "events": ["enter", "preferred_scale"]},
+            {"name": "wl_pointer", "events": ["enter", "leave", "motion"]}]
+    for expr in ("max(r, key='events')['name']", "sorted(r, key='events')", "max([r[0]['events'], r[1]['events']])"):
+        with pytest.raises(compute.ComputeError):
+            compute.evaluate(expr, {"r": rows})
+    assert compute.evaluate("max([len(r[0]['events']), len(r[1]['events'])])", {"r": rows}) == 3
