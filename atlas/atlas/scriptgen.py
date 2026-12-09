@@ -3933,12 +3933,15 @@ def _answer_anchor_values(answer) -> list[str]:
 
 
 def _data_window_digest(res: dict, answer) -> str | None:
-    """Digest of the contiguous page-text window covering every line an answer value is grounded in.
+    """Digest of the answer-anchored data region: hit-line contents, their span, and their count.
 
     Whole-page digests are noise-sensitive: unrelated dynamic copy (timestamps, user counters, live
     weather) rewrites the digest even when the extracted data region is byte-identical, forcing a
-    verifier model call on every warm replay. The window digest covers only the answer-bearing region
-    (plus a small margin): change inside the window still escalates, noise outside it does not.
+    verifier model call on every warm replay. This digest covers exactly the lines the answer's own
+    values are grounded in (in order), plus the line distance between the first and last hit and the
+    hit count. Dynamic noise lines never contain answer values, so noise substitution cannot rewrite
+    the digest; an edit to any answer-bearing line, or rows inserted/deleted anywhere between the
+    outermost grounded rows, changes it and still escalates to the verifier.
     """
     if not isinstance(res, dict):
         return None
@@ -3948,14 +3951,20 @@ def _data_window_digest(res: dict, answer) -> str | None:
     anchors = _answer_anchor_values(answer)
     if not anchors:
         return None
-    hits = [i for i, line in enumerate(lines) if any(anchor in line for anchor in anchors)]
+    hits = [(i, line) for i, line in enumerate(lines) if any(anchor in line for anchor in anchors)]
     if not hits:
         return None
+    span = hits[-1][0] - hits[0][0]
+    content = "\n".join(line for _, line in hits)
+    # A few lines of context beyond the outermost grounded rows: rows appended at the edge of a list
+    # land here, so this closes the edge-insertion hole while confining noise sensitivity to a narrow
+    # margin instead of the whole page.
     margin = 3
-    lo = max(0, min(hits) - margin)
-    hi = min(len(lines), max(hits) + margin + 1)
-    window = "\n".join(lines[lo:hi])
-    return hashlib.sha256(window.encode("utf-8", errors="ignore")).hexdigest()
+    lo = max(0, hits[0][0] - margin)
+    hi = min(len(lines), hits[-1][0] + margin + 1)
+    edge = "\n".join(lines[lo:hits[0][0]]) + "\x00" + "\n".join(lines[hits[-1][0] + 1:hi])
+    payload = [content, span, len(hits), edge]
+    return hashlib.sha256(json.dumps(payload).encode("utf-8", errors="ignore")).hexdigest()
 
 
 def _page_change_outside_data_window(sig: dict, res: dict) -> bool:
