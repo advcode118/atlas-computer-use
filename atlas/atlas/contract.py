@@ -2007,6 +2007,8 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
     folded = fold_text(text)
     if not folded:
         return False, None
+    whitespace_sensitive = text != text.strip() or re.search(r"\s{2,}", text) is not None
+    folded_case = text.casefold() if whitespace_sensitive else ""
     if parsed_number is _PARSE_UNSET:
         parsed_number = _parse_numeric_value(text)
     url_claim = parsed_number is None and _visible_url_claim(text)
@@ -2040,6 +2042,10 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
             text_hit, indexed_num_excerpt = _numeric_in_evidence_page(parsed_number, evidence)
         elif url_claim:
             text_hit = _visible_url_text_match(text, evidence["text_raw"], evidence["url"] or None)
+        elif whitespace_sensitive:
+            # Fixed-width/preformatted whitespace is data. A folded page-text match can verify ordinary
+            # rendered text, but never a value whose leading/trailing or repeated spaces are significant.
+            text_hit = folded_case in evidence["text_raw"].casefold()
         elif folded in ("true", "false", "yes", "no"):
             text_hit = re.search(rf"(?<!\w){re.escape(folded)}(?!\w)", evidence["text"]) is not None
         else:

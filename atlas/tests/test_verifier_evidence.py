@@ -201,3 +201,14 @@ def test_pre_block_capture_grounds_fixed_width_line_and_exports_exact_whitespace
             if e.get("label") == "preformatted block line (exact whitespace)"]
     assert rows and rows[0]["quote"] == line
     assert rows[0]["quote"].startswith(" " * 13) and rows[0]["quote"].endswith("   ")
+
+
+def test_pre_block_capture_refuses_wrong_fixed_width_spacing():
+    line = "             10L/28R    14511   "
+    wrong = " 10L/28R 14511"
+    spec = record_spec({"fields": ["raw_line"]})
+    res = result_res([{"raw_line": wrong}], final_text="truncated visible text",
+                     pre_blocks=[{"url": "https://example.test/items", "selector": "pre#main",
+                                  "text": "header\n" + line + "\ntail", "line_count": 3}])
+    why = sg.grounding(res, "example.test", spec)
+    assert why and "not grounded verbatim" in why
