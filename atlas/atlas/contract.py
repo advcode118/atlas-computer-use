@@ -2341,6 +2341,14 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
             scalar_ground_cache[val_text] = (res_grounded, res_note)
         return res_grounded, res_note
 
+    # A declared list field may be [] on a record that legitimately has no items (no links, no obsoletes),
+    # provided some record in the same extraction has items there; an all-empty field is still refused.
+    nonempty_list_fields = {
+        name
+        for record in records if isinstance(record, dict)
+        for name, value in record.items()
+        if isinstance(value, list) and value
+    }
     first_keys: set[str] | None = None
     for index, record in enumerate(records):
         if not isinstance(record, dict):
@@ -2386,9 +2394,11 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                 return (f"record {index} field {name!r} must be a non-empty string or number, "
                         f"got {type(value).__name__}")
             if isinstance(value, list) and (declared_type in {"list", "array"} or name in array_fields):
-                if not value or len(value) > 50:
+                if (not value and name not in nonempty_list_fields) or len(value) > 50:
                     return (f"record {index} field {name!r} list must contain 1..50 non-empty scalar items, "
                             f"got {len(value)}")
+                if not value:
+                    continue
                 for item_idx, item in enumerate(value):
                     if isinstance(item, bool) or not isinstance(item, (str, int, float)):
                         return (f"record {index} field {name!r}[{item_idx}] must be a non-empty string or number, "

@@ -154,6 +154,8 @@ Planning rules:
   item is missing from a reachable HTTP-200 listing), extract the complete rows with `extract_records`, compute
   `found = len(where(rows, ...)) > 0` and the full JSON dict (with `None` for missing fields) inside `compute`,
   and emit `finish` (NOT `abstain`).
+- When the goal says to open specific pages ("open /docs/html/ and /docs/html/apa.html"), every named page must be the
+  start_url of its own leaf, even an index/hub page (extract its table of contents or links); never skip a named page.
 - On cross-site tasks where a secondary host is linked from the initial page rather than spelled out in the goal,
   first extract the links from the first page and use those verified URLs/hosts, never guessing URLs on an unlisted host.
 - After a leaf abstains or fails, never repeat the same request. Any retry on the same page must materially change
@@ -567,6 +569,57 @@ def _subject_key_in_text(key: str, text: str) -> bool:
         if needle and re.search(r"(?<![a-z0-9])" + re.escape(needle) + r"(?![a-z0-9])", haystack):
             return True
     return False
+
+
+_VERSION_SERIES_LABEL_RE = re.compile(
+    r"v?(\d+(?:\.\d+)+)(?:\.x|\.\*)?(?:[_\- ](?:series|branch|line|releases?|stream))?", re.I)
+_VERSION_TOKEN_RE = re.compile(r"(?<![\d.])v?(\d+(?:\.\d+)+)(?![\d.]*\d)")
+
+
+def _version_series_core(label: str) -> str | None:
+    """``3.5`` for series labels such as ``3.5_series``, ``3.5.x`` or ``v3.5 branch``; else None."""
+    match = _VERSION_SERIES_LABEL_RE.fullmatch((label or "").strip())
+    return match.group(1) if match else None
+
+
+def _version_in_series(identity: str, series: str) -> bool:
+    """Whether a row identity names exactly one version, and it lies in ``series`` (3.5 or 3.5.<n>...)."""
+    versions = {m.group(1) for m in _VERSION_TOKEN_RE.finditer(str(identity or ""))}
+    if len(versions) != 1:
+        return False
+    version = next(iter(versions))
+    return version == series or version.startswith(series + ".")
+
+
+def _label_word_set(text: str) -> set[str]:
+    """Alphabetic words of 3+ letters, casefolded, with a plural ``s`` dropped (``rows`` ~ ``row``)."""
+    words = set()
+    for word in re.findall(r"[a-z]+", (text or "").casefold()):
+        if len(word) < 3:
+            continue
+        words.add(word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word)
+    return words
+
+
+def _distinctive_label_words_bind(label: str, contestants: set[str], own_context: set[str],
+                                  peer_contexts: list[set[str]]) -> bool:
+    """Bind a summary label (``vlc_2x_branch_rows``) to its own leaf by words no peer leaf shares.
+
+    The label needs a word found in its own leaf's task/URL and in no peer leaf's, and its leaf may not
+    mention any word that only another contestant label has, so swapped labels fail both ways.
+    """
+    if not peer_contexts:
+        return False
+    label_words = _label_word_set(label)
+    distinctive = {w for w in label_words if w in own_context and not any(w in peer for peer in peer_contexts)}
+    if not distinctive:
+        return False
+    for other in contestants:
+        if other == label:
+            continue
+        if (_label_word_set(other) - label_words) & own_context:
+            return False
+    return True
 
 
 def _url_path_text(url: str) -> str:
@@ -1214,6 +1267,17 @@ def _grounded_ref_only(
         if sl_const is not None and sl_const[0] == "const":
             return True
         return _grounded_ref_only(expr.slice, names, const_inputs, container_inputs)
+    if (isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name) and expr.func.id == "where"
+            and len(expr.args) == 4 and not expr.keywords and allow_container_root):
+        # where(G, '<field>', '<op>', <const>) as the receiver of first(...)/[i]: a row selected from grounded
+        # data is still an unconstrained grounded value (no range restriction for the SAT keys to miss).
+        if not _grounded_ref_only(expr.args[0], names, const_inputs, container_inputs, allow_container_root=True):
+            return False
+        for arg in expr.args[1:]:
+            ac = _const_comparable_val(arg, names, const_inputs)
+            if ac is None or ac[0] != "const":
+                return False
+        return True
     if isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name) and expr.func.id in _UNCONSTRAINED_GUARD_FUNCS:
         if expr.keywords:
             return False
@@ -1349,6 +1413,39 @@ def _existence_guard_constraint(test: ast.Compare, operands: list[ast.AST], oper
     return [(ast.Gt if exists else ast.LtE, count_expr, zero)]
 
 
+_COUNT_PAIR_OPS = (ast.Lt, ast.LtE, ast.Gt, ast.GtE)
+
+
+def _count_pair_constraint(test: ast.Compare, operands: list[ast.AST],
+                           source_paths_fn: Callable[[ast.AST], set[str] | None] | None,
+                           ) -> list[tuple[type[ast.cmpop], ast.AST, ast.AST]] | None:
+    """`len(G1) <op> len(G2)` over two disjoint grounded containers ("which has more rows").
+
+    Two non-negative, unbounded-above counts can always land on either side of an order comparison,
+    so both outcomes stay reachable.  Equality is not a winner test and is refused, as is any pair
+    sharing an origin.  `_goal_choice_ifexp_valid` refuses trees mixing these with count-vs-constant
+    existence guards, whose 0 floor the SAT keys cannot see.
+    """
+    if len(test.ops) != 1 or not isinstance(test.ops[0], _COUNT_PAIR_OPS) or source_paths_fn is None:
+        return None
+    left, right = operands
+    if ast.dump(left, include_attributes=False) == ast.dump(right, include_attributes=False):
+        return None
+    lp, rp = source_paths_fn(left.args[0]), source_paths_fn(right.args[0])
+    if not lp or not rp:
+        return None
+    for a in lp:
+        for b in rp:
+            if a == b or a.startswith(b + ".") or b.startswith(a + "."):
+                return None
+    return [(type(test.ops[0]), left, right)]
+
+
+def _is_count_pair(constraint: tuple[type[ast.cmpop], ast.AST, ast.AST]) -> bool:
+    return all(isinstance(side, ast.Call) and isinstance(side.func, ast.Name) and side.func.id == "len"
+               for side in constraint[1:])
+
+
 def _collect_guard_constraints(
     test: ast.AST,
     names: dict[str, str],
@@ -1400,6 +1497,8 @@ def _collect_guard_constraints(
     for special in ("date_iso", "date_diff"):
         if special in operand_kinds and any(k != special for k in operand_kinds):
             return None
+    if operand_kinds == ["count", "count"]:
+        return _count_pair_constraint(test, operands, source_paths_fn)
     if "count" in operand_kinds:
         return _existence_guard_constraint(test, operands, operand_kinds, names, const_inputs)
     constraints: list[tuple[type[ast.cmpop], ast.AST, ast.AST]] = []
@@ -1747,6 +1846,7 @@ def _goal_choice_ifexp_valid(node: ast.IfExp, names: dict[str, str], goal_text: 
         return _dfs(0, list(true_required))
 
     guard_count = 0
+    all_constraints: list[tuple[type[ast.cmpop], ast.AST, ast.AST]] = []
 
     def _walk_ifexp(
         expr: ast.AST,
@@ -1761,13 +1861,27 @@ def _goal_choice_ifexp_valid(node: ast.IfExp, names: dict[str, str], goal_text: 
             constraints = _collect_guard_constraints(expr.test, names, source_paths_fn, const_inputs, container_inputs)
             if not constraints or len(constraints) > 8 or not _constraints_are_satisfiable(constraints, source_paths_fn, names, const_inputs):
                 return False
+            all_constraints.extend(constraints)
             return (
                 _walk_ifexp(expr.body, [*true_acc, *constraints], false_acc)
                 and _walk_ifexp(expr.orelse, true_acc, [*false_acc, constraints])
             )
         return _branch_reachable(false_acc, true_acc)
 
-    return _walk_ifexp(node, [], [])
+    if not _walk_ifexp(node, [], []):
+        return False
+    pairs = [c for c in all_constraints if _is_count_pair(c)]
+    if pairs:
+        # Count pairs are only reachable-complete among themselves: any other constraint touching a count
+        # (an existence floor, a constant bound) could make a branch dead without the SAT keys noticing.
+        count_dumps = {ast.dump(side, include_attributes=False) for c in pairs for side in c[1:]}
+        for c in all_constraints:
+            if c in pairs:
+                continue
+            if any(isinstance(side, ast.Call) and isinstance(side.func, ast.Name) and side.func.id == "len"
+                   or ast.dump(side, include_attributes=False) in count_dumps for side in c[1:]):
+                return False
+    return True
 
 
 class _CompassProvenanceEvaluator(_ProvenanceEvaluator):
@@ -1819,6 +1933,7 @@ class _CompassProvenanceEvaluator(_ProvenanceEvaluator):
             isinstance(test, ast.Compare) and len(test.ops) == 1
             and any(isinstance(side, ast.Call) and isinstance(side.func, ast.Name) and side.func.id == "len"
                     for side in (test.left, *test.comparators))
+            and any(isinstance(side, ast.Constant) for side in (test.left, *test.comparators))
             for test in tests)
         needs_strict = not existence_only and (
             entity_like_label or (not interval_labels and self._requires_contestant_comparison_validation(node)))
@@ -9081,6 +9196,16 @@ class CompassEngine:
                 out.add(str(value))
         return out
 
+    @staticmethod
+    def _version_identity_texts(record: dict[str, Any]) -> set[str]:
+        """Identity spellings plus release-identity fields (version/release/tag/branch) of one record."""
+        out = CompassEngine._identity_texts(record)
+        for key in ("version", "release", "tag", "branch"):
+            value = record.get(key)
+            if isinstance(value, (str, int, float)) and not isinstance(value, bool) and str(value):
+                out.add(str(value))
+        return out
+
     def _origin_label_bound(self, paths: frozenset[str] | set[str], label: str,
                             peer_paths: frozenset[str] | set[str] | None = None,
                             contestant_labels: frozenset[str] | set[str] | None = None) -> bool:
@@ -9110,6 +9235,33 @@ class CompassEngine:
             per_path_labels.append(labels)
         if per_path_labels and all(label in labels for labels in per_path_labels):
             return True
+        series = _version_series_core(label)
+        if series is not None and peer_paths is not None:
+            # "3.5_series" binds to an operand whose every source row is a 3.5.x release, when no peer row is,
+            # and no other contestant series also claims those rows.
+            other_series = [s for s in (_version_series_core(c) for c in (contestant_labels or ()) if c != label)
+                            if s is not None]
+
+            def version_ids(path_set: Any) -> list[set[str]] | None:
+                out: list[set[str]] = []
+                for path in {self._canonical_origin_path(p) for p in path_set if isinstance(p, str) and p}:
+                    chain = self._origin_value_chain(path)
+                    if chain is None:
+                        return None
+                    ids: set[str] = set()
+                    for record in chain[0]:
+                        ids.update(self._version_identity_texts(record))
+                    out.append(ids)
+                return out
+
+            own_versions = version_ids(canonical_paths)
+            peer_labels = version_ids(peer_paths)
+            if (own_versions and peer_labels
+                    and all(any(_version_in_series(i, series) for i in ids)
+                            and not any(_version_in_series(i, other) for i in ids for other in other_series)
+                            for ids in own_versions)
+                    and not any(_version_in_series(i, series) for ids in peer_labels for i in ids)):
+                return True
 
         def in_goal_text(value: str) -> bool:
             return bool(re.search(r"(?<!\w)" + re.escape(value) + r"(?!\w)", self._goal_text))
@@ -9153,14 +9305,33 @@ class CompassEngine:
             task = str(trace.action.get("task") or "")
             start_url = str(trace.action.get("start_url") or start_url)
         url_path = _url_path_text(start_url)
+        # The page's own title is site-written evidence ("Norway at the 1948 Winter Olympics" for /NOR/).
+        page_title = ""
+        if trace is not None and isinstance(getattr(trace, "receipt", None), dict):
+            page_title = str(trace.receipt.get("final_title") or "")[:300]
         if contestants:
-            # Task/URL context is evidence only for a single-entity receipt.  If the leaf text
+            # Task/URL/title context is evidence only for a single-entity receipt.  If the leaf text
             # names both contestants, a bare aggregate could just as easily have come from either
             # entity; overlapping nested labels count only their most specific phrase (so a
             # "Black Tea" page is not also evidence for a separate "Tea" contestant).
             matched = (_specific_label_matches(contestants, task)
-                       | _specific_label_matches(contestants, url_path))
-            return label in matched and len(matched) == 1
+                       | _specific_label_matches(contestants, url_path)
+                       | _specific_label_matches(contestants, page_title))
+            if matched:
+                return label in matched and len(matched) == 1
+            if peer_paths is None:
+                return False
+            peer_contexts = []
+            for peer_root in peer_roots:
+                peer_trace = next((t for t in self.traces if t.action_id == peer_root), None)
+                if peer_trace is None or not isinstance(peer_trace.action, dict):
+                    return False
+                peer_receipt = peer_trace.receipt if isinstance(getattr(peer_trace, "receipt", None), dict) else {}
+                peer_contexts.append(_label_word_set(
+                    f"{peer_trace.action.get('task') or ''} {peer_trace.action.get('start_url') or ''} "
+                    f"{str(peer_receipt.get('final_title') or '')[:300]}"))
+            return _distinctive_label_words_bind(
+                label, contestants, _label_word_set(f"{task} {start_url} {page_title}"), peer_contexts)
         return bool(_label_core_spans(label, task) or _label_core_spans(label, url_path))
 
     @staticmethod

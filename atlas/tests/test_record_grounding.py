@@ -323,3 +323,17 @@ def test_runtime_grounding_still_rejects_values_from_an_unvisited_localhost_page
     host = urlparse(res["final_url"]).netloc
     why = sg.grounding(res, host, spec)
     assert why and "not grounded verbatim" in why
+
+
+def test_declared_list_field_may_be_empty_on_a_row_when_a_sibling_row_has_items():
+    schema = {"fields": ["event", "links"], "field_types": {"event": "string", "links": "list"}}
+    page = "slalom, women downhill, men four, men"
+    records = [{"event": "Slalom, Women", "links": ["Four, Men"]}, {"event": "Downhill, Men", "links": []}]
+    assert validate_records_grounding(records, page, schema=schema) is None
+
+
+def test_declared_list_field_empty_on_every_row_is_still_refused():
+    schema = {"fields": ["event", "links"], "field_types": {"event": "string", "links": "list"}}
+    page = "slalom, women downhill, men"
+    records = [{"event": "Slalom, Women", "links": []}, {"event": "Downhill, Men", "links": []}]
+    assert "list must contain" in (validate_records_grounding(records, page, schema=schema) or "")

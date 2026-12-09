@@ -570,6 +570,7 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
     if held:
         base["usd_held"] = held
     final_text = receipt.final_text or ""
+    page_excerpt = export_page_excerpt(final_text, receipt.output)
     status, verified, errors = receipt.status, receipt.verified, list(receipt.errors or [])
     if evidence.get("requests_truncated"):
         # An incomplete request audit cannot show the step stayed within its effect class.
@@ -594,8 +595,8 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
         "requests": requests,
         "redirect_chain": redirects,
         "operator_scope_violation_urls": operator_scope_violations,
-        "page_excerpt": final_text[:FINAL_TEXT_EXPORT_CHARS],
-        "page_text_excerpt": final_text[:FINAL_TEXT_EXPORT_CHARS],
+        "page_excerpt": page_excerpt,
+        "page_text_excerpt": page_excerpt,
         "verifier_quote": " | ".join(quotes) or None,
         "evidence": page_evidence,
         "external_block_gate": external_block_gate,
@@ -615,6 +616,51 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
         "request_audit_malformed": request_audit_malformed,
         "raw_contract": base,
     }
+
+
+_CITATION_MAX_CHARS = 12000
+_CITATION_MAX_VALUES = 400
+
+
+def _output_scalars(value: Any, out: list[str]) -> None:
+    if len(out) >= _CITATION_MAX_VALUES:
+        return
+    if isinstance(value, dict):
+        for child in value.values():
+            _output_scalars(child, out)
+    elif isinstance(value, (list, tuple)):
+        for child in value:
+            _output_scalars(child, out)
+    elif isinstance(value, (str, int, float)) and not isinstance(value, bool):
+        text = str(value).strip()
+        if len(text) >= 3:
+            out.append(text)
+
+
+def export_page_excerpt(final_text: str, output: Any) -> str:
+    """The exported page text: the first FINAL_TEXT_EXPORT_CHARS, plus cited tail lines on longer pages.
+
+    A long listing can put the extracted rows past the cap; the page lines that contain an extracted value
+    are appended (verbatim, in page order, bounded) so the receipt still cites where each value came from.
+    """
+    head = final_text[:FINAL_TEXT_EXPORT_CHARS]
+    if len(final_text) <= FINAL_TEXT_EXPORT_CHARS:
+        return head
+    values: list[str] = []
+    _output_scalars(output, values)
+    needles = {v.casefold() for v in values}
+    if not needles:
+        return head
+    cited: list[str] = []
+    used = 0
+    for line in final_text[FINAL_TEXT_EXPORT_CHARS:].splitlines():
+        folded = line.casefold()
+        if line.strip() and any(n in folded for n in needles):
+            if used + len(line) + 1 > _CITATION_MAX_CHARS:
+                break
+            cited.append(line)
+            used += len(line) + 1
+    return head + ("\n[cited page lines]\n" + "\n".join(cited) if cited else "")
 
 
 TriagerAction = CompassAction

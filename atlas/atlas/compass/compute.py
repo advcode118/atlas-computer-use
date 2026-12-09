@@ -2521,6 +2521,19 @@ _UNRESOLVED_ORDER_RE = re.compile(
     re.I,
 )
 _MORE_ORDER_RE = re.compile(r"\b(?:more|most|less|least)\b", re.I)
+# Whole-sequence order words, for a full sorted(...) output rather than a single extremum.
+# Letter boundaries (not \b) so output keys such as chronological_releases count too.
+_DESC_FULL_ORDER_RE = re.compile(
+    r"(?<![A-Za-z])(?:descending|decreasing|reverse[-_ ]chronological(?:ly)?|"
+    r"(?:newest|latest|most recent|largest|highest)[-_ ]first|"
+    r"(?:latest|newest|largest|highest|most) to (?:earliest|oldest|smallest|lowest|least))(?![A-Za-z])",
+    re.I,
+)
+_ASC_FULL_ORDER_RE = re.compile(
+    r"(?<![A-Za-z])(?:ascending|increasing|chronological(?:ly)?|(?:oldest|earliest|smallest|lowest)[-_ ]first|"
+    r"(?:earliest|oldest|smallest|lowest|least) to (?:latest|newest|largest|highest|most))(?![A-Za-z])",
+    re.I,
+)
 
 
 def _normalized_alnum_token(token: str) -> tuple[str, ...]:
@@ -3267,6 +3280,16 @@ class ProvenanceEvaluator:
             return next(iter(directions))
         return None
 
+    def _requested_full_order_direction(self) -> str | None:
+        """``min`` for an ascending whole-list order, ``max`` for descending, else None (absent or both)."""
+        goal = self.goal_text
+        masked = _DESC_FULL_ORDER_RE.sub(" ", goal)
+        desc = masked != goal
+        asc = bool(_ASC_FULL_ORDER_RE.search(masked))
+        if desc == asc:
+            return None
+        return "max" if desc else "min"
+
     def _valid_label_comparison(self, node: ast.AST, labels: list[str]) -> bool:
         return self._valid_contestant_comparison(node, labels)
 
@@ -3495,7 +3518,8 @@ class ProvenanceEvaluator:
         return "max" if reverse_node.value else "min"
 
     def _selection_candidate_labels_valid(self, sequence_node: ast.AST, name: str, seq_shape: list[Any],
-                                          seq_value: list | tuple, key_parts: list[str], call_node: ast.Call) -> bool:
+                                          seq_value: list | tuple, key_parts: list[str], call_node: ast.Call,
+                                          full_order: bool = False) -> bool:
         """Validate planner-written contestant labels promoted by a min/max selection.
 
         Grounded keys establish that the comparison was measured, but they do not by themselves
@@ -3518,7 +3542,11 @@ class ProvenanceEvaluator:
             direction = self._sorted_selection_direction(call_node)
         else:
             direction = None
-        if direction is None or unresolved or direction not in directions:
+        if full_order:
+            # A whole sorted list is only as trustworthy as its direction: the goal must ask for exactly this one.
+            if name != "sorted" or direction is None or direction != self._requested_full_order_direction():
+                return False
+        elif direction is None or unresolved or direction not in directions:
             return False
         if len(seq_value) < 2 or len(contestants) < 2:
             return False
@@ -3565,6 +3593,15 @@ class ProvenanceEvaluator:
                 return False
         if winning_count != 1:
             return False
+        if full_order:
+            # Every position is a selection: ties would leave the planner's literal order in place.
+            for left_index, left_value in enumerate(key_values):
+                for right_value in key_values[left_index + 1:]:
+                    try:
+                        if bool(left_value == right_value):
+                            return False
+                    except Exception:  # noqa: BLE001
+                        return False
 
         for index, labels in enumerate(labels_by_element):
             if not labels:
@@ -4033,8 +4070,8 @@ class ProvenanceEvaluator:
         all_keys_grounded = bool(key_parts) and all(key_grounded(item_shape) for item_shape in seq_shape)
         candidate_labels_valid = (
             all_keys_grounded
-            and name != "sorted"
-            and self._selection_candidate_labels_valid(candidate_nodes[0], name, seq_shape, seq_value, key_parts, node)
+            and self._selection_candidate_labels_valid(candidate_nodes[0], name, seq_shape, seq_value, key_parts, node,
+                                                       full_order=(name == "sorted"))
         )
 
         def candidate_shape(index: int) -> Any:
