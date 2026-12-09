@@ -180,9 +180,11 @@ ATLAS_DOM_API_JS = r"""(() => {
     if (!n) return {count: 0, headers: []};
     const width = Math.max(0, ...rows.map((r) => r.length));
     const headers = [];
+    const firstHeaderValues = [...new Set((rows[0] || []).filter(Boolean))];
+    const spanningTitleRow = n > 1 && firstHeaderValues.length === 1;
     for (let c = 0; c < width; c++) {
       const vals = [];
-      for (let r = 0; r < n; r++) if (rows[r] && rows[r][c] && !vals.includes(rows[r][c])) vals.push(rows[r][c]);
+      for (let r = spanningTitleRow ? 1 : 0; r < n; r++) if (rows[r] && rows[r][c] && !vals.includes(rows[r][c])) vals.push(rows[r][c]);
       headers.push(vals.join(' '));
     }
     return {count: n, headers};

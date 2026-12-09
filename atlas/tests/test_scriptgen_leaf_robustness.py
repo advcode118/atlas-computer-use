@@ -146,8 +146,10 @@ def test_runtime_dom_helpers_extract_modeled_failure_fixtures(leaf_browser, leaf
         assert income["headers"] == []
         assert income["rows"][0] == ["Albania", "Algeria", "Angola"]
         season = rt.read_table(page, "table#season")
+        assert season["headers"] == ["Name", "Damage", "Deaths"]
         assert season["rows"][0] == ["2005 Atlantic hurricane season"] * 3
         assert season["rows"][2] == ["Katrina", "$125 billion", "1,392"]
+        assert season["records"][0]["damage"] == "$125 billion"
         pre = rt.read_pre_lines(page, "pre#eclipse")
         header, row = pre["lines"][0], pre["lines"][1]
         width = row[header.index("Width"):header.index("Dur.")].strip()
