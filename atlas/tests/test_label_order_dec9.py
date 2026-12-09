@@ -226,3 +226,11 @@ def test_series_label_swapped_or_mixed_series_is_not_grounded():
     mixed = f"'3.5_series' if {_span('3.5.0', '3.9.0')} > {_span('3.9.0', '3.9.5')} else '3.9_series'"
     _value, prov = _prov(_series_engine(), mixed, {"r": "@rel.output"})
     assert prov != "G"
+
+
+def test_positional_table_containers_are_structural_but_named_entities_are_not():
+    eng = engine.CompassEngine()
+    eng._goal_text = "Inspect the rows for 'Slalom, Women' and return slalom_women_champion."
+    assert eng._subject_mismatch_in_path_parts(["20", "cells", "0"]) is None
+    assert eng._subject_mismatch_in_path_parts(["columns", "2"]) is None
+    assert eng._subject_mismatch_in_path_parts(["norway", "0", "name"]) == "norway"

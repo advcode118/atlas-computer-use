@@ -544,6 +544,8 @@ def _required_key_hits(required: list[str], *candidate_keys: Any) -> set[str]:
 _SUBJECT_STRUCTURAL_KEYS = {
     "target", "subject", "result", "record", "records", "item", "items", "row", "rows",
     "resultset", "data", "value", "values", "output",
+    # Positional table structure names no subject (row.cells[0] is a column of the row, not another entity).
+    "cell", "cells", "column", "columns", "cols", "field", "fields", "entry", "entries", "table", "tables",
 }
 
 
