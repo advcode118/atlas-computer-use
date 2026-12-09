@@ -40,6 +40,17 @@ def test_re_extract_accepts_practical_single_string_extraction_patterns():
     assert evaluate(r're_extract("release v1.2.3", r"v?(\d+\.\d+\.\d+)", 1)', {}) == "1.2.3"
 
 
+def test_where_regex_allows_a_third_variable_width_segment_only_when_anchored():
+    rows = [{"code": "ab:12:xz"}, {"code": "1ab:12:xz"}]
+    anchored = r"^([A-Za-z]+):(\d+):(\w+)"
+    assert evaluate(f"where(rows, 'code', 'regex', {anchored!r})", {"rows": rows}) == [rows[0]]
+    with pytest.raises(ComputeError, match="at most 2 variable-width quantifiers"):
+        evaluate(f"where(rows, 'code', 'regex', {anchored[1:]!r})", {"rows": rows})
+    four_segments = r"^([A-Za-z]+):(\d+):(\w+):(\S+)"
+    with pytest.raises(ComputeError, match="at most 3 variable-width quantifiers"):
+        evaluate(f"where(rows, 'code', 'regex', {four_segments!r})", {"rows": rows})
+
+
 def test_re_extract_inside_run_scan_guard_stays_within_step_deadline():
     started = time.perf_counter()
     for pattern in (r"\d+\.\d+", r"v?(\d+\.\d+\.\d+)", r"\d+foo"):
