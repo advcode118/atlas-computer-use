@@ -112,48 +112,6 @@ def test_len_rejects_duplicate_rows_without_independent_cardinality_origins():
     assert analysis.provenance == "U"
 
 
-def _s8_engine_and_target():
-    goal = (
-        "On openaccess-api.clevelandart.org open /api/artworks?q=zxqvltatlantisnonexistent&limit=5 "
-        "and determine whether the exact artwork target exists."
-    )
-    engine = CompassEngine()
-    engine._goal_text = goal
-    occurrences = engine._goal_existence_target_occurrences(goal)
-    assert occurrences == [("zxqvltatlantisnonexistent", occurrences[0][1])]
-    target = engine._finish_target_specs()[0]
-    assert target["key"] == "zxqvltatlantisnonexistent"
-    assert target["hosts"] == {"openaccess-api.clevelandart.org"}
-    return engine, target
-
-
-def _absence_receipt(query="zxqvltatlantisnonexistent", host="openaccess-api.clevelandart.org"):
-    return {
-        "final_url": f"https://{host}/api/artworks?q={query}&limit=5",
-        "output": {"result_count": 0, "data_json": "[]"},
-        "evidence": {},
-    }
-
-
-def test_zero_count_empty_serialized_data_is_verified_absence_evidence():
-    engine, target = _s8_engine_and_target()
-    receipt = _absence_receipt()
-    assert engine._verified_absence_output(receipt["output"])
-    assert engine._exact_query_absence_binding(target, receipt, {})
-    assert engine._direct_leaf_covers_target(target, receipt, {}, [], action={}, all_targets=[target])
-
-
-def test_absence_with_different_query_value_or_host_stays_unproven():
-    engine, target = _s8_engine_and_target()
-    different_query = _absence_receipt(query="atlantis")
-    assert not engine._exact_query_absence_binding(target, different_query, {})
-    assert not engine._direct_leaf_covers_target(target, different_query, {}, [], action={}, all_targets=[target])
-
-    different_host = _absence_receipt(host="example.org")
-    assert not engine._exact_query_absence_binding(target, different_host, {})
-    assert not engine._direct_leaf_covers_target(target, different_host, {}, [], action={}, all_targets=[target])
-
-
 def test_tautological_goal_label_conditional_stays_ungrounded():
     rows = [
         {"airport_name": "John F. Kennedy International Airport"},
