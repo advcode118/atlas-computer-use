@@ -315,3 +315,36 @@ def test_verifier_download_view_shows_measured_csv_context_not_model_rows():
     text = scriptgen._downloads_text({"answer": "5024279", "downloads": [receipt]})
     assert "byte-derived document lines" in text and "Alabama,5024279" in text
     assert "rows" not in text and "records" not in text
+
+
+def test_direct_download_answer_exports_harness_evidence_to_public_receipt():
+    from atlas import contract
+    from atlas.compass.models import receipt_public_dict
+
+    url = "https://x.test/data.csv"
+    download = {"filename": "data.csv", "extension": "csv", "file_type": "csv", "content_type": "text/csv",
+                "size_bytes": 30, "sha256": "abc", "url": url, "final_url": url, "direct": True,
+                "parse": "csv", "content_text": "Name,Population\nAlabama,5024279\n",
+                "content_lines": ["Name,Population", "Alabama,5024279"],
+                "content_values": ["Name", "Population", "Alabama", "5024279"]}
+    out = {"answer": "5024279", "verified": True, "ok_run": True, "shots": 1, "errors": [],
+           "last_run": {"final_url": url, "final_text": "", "visited_urls": [url], "requests": [],
+                        "downloads": [download], "evidence": []}}
+    receipt = contract.receipt_from_solve({"task": "Extract population", "site": "x.test"}, out)
+    rows = receipt.evidence["evidence"]
+    assert any(row.get("label") == "download excerpt" and row.get("quote") == "Alabama,5024279"
+               and row.get("url") == url for row in rows)
+    public = receipt_public_dict(receipt)
+    assert any(row.get("quote") == "Alabama,5024279" and row.get("url") == url
+               for row in public["evidence"]["evidence"])
+    assert url in public["visited_urls"] and public["final_url"] == url
+
+
+def test_script_guard_rejects_direct_download_internals_as_unaudited_channel():
+    from atlas import scriptgen
+
+    for helper in ("_download_confined", "_parse_download_bytes", "_DL_STATE"):
+        code = ("def run(page, params):\n"
+                f"    return {helper}\n")
+        with pytest.raises(scriptgen.GuardError, match="name not allowed"):
+            scriptgen.guard(code)

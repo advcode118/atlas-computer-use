@@ -1215,6 +1215,29 @@ def _numeric_in_text(value: _NumericValue, text: str) -> bool:
     return _year_value(value) and any(got.value == value.value for got, _s, _e in _iter_date_year_tokens(text))
 
 
+def _download_numeric_left_boundary_ok(match) -> bool:
+    """CSV/TSV commas are numeric boundaries unless digit-comma-digit makes thousands-grouping ambiguous."""
+    if _numeric_left_boundary_ok(match):
+        return True
+    start = match.start()
+    return (start > 0 and match.string[start - 1] == ","
+            and (start < 2 or not match.string[start - 2].isdigit()))
+
+
+def _iter_download_numeric_tokens(text: Any):
+    for match in _NUMBER_TOKEN_SCAN_RE.finditer(str(text or "")):
+        if not _download_numeric_left_boundary_ok(match):
+            continue
+        parsed = _numeric_from_match(match)
+        if parsed is not None:
+            yield parsed, match.start(), match.end()
+
+
+def _numeric_in_download_text(value: _NumericValue, text: str) -> bool:
+    return any(got.value == value.value and _currency_compatible(value.currency, got.currency)
+               for got, _start, _end in _iter_download_numeric_tokens(text))
+
+
 def _numeric_in_evidence_page(value: _NumericValue, evidence: dict) -> tuple[bool, str | None]:
     """Indexed O(1) numeric lookup + excerpt on one evidence page, built lazily once per page."""
     index = evidence.get("_numeric_index")
@@ -1869,7 +1892,7 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
         if not download_hit:
             text_blobs = _raw_strings(download_texts)
             if parsed_number is not None:
-                download_hit = any(_numeric_in_text(parsed_number, blob) for blob in text_blobs)
+                download_hit = any(_numeric_in_download_text(parsed_number, blob) for blob in text_blobs)
             elif text_blobs:
                 download_hit = any(folded in fold_text(blob) for blob in text_blobs)
         if download_hit or folded in quotes:
@@ -2620,6 +2643,52 @@ def answer_page_evidence_excerpts(answer: Any, run: dict, allowed_host: str | No
             if len(out) >= limit:
                 return out
         processed = len(rows)
+    return out
+
+
+def answer_download_evidence_excerpts(answer: Any, run: dict, allowed_host: str | None = None,
+                                      limit: int = PAGE_EVIDENCE_EXCERPT_MAX_ITEMS) -> list[dict]:
+    """Bounded same-host excerpts from trusted direct-download bytes that ground final answer values."""
+    if not isinstance(run, dict) or answer in (None, "", []) or limit <= 0:
+        return []
+    final_url = str(run.get("final_url") or "")
+    out: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for download in run.get("downloads") or []:
+        if not isinstance(download, dict) or not download.get("direct"):
+            continue
+        url = str(download.get("final_url") or download.get("url") or "")
+        if not _snapshot_url_allowed(url, final_url, allowed_host):
+            continue
+        lines = [str(line) for line in (download.get("content_lines") or [])
+                 if isinstance(line, str) and line.strip()]
+        content = str(download.get("content_text") or "")
+        for value in _answer_scalar_texts(answer):
+            parsed = _parse_numeric_value(value)
+            folded = fold_text(value)
+            excerpt = ""
+            for line in lines:
+                hit = (_numeric_in_download_text(parsed, line) if parsed is not None
+                       else bool(folded and folded in fold_text(line)))
+                if hit:
+                    excerpt = line
+                    break
+            if not excerpt and content:
+                if parsed is not None:
+                    if _numeric_in_download_text(parsed, content):
+                        excerpt = _numeric_excerpt(parsed, content)
+                elif folded and folded in fold_text(content):
+                    excerpt = _text_excerpt(content, value)
+            excerpt = " ".join(str(excerpt or "").split())
+            if len(excerpt) > PAGE_EVIDENCE_EXCERPT_MAX_CHARS:
+                excerpt = excerpt[:PAGE_EVIDENCE_EXCERPT_MAX_CHARS - 3].rstrip() + "..."
+            key = (url, excerpt)
+            if not excerpt or key in seen:
+                continue
+            seen.add(key)
+            out.append({"url": url, "excerpt": excerpt, "source": "download"})
+            if len(out) >= limit:
+                return out
     return out
 
 
@@ -4201,17 +4270,23 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
                 if count >= PAGE_EVIDENCE_EXCERPT_MAX_ITEMS:
                     break
             evidence["evidence"] = entries
-        page_rows = answer_page_evidence_excerpts(output, view, allowed_host=site or step.site or view.get("final_url"))
-        if page_rows:
+        evidence_host = site or step.site or view.get("final_url")
+        page_rows = answer_page_evidence_excerpts(output, view, allowed_host=evidence_host)
+        download_rows = answer_download_evidence_excerpts(
+            output, view, allowed_host=evidence_host,
+            limit=max(0, PAGE_EVIDENCE_EXCERPT_MAX_ITEMS - len(page_rows)))
+        evidence_rows = page_rows + download_rows
+        if evidence_rows:
             entries = list(evidence.get("evidence") or [])
             seen_quotes = {(str(e.get("url") or ""), str(e.get("quote") or ""))
                            for e in entries if isinstance(e, dict)}
-            for row in page_rows:
+            for row in evidence_rows:
                 key = (row["url"], row["excerpt"])
                 if key in seen_quotes:
                     continue
                 seen_quotes.add(key)
-                entries.append({"label": "page excerpt", "quote": row["excerpt"], "value": None, "url": row["url"]})
+                label = "download excerpt" if row.get("source") == "download" else "page excerpt"
+                entries.append({"label": label, "quote": row["excerpt"], "value": None, "url": row["url"]})
             evidence["evidence"] = entries
         if deferred_text_rows:
             entries = list(evidence.get("evidence") or [])

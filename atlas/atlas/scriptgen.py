@@ -155,7 +155,7 @@ Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "n
   notes (attributes, links, earlier pages, same-site JSON, "Downloads" — for a direct document download,
   its byte-derived lines/excerpts are the evidence document and answer_span may quote the exact value from them —
   or "Deterministic record check PASSED" where
-  Atlas already matched every record and field verbatim against the complete captured document — in that case, even if
+  Atlas already matched every record and field verbatim against bounded captured document evidence — in that case, even if
   Answer returned shows an "[Atlas display preview ...]" sample of a full JSON list and the page text is truncated, the
   script DID return the complete JSON list of all N records; verify task alignment, column mapping, completeness, and
   sample rows rather than failing for preview/excerpt truncation).
