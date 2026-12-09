@@ -230,7 +230,17 @@ ATLAS_DOM_API_JS = r"""(() => {
             header_rows: hi.count, headers: hi.headers, rows: rows.slice(0, maxRows), records: records.slice(0, maxRows),
             heading: nearestHeading(got.table)};
   };
-  const tableKvRows = (table) => matrix(table).filter((r) => r.length >= 2 && r[0] && r[1]).slice(0, 80).map((r) => [r[0], r[1]]);
+  const tableKvRows = (table) => {
+    const rows = [];
+    [...(table.rows || [])].forEach((tr) => {
+      const cells = [...(tr.cells || [])];
+      if (cells.length !== 2) return;
+      const key = text(cells[0]), val = text(cells[1]);
+      const labelish = cells[0].tagName === 'TH' || /[:：]$/.test(key) || !!cells[0].querySelector('label,strong,b');
+      if (key && val && labelish) rows.push([key, val]);
+    });
+    return rows.slice(0, 80);
+  };
   const kvBlocks = () => {
     const out = [];
     tableList().slice(0, 30).forEach((t, i) => {

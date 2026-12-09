@@ -831,9 +831,9 @@ class _StartDigestHTMLParser(HTMLParser):
         elif tag == "tr" and self._row is not None:
             row = [text for text, _is_header in self._row]
             headers = [text for text, is_header in self._row if is_header]
-            if len(self._row) == 2 and ((self._row[0][1] and not self._row[1][1])
-                                        or not any(is_header for _text, is_header in self._row)):
-                if all(text for text, _is_header in self._row) and len(self._table["kv_rows"]) < 20:
+            if len(self._row) == 2:
+                key_is_label = self._row[0][1] or bool(re.search(r"[:：]$", self._row[0][0]))
+                if key_is_label and all(text for text, _is_header in self._row) and len(self._table["kv_rows"]) < 20:
                     self._table["kv_rows"].append(row[:2])
             if headers and not self._table["headers"]:
                 self._table["headers"] = headers[:14]
