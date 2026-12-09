@@ -316,7 +316,7 @@ def _serve() -> None:
                                 runner = None
                                 try:
                                     exec(compile(src, req["path"], "exec"), ns)  # noqa: S102 - guarded model code, see scriptgen.guard
-                                    trusted_names = {"download_file", "_dl_finish", "_DL_STATE", "record_evidence", "computed_answer"}
+                                    trusted_names = {"download_file", "download_url", "_dl_finish", "_DL_STATE", "record_evidence", "computed_answer"}
                                     for helper_name, helper in vars(TRUSTED_RT).items():
                                         if helper_name in trusted_names or (callable(helper) and
                                                                             getattr(helper, "__module__", None) == TRUSTED_RT.__name__):

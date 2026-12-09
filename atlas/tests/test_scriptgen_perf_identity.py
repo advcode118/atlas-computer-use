@@ -916,3 +916,40 @@ def test_record_identity_drops_stale_dom_proof_after_same_url_record_change(monk
 
     res = rt.run_in_browser(None, run, session_ctx=ctx, session_page=page, keep_open=True)
     assert res.get("record_identity") is None
+
+
+def test_direct_document_leaf_skips_automap_and_reaches_writer(monkeypatch, tmp_path):
+    events = []
+
+    def forbidden_automap(site, start, **kw):
+        raise AssertionError("automap must not crawl a direct document leaf")
+
+    def fake_llm(model, system, user, **kw):
+        if system == sg.WRITER:
+            events.append("write")
+            return {"json": {"shape": "read csv value", "params": {},
+                             "code": "def run(page, params):\n"
+                                     "    doc = download_url(page, 'https://x.test/data.csv', parse='csv')\n"
+                                     "    return doc['records'][0]['Population']\n"},
+                    "text": "{}", "usd": 0, "latency_s": 0}
+        return {"json": {"verdict": "pass", "answer_span": "42"}, "text": "{}", "usd": 0, "latency_s": 0}
+
+    start = "https://x.test/data.csv"
+    monkeypatch.setattr(automap, "ensure_map", forbidden_automap)
+    monkeypatch.setattr(sg, "OUT", tmp_path / "gen")
+    monkeypatch.setattr(sg.llm, "call", fake_llm)
+    monkeypatch.setattr(sg, "execute", lambda path, **kw: {
+        "answer": "42", "error": None, "final_url": start, "final_text": "", "full_text": "",
+        "final_links": [], "requests": [], "evidence": [], "run_s": 0.01,
+        "downloads": [{"filename": "data.csv", "extension": "csv", "file_type": "csv",
+                       "content_type": "text/csv", "size_bytes": 30, "sha256": "abc",
+                       "url": start, "final_url": start, "direct": True,
+                       "content_values": ["Name", "Population", "Alabama", "42"],
+                       "content_lines": ["Name,Population", "Alabama,42"],
+                       "headers": ["Name", "Population"], "row_count": 1}]})
+    monkeypatch.setattr(sg.store, "get", lambda site, version=None: None)
+    out = sg.solve_script({"id": "direct-doc", "site": "x.test", "start_url": start,
+                           "task": "read the population"}, "model", reuse=False)
+    assert out["automap"] == {"mapped": False, "skipped": "direct_document"}
+    assert events == ["write"]
+    assert out["verified"] is True, out["errors"]

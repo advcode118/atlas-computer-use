@@ -1266,30 +1266,43 @@ def _sniff(head, ext, ctype):
     return "unknown"
 
 
-def download_file(page, link, max_bytes=None):
-    _note_call("rt", "download_file")  # a network request
-    """Download the document a link ON THE CURRENT PAGE points to (an <a href>, e.g. a PDF on an assets/CDN host).
-    GET only; public http(s) hosts only (every redirect hop is checked); at most 25 MB; into a per-run sandbox
-    directory that Atlas deletes after the run. Returns metadata read from the bytes and headers:
-    {filename, extension, file_type (from magic bytes), content_type, size_bytes, sha256, url, final_url}.
-    Atlas grounds these values against its own record of the download, not against the page."""
+def _download_in_scope(url, scope_host):
+    """Whether a direct-download URL/redirect stays inside the caller-derived host scope."""
+    if not scope_host:
+        return True
+    try:
+        netloc = urllib.parse.urlsplit(str(url or "")).netloc
+    except ValueError:
+        return False
+    return bool(netloc) and _host_key(netloc) == _host_key(scope_host)
+
+
+def _download_confined(page, url, max_bytes=None, scope_host="", capture=False):
+    """Shared confined GET implementation for link and direct-document downloads.
+
+    Every redirect hop is scheme/credential checked, DNS resolution and the connected peer are pinned to public
+    addresses, the response is size-capped, and bytes land only in the per-run sandbox. When scope_host is given,
+    the initial URL and every redirect hop must stay on that host key."""
     import hashlib
     import os
     import tempfile
-    if not isinstance(link, str):
-        raise RuntimeError("DOWNLOAD_BLOCKED: pass the link's selector (a string), e.g. \"a:has-text('PDF')\"")
     if len(_DL_STATE["records"]) >= DOWNLOAD_MAX_FILES:
         raise RuntimeError(f"DOWNLOAD_BLOCKED: at most {DOWNLOAD_MAX_FILES} downloads per run")
-    loc = page.locator(link).first
-    info = loc.evaluate("e => ({tag: e.tagName.toLowerCase(), href: e.href || ''})", timeout=10000)
-    if info.get("tag") not in ("a", "area") or not info.get("href"):
-        raise RuntimeError("DOWNLOAD_BLOCKED: download_file needs an <a href> element on the current page")
-    url = info["href"]
     _check_url(url)
+    if scope_host and not _download_in_scope(url, scope_host):
+        raise RuntimeError("DOWNLOAD_BLOCKED: URL is outside the allowed host scope")
     cap = min(int(max_bytes or DOWNLOAD_MAX_BYTES), DOWNLOAD_MAX_BYTES)
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _SafeRedirect(), _CheckedHTTP(),
+
+    class ScopedRedirect(_SafeRedirect):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            _check_url(newurl)
+            if scope_host and not _download_in_scope(newurl, scope_host):
+                raise RuntimeError("DOWNLOAD_BLOCKED: redirect outside the allowed host scope")
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), ScopedRedirect(), _CheckedHTTP(),
                                          _CheckedHTTPS())
-    ref = urllib.parse.urlsplit(page.url)
+    ref = urllib.parse.urlsplit(str(getattr(page, "url", "") or ""))
     hdrs = {"User-Agent": UA}
     if ref.scheme in ("http", "https") and ref.netloc:
         hdrs["Referer"] = f"{ref.scheme}://{ref.netloc}/"
@@ -1297,13 +1310,18 @@ def download_file(page, link, max_bytes=None):
     deadline = time.monotonic() + DOWNLOAD_TIMEOUT_S
     with opener.open(req, timeout=DOWNLOAD_TIMEOUT_S) as resp:
         final_url = resp.geturl()
+        if scope_host and not _download_in_scope(final_url, scope_host):
+            raise RuntimeError("DOWNLOAD_BLOCKED: final URL is outside the allowed host scope")
         status = getattr(resp, "status", 200)
         if status != 200:
             raise RuntimeError(f"DOWNLOAD: HTTP {status}")
         clen = resp.length  # Content-Length is ignored by HTTPResponse for chunked transfers
         if clen is not None and clen > cap:
             raise RuntimeError(f"DOWNLOAD_BLOCKED: {clen} bytes is over the {cap}-byte cap")
-        ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        ctype_full = resp.headers.get("Content-Type") or ""
+        ctype = ctype_full.split(";")[0].strip().lower()
+        charset_m = re.search(r"(?:^|;)\s*charset\s*=\s*[\"']?([^;\s\"']+)", ctype_full, re.I)
+        charset = charset_m.group(1).strip().lower() if charset_m else ""
         cd = resp.headers.get("Content-Disposition") or ""
         m = re.search(r"filename\*\s*=\s*[^']*'[^']*'([^;]+)", cd) or re.search(r'filename\s*=\s*"?([^";]+)"?', cd)
         name = _safe_name(m.group(1) if m else urllib.parse.urlsplit(final_url).path)
@@ -1314,6 +1332,7 @@ def download_file(page, link, max_bytes=None):
         if os.path.dirname(dest) != root:
             raise RuntimeError("DOWNLOAD_BLOCKED: path escapes the sandbox")
         h, size, head = hashlib.sha256(), 0, b""
+        captured = bytearray() if capture else None
         try:
             with open(dest, "wb") as f:
                 while True:
@@ -1329,6 +1348,8 @@ def download_file(page, link, max_bytes=None):
                         head = (head + chunk)[:64]
                     h.update(chunk)
                     f.write(chunk)
+                    if captured is not None:
+                        captured.extend(chunk)
                 if clen is not None and size != clen:
                     raise RuntimeError(f"DOWNLOAD: incomplete response ({size} of {clen} bytes)")
         except BaseException:
@@ -1338,9 +1359,212 @@ def download_file(page, link, max_bytes=None):
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     rec = {"filename": name, "extension": ext, "file_type": _sniff(head, ext, ctype), "content_type": ctype,
            "size_bytes": size, "sha256": h.hexdigest(), "url": url, "final_url": final_url}
+    if charset:
+        rec["charset"] = charset
+    return rec, (bytes(captured) if captured is not None else None)
+
+
+def download_file(page, link, max_bytes=None):
+    _note_call("rt", "download_file")  # a network request
+    """Download the document a link ON THE CURRENT PAGE points to (an <a href>, e.g. a PDF on an assets/CDN host).
+    GET only; public http(s) hosts only (every redirect hop is checked); at most 25 MB; into a per-run sandbox
+    directory that Atlas deletes after the run. Returns metadata read from the bytes and headers:
+    {filename, extension, file_type (from magic bytes), content_type, size_bytes, sha256, url, final_url}.
+    Atlas grounds these values against its own record of the download, not against the page."""
+    if not isinstance(link, str):
+        raise RuntimeError("DOWNLOAD_BLOCKED: pass the link's selector (a string), e.g. \"a:has-text('PDF')\"")
+    loc = page.locator(link).first
+    info = loc.evaluate("e => ({tag: e.tagName.toLowerCase(), href: e.href || ''})", timeout=10000)
+    if info.get("tag") not in ("a", "area") or not info.get("href"):
+        raise RuntimeError("DOWNLOAD_BLOCKED: download_file needs an <a href> element on the current page")
+    rec, _data = _download_confined(page, info["href"], max_bytes=max_bytes)
     _DL_STATE["records"].append(dict(rec))
     return dict(rec)
 
+
+DOWNLOAD_PARSE_MAX_BYTES = 2 * 1024 * 1024
+DOWNLOAD_CONTENT_TEXT_CHARS = 200000
+DOWNLOAD_CONTENT_VALUE_MAX_ITEMS = 2000
+DOWNLOAD_CONTENT_VALUE_MAX_CHARS = 500
+
+
+def _download_parse_kind(rec, requested):
+    kind = str(requested or "auto").strip().lower()
+    ext = str(rec.get("extension") or "").lower()
+    ctype = str(rec.get("content_type") or "").lower()
+    if kind in ("", "auto"):
+        if ext in ("csv", "tsv", "json", "txt", "md"):
+            kind = ext
+        elif ctype == "text/csv":
+            kind = "csv"
+        elif ctype == "text/tab-separated-values":
+            kind = "tsv"
+        elif ctype == "application/json" or ctype.endswith("+json"):
+            kind = "json"
+        elif ctype.startswith("text/"):
+            kind = "text"
+    if kind == "txt":
+        kind = "text"
+    if kind not in {"csv", "tsv", "json", "text", "md"}:
+        raise RuntimeError("DOWNLOAD_PARSE: parse must be one of auto, csv, tsv, json, text")
+    if rec.get("file_type") in {"pdf", "zip", "ole", "png", "jpg", "gif", "unknown"} and kind != "text":
+        raise RuntimeError(f"DOWNLOAD_PARSE: {rec.get('file_type')} bytes are not parseable {kind} text")
+    return kind
+
+
+def _append_download_value(values, seen, value, omitted):
+    if len(values) >= DOWNLOAD_CONTENT_VALUE_MAX_ITEMS:
+        omitted[0] += 1
+        return
+    if not isinstance(value, str):
+        if isinstance(value, bool) or value is None or not isinstance(value, (int, float)):
+            return
+        value = str(value)
+    if not value or len(value) > DOWNLOAD_CONTENT_VALUE_MAX_CHARS:
+        omitted[0] += 1
+        return
+    key = value.casefold()
+    if key in seen:
+        return
+    seen.add(key)
+    values.append(value)
+
+
+def _flatten_download_json_values(value, values, seen, omitted, depth=0):
+    if depth > 30:
+        omitted[0] += 1
+        return
+    if isinstance(value, dict):
+        for key, child in value.items():
+            _append_download_value(values, seen, str(key), omitted)
+            _flatten_download_json_values(child, values, seen, omitted, depth + 1)
+    elif isinstance(value, (list, tuple)):
+        for child in value:
+            _flatten_download_json_values(child, values, seen, omitted, depth + 1)
+    else:
+        _append_download_value(values, seen, value, omitted)
+
+
+def _parse_download_bytes(rec, data, requested):
+    """Decode and parse captured document bytes inside trusted runtime code.
+
+    Returns (evidence_fields, public_fields). Evidence fields are bounded scalar values/prefixes measured before
+    the sandbox is deleted; public rows/data/text are the script's convenient parsed view of the same bytes."""
+    if data is None:
+        raise RuntimeError("DOWNLOAD_PARSE: bytes were not captured")
+    if len(data) > DOWNLOAD_PARSE_MAX_BYTES:
+        raise RuntimeError(f"DOWNLOAD_PARSE: {len(data)} bytes is over the {DOWNLOAD_PARSE_MAX_BYTES}-byte parse cap")
+    kind = _download_parse_kind(rec, requested)
+    encoding = str(rec.get("charset") or "utf-8-sig")
+    try:
+        text = data.decode(encoding)
+    except (LookupError, UnicodeDecodeError) as e:
+        raise RuntimeError(f"DOWNLOAD_PARSE: bytes do not decode as {encoding}: {e}")
+    values, seen, omitted = [], set(), [0]
+
+    def note_values(iterable):
+        for value in iterable:
+            _append_download_value(values, seen, value, omitted)
+
+    public = {}
+    evidence = {"parse": kind}
+    if kind in ("csv", "tsv"):
+        import csv
+        import io
+        delimiter = "\t" if kind == "tsv" else ","
+        rows = [list(row) for row in csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)]
+        headers = list(rows[0]) if rows else []
+        records = []
+        if rows:
+            keys = []
+            for i, header in enumerate(headers):
+                key = header.strip() or f"column_{i + 1}"
+                if key in keys:
+                    key = f"{key}_{i + 1}"
+                keys.append(key)
+            for row in rows[1:]:
+                records.append({key: (row[i] if i < len(row) else "") for i, key in enumerate(keys)})
+        note_values(cell for row in rows for cell in row)
+        public.update(rows=rows, records=records)
+        evidence.update(row_count=max(0, len(rows) - 1), column_count=max((len(row) for row in rows), default=0),
+                        headers=headers[:80], delimiter=delimiter)
+    elif kind == "json":
+        try:
+            parsed = json.loads(text)
+        except (TypeError, ValueError, RecursionError) as e:
+            raise RuntimeError(f"DOWNLOAD_PARSE: invalid JSON: {e}")
+        _flatten_download_json_values(parsed, values, seen, omitted)
+        public["data"] = parsed
+        evidence["json_root"] = type(parsed).__name__
+    else:
+        lines = text.splitlines()
+        note_values(line for line in lines if line.strip())
+        public["text"] = text
+        evidence.update(line_count=len(lines))
+    content_lines, lines_seen = [], set()
+    for line in text.splitlines():
+        if len(content_lines) >= 1000:
+            break
+        if not line.strip() or len(line) > DOWNLOAD_CONTENT_VALUE_MAX_CHARS:
+            continue
+        key = line.casefold()
+        if key in lines_seen:
+            continue
+        lines_seen.add(key)
+        content_lines.append(line)
+    evidence["content_text"] = text[:DOWNLOAD_CONTENT_TEXT_CHARS]
+    evidence["content_truncated"] = len(text) > DOWNLOAD_CONTENT_TEXT_CHARS
+    evidence["content_lines"] = content_lines
+    evidence["content_values"] = values
+    if omitted[0]:
+        evidence["content_values_omitted"] = omitted[0]
+    return evidence, public
+
+
+def _direct_download_scope(page):
+    """Caller/page-derived host scope for a script-supplied direct URL; empty means fail closed."""
+    allowed = _allowed_host()
+    if allowed:
+        return allowed
+    try:
+        ref = urllib.parse.urlsplit(str(getattr(page, "url", "") or ""))
+    except Exception:  # noqa: BLE001
+        return ""
+    return ref.netloc if ref.scheme in ("http", "https") and ref.netloc else ""
+
+
+def download_url(page, url, max_bytes=None, parse=None):
+    """Download a script-supplied direct document URL through Atlas's audited confined-download channel.
+
+    Unlike download_file (which follows a visible <a href>, possibly to a CDN), a script-supplied URL is confined
+    to the task/page host scope and every redirect hop. With parse="csv"/"tsv"/"json"/"text" (or "auto"), the
+    trusted runtime decodes the captured bytes, returns rows/records/data/text to the script, and records bounded
+    byte-derived scalar values plus a bounded content prefix in the download receipt before the sandbox is deleted."""
+    _note_call("rt", "download_url")  # a network request
+    if not isinstance(url, str) or not url.strip():
+        raise RuntimeError("DOWNLOAD_BLOCKED: pass the direct document URL as a string")
+    url = url.strip()
+    page_url = str(getattr(page, "url", "") or "")
+    if not urllib.parse.urlsplit(url).scheme and page_url.startswith(("http://", "https://")):
+        url = urllib.parse.urljoin(page_url, url)
+    scope = _direct_download_scope(page)
+    if not scope:
+        raise RuntimeError("DOWNLOAD_BLOCKED: no allowed host scope for a direct URL")
+    capture = parse is not None
+    cap = max_bytes
+    if capture:
+        cap = min(int(max_bytes or DOWNLOAD_PARSE_MAX_BYTES), DOWNLOAD_PARSE_MAX_BYTES)
+    rec, data = _download_confined(page, url, max_bytes=cap, scope_host=scope, capture=capture)
+    rec["direct"] = True
+    public = {}
+    if capture:
+        evidence, public = _parse_download_bytes(rec, data, parse)
+        rec.update(evidence)
+    import copy
+    _DL_STATE["records"].append(copy.deepcopy(rec))  # canonical evidence is detached before model code can mutate it
+    out = copy.deepcopy(rec)
+    out.update(public)
+    return out
 
 def _dl_finish():
     """Run end: delete the sandbox dir, hand back the download records (Atlas's grounding evidence)."""
@@ -4019,8 +4243,21 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             out["page_snapshots"] = list(snapshots_by_url.values())
         if snapshot_total["truncated"]:
             out["page_snapshots_truncated"] = True
+        direct_download_urls = []
+        last_direct_url = ""
+        for row in (locals().get("dls") or []):
+            if not isinstance(row, dict) or not row.get("direct"):
+                continue
+            for value in (row.get("url"), row.get("final_url")):
+                url = _nav_url(value)
+                if url and url not in direct_download_urls:
+                    direct_download_urls.append(url)
+                    last_direct_url = url
+        for url in direct_download_urls:
+            _remember_url(url)
         _finish_visited_urls()
-        out["final_url"] = page.url
+        browser_final = _nav_url(page.url)
+        out["final_url"] = last_direct_url if last_direct_url and not browser_final else page.url
         record_identity = _finish_record_identity()
         if record_identity is not None:
             out["record_identity"] = record_identity
