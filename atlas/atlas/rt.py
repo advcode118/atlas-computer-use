@@ -111,6 +111,200 @@ KV_JS = r"""([sel]) => {
   return out;
 }"""
 
+# Compact DOM helper library injected into every page. It intentionally exposes plain-data,
+# read-only extraction primitives: safe text conversion, rowspan/colspan-aware table matrices,
+# key/value rows, preformatted lines and structural outlines. Model scripts normally use the
+# Python wrappers below; custom in-page JS may use window.__atlasDom.text(value) for safe strings.
+ATLAS_DOM_API_JS = r"""(() => {
+  if (window.__atlasDom) return window.__atlasDom;
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const text = (v) => {
+    try {
+      if (v == null) return '';
+      if (typeof v === 'string') return norm(v);
+      if (typeof v === 'number' || typeof v === 'boolean') return norm(String(v));
+      if (Array.isArray(v)) return norm(v.map(text).filter(Boolean).join(' '));
+      if (typeof v.innerText === 'string' || typeof v.textContent === 'string') return norm(v.innerText || v.textContent);
+      return norm(String(v));
+    } catch (_) { return ''; }
+  };
+  const esc = (s) => (window.CSS && CSS.escape) ? CSS.escape(String(s)) : String(s).replace(/[^A-Za-z0-9_-]/g, '\\$&');
+  const cssPath = (el) => {
+    if (!el || el.nodeType !== 1) return '';
+    const parts = [];
+    while (el && el.nodeType === 1 && parts.length < 5) {
+      const tag = el.tagName.toLowerCase();
+      let part = tag;
+      if (el.id) part += '#' + esc(el.id);
+      else {
+        const cls = [...el.classList].filter((x) => /^[A-Za-z_][A-Za-z0-9_-]*$/.test(x)).slice(0, 2);
+        if (cls.length) part += cls.map((x) => '.' + esc(x)).join('');
+        const p = el.parentElement;
+        if (p) {
+          const same = [...p.children].filter((x) => x.tagName === el.tagName);
+          if (same.length > 1) part += `:nth-of-type(${same.indexOf(el) + 1})`;
+        }
+      }
+      parts.unshift(part);
+      if (el.id) break;
+      el = el.parentElement;
+    }
+    return parts.join(' ');
+  };
+  const matrix = (table) => {
+    const grid = [];
+    [...(table.rows || [])].forEach((tr, ri) => {
+      if (!grid[ri]) grid[ri] = [];
+      let ci = 0;
+      [...(tr.cells || [])].forEach((cell) => {
+        while (grid[ri][ci] !== undefined) ci++;
+        const rs = Math.min(Math.max(cell.rowSpan || 1, 1), 30), cs = Math.min(Math.max(cell.colSpan || 1, 1), 30);
+        const val = text(cell);
+        for (let r = 0; r < rs; r++) {
+          const rr = ri + r;
+          if (!grid[rr]) grid[rr] = [];
+          for (let c = 0; c < cs; c++) grid[rr][ci + c] = val;
+        }
+        ci += cs;
+      });
+    });
+    const width = Math.max(0, ...grid.map((row) => row.length));
+    return grid.map((row) => Array.from({length: width}, (_x, i) => row[i] || ''));
+  };
+  const tableList = () => [...document.querySelectorAll('table')];
+  const headerInfo = (table, rows) => {
+    let n = 0;
+    const headRows = table.tHead ? table.tHead.rows.length : 0;
+    if (headRows) n = Math.min(headRows, rows.length);
+    else if (table.rows && table.rows[0] && [...table.rows[0].cells].every((c) => c.tagName === 'TH')) n = 1;
+    if (!n) return {count: 0, headers: []};
+    const width = Math.max(0, ...rows.map((r) => r.length));
+    const headers = [];
+    const firstHeaderValues = [...new Set((rows[0] || []).filter(Boolean))];
+    const spanningTitleRow = n > 1 && firstHeaderValues.length === 1;
+    for (let c = 0; c < width; c++) {
+      const vals = [];
+      for (let r = spanningTitleRow ? 1 : 0; r < n; r++) if (rows[r] && rows[r][c] && !vals.includes(rows[r][c])) vals.push(rows[r][c]);
+      headers.push(vals.join(' '));
+    }
+    return {count: n, headers};
+  };
+  const nearestHeading = (el) => {
+    let cur = el;
+    while (cur) {
+      for (let sib = cur.previousElementSibling; sib; sib = sib.previousElementSibling) {
+        const h = sib.matches && sib.matches('h1,h2,h3,h4') ? sib : (sib.querySelector && sib.querySelector('h1,h2,h3,h4'));
+        if (h && text(h)) return text(h);
+      }
+      cur = cur.parentElement;
+    }
+    return '';
+  };
+  const tableInfo = (table, index) => {
+    const rows = matrix(table).filter((r) => r.some(Boolean));
+    const hi = headerInfo(table, rows);
+    return {index, selector: cssPath(table), row_count: rows.length, column_count: Math.max(0, ...rows.map((r) => r.length)),
+            headers: hi.headers, header_rows: hi.count, heading: nearestHeading(table), sample_rows: rows.slice(hi.count, hi.count + 3)};
+  };
+  const resolveTable = (which) => {
+    const tables = tableList();
+    if (typeof which === 'number') return {table: tables[which] || null, index: which, tables};
+    const sel = which ? String(which) : '';
+    const table = sel ? document.querySelector(sel) : tables[0];
+    return {table, index: table ? tables.indexOf(table) : -1, tables};
+  };
+  const tableData = (which = 0, opts = {}) => {
+    const got = resolveTable(which);
+    if (!got.table) return {error: 'TABLE_MISSING', observed_tables: tableList().slice(0, 20).map((t, i) => tableInfo(t, i))};
+    const rows = matrix(got.table).filter((r) => r.some(Boolean));
+    const hi = headerInfo(got.table, rows);
+    const maxRows = Math.max(1, Math.min((opts && opts.maxRows) || 2000, 5000));
+    const width = Math.max(0, ...rows.map((r) => r.length));
+    const keys = [];
+    for (let c = 0; c < width; c++) {
+      let key = (hi.headers[c] || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || `col${c}`;
+      if (keys.includes(key)) key = `${key}_${c}`;
+      keys.push(key);
+    }
+    const body = rows.slice(hi.count);
+    const records = body.map((row) => Object.fromEntries(row.map((v, i) => [keys[i] || `col${i}`, v])));
+    return {index: got.index, selector: cssPath(got.table), row_count: rows.length, column_count: width,
+            header_rows: hi.count, headers: hi.headers, rows: rows.slice(0, maxRows), records: records.slice(0, maxRows),
+            heading: nearestHeading(got.table)};
+  };
+  const tableKvRows = (table) => {
+    const rows = [];
+    [...(table.rows || [])].forEach((tr) => {
+      const cells = [...(tr.cells || [])];
+      if (cells.length !== 2) return;
+      const key = text(cells[0]), val = text(cells[1]);
+      const labelish = cells[0].tagName === 'TH' || /[:：]$/.test(key) || !!cells[0].querySelector('label,strong,b');
+      if (key && val && labelish) rows.push([key, val]);
+    });
+    return rows.slice(0, 80);
+  };
+  const kvBlocks = () => {
+    const out = [];
+    tableList().slice(0, 30).forEach((t, i) => {
+      const rows = tableKvRows(t);
+      if (rows.length >= 2) out.push({type: 'table', index: i, selector: cssPath(t), n_rows: rows.length, rows: rows.slice(0, 14)});
+    });
+    [...document.querySelectorAll('dl')].slice(0, 10).forEach((dl, i) => {
+      const rows = [];
+      [...dl.children].forEach((child) => {
+        if (child.tagName !== 'DT') return;
+        let dd = child.nextElementSibling;
+        while (dd && dd.tagName !== 'DD') dd = dd.nextElementSibling;
+        if (dd && text(child) && text(dd)) rows.push([text(child), text(dd)]);
+      });
+      if (rows.length) out.push({type: 'dl', index: i, selector: cssPath(dl), n_rows: rows.length, rows: rows.slice(0, 14)});
+    });
+    return out.slice(0, 8);
+  };
+  const preLines = (which = 0, opts = {}) => {
+    const pres = [...document.querySelectorAll('pre')];
+    let el = null, index = -1;
+    if (typeof which === 'number') { el = pres[which] || null; index = which; }
+    else if (which) { el = document.querySelector(String(which)); index = pres.indexOf(el); }
+    else { el = pres[0] || null; index = 0; }
+    if (!el) return {error: 'PRE_MISSING', pre_count: pres.length};
+    const raw = String(el.textContent || '').replace(/\r\n?/g, '\n').replace(/^\n+|\n+$/g, '');
+    const lines = raw ? raw.split('\n') : [];
+    const limit = Math.max(1, Math.min((opts && opts.limit) || 600, 2000));
+    return {index, selector: cssPath(el), line_count: lines.length, lines: lines.slice(0, limit)};
+  };
+  const findLabelValue = (label) => {
+    const needle = norm(label).toLowerCase();
+    const labels = [];
+    for (const block of kvBlocks()) {
+      for (const pair of block.rows) {
+        const key = norm(pair[0]);
+        if (key) labels.push(key);
+        const low = key.toLowerCase();
+        if (low === needle || low.includes(needle) || needle.includes(low)) return {value: pair[1], label: pair[0], selector: block.selector};
+      }
+    }
+    return {value: null, labels: labels.slice(0, 80)};
+  };
+  const outline = () => ({
+    title: norm(document.title),
+    url: location.href,
+    headings: [...document.querySelectorAll('h1,h2,h3,h4')].slice(0, 24).map((h) => ({text: text(h), sel: cssPath(h)})).filter((h) => h.text),
+    tables: tableList().slice(0, 18).map((t, i) => tableInfo(t, i)),
+    kv_tables: kvBlocks(),
+    pre_blocks: [...document.querySelectorAll('pre')].slice(0, 3).map((p, i) => preLines(i, {limit: 40})).filter((p) => !p.error),
+  });
+  const api = {text, cssPath, matrix, tableData, tableInfo, kvBlocks, preLines, findLabelValue, outline};
+  api.tableRecords = (which = 0, opts = {}) => {
+    const d = tableData(which, opts);
+    return d.error ? d : d.records;
+  };
+  window.__atlasDom = api;
+  return api;
+})()"""
+
+ATLAS_DOM_CALL_JS = "([method, args]) => (" + ATLAS_DOM_API_JS + ")[method](...(args || []))"
+
 LINKS_JS = r"""([sel]) => [...document.querySelectorAll(sel)].map((a) => ({
   href: a.href, text: (a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim(), title: a.getAttribute('title') || '' }))"""
 
@@ -499,6 +693,70 @@ def read_kv(page, selector, key=None):
         if k and (k in norm(name) or norm(name) in k):
             return v
     raise RuntimeError(f"KEY_MISSING: {key!r} not in {list(kv)[:15]}")
+
+
+def _dom_call(page, method, *args):
+    return ev(page, ATLAS_DOM_CALL_JS, [method, list(args)])
+
+
+@_trusted_read
+def dom_outline(page):
+    """Compact structural outline of the current page: headings, tables, kv blocks and pre blocks."""
+    data = _dom_call(page, "outline")
+    if not isinstance(data, dict):
+        raise RuntimeError("DOM outline unavailable")
+    return data
+
+
+@_trusted_read
+def read_table(page, table=0, max_rows=2000):
+    """Read a table as exact visible text: headers, rows, rowspan/colspan-expanded matrix, and records.
+
+    `table` is either a zero-based table index or a CSS selector. Headerless tables use col0,
+    col1, ... in records; use rows/matrix positions when the page has no real header row.
+    """
+    data = _dom_call(page, "tableData", table, {"maxRows": max_rows})
+    if not isinstance(data, dict):
+        raise RuntimeError("TABLE_MISSING: no table data returned")
+    if data.get("error"):
+        observed = [
+            {"index": t.get("index"), "selector": t.get("selector"), "headers": t.get("headers"),
+             "row_count": t.get("row_count"), "heading": t.get("heading")}
+            for t in (data.get("observed_tables") or [])[:12]
+        ]
+        raise RuntimeError(f"TABLE_MISSING: {table!r}; observed tables: {json.dumps(observed, ensure_ascii=False)[:1200]}")
+    if data.get("selector"):
+        _note_dom_selector(data["selector"])
+    return data
+
+
+@_trusted_read
+def table_records(page, table=0, max_rows=2000):
+    """Return row dicts from read_table; project/rename fields before using them as final answers."""
+    return list((read_table(page, table, max_rows=max_rows).get("records") or []))
+
+
+@_trusted_read
+def find_label_value(page, label):
+    """Find a value in table/dl key-value rows using exact-then-contains label matching."""
+    data = _dom_call(page, "findLabelValue", label)
+    if isinstance(data, dict) and data.get("value") not in (None, ""):
+        return data["value"]
+    labels = data.get("labels") if isinstance(data, dict) else []
+    raise RuntimeError(f"KEY_MISSING: {label!r}; observed key/value labels: {json.dumps(labels[:30], ensure_ascii=False)[:700]}")
+
+
+@_trusted_read
+def read_pre_lines(page, which=0, limit=600):
+    """Read a preformatted block as lines with whitespace/column positions preserved."""
+    data = _dom_call(page, "preLines", which, {"limit": limit})
+    if isinstance(data, dict) and data.get("error"):
+        raise RuntimeError(f"PRE_MISSING: {which!r}; page has {data.get('pre_count', 0)} pre block(s)")
+    if not isinstance(data, dict) or not isinstance(data.get("lines"), list):
+        raise RuntimeError(f"PRE_MISSING: {which!r}")
+    if data.get("selector"):
+        _note_dom_selector(data["selector"])
+    return data
 
 
 def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=8):
@@ -2944,6 +3202,9 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             ctx.expose_function("__atlasFormNavigation", _form_navigation)
             ctx.add_init_script(FORM_NAV_GUARD_JS)
             ctx._atlas_form_nav_guard_installed = True
+        if not getattr(ctx, "_atlas_dom_helpers_installed", False):
+            ctx.add_init_script(ATLAS_DOM_API_JS + ";")
+            ctx._atlas_dom_helpers_installed = True
         ctx._atlas_form_nav_sink = form_nav_events
         if env.get("ATLAS_COMMIT_GUARD", "1") == "1":
             if not getattr(ctx, "_atlas_commit_guard_installed", False):
@@ -3796,6 +4057,10 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 out["final_links"] = d["links"]
             if d.get("forms"):
                 out["final_forms"] = d["forms"]
+            with __import__("contextlib").suppress(Exception):
+                structure = page.evaluate(ATLAS_DOM_CALL_JS, ["outline", []])
+                if isinstance(structure, dict):
+                    out["final_structure"] = structure
             # Long pages: answer rows can sit past the 200,000-char read. Capture all missing scalar/dict/record
             # values in one JS round trip for Atlas's own grounding (full_text); small pages pay no extra IPC cost.
             ans = out.get("answer")

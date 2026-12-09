@@ -86,7 +86,10 @@ Built-in helpers (no import needed): goto(page, url); read_field(page, sel, attr
 read_list(page, item_sel, {"name": ("rel_sel", "text"|"href"|attr)}, limit) (raises on 0 matches);
 read_results_list(page, item_sel, {"name": ("rel_sel", "text"|"href"|attr)}, results_selector=None, limit=100)
   (verifies results landmark exists; returns [] if empty — use for search/listing extraction);
-read_kv(page, table_sel, key=None); follow(page, link_sel, match_text); search_form(page, input_sel, query);
+read_kv(page, table_sel, key=None); read_table(page, table_index_or_css, max_rows) -> rowspan/colspan-aware
+  {selector, headers, rows, records, row_count}; table_records(page, table_index_or_css); find_label_value(page, label)
+  for table/dl key-value facts; read_pre_lines(page, index_or_css) -> whitespace-preserving fixed-width lines;
+dom_outline(page) -> current-page headings/tables/kv/pre structure; follow(page, link_sel, match_text); search_form(page, input_sel, query);
 find_text(page, phrase) -> row/item/paragraph text; page_title(page); fill_form(page, {sel: val}, submit_sel);
 choose(page, select_sel, option_text); type_and_pick(page, input_sel, text, pick=None);
 pick_date(page, input_sel, date_text); network_json(page, url_contains=None, action=None);
@@ -104,6 +107,12 @@ Rules:
   When extracting items from a bulleted list section (such as new features or libraries), collect ONLY direct top-level `li` elements of that section's `ul`/`ol` (e.g. `:scope > li` or `ul.children`), never `querySelectorAll('li')` which double-counts nested sub-bullets.
 - Directory/table listings: skip table header and parent-directory rows (`Name`, `Last modified`, `Size`, `Parent Directory`)
   and preserve displayed timestamps verbatim, including the time portion (never drop `15:13` from `2018-12-30 15:13`).
+- Tables/key-value facts: use the structural outline and read_table()/find_label_value() instead of hand-written header
+  detection. read_table() rows/records are evidence, not final schema: project and rename scalar values exactly as the
+  output contract requires; never return metadata, nested raw row dicts, or debug payloads. For aligned text/catalog data
+  use read_pre_lines() and preserve the column positions shown in the preformatted block.
+- In custom JavaScript, never call string methods on possibly-null/non-string values; use `window.__atlasDom.text(value)`
+  or guard with `typeof value === "string"` before `.toLowerCase()`, `.replace()` or `.trim()`.
 - List/array schema fields: whenever `output_schema` declares a field as a list/array (`"type": "array"` or
   `field_types[k] == "list"`), ALWAYS return a JSON list `[...]` even when there is only 1 item (never return a bare string).
 - END ON THE PAGE SHOWING THE ANSWER (never navigate away after reading). A search-result URL is not that page: strip ?q=/?query=/?search= via goto() before reading.
@@ -568,6 +577,20 @@ def _text_data_structure_block(digest: dict) -> str:
     return _bounded_line_block(lines, 2500) if len(lines) > 1 else ""
 
 
+def _digest_compact_text(value, limit: int = 160) -> str:
+    return " ".join(str(value or "").split())[:limit]
+
+
+def _digest_css_path(value) -> str:
+    if not isinstance(value, dict):
+        return ""
+    for key in ("sel", "selector", "css", "path"):
+        text = _digest_compact_text(value.get(key), 180)
+        if text:
+            return text
+    return ""
+
+
 def _start_page_structure_block(digest: dict, task_text: str) -> str:
     """Render mapper.py's compact start-page digest as high-signal writer context."""
     if not isinstance(digest, dict):
@@ -575,28 +598,84 @@ def _start_page_structure_block(digest: dict, task_text: str) -> str:
     if _text_data_content_type(digest.get("content_type")):
         return _text_data_structure_block(digest)
     lines = ["Start-page live structure:"]
-    title = " ".join(str(digest.get("title") or "").split())
+    title = _digest_compact_text(digest.get("title"))
     if title:
-        lines.append(f"  title: {title[:160]}")
-    headings = [" ".join(str(h).split()) for h in (digest.get("headings") or []) if str(h).strip()]
+        lines.append(f"  title: {title}")
+    headings = []
+    heading_rows = digest.get("heading_details") or digest.get("headings") or []
+    for h in heading_rows[:12]:
+        if isinstance(h, dict):
+            text = _digest_compact_text(h.get("text"), 120)
+            sel = _digest_css_path(h)
+        else:
+            text = _digest_compact_text(h, 120)
+            sel = ""
+        if text:
+            headings.append((sel, text))
     if headings:
-        lines.append("  headings: " + json.dumps(headings[:12], ensure_ascii=False))
+        lines.append("  headings: " + json.dumps([text for _sel, text in headings], ensure_ascii=False))
+        if any(sel for sel, _text in headings):
+            lines.append("  heading CSS paths:")
+            lines.extend(f"    - {sel or '(no path)'} -> {text}" for sel, text in headings)
     tables = [t for t in (digest.get("tables") or []) if isinstance(t, dict)]
-    for i, table in enumerate(tables[:3], 1):
-        headers = [f"[{idx}] {' '.join(str(c).split())}"
-                   for idx, c in enumerate((table.get("headers") or [])[:12])]
+    for i, table in enumerate(tables[:6], 1):
+        headers = [f"[{idx}] {_digest_compact_text(c, 100)}"
+                   for idx, c in enumerate((table.get("headers") or [])[:14])]
         rows = []
         for row in (table.get("sample_rows") or [])[:2]:
             if isinstance(row, (list, tuple)):
-                rows.append([f"[{idx}] {' '.join(str(c).split())[:100]}" for idx, c in enumerate(row[:12])])
-        lines.append(f"  table {i}: headers {json.dumps(headers, ensure_ascii=False)}; "
+                rows.append([f"[{idx}] {_digest_compact_text(c, 100)}" for idx, c in enumerate(row[:14])])
+        sel = _digest_css_path(table)
+        ordinal = table.get("index", i - 1)
+        row_count = table.get("row_count", table.get("n_rows", table.get("count")))
+        where = f"css {sel!r}" if sel else f"ordinal page.locator('table').nth({ordinal})"
+        count = f"; row count {row_count}" if isinstance(row_count, int) else ""
+        lines.append(f"  table {i}: {where}{count}; headers {json.dumps(headers, ensure_ascii=False)}; "
                      f"sample rows {json.dumps(rows, ensure_ascii=False)}")
+    item_groups = [g for g in (digest.get("item_groups") or []) if isinstance(g, dict)]
+    table_groups = [g for g in item_groups if g.get("table_headers") or "tr" in str(g.get("item_sel") or "").lower()]
+    if table_groups:
+        lines.append("  repeated row groups (use these item selectors/field selectors):")
+        for group in table_groups[:5]:
+            headers = [_digest_compact_text(h, 60) for h in (group.get("table_headers") or [])[:12]]
+            fields = []
+            for field in (group.get("fields") or [])[:8]:
+                if not isinstance(field, dict):
+                    continue
+                name = _digest_compact_text(field.get("name") or field.get("header") or field.get("tag"), 40)
+                rel = _digest_compact_text(field.get("rel"), 80)
+                if rel:
+                    fields.append(f"{name}={rel}")
+            lines.append(f"    - items {str(group.get('item_sel') or '')[:160]!r}, count {group.get('count')}; "
+                         f"headers {json.dumps(headers, ensure_ascii=False)}; fields {', '.join(fields[:8])}")
+    kv_blocks = [kv for kv in (digest.get("kv_tables") or digest.get("kv_blocks") or []) if isinstance(kv, dict)]
+    if kv_blocks:
+        lines.append("  key/value blocks:")
+        for i, kv in enumerate(kv_blocks[:4], 1):
+            pairs = []
+            for pair in (kv.get("rows") or kv.get("pairs") or [])[:6]:
+                if isinstance(pair, (list, tuple)) and len(pair) >= 2:
+                    pairs.append([_digest_compact_text(pair[0], 60), _digest_compact_text(pair[1], 100)])
+            sel = _digest_css_path(kv)
+            count = kv.get("n_rows", kv.get("row_count", len(kv.get("rows") or kv.get("pairs") or [])))
+            lines.append(f"    - block {i}: css {sel!r}; rows {count}; first pairs "
+                         f"{json.dumps(pairs, ensure_ascii=False)}")
+    pre_blocks = [p for p in (digest.get("pre_blocks") or []) if isinstance(p, dict)]
+    for i, pre in enumerate(pre_blocks[:3], 1):
+        pre_lines = [str(x).rstrip("\r") for x in (pre.get("lines") or [])[:14]]
+        if not pre_lines:
+            continue
+        sel = _digest_css_path(pre)
+        lines.append(f"  preformatted block {i}: css {sel!r}; {pre.get('line_count', len(pre_lines))} lines "
+                     "(whitespace is significant; use column positions):")
+        start = int(pre.get("first_line") or 1)
+        lines.extend(f"    L{start + n}|{line[:190]}" for n, line in enumerate(pre_lines))
     keywords = _task_keywords(task_text)
     links = []
     for order, link in enumerate(digest.get("links") or []):
         if not isinstance(link, dict):
             continue
-        text = " ".join(str(link.get("text") or "").split())
+        text = _digest_compact_text(link.get("text"), 100)
         href = str(link.get("href") or "").strip()
         if text or href:
             links.append((_digest_link_relevance(link, keywords), -order, text, href))
@@ -607,12 +686,14 @@ def _start_page_structure_block(digest: dict, task_text: str) -> str:
     excerpt = _focused_text_excerpt(str(digest.get("text_preview") or ""), task_text, 1500)
     if excerpt:
         lines.append("  focused text preview (verbatim excerpt):" + chr(10) + excerpt)
-    return chr(10).join(lines) if len(lines) > 1 else ""
+    return _bounded_line_block(lines, 4200) if len(lines) > 1 else ""
 
 
 
 class _StartDigestHTMLParser(HTMLParser):
     """Small stdlib HTML digester for the read-only start-page preview."""
+
+    _VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
 
     def __init__(self, base_url: str):
         super().__init__(convert_charrefs=True)
@@ -621,6 +702,8 @@ class _StartDigestHTMLParser(HTMLParser):
         self.headings = []
         self.links = []
         self.tables = []
+        self.kv_tables = []
+        self.pre_blocks = []
         self.text_parts = []
         self._title = False
         self._skip = 0
@@ -633,14 +716,56 @@ class _StartDigestHTMLParser(HTMLParser):
         self._cell = None
         self._cell_header = False
         self._cell_text = []
+        self._dl = None
+        self._dt = None
+        self._dd = None
+        self._dt_text = []
+        self._dd_text = []
+        self._pre = None
+        self._pre_text = []
+        self._stack = []
+        self._root_counts = Counter()
+
+    @staticmethod
+    def _css_ident(value: str) -> str:
+        value = str(value or "").strip()
+        return value if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]{0,60}", value) else ""
+
+    def _push_path(self, tag: str, attrs: dict) -> str:
+        parent = self._stack[-1] if self._stack else None
+        counts = parent["counts"] if parent else self._root_counts
+        counts[tag] += 1
+        ident = self._css_ident(attrs.get("id"))
+        classes = [self._css_ident(x) for x in str(attrs.get("class") or "").split()]
+        classes = [x for x in classes if x][:2]
+        if ident:
+            part = f"{tag}#{ident}"
+        elif classes:
+            part = tag + "".join(f".{x}" for x in classes)
+        else:
+            part = f"{tag}:nth-of-type({counts[tag]})"
+        path = (parent["path"] + " " + part) if parent else part
+        if tag not in self._VOID:
+            self._stack.append({"tag": tag, "path": path, "counts": Counter()})
+        return path
+
+    def _pop_path(self, tag: str) -> None:
+        for i in range(len(self._stack) - 1, -1, -1):
+            if self._stack[i]["tag"] == tag:
+                del self._stack[i:]
+                return
 
     def handle_starttag(self, tag, attrs):
         tag = tag.lower()
         attrs = dict(attrs)
+        path = self._push_path(tag, attrs)
         if tag in ("script", "style", "noscript", "template", "svg"):
             self._skip += 1
         elif tag == "title":
             self._title = True
+        elif tag == "pre" and self._pre is None and len(self.pre_blocks) < 3:
+            self._pre = {"selector": path, "lines": []}
+            self._pre_text = []
         elif tag in ("h1", "h2", "h3", "h4", "h5", "h6") and self._heading is None:
             self._heading, self._heading_text = tag, []
         elif tag == "a" and self._link_href is None:
@@ -648,9 +773,18 @@ class _StartDigestHTMLParser(HTMLParser):
             if href and not href.startswith(("javascript:", "mailto:", "tel:", "#")):
                 self._link_href = urllib.parse.urljoin(self.base_url, href)
                 self._link_text = []
-        elif tag == "table" and self._table is None and len(self.tables) < 4:
-            self._table = {"headers": [], "sample_rows": []}
+        elif tag == "table" and self._table is None and len(self.tables) < 6:
+            ordinal = sum(1 for row in self.tables) + 1
+            self._table = {"headers": [], "sample_rows": [], "row_count": 0, "selector": path,
+                           "index": ordinal - 1, "kv_rows": []}
+        elif tag == "dl" and self._dl is None and len(self.kv_tables) < 4:
+            self._dl = {"selector": path, "rows": []}
+        elif self._dl is not None and tag == "dt" and self._dt is None:
+            self._dt, self._dt_text = tag, []
+        elif self._dl is not None and tag == "dd" and self._dd is None:
+            self._dd, self._dd_text = tag, []
         elif self._table is not None and tag == "tr" and self._row is None:
+            self._table["row_count"] += 1
             self._row = []
         elif self._row is not None and tag in ("th", "td") and self._cell is None:
             self._cell = tag
@@ -663,6 +797,13 @@ class _StartDigestHTMLParser(HTMLParser):
             self._skip -= 1
         elif tag == "title":
             self._title = False
+        elif tag == "pre" and self._pre is not None:
+            raw = "".join(self._pre_text).strip("\r\n")
+            lines = raw.splitlines()
+            if lines:
+                self.pre_blocks.append({"selector": self._pre["selector"], "line_count": len(lines),
+                                        "lines": [line[:220] for line in lines[:40]], "first_line": 1})
+            self._pre, self._pre_text = None, []
         elif self._heading == tag:
             text = " ".join("".join(self._heading_text).split())
             if text and len(self.headings) < 15:
@@ -673,27 +814,50 @@ class _StartDigestHTMLParser(HTMLParser):
             if len(self.links) < 80 and (text or self._link_href):
                 self.links.append({"text": text[:100], "href": self._link_href[:240]})
             self._link_href, self._link_text = None, []
+        elif tag == "dt" and self._dt is not None:
+            self._dt, self._dt_text = None, self._dt_text
+        elif tag == "dd" and self._dd is not None and self._dl is not None:
+            key = " ".join("".join(self._dt_text).split())[:60]
+            val = " ".join("".join(self._dd_text).split())[:120]
+            if key and val and len(self._dl["rows"]) < 20:
+                self._dl["rows"].append([key, val])
+            self._dd, self._dd_text = None, []
+        elif tag == "dl" and self._dl is not None:
+            if self._dl["rows"]:
+                self.kv_tables.append({**self._dl, "n_rows": len(self._dl["rows"])})
+            self._dl = None
         elif self._cell == tag and self._row is not None:
             self._row.append((" ".join("".join(self._cell_text).split())[:100], self._cell_header))
             self._cell, self._cell_text = None, []
         elif tag == "tr" and self._row is not None:
             row = [text for text, _is_header in self._row]
             headers = [text for text, is_header in self._row if is_header]
+            if len(self._row) == 2:
+                key_is_label = self._row[0][1] or bool(re.search(r"[:：]$", self._row[0][0]))
+                if key_is_label and all(text for text, _is_header in self._row) and len(self._table["kv_rows"]) < 20:
+                    self._table["kv_rows"].append(row[:2])
             if headers and not self._table["headers"]:
-                self._table["headers"] = headers[:12]
-            elif row and len(self._table["sample_rows"]) < 2:
-                self._table["sample_rows"].append(row[:12])
+                self._table["headers"] = headers[:14]
+            elif row and len(self._table["sample_rows"]) < 3:
+                self._table["sample_rows"].append(row[:14])
             self._row = None
         elif tag == "table" and self._table is not None:
             if any(self._table["headers"]) or self._table["sample_rows"]:
+                if self._table["kv_rows"] and len(self.kv_tables) < 4:
+                    self.kv_tables.append({"selector": self._table["selector"], "rows": self._table["kv_rows"][:14],
+                                           "n_rows": len(self._table["kv_rows"])})
+                self._table.pop("kv_rows", None)
                 self.tables.append(self._table)
             self._table = None
             self._row = None
             self._cell = None
+        self._pop_path(tag)
 
     def handle_data(self, data):
         if self._skip:
             return
+        if self._pre is not None:
+            self._pre_text.append(data)
         if self._title:
             self.title_parts.append(data)
         if self._heading is not None:
@@ -702,6 +866,10 @@ class _StartDigestHTMLParser(HTMLParser):
             self._link_text.append(data)
         if self._cell is not None:
             self._cell_text.append(data)
+        if self._dt is not None:
+            self._dt_text.append(data)
+        if self._dd is not None:
+            self._dd_text.append(data)
         text = " ".join(str(data).split())
         if text:
             self.text_parts.append(text)
@@ -726,7 +894,9 @@ def _html_page_digest(html: str, base_url: str) -> dict | None:
         "title": " ".join("".join(parser.title_parts).split())[:160],
         "headings": parser.headings[:15],
         "links": parser.links[:80],
-        "tables": parser.tables[:4],
+        "tables": parser.tables[:6],
+        "kv_tables": parser.kv_tables[:4],
+        "pre_blocks": parser.pre_blocks[:3],
         "text_preview": "\n".join(parts)[:2800],
     }
     return digest if any(digest.values()) else None
@@ -1835,6 +2005,16 @@ def _records_summary_text(res: dict) -> str:
     return out
 
 
+def _current_page_structure_block(structure: dict, task_text: str = "", cap: int = 1800) -> str:
+    if not isinstance(structure, dict) or not any(structure.get(k) for k in ("tables", "kv_tables", "pre_blocks", "headings")):
+        return ""
+    block = _start_page_structure_block(structure, task_text)
+    if not block:
+        return ""
+    block = block.replace("Start-page live structure:", "Current page structure (final DOM):", 1)
+    return _bounded_line_block(block.splitlines(), cap)
+
+
 def observe_text(res: dict, limit: int = 6000) -> str:
     tight = limit <= 1800
     link_cap = 6 if tight else 60
@@ -1849,11 +2029,47 @@ def observe_text(res: dict, limit: int = 6000) -> str:
     text_prefix = (res.get("final_text") or "")[:(700 if (tight and win) else limit)]
     links_block = f"Links on the page:\n{links}\n" if links else ""
     ctl_block = f"Buttons/tabs: {ctl}\n" if ctl else ""
+    structure_block = _current_page_structure_block(res.get("final_structure"), cap=(900 if tight else 1800))
+    structure_block = structure_block + "\n" if structure_block else ""
     return (f"Final URL: {res.get('final_url')}\nTitle: {res.get('final_title')}\nError: {res.get('error')}\n"
             f"Answer returned: {_show(res.get('answer'))}\n{rec_summary_block}{_evidence_text(res)}{_downloads_text(res)}"
             f"{_grounding_notes_text(res)}{inputs_block}{forms_block}"
-            f"{links_block}{ctl_block}"
+            f"{structure_block}{links_block}{ctl_block}"
             f"Page text (headings first):\n{text_prefix}" + win)
+
+
+def _repair_observation_text(task: str, res: dict, why: str, limit: int = 4000) -> str:
+    """Repair context: current DOM structure first, then the error-relevant table/kv/pre excerpt."""
+    base = observe_text(res, limit)
+    structure = res.get("final_structure")
+    if not isinstance(structure, dict):
+        return base
+    stop = {"script", "error", "missing", "required", "table", "row", "rows", "field", "value", "observed", "check", "failed"}
+    keywords = {w for w in (_task_keywords(task) | _task_keywords(why)) if len(w) >= 3 and w not in stop}
+    if not keywords:
+        return base
+    lines = []
+    for table in (structure.get("tables") or [])[:18]:
+        hay = json.dumps({k: table.get(k) for k in ("selector", "headers", "heading", "sample_rows")}, ensure_ascii=False).casefold()
+        if any(k in hay for k in keywords):
+            lines.append(f"  table index {table.get('index')}, css {table.get('selector')!r}, rows {table.get('row_count')}, "
+                         f"headers {json.dumps(table.get('headers') or [], ensure_ascii=False)[:500]}, "
+                         f"samples {json.dumps((table.get('sample_rows') or [])[:4], ensure_ascii=False)[:900]}")
+    for kv in (structure.get("kv_tables") or [])[:8]:
+        hay = json.dumps(kv.get("rows") or [], ensure_ascii=False).casefold()
+        if any(k in hay for k in keywords):
+            lines.append(f"  key/value block css {kv.get('selector')!r}, rows {kv.get('n_rows')}, "
+                         f"pairs {json.dumps((kv.get('rows') or [])[:10], ensure_ascii=False)[:900]}")
+    for pre in (structure.get("pre_blocks") or [])[:3]:
+        pre_lines = pre.get("lines") or []
+        hit_lines = [(i + 1, line) for i, line in enumerate(pre_lines) if any(k in line.casefold() for k in keywords)]
+        if hit_lines:
+            lines.append(f"  pre block css {pre.get('selector')!r}, matching lines (whitespace significant):")
+            lines.extend(f"    L{n}|{line[:180]}" for n, line in hit_lines[:10])
+    if not lines:
+        return base
+    excerpt = _bounded_line_block(["Failure-relevant DOM excerpt:"] + lines, 1600)
+    return base.replace("Page text (headings first):", excerpt + "\nPage text (headings first):", 1)
 
 
 _ZERO_WIDTH = re.compile(r"[\u200b\u200c\u200d\ufeff\u00ad]")
@@ -5787,9 +6003,12 @@ def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> 
     vin = build_verifier_input(task, res, spec)
     max_out = 900 if isinstance(res.get("answer"), (dict, list)) else 500
     vj = {}
-    for _ in range(2):
-        v = _llm(model, VERIFIER, vin, what="verify", max_out=max_out, effort=_env_effort("ATLAS_VERIFY_EFFORT", "low"),
-                     tag=f"verify:{task.get('id', '')}")
+    for verify_try in range(2):
+        # Long answer_fields JSON is the common malformed-verdict failure. Keep the first response small,
+        # but give the one retry enough room to finish the required JSON instead of truncating it.
+        retry_max_out = max_out if verify_try == 0 else max_out * 2
+        v = _llm(model, VERIFIER, vin, what="verify", max_out=retry_max_out,
+                 effort=_env_effort("ATLAS_VERIFY_EFFORT", "low"), tag=f"verify:{task.get('id', '')}")
         spend(v, "verify_llm")
         vj = v["json"] if isinstance(v["json"], dict) and v["json"].get("verdict") in ("pass", "fail") else {}
         if vj:
@@ -8338,7 +8557,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 feedback = (f"\n\nA saved script for a similar task ({hit['shape']}) was run with params "
                             f"{json.dumps(params, ensure_ascii=False)} and did not finish this task: {why}\n"
                             f"Its code:\n{_code_of(hit['path'])[:3000]}\nWhat it saw at the end:\n"
-                            f"{observe_text(res, 3000)}\nWrite code for THIS task (reuse what worked).")
+                            f"{_repair_observation_text(task['task'], res, why, 3000)}\nWrite code for THIS task (reuse what worked).")
             elif spec_run:
                 out["spec"]["run_used"] = False
 
@@ -8493,7 +8712,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             if schema_bad:
                 contract_hint += "\nCorrect the returned JSON shape/types exactly; this was checked locally before verification."
         return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}{contract_hint}\n"
-                        f"What the script saw at the end:\n{observe_text(res, 4000)}\nWrite corrected code.")
+                        f"What the script saw at the end:\n{_repair_observation_text(task['task'], res, why, 4000)}\nWrite corrected code.")
 
     def check_fallback(res):
         res["answer"] = clean_answer(res["answer"])
