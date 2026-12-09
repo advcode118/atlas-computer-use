@@ -2251,6 +2251,26 @@ def _row_evidence_fallback_note(selection: dict) -> str:
     return "\n" + "\n".join(lines) + "\n" if lines else ""
 
 
+def _original_goal_verifier_section(task: dict) -> str:
+    """Authoritative parent-goal context for a Compass leaf verifier, when this is a subtask."""
+    try:
+        original = str(task.get("original_goal") or "").strip()
+        leaf_task = str(task.get("task") or "").strip()
+    except AttributeError:
+        return ""
+    if not original or original == leaf_task:
+        return ""
+    if len(original) > 3000:
+        original = original[:2997] + "..."
+    return (
+        "Original user goal (authoritative inclusion/exclusion/membership constraints; "
+        "the leaf task above is only a subtask):" + chr(10)
+        + original + chr(10)
+        + "Apply those constraints when judging records. Fail a row set containing wrong-category items "
+        + "unless the leaf task explicitly says it is collecting a raw superset for later compute filtering "
+        + "and every row carries explicit category/type identity needed for that filter." + chr(10)
+    )
+
 def _legacy_verifier_input(task: dict, res: dict, spec: contract.StepSpec) -> str:
     is_simple = (not absence_candidate(res, spec) and not res.get("evidence")
                  and res.get("computation") is None and not res.get("downloads"))
@@ -2271,6 +2291,7 @@ def _legacy_verifier_input(task: dict, res: dict, spec: contract.StepSpec) -> st
     return ("Task: " + str(task['task']) + chr(10)
             + (f"Start URL: {task['start_url']}" + chr(10) if task.get("start_url") else "")
             + (f"Answer format: {task['answer_format']}" + chr(10) if task.get("answer_format") else "")
+            + _original_goal_verifier_section(task)
             + _contract_prompt(spec, verifier=True) + chr(10) + observe_text(verify_res, limit=limit) + tw)
 
 
@@ -2288,6 +2309,7 @@ def build_verifier_input(task: dict, res: dict, spec: contract.StepSpec | None =
         return ("Task: " + str(task['task']) + chr(10)
                 + (f"Start URL: {task['start_url']}" + chr(10) if task.get("start_url") else "")
                 + (f"Answer format: {task['answer_format']}" + chr(10) if task.get("answer_format") else "")
+                + _original_goal_verifier_section(task)
                 + _contract_prompt(spec, verifier=True) + chr(10) + obs)
     return _legacy_verifier_input(task, res, spec) + _row_evidence_fallback_note(selection)
 
@@ -8033,7 +8055,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                             shape_target_refusal(task["task"], res, ix, ix.get("params") or {}, start_url=start,
                                                  absence_exempt=(warm_absence or {}).get("query")))
             list_completeness_risk = _warm_list_completeness_risk(ix.get("answer_sig") or {}, res)
-            verify_this_run = (bool(always_verify) or bool(list_completeness_risk)
+            verify_this_run = (bool(always_verify) or bool(list_completeness_risk) or bool(spec.original_goal)
                                or (absence_candidate(res, spec) and not warm_absence))
             why = (identity_why
                    or reuse_check(res, site, m, ix, exact=True, verifier_next=verify_this_run, spec=spec))

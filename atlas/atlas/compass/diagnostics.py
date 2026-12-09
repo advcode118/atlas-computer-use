@@ -78,6 +78,7 @@ _FINISH_KINDS = frozenset({
     "no_ok_leaf",
     "ungrounded_literal",
     "subject_mismatch",
+    "membership_mismatch",
     "bad_sources",
 })
 
@@ -305,6 +306,21 @@ def diagnose_finish_refusal(
             repair_hint=(
                 "Fix the @ref path in the finish result so it points at a successful verified leaf output or "
                 f"grounded compute result. Available refs: {refs_text}."
+            ),
+            details=details,
+        )
+
+    if kind == "membership_mismatch":
+        return Diagnostic(
+            failure_class="finish_wiring",
+            recoverable=True,
+            auto_retry_readonly=False,
+            fast_fail_external=False,
+            summary="finish result depends on wrong-category collection rows",
+            repair_hint=(
+                "Filter collection rows to the category named by the original goal in a compute step "
+                "before aggregation. Do not aggregate rows whose explicit kind is outside that category; "
+                f"wrong-category row(s): {', '.join(paths) if paths else 'unknown'}."
             ),
             details=details,
         )
