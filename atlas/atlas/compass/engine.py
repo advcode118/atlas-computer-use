@@ -131,6 +131,11 @@ Planning rules:
 - In `where(rows, field, op, val)`, supported operators are `==`, `!=`, `<`, `<=`, `>`, `>=`, `startswith`,
   `endswith`, `contains`, `in`, `not_in`, and `regex`.
 - Check "already_verified_facts" before planning a leaf. Never ask again for data already verified there.
+- "reusable_verified_leaf_specs" lists leaf steps verified on earlier attempts of this exact goal. When you
+  need the same page data, re-emit that run_step with the identical task text, site, start_url and
+  output_schema: the exact script cache then re-runs it against the live page with zero leaf model calls
+  while re-verifying everything. Never rephrase a leaf you can reuse verbatim; rephrase only when you need
+  different data.
 - "required_output_coverage" is the closure table for the goal's requested output keys. Once every required key
   is covered by a verified fact or grounded compute, compute any remaining derived values and emit finish in that
   same turn. Never re-extract a field that is already verified; use the receipt already in context.
@@ -3073,6 +3078,88 @@ class CompassEngine:
             versions[host] = store.active_version(host)
         return versions
 
+    def _maybe_save_partial_leaf_specs(self) -> None:
+        """Persist verified read-only leaf-step specs even when the run did not complete.
+
+        Full plan records only exist for completed grounded runs. A failed or abstained run can still
+        leave verified leaf steps whose scripts sit in the exact script cache; on a later attempt of
+        this exact goal the planner is shown the specs and can re-emit a leaf verbatim, so exact replay
+        re-verifies the live page with zero leaf model calls instead of paying for a fresh write plus
+        verification. Strictly additive: nothing is ever trusted without re-execution and re-verification,
+        and the same write/audit gates as full plan saving apply.
+        """
+        try:
+            if not self._plan_reuse_enabled or self._plan_reuse_key is None:
+                return
+            if self._run_contains_write_step():
+                return
+            if any(self._receipt_write_or_audit_unsafe(receipt) for receipt in self.receipts):
+                return
+            if any(not audit.get("clean") for audit in self._leaf_attempt_audits):
+                return
+            specs: list[dict[str, Any]] = []
+            for trace in self.traces:
+                if trace.action_type != "run_step" or not isinstance(trace.action, dict):
+                    continue
+                if trace.status != "ok":
+                    continue
+                receipt = trace.receipt if isinstance(trace.receipt, dict) else {}
+                if receipt.get("verified") is not True or not receipt.get("ok"):
+                    continue
+                effect = str(receipt.get("effect_class") or trace.action.get("effect_class") or "read_only")
+                kind = str(trace.action.get("task_kind") or "extract_value")
+                if kind == "mutate" or effect != "read_only":
+                    continue
+                payload = self._canonical_action_payload(trace.action)
+                if payload is None:
+                    continue
+                spec = {key: payload[key] for key in
+                        ("type", "task", "site", "start_url", "task_kind", "effect_class",
+                         "output_schema", "postcondition", "answer_format", "session", "auth_state")
+                        if payload.get(key) not in (None, [], {})}
+                spec["type"] = "run_step"
+                if spec.get("task") and spec.get("start_url"):
+                    specs.append(spec)
+            if not specs:
+                return
+            plan_cache.save_partial(self._plan_reuse_key, specs)
+        except Exception:  # noqa: BLE001 - strictly an optimization, never affects the run
+            return
+
+    def _reusable_partial_leaf_specs(self) -> list[dict[str, Any]]:
+        """Verified leaf specs from earlier attempts of this exact goal/scope, for planner reuse."""
+        try:
+            key_marker = plan_cache.key_digest(self._plan_reuse_key) if self._plan_reuse_key else None
+        except Exception:  # noqa: BLE001
+            return []
+        cached = getattr(self, "_partial_leaf_specs_memo", None)
+        if isinstance(cached, tuple) and cached[0] == key_marker:
+            return list(cached[1])
+        specs: list[dict[str, Any]] = []
+        try:
+            if key_marker and self._plan_reuse_enabled and self._plan_reuse_status != "hit":
+                record = plan_cache.load_partial(self._plan_reuse_key)
+                for spec in (record or {}).get("leaf_specs") or []:
+                    if not isinstance(spec, dict):
+                        continue
+                    # Defense in depth: never suggest a writable or unverifiable leaf shape, whatever
+                    # earlier code or a hand-edited cache file stored.
+                    if str(spec.get("task_kind") or "extract_value") == "mutate":
+                        continue
+                    if str(spec.get("effect_class") or "read_only") != "read_only":
+                        continue
+                    if not spec.get("task") or not spec.get("start_url"):
+                        continue
+                    specs.append({key: spec[key] for key in
+                                  ("task", "site", "start_url", "task_kind", "output_schema",
+                                   "postcondition", "answer_format")
+                                  if spec.get(key) not in (None, [], {})})
+        except Exception:  # noqa: BLE001
+            specs = []
+        specs = specs[:8]
+        self._partial_leaf_specs_memo = (key_marker, specs)
+        return list(specs)
+
     def _maybe_save_plan_record(self) -> None:
         """Persist the verified evidence chain and expose why a completed run was cacheable."""
         self._plan_save_ineligibility = None
@@ -4605,6 +4692,9 @@ class CompassEngine:
             # Turn-1 preload explicit to planners and prompt-cache consumers.
             ctx["site_inventory"] = site_inventory
             ctx["preloaded_site_capabilities"] = site_inventory
+        reusable_leaf_specs = self._reusable_partial_leaf_specs()
+        if reusable_leaf_specs:
+            ctx["reusable_verified_leaf_specs"] = reusable_leaf_specs
         return self._serialize_planner_context(ctx)
 
     def _diagnostic_host(self, host: Any) -> str | None:
@@ -9614,6 +9704,7 @@ class CompassEngine:
             "blocked_hosts": self._blocked_hosts_bounded(),
             "classes": dict(sorted(self._diagnostic_counts.items())),
         }
+        self._maybe_save_partial_leaf_specs()
         return CompassResult(
             status=status,
             result=result,
