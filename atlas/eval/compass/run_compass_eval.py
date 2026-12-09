@@ -60,6 +60,9 @@ EXPECTED_HELDOUT_MANIFEST_SHA256 = "ef39c76ebbfc8e951505002f5352cf6427d136443cd9
 # Held-out-only grading layer: wraps the locked grader's grade_run with stricter checks. The dev suite has no
 # overlay, so dev grading is the locked grade_run itself.
 EXPECTED_HELDOUT_GRADER_SHA256 = "98209cc3215ef32d73bb2ace67678b13367d0a62128aab8a8121ce550e1c8c33"
+EXPECTED_HELDOUT_V7_SUITE_SHA256 = "53604b9b0e612376287aa13b250b7f0258ae204b46d8630500ccc053c3df8db2"
+EXPECTED_HELDOUT_V7_MANIFEST_SHA256 = "6e3dd83c7de58521d9c498136fe1cfb01eb414e68652d58748efe6213e5d20d0"
+EXPECTED_HELDOUT_V7_GRADER_SHA256 = "a28be016ffea4884c547907988375d47361d8105172fee37595f28569cce6445"
 TRUSTED_SUITES: dict[str, dict[str, Any]] = {
     "dev": {
         "directory": HERE,
@@ -89,6 +92,22 @@ TRUSTED_SUITES: dict[str, dict[str, Any]] = {
         "overlay_grader_file": "heldout_grader.py",
         "overlay_grader_sha256": EXPECTED_HELDOUT_GRADER_SHA256,
         "overlay_grader_sha256_pin": "EXPECTED_HELDOUT_GRADER_SHA256",
+    },
+    "heldout_v7": {
+        "directory": HERE.parent / "compass_heldout_v7",
+        "suite_file": "compass_heldout_v7.json",
+        "manifest_file": "compass_heldout_v7.sha256",
+        "grader_file": "triager_grader.py",
+        "grader_directory": HERE,
+        "suite_sha256": EXPECTED_HELDOUT_V7_SUITE_SHA256,
+        "manifest_sha256": EXPECTED_HELDOUT_V7_MANIFEST_SHA256,
+        "grader_sha256": EXPECTED_GRADER_SHA256,
+        "suite_sha256_pin": "EXPECTED_HELDOUT_V7_SUITE_SHA256",
+        "manifest_sha256_pin": "EXPECTED_HELDOUT_V7_MANIFEST_SHA256",
+        "grader_sha256_pin": "EXPECTED_GRADER_SHA256",
+        "overlay_grader_file": "heldout_grader.py",
+        "overlay_grader_sha256": EXPECTED_HELDOUT_V7_GRADER_SHA256,
+        "overlay_grader_sha256_pin": "EXPECTED_HELDOUT_V7_GRADER_SHA256",
     },
 }
 BASELINE_COMMIT = "bf839669fe9ac260fb8c7677724fe4384c548711"
