@@ -8252,8 +8252,14 @@ class CompassEngine:
         if isinstance(value, dict):
             for key, child in value.items():
                 if str(key).casefold() in {"q", "query", "search"}:
-                    yield from CompassEngine._scalar_values(child)
-                yield from CompassEngine._echoed_search_values(child)
+                    if isinstance(child, (str, int, float)) and not isinstance(child, bool):
+                        yield str(child)
+                    elif isinstance(child, (list, tuple)):
+                        for item in child:
+                            if isinstance(item, (str, int, float)) and not isinstance(item, bool):
+                                yield str(item)
+                else:
+                    yield from CompassEngine._echoed_search_values(child)
         elif isinstance(value, (list, tuple)):
             for child in value:
                 yield from CompassEngine._echoed_search_values(child)
@@ -8936,7 +8942,9 @@ class CompassEngine:
                     found.append((raw.casefold(), span))
 
         existence_task = re.search(
-            r"\b(?:whether|if|exists?|found|listed|present|available|absent|missing)\b",
+            r"\b(?:whether|if)\b[^.?;\n]*\b(?:exists?|listed|present|available|found)\b"
+            r"|\b(?:do|does|is|are)\b[^.?;\n]*\b(?:exists?|listed|present|available|found)\b"
+            r"|\b(?:absent|missing|not\s+found|not\s+listed|not\s+present|unavailable)\b",
             goal_text, re.I,
         )
         if existence_task:

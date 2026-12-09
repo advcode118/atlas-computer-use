@@ -4422,6 +4422,17 @@ class ProvenanceEvaluator:
             return "U"
         if not isinstance(rows, (list, tuple)) or not isinstance(result, list):
             return "U"
+        try:
+            path = self._value(args[1])
+            elements = _element_shapes(seq_shape, rows)
+            if len(elements) != len(rows):
+                return "U"
+            for row, element_shape in zip(rows, elements):
+                field_shape = _shape_at(element_shape, _path_parts(row, path))
+                if _shape_leaf_state(field_shape) == "U":
+                    return "U"
+        except Exception:  # noqa: BLE001 - predicate field provenance cannot be established
+            return "U"
         return _selected_element_provenance_shapes(seq_shape, rows, result)
 
     def _where_membership_shape(self, args: list[ast.expr]) -> Any:
@@ -4450,9 +4461,16 @@ class ProvenanceEvaluator:
                 if len(where(rows, path, "==", value)) != 1:
                     return "U"
             selected = where(rows, path, "in", wanted)
+            row_shape = self.shape(args[0])
+            elements = _element_shapes(row_shape, rows)
+            if len(elements) != len(rows):
+                return "U"
+            for row, element_shape in zip(rows, elements):
+                if _shape_leaf_state(_shape_at(element_shape, _path_parts(row, path))) == "U":
+                    return "U"
         except Exception:  # noqa: BLE001 - an unprovable selection is ungrounded
             return "U"
-        return _selected_element_provenance_shapes(self.shape(args[0]), rows, selected)
+        return _selected_element_provenance_shapes(row_shape, rows, selected)
 
     def _sum_shape(self, args: list[ast.expr], keyword_nodes: list[tuple[str | None, ast.expr]],
                    func_inputs: list[Any]) -> Any:
@@ -4675,6 +4693,8 @@ def _selected_element_provenance_shapes(shape: Any, values: list | tuple, select
             return "U"
         matches = [elements[i] for i in indexes]
         out.append(matches[0] if len(matches) == 1 else _all_of(matches))
+    if out and all(not isinstance(shape, (dict, list)) for shape in out):
+        return _all_of(out)
     return out
 
 

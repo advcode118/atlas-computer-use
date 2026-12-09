@@ -69,12 +69,21 @@ def test_mixed_container_ungrounded_part_stays_ungrounded_when_used():
     assert _compute_provenance(engine, rows, "first(where(rows, 'unit', '==', ''))['unit']") == "U"
 
     analysis = evaluate_with_provenance(
-        "where(rows, 'unit', '==', '')",
+        "where(rows, 'quantity', 'contains', 'alpha')",
         {"rows": rows},
         input_provenance={"rows": [{"unit": "U", "quantity": "G"}, {"unit": "G", "quantity": "G"}]},
         input_origins={"rows": _origins()},
     )
-    assert analysis.provenance == [{"unit": "U", "quantity": "G"}]
+    assert analysis.provenance[0]["unit"] == "U"
+    assert analysis.provenance[0]["quantity"] == "G"
+
+    predicate_analysis = evaluate_with_provenance(
+        "where(rows, 'unit', '!=', '')",
+        {"rows": rows},
+        input_provenance={"rows": [{"unit": "U", "quantity": "G"}, {"unit": "G", "quantity": "G"}]},
+        input_origins={"rows": _origins()},
+    )
+    assert predicate_analysis.provenance == "U"
 
 
 def test_len_counts_row_presence_not_every_defaulted_field():
