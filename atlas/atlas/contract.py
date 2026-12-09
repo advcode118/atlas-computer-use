@@ -2398,8 +2398,8 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                 return (f"record {index} field {name!r} must be a non-empty string or number, "
                         f"got {type(value).__name__}")
             if isinstance(value, list) and (declared_type in {"list", "array"} or name in array_fields):
-                if (not value and name not in nonempty_list_fields) or len(value) > 50:
-                    return (f"record {index} field {name!r} list must contain 1..50 non-empty scalar items, "
+                if (not value and name not in nonempty_list_fields) or len(value) > MAX_RECORDS:
+                    return (f"record {index} field {name!r} list must contain 1..{MAX_RECORDS} non-empty scalar items, "
                             f"got {len(value)}")
                 if not value:
                     continue
