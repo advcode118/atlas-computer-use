@@ -2467,6 +2467,12 @@ def _row_evidence_fallback_note(selection: dict) -> str:
     return "\n" + "\n".join(lines) + "\n" if lines else ""
 
 
+def _original_goal_sig(spec) -> str:
+    """Stable digest of the goal a cached script was last verified under ('' when none)."""
+    goal = " ".join(str(getattr(spec, "original_goal", None) or "").split()).casefold()
+    return hashlib.sha256(goal.encode("utf-8")).hexdigest()[:16] if goal else ""
+
+
 def _original_goal_verifier_section(task: dict) -> str:
     """Authoritative parent-goal context for a Compass leaf verifier, when this is a subtask."""
     try:
@@ -7889,6 +7895,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     base_sig = dict(parent_sig)
                 accepted_sig = answer_contract_sig(base_sig, res)
                 accepted_sig["_start_url"] = start or ""
+                accepted_sig["_goal_sig"] = _original_goal_sig(spec)
                 donor_slots = entry.get("slots") or {}
                 non_donor = any(fold((params or {}).get(k)) != fold(v) for k, v in donor_slots.items())
                 if how in ("shape", "shape_http", "intent", "patched") and non_donor:
@@ -7948,6 +7955,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             variant_sig = answer_contract_sig(accepted_answer_sig(parent_sig, res2, raw_before_verify), res2)
             variant_sig["_final_url"] = res2.get("final_url") or ""
             variant_sig["_start_url"] = start or ""
+            variant_sig["_goal_sig"] = _original_goal_sig(spec)
             variant_sig["_url_slot_map"] = (parent_sig.get("_url_slot_map")
                                             or infer_url_slot_map(patch_code, params, variant_sig["_final_url"]))
             reason = url_slot_map_reason(patch_code, params, variant_sig["_final_url"], variant_sig["_url_slot_map"])
@@ -8151,6 +8159,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(raw, res["answer"])}, res)
                     sig["_final_url"] = res.get("final_url") or ""
                     sig["_start_url"] = start or ""
+                    sig["_goal_sig"] = _original_goal_sig(spec)
                     sig["_url_slot_map"] = ((entry.get("answer_sig") or {}).get("_url_slot_map")
                                             or infer_url_slot_map(new_code, entry.get("slots") or params, sig["_final_url"]))
                     reason = url_slot_map_reason(new_code, entry.get("slots") or params, sig["_final_url"],
@@ -8353,7 +8362,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                             shape_target_refusal(task["task"], res, ix, ix.get("params") or {}, start_url=start,
                                                  absence_exempt=(warm_absence or {}).get("query")))
             list_completeness_risk = _warm_list_completeness_risk(ix.get("answer_sig") or {}, res)
-            verify_this_run = (bool(always_verify) or bool(list_completeness_risk) or bool(spec.original_goal)
+            verify_this_run = (bool(always_verify) or bool(list_completeness_risk)
+                               or (bool(spec.original_goal)
+                                   and (ix.get("answer_sig") or {}).get("_goal_sig") != _original_goal_sig(spec))
                                or (absence_candidate(res, spec) and not warm_absence))
             why = (identity_why
                    or reuse_check(res, site, m, ix, exact=True, verifier_next=verify_this_run, spec=spec))
@@ -8669,6 +8680,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}, res)
                     sig["_final_url"] = res.get("final_url") or ""
                     sig["_start_url"] = start or ""
+                    sig["_goal_sig"] = _original_goal_sig(spec)
                     sig["_url_slot_map"] = infer_url_slot_map(code, params, sig["_final_url"])
                     reflection_paths = _donor_slot_reflection_paths(params, res, sig, start)
                     same_start_final = (

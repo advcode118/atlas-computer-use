@@ -498,7 +498,7 @@ def test_answer_fix_identical_lists_do_not_force_verify_but_changed_lists_do():
     assert "outside" in sg.sig_mismatch(sig, rows * 5, exact=True)
 
 
-def _record_replay_env(monkeypatch, tmp_path, replay_rows):
+def _record_replay_env(monkeypatch, tmp_path, replay_rows, original_goal=None, verified_goal=None):
     """Exact-indexed two-row record answer whose replay returns ``replay_rows``."""
     monkeypatch.setenv("ATLAS_HTTP", "0")
     monkeypatch.setattr(store, "DB", tmp_path / "records.db")
@@ -525,6 +525,8 @@ def _record_replay_env(monkeypatch, tmp_path, replay_rows):
     sig = {**sg.answer_contract_sig({**sg.answer_sig(verified_rows),
                                      "fix": sg.answer_fix(verified_rows, verified_rows)}, verified_res),
            "_start_url": start, "_final_url": start}
+    if verified_goal is not None:
+        sig["_goal_sig"] = sg._original_goal_sig(contract.StepSpec(task=task_text, original_goal=verified_goal))
     key = store.save_shape(site, "release rows", "records", {}, str(script), sig, task_text)
     spec = contract.StepSpec.from_task({"task": task_text, "task_kind": "extract_records"})
     contract_key = contract.output_contract_key(spec)
@@ -551,6 +553,8 @@ def _record_replay_env(monkeypatch, tmp_path, replay_rows):
     monkeypatch.setattr(sg.llm, "call", fake_llm)
     task = {"id": "records", "site": site, "start_url": start, "task": task_text,
             "task_kind": "extract_records"}
+    if original_goal is not None:
+        task["original_goal"] = original_goal
     return task, calls
 
 
@@ -632,3 +636,15 @@ def test_http_replay_lookup_uses_effective_mapped_start(monkeypatch):
                           {"base_url": "https://records.test/mapped"}, ix, out, lambda *a: None)
     assert got is None
     assert seen["start_url"] == "https://records.test/mapped"
+
+
+@pytest.mark.parametrize("verified_goal, verify_calls", [("List every runway at KORD.", 0),
+                                                         ("List every helipad at KORD.", 1), (None, 1)])
+def test_exact_replay_reverifies_only_when_the_goal_differs_from_the_verified_one(monkeypatch, tmp_path,
+                                                                                  verified_goal, verify_calls):
+    rows = [{"title": "Alpha", "version": "1"}, {"title": "Beta", "version": "2"}]
+    task, calls = _record_replay_env(monkeypatch, tmp_path, rows, original_goal="List every runway at KORD.",
+                                     verified_goal=verified_goal)
+    got = sg.solve_script(task, "fake", reuse=True, legacy=False)
+    assert got["verified"] is True and got["reuse"] == "exact"
+    assert calls == ["verify"] * verify_calls
