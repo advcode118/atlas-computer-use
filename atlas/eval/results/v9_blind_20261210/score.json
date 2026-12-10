@@ -1,0 +1,172 @@
+{
+  "cold": {
+    "compass": {
+      "tasks": 24,
+      "passed": 24,
+      "wrong": 0,
+      "abstained": 0,
+      "right_but_required_page_not_proven": 0,
+      "median_s": 15.38,
+      "mean_s": 27.67,
+      "median_s_ex_startup": 15.38,
+      "p90_s": 46.66,
+      "usd": 1.3783,
+      "usd_per_task": 0.057429
+    },
+    "playwright_mcp": {
+      "tasks": 24,
+      "passed": 23,
+      "wrong": 0,
+      "abstained": 0,
+      "right_but_required_page_not_proven": 1,
+      "median_s": 21.18,
+      "mean_s": 21.98,
+      "median_s_ex_startup": 19.94,
+      "p90_s": 37.95,
+      "usd": 0.4615,
+      "usd_per_task": 0.019228
+    },
+    "only_compass_passed": 1,
+    "only_pmcp_passed": 0,
+    "p": 1.0,
+    "compass_wins": false
+  },
+  "warm": {
+    "compass": {
+      "tasks": 24,
+      "passed": 24,
+      "wrong": 0,
+      "abstained": 0,
+      "right_but_required_page_not_proven": 0,
+      "median_s": 0.48,
+      "mean_s": 4.47,
+      "median_s_ex_startup": 0.48,
+      "p90_s": 3.12,
+      "usd": 0.0707,
+      "usd_per_task": 0.002948
+    },
+    "playwright_mcp": {
+      "tasks": 24,
+      "passed": 24,
+      "wrong": 0,
+      "abstained": 0,
+      "right_but_required_page_not_proven": 0,
+      "median_s": 19.48,
+      "mean_s": 21.25,
+      "median_s_ex_startup": 18.22,
+      "p90_s": 40.52,
+      "usd": 0.4284,
+      "usd_per_task": 0.017849
+    },
+    "compass_wins": true
+  },
+  "distance": {
+    "wrong_answers": {
+      "value": 0,
+      "goal": 0,
+      "met": true
+    },
+    "abstained": {
+      "value": 0,
+      "goal": 2,
+      "met": true
+    },
+    "passed": {
+      "compass": 24,
+      "playwright_mcp": 24,
+      "vs_playwright_mcp": 0,
+      "browser_use": 24,
+      "vs_browser_use": 0
+    },
+    "warm_vs_playwright_mcp": {
+      "speed_ratio": {
+        "median": 44.917,
+        "mean": 221.098,
+        "undefined": 0,
+        "goal": 20.0,
+        "met": true
+      },
+      "speed_of_medians": 40.583,
+      "speed_of_means": 4.754,
+      "cost_ratio": {
+        "median": 0.278,
+        "mean": 0.278,
+        "undefined": 23,
+        "goal": 20.0,
+        "met": false,
+        "compass_usd": 0.0707,
+        "playwright_mcp_usd": 0.4284
+      }
+    },
+    "cold_time_ratio_vs_playwright_mcp": {
+      "median": 0.726,
+      "mean": 1.259,
+      "goal": 1.0,
+      "met": false
+    }
+  },
+  "secondary": {
+    "label": "secondary",
+    "cold": {
+      "compass": {
+        "tasks": 24,
+        "passed": 24,
+        "wrong": 0,
+        "abstained": 0,
+        "right_but_required_page_not_proven": 0,
+        "median_s": 15.38,
+        "mean_s": 27.67,
+        "median_s_ex_startup": 15.38,
+        "p90_s": 46.66,
+        "usd": 1.3783,
+        "usd_per_task": 0.057429
+      },
+      "browser_use": {
+        "tasks": 24,
+        "passed": 24,
+        "wrong": 0,
+        "abstained": 0,
+        "right_but_required_page_not_proven": 0,
+        "median_s": 21.9,
+        "mean_s": 22.34,
+        "median_s_ex_startup": 21.04,
+        "p90_s": 39.78,
+        "usd": 0.6085,
+        "usd_per_task": 0.025355
+      },
+      "only_compass_passed": 0,
+      "only_browser_use_passed": 0,
+      "p": 1.0,
+      "compass_wins": false
+    },
+    "warm": {
+      "compass": {
+        "tasks": 24,
+        "passed": 24,
+        "wrong": 0,
+        "abstained": 0,
+        "right_but_required_page_not_proven": 0,
+        "median_s": 0.48,
+        "mean_s": 4.47,
+        "median_s_ex_startup": 0.48,
+        "p90_s": 3.12,
+        "usd": 0.0707,
+        "usd_per_task": 0.002948
+      },
+      "browser_use": {
+        "tasks": 24,
+        "passed": 24,
+        "wrong": 0,
+        "abstained": 0,
+        "right_but_required_page_not_proven": 0,
+        "median_s": 21.95,
+        "mean_s": 31.17,
+        "median_s_ex_startup": 21.06,
+        "p90_s": 45.97,
+        "usd": 0.6042,
+        "usd_per_task": 0.025174
+      },
+      "compass_wins": true
+    }
+  }
+}
