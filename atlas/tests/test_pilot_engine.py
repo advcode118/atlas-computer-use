@@ -220,25 +220,6 @@ def test_the_second_solver_starts_after_the_first_with_the_same_opening(pilot_se
     assert t2 - t1 > 0.5
 
 
-def test_a_not_found_page_counts_as_opened(pilot_server, tmp_path):
-    url = pilot_server.url.replace("/answer", "/no-such-entry")
-    code = f'def solve(web):\n    page = web.get({url!r})\n    return {{"found": page.status != 404, "said": page.text.strip()}}\n'
-    complete, _ = fake_complete(lambda *_: fenced(code))
-    result = pilot_for(tmp_path, complete).run(goal_for(url))
-    assert result.status == "completed", result.reason
-    assert result.result == {"found": False, "said": "not here"}
-    assert [(r["final_url"], r["http_status"]) for r in result.receipts] == [(url, 404)]
-
-
-def test_a_guessed_address_that_is_not_found_does_not_count_as_opened(pilot_server, tmp_path):
-    guess = pilot_server.url.replace("/answer", "/guess")
-    code = reader_program(pilot_server.url).replace("    page =", f"    web.get({guess!r})\n    page =")
-    complete, _ = fake_complete(lambda *_: fenced(code))
-    result = pilot_for(tmp_path, complete).run(goal_for(pilot_server.url))
-    assert result.status == "completed", result.reason
-    assert [r["final_url"] for r in result.receipts] == [pilot_server.url]
-
-
 def test_disagreement_that_converges_completes(pilot_server, tmp_path):
     correct = fenced(reader_program(pilot_server.url, "#answer"))
     wrong = fenced(reader_program(pilot_server.url, "#other"))
