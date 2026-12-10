@@ -122,8 +122,11 @@ class AnswerHandler(http.server.BaseHTTPRequestHandler):
         if variant == 1:
             body = (f'<html><body><h1>Answers</h1><div id="answer">{answer}</div>'
                     f'<div id="other">Omega</div></body></html>')
-        else:
+        elif variant == 2:
             body = f'<html><body><h1>Answers changed</h1><section id="fresh-answer">{answer}</section></body></html>'
+        else:
+            body = (f'<html><body><h1>Answers changed</h1><div id="answer">Shadow</div>'
+                    f'<section id="fresh-answer">{answer}</section></body></html>')
         self._send(200, body)
 
 
@@ -296,6 +299,22 @@ def test_changed_page_that_breaks_the_program_is_solved_afresh(pilot_server, tmp
     assert second.result["answer"] != "Alpha"
     assert second.metadata["plan_reuse"] == "stale"
     assert fresh_state["calls"] == 2
+
+
+def test_wrong_live_replay_does_not_block_solving_afresh(pilot_server, tmp_path):
+    correct = fenced(reader_program(pilot_server.url, "#answer"))
+    first_complete, _first_state = fake_complete(lambda _messages, _n: correct)
+    goal = goal_for(pilot_server.url)
+    first = pilot_for(tmp_path, first_complete).run(goal, max_time_s=40)
+    assert first.status == "completed"
+    assert first.result == {"answer": "Alpha"}
+
+    set_answer(pilot_server.server, "Beta", 3)
+    fresh = fenced(reader_program(pilot_server.url, "#fresh-answer"))
+    fresh_complete, _fresh_state = fake_complete(lambda _messages, _n: fresh)
+    second = pilot_for(tmp_path, fresh_complete).run(goal, max_time_s=40)
+    assert second.status == "completed"
+    assert second.result == {"answer": "Beta"}
 
 
 def test_changed_answer_is_never_the_old_answer_and_is_solved_afresh(pilot_server, tmp_path):

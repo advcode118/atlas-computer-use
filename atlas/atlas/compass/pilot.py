@@ -404,14 +404,25 @@ class Pilot:
         if not fields:
             return a, ""
         notes["disagreed_on"] = fields
+        stale = next((s for s in (a, b) if not s.messages), None)
+        if stale:  # the old program cannot be asked again, so a second fresh solver takes its place
+            fresh = Solver("C")
+            self._solve(fresh, goal, opening, approved, deadline, cache, meter)
+            team[:] = [s for s in team if s is not stale] + [fresh]
+            notes["solvers"].append(_summary(fresh))
+            if fresh.answer is None:
+                return None, f"the page changed and only one solver found the new answer ({fresh.stop or fresh.failure})"[:600]
+            a, b = (s for s in team if s.answer is not None)
+            fields = differing(a.answer, b.answer)
+            if not fields:
+                return a, ""
         calls = []
         for me, other in ((a, b), (b, a)):
-            if me.messages:  # a replayed program has no solver behind it to ask again
-                question = DISAGREE.format(
-                    fields="\n".join(f"- {k}: yours {_show(me.answer, k)}; theirs {_show(other.answer, k)}" for k in fields),
-                    program=other.program, rule="keep yours" if me is a else "copy the other solver's wording into yours")
-                me.messages[-1] = {"role": "user", "content": f"{me.messages[-1]['content']}\n\n{question}"}
-                calls.append((self._solve, me, goal, "", approved, deadline, cache, meter, 4))
+            question = DISAGREE.format(
+                fields="\n".join(f"- {k}: yours {_show(me.answer, k)}; theirs {_show(other.answer, k)}" for k in fields),
+                program=other.program, rule="keep yours" if me is a else "copy the other solver's wording into yours")
+            me.messages[-1] = {"role": "user", "content": f"{me.messages[-1]['content']}\n\n{question}"}
+            calls.append((self._solve, me, goal, "", approved, deadline, cache, meter, 4))
         self._together(calls)
         notes["settled"] = [_summary(s) for s in (a, b)]
         if a.answer is None or b.answer is None:
@@ -419,7 +430,7 @@ class Pilot:
         left = differing(a.answer, b.answer)
         if left:
             return None, f"the two solvers still disagree on {left}"
-        return (a if a.messages else b), ""
+        return a, ""
 
     # ---- the result object ------------------------------------------------------------------------------------
     def _result(self, status: str, answer: Any, reason: str | None, pages: list[Page], meter: Meter, started: float,
