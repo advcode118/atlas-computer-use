@@ -69,7 +69,8 @@ One of you misread the wording or the page. For each differing field re-read the
 _COMMON = {"return", "json", "keys", "only", "these", "page", "pages", "with", "that", "this", "from", "open", "object",
            "other", "text", "each", "have", "https", "http", "site", "www", "shown", "count", "number", "string",
            "integer", "exactly", "using", "then", "their", "which", "there", "where", "when", "must", "should", "into"}
-_FILE_ENDINGS = {"html", "htm", "csv", "json", "xml", "txt", "pdf", "php", "py", "js", "md", "zip", "png", "jpg"}
+_FILE_ENDINGS = {"html", "htm", "csv", "json", "xml", "txt", "pdf", "php", "py", "js", "md", "zip", "png", "jpg",
+                 "gz", "bz", "xz", "tgz", "tar"}
 
 
 @dataclass
