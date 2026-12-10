@@ -31,6 +31,14 @@ class FormHandler(http.server.BaseHTTPRequestHandler):
                             "document.body.append('shown')\">Show</button></body></html>")
         elif self.path == "/late":
             self._send(200, "<html><body><script>setTimeout(()=>document.body.append('arrived at last'),900)</script></body></html>")
+        elif self.path == "/selfsend":
+            self._send(200, "<html><body><p>" + "text " * 60 + "</p><script>setTimeout(()=>fetch('/obscure',{method:'POST'}),2000)"
+                            "</script></body></html>")
+        elif self.path == "/flicker":  # the words show, go away while the page settles, and come back with the rest
+            self._send(200, "<html><body><div id=ready style='display:none'>x</div><main><table><tr><td>cell</td></tr></table></main>"
+                            "<p id=s></p><script>const s=document.getElementById('s'); s.textContent='score 3';"
+                            "setTimeout(()=>s.textContent='',150); setTimeout(()=>s.textContent='score 3 final',2500)</script>"
+                            "<p>" + "text " * 60 + "</p></body></html>")
         elif self.path == "/sensor":
             self._send(200, "<html><body><button id=show onclick=\"setTimeout(()=>fetch('/obscure',{method:'POST'}),1000)\">Show"
                             "</button><p>" + "text " * 60 + "</p></body></html>")
@@ -263,14 +271,42 @@ def test_waiting_for_words_returns_the_page_once_they_show(form_server):
     web.close()
 
 
-def test_a_page_sending_something_by_itself_does_not_stop_a_wait(form_server):
-    """The request is still refused; only a step that touches the page can be what asked for it."""
+def test_wait_for_takes_any_selector_but_only_a_visible_match(form_server):
+    web = Web(f"open {form_server.url}/flicker")
+    assert web.get(form_server.url + "/flicker", wait_for="main table").rendered
+    session = web.browser(form_server.url + "/flicker")
+    with pytest.raises(PageError, match="did not show up"):
+        session.wait_for("#ready", 300)
+    web.close()
+
+
+def test_words_that_vanish_again_are_waited_for_until_they_stay(form_server):
+    web = Web(f"open {form_server.url}/flicker")
+    page = web.get(form_server.url + "/flicker", wait_for="score 3")
+    assert "score 3" in page.text and "final" in page.text
+    web.close()
+
+
+def test_a_page_sending_something_by_itself_is_refused_but_does_not_stop_a_wait(form_server):
+    web = Web(f"open {form_server.url}/selfsend")
+    session = web.browser(form_server.url + "/selfsend")
+    try:
+        session.wait(2500)
+        assert any("/obscure" in b for b in web.blocked)
+        with form_server.server.lock:
+            assert form_server.server.posts == []
+    finally:
+        session.close()
+        web.close()
+
+
+def test_a_refused_send_that_comes_late_after_a_click_is_reported_by_the_next_step(form_server):
     web = Web(f"open {form_server.url}/sensor")
     session = web.browser(form_server.url + "/sensor")
     try:
         session.click("#show")
-        session.wait(700)
-        assert any("/obscure" in b for b in web.blocked)
+        with pytest.raises(NeedsApproval, match="/obscure"):
+            session.wait(1500)
         with form_server.server.lock:
             assert form_server.server.posts == []
     finally:
