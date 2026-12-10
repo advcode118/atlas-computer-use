@@ -206,6 +206,16 @@ def test_two_agreeing_solvers_complete(pilot_server, tmp_path):
     assert result.metadata["plan_save"] == "saved"
 
 
+def test_a_not_found_page_counts_as_opened(pilot_server, tmp_path):
+    url = pilot_server.url.replace("/answer", "/no-such-entry")
+    code = f'def solve(web):\n    page = web.get({url!r})\n    return {{"found": page.status != 404, "said": page.text.strip()}}\n'
+    complete, _ = fake_complete(lambda *_: fenced(code))
+    result = pilot_for(tmp_path, complete).run(goal_for(url))
+    assert result.status == "completed", result.reason
+    assert result.result == {"found": False, "said": "not here"}
+    assert [(r["final_url"], r["http_status"]) for r in result.receipts] == [(url, 404)]
+
+
 def test_disagreement_that_converges_completes(pilot_server, tmp_path):
     correct = fenced(reader_program(pilot_server.url, "#answer"))
     wrong = fenced(reader_program(pilot_server.url, "#other"))

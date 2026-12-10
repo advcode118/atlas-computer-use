@@ -496,7 +496,7 @@ class Pilot:
             "host": urlsplit(p.url).hostname, "final_url": p.url, "visited_urls": list(dict.fromkeys([p.asked, p.url])),
             "http_status": p.status, "opened_with": "browser" if p.rendered else "get", "page_title": p.title,
             "page_text_excerpt": p.evidence[:300_000],
-        } for p in pages if p.status < 400]
+        } for p in pages if p.status < 400 or p.status in (404, 410)]  # "not found" is a page that answers too
         return CompassResult(
             status=status, result=answer, reason=reason, receipts=receipts, leaf_llm_calls=float(meter.calls),
             leaf_usd=round(meter.usd, 6), leaf_usd_held=round(meter.held, 6), latency_s=time.monotonic() - started,
