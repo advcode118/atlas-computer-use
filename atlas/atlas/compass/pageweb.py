@@ -277,8 +277,11 @@ def _http_client() -> httpx.Client:
     with _CLIENT_LOCK:
         if _CLIENT is None:
             _CLIENT = httpx.Client(
-                http2=True, follow_redirects=True, timeout=httpx.Timeout(25.0, connect=8.0),
-                limits=httpx.Limits(max_connections=64, max_keepalive_connections=64, keepalive_expiry=120.0),
+                # IPv4 only: a site with a dead IPv6 route costs 20 s per first connection. The browser covers the rest.
+                transport=httpx.HTTPTransport(
+                    http2=True, local_address="0.0.0.0",
+                    limits=httpx.Limits(max_connections=64, max_keepalive_connections=64, keepalive_expiry=120.0)),
+                follow_redirects=True, timeout=httpx.Timeout(25.0, connect=6.0),
                 headers={"User-Agent": UA, "Accept-Language": "en-GB,en;q=0.9",
                          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"})
         return _CLIENT
