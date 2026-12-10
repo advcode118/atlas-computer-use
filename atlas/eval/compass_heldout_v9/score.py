@@ -65,9 +65,9 @@ def stats(rows: dict[str, dict]) -> dict:
         "tasks": len(rows), "passed": kinds.count("pass"), "wrong": kinds.count("wrong"),
         "abstained": kinds.count("abstained"),
         "right_but_required_page_not_proven": kinds.count("right_but_required_page_not_proven"),
-        "median_s": round(statistics.median(walls), 1), "mean_s": round(statistics.mean(walls), 1),
-        "median_s_ex_startup": round(statistics.median(without_startup), 1),
-        "p90_s": round(walls[min(len(walls) - 1, int(0.9 * len(walls)))], 1),
+        "median_s": round(statistics.median(walls), 2), "mean_s": round(statistics.mean(walls), 2),
+        "median_s_ex_startup": round(statistics.median(without_startup), 2),
+        "p90_s": round(walls[min(len(walls) - 1, int(0.9 * len(walls)))], 2),
         "usd": round(usd, 4),
         "usd_per_task": round(usd / len(rows), 6),
     }
@@ -141,6 +141,9 @@ def distance(compass: dict, pmcp: dict, browser_use: dict | None = None) -> dict
         "passed": passed,
         "warm_vs_playwright_mcp": {
             "speed_ratio": speed,
+            # The plain reading, less flattering than averaging per-task ratios: their median over ours, their mean over ours.
+            "speed_of_medians": ratio(warm_p["median_s"], warm_c["median_s"]),
+            "speed_of_means": ratio(warm_p["mean_s"], warm_c["mean_s"]),
             "cost_ratio": cost,
         },
         "cold_time_ratio_vs_playwright_mcp": {
