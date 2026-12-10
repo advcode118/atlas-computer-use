@@ -57,6 +57,12 @@ Rules for solve:
 - If something asked for does not exist on the site, prove it on the page (search result count, full listing) and return what the question says to return then.
 - Start the code with a comment `# reading:` that says in one or two lines how you read any wording that could be taken two ways.'''
 
+MAY_NEED_APPROVAL = """
+
+Wording in this question ({why!r}) may ask you to send, buy, book, post, delete or submit something, and the user has
+not approved that. If that is what it asks for, reply only: APPROVAL_REQUIRED: <why>. If the word is only a name in it
+(a field, a heading, a sort order), answer normally. Pages can only be read here; web.browser is off."""
+
 DISAGREE = '''Another solver, working alone on the same question, got a different answer.
 Fields that differ:
 {fields}
@@ -94,6 +100,7 @@ class Meter:
     usd: float = 0.0
     held: float = 0.0
     model_s: float = 0.0
+    read_only: bool = False
     lock: Any = field(default_factory=threading.Lock)
 
 
@@ -232,14 +239,18 @@ class Pilot:
         started = time.monotonic()
         meter, notes = Meter(), {"engine": "pilot", "effort": self.effort}
         deadline = started + max_time_s
-        if not commit_approved and (why := external_commit_intent(goal)):
-            return self._result("approval_required", None, f"needs the user's approval: {why}", [], meter, started, notes)
+        # A word that may mean an action puts the whole run in read-only mode: nothing can be clicked, typed or sent.
+        # Whether the question really asks for an action is then read from its meaning, not from the word.
+        suspicious = "" if commit_approved else external_commit_intent(goal) or ""
         key = self.programs.key(goal, commit_approved)
         saved = self.programs.load(key)
+        if saved and saved.get("stop"):
+            notes["plan_reuse"] = "hit"
+            return self._result("approval_required", None, saved["stop"], [], meter, started, notes)
         hint = ""
         seed: Solver | None = None
         if saved:
-            replay = self._replay(goal, saved, commit_approved, deadline)
+            replay = self._replay(goal, saved, commit_approved, deadline, bool(suspicious))
             notes["replay"] = {"seconds": round(replay.seconds, 3), "error": replay.error[:300]}
             if replay.has_value and not replay.error and not differing(plain(replay.value), saved["answer"]):
                 notes["plan_reuse"] = "hit"
@@ -262,6 +273,9 @@ class Pilot:
         room = max(5000, 36000 // max(1, len(first)))
         opening = (f"Question:\n{goal}\n\nPages already opened (opening them again costs nothing):\n"
                    + ("\n\n".join(digest(p, goal, room) for p in first) or "(none could be opened)") + hint)
+        if suspicious:
+            meter.read_only = True
+            opening += MAY_NEED_APPROVAL.format(why=suspicious)
 
         team = [Solver(chr(65 + i)) for i in range(self.solvers - (1 if seed else 0))]
         self._together([(self._solve, s, goal, opening, commit_approved, deadline, cache, meter) for s in team])
@@ -272,6 +286,8 @@ class Pilot:
         pages = _unique([*first, *(p for s in team for p in s.pages)])
         if winner is None:
             status = "approval_required" if why.startswith("APPROVAL_REQUIRED") else "abstained"
+            if status == "approval_required":  # stopping is always safe to repeat
+                self.programs.save(key, {"version": VERSION, "goal": goal, "stop": why, "saved_at": time.time()})
             return self._result(status, None, why, pages, meter, started, notes)
         self.programs.save(key, {
             "version": VERSION, "goal": goal, "program": winner.program, "answer": winner.answer,
@@ -289,8 +305,9 @@ class Pilot:
                 job.result()
 
     # ---- repeat visit ------------------------------------------------------------------------------------------
-    def _replay(self, goal: str, saved: dict, approved: bool, deadline: float) -> progrun.Run:
-        web = Web(goal, commit_approved=approved, deadline=deadline, needs_browser=saved.get("needs_browser") or ())
+    def _replay(self, goal: str, saved: dict, approved: bool, deadline: float, read_only: bool) -> progrun.Run:
+        web = Web(goal, commit_approved=approved, deadline=deadline, needs_browser=saved.get("needs_browser") or (),
+                  read_only=read_only)
         for url in saved.get("urls") or []:  # start every page of last time at once; the program then finds them open
             threading.Thread(target=_quiet, args=(web.get, url), daemon=True).start()
         run = progrun.run(saved["program"], web, timeout_s=min(90.0, max(1.0, deadline - time.monotonic())))
@@ -303,7 +320,7 @@ class Pilot:
 
     # ---- first visit -------------------------------------------------------------------------------------------
     def _first_look(self, goal: str, approved: bool, deadline: float, cache: dict) -> list[Page]:
-        web = Web(goal, commit_approved=approved, deadline=deadline, cache=cache)
+        web = Web(goal, commit_approved=approved, deadline=deadline, cache=cache, read_only=True)
         urls = goal_urls(goal)[:12]
         threads = [threading.Thread(target=_quiet, args=(web.get, u), daemon=True) for u in urls]
         for t in threads:
@@ -351,7 +368,7 @@ class Pilot:
                 s.said(reply[:2000] or "(empty)", "Reply with one ```python block.")
                 continue
             code = block.group(1)
-            web = Web(goal, commit_approved=approved, deadline=deadline, cache=cache)
+            web = Web(goal, commit_approved=approved, deadline=deadline, cache=cache, read_only=meter.read_only)
             run = progrun.run(code, web, timeout_s=min(75.0, max(1.0, deadline - time.monotonic())))
             s.pages = _unique([*s.pages, *web.opened])
             threading.Thread(target=web.close, daemon=True).start()
@@ -384,10 +401,12 @@ class Pilot:
                meter: Meter, notes: dict) -> tuple[Solver | None, str]:
         """The solver whose answer stands, or None and why there is no answer."""
         done = [s for s in team if s.answer is not None]
+        stops = [s.stop for s in team if s.stop]
+        approval = [x for x in stops if x.startswith("APPROVAL_REQUIRED")]
+        if approval and (meter.read_only or not done):  # with a suspicious wording, one solver's stop is enough
+            return None, approval[0]
         if not done:
-            stops = [s.stop for s in team if s.stop]
-            approval = [x for x in stops if x.startswith("APPROVAL_REQUIRED")]
-            return None, (approval or stops or [s.failure for s in team] or ["no answer"])[0]
+            return None, (stops or [s.failure for s in team] or ["no answer"])[0]
         if len(team) == 1:
             return done[0], ""
         if len(done) == 1:

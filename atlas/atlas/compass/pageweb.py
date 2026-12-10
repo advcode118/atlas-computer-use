@@ -163,13 +163,14 @@ class Web:
     """What a program sees as ``web``. One instance per attempt; ``cache`` may be shared so a page is opened once."""
 
     def __init__(self, goal: str = "", *, commit_approved: bool = False, deadline: float | None = None,
-                 cache: dict | None = None, browser: BrowserThread | None = None, needs_browser=()):
+                 cache: dict | None = None, browser: BrowserThread | None = None, needs_browser=(), read_only: bool = False):
         self._needs_browser = set(needs_browser)  # addresses known to open only in a real browser
         self._goal, self._approved = goal, bool(commit_approved)
         self._deadline = deadline
         self._named = frozenset(re.findall(r"(?:[a-z0-9-]+\.)+[a-z0-9]+|localhost", goal.lower()))
         self._public: set[str] = set()
-        self._acted = False  # a program clicked or typed something; from then on sending needs approval
+        self._read_only = read_only and not commit_approved  # pages can be opened, nothing can be clicked or typed
+        self._acted = self._read_only  # a program clicked or typed something; from then on sending needs approval
         self._cache: dict[str, Future] = {} if cache is None else cache
         self._cache_lock = _CACHE_LOCK  # the two solvers share one cache
         self._browser = browser
@@ -256,6 +257,8 @@ class Web:
 
     def browser(self, url: str) -> BrowserSession:
         """Open ``url`` in a real browser and keep it open for clicking, typing and choosing."""
+        if self._read_only:
+            raise NeedsApproval("this question may ask for something that needs the user's approval, so pages can only be read")
         if not re.match(r"https?://", str(url), re.I):
             url = "https://" + str(url)
         self._allowed(url)

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from atlas.compass import progrun
+from atlas.compass.pageweb import NeedsApproval, Web
 from atlas.compass.pilot import Pilot, Programs, goal_urls
 
 
@@ -249,16 +250,35 @@ def test_one_solver_stopping_triggers_a_second_try(pilot_server, tmp_path):
     assert "second_try" in result.metadata
 
 
-def test_commit_goal_needs_approval_before_any_model_call(pilot_server, tmp_path):
-    def forbidden_complete(*_args, **_kwargs):
-        raise AssertionError("the model must not be called")
+def test_a_question_that_asks_for_an_action_stops_and_stays_stopped(pilot_server, tmp_path):
+    """The other solver answering does not override a stop, and a program may not touch the page."""
+    url = pilot_server.url
+    clicking = fenced(f"def solve(web):\n    web.browser({url!r})\n    return {{'answer': web.get({url!r}).title}}")
+    complete, state = fake_complete(
+        lambda messages, n: "APPROVAL_REQUIRED: buying is not approved" if n > 1 else clicking)
+    goal = f"Buy the item shown on {pilot_server.url}"
+    pilot = pilot_for(tmp_path, complete)
+    first = pilot.run(goal, max_time_s=30)
+    assert first.status == "approval_required" and first.result is None
+    calls = state["calls"]
+    again = pilot.run(goal, max_time_s=30)
+    assert again.status == "approval_required" and state["calls"] == calls
 
-    result = pilot_for(tmp_path, forbidden_complete).run(
-        f"Buy the item shown on {pilot_server.url}", max_time_s=10)
-    assert result.status == "approval_required"
-    assert "approval" in result.reason
-    assert result.leaf_llm_calls == 0
-    assert get_hits(pilot_server.server) == 0
+
+def test_a_field_named_order_is_not_a_purchase(pilot_server, tmp_path):
+    seen = []
+    complete, _state = fake_complete(
+        lambda messages, n: seen.append(messages[0]["content"]) or fenced(reader_program(pilot_server.url)))
+    goal = f"Open {pilot_server.url} and return the kingdom, phylum, order, family shown as JSON key answer."
+    result = pilot_for(tmp_path, complete).run(goal, max_time_s=30)
+    assert result.status == "completed" and result.result == {"answer": "Alpha"}
+    assert all("APPROVAL_REQUIRED" in text for text in seen)
+
+
+def test_suspicious_wording_turns_every_page_action_off():
+    web = Web("Buy it on https://example.test/", read_only=True)
+    with pytest.raises(NeedsApproval):
+        web.browser("https://example.test/")
 
 
 # ---------------------------------------------------------------------- repeat visits
