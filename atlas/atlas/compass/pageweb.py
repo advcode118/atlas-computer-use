@@ -207,15 +207,18 @@ class Web:
                 self.opened.append(page)
         return page
 
-    def get(self, url: str, render: bool = False) -> Page:
-        """Open ``url`` and return its Page. ``render=True`` forces a real browser."""
+    def get(self, url: str, render: bool = False, wait_for: str = "") -> Page:
+        """Open ``url`` and return its Page. ``render=True`` forces a real browser.
+
+        ``wait_for``: words (or a CSS selector) the page must show; a browser is used when the plain page lacks them.
+        """
         url = str(url).strip()
         if not re.match(r"https?://", url, re.I):
             url = "https://" + url.lstrip("/")
         url = url.split("#", 1)[0]
         self._allowed(url)
         render = render or url in self._needs_browser
-        key = ("r:" if render else "") + url
+        key = ("r:" if render else "") + url + (f"\n{wait_for}" if wait_for else "")
         with self._cache_lock:
             future = self._cache.get(key)
             mine = future is None
@@ -223,8 +226,9 @@ class Web:
                 future = self._cache[key] = Future()
         if mine:
             try:
-                page = self._open(url, render)
-                if page.rendered and not render:
+                page = self._open(url, render, wait_for)
+                page.wait_for = wait_for
+                if page.rendered and not render and not wait_for:
                     with self._cache_lock:
                         self._cache.setdefault("r:" + url, future)
                 future.set_result(page)
@@ -235,7 +239,7 @@ class Web:
         page = future.result(timeout=self._left(60.0))
         return self._log(page)
 
-    def get_many(self, urls, render: bool = False) -> list[Page]:
+    def get_many(self, urls, render: bool = False, wait_for: str = "") -> list[Page]:
         """Open several addresses at the same time, in order. A failure raises for the first failing one."""
         urls = [str(u) for u in urls][:200]
         results: list = [None] * len(urls)
@@ -244,7 +248,7 @@ class Web:
         def one(i: int, u: str) -> None:
             with gate:
                 try:
-                    results[i] = self.get(u, render)
+                    results[i] = self.get(u, render, wait_for)
                 except BaseException as exc:  # noqa: BLE001 - re-raised below in the caller's thread
                     results[i] = exc
 
@@ -276,7 +280,7 @@ class Web:
                 pass
         self._sessions = []
 
-    def _open(self, url: str, render: bool) -> Page:
+    def _open(self, url: str, render: bool, wait_for: str = "") -> Page:
         plain: Page | None = None
         problem = ""
         if not render:
@@ -288,12 +292,12 @@ class Web:
                     problem = f"{type(exc).__name__}: {exc}"
                     if attempt == 0:
                         time.sleep(0.3)
-            if plain is not None and not _needs_browser(plain):
+            if plain is not None and not _needs_browser(plain) and (not wait_for or _shown(wait_for, plain.text)):
                 return plain
         try:
-            return self._rendered(url)
+            return self._rendered(url, wait_for)
         except Exception as exc:
-            if plain is not None:
+            if plain is not None and not wait_for:
                 return plain
             raise PageError(f"could not open {url}: {problem or exc}") from exc
 
@@ -311,15 +315,18 @@ class Web:
             return Page(url, str(r.url), r.status_code, ctype, _decode(raw, ctype),
                         hops=[str(h.url) for h in r.history])
 
-    def _rendered(self, url: str) -> Page:
+    def _rendered(self, url: str, wait_for: str = "") -> Page:
         thread = self._browser or BrowserThread.shared()
 
         def work(browser) -> Page:
             context = _context(browser, self)
             try:
                 tab = context.new_page()
+                busy = _loading(tab)
                 response = tab.goto(url, wait_until="domcontentloaded", timeout=self._left(25.0) * 1000)
-                _settle(tab)
+                if wait_for:
+                    _appears(tab, wait_for, self._left(20.0))
+                _settle(tab, busy)
                 return _snapshot(tab, url, response)
             finally:
                 context.close()
@@ -397,15 +404,56 @@ def _other_site(request) -> bool:
     return bool(page) and registrable(page) != registrable(urlsplit(request.url).hostname or "")
 
 
-def _settle(tab, quiet_ms: int = 300, most_s: float = 6.0) -> None:
-    """Wait until the visible text stops growing, at most ``most_s``; less when the document has fully loaded."""
-    end, last, since = time.monotonic() + most_s, -1, time.monotonic()
+def _loading(tab) -> set:
+    """The data requests a page is still waiting for, kept up to date while it is open."""
+    busy: set = set()
+
+    def begun(request):
+        if request.resource_type in ("xhr", "fetch"):
+            busy.add(request)
+    tab.on("request", begun)
+    tab.on("requestfinished", lambda request: busy.discard(request))
+    tab.on("requestfailed", lambda request: busy.discard(request))
+    return busy
+
+
+def _shown(what: str, text: str) -> bool:
+    return squash(what).casefold() in squash(text).casefold()
+
+
+def _appears(tab, what: str, most_s: float) -> None:
+    """Wait until the page shows these words, or has an element for this CSS selector."""
+    end = time.monotonic() + most_s
+    selector = bool(re.search(r"^[#.\[]|^[a-z]+[#.\[]|>", what))
+    while True:
+        if _shown(what, tab.evaluate("() => document.body ? document.body.innerText : ''")):
+            return
+        if selector:
+            try:
+                if tab.locator(what).count():
+                    return
+            except Exception:  # noqa: BLE001 - not a selector after all
+                selector = False
+        if time.monotonic() > end:
+            raise PageError(f"{what!r} did not show up on {tab.url}")
+        tab.wait_for_timeout(100)
+
+
+def _settle(tab, busy: set | None = None, quiet_ms: int = 300, most_s: float = 6.0) -> None:
+    """Wait until the visible text stops growing, at most ``most_s``; less when the document has fully loaded.
+
+    A page that is still fetching data gets up to 3.5 s for it.
+    """
+    started = time.monotonic()
+    end, last, since = started + most_s, -1, started
     while time.monotonic() < end:
         size, loaded = tab.evaluate("() => [document.body ? document.body.innerText.length : 0, "
                                     "document.readyState === 'complete']")
         now = time.monotonic()
         if size != last:
             last, since = size, now
+        elif busy and now - started < 3.5:
+            pass
         elif size > 200 and (now - since) * 1000 >= (quiet_ms / 2 if loaded and size > 2000 else quiet_ms):
             return
         tab.wait_for_timeout(50)
@@ -433,8 +481,9 @@ class BrowserSession:
         def start(browser):
             self._context = _context(browser, web)
             self._tab = self._context.new_page()
+            self._busy = _loading(self._tab)
             self._response = self._tab.goto(url, wait_until="domcontentloaded", timeout=web._left(25.0) * 1000)
-            _settle(self._tab)
+            _settle(self._tab, self._busy)
             return _snapshot(self._tab, url, self._response)
         web._log(self._run(start))
 
@@ -455,9 +504,11 @@ class BrowserSession:
                 return found.first
         raise PageError(f"nothing on {tab.url} matches {target!r}")
 
-    def _act(self, do):
+    def _act(self, do, acts: bool = True):
+        """Do one step and let the page react. Only a step that touches the page can be what asks to send something."""
         before = len(self._web.blocked)
-        self._web._acted = True
+        if acts:
+            self._web._acted = True
 
         def work(_browser):
             do()
@@ -466,9 +517,9 @@ class BrowserSession:
                 self._tab.wait_for_load_state("domcontentloaded", timeout=15000)
             except Exception:  # noqa: BLE001 - a slow page is still readable
                 pass
-            _settle(self._tab)
+            _settle(self._tab, self._busy)
         self._run(work)
-        if len(self._web.blocked) > before:
+        if acts and len(self._web.blocked) > before:
             raise NeedsApproval(f"this step sends data and needs the user's approval: {self._web.blocked[-1]}")
         return self
 
@@ -498,14 +549,18 @@ class BrowserSession:
             for _ in range(min(int(times), 40)):
                 self._tab.mouse.wheel(0, 4000)
                 self._tab.wait_for_timeout(250)
-        return self._act(do)
+        return self._act(do, acts=False)
 
     def wait(self, ms: int = 1000):
-        return self._act(lambda: self._tab.wait_for_timeout(min(int(ms), 8000)))
+        return self._act(lambda: self._tab.wait_for_timeout(min(int(ms), 8000)), acts=False)
+
+    def wait_for(self, what: str, ms: int = 10000):
+        """Wait until the page shows these words or this selector; fails when it does not."""
+        return self._act(lambda: _appears(self._tab, str(what), min(int(ms), 25000) / 1000), acts=False)
 
     def go(self, url: str):
         self._web._allowed(url)
-        return self._act(lambda: self._tab.goto(url, wait_until="domcontentloaded", timeout=25000))
+        return self._act(lambda: self._tab.goto(url, wait_until="domcontentloaded", timeout=25000), acts=False)
 
     def page(self) -> Page:
         return self._web._log(self._run(lambda _b: _snapshot(self._tab, self._asked, None)))

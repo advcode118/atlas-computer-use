@@ -14,7 +14,7 @@ class FakeWeb:
     def __init__(self):
         self.opened = []
 
-    def get_many(self, urls, render=False):
+    def get_many(self, urls, render=False, wait_for=""):
         pages = [Page(u, u, 200, "text/html", f"<title>T</title><p>{u}</p>") for u in urls]
         self.opened += pages
         return pages

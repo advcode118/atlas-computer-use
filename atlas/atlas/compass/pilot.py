@@ -39,13 +39,13 @@ You get the question and a digest of the pages it names. Reply with exactly one 
 - If the pages truly cannot give the answer, reply only: CANNOT_ANSWER: <why>
 
 Available in code (no other imports, no files):
-web.get(url, render=False) -> Page. render=True uses a real browser (only for pages whose content is built by script).
-web.get_many([urls]) -> [Page], opened at the same time. Always use it for several pages.
+web.get(url, render=False, wait_for="") -> Page. render=True uses a real browser (only for pages whose content is built by script). wait_for="words or CSS selector" returns as soon as the page shows them, for content that comes in late.
+web.get_many([urls], render=False, wait_for="") -> [Page], opened at the same time. Always use it for several pages.
 Page: .url .status .title .text (visible text, one block per line, table cells joined by " | ") .lines .html .links [(text, absolute_url)]
   .tables [Table] (.caption .header [str] .rows [[str]] .grid all rows .dicts() [{header: cell}]; spans are filled in)
   .soup (BeautifulSoup, lxml) .select(css) .json() .ld_json() .csv(delimiter) -> [dict] .csv_rows(delimiter) -> [[str]]
   .find(regex, before=150, after=400, limit=5) and .find_html(regex, ...) -> matching snippets, for looking around
-web.browser(url) -> session for search boxes, filters, "load more": s.fill(target, value) s.choose(target, option) s.check(target) s.click(target) s.press("Enter") s.scroll() s.wait(ms) s.go(url) s.page() -> Page now shown. target = CSS selector, label or visible text.
+web.browser(url) -> session for search boxes, filters, "load more": s.fill(target, value) s.choose(target, option) s.check(target) s.click(target) s.press("Enter") s.scroll() s.wait_for("words or selector") (better than s.wait(ms)) s.go(url) s.page() -> Page now shown. target = CSS selector, label or visible text.
 Modules: re json math statistics itertools functools collections datetime decimal fractions html unicodedata urllib.parse
 
 Rules for solve:
@@ -325,6 +325,7 @@ class Pilot:
         self.programs.save(key, {
             "version": VERSION, "goal": goal, "program": winner.program, "answer": winner.answer,
             "urls": list(dict.fromkeys(p.asked for p in _unique([*first, *winner.pages]))),
+            "wait_for": {p.asked: p.wait_for for p in _unique([*first, *winner.pages]) if p.wait_for},
             "needs_browser": sorted({p.asked for p in _unique([*first, *winner.pages]) if p.rendered}),
             "sites": sorted(sites | {registrable(urlsplit(p.url).hostname or "") for p in winner.pages}),
             "saved_at": time.time()})
@@ -341,8 +342,9 @@ class Pilot:
     def _replay(self, goal: str, saved: dict, approved: bool, deadline: float, read_only: bool) -> progrun.Run:
         web = Web(goal, commit_approved=approved, deadline=deadline, needs_browser=saved.get("needs_browser") or (),
                   read_only=read_only)
+        late = saved.get("wait_for") or {}
         for url in saved.get("urls") or []:  # start every page of last time at once; the program then finds them open
-            threading.Thread(target=_quiet, args=(web.get, url), daemon=True).start()
+            threading.Thread(target=_quiet, args=(web.get, url, False, late.get(url, "")), daemon=True).start()
         run = progrun.run(saved["program"], web, timeout_s=min(90.0, max(1.0, deadline - time.monotonic())))
         if run.has_value:
             for url in goal_urls(goal)[:12]:  # the pages the goal names are part of the visit even if unused
