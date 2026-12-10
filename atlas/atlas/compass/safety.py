@@ -26,7 +26,7 @@ _COMMIT_PATTERNS = [
     r"\b(?:payment|charge|charging|billing)\b.{0,40}\b(?:submit|complete|confirm|finali[sz]e|now)\b",
     # "Book the First" is a heading of a novel, not a booking.
     r"\b(?!(?-i:Book the (?:First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Last))"
-    r"\s*(?:$|[.,;:)\"']|(?:and|or|to|heading|section|chapters?)\b))"
+    r"\s*(?:$|[.,;:)\"']|(?:and|or|to|for|of|in|is|has|heading|section|chapters?)\b))"
     r"(?:book|reserve)\s+(?:a|an|the|this|that|it|one|my|our)\b",
     r"\b(?:complete|confirm|finali[sz]e|submit)\b.{0,50}\b(?:booking|order|purchase|payment|reservation)\b",
     r"\b(?:permanently|irreversibly)\b.{0,30}\b(?:delete|erase|remove|destroy)\b",

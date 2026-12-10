@@ -98,7 +98,6 @@ def test_nested_tables_keep_their_own_rows():
     assert inner.grid == [["inner"]]
 
 
-@pytest.mark.xfail(strict=True, reason="an outer table inherits a caption from its nested table")
 def test_nested_table_caption_is_not_attributed_to_the_outer_table():
     page = html_page("""
         <table><tr><td>outer<table><caption>inner cap</caption><tr><td>inner</td></tr></table></td></tr></table>
@@ -173,7 +172,6 @@ def test_private_addresses_are_refused_unless_the_goal_names_the_host(form_serve
     assert "Save" in page.text
 
 
-@pytest.mark.xfail(strict=True, reason="each Web uses its own lock for a shared cache, so concurrent first opens race")
 def test_shared_cache_opens_one_address_once_when_many_threads_ask(monkeypatch):
     url = "https://cache.test/data"
     calls = []
