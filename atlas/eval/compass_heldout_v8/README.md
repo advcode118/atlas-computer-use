@@ -2,7 +2,7 @@
 
 24 new tasks, written by an independent agent that worked on nothing in Compass. A second agent that saw only the goal
 texts solved them; `pick.py` then took the first candidates of each slot whose solution passed the same grader the arms
-face. Nobody working on Compass has read the goals or the keys before the run. `compass_heldout_v8.sha256` pins the
+face. Of 32 candidates 28 qualified; the medium tier was one short, so it was topped up with the next large task. Nobody working on Compass has read the goals or the keys before the run. `compass_heldout_v8.sha256` pins the
 tasks, the frozen grader and the v8 overlay.
 
 **Arms.** All use `gpt-6.1-sol` at medium effort, 300 s hard limit per task, the same grader, one process per arm, the
