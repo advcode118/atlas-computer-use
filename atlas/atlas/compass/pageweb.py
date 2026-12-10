@@ -324,13 +324,11 @@ class Web:
                 tab = context.new_page()
                 busy = _loading(tab)
                 response = tab.goto(url, wait_until="domcontentloaded", timeout=self._left(25.0) * 1000)
-                end = time.monotonic() + self._left(20.0)
-                while True:
-                    if wait_for:
-                        _appears(tab, wait_for, end - time.monotonic())
+                if wait_for:
+                    _stays(tab, wait_for, self._left(20.0), busy)
+                else:
                     _settle(tab, busy)
-                    if not wait_for or _there(tab, wait_for):
-                        return _snapshot(tab, url, response)
+                return _snapshot(tab, url, response)
             finally:
                 context.close()
         try:
@@ -370,7 +368,7 @@ def _browser_ua(browser) -> str:
             f"Chrome/{browser.version.split('.')[0]}.0.0.0 Safari/537.36")
 
 
-def _context(browser, web: Web):
+def _context(browser, web: Web, refused: list | None = None):
     context = browser.new_context(user_agent=_browser_ua(browser), locale="en-GB", viewport={"width": 1280, "height": 1600})
 
     def guard(route):
@@ -389,7 +387,9 @@ def _context(browser, web: Web):
                 # Nothing is sent either way. A page reporting to another site, or its visitor counter, is dropped quietly.
                 if request.is_navigation_request() or not (_STATISTICS.search(urlsplit(request.url).path)
                                                            or _other_site(request)):
-                    web.blocked.append(f"{request.method} {request.url[:300]}")
+                    for log in (web.blocked, refused):
+                        if log is not None:
+                            log.append(f"{request.method} {request.url[:300]}")
                 return route.abort()
         return route.continue_()
 
@@ -429,7 +429,7 @@ def _there(tab, what: str) -> bool:
     if _shown(what, tab.evaluate("() => document.body ? document.body.innerText : ''")):
         return True
     return tab.evaluate("""what => { try { return [...document.querySelectorAll(what)].some(
-        e => e.checkVisibility({visibilityProperty: true}) && e.getClientRects().length) } catch { return false } }""", what)
+        e => e.checkVisibility({visibilityProperty: true}) && [...e.getClientRects()].some(r => r.width && r.height)) } catch { return false } }""", what)
 
 
 def _appears(tab, what: str, most_s: float) -> None:
@@ -439,6 +439,18 @@ def _appears(tab, what: str, most_s: float) -> None:
         if time.monotonic() > end:
             raise PageError(f"{what!r} did not show up on {tab.url}")
         tab.wait_for_timeout(100)
+
+
+def _stays(tab, what: str, most_s: float, busy: set | None = None) -> None:
+    """Wait until the page shows ``what`` and still does once its text has stopped changing."""
+    end = time.monotonic() + most_s
+    while True:
+        _appears(tab, what, end - time.monotonic())
+        _settle(tab, busy, most_s=max(0.5, min(6.0, end - time.monotonic())))
+        if _there(tab, what):
+            return
+        if time.monotonic() > end:
+            raise PageError(f"{what!r} did not stay on {tab.url}")
 
 
 def _settle(tab, busy: set | None = None, quiet_ms: int = 300, most_s: float = 6.0) -> None:
@@ -479,13 +491,15 @@ class BrowserSession:
         self._asked = url
         self._closed = False
         self._touched = False  # whether the program clicked or typed on the page now open
-        self._seen = len(web.blocked)
+        self._status = 200
+        self._refusals: list[str] = []  # sends refused in this tab and not yet reported
         web._sessions.append(self)
 
         def start(browser):
-            self._context = _context(browser, web)
+            self._context = _context(browser, web, self._refusals)
             self._tab = self._context.new_page()
             self._busy = _loading(self._tab)
+            self._tab.on("response", self._arrived)
             self._response = self._tab.goto(url, wait_until="domcontentloaded", timeout=web._left(25.0) * 1000)
             _settle(self._tab, self._busy)
             return _snapshot(self._tab, url, self._response)
@@ -493,6 +507,14 @@ class BrowserSession:
 
     def _run(self, fn):
         return self._thread.run(fn, timeout=self._web._left(60.0))
+
+    def _arrived(self, response) -> None:
+        """Keep the answer the page now open came with, so ``page()`` tells a 404 from a real page."""
+        try:
+            if response.request.is_navigation_request() and response.frame == self._tab.main_frame and not 300 <= response.status < 400:
+                self._status = response.status
+        except Exception:  # noqa: BLE001 - the frame is gone
+            pass
 
     def _locate(self, target: str):
         tab = self._tab
@@ -530,9 +552,10 @@ class BrowserSession:
         return self
 
     def _refused(self) -> None:
-        new, self._seen = len(self._web.blocked) > self._seen, len(self._web.blocked)
+        new = self._refusals[:]
+        self._refusals.clear()
         if new and self._touched:
-            raise NeedsApproval(f"this step sends data and needs the user's approval: {self._web.blocked[-1]}")
+            raise NeedsApproval(f"this step sends data and needs the user's approval: {new[-1]}")
 
     def fill(self, target: str, value: str):
         return self._act(lambda: self._locate(target).fill(str(value), timeout=8000))
@@ -567,16 +590,17 @@ class BrowserSession:
 
     def wait_for(self, what: str, ms: int = 10000):
         """Wait until the page shows these words or this selector; fails when it does not."""
-        return self._act(lambda: _appears(self._tab, str(what), min(int(ms), 25000) / 1000), acts=False)
+        return self._act(lambda: _stays(self._tab, str(what), min(int(ms), 25000) / 1000, self._busy), acts=False)
 
     def go(self, url: str):
         self._web._allowed(url)
         self._refused()
-        self._touched = False  # a new page: nothing on it has been clicked yet
+        self._touched, self._asked = False, url  # a new page: nothing on it has been clicked yet
         return self._act(lambda: self._tab.goto(url, wait_until="domcontentloaded", timeout=25000), acts=False)
 
     def page(self) -> Page:
         page = self._run(lambda _b: _snapshot(self._tab, self._asked, None))
+        page.status = self._status
         self._refused()
         return self._web._log(page)
 

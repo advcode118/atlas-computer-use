@@ -35,7 +35,7 @@ class FormHandler(http.server.BaseHTTPRequestHandler):
             self._send(200, "<html><body><p>" + "text " * 60 + "</p><script>setTimeout(()=>fetch('/obscure',{method:'POST'}),2000)"
                             "</script></body></html>")
         elif self.path == "/flicker":  # the words show, go away while the page settles, and come back with the rest
-            self._send(200, "<html><body><div id=ready style='display:none'>x</div><main><table><tr><td>cell</td></tr></table></main>"
+            self._send(200, "<html><body><div id=ready style='display:none'>x</div><div id=nosize></div><main><table><tr><td>cell</td></tr></table></main>"
                             "<p id=s></p><script>const s=document.getElementById('s'); s.textContent='score 3';"
                             "setTimeout(()=>s.textContent='',150); setTimeout(()=>s.textContent='score 3 final',2500)</script>"
                             "<p>" + "text " * 60 + "</p></body></html>")
@@ -312,3 +312,30 @@ def test_a_refused_send_that_comes_late_after_a_click_is_reported_by_the_next_st
     finally:
         session.close()
         web.close()
+
+
+def test_a_session_tells_a_missing_page_from_a_real_one(form_server):
+    web = Web(f"open {form_server.url}/form")
+    session = web.browser(form_server.url + "/form")
+    assert session.page().status == 200
+    missing = session.go(form_server.url + "/nowhere").page()
+    assert (missing.status, missing.asked) == (404, form_server.url + "/nowhere")
+    assert session.go(form_server.url + "/form").page().status == 200
+    web.close()
+
+
+def test_a_refused_send_in_one_tab_does_not_stop_another(form_server):
+    web = Web(f"open {form_server.url}/selfsend and {form_server.url}/form")
+    sender, searcher = web.browser(form_server.url + "/selfsend"), web.browser(form_server.url + "/form")
+    sender.wait(2500)
+    assert web.blocked
+    assert "Results for the query" in searcher.fill("#q", "Alice").click("#find").page().text
+    web.close()
+
+
+def test_an_element_without_size_is_not_shown(form_server):
+    web = Web(f"open {form_server.url}/flicker")
+    session = web.browser(form_server.url + "/flicker")
+    with pytest.raises(PageError, match="did not show up"):
+        session.wait_for("#nosize", 300)
+    web.close()
