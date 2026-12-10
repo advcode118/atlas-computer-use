@@ -23,8 +23,8 @@ from .pagedoc import NeedsApproval, Page, PageError, squash
 
 __all__ = ["BrowserSession", "BrowserThread", "NeedsApproval", "Page", "PageError", "Web", "registrable", "squash"]
 
-UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-      "Chrome/131.0.0.0 Safari/537.36")
+# We say what we are. A made-up Chrome version is refused by sites that accept an honest client.
+UA = "Mozilla/5.0 (compatible; AtlasCompass/1.0)"
 MAX_BYTES = 30_000_000
 _CHALLENGE = re.compile(r"just a moment|verify you are human|checking your browser|cf-chl|enable javascript", re.I)
 # Paths that read by POST: site search, filters and "load more". Only the path counts, never the query string.
@@ -349,7 +349,7 @@ def _needs_browser(page: Page) -> bool:
 
 
 def _context(browser, web: Web):
-    context = browser.new_context(user_agent=UA, locale="en-GB", viewport={"width": 1280, "height": 1600})
+    context = browser.new_context(locale="en-GB", viewport={"width": 1280, "height": 1600})
 
     def guard(route):
         request = route.request
