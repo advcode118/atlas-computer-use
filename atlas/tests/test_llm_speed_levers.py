@@ -192,6 +192,27 @@ def test_stage_system_cache_mode_uses_explicit_system_breakpoint(monkeypatch):
     assert body["prompt_cache_options"] == {"mode": "explicit"}
 
 
+def test_pilot_conversations_mark_the_system_text_the_opening_and_the_last_message(monkeypatch):
+    calls = _post_capture(monkeypatch, _Resp(_payload()))
+    mark = {"mode": "explicit"}
+    talk = [{"role": "user", "content": "opening"}, {"role": "assistant", "content": "code"}, {"role": "user", "content": "output"}]
+    for messages in (talk[:1], talk):
+        llm.call("gpt-6.1-sol", "pilot system", messages, max_out=25, retries=0, tag="pilot", json_mode=False)
+    first, later = (c[1]["json"]["input"] for c in calls)
+    assert first[0] == {"role": "developer", "content": [
+        {"type": "input_text", "text": "pilot system", "prompt_cache_breakpoint": mark}]}
+    assert first[1] == {"role": "user", "content": [
+        {"type": "input_text", "text": "opening", "prompt_cache_breakpoint": mark}]}
+    assert later[:2] == first  # a later turn repeats the marked opening word for word, so it is read from cache
+    assert later[2] == talk[1]
+    assert later[3]["content"][0]["prompt_cache_breakpoint"] == mark
+    assert talk[0] == {"role": "user", "content": "opening"}  # the caller's messages are left alone
+
+
+def test_pilot_reservation_covers_cache_writes_of_the_whole_conversation():
+    assert llm._worst_case_usd("gpt-6.1-sol", 10_000, 0, "", "", cache_mode="turns") == pytest.approx(10_000 * 2.5 / 1e6)
+
+
 def test_cache_off_reservation_does_not_charge_cache_write_rates(monkeypatch, tmp_path):
     seen = []
 

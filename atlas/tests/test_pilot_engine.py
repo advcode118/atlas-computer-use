@@ -206,6 +206,20 @@ def test_two_agreeing_solvers_complete(pilot_server, tmp_path):
     assert result.metadata["plan_save"] == "saved"
 
 
+def test_the_second_solver_starts_after_the_first_with_the_same_opening(pilot_server, tmp_path):
+    seen = []
+
+    def choose(messages, number):
+        seen.append((time.monotonic(), messages[0]["content"]))
+        return fenced(reader_program(pilot_server.url))
+
+    complete, _ = fake_complete(choose)
+    assert pilot_for(tmp_path, complete).run(goal_for(pilot_server.url)).status == "completed"
+    (t1, first), (t2, second) = seen
+    assert first == second
+    assert t2 - t1 > 0.5
+
+
 def test_disagreement_that_converges_completes(pilot_server, tmp_path):
     correct = fenced(reader_program(pilot_server.url, "#answer"))
     wrong = fenced(reader_program(pilot_server.url, "#other"))

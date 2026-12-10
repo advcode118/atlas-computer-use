@@ -552,7 +552,7 @@ def _service_tier_config(model: str, tag: str) -> str:
     return value
 
 
-_PROMPT_CACHE_MODE_VALUES = {"legacy", "system", "off"}
+_PROMPT_CACHE_MODE_VALUES = {"legacy", "system", "turns", "off"}
 
 
 def _prompt_cache_config(tag: str) -> tuple[str, str, str]:
@@ -560,7 +560,9 @@ def _prompt_cache_config(tag: str) -> tuple[str, str, str]:
 
     ``legacy`` is OpenAI implicit caching (the old default). ``system`` uses an explicit
     breakpoint on a leading developer-message system prompt, so dynamic user evidence is not
-    written to cache. ``off`` is explicit mode without breakpoints: no cache reads or writes.
+    written to cache. ``turns`` also marks the opening, the previous turn and the last message of a conversation, so
+    callers that start from the same opening share it; it is the default for the pilot's solvers.
+    ``off`` is explicit mode without breakpoints: no cache reads or writes.
     Verifier calls default to ``off`` because the large evidence payload is almost never a
     repeated prefix; in the v6 cold ledger it had zero cached tokens while every call paid
     the cache-write rate. Operators can opt back in with a mode override.
@@ -589,7 +591,15 @@ def _prompt_cache_config(tag: str) -> tuple[str, str, str]:
         return key, ttl, mode
     if any(stage in {"VERIFY", "VERIFIER"} for stage in stage_names):
         return key, ttl, "off"
+    if "PILOT" in stage_names:
+        return key, ttl, "turns"
     return key, ttl, "legacy"
+
+
+def _breakpointed(message: dict) -> dict:
+    """The message with a prompt-cache breakpoint at its end."""
+    return {**message, "content": [{"type": "input_text", "text": str(message["content"]),
+                                    "prompt_cache_breakpoint": {"mode": "explicit"}}]}
 
 
 def _worst_case_usd(model: str, est_in: int, max_out: int, service_tier: str, cache_ttl: str,
@@ -690,7 +700,7 @@ def call(model: str, system: str, user: str | list[dict], *, max_out: int = 6000
     user_content = user
     if json_schema is None and json_mode and "json" not in user.lower():  # the API requires the word in the input
         user_content = user + "\n\nAnswer with one JSON object."
-    if prompt_cache_mode == "system" and system:
+    if prompt_cache_mode in ("system", "turns") and system:
         input_items = [
             {"role": "developer", "content": [{
                 "type": "input_text", "text": system,
@@ -715,6 +725,10 @@ def call(model: str, system: str, user: str | list[dict], *, max_out: int = 6000
             "store": False,
         }
     if messages is not None:
+        if prompt_cache_mode == "turns":
+            # The opening, what the previous turn ended with, and the end: four breakpoints with the system text.
+            marked = {0, len(messages) - 3, len(messages) - 1}
+            messages = [_breakpointed(m) if i in marked else m for i, m in enumerate(messages)]
         body["input"] = [*body["input"][:-1], *messages]
     schema_text = ""
     if json_schema is not None:
@@ -728,7 +742,7 @@ def call(model: str, system: str, user: str | list[dict], *, max_out: int = 6000
     if prompt_cache_key:
         body["prompt_cache_key"] = prompt_cache_key
     prompt_cache_options = {}
-    if prompt_cache_mode == "system" and system:
+    if prompt_cache_mode in ("system", "turns") and system:
         prompt_cache_options["mode"] = "explicit"
     elif prompt_cache_mode == "off":
         prompt_cache_options["mode"] = "explicit"
