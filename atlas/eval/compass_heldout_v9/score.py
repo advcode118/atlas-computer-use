@@ -31,7 +31,7 @@ def outcome(row: dict) -> str:
 
 def load(path: str, task_ids: list[str]) -> dict[int, dict[str, dict]]:
     passes: dict[int, dict[str, dict]] = {0: {}, 1: {}}
-    for line in Path(path).read_text(encoding="utf-8").splitlines():
+    for line in Path(path).read_bytes().splitlines():  # bytes: page text can hold other line breaks than newline
         row = json.loads(line)
         # A model-provider outage or a budget stop is not an attempt; the resumed row for that task counts instead.
         if "passed" in row and row.get("harness_error") not in ("provider_unavailable", "budget_stop"):
