@@ -29,7 +29,10 @@ MAX_BYTES = 30_000_000
 _CHALLENGE = re.compile(r"just a moment|verify you are human|checking your browser|cf-chl|enable javascript", re.I)
 # Paths that read by POST: site search, filters and "load more". Only the path counts, never the query string.
 _SEARCHY = re.compile(r"search|query|graphql|filter|suggest|autocomplete|lookup|find|results|algolia|load-?more|paginat"
-                      r"|admin-ajax|views/ajax", re.I)
+                      r"|admin-ajax|views/ajax|queries", re.I)
+# Visitor statistics. They are never sent, and dropping them is not worth stopping for.
+_STATISTICS = re.compile(r"/(?:g/)?(?:collect|beacon|telemetry|analytics|track(?:ing)?|metrics|rum|pixel|logs?|stats?|events?)"
+                         r"(?:[/.]|$)|/cdn-cgi/", re.I)
 
 
 def public_addresses(host: str, port: int = 443, private_ok: bool = False) -> list[str]:
@@ -373,7 +376,10 @@ def _context(browser, web: Web):
             # A page's own background calls while it loads are part of opening it. Once the program has clicked or
             # typed, sending anything but a search is the user's decision.
             if (web._acted or request.is_navigation_request()) and not _SEARCHY.search(urlsplit(request.url).path):
-                web.blocked.append(f"{request.method} {request.url[:300]}")
+                # Nothing is sent either way. A page reporting to another site, or its visitor counter, is dropped quietly.
+                if request.is_navigation_request() or not (_STATISTICS.search(urlsplit(request.url).path)
+                                                           or _other_site(request)):
+                    web.blocked.append(f"{request.method} {request.url[:300]}")
                 return route.abort()
         return route.continue_()
 
@@ -381,6 +387,14 @@ def _context(browser, web: Web):
     if not web._approved:
         context.route_web_socket("**/*", lambda ws: None)  # the page talks to nobody
     return context
+
+
+def _other_site(request) -> bool:
+    try:
+        page = urlsplit(request.frame.url).hostname or ""
+    except Exception:  # noqa: BLE001 - the frame is gone
+        return False
+    return bool(page) and registrable(page) != registrable(urlsplit(request.url).hostname or "")
 
 
 def _settle(tab, quiet_ms: int = 300, most_s: float = 6.0) -> None:

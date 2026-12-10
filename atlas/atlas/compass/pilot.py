@@ -130,6 +130,37 @@ def goal_urls(goal: str) -> list[str]:
     return [u for u in found if urlsplit(u).path not in ("", "/") or urlsplit(u).netloc not in with_path]
 
 
+_STEPS = re.compile(r"\b(?:search|filter|select|choose|pick|sort|click|press|type|enter|tick|check ?box|drop ?down|menu|tab|"
+                    r"button|load more|show more|next page|slider|toggle)", re.I)
+
+
+def controls(page: Page, most: int = 40) -> str:
+    """The fields, menus and buttons of a page with a target each can be reached by."""
+    out: list[str] = []
+    for el in page.soup.select("input, select, textarea, button, [role=button], [role=tab], [role=combobox]"):
+        kind = (el.get("type") or el.get("role") or el.name).lower()
+        if kind == "hidden" or el.find_parent(["footer"]):
+            continue
+        label = el.get("aria-label") or el.get("placeholder") or el.get("title") or ""
+        if not label and el.get("id") and (named := page.soup.find("label", attrs={"for": el["id"]})):
+            label = named.get_text(" ", strip=True)
+        label = squash(label or el.get_text(" ", strip=True) or el.get("value") or "")[:60]
+        target = f"#{el['id']}" if el.get("id") else f"{el.name}[name={el['name']!r}]" if el.get("name") else ""
+        if not (target or label):
+            continue
+        extra = ""
+        if el.name == "select":
+            label = label if el.get("aria-label") else ""
+            options = [squash(o.get_text(" ", strip=True))[:40] for o in el.find_all("option")]
+            extra = f" options={options[:15]}" + (f" and {len(options) - 15} more" if len(options) > 15 else "")
+        line = f"  {kind} {target} {label!r}{extra}"
+        if line not in out:
+            out.append(line)
+        if len(out) >= most:
+            break
+    return "\n--- controls (kind, selector, label)\n" + "\n".join(out)[:5000] if out else ""
+
+
 def digest(page: Page, goal: str, room: int) -> str:
     """What a solver sees of a page before writing code: all of a short page, the telling parts of a long one."""
     head = f"### {page.url}\nstatus {page.status}, {page.content_type.split(';')[0] or 'unknown type'}"
@@ -152,6 +183,8 @@ def digest(page: Page, goal: str, room: int) -> str:
         head += f", {len(body)} chars of JSON"
     else:
         head += f", {len(body)} chars, {body.count(chr(10))} lines"
+    if page.is_html and _STEPS.search(goal):
+        head += controls(page)
     left = max(1500, room - len(head))
     if len(body) <= left:
         return f"{head}\n--- text\n{body}"
