@@ -23,7 +23,7 @@ from .pagedoc import NeedsApproval, Page, PageError, squash
 
 __all__ = ["BrowserSession", "BrowserThread", "NeedsApproval", "Page", "PageError", "Web", "registrable", "squash"]
 
-# We say what we are. A made-up Chrome version is refused by sites that accept an honest client.
+# Plain requests say what we are; sites that refuse a made-up Chrome version accept this.
 UA = "Mozilla/5.0 (compatible; AtlasCompass/1.0)"
 MAX_BYTES = 30_000_000
 _CHALLENGE = re.compile(r"just a moment|verify you are human|checking your browser|cf-chl|enable javascript", re.I)
@@ -348,8 +348,14 @@ def _needs_browser(page: Page) -> bool:
                                                                    and bool(_CHALLENGE.search(page.title + text[:500])))
 
 
+def _browser_ua(browser) -> str:
+    """The installed browser under its real version, as everywhere else in Atlas a normal Chrome name."""
+    return (f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+            f"Chrome/{browser.version.split('.')[0]}.0.0.0 Safari/537.36")
+
+
 def _context(browser, web: Web):
-    context = browser.new_context(locale="en-GB", viewport={"width": 1280, "height": 1600})
+    context = browser.new_context(user_agent=_browser_ua(browser), locale="en-GB", viewport={"width": 1280, "height": 1600})
 
     def guard(route):
         request = route.request
