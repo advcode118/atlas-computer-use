@@ -47,6 +47,10 @@ A first visit still costs 2.9 times as much as Playwright MCP.
   nothing here compares against it.
 - **Model:** every call in both ledgers is `gpt-6.1-sol`. No Luna, no Browser Use fallback, no reruns.
 - **Warm** is the same 24 questions, same wording, minutes later. It says nothing about reworded or new questions.
-- **Scope:** one run of 24 tasks. v9 and v10 have different tasks, so the difference between them is not a measure of the change.
+- **Scope:** one run of 24 tasks. v9 and v10 have different tasks, so the difference between them is not a measure of the change. No
+  saved v10 program uses the new `wait_for`, so v10 says little about that part.
+- **Found in review after the run:** the engine tested here (`881bd2f0`) could let a page's own background sends through while a program
+  only waited or scrolled before its first click, and could miss reporting a send refused late after a click. Both are fixed in #189.
+  No saved v10 program opens a browser session; one first-visit solver (CL2) did.
 - **Raw rows:** saved page text is cut from the committed rows, as for v8 and v9. `score.py` gives the same output on these files.
   `raw_rows.sha256` pins the full ones.
