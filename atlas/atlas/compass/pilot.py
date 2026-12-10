@@ -101,6 +101,7 @@ class Meter:
     held: float = 0.0
     model_s: float = 0.0
     read_only: bool = False
+    named: frozenset = frozenset()  # addresses the question names: there, "not found" is an answer and not a wrong guess
     lock: Any = field(default_factory=threading.Lock)
 
 
@@ -270,7 +271,7 @@ class Pilot:
     # ---- one question -------------------------------------------------------------------------------------------
     def run(self, goal: str, *, commit_approved: bool = False, max_time_s: float = 300.0) -> CompassResult:
         started = time.monotonic()
-        meter, notes = Meter(), {"engine": "pilot", "effort": self.effort}
+        meter, notes = Meter(named=frozenset(goal_urls(goal))), {"engine": "pilot", "effort": self.effort}
         deadline = started + max_time_s
         # A word that may mean an action puts the whole run in read-only mode: nothing can be clicked, typed or sent.
         # Whether the question really asks for an action is then read from its meaning, not from the word.
@@ -496,7 +497,7 @@ class Pilot:
             "host": urlsplit(p.url).hostname, "final_url": p.url, "visited_urls": list(dict.fromkeys([p.asked, p.url])),
             "http_status": p.status, "opened_with": "browser" if p.rendered else "get", "page_title": p.title,
             "page_text_excerpt": p.evidence[:300_000],
-        } for p in pages if p.status < 400 or p.status in (404, 410)]  # "not found" is a page that answers too
+        } for p in pages if p.status < 400 or (p.status in (404, 410) and p.asked in meter.named)]
         return CompassResult(
             status=status, result=answer, reason=reason, receipts=receipts, leaf_llm_calls=float(meter.calls),
             leaf_usd=round(meter.usd, 6), leaf_usd_held=round(meter.held, 6), latency_s=time.monotonic() - started,

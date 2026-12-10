@@ -216,6 +216,15 @@ def test_a_not_found_page_counts_as_opened(pilot_server, tmp_path):
     assert [(r["final_url"], r["http_status"]) for r in result.receipts] == [(url, 404)]
 
 
+def test_a_guessed_address_that_is_not_found_does_not_count_as_opened(pilot_server, tmp_path):
+    guess = pilot_server.url.replace("/answer", "/guess")
+    code = reader_program(pilot_server.url).replace("    page =", f"    web.get({guess!r})\n    page =")
+    complete, _ = fake_complete(lambda *_: fenced(code))
+    result = pilot_for(tmp_path, complete).run(goal_for(pilot_server.url))
+    assert result.status == "completed", result.reason
+    assert [r["final_url"] for r in result.receipts] == [pilot_server.url]
+
+
 def test_disagreement_that_converges_completes(pilot_server, tmp_path):
     correct = fenced(reader_program(pilot_server.url, "#answer"))
     wrong = fenced(reader_program(pilot_server.url, "#other"))
