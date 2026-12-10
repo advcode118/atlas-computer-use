@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 os.environ["ATLAS_COMPASS_ENGINE"] = "pilot"
+os.environ["ANONYMIZED_TELEMETRY"] = "false"  # Browser Use would otherwise send the visited addresses to its maker
 
 import arms  # noqa: E402
 import suite as locked  # noqa: E402

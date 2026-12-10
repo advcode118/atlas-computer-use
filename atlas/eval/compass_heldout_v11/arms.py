@@ -97,7 +97,7 @@ async def playwright_mcp(task: dict, client: Any, spend: Any, trace: dict, max_w
         return reply_text
     finally:
         with contextlib.suppress(Exception):
-            await mcp.stop()
+            await asyncio.wait_for(mcp.stop(), 20)
 
 
 async def browser_use(task: dict, api_key: str, model: str, spend: Any, trace: dict, max_wall_s: float) -> str:
@@ -131,7 +131,7 @@ async def browser_use(task: dict, api_key: str, model: str, spend: Any, trace: d
         with contextlib.suppress(Exception):
             stop = browser.stop()
             if asyncio.iscoroutine(stop):
-                await stop
+                await asyncio.wait_for(stop, 20)
         if watcher:
             trace["watcher_error"] = repr(watcher.exception()) if watcher.done() and not watcher.cancelled() and watcher.exception() else ""
             watcher.cancel()
@@ -150,6 +150,7 @@ def _keep_cells(trace: dict):
         trace["code"].append(code)
         reply = await real(self, op, code, timeout)
         if isinstance(reply, dict):
+            trace["visited"] += [str(u) for u in (reply.get("stats") or {}).get("urls") or []]
             trace["texts"].append(f"{reply.get('output') or ''}\n{reply.get('value') or ''}\n{reply.get('error') or ''}")
         return reply
 
