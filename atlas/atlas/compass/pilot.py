@@ -30,6 +30,8 @@ from .progworker import plain
 from .safety import external_commit_intent
 
 VERSION = 1
+# The second solver starts this much later, so it reads the shared opening from the prompt cache at 1/25 of the price.
+HEAD_START_S = 0.6
 SYSTEM = '''You answer a question about web pages by writing Python that opens the pages and computes the answer from them.
 
 You get the question and a digest of the pages it names. Reply with exactly one ```python block, nothing else.
@@ -311,7 +313,7 @@ class Pilot:
             opening += MAY_NEED_APPROVAL.format(why=suspicious)
 
         team = [Solver(chr(65 + i)) for i in range(self.solvers - (1 if seed else 0))]
-        self._together([(self._solve, s, goal, opening, commit_approved, deadline, cache, meter) for s in team])
+        self._together([(self._solve, s, goal, opening, commit_approved, deadline, cache, meter) for s in team], HEAD_START_S)
         if seed:
             team.append(seed)
         notes["solvers"] = [_summary(s) for s in team]
@@ -333,9 +335,14 @@ class Pilot:
         return self._result("completed", winner.answer, None, pages, meter, started, notes)
 
     @staticmethod
-    def _together(calls: list[tuple]) -> None:
+    def _together(calls: list[tuple], apart: float = 0.0) -> None:
         with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(calls)), thread_name_prefix="atlas-spec") as pool:
-            for job in [pool.submit(*call) for call in calls]:
+            jobs = []
+            for i, call in enumerate(calls):
+                if i and apart:
+                    time.sleep(apart)
+                jobs.append(pool.submit(*call))
+            for job in jobs:
                 job.result()
 
     # ---- repeat visit ------------------------------------------------------------------------------------------
