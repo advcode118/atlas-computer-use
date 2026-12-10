@@ -324,10 +324,13 @@ class Web:
                 tab = context.new_page()
                 busy = _loading(tab)
                 response = tab.goto(url, wait_until="domcontentloaded", timeout=self._left(25.0) * 1000)
-                if wait_for:
-                    _appears(tab, wait_for, self._left(20.0))
-                _settle(tab, busy)
-                return _snapshot(tab, url, response)
+                end = time.monotonic() + self._left(20.0)
+                while True:
+                    if wait_for:
+                        _appears(tab, wait_for, end - time.monotonic())
+                    _settle(tab, busy)
+                    if not wait_for or _there(tab, wait_for):
+                        return _snapshot(tab, url, response)
             finally:
                 context.close()
         try:
@@ -421,19 +424,18 @@ def _shown(what: str, text: str) -> bool:
     return squash(what).casefold() in squash(text).casefold()
 
 
+def _there(tab, what: str) -> bool:
+    """Whether the page shows these words now, or a visible element for this CSS selector."""
+    if _shown(what, tab.evaluate("() => document.body ? document.body.innerText : ''")):
+        return True
+    return tab.evaluate("""what => { try { return [...document.querySelectorAll(what)].some(
+        e => e.checkVisibility({visibilityProperty: true}) && e.getClientRects().length) } catch { return false } }""", what)
+
+
 def _appears(tab, what: str, most_s: float) -> None:
-    """Wait until the page shows these words, or has an element for this CSS selector."""
+    """Wait until the page shows these words, or has a visible element for this CSS selector."""
     end = time.monotonic() + most_s
-    selector = bool(re.search(r"^[#.\[]|^[a-z]+[#.\[]|>", what))
-    while True:
-        if _shown(what, tab.evaluate("() => document.body ? document.body.innerText : ''")):
-            return
-        if selector:
-            try:
-                if tab.locator(what).count():
-                    return
-            except Exception:  # noqa: BLE001 - not a selector after all
-                selector = False
+    while not _there(tab, what):
         if time.monotonic() > end:
             raise PageError(f"{what!r} did not show up on {tab.url}")
         tab.wait_for_timeout(100)
@@ -476,6 +478,8 @@ class BrowserSession:
         self._thread = web._browser or BrowserThread.shared()
         self._asked = url
         self._closed = False
+        self._touched = False  # whether the program clicked or typed on the page now open
+        self._seen = len(web.blocked)
         web._sessions.append(self)
 
         def start(browser):
@@ -505,10 +509,13 @@ class BrowserSession:
         raise PageError(f"nothing on {tab.url} matches {target!r}")
 
     def _act(self, do, acts: bool = True):
-        """Do one step and let the page react. Only a step that touches the page can be what asks to send something."""
-        before = len(self._web.blocked)
-        if acts:
-            self._web._acted = True
+        """Do one step and let the page react. From the first step on nothing but a search is sent.
+
+        What is refused before the program has touched the page is the page's own doing and no reason to stop. After
+        that it may be the late result of a click, so any later step reports it.
+        """
+        self._web._acted = True
+        self._touched = self._touched or acts
 
         def work(_browser):
             do()
@@ -519,9 +526,13 @@ class BrowserSession:
                 pass
             _settle(self._tab, self._busy)
         self._run(work)
-        if acts and len(self._web.blocked) > before:
-            raise NeedsApproval(f"this step sends data and needs the user's approval: {self._web.blocked[-1]}")
+        self._refused()
         return self
+
+    def _refused(self) -> None:
+        new, self._seen = len(self._web.blocked) > self._seen, len(self._web.blocked)
+        if new and self._touched:
+            raise NeedsApproval(f"this step sends data and needs the user's approval: {self._web.blocked[-1]}")
 
     def fill(self, target: str, value: str):
         return self._act(lambda: self._locate(target).fill(str(value), timeout=8000))
@@ -560,10 +571,14 @@ class BrowserSession:
 
     def go(self, url: str):
         self._web._allowed(url)
+        self._refused()
+        self._touched = False  # a new page: nothing on it has been clicked yet
         return self._act(lambda: self._tab.goto(url, wait_until="domcontentloaded", timeout=25000), acts=False)
 
     def page(self) -> Page:
-        return self._web._log(self._run(lambda _b: _snapshot(self._tab, self._asked, None)))
+        page = self._run(lambda _b: _snapshot(self._tab, self._asked, None))
+        self._refused()
+        return self._web._log(page)
 
     def close(self) -> None:
         """Close the tab. Safe to call twice."""
