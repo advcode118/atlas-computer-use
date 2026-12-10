@@ -1,0 +1,467 @@
+"""The code pilot: solve a web task by writing one small program, then repeat visits just run it again.
+
+First visit: the pages named in the goal are opened at once. Two solvers work at the same time without seeing each
+other; each reads what was opened, opens more with code, and ends with ``solve(web)``, a program that opens the pages
+and computes the answer from them. The answer is given only when both agree; a disagreement is settled by re-reading
+the goal and the pages, and if it cannot be settled there is no answer.
+
+Repeat visit: the saved program opens the live pages again and computes the answer again, with no model call. If it
+fails or its answer changed, the task is solved afresh with the old program as a hint.
+"""
+from __future__ import annotations
+
+import concurrent.futures
+import hashlib
+import json
+import os
+import re
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+from .. import llm
+from . import progrun
+from .models import CompassResult
+from .pageweb import BrowserThread, NeedsApproval, Page, Web, registrable, squash
+from .safety import external_commit_intent
+
+VERSION = 1
+SYSTEM = '''You answer a question about web pages by writing Python that opens the pages and computes the answer from them.
+
+You get the question and a digest of the pages it names. Reply with exactly one ```python block, nothing else.
+- If you still need to see something, write code that print()s it (open more pages, print the HTML or rows you need). You get the printed text back. Look at several things in one go; you have few turns.
+- As soon as you can, define `def solve(web):` that opens every page the question tells you to open and returns the final answer as a dict with exactly the asked keys. Defining solve ends the task if it runs, so do not guess: if a detail that decides the answer is unseen, print it first. You may also print checks inside solve.
+- If the question asks for an action that sends, buys, books, posts or submits something and says it is not approved, reply only: APPROVAL_REQUIRED: <why>
+- If the pages truly cannot give the answer, reply only: CANNOT_ANSWER: <why>
+
+Available in code (no other imports, no files):
+web.get(url, render=False) -> Page. render=True uses a real browser (only for pages whose content is built by script).
+web.get_many([urls]) -> [Page], opened at the same time. Always use it for several pages.
+Page: .url .status .title .text (visible text, one block per line, table cells joined by " | ") .lines .html .links [(text, absolute_url)]
+  .tables [Table] (.caption .header [str] .rows [[str]] .grid all rows .dicts() [{header: cell}]; spans are filled in)
+  .soup (BeautifulSoup, lxml) .select(css) .json() .ld_json() .csv(delimiter) -> [dict] .csv_rows(delimiter) -> [[str]]
+  .find(regex, before=150, after=400, limit=5) and .find_html(regex, ...) -> matching snippets, for looking around
+web.browser(url) -> session for search boxes, filters, "load more": s.fill(target, value) s.choose(target, option) s.check(target) s.click(target) s.press("Enter") s.scroll() s.wait(ms) s.go(url) s.page() -> Page now shown. target = CSS selector, label or visible text.
+Modules: re json math statistics itertools functools collections datetime decimal fractions html unicodedata urllib.parse
+
+Rules for solve:
+- Every value must be read or computed from page data in the code. Never type in a value you saw; the program is run again later on the live pages and must find it itself.
+- Count, sort, sum and compare in code, never by eye. Check the rows you count: header rows, totals, hidden duplicates, ties.
+- Use assert for what you rely on (the right table, the right heading, the expected kind of row) so a changed page fails instead of giving a wrong answer.
+- Follow the question's wording literally: what is included, units, rounding, order, spelling "as shown". Copy names exactly as the page shows them. Give numbers as JSON numbers unless the question says otherwise, dates in the asked form.
+- If something asked for does not exist on the site, prove it on the page (search result count, full listing) and return what the question says to return then.
+- Start the code with a comment `# reading:` that says in one or two lines how you read any wording that could be taken two ways.'''
+
+DISAGREE = '''Another solver, working alone on the same question, got a different answer.
+Fields that differ:
+{fields}
+Its program:
+```python
+{program}
+```
+One of you misread the wording or the page. For each differing field re-read the exact words of the question and print the page evidence that decides it, unless you are already certain. Then give the final solve(web). Keep your own value if it is right; do not give in without evidence.'''
+
+_COMMON = {"return", "json", "keys", "only", "these", "page", "pages", "with", "that", "this", "from", "open", "object",
+           "other", "text", "each", "have", "https", "http", "site", "www", "shown", "count", "number", "string",
+           "integer", "exactly", "using", "then", "their", "which", "there", "where", "when", "must", "should", "into"}
+_FILE_ENDINGS = {"html", "htm", "csv", "json", "xml", "txt", "pdf", "php", "py", "js", "md", "zip", "png", "jpg"}
+
+
+@dataclass
+class Solver:
+    name: str
+    transcript: str = ""
+    program: str = ""
+    answer: Any = None
+    stop: str = ""          # CANNOT_ANSWER / APPROVAL_REQUIRED text
+    failure: str = ""
+    turns: int = 0
+    pages: list[Page] = field(default_factory=list)
+
+
+@dataclass
+class Meter:
+    calls: int = 0
+    usd: float = 0.0
+    held: float = 0.0
+    model_s: float = 0.0
+    lock: Any = field(default_factory=threading.Lock)
+
+
+def goal_urls(goal: str) -> list[str]:
+    """Addresses the goal spells out: full URLs, host/path, and /paths that follow a named host."""
+    found: list[str] = []
+    host = None
+    token = re.compile(r"https?://[^\s\"'<>`]+|(?<![\w@./-])(?:[a-z0-9-]+\.)+[a-z]{2,24}(?::\d+)?(?:/[^\s\"'<>`]*)?"
+                       r"|(?<![\w/.<:])/[A-Za-z0-9][^\s\"'<>`]*", re.I)
+    for m in token.finditer(goal):
+        raw = m.group(0).rstrip(".,;:!?]}»’”")
+        while raw.endswith(")") and raw.count(")") > raw.count("("):
+            raw = raw[:-1].rstrip(".,;:!?")
+        if raw.startswith("/"):
+            if host is None or not re.search(r"[A-Za-z]{2}", raw):
+                continue
+            url = f"https://{host}{raw}"
+        else:
+            url = raw if re.match(r"https?://", raw, re.I) else "https://" + raw
+            parts = urlsplit(url)
+            if (parts.hostname or "").rsplit(".", 1)[-1].lower() in _FILE_ENDINGS:
+                continue
+            host = parts.netloc
+        if url not in found:
+            found.append(url)
+    with_path = {urlsplit(u).netloc for u in found if urlsplit(u).path not in ("", "/")}
+    return [u for u in found if urlsplit(u).path not in ("", "/") or urlsplit(u).netloc not in with_path]
+
+
+def digest(page: Page, goal: str, room: int) -> str:
+    """What a solver sees of a page before writing code: all of a short page, the telling parts of a long one."""
+    head = f"### {page.url}\nstatus {page.status}, {page.content_type.split(';')[0] or 'unknown type'}"
+    if page.asked.rstrip("/") != page.url.rstrip("/"):
+        head += f" (asked for {page.asked})"
+    if page.rendered:
+        head += ", opened in a browser because the plain page was empty or refused (use render=True)"
+    body = page.text
+    if page.is_html:
+        head += f", title {page.title!r}, {len(body)} chars of text, {len(page.links)} links"
+        tables = []
+        for i, t in enumerate(page.tables[:30]):
+            sample = "".join(f"\n    {json.dumps(r, ensure_ascii=False)[:420]}" for r in [*t.rows[:2], *t.rows[-1:]])
+            tables.append(f"  tables[{i}] caption={t.caption[:120]!r} "
+                          f"header={json.dumps(t.header, ensure_ascii=False)[:420]} "
+                          f"{len(t.rows)} rows, first two and last:{sample}")
+        if tables:
+            head += "\n" + "\n".join(tables)[: room // 2]
+    elif "json" in page.content_type or body[:1] in "[{":
+        head += f", {len(body)} chars of JSON"
+    else:
+        head += f", {len(body)} chars, {body.count(chr(10))} lines"
+    left = max(1500, room - len(head))
+    if len(body) <= left:
+        return f"{head}\n--- text\n{body}"
+    words = {w.casefold() for w in re.findall(r"[A-Za-z][\w'-]{3,}|\d{3,}", goal)} - _COMMON
+    scored = []
+    for i, line in enumerate(body.splitlines()):
+        low = line.casefold()
+        hits = sum(w in low for w in words)
+        if hits:
+            scored.append((-hits, i, line[:300]))
+    keep, used = [], 0
+    for _, i, line in sorted(scored)[:200]:
+        if used + len(line) > left // 2:
+            break
+        keep.append((i, line))
+        used += len(line) + 8
+    lines = "\n".join(f"{i}: {line}" for i, line in sorted(keep))
+    return (f"{head}\n--- start of text\n{body[:left // 2]}\n--- [cut: {len(body)} chars in all] lines sharing words "
+            f"with the question (line number: text)\n{lines}")
+
+
+def normal(value: Any) -> Any:
+    """Answers are compared by what they say: 7 and 7.0 are the same, so are two spacings of a name."""
+    if isinstance(value, dict):
+        return {str(k): normal(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [normal(v) for v in value]
+    if isinstance(value, bool) or value is None:
+        return value
+    if isinstance(value, (int, float)):
+        return round(float(value), 6)
+    return squash(str(value))
+
+
+def differing(a: Any, b: Any) -> list[str]:
+    a, b = normal(a), normal(b)
+    if isinstance(a, dict) and isinstance(b, dict):
+        return [k for k in dict.fromkeys([*a, *b]) if a.get(k, "<missing>") != b.get(k, "<missing>")]
+    return [] if a == b else ["(whole answer)"]
+
+
+def plain(value: Any) -> Any:
+    """The answer as plain JSON data."""
+    if isinstance(value, dict):
+        return {str(k): plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return [plain(v) for v in value]
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    return str(value)
+
+
+class Programs:
+    """Saved programs, one file per question, plus which programs worked on which site."""
+
+    def __init__(self, root: str | os.PathLike | None = None):
+        base = root or os.environ.get("ATLAS_PLAN_CACHE_DIR") or (Path.home() / ".atlas" / "plans")
+        self.root = Path(base) / "pilot"
+
+    @staticmethod
+    def key(goal: str, commit_approved: bool) -> str:
+        return hashlib.sha256(json.dumps([VERSION, squash(goal), bool(commit_approved)]).encode()).hexdigest()[:32]
+
+    def load(self, key: str) -> dict | None:
+        try:
+            return json.loads((self.root / f"{key}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def save(self, key: str, record: dict) -> None:
+        self.root.mkdir(parents=True, exist_ok=True)
+        tmp = self.root / f"{key}.{os.getpid()}.{threading.get_ident()}.tmp"
+        tmp.write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(self.root / f"{key}.json")
+
+    def for_sites(self, sites: set[str], skip: str, most: int = 2) -> list[dict]:
+        """Programs that worked before on any of these sites, newest first."""
+        found = []
+        for path in self.root.glob("*.json") if self.root.exists() else []:
+            record = self.load(path.stem)
+            if record and path.stem != skip and sites & set(record.get("sites") or []):
+                found.append(record)
+        return sorted(found, key=lambda r: -float(r.get("saved_at") or 0))[:most]
+
+
+class Pilot:
+    def __init__(self, *, model: str = "gpt-6.1-sol", effort: str | None = None, solvers: int = 2, turns: int = 8,
+                 programs: Programs | None = None, complete=None):
+        self.model, self.solvers, self.turns = model, solvers, turns
+        self.effort = effort or os.environ.get("ATLAS_PILOT_EFFORT") or "medium"
+        self.programs = programs or Programs()
+        self._complete = complete or llm.call
+
+    # ---- one question -------------------------------------------------------------------------------------------
+    def run(self, goal: str, *, commit_approved: bool = False, max_time_s: float = 300.0) -> CompassResult:
+        started = time.monotonic()
+        meter, notes = Meter(), {"engine": "pilot", "effort": self.effort}
+        deadline = started + max_time_s
+        if not commit_approved and (why := external_commit_intent(goal)):
+            return self._result("approval_required", None, f"needs the user's approval: {why}", [], meter, started, notes)
+        key = self.programs.key(goal, commit_approved)
+        saved = self.programs.load(key)
+        hint = ""
+        seed: Solver | None = None
+        if saved:
+            replay = self._replay(goal, saved, commit_approved, deadline)
+            notes["replay"] = {"seconds": round(replay.seconds, 3), "error": replay.error[:300]}
+            if replay.has_value and not replay.error and not differing(plain(replay.value), saved["answer"]):
+                notes["plan_reuse"] = "hit"
+                return self._result("completed", plain(replay.value), None, replay.pages, meter, started, notes)
+            notes["plan_reuse"] = "stale"
+            hint = ("\n\nA program that answered this before no longer gives the same result:\n"
+                    f"```python\n{saved['program']}\n```")
+            if replay.has_value and not replay.error:
+                seed = Solver("replay", program=saved["program"], answer=plain(replay.value), pages=replay.pages)
+        else:
+            notes["plan_reuse"] = "miss"
+
+        cache: dict = {}
+        first = self._first_look(goal, commit_approved, deadline, cache)
+        notes["first_look_s"] = round(time.monotonic() - started, 2)
+        sites = {registrable(urlsplit(p.url).hostname or "") for p in first}
+        for record in self.programs.for_sites(sites, key):
+            hint += (f"\n\nA program that worked on this site for another question ({record['goal'][:300]!r}):\n"
+                     f"```python\n{record['program'][:3500]}\n```")
+        room = max(5000, 36000 // max(1, len(first)))
+        opening = (f"Question:\n{goal}\n\nPages already opened (opening them again costs nothing):\n"
+                   + ("\n\n".join(digest(p, goal, room) for p in first) or "(none could be opened)") + hint)
+
+        team = [Solver(chr(65 + i)) for i in range(self.solvers - (1 if seed else 0))]
+        self._together([(self._solve, s, goal, opening, commit_approved, deadline, cache, meter) for s in team])
+        if seed:
+            team.append(seed)
+        notes["solvers"] = [_summary(s) for s in team]
+        winner, why = self._agree(team, goal, opening, commit_approved, deadline, cache, meter, notes)
+        pages = _unique([*first, *(p for s in team for p in s.pages)])
+        if winner is None:
+            status = "approval_required" if why.startswith("APPROVAL_REQUIRED") else "abstained"
+            return self._result(status, None, why, pages, meter, started, notes)
+        self.programs.save(key, {
+            "version": VERSION, "goal": goal, "program": winner.program, "answer": winner.answer,
+            "urls": list(dict.fromkeys(p.asked for p in _unique([*first, *winner.pages]) if not p.rendered)),
+            "sites": sorted(sites | {registrable(urlsplit(p.url).hostname or "") for p in winner.pages}),
+            "saved_at": time.time()})
+        notes["plan_save"] = "saved"
+        return self._result("completed", winner.answer, None, pages, meter, started, notes)
+
+    @staticmethod
+    def _together(calls: list[tuple]) -> None:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(calls)), thread_name_prefix="atlas-spec") as pool:
+            for job in [pool.submit(*call) for call in calls]:
+                job.result()
+
+    # ---- repeat visit ------------------------------------------------------------------------------------------
+    def _replay(self, goal: str, saved: dict, approved: bool, deadline: float) -> progrun.Run:
+        web = Web(goal, commit_approved=approved, deadline=deadline)
+        for url in saved.get("urls") or []:  # start every page of last time at once; the program then finds them open
+            threading.Thread(target=_quiet, args=(web.get, url), daemon=True).start()
+        run = progrun.run(saved["program"], web, timeout_s=min(90.0, max(1.0, deadline - time.monotonic())))
+        if run.has_value:
+            for url in goal_urls(goal)[:12]:  # the pages the goal names are part of the visit even if unused
+                _quiet(web.get, url)
+        run.pages = list(web.opened)
+        return run
+
+    # ---- first visit -------------------------------------------------------------------------------------------
+    def _first_look(self, goal: str, approved: bool, deadline: float, cache: dict) -> list[Page]:
+        web = Web(goal, commit_approved=approved, deadline=deadline, cache=cache)
+        urls = goal_urls(goal)[:12]
+        threads = [threading.Thread(target=_quiet, args=(web.get, u), daemon=True) for u in urls]
+        for t in threads:
+            t.start()
+        end = min(deadline, time.monotonic() + 25.0)
+        for t in threads:
+            t.join(timeout=max(0.1, end - time.monotonic()))
+        order = {u: i for i, u in enumerate(urls)}
+        return sorted(web.opened, key=lambda p: order.get(p.asked, 99))
+
+    def _ask(self, text: str, deadline: float, meter: Meter) -> str:
+        left = deadline - time.monotonic()
+        if left < 8:
+            raise TimeoutError("out of time")
+        begun = time.monotonic()
+        reply = self._complete(self.model, SYSTEM, text, max_out=12000, effort=self.effort, tag="pilot", json_mode=False,
+                               timeout=min(150.0, left), deadline=deadline)
+        with meter.lock:
+            meter.calls += int(reply.get("attempts") or 1)
+            meter.usd += float(reply.get("usd") or 0.0)
+            meter.held += float(reply.get("usd_reserved") or 0.0)
+            meter.model_s += time.monotonic() - begun
+        return str(reply.get("text") or "")
+
+    def _solve(self, s: Solver, goal: str, opening: str, approved: bool, deadline: float, cache: dict, meter: Meter,
+               turns: int | None = None) -> None:
+        s.transcript = s.transcript or opening
+        s.program, s.answer, s.stop, s.failure = "", None, "", ""
+        for _ in range(turns or self.turns):
+            s.turns += 1
+            try:
+                reply = self._ask(s.transcript, deadline, meter)
+            except llm.BudgetExceeded:
+                raise
+            except Exception as exc:  # noqa: BLE001 - this solver stops; the other may still finish
+                s.failure = f"{type(exc).__name__}: {exc}"
+                return
+            block = re.search(r"```(?:python|py)?\s*\n(.*?)```", reply, re.S)
+            if not block:
+                stop = re.search(r"\b(APPROVAL_REQUIRED|CANNOT_ANSWER):.*", reply, re.S)
+                if stop:
+                    s.stop = stop.group(0).strip()[:1000]
+                    return
+                s.transcript += f"\n\n[you]\n{reply[:2000]}\n\n[result]\nReply with one ```python block."
+                continue
+            code = block.group(1)
+            web = Web(goal, commit_approved=approved, deadline=deadline, cache=cache)
+            run = progrun.run(code, web, timeout_s=min(75.0, max(1.0, deadline - time.monotonic())))
+            s.pages = _unique([*s.pages, *web.opened])
+            said = run.printed.strip()
+            if isinstance(run.exception, NeedsApproval) or (run.error and not run.exception):
+                said += f"\n{run.error}"
+            elif run.error:
+                said += f"\nERROR {run.error}"
+            elif run.has_value:
+                answer = plain(run.value)
+                shown = json.dumps(answer, ensure_ascii=False)[:4000]
+                problem = self._problem(code, answer, goal)
+                if not problem:
+                    s.program, s.answer, s.pages = code, answer, _unique([*web.opened, *s.pages])
+                    s.transcript += f"\n\n[you]\n```python\n{code}```\n\n[result]\n{said[:4000]}\nsolve returned {shown}"
+                    return
+                said += f"\nsolve returned {shown}\nNOT ACCEPTED: {problem}"
+            s.transcript += f"\n\n[you]\n```python\n{code}```\n\n[result]\n{said or '(nothing printed)'}"
+        s.failure = s.failure or "ran out of turns"
+
+    @staticmethod
+    def _problem(code: str, answer: Any, goal: str) -> str:
+        if answer is None or answer == {} or answer == []:
+            return "solve returned nothing"
+        typed = progrun.typed_in(code, answer, goal)
+        if typed:
+            return (f"these answer values are typed into the program instead of read from a page: {typed[:6]}. "
+                    "Read or compute them from page data.")
+        return ""
+
+    def _agree(self, team: list[Solver], goal: str, opening: str, approved: bool, deadline: float, cache: dict,
+               meter: Meter, notes: dict) -> tuple[Solver | None, str]:
+        """The solver whose answer stands, or None and why there is no answer."""
+        done = [s for s in team if s.answer is not None]
+        if not done:
+            stops = [s.stop for s in team if s.stop]
+            approval = [x for x in stops if x.startswith("APPROVAL_REQUIRED")]
+            return None, (approval or stops or [s.failure for s in team] or ["no answer"])[0]
+        if len(team) == 1:
+            return done[0], ""
+        if len(done) == 1:
+            other = next(s for s in team if s is not done[0])
+            notes["second_try"] = other.stop or other.failure
+            again = Solver("C")
+            self._solve(again, goal, opening, approved, deadline, cache, meter)
+            team.append(again)
+            notes["solvers"].append(_summary(again))
+            if again.answer is None:
+                return None, f"only one solver found an answer ({again.stop or again.failure})"[:600]
+            done.append(again)
+        a, b = done[0], done[1]
+        fields = differing(a.answer, b.answer)
+        if not fields:
+            return a, ""
+        notes["disagreed_on"] = fields
+        calls = []
+        for me, other in ((a, b), (b, a)):
+            if me.transcript:  # a replayed program has no solver behind it to ask again
+                me.transcript += "\n\n" + DISAGREE.format(
+                    fields="\n".join(f"- {k}: yours {_show(me.answer, k)}; theirs {_show(other.answer, k)}" for k in fields),
+                    program=other.program)
+                calls.append((self._solve, me, goal, "", approved, deadline, cache, meter, 4))
+        self._together(calls)
+        notes["settled"] = [_summary(s) for s in (a, b)]
+        if a.answer is None or b.answer is None:
+            return None, f"the two solvers disagreed on {fields} and it could not be settled"
+        left = differing(a.answer, b.answer)
+        if left:
+            return None, f"the two solvers still disagree on {left}"
+        return (a if a.transcript else b), ""
+
+    # ---- the result object ------------------------------------------------------------------------------------
+    def _result(self, status: str, answer: Any, reason: str | None, pages: list[Page], meter: Meter, started: float,
+                notes: dict) -> CompassResult:
+        notes["model_seconds"] = round(meter.model_s, 2)
+        receipts = [{
+            "ok": status == "completed", "verified": status == "completed", "status": status,
+            "host": urlsplit(p.url).hostname, "final_url": p.url, "visited_urls": list(dict.fromkeys([p.asked, p.url])),
+            "http_status": p.status, "opened_with": "browser" if p.rendered else "get", "page_title": p.title,
+            "page_text_excerpt": f"{p.title}\n{p.text}"[:300_000],
+        } for p in pages if p.status < 400]
+        return CompassResult(
+            status=status, result=answer, reason=reason, receipts=receipts, leaf_llm_calls=float(meter.calls),
+            leaf_usd=round(meter.usd, 6), leaf_usd_held=round(meter.held, 6), latency_s=time.monotonic() - started,
+            compass_model=f"openai:{self.model}", leaf_model=self.model, leaf_provider="openai", leaf_billing_mode="api",
+            metadata=notes)
+
+
+def _summary(s: Solver) -> dict:
+    return {"name": s.name, "turns": s.turns, "answer": s.answer, "stop": s.stop[:300], "failure": s.failure[:300],
+            "program": s.program}
+
+
+def _show(answer: Any, key: str) -> str:
+    value = answer.get(key, "(missing)") if isinstance(answer, dict) and key != "(whole answer)" else answer
+    return json.dumps(value, ensure_ascii=False)[:500]
+
+
+def _unique(pages: list[Page]) -> list[Page]:
+    return list({id(p): p for p in pages}.values())
+
+
+def _quiet(fn, *args) -> None:
+    try:
+        fn(*args)
+    except Exception:  # noqa: BLE001 - a page that does not open is simply not in the digest
+        pass
+
+
+def start() -> None:
+    """Start the browser ahead of the first question."""
+    BrowserThread.shared().warm()

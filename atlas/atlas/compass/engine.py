@@ -10397,6 +10397,14 @@ def triage(goal: str | GoalSpec, *, compass_model: Any = None, triager_model: An
     """
     if not isinstance(commit_approved, bool):
         raise TypeError("commit_approved must be a bool")
+    if os.environ.get("ATLAS_COMPASS_ENGINE") == "pilot" and complete is None and solve_step is None:
+        from .pilot import Pilot  # noqa: PLC0415
+
+        given = goal if isinstance(goal, GoalSpec) else None
+        model = str(leaf_model).removeprefix("openai:").split("@")[0]
+        return Pilot(model=model).run(
+            given.goal if given else str(goal), max_time_s=given.max_time_s if given else max_time_s,
+            commit_approved=commit_approved or bool(given and given.commit_approved))
     if isinstance(goal, GoalSpec):
         spec = goal
         updates: dict[str, Any] = {}
