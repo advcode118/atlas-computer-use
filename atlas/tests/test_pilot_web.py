@@ -26,7 +26,10 @@ class FormHandler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self):
-        if self.path == "/form":
+        if self.path == "/counted":
+            self._send(200, "<html><body><button id=show onclick=\"fetch('/g/collect',{method:'POST',body:'x'});"
+                            "document.body.append('shown')\">Show</button></body></html>")
+        elif self.path == "/form":
             self._send(200, """
                 <html><body>
                 <p>search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text </p>
@@ -227,6 +230,19 @@ def test_browser_session_blocks_non_search_post_but_allows_a_search_post(form_se
         assert "Results for the query" in page.text
         with form_server.server.lock:
             assert any(path == "/search" and "q=Alice" in body for path, body in form_server.server.posts)
+    finally:
+        session.close()
+        web.close()
+
+
+def test_a_visitor_counter_is_dropped_without_stopping_the_step(form_server):
+    web = Web(f"open {form_server.url}/counted")
+    session = web.browser(form_server.url + "/counted")
+    try:
+        assert "shown" in session.click("#show").page().text
+        assert not web.blocked
+        with form_server.server.lock:
+            assert form_server.server.posts == []
     finally:
         session.close()
         web.close()
