@@ -289,19 +289,37 @@ _CLIENT_LOCK = threading.Lock()
 
 
 class BrowserThread:
-    """One Chromium owned by one thread; other threads hand it work."""
+    """One Chromium owned by one thread; other threads hand it work. A few are shared so pages open side by side."""
 
-    _shared: BrowserThread | None = None
-    _shared_lock = threading.Lock()
+    SHARED = 3
+    _pool: list[BrowserThread] = []
+    _pool_lock = threading.Lock()
 
     @classmethod
     def shared(cls) -> BrowserThread:
-        with cls._shared_lock:
-            if cls._shared is None or not cls._shared._thread.is_alive():
-                cls._shared = cls()
-            return cls._shared
+        """The least busy shared browser."""
+        with cls._pool_lock:
+            cls._pool = [b for b in cls._pool if b._thread.is_alive()]
+            free = next((b for b in cls._pool if b.load == 0), None)
+            if free is None and len(cls._pool) < cls.SHARED:
+                free = cls()
+                cls._pool.append(free)
+            chosen = free or min(cls._pool, key=lambda b: b.load)
+            chosen.load += 1  # given back when the work it was asked for is done
+            return chosen
+
+    @classmethod
+    def warm_up(cls) -> None:
+        """Start the shared browsers ahead of the first page that needs one."""
+        for browser in [cls.shared() for _ in range(cls.SHARED)]:
+            browser.submit(lambda _b: None).add_done_callback(lambda _f, b=browser: b.done())
+
+    def done(self) -> None:
+        with self._pool_lock:
+            self.load = max(0, self.load - 1)
 
     def __init__(self):
+        self.load = 0
         self._jobs: queue.Queue = queue.Queue()
         self._thread = threading.Thread(target=self._loop, daemon=True, name="atlas-pilot-browser")
         self._thread.start()
@@ -320,12 +338,12 @@ class BrowserThread:
                     future.set_exception(exc)
 
     def run(self, fn, timeout: float = 60.0):
+        return self.submit(fn).result(timeout=timeout)
+
+    def submit(self, fn) -> Future:
         future: Future = Future()
         self._jobs.put((fn, future))
-        return future.result(timeout=timeout)
-
-    def warm(self) -> None:
-        self._jobs.put((lambda browser: None, Future()))
+        return future
 
 
 def registrable(host: str) -> str:
@@ -350,6 +368,8 @@ class Web:
         self.opened: list[Page] = []
         self._log_lock = threading.Lock()
         self.blocked: list[str] = []
+        self._typed: list[str] = []  # what programs typed into pages; used to spot it being sent
+        self._sessions: list[BrowserSession] = []
 
     def _left(self, want: float) -> float:
         if self._deadline is None:
@@ -387,6 +407,7 @@ class Web:
             url = "https://" + url.lstrip("/")
         url = url.split("#", 1)[0]
         self._allowed(url)
+        render = render or url in self._needs_browser
         key = ("r:" if render else "") + url
         with self._cache_lock:
             future = self._cache.get(key)
@@ -395,7 +416,11 @@ class Web:
                 future = self._cache[key] = Future()
         if mine:
             try:
-                future.set_result(self._open(url, render))
+                page = self._open(url, render)
+                if page.rendered and not render:
+                    with self._cache_lock:
+                        self._cache.setdefault("r:" + url, future)
+                future.set_result(page)
             except BaseException as exc:  # noqa: BLE001 - every waiter sees the same failure
                 with self._cache_lock:
                     self._cache.pop(key, None)
@@ -433,10 +458,19 @@ class Web:
         self._allowed(url)
         return BrowserSession(self, url)
 
+    def close(self) -> None:
+        """Close every browser tab a program left open."""
+        for session in self._sessions:
+            try:
+                session.close()
+            except Exception:  # noqa: BLE001 - the tab may never have opened
+                pass
+        self._sessions = []
+
     def _open(self, url: str, render: bool) -> Page:
         plain: Page | None = None
         problem = ""
-        if not render and url not in self._needs_browser:
+        if not render:
             for attempt in range(2):
                 try:
                     plain = self._plain(url)
@@ -479,7 +513,10 @@ class Web:
                 return _snapshot(tab, url, response)
             finally:
                 context.close()
-        return thread.run(work, timeout=self._left(60.0))
+        try:
+            return thread.run(work, timeout=self._left(60.0))
+        finally:
+            thread.done()
 
 
 def _decode(raw: bytes, ctype: str) -> str:
@@ -516,8 +553,7 @@ def _context(browser, web: Web):
             return route.abort()
         if request.method.upper() not in ("GET", "HEAD", "OPTIONS") and not web._approved:
             sent = " ".join(v for _, v in parse_qsl(request.post_data or "")) or (request.post_data or "")
-            typed = getattr(web, "_typed", [])
-            carries = any(value and value in sent for value in typed)
+            carries = any(value and value in sent for value in web._typed)
             if (request.is_navigation_request() or carries) and not _SEARCHY.search(request.url):
                 web.blocked.append(f"{request.method} {request.url[:300]}")
                 return route.abort()
@@ -527,17 +563,18 @@ def _context(browser, web: Web):
     return context
 
 
-def _settle(tab, quiet_ms: int = 350, most_s: float = 6.0) -> None:
-    """Wait until the visible text stops growing, at most ``most_s``."""
+def _settle(tab, quiet_ms: int = 300, most_s: float = 6.0) -> None:
+    """Wait until the visible text stops growing, at most ``most_s``; less when the document has fully loaded."""
     end, last, since = time.monotonic() + most_s, -1, time.monotonic()
     while time.monotonic() < end:
-        size = tab.evaluate("() => document.body ? document.body.innerText.length : 0")
+        size, loaded = tab.evaluate("() => [document.body ? document.body.innerText.length : 0, "
+                                    "document.readyState === 'complete']")
         now = time.monotonic()
         if size != last:
             last, since = size, now
-        elif size > 200 and (now - since) * 1000 >= quiet_ms:
+        elif size > 200 and (now - since) * 1000 >= (quiet_ms / 2 if loaded and size > 2000 else quiet_ms):
             return
-        tab.wait_for_timeout(90)
+        tab.wait_for_timeout(50)
 
 
 def _snapshot(tab, asked: str, response=None) -> Page:
@@ -555,9 +592,9 @@ class BrowserSession:
     def __init__(self, web: Web, url: str):
         self._web = web
         self._thread = web._browser or BrowserThread.shared()
-        if not hasattr(web, "_typed"):
-            web._typed = []
         self._asked = url
+        self._closed = False
+        web._sessions.append(self)
 
         def start(browser):
             self._context = _context(browser, web)
@@ -640,4 +677,10 @@ class BrowserSession:
         return self._web._log(self._run(lambda _b: _snapshot(self._tab, self._asked, None)))
 
     def close(self) -> None:
-        self._run(lambda _b: self._context.close())
+        """Close the tab. Safe to call twice."""
+        if not self._closed:
+            self._closed = True
+            try:
+                self._run(lambda _b: self._context.close())
+            finally:
+                self._thread.done()

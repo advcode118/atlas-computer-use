@@ -51,8 +51,8 @@ Rules for solve:
 - Every value must be read or computed from page data in the code. Never type in a value you saw; the program is run again later on the live pages and must find it itself.
 - Count, sort, sum and compare in code, never by eye. Check the rows you count: header rows, totals, hidden duplicates, ties.
 - Use assert for what you rely on (the right table, the right heading, the expected kind of row) so a changed page fails instead of giving a wrong answer.
-- Follow the question's wording literally: what is included, units, rounding, order, spelling "as shown". Copy names exactly as the page shows them. Give numbers as JSON numbers unless the question says otherwise, dates in the asked form.
-- Each value is the plain thing asked for, not an object or a sentence. A name is the name itself: leave off numbering, catalogue codes, markup, units and surrounding words unless the question asks for them. When the question itself names the things to choose between or to order, use its fullest name for each (not an abbreviation, not the page's longer title).
+- Follow the question's wording literally: what is included, units, rounding, order, spelling "as shown". Copy names exactly as the page shows them. Give numbers as JSON numbers unless the question says otherwise. Give dates in the asked form; if it names none, as YYYY-MM-DD.
+- Each value is the plain thing asked for, not an object or a sentence. A name is the name itself: leave off numbering, catalogue codes, markup, units and surrounding words unless the question asks for them ("Oak", not "3. Oak tree section"). When the question itself names the things to choose between or to order, use its fullest name for each (not an abbreviation, not the page's longer title).
 - If something asked for does not exist on the site, prove it on the page (search result count, full listing) and return what the question says to return then.
 - Start the code with a comment `# reading:` that says in one or two lines how you read any wording that could be taken two ways.'''
 
@@ -307,6 +307,7 @@ class Pilot:
             for url in goal_urls(goal)[:12]:  # the pages the goal names are part of the visit even if unused
                 _quiet(web.get, url)
         run.pages = list(web.opened)
+        threading.Thread(target=web.close, daemon=True).start()
         return run
 
     # ---- first visit -------------------------------------------------------------------------------------------
@@ -362,6 +363,7 @@ class Pilot:
             web = Web(goal, commit_approved=approved, deadline=deadline, cache=cache)
             run = progrun.run(code, web, timeout_s=min(75.0, max(1.0, deadline - time.monotonic())))
             s.pages = _unique([*s.pages, *web.opened])
+            threading.Thread(target=web.close, daemon=True).start()
             said = run.printed.strip()
             if isinstance(run.exception, NeedsApproval) or (run.error and not run.exception):
                 said += f"\n{run.error}"
@@ -471,4 +473,4 @@ def _quiet(fn, *args) -> None:
 
 def start() -> None:
     """Start the browser ahead of the first question."""
-    BrowserThread.shared().warm()
+    BrowserThread.warm_up()
