@@ -164,7 +164,7 @@ def _serve(worker: _Worker, web, code: str, call: str) -> dict | None:
             return message
         try:
             if message["op"] == "get":
-                reply = packed(web.get_many(message["urls"], render=message["render"]))
+                reply = packed(web.get_many(message["urls"], render=message["render"], wait_for=message["wait_for"]))
             elif message["op"] == "browser":
                 sessions[message["id"]] = web.browser(message["url"])
                 reply = {}
@@ -181,7 +181,7 @@ def _serve(worker: _Worker, web, code: str, call: str) -> dict | None:
         send(outbox, reply)
 
 
-_SESSION_CALLS = frozenset({"fill", "choose", "check", "click", "press", "scroll", "wait", "go", "page", "close"})
+_SESSION_CALLS = frozenset({"fill", "choose", "check", "click", "press", "scroll", "wait", "wait_for", "go", "page", "close"})
 
 
 def typed_in(code: str, value: Any, goal: str) -> list[str]:

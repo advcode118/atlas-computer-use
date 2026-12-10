@@ -235,6 +235,8 @@ class Page:
     def find_html(self, pattern: str, before: int = 300, after: int = 700, limit: int = 3) -> list[str]:
         return _around(self.html, pattern, before, after, limit)
 
+    wait_for = ""  # what the page was asked to show before it was read
+
     def packed(self) -> dict:
         """The page as plain data, to hand it to the process a program runs in."""
         return {"asked": self.asked, "url": self.url, "status": self.status, "content_type": self.content_type,

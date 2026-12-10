@@ -29,6 +29,11 @@ class FormHandler(http.server.BaseHTTPRequestHandler):
         if self.path == "/counted":
             self._send(200, "<html><body><button id=show onclick=\"fetch('/g/collect',{method:'POST',body:'x'});"
                             "document.body.append('shown')\">Show</button></body></html>")
+        elif self.path == "/late":
+            self._send(200, "<html><body><script>setTimeout(()=>document.body.append('arrived at last'),900)</script></body></html>")
+        elif self.path == "/sensor":
+            self._send(200, "<html><body><button id=show onclick=\"setTimeout(()=>fetch('/obscure',{method:'POST'}),1000)\">Show"
+                            "</button><p>" + "text " * 60 + "</p></body></html>")
         elif self.path == "/form":
             self._send(200, """
                 <html><body>
@@ -153,7 +158,7 @@ def test_thin_script_built_page_uses_the_browser_path(monkeypatch):
         return Page(asked, asked, 200, "text/html",
                     "<html><body><script>document.body.textContent = 'built'</script></body></html>")
 
-    def rendered(self, asked):
+    def rendered(self, asked, wait_for=""):
         calls["rendered"].append(asked)
         return Page(asked, asked, 200, "text/html", "<html><body>built</body></html>", rendered=True)
 
@@ -241,6 +246,31 @@ def test_a_visitor_counter_is_dropped_without_stopping_the_step(form_server):
     try:
         assert "shown" in session.click("#show").page().text
         assert not web.blocked
+        with form_server.server.lock:
+            assert form_server.server.posts == []
+    finally:
+        session.close()
+        web.close()
+
+
+def test_waiting_for_words_returns_the_page_once_they_show(form_server):
+    web = Web(f"open {form_server.url}/late")
+    page = web.get(form_server.url + "/late", wait_for="arrived at last")
+    assert page.rendered and "arrived at last" in page.text
+    with pytest.raises(PageError, match="did not show up"):
+        session = web.browser(form_server.url + "/late")
+        session.wait_for("never here", 300)
+    web.close()
+
+
+def test_a_page_sending_something_by_itself_does_not_stop_a_wait(form_server):
+    """The request is still refused; only a step that touches the page can be what asked for it."""
+    web = Web(f"open {form_server.url}/sensor")
+    session = web.browser(form_server.url + "/sensor")
+    try:
+        session.click("#show")
+        session.wait(700)
+        assert any("/obscure" in b for b in web.blocked)
         with form_server.server.lock:
             assert form_server.server.posts == []
     finally:

@@ -182,6 +182,9 @@ def main() -> None:
         def wait(self, ms=1000):
             return self._do("wait", int(ms))
 
+        def wait_for(self, what, ms=10000):
+            return self._do("wait_for", str(what), int(ms))
+
         def go(self, url):
             return self._do("go", str(url))
 
@@ -197,11 +200,11 @@ def main() -> None:
         def __init__(self):
             self._sessions = 0
 
-        def get(self, url, render=False):
-            return ask("get", urls=[str(url)], render=bool(render))[0]
+        def get(self, url, render=False, wait_for=""):
+            return ask("get", urls=[str(url)], render=bool(render), wait_for=str(wait_for or ""))[0]
 
-        def get_many(self, urls, render=False):
-            return ask("get", urls=[str(u) for u in urls], render=bool(render))
+        def get_many(self, urls, render=False, wait_for=""):
+            return ask("get", urls=[str(u) for u in urls], render=bool(render), wait_for=str(wait_for or ""))
 
         def browser(self, url):
             self._sessions += 1
