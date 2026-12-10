@@ -1,0 +1,329 @@
+"""Behaviour tests for the code pilot's program runner, agreement loop and repeat visits."""
+import http.server
+import threading
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from atlas.compass import progrun
+from atlas.compass.pilot import Pilot, Programs, goal_urls
+
+
+# ---------------------------------------------------------------------- progrun
+
+
+def test_allowed_imports_are_available_as_pure_bundles():
+    code = r'''import re, json, math, statistics, itertools, functools, datetime, decimal, fractions, html, operator, string, unicodedata, collections
+import urllib.parse
+def solve(web):
+    return {
+      "m": math.floor(2.8), "j": json.loads("{\"x\": 1}")["x"], "s": statistics.mean([1, 3]),
+      "i": list(itertools.islice(itertools.count(4), 2)), "f": functools.reduce(operator.add, [1, 2]),
+      "d": datetime.date(2024, 1, 2).isoformat(), "de": str(decimal.Decimal("1.5") + decimal.Decimal("2.5")),
+      "fr": str(fractions.Fraction(1, 4)), "h": html.escape("<x>"), "st": string.ascii_lowercase[:2],
+      "u": unicodedata.name("A"), "c": collections.Counter("ababa")["a"], "re": bool(re.search("a", "cat")),
+      "url": urllib.parse.urlsplit("https://example.test/a").path,
+    }
+'''
+    run = progrun.run(code, None, timeout_s=2)
+    assert run.error == ""
+    assert run.value["m"] == 2
+    assert run.value["j"] == 1
+    assert run.value["f"] == 3
+    assert run.value["url"] == "/a"
+
+
+@pytest.mark.parametrize("code", [
+    "import os\ndef solve(web):\n    return os.getcwd()",
+    "import subprocess\ndef solve(web):\n    return subprocess.call(['exit', '0'])",
+    "import ctypes\ndef solve(web):\n    return ctypes",
+    "from os import system\ndef solve(web):\n    return system('exit 0')",
+    "from pathlib import Path\ndef solve(web):\n    return Path('x').read_text()",
+    "def solve(web):\n    return open('x').read()",
+    "def solve(web):\n    return math.sqrt.__self__",
+    "def solve(web):\n    return json.loads.__globals__",
+    "def solve(web):\n    return '{0.__class__}'.format(1)",
+    "def solve(web):\n    take = operator.attrgetter('__class__')\n    return take(1)",
+    "def solve(web):\n    runner = functools.partial(open, 'x')\n    return runner()",
+    "def solve(web):\n    runner = functools.partial(__import__, 'os')\n    return runner()",
+], ids=[
+    "import-os", "import-subprocess", "import-ctypes", "from-os-system", "pathlib-file", "open-file",
+    "module-attribute-self", "module-attribute-globals", "literal-str-format-dunder", "operator-attrgetter",
+    "functools-partial-open", "functools-partial-import",
+])
+def test_file_process_import_and_introspection_escapes_are_refused(code):
+    run = progrun.run(code, None, timeout_s=2)
+    assert run.error
+    assert not run.has_value
+
+
+def test_endless_loop_is_stopped_in_time():
+    started = time.monotonic()
+    run = progrun.run("while True:\n    pass\n", None, timeout_s=1)
+    elapsed = time.monotonic() - started
+    assert run.error == "TimeoutError: the program ran longer than 1 s"
+    assert elapsed < 2.5
+    assert not run.has_value
+
+
+def test_printed_output_is_bounded_and_marked_as_cut():
+    run = progrun.run('print("x" * 16000)\n', None, timeout_s=2)
+    marker = "\n... [output cut]"
+    assert run.error == ""
+    assert len(run.printed) <= 14_000 + len(marker)
+    assert run.printed.endswith(marker)
+
+
+def test_runtime_errors_name_the_failing_program_line():
+    code = "def solve(web):\n    first = 1\n    return missing_name + first\n"
+    run = progrun.run(code, None, timeout_s=2)
+    assert "NameError" in run.error
+    assert "at line 3: return missing_name + first" in run.error
+
+
+def test_typed_in_flags_literals_but_not_goal_words_booleans_or_page_reads():
+    typed_code = 'def solve(web):\n    return {"answer": "Alpha result"}\n'
+    assert progrun.typed_in(typed_code, {"answer": "Alpha result"}, "what is the result?") == ["Alpha result"]
+
+    goal_code = 'def solve(web):\n    return {"answer": "Alpha"}\n'
+    assert progrun.typed_in(goal_code, {"answer": "Alpha"}, "choose Alpha or Beta") == []
+
+    assert progrun.typed_in('def solve(web):\n    return {"answer": True, "missing": None}\n',
+                            {"answer": True, "missing": None}, "is it true?") == []
+
+    read_code = 'def solve(web):\n    return {"answer": web.get("https://example.test").text}\n'
+    assert progrun.typed_in(read_code, {"answer": "Read from the page"}, "what is shown?") == []
+
+
+# ---------------------------------------------------------------------- pilot fixtures
+
+
+class AnswerHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def _send(self, status: int, body: str) -> None:
+        raw = body.encode()
+        self.send_response(status)
+        self.send_header("content-type", "text/html; charset=utf-8")
+        self.send_header("content-length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self):
+        if self.path != "/answer":
+            self._send(404, "not here")
+            return
+        with self.server.lock:
+            self.server.get_hits += 1
+            answer = self.server.answer_text
+            variant = self.server.variant
+        if variant == 1:
+            body = (f'<html><body><h1>Answers</h1><div id="answer">{answer}</div>'
+                    f'<div id="other">Omega</div></body></html>')
+        else:
+            body = f'<html><body><h1>Answers changed</h1><section id="fresh-answer">{answer}</section></body></html>'
+        self._send(200, body)
+
+
+@pytest.fixture
+def pilot_server():
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), AnswerHandler) as server:
+        server.lock = threading.Lock()
+        server.get_hits = 0
+        server.answer_text = "Alpha"
+        server.variant = 1
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        yield SimpleNamespace(url=f"http://127.0.0.1:{server.server_port}/answer", server=server)
+        server.shutdown()
+        thread.join()
+
+
+def get_hits(server) -> int:
+    with server.lock:
+        return server.get_hits
+
+
+def set_answer(server, answer: str, variant: int) -> None:
+    with server.lock:
+        server.answer_text = answer
+        server.variant = variant
+
+
+def reader_program(url: str, selector: str = "#answer") -> str:
+    return f'''# reading: read the element that holds the answer on the live page.
+def solve(web):
+    page = web.get({url!r})
+    nodes = page.select({selector!r})
+    assert nodes, "answer element missing"
+    return {{"answer": nodes[0].get_text(strip=True)}}
+'''
+
+
+def fenced(code: str) -> str:
+    return f"```python\n{code}\n```"
+
+
+def fake_complete(choose):
+    state = {"calls": 0, "lock": threading.Lock(), "replies": []}
+
+    def complete(model, system, messages, **kwargs):
+        with state["lock"]:
+            state["calls"] += 1
+            number = state["calls"]
+            text = choose(messages, number)
+            state["replies"].append(text)
+        return {"text": text, "attempts": 1, "usd": 0.0}
+
+    return complete, state
+
+
+def pilot_for(tmp_path, complete, *, solvers=2):
+    return Pilot(programs=Programs(tmp_path), complete=complete, solvers=solvers)
+
+
+def goal_for(url: str) -> str:
+    return f"Open {url} and return JSON with exactly the key answer, the answer shown."
+
+
+# ---------------------------------------------------------------------- pilot agreement
+
+
+def test_two_agreeing_solvers_complete(pilot_server, tmp_path):
+    correct = reader_program(pilot_server.url)
+    complete, state = fake_complete(lambda _messages, _n: fenced(correct))
+    result = pilot_for(tmp_path, complete).run(goal_for(pilot_server.url), max_time_s=40)
+    assert result.status == "completed"
+    assert result.result == {"answer": "Alpha"}
+    assert state["calls"] == 2
+    assert result.leaf_llm_calls == 2
+    assert result.metadata["plan_save"] == "saved"
+
+
+def test_disagreement_that_converges_completes(pilot_server, tmp_path):
+    correct = fenced(reader_program(pilot_server.url, "#answer"))
+    wrong = fenced(reader_program(pilot_server.url, "#other"))
+
+    def choose(messages, number):
+        last = messages[-1]["content"]
+        if "Another solver" in last:
+            return correct
+        return correct if number % 2 else wrong
+
+    complete, state = fake_complete(choose)
+    result = pilot_for(tmp_path, complete).run(goal_for(pilot_server.url), max_time_s=40)
+    assert result.status == "completed"
+    assert result.result == {"answer": "Alpha"}
+    assert state["calls"] == 4
+    assert result.metadata["disagreed_on"] == ["answer"]
+
+
+def test_disagreement_that_does_not_converge_abstains(pilot_server, tmp_path):
+    correct = fenced(reader_program(pilot_server.url, "#answer"))
+    wrong = fenced(reader_program(pilot_server.url, "#other"))
+    complete, state = fake_complete(lambda _messages, number: correct if number % 2 else wrong)
+    result = pilot_for(tmp_path, complete).run(goal_for(pilot_server.url), max_time_s=40)
+    assert result.status == "abstained"
+    assert "still disagree" in result.reason
+    assert state["calls"] == 4
+
+
+def test_one_solver_stopping_triggers_a_second_try(pilot_server, tmp_path):
+    correct = fenced(reader_program(pilot_server.url))
+
+    def choose(_messages, number):
+        if number == 2:
+            return "CANNOT_ANSWER: this solver cannot read it"
+        return correct
+
+    complete, state = fake_complete(choose)
+    result = pilot_for(tmp_path, complete).run(goal_for(pilot_server.url), max_time_s=40)
+    assert result.status == "completed"
+    assert result.result == {"answer": "Alpha"}
+    assert state["calls"] == 3
+    assert "second_try" in result.metadata
+
+
+def test_commit_goal_needs_approval_before_any_model_call(pilot_server, tmp_path):
+    def forbidden_complete(*_args, **_kwargs):
+        raise AssertionError("the model must not be called")
+
+    result = pilot_for(tmp_path, forbidden_complete).run(
+        f"Buy the item shown on {pilot_server.url}", max_time_s=10)
+    assert result.status == "approval_required"
+    assert "approval" in result.reason
+    assert result.leaf_llm_calls == 0
+    assert get_hits(pilot_server.server) == 0
+
+
+# ---------------------------------------------------------------------- repeat visits
+
+
+def test_second_run_reuses_the_program_with_zero_model_calls_and_reopens_live(pilot_server, tmp_path):
+    correct = reader_program(pilot_server.url)
+    complete, state = fake_complete(lambda _messages, _n: fenced(correct))
+    pilot = pilot_for(tmp_path, complete)
+    goal = goal_for(pilot_server.url)
+    first = pilot.run(goal, max_time_s=40)
+    assert first.status == "completed"
+    hits_after_first = get_hits(pilot_server.server)
+    assert hits_after_first >= 1
+
+    second = pilot.run(goal, max_time_s=40)
+    assert second.status == "completed"
+    assert second.result == {"answer": "Alpha"}
+    assert second.metadata["plan_reuse"] == "hit"
+    assert state["calls"] == 2
+    assert second.leaf_llm_calls == 0
+    assert get_hits(pilot_server.server) == hits_after_first + 1
+
+
+def test_changed_page_that_breaks_the_program_is_solved_afresh(pilot_server, tmp_path):
+    first_reply = fenced(reader_program(pilot_server.url, "#answer"))
+    first_complete, first_state = fake_complete(lambda _messages, _n: first_reply)
+    goal = goal_for(pilot_server.url)
+    first = pilot_for(tmp_path, first_complete).run(goal, max_time_s=40)
+    assert first.status == "completed"
+
+    set_answer(pilot_server.server, "Beta", 2)
+    fresh_reply = fenced(reader_program(pilot_server.url, "#fresh-answer"))
+    fresh_complete, fresh_state = fake_complete(lambda _messages, _n: fresh_reply)
+    second = pilot_for(tmp_path, fresh_complete).run(goal, max_time_s=40)
+    assert second.status == "completed"
+    assert second.result == {"answer": "Beta"}
+    assert second.result["answer"] != "Alpha"
+    assert second.metadata["plan_reuse"] == "stale"
+    assert fresh_state["calls"] == 2
+
+
+def test_changed_answer_is_never_the_old_answer_and_is_solved_afresh(pilot_server, tmp_path):
+    correct = fenced(reader_program(pilot_server.url, "#answer"))
+    first_complete, _first_state = fake_complete(lambda _messages, _n: correct)
+    goal = goal_for(pilot_server.url)
+    first = pilot_for(tmp_path, first_complete).run(goal, max_time_s=40)
+    assert first.status == "completed"
+    assert first.result == {"answer": "Alpha"}
+
+    set_answer(pilot_server.server, "Beta", 1)
+    fresh_complete, fresh_state = fake_complete(lambda _messages, _n: correct)
+    second = pilot_for(tmp_path, fresh_complete).run(goal, max_time_s=40)
+    assert second.status == "completed"
+    assert second.result == {"answer": "Beta"}
+    assert second.result != first.result
+    assert second.metadata["plan_reuse"] == "stale"
+    assert fresh_state["calls"] >= 1
+
+
+# ---------------------------------------------------------------------- goal URLs
+
+
+def test_goal_urls_follow_hosts_paths_punctuation_parentheses_and_file_names():
+    assert goal_urls("Open example.com, then /alpha and /beta.") == [
+        "https://example.com/alpha", "https://example.com/beta"]
+    assert goal_urls("Open (example.com/alpha).") == ["https://example.com/alpha"]
+    assert goal_urls("Open example.com/alpha!") == ["https://example.com/alpha"]
+    assert goal_urls("Read data.csv and notes.txt, then open example.com.") == ["https://example.com"]
+    assert goal_urls("Open example.com then (/alpha).") == ["https://example.com/alpha"]
+    assert goal_urls("Open www.example.co.uk and www.example.co.uk/path") == ["https://www.example.co.uk/path"]

@@ -25,7 +25,8 @@ from urllib.parse import urlsplit
 from .. import llm
 from . import progrun
 from .models import CompassResult
-from .pageweb import BrowserThread, NeedsApproval, Page, Web, registrable, squash
+from .pageweb import BrowserThread, Page, Web, registrable, squash
+from .progworker import plain
 from .safety import external_commit_intent
 
 VERSION = 1
@@ -182,17 +183,6 @@ def differing(a: Any, b: Any) -> list[str]:
     if isinstance(a, dict) and isinstance(b, dict):
         return [k for k in dict.fromkeys([*a, *b]) if a.get(k, "<missing>") != b.get(k, "<missing>")]
     return [] if a == b else ["(whole answer)"]
-
-
-def plain(value: Any) -> Any:
-    """The answer as plain JSON data."""
-    if isinstance(value, dict):
-        return {str(k): plain(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple, set, frozenset)):
-        return [plain(v) for v in value]
-    if value is None or isinstance(value, (bool, int, float)):
-        return value
-    return str(value)
 
 
 class Programs:
@@ -365,9 +355,7 @@ class Pilot:
             s.pages = _unique([*s.pages, *web.opened])
             threading.Thread(target=web.close, daemon=True).start()
             said = run.printed.strip()
-            if isinstance(run.exception, NeedsApproval) or (run.error and not run.exception):
-                said += f"\n{run.error}"
-            elif run.error:
+            if run.error:
                 said += f"\nERROR {run.error}"
             elif run.has_value:
                 answer = plain(run.value)
@@ -472,5 +460,6 @@ def _quiet(fn, *args) -> None:
 
 
 def start() -> None:
-    """Start the browser ahead of the first question."""
+    """Start the browsers and the program processes ahead of the first question."""
     BrowserThread.warm_up()
+    progrun.warm_up()

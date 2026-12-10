@@ -7,280 +7,81 @@ commit something (form posts and the like) are stopped unless the caller approve
 """
 from __future__ import annotations
 
-import csv as _csv
-import io
 import ipaddress
-import json
 import queue
 import re
 import socket
 import threading
 import time
 from concurrent.futures import Future
-from urllib.parse import parse_qsl, urljoin, urlsplit
+from urllib.parse import urlsplit
 
+import httpcore
 import httpx
-import lxml.html
-from bs4 import BeautifulSoup
+
+from .pagedoc import NeedsApproval, Page, PageError, squash
+
+__all__ = ["BrowserSession", "BrowserThread", "NeedsApproval", "Page", "PageError", "Web", "registrable", "squash"]
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
       "Chrome/131.0.0.0 Safari/537.36")
 MAX_BYTES = 30_000_000
-_SKIP = {"script", "style", "noscript", "template", "svg", "head", "iframe", "object"}
-_BLOCK = {"address", "article", "aside", "blockquote", "br", "caption", "dd", "details", "dialog", "div", "dl", "dt",
-          "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr",
-          "li", "main", "nav", "ol", "option", "p", "section", "summary", "table", "tbody", "tfoot", "thead", "tr",
-          "ul"}
 _CHALLENGE = re.compile(r"just a moment|verify you are human|checking your browser|cf-chl|enable javascript", re.I)
-_SEARCHY = re.compile(r"search|query|graphql|filter|suggest|autocomplete|lookup|find|results|algolia", re.I)
+# Paths that read by POST: site search, filters and "load more". Only the path counts, never the query string.
+_SEARCHY = re.compile(r"search|query|graphql|filter|suggest|autocomplete|lookup|find|results|algolia|load-?more|paginat"
+                      r"|admin-ajax|views/ajax", re.I)
 
 
-class PageError(RuntimeError):
-    """A page could not be opened; the message says why."""
-
-
-class NeedsApproval(RuntimeError):
-    """The page tried to send something that needs the caller's approval."""
-
-
-def squash(text: str) -> str:
-    return re.sub(r"\s+", " ", text or "").strip()
-
-
-def _text_of(root, tables: bool = True) -> str:
-    out: list[str] = []
-
-    def walk(node, pre: bool) -> None:
-        tag = node.tag if isinstance(node.tag, str) else None
-        if tag is None or tag in _SKIP:
-            return
-        style = (node.get("style") or "").replace(" ", "").lower()
-        if node.get("hidden") is not None or "display:none" in style:
-            return
-        block = tag in _BLOCK
-        pre = pre or tag in ("pre", "textarea")
-        if block:
-            out.append("\n")
-        if node.text:
-            out.append(node.text if pre else re.sub(r"\s+", " ", node.text))
-        for child in node:
-            walk(child, pre)
-            if child.tail:
-                out.append(child.tail if pre else re.sub(r"\s+", " ", child.tail))
-        if tables and tag in ("td", "th"):
-            out.append(" | ")
-        if block:
-            out.append("\n")
-
-    walk(root, False)
-    lines = [line.rstrip() if line.startswith("  ") else line.strip() for line in "".join(out).split("\n")]
-    lines = [re.sub(r"( \|)+$", "", line).rstrip() for line in lines]
-    return "\n".join(line for line in lines if line.strip(" |"))
-
-
-class Table:
-    """One HTML table with row and column spans filled in. ``header`` is a list, ``rows`` are lists of cell text."""
-
-    def __init__(self, node):
-        caption = node.find(".//caption")
-        self.caption = squash(caption.text_content()) if caption is not None else ""
-        grid: list[list[str]] = []
-        heads: list[bool] = []
-        carry: dict[int, tuple[int, str]] = {}
-        for tr in node.iter("tr"):
-            owner = next((a for a in tr.iterancestors("table")), None)
-            if owner is not node:
-                continue
-            row: list[str] = []
-            cells = [c for c in tr if c.tag in ("td", "th")]
-            col = 0
-
-            def fill() -> None:
-                nonlocal col
-                while col in carry:
-                    left, value = carry[col]
-                    row.append(value)
-                    if left <= 1:
-                        del carry[col]
-                    else:
-                        carry[col] = (left - 1, value)
-                    col += 1
-
-            for cell in cells:
-                fill()
-                value = squash(_text_of(cell, tables=False))
-                for _ in range(max(1, min(_int(cell.get("colspan")), 200))):
-                    row.append(value)
-                    span = min(_int(cell.get("rowspan")), 2000)
-                    if span > 1:
-                        carry[col] = (span - 1, value)
-                    col += 1
-            fill()
-            if row:
-                grid.append(row)
-                heads.append(bool(cells) and all(c.tag == "th" for c in cells))
-        self.grid = grid
-        first = next((i for i, h in enumerate(heads) if h), 0)
-        self.header = grid[first] if grid else []
-        self.rows = [r for i, r in enumerate(grid) if i != first and not (i < first) and not heads[i]]
-
-    def dicts(self) -> list[dict[str, str]]:
-        names: list[str] = []
-        for i, name in enumerate(self.header):
-            names.append(name if name and name not in names else f"{name or 'col'}_{i}")
-        return [dict(zip(names, row)) for row in self.rows]
-
-    def __repr__(self) -> str:
-        return f"Table(caption={self.caption!r}, header={self.header!r}, {len(self.rows)} rows)"
-
-
-def _int(value) -> int:
+def public_addresses(host: str, port: int = 443, private_ok: bool = False) -> list[str]:
+    """IPv4 addresses of ``host``, all public unless ``private_ok``; anything else is refused."""
     try:
-        return int(value)
-    except (TypeError, ValueError):
-        return 1
-
-
-class Page:
-    """One opened page: ``url`` (final), ``status``, ``title``, ``text``, ``html``, ``tables``, ``links``, ``soup``."""
-
-    def __init__(self, asked: str, url: str, status: int, content_type: str, body: str, *, rendered: bool = False,
-                 visible_text: str | None = None, hops: list[str] | None = None):
-        self.asked, self.url, self.status, self.content_type = asked, url, status, content_type.lower()
-        self.html, self.rendered, self.hops = body, rendered, hops or []
-        self._visible = visible_text
-        self._cache: dict[str, object] = {}
-        self._lock = threading.RLock()
-
-    def _memo(self, key: str, make):
-        with self._lock:
-            if key not in self._cache:
-                self._cache[key] = make()
-            return self._cache[key]
-
-    @property
-    def is_html(self) -> bool:
-        return "html" in self.content_type or (not self.content_type and "<html" in self.html[:2000].lower())
-
-    @property
-    def _root(self):
-        def make():
-            raw = self.html.encode("utf-8", "replace")
-            if not raw.strip():
-                return lxml.html.fromstring("<html><body></body></html>")
-            return lxml.html.document_fromstring(raw, parser=lxml.html.HTMLParser(encoding="utf-8", huge_tree=True))
-        return self._memo("root", make)
-
-    @property
-    def title(self) -> str:
-        if not self.is_html:
-            return ""
-        return self._memo("title", lambda: squash(self._root.findtext(".//title") or ""))
-
-    @property
-    def text(self) -> str:
-        if not self.is_html:
-            return self.html
-        if self._visible is not None:
-            return self._visible
-        return self._memo("text", lambda: _text_of(next(iter(self._root.iter("body")), self._root)))
-
-    @property
-    def lines(self) -> list[str]:
-        return self.text.splitlines()
-
-    @property
-    def soup(self) -> BeautifulSoup:
-        return self._memo("soup", lambda: BeautifulSoup(self.html, "lxml"))
-
-    def select(self, css: str):
-        return self.soup.select(css)
-
-    @property
-    def tables(self) -> list[Table]:
-        if not self.is_html:
-            return []
-        return self._memo("tables", lambda: [t for t in (Table(n) for n in self._root.iter("table")) if t.grid])
-
-    @property
-    def links(self) -> list[tuple[str, str]]:
-        if not self.is_html:
-            return []
-
-        def make():
-            base = next((b.get("href") for b in self._root.iter("base") if b.get("href")), None)
-            root = urljoin(self.url, base) if base else self.url
-            found = []
-            for a in self._root.iter("a"):
-                href = (a.get("href") or "").strip()
-                if href and not href.lower().startswith(("javascript:", "mailto:", "tel:")):
-                    try:
-                        found.append((squash(a.text_content()), urljoin(root, href)))
-                    except ValueError:
-                        continue
-            return found
-        return self._memo("links", make)
-
-    def json(self):
-        return json.loads(self.html)
-
-    def ld_json(self) -> list:
-        found = []
-        for node in self._root.iter("script"):
-            if "ld+json" in (node.get("type") or ""):
-                try:
-                    found.append(json.loads(node.text or ""))
-                except ValueError:
-                    continue
-        return found
-
-    @property
-    def evidence(self) -> str:
-        """What the page holds for a reader or a program: title, visible text and embedded structured data."""
-        data = [json.dumps(d, ensure_ascii=False) for d in self.ld_json()] if self.is_html else []
-        return "\n".join([self.title, self.text, *data]).strip()
-
-    def csv(self, delimiter: str = ",") -> list[dict[str, str]]:
-        return list(_csv.DictReader(io.StringIO(self.html.lstrip("﻿")), delimiter=delimiter))
-
-    def csv_rows(self, delimiter: str = ",") -> list[list[str]]:
-        return list(_csv.reader(io.StringIO(self.html.lstrip("﻿")), delimiter=delimiter))
-
-    def find(self, pattern: str, before: int = 150, after: int = 400, limit: int = 5) -> list[str]:
-        return _around(self.text, pattern, before, after, limit)
-
-    def find_html(self, pattern: str, before: int = 300, after: int = 700, limit: int = 3) -> list[str]:
-        return _around(self.html, pattern, before, after, limit)
-
-    def __repr__(self) -> str:
-        return f"Page({self.url!r}, status={self.status}, title={self.title!r}, {len(self.text)} chars of text)"
-
-
-def _around(text: str, pattern: str, before: int, after: int, limit: int) -> list[str]:
-    try:
-        rx = re.compile(pattern, re.I)
-    except re.error:
-        rx = re.compile(re.escape(pattern), re.I)
-    found, last = [], -1
-    for m in rx.finditer(text):
-        if m.start() < last:
-            continue
-        last = m.end() + after
-        found.append(text[max(0, m.start() - before):last])
-        if len(found) >= limit:
-            break
+        found = list(dict.fromkeys(i[4][0] for i in socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)))
+    except OSError as exc:
+        raise PageError(f"{host} does not resolve: {exc}") from exc
+    ips = [ipaddress.ip_address(a) for a in found]
+    if not ips or not (private_ok or all(ip.is_global and not ip.is_multicast for ip in ips)):
+        raise PageError(f"{host} is not a public address")
     return found
+
+
+class _PublicOnly(httpcore.NetworkBackend):
+    """Connects only to the address that was checked, so a name cannot change its meaning in between.
+
+    IPv4 only: a site with a dead IPv6 route costs 20 s per first connection. The browser covers the rest.
+    """
+
+    def __init__(self):
+        self._real = httpcore.SyncBackend()
+
+    def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+        found = public_addresses(host, port, host.lower() in getattr(_NAMED, "hosts", frozenset()))[:3]
+        for address in found[:-1]:
+            try:
+                return self._real.connect_tcp(address, port, timeout, None, socket_options)
+            except (httpcore.ConnectError, httpcore.ConnectTimeout):
+                continue
+        return self._real.connect_tcp(found[-1], port, timeout, None, socket_options)
+
+    def connect_unix_socket(self, path, timeout=None, socket_options=None):
+        raise PageError("local sockets are not opened")
+
+    def sleep(self, seconds: float) -> None:
+        time.sleep(seconds)
+
+
+_NAMED = threading.local()  # hosts the current goal names itself; only those may be private
 
 
 def _http_client() -> httpx.Client:
     global _CLIENT
     with _CLIENT_LOCK:
         if _CLIENT is None:
+            transport = httpx.HTTPTransport(http2=True)
+            transport._pool = httpcore.ConnectionPool(
+                ssl_context=httpx.create_ssl_context(), http2=True, max_connections=64, max_keepalive_connections=64,
+                keepalive_expiry=120.0, network_backend=_PublicOnly())
             _CLIENT = httpx.Client(
-                # IPv4 only: a site with a dead IPv6 route costs 20 s per first connection. The browser covers the rest.
-                transport=httpx.HTTPTransport(
-                    http2=True, local_address="0.0.0.0",
-                    limits=httpx.Limits(max_connections=64, max_keepalive_connections=64, keepalive_expiry=120.0)),
+                transport=transport,
                 follow_redirects=True, timeout=httpx.Timeout(25.0, connect=6.0),
                 headers={"User-Agent": UA, "Accept-Language": "en-GB,en;q=0.9",
                          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"})
@@ -289,6 +90,7 @@ def _http_client() -> httpx.Client:
 
 _CLIENT: httpx.Client | None = None
 _CLIENT_LOCK = threading.Lock()
+_CACHE_LOCK = threading.Lock()
 
 
 class BrowserThread:
@@ -365,13 +167,15 @@ class Web:
         self._needs_browser = set(needs_browser)  # addresses known to open only in a real browser
         self._goal, self._approved = goal, bool(commit_approved)
         self._deadline = deadline
+        self._named = frozenset(re.findall(r"(?:[a-z0-9-]+\.)+[a-z0-9]+|localhost", goal.lower()))
+        self._public: set[str] = set()
+        self._acted = False  # a program clicked or typed something; from then on sending needs approval
         self._cache: dict[str, Future] = {} if cache is None else cache
-        self._cache_lock = threading.Lock()
+        self._cache_lock = _CACHE_LOCK  # the two solvers share one cache
         self._browser = browser
         self.opened: list[Page] = []
         self._log_lock = threading.Lock()
         self.blocked: list[str] = []
-        self._typed: list[str] = []  # what programs typed into pages; used to spot it being sent
         self._sessions: list[BrowserSession] = []
 
     def _left(self, want: float) -> float:
@@ -389,13 +193,9 @@ class Web:
             raise PageError(f"not a web address: {url[:200]}")
         if parts.username or parts.password:
             raise PageError("addresses with credentials are not opened")
-        if host not in self._goal.lower():  # never reach into the caller's own network unless the goal names it
-            try:
-                for info in socket.getaddrinfo(host, None):
-                    if not ipaddress.ip_address(info[4][0].split("%")[0]).is_global:
-                        raise PageError(f"{host} is not a public address")
-            except OSError as exc:
-                raise PageError(f"{host} does not resolve: {exc}") from exc
+        if host not in self._named and host not in self._public:
+            public_addresses(host)  # never reach into the caller's own network unless the goal names it
+            self._public.add(host)
 
     def _log(self, page: Page) -> Page:
         with self._log_lock:
@@ -431,7 +231,7 @@ class Web:
         page = future.result(timeout=self._left(60.0))
         return self._log(page)
 
-    def get_many(self, urls) -> list[Page]:
+    def get_many(self, urls, render: bool = False) -> list[Page]:
         """Open several addresses at the same time, in order. A failure raises for the first failing one."""
         urls = [str(u) for u in urls][:200]
         results: list = [None] * len(urls)
@@ -440,7 +240,7 @@ class Web:
         def one(i: int, u: str) -> None:
             with gate:
                 try:
-                    results[i] = self.get(u)
+                    results[i] = self.get(u, render)
                 except BaseException as exc:  # noqa: BLE001 - re-raised below in the caller's thread
                     results[i] = exc
 
@@ -492,6 +292,7 @@ class Web:
             raise PageError(f"could not open {url}: {problem or exc}") from exc
 
     def _plain(self, url: str) -> Page:
+        _NAMED.hosts = self._named
         with _http_client().stream("GET", url, timeout=self._left(25.0)) as r:
             chunks, size = [], 0
             for chunk in r.iter_bytes():
@@ -552,17 +353,24 @@ def _context(browser, web: Web):
 
     def guard(route):
         request = route.request
-        if request.resource_type in ("image", "media", "font"):
+        if request.resource_type in ("image", "media", "font", "ping", "beacon"):
             return route.abort()
+        if request.url.startswith(("http:", "https:")):
+            try:
+                web._allowed(request.url)
+            except PageError:
+                return route.abort()
         if request.method.upper() not in ("GET", "HEAD", "OPTIONS") and not web._approved:
-            sent = " ".join(v for _, v in parse_qsl(request.post_data or "")) or (request.post_data or "")
-            carries = any(value and value in sent for value in web._typed)
-            if (request.is_navigation_request() or carries) and not _SEARCHY.search(request.url):
+            # A page's own background calls while it loads are part of opening it. Once the program has clicked or
+            # typed, sending anything but a search is the user's decision.
+            if (web._acted or request.is_navigation_request()) and not _SEARCHY.search(urlsplit(request.url).path):
                 web.blocked.append(f"{request.method} {request.url[:300]}")
                 return route.abort()
         return route.continue_()
 
     context.route("**/*", guard)
+    if not web._approved:
+        context.route_web_socket("**/*", lambda ws: None)  # the page talks to nobody
     return context
 
 
@@ -626,6 +434,7 @@ class BrowserSession:
 
     def _act(self, do):
         before = len(self._web.blocked)
+        self._web._acted = True
 
         def work(_browser):
             do()
@@ -641,7 +450,6 @@ class BrowserSession:
         return self
 
     def fill(self, target: str, value: str):
-        self._web._typed.append(str(value))
         return self._act(lambda: self._locate(target).fill(str(value), timeout=8000))
 
     def choose(self, target: str, option: str):
