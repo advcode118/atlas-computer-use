@@ -52,6 +52,7 @@ Rules for solve:
 - Count, sort, sum and compare in code, never by eye. Check the rows you count: header rows, totals, hidden duplicates, ties.
 - Use assert for what you rely on (the right table, the right heading, the expected kind of row) so a changed page fails instead of giving a wrong answer.
 - Follow the question's wording literally: what is included, units, rounding, order, spelling "as shown". Copy names exactly as the page shows them. Give numbers as JSON numbers unless the question says otherwise, dates in the asked form.
+- Each value is the plain thing asked for, not an object or a sentence. A name is the name itself: leave off numbering, catalogue codes, markup, units and surrounding words unless the question asks for them. When the question itself names the things to choose between or to order, use its fullest name for each (not an abbreviation, not the page's longer title).
 - If something asked for does not exist on the site, prove it on the page (search result count, full listing) and return what the question says to return then.
 - Start the code with a comment `# reading:` that says in one or two lines how you read any wording that could be taken two ways.'''
 
@@ -62,7 +63,7 @@ Its program:
 ```python
 {program}
 ```
-One of you misread the wording or the page. For each differing field re-read the exact words of the question and print the page evidence that decides it, unless you are already certain. Then give the final solve(web). Keep your own value if it is right; do not give in without evidence.'''
+One of you misread the wording or the page. For each differing field re-read the exact words of the question and print the page evidence that decides it, unless you are already certain. Then give the final solve(web). Keep your own value if it is right; do not give in without evidence. If a field is free wording that the question leaves open, solver A's wording stands: {rule}.'''
 
 _COMMON = {"return", "json", "keys", "only", "these", "page", "pages", "with", "that", "this", "from", "open", "object",
            "other", "text", "each", "have", "https", "http", "site", "www", "shown", "count", "number", "string",
@@ -73,13 +74,16 @@ _FILE_ENDINGS = {"html", "htm", "csv", "json", "xml", "txt", "pdf", "php", "py",
 @dataclass
 class Solver:
     name: str
-    transcript: str = ""
+    messages: list[dict] = field(default_factory=list)
     program: str = ""
     answer: Any = None
     stop: str = ""          # CANNOT_ANSWER / APPROVAL_REQUIRED text
     failure: str = ""
     turns: int = 0
     pages: list[Page] = field(default_factory=list)
+
+    def said(self, reply: str, result: str) -> None:
+        self.messages += [{"role": "assistant", "content": reply}, {"role": "user", "content": result}]
 
 
 @dataclass
@@ -280,7 +284,8 @@ class Pilot:
             return self._result(status, None, why, pages, meter, started, notes)
         self.programs.save(key, {
             "version": VERSION, "goal": goal, "program": winner.program, "answer": winner.answer,
-            "urls": list(dict.fromkeys(p.asked for p in _unique([*first, *winner.pages]) if not p.rendered)),
+            "urls": list(dict.fromkeys(p.asked for p in _unique([*first, *winner.pages]))),
+            "needs_browser": sorted({p.asked for p in _unique([*first, *winner.pages]) if p.rendered}),
             "sites": sorted(sites | {registrable(urlsplit(p.url).hostname or "") for p in winner.pages}),
             "saved_at": time.time()})
         notes["plan_save"] = "saved"
@@ -294,7 +299,7 @@ class Pilot:
 
     # ---- repeat visit ------------------------------------------------------------------------------------------
     def _replay(self, goal: str, saved: dict, approved: bool, deadline: float) -> progrun.Run:
-        web = Web(goal, commit_approved=approved, deadline=deadline)
+        web = Web(goal, commit_approved=approved, deadline=deadline, needs_browser=saved.get("needs_browser") or ())
         for url in saved.get("urls") or []:  # start every page of last time at once; the program then finds them open
             threading.Thread(target=_quiet, args=(web.get, url), daemon=True).start()
         run = progrun.run(saved["program"], web, timeout_s=min(90.0, max(1.0, deadline - time.monotonic())))
@@ -317,12 +322,12 @@ class Pilot:
         order = {u: i for i, u in enumerate(urls)}
         return sorted(web.opened, key=lambda p: order.get(p.asked, 99))
 
-    def _ask(self, text: str, deadline: float, meter: Meter) -> str:
+    def _ask(self, messages: list[dict], deadline: float, meter: Meter) -> str:
         left = deadline - time.monotonic()
         if left < 8:
             raise TimeoutError("out of time")
         begun = time.monotonic()
-        reply = self._complete(self.model, SYSTEM, text, max_out=12000, effort=self.effort, tag="pilot", json_mode=False,
+        reply = self._complete(self.model, SYSTEM, list(messages), max_out=12000, effort=self.effort, tag="pilot", json_mode=False,
                                timeout=min(150.0, left), deadline=deadline)
         with meter.lock:
             meter.calls += int(reply.get("attempts") or 1)
@@ -333,12 +338,13 @@ class Pilot:
 
     def _solve(self, s: Solver, goal: str, opening: str, approved: bool, deadline: float, cache: dict, meter: Meter,
                turns: int | None = None) -> None:
-        s.transcript = s.transcript or opening
+        if not s.messages:
+            s.messages = [{"role": "user", "content": opening}]
         s.program, s.answer, s.stop, s.failure = "", None, "", ""
         for _ in range(turns or self.turns):
             s.turns += 1
             try:
-                reply = self._ask(s.transcript, deadline, meter)
+                reply = self._ask(s.messages, deadline, meter)
             except llm.BudgetExceeded:
                 raise
             except Exception as exc:  # noqa: BLE001 - this solver stops; the other may still finish
@@ -350,7 +356,7 @@ class Pilot:
                 if stop:
                     s.stop = stop.group(0).strip()[:1000]
                     return
-                s.transcript += f"\n\n[you]\n{reply[:2000]}\n\n[result]\nReply with one ```python block."
+                s.said(reply[:2000] or "(empty)", "Reply with one ```python block.")
                 continue
             code = block.group(1)
             web = Web(goal, commit_approved=approved, deadline=deadline, cache=cache)
@@ -367,10 +373,10 @@ class Pilot:
                 problem = self._problem(code, answer, goal)
                 if not problem:
                     s.program, s.answer, s.pages = code, answer, _unique([*web.opened, *s.pages])
-                    s.transcript += f"\n\n[you]\n```python\n{code}```\n\n[result]\n{said[:4000]}\nsolve returned {shown}"
+                    s.said(f"```python\n{code}```", f"{said[:4000]}\nsolve returned {shown}")
                     return
                 said += f"\nsolve returned {shown}\nNOT ACCEPTED: {problem}"
-            s.transcript += f"\n\n[you]\n```python\n{code}```\n\n[result]\n{said or '(nothing printed)'}"
+            s.said(f"```python\n{code}```", said or "(nothing printed)")
         s.failure = s.failure or "ran out of turns"
 
     @staticmethod
@@ -410,10 +416,11 @@ class Pilot:
         notes["disagreed_on"] = fields
         calls = []
         for me, other in ((a, b), (b, a)):
-            if me.transcript:  # a replayed program has no solver behind it to ask again
-                me.transcript += "\n\n" + DISAGREE.format(
+            if me.messages:  # a replayed program has no solver behind it to ask again
+                question = DISAGREE.format(
                     fields="\n".join(f"- {k}: yours {_show(me.answer, k)}; theirs {_show(other.answer, k)}" for k in fields),
-                    program=other.program)
+                    program=other.program, rule="keep yours" if me is a else "copy the other solver's wording into yours")
+                me.messages[-1] = {"role": "user", "content": f"{me.messages[-1]['content']}\n\n{question}"}
                 calls.append((self._solve, me, goal, "", approved, deadline, cache, meter, 4))
         self._together(calls)
         notes["settled"] = [_summary(s) for s in (a, b)]
@@ -422,7 +429,7 @@ class Pilot:
         left = differing(a.answer, b.answer)
         if left:
             return None, f"the two solvers still disagree on {left}"
-        return (a if a.transcript else b), ""
+        return (a if a.messages else b), ""
 
     # ---- the result object ------------------------------------------------------------------------------------
     def _result(self, status: str, answer: Any, reason: str | None, pages: list[Page], meter: Meter, started: float,
@@ -432,7 +439,7 @@ class Pilot:
             "ok": status == "completed", "verified": status == "completed", "status": status,
             "host": urlsplit(p.url).hostname, "final_url": p.url, "visited_urls": list(dict.fromkeys([p.asked, p.url])),
             "http_status": p.status, "opened_with": "browser" if p.rendered else "get", "page_title": p.title,
-            "page_text_excerpt": f"{p.title}\n{p.text}"[:300_000],
+            "page_text_excerpt": p.evidence[:300_000],
         } for p in pages if p.status < 400]
         return CompassResult(
             status=status, result=answer, reason=reason, receipts=receipts, leaf_llm_calls=float(meter.calls),

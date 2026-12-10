@@ -234,6 +234,12 @@ class Page:
                     continue
         return found
 
+    @property
+    def evidence(self) -> str:
+        """What the page holds for a reader or a program: title, visible text and embedded structured data."""
+        data = [json.dumps(d, ensure_ascii=False) for d in self.ld_json()] if self.is_html else []
+        return "\n".join([self.title, self.text, *data]).strip()
+
     def csv(self, delimiter: str = ",") -> list[dict[str, str]]:
         return list(_csv.DictReader(io.StringIO(self.html.lstrip("﻿")), delimiter=delimiter))
 
@@ -334,7 +340,8 @@ class Web:
     """What a program sees as ``web``. One instance per attempt; ``cache`` may be shared so a page is opened once."""
 
     def __init__(self, goal: str = "", *, commit_approved: bool = False, deadline: float | None = None,
-                 cache: dict | None = None, browser: BrowserThread | None = None):
+                 cache: dict | None = None, browser: BrowserThread | None = None, needs_browser=()):
+        self._needs_browser = set(needs_browser)  # addresses known to open only in a real browser
         self._goal, self._approved = goal, bool(commit_approved)
         self._deadline = deadline
         self._cache: dict[str, Future] = {} if cache is None else cache
@@ -343,7 +350,6 @@ class Web:
         self.opened: list[Page] = []
         self._log_lock = threading.Lock()
         self.blocked: list[str] = []
-        self._hosts = {registrable(h) for h in re.findall(r"(?:[a-z0-9-]+\.)+[a-z]{2,}", goal.lower())}
 
     def _left(self, want: float) -> float:
         if self._deadline is None:
@@ -360,14 +366,7 @@ class Web:
             raise PageError(f"not a web address: {url[:200]}")
         if parts.username or parts.password:
             raise PageError("addresses with credentials are not opened")
-        if registrable(host) in self._hosts or host in self._goal.lower():
-            known = True
-        else:
-            with self._log_lock:
-                known = any(registrable(host) in p.html for p in self.opened)
-        if not known:
-            raise PageError(f"{host} is neither named in the goal nor linked from a page you opened")
-        if host not in self._goal.lower():
+        if host not in self._goal.lower():  # never reach into the caller's own network unless the goal names it
             try:
                 for info in socket.getaddrinfo(host, None):
                     if not ipaddress.ip_address(info[4][0].split("%")[0]).is_global:
@@ -437,7 +436,7 @@ class Web:
     def _open(self, url: str, render: bool) -> Page:
         plain: Page | None = None
         problem = ""
-        if not render:
+        if not render and url not in self._needs_browser:
             for attempt in range(2):
                 try:
                     plain = self._plain(url)
