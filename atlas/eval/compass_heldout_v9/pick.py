@@ -47,6 +47,13 @@ def pick(candidates: list[dict], answers: dict, grade, build) -> list[dict]:
         if left[slot] > 0 and qualifies(task, answers.get(task["id"]), grade, build):
             left[slot] -= 1
             chosen.append(task)
+    # A tier that runs short is topped up from the next harder one, never an easier one.
+    for tier, harder in (("small", "medium"), ("medium", "large")):
+        for task in candidates:
+            if (left[(tier, "plain")] > 0 and task["tier"] == harder and kind(task) == "plain" and task not in chosen
+                    and qualifies(task, answers.get(task["id"]), grade, build)):
+                left[(tier, "plain")] -= 1
+                chosen.append(task)
     missing = {"/".join(slot): n for slot, n in left.items() if n}
     if missing:
         raise SystemExit(f"not enough qualifying candidates: {missing}")
