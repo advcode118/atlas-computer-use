@@ -7,8 +7,8 @@ from types import SimpleNamespace
 import pytest
 
 from atlas.compass import progrun
-from atlas.compass.pageweb import NeedsApproval, Web
-from atlas.compass.pilot import Pilot, Programs, goal_urls
+from atlas.compass.pageweb import NeedsApproval, Page, Web
+from atlas.compass.pilot import Pilot, Programs, digest, goal_urls
 
 
 # ---------------------------------------------------------------------- progrun
@@ -367,3 +367,13 @@ def test_goal_urls_follow_hosts_paths_punctuation_parentheses_and_file_names():
     assert goal_urls("On example.com find git-2.10.0.tar.xz and redis-7.0.0.tar.bz2.") == ["https://example.com"]
     assert goal_urls("Open example.com then (/alpha).") == ["https://example.com/alpha"]
     assert goal_urls("Open www.example.co.uk and www.example.co.uk/path") == ["https://www.example.co.uk/path"]
+
+
+def test_a_page_lists_its_controls_only_when_the_question_needs_steps():
+    page = Page("https://x.test/", "https://x.test/", 200, "text/html", """
+        <label for=q>Find a title</label><input id=q><input type=hidden name=token>
+        <select name=size aria-label=Size><option>Small<option>Large</select><button>Load more</button><p>words</p>""")
+    shown = digest(page, "Search for owls, pick size Large and press Load more.", 5000)
+    assert "text #q 'Find a title'" in shown or "input #q 'Find a title'" in shown
+    assert "options=['Small', 'Large']" in shown and "'Load more'" in shown and "token" not in shown
+    assert "controls" not in digest(page, "Return the words shown.", 5000)
