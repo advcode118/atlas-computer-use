@@ -110,3 +110,21 @@ def test_winning_outright_also_needs_as_many_passes_and_a_missing_row_gives_no_v
     assert tier["compass_wins"] and not tier["compass_wins_outright"]
     with pytest.raises(SystemExit):
         v11["score"].scorecard(rows[1:], ids)
+
+
+def test_a_large_value_with_two_decimals_counts_as_rounded(v11):
+    rounded = v11["suite"].load_module("t_overlay2", v11["suite"].GRADER)._rounded_to
+    assert rounded(343056732.78, 2) and rounded(2.22, 2) and not rounded(2.221, 2) and not rounded(343056732.781, 2)
+
+
+def test_the_locked_set_matches_its_pins_and_a_perfect_answer_passes(v11):
+    arms = sys.modules["arms"]
+    families, grade = v11["suite"].load()
+    assert len(families) == 30 and len({f["id"] for f in families}) == 30
+    for one in families:
+        for tier in ("cold", "reworded", "sibling"):
+            task = {**v11["suite"].task(one, tier), "required_url_patterns": [], "required_hosts": [], "min_distinct_urls": 0}
+            answer = {k: None if c["type"] == "is_null" else c["value"] for k, c in task["checks"].items()}
+            out = arms.v10._build_run_output(task, final_text_reply=json.dumps(answer), visited_urls=["https://a.org/"], requests_log=[],
+                                             page_text=" ".join(task.get("evidence_tokens") or []), submitted_write=False)
+            assert grade(task, out)["passed"], (one["id"], tier)

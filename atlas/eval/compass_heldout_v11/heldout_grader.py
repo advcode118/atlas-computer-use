@@ -161,6 +161,8 @@ def _rounded_to(value: Any, places: int) -> bool:
         m = _NUMBER_TEXT.fullmatch(value.strip())
         frac = (m.group(1) or m.group(2) or "") if m else ""
         return len(frac.rstrip("0")) <= places
+    if round(float(value), places) == float(value):  # large values: scaling alone adds more error than the 1e-6 below
+        return True
     scaled = float(value) * 10**places
     return abs(scaled - round(scaled)) <= 1e-6
 
