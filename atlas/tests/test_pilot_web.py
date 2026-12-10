@@ -1,0 +1,232 @@
+"""Behaviour tests for the code pilot's page-reading and browser-submit guard."""
+import http.server
+import threading
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from atlas.compass.pageweb import NeedsApproval, Page, PageError, Web
+
+
+def html_page(body: str) -> Page:
+    return Page("https://example.test/asked", "https://example.test/final", 200, "text/html", body)
+
+
+class FormHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def _send(self, status: int, body: str) -> None:
+        raw = body.encode()
+        self.send_response(status)
+        self.send_header("content-type", "text/html; charset=utf-8")
+        self.send_header("content-length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self):
+        if self.path == "/form":
+            self._send(200, """
+                <html><body>
+                <p>search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text search and account form fixture text </p>
+                <form action="/commit" method="post">
+                  <input id="name" name="name"><button id="save" type="submit">Save</button>
+                </form>
+                <form action="/search" method="post">
+                  <input id="q" name="q"><button id="find" type="submit">Find</button>
+                </form>
+                </body></html>
+            """)
+        else:
+            self._send(404, "not here")
+
+    def do_POST(self):
+        length = int(self.headers.get("content-length") or 0)
+        body = self.rfile.read(length).decode(errors="replace")
+        with self.server.lock:
+            self.server.posts.append((self.path, body))
+        if self.path == "/search":
+            self._send(200, "<html><body><h1>Results for the query</h1></body></html>")
+        elif self.path == "/commit":
+            self._send(200, "<html><body>committed</body></html>")
+        else:
+            self._send(404, "not here")
+
+
+@pytest.fixture
+def form_server():
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), FormHandler) as server:
+        server.lock = threading.Lock()
+        server.posts = []
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        yield SimpleNamespace(url=f"http://127.0.0.1:{server.server_port}", server=server)
+        server.shutdown()
+        thread.join()
+
+
+def test_table_fills_rowspans_and_colspans_without_repeating_headers():
+    page = html_page("""
+        <table>
+          <tr><th>Name</th><th>Q1</th><th>Q2</th></tr>
+          <tr><th rowspan="2">Alpha</th><td colspan="2">both quarters</td></tr>
+          <tr><td>east</td><td>west</td></tr>
+        </table>
+    """)
+    table = page.tables[0]
+    assert table.grid == [
+        ["Name", "Q1", "Q2"],
+        ["Alpha", "both quarters", "both quarters"],
+        ["Alpha", "east", "west"],
+    ]
+    assert table.header == ["Name", "Q1", "Q2"]
+    assert table.rows == [["Alpha", "both quarters", "both quarters"], ["Alpha", "east", "west"]]
+    assert table.dicts()[1] == {"Name": "Alpha", "Q1": "east", "Q2": "west"}
+
+
+def test_nested_tables_keep_their_own_rows():
+    page = html_page(
+        '<table><tr><td>outer before'
+        '<table><caption>inner cap</caption><tr><td>inner</td></tr></table>'
+        'outer after</td></tr></table>'
+    )
+    assert len(page.tables) == 2
+    outer, inner = page.tables
+    assert outer.grid == [["outer before inner cap inner outer after"]]
+    assert inner.caption == "inner cap"
+    assert inner.grid == [["inner"]]
+
+
+def test_nested_table_caption_is_not_attributed_to_the_outer_table():
+    page = html_page("""
+        <table><tr><td>outer<table><caption>inner cap</caption><tr><td>inner</td></tr></table></td></tr></table>
+    """)
+    outer, _inner = page.tables
+    assert outer.caption == ""
+
+
+def test_page_text_skips_script_and_hidden_content_and_joins_table_cells():
+    page = html_page("""
+        <html><body>
+          <script>secret script words</script>
+          <style>.x { color: red }</style>
+          <p>visible intro</p>
+          <div hidden>hidden words</div>
+          <div style="display: none">also hidden</div>
+          <table><tr><td>left</td><td>right</td></tr><tr><td>bottom left</td><td>bottom right</td></tr></table>
+        </body></html>
+    """)
+    assert page.text == "visible intro\nleft | right\nbottom left | bottom right"
+
+
+def test_links_resolve_against_base_href():
+    page = html_page("""
+        <html><head><base href="https://cdn.example.test/root/"></head><body>
+          <a href="next/page.html">Next page</a>
+          <a href="/absolute">Absolute</a>
+          <a href="javascript:alert(1)">not followed</a>
+        </body></html>
+    """)
+    assert page.links == [
+        ("Next page", "https://cdn.example.test/root/next/page.html"),
+        ("Absolute", "https://cdn.example.test/absolute"),
+    ]
+
+
+def test_csv_ignores_a_utf8_bom():
+    page = Page("https://example.test/data.csv", "https://example.test/data.csv", 200,
+                "text/csv", "\ufeffname,amount\nAda,42\n")
+    assert page.csv() == [{"name": "Ada", "amount": "42"}]
+    assert page.csv_rows() == [["name", "amount"], ["Ada", "42"]]
+
+
+def test_thin_script_built_page_uses_the_browser_path(monkeypatch):
+    url = "https://thin.test/"
+    calls = {"plain": [], "rendered": []}
+
+    def plain(self, asked):
+        calls["plain"].append(asked)
+        return Page(asked, asked, 200, "text/html",
+                    "<html><body><script>document.body.textContent = 'built'</script></body></html>")
+
+    def rendered(self, asked):
+        calls["rendered"].append(asked)
+        return Page(asked, asked, 200, "text/html", "<html><body>built</body></html>", rendered=True)
+
+    monkeypatch.setattr(Web, "_plain", plain)
+    monkeypatch.setattr(Web, "_rendered", rendered)
+    page = Web("open thin.test").get(url)
+    assert calls == {"plain": [url], "rendered": [url]}
+    assert page.rendered is True
+    assert page.text == "built"
+
+
+def test_private_addresses_are_refused_unless_the_goal_names_the_host(form_server):
+    url = form_server.url + "/form"
+    with pytest.raises(PageError, match="not a public address"):
+        Web("read a public page").get(url)
+
+    page = Web(f"open {url} and read the form").get(url)
+    assert page.status == 200
+    assert "Save" in page.text
+
+
+def test_shared_cache_opens_one_address_once_when_many_threads_ask(monkeypatch):
+    url = "https://cache.test/data"
+    calls = []
+    calls_lock = threading.Lock()
+    workers = 8
+
+    class SlowCache(dict):
+        """Widen the gap between looking a page up and storing it."""
+        def get(self, key, default=None):
+            value = super().get(key, default)
+            time.sleep(0.02)
+            return value
+
+    def plain(self, asked):
+        with calls_lock:
+            calls.append(asked)
+        time.sleep(0.05)
+        return Page(asked, asked, 200, "text/html", "<html><body><p>" + "data " * 200 + "</p></body></html>")
+
+    monkeypatch.setattr(Web, "_plain", plain)
+    cache = SlowCache()
+    webs = [Web(f"open {url}", cache=cache) for _ in range(workers)]
+    pages = [None] * workers
+
+    def ask(i, web):
+        pages[i] = web.get(url)
+
+    threads = [threading.Thread(target=ask, args=(i, web)) for i, web in enumerate(webs)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=5)
+    assert not any(thread.is_alive() for thread in threads)
+
+    assert len({id(page) for page in pages}) == 1
+    assert calls == [url]
+
+
+def test_browser_session_blocks_non_search_post_but_allows_a_search_post(form_server):
+    web = Web(f"open {form_server.url}/form and use its search")
+    session = web.browser(form_server.url + "/form")
+    try:
+        session.fill("#name", "Alice")
+        with pytest.raises(NeedsApproval, match="needs the user's approval"):
+            session.click("#save")
+        with form_server.server.lock:
+            assert not any(path == "/commit" for path, _body in form_server.server.posts)
+
+        session.go(form_server.url + "/form")
+        session.fill("#q", "Alice")
+        session.click("#find")
+        page = session.page()
+        assert "Results for the query" in page.text
+        with form_server.server.lock:
+            assert any(path == "/search" and "q=Alice" in body for path, body in form_server.server.posts)
+    finally:
+        session.close()
+        web.close()

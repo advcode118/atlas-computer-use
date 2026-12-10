@@ -544,3 +544,10 @@ def test_mutate_actions_have_session_write_minimum_even_when_misdeclared_or_omit
 def test_click_on_the_ui_control_commit_labels_are_external_commits(text):
     assert external_commit_intent(text) is not None
     assert effective_effect_class(text, "read_only", "extract_value") == "external_commit"
+
+
+def test_a_novels_book_headings_are_not_a_booking():
+    assert not external_commit_intent("Use the headings Book the First, Book the Second, and Book the Third for the counts.")
+    assert external_commit_intent("Open the site and book the first available flight.")
+    assert external_commit_intent("Book the First class seat now.")
+    assert external_commit_intent("Book the first, whatever it costs.")

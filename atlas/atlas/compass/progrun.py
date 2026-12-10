@@ -1,85 +1,101 @@
-"""Run a model-written program against ``web`` with no way to reach the machine it runs on.
+"""Run a model-written program in its own locked process and serve it the pages it asks for.
 
-The program is checked before it runs: no private names, no file, process or import access beyond a short list of
-pure modules (offered as plain function bundles, so no module can be walked to another). It runs in its own thread
-under a time limit, and everything it prints is returned.
+The program never runs here. ``progworker`` is started ahead of time with no secrets in its environment and refuses
+files, processes and sockets; this side opens pages for it through ``Web`` (which checks addresses and stops anything
+unapproved), enforces the time limit by killing the process, and reads back plain JSON.
 """
 from __future__ import annotations
 
 import ast
-import builtins
-import collections
-import ctypes
-import datetime
-import decimal
-import fractions
-import functools
-import html
-import itertools
-import json
-import math
-import operator
+import atexit
+import os
 import re
-import statistics
-import string
+import subprocess
+import sys
+import tempfile
 import threading
 import time
-import traceback
-import types
-import unicodedata
-import urllib.parse
+from pathlib import Path
 from typing import Any
 
-PRINT_LIMIT = 14_000
-_BUILTINS = ("abs all any bool bytes chr dict divmod enumerate filter float frozenset int isinstance issubclass iter len "
-             "list map max min next ord pow range repr reversed round set slice sorted str sum tuple zip hash format "
-             "Exception ValueError KeyError IndexError TypeError AssertionError RuntimeError StopIteration "
-             "AttributeError ZeroDivisionError LookupError ArithmeticError").split()
-_FORBIDDEN = {"eval", "exec", "compile", "open", "input", "globals", "locals", "vars", "dir", "getattr", "setattr",
-              "delattr", "breakpoint", "memoryview", "object", "super", "type", "classmethod", "staticmethod"}
+from .. import sandbox
+from .pagedoc import NeedsApproval
+from .progworker import ProgramRejected, check, receive, send
+
+__all__ = ["ProgramRejected", "Run", "check", "run", "typed_in", "warm_up"]
+SPARES = 4
+_ROOT = Path(__file__).resolve().parents[2]
+_START = ("import sys; sys.path[:0] = {paths!r}; import runpy; "
+          "runpy.run_module('atlas.compass.progworker', run_name='__main__', alter_sys=False)")
 
 
-class ProgramRejected(ValueError):
-    """The program uses something programs may not use."""
+class _Worker:
+    def __init__(self):
+        scratch = Path(tempfile.gettempdir()) / "atlas-pilot-worker"
+        scratch.mkdir(parents=True, exist_ok=True)
+        env = {k: v for k, v in sandbox.scrub_worker_env(scratch_dir=scratch).items() if not k.startswith("ATLAS_")}
+        env["PYTHONIOENCODING"] = "utf-8"
+        paths = [str(_ROOT), *(p for p in sys.path if p and "site-packages" in p)]
+        self.job = None
+        extra: dict[str, Any] = {}
+        if sys.platform == "win32":
+            extra["creationflags"] = subprocess.CREATE_NO_WINDOW
+        elif os.name == "posix":
+            extra["preexec_fn"] = sandbox.posix_resource_limits
+        self.process = subprocess.Popen([sys.executable, "-I", "-c", _START.format(paths=paths)], stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=scratch, env=env, **extra)
+        if sys.platform == "win32":
+            self.job = sandbox.create_windows_job(max_mem_mb=1536, max_processes=2)
+            self.job.assign_pid(self.process.pid)
+
+    def stop(self) -> None:
+        try:
+            self.process.kill()
+        except OSError:
+            pass
+        for stream in (self.process.stdin, self.process.stdout):
+            try:
+                stream.close()
+            except (OSError, ValueError):
+                pass
+        if self.job is not None:
+            self.job.close()
+        threading.Thread(target=self.process.wait, daemon=True).start()
 
 
-def _bundle(module) -> types.SimpleNamespace:
-    return types.SimpleNamespace(**{
-        key: value for key, value in vars(module).items()
-        if not key.startswith("_") and not isinstance(value, types.ModuleType)})
+_spares: list[_Worker] = []
+_spares_lock = threading.Lock()
 
 
-_MODULES: dict[str, Any] = {m.__name__: _bundle(m) for m in (
-    re, json, math, statistics, itertools, functools, datetime, decimal, fractions, html, operator, string, unicodedata,
-    collections)}
-_MODULES["urllib.parse"] = _bundle(urllib.parse)
-_MODULES["urllib"] = types.SimpleNamespace(parse=_MODULES["urllib.parse"])
-del _MODULES["operator"].attrgetter, _MODULES["operator"].methodcaller  # both reach names the check cannot see
+def _refill() -> None:
+    while True:
+        with _spares_lock:
+            if len(_spares) >= SPARES:
+                return
+        worker = _Worker()
+        with _spares_lock:
+            _spares.append(worker)
 
 
-def _import(name, globals=None, locals=None, fromlist=(), level=0):  # noqa: A002 - the import protocol's names
-    if level or name not in _MODULES:
-        raise ImportError(f"import of {name!r} is not available; use web, page objects and: {', '.join(sorted(_MODULES))}")
-    return _MODULES[name] if fromlist or "." not in name else _MODULES[name.split(".")[0]]
+def warm_up() -> None:
+    """Keep a few locked processes ready, so a run does not wait for one to start."""
+    threading.Thread(target=_refill, daemon=True, name="atlas-pilot-spares").start()
 
 
-def check(code: str) -> ast.Module:
-    try:
-        tree = ast.parse(code)
-    except SyntaxError as exc:
-        raise ProgramRejected(f"SyntaxError: {exc}") from exc
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute) and node.attr.startswith("_"):
-            raise ProgramRejected(f"private attribute {node.attr!r} is not allowed")
-        if isinstance(node, ast.Name) and (node.id.startswith("__") or node.id in _FORBIDDEN):
-            raise ProgramRejected(f"name {node.id!r} is not allowed")
-        if isinstance(node, (ast.ClassDef, ast.AsyncFunctionDef, ast.Await, ast.MatchClass)):
-            raise ProgramRejected(f"{type(node).__name__} is not allowed")
-        if isinstance(node, (ast.Import, ast.ImportFrom)) and any(a.name.startswith("_") for a in node.names):
-            raise ProgramRejected("private imports are not allowed")
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and "__" in node.value and "{" in node.value:
-            raise ProgramRejected("format strings with '__' are not allowed")
-    return tree
+def _take() -> _Worker:
+    with _spares_lock:
+        worker = next((w for w in _spares if w.process.poll() is None), None)
+        if worker is not None:
+            _spares.remove(worker)
+    warm_up()
+    return worker or _Worker()
+
+
+@atexit.register
+def _stop_spares() -> None:
+    with _spares_lock:
+        while _spares:
+            _spares.pop().stop()
 
 
 class Run:
@@ -87,7 +103,7 @@ class Run:
 
     def __init__(self):
         self.printed, self.error, self.value, self.has_value, self.seconds = "", "", None, False, 0.0
-        self.exception: BaseException | None = None
+        self.needs_approval = False
         self.pages: list = []
 
 
@@ -96,55 +112,76 @@ def run(code: str, web, *, timeout_s: float = 60.0, call: str = "solve") -> Run:
     out = Run()
     started = time.monotonic()
     try:
-        tree = check(code)
+        check(code)
     except ProgramRejected as exc:
-        out.error, out.exception = str(exc), exc
+        out.error = str(exc)
         return out
-    printed: list[str] = []
-    size = 0
-
-    def emit(*args, sep=" ", end="\n", **_):
-        nonlocal size
-        text = str(sep).join(str(a) for a in args) + str(end)
-        if size < PRINT_LIMIT:
-            printed.append(text[:PRINT_LIMIT - size])
-            if size + len(text) >= PRINT_LIMIT:
-                printed.append("\n... [output cut]")
-        size += len(text)
-
-    allowed = {name: getattr(builtins, name) for name in _BUILTINS}
-    allowed.update(print=emit, __import__=_import, hasattr=lambda o, n: not str(n).startswith("_") and hasattr(o, n))
-    env: dict[str, Any] = {"__builtins__": allowed, "__name__": "program", "web": web}
-    env.update({name: module for name, module in _MODULES.items() if "." not in name})
-    has_solve = any(isinstance(n, ast.FunctionDef) and n.name == call for n in tree.body)
-
-    def work() -> None:
-        try:
-            exec(compile(tree, "<program>", "exec"), env)  # noqa: S102 - checked above, no machine access in env
-            if has_solve:
-                out.value = env[call](web)
-                out.has_value = True
-        except BaseException as exc:  # noqa: BLE001 - reported to the model
-            out.exception = exc
-            frames = [f for f in traceback.extract_tb(exc.__traceback__) if f.filename == "<program>"]
-            where = ""
-            if frames:
-                source = code.splitlines()
-                line = frames[-1].lineno or 0
-                where = f" at line {line}: {source[line - 1].strip()[:200] if 0 < line <= len(source) else ''}"
-            out.error = f"{type(exc).__name__}: {str(exc)[:600]}{where}"
-
-    thread = threading.Thread(target=work, daemon=True, name="atlas-pilot-program")
-    thread.start()
-    thread.join(timeout_s)
-    if thread.is_alive():
-        ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(thread.ident or 0), ctypes.py_object(TimeoutError))
-        thread.join(1.0)
-        out.error = f"TimeoutError: the program ran longer than {timeout_s:.0f} s"
-        out.has_value = False
-    out.printed = "".join(printed)
+    worker = _take()
+    timer = threading.Timer(max(0.1, timeout_s), worker.process.kill)
+    timer.daemon = True
+    timer.start()
+    final = None
+    try:
+        final = _serve(worker, web, code, call)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        out.error = f"the program's process stopped: {type(exc).__name__}: {exc}"
+    finally:
+        timer.cancel()
+        worker.stop()
     out.seconds = time.monotonic() - started
+    if final is None:
+        if out.seconds >= timeout_s - 0.05:
+            out.error = f"TimeoutError: the program ran longer than {timeout_s:.0f} s"
+        else:
+            out.error = out.error or "the program's process stopped (out of memory or refused)"
+        return out
+    out.printed, out.error, out.value = str(final["printed"]), str(final["error"]), final["value"]
+    out.has_value = bool(final["has_value"]) and not out.error
+    out.needs_approval = final["kind"] == "NeedsApproval"
     return out
+
+
+def _serve(worker: _Worker, web, code: str, call: str) -> dict | None:
+    """Answer the program's requests until it is done; None when its process ended without a result."""
+    inbox, outbox = worker.process.stdout, worker.process.stdin
+    if not (receive(inbox) or {}).get("ready"):
+        return None
+    send(outbox, {"code": code, "call": call})
+    sent: dict[int, int] = {}
+    sessions: dict[int, Any] = {}
+
+    def packed(pages: list) -> dict:
+        items = []
+        for page in pages:
+            known = id(page) in sent
+            number = sent.setdefault(id(page), len(sent))
+            items.append({"id": number, "data": None if known else page.packed()})
+        return {"pages": items}
+
+    while True:
+        message = receive(inbox)
+        if message is None or message.get("done"):
+            return message
+        try:
+            if message["op"] == "get":
+                reply = packed(web.get_many(message["urls"], render=message["render"]))
+            elif message["op"] == "browser":
+                sessions[message["id"]] = web.browser(message["url"])
+                reply = {}
+            elif message["op"] == "session" and message["call"] in _SESSION_CALLS:
+                value = getattr(sessions[message["id"]], message["call"])(*message["args"])
+                reply = packed([value]) if message["call"] == "page" else {}
+            else:
+                reply = {"error": "PageError", "text": "unknown request"}
+        except Exception as exc:  # noqa: BLE001 - the program sees the failure and can react
+            kind = "NeedsApproval" if isinstance(exc, NeedsApproval) else (
+                "TimeoutError" if isinstance(exc, TimeoutError) else "PageError")
+            text = str(exc) if kind != "PageError" or type(exc).__name__ == "PageError" else f"{type(exc).__name__}: {exc}"
+            reply = {"error": kind, "text": text[:800]}
+        send(outbox, reply)
+
+
+_SESSION_CALLS = frozenset({"fill", "choose", "check", "click", "press", "scroll", "wait", "go", "page", "close"})
 
 
 def typed_in(code: str, value: Any, goal: str) -> list[str]:

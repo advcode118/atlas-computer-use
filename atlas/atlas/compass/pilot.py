@@ -25,7 +25,8 @@ from urllib.parse import urlsplit
 from .. import llm
 from . import progrun
 from .models import CompassResult
-from .pageweb import BrowserThread, NeedsApproval, Page, Web, registrable, squash
+from .pageweb import BrowserThread, Page, Web, registrable, squash
+from .progworker import plain
 from .safety import external_commit_intent
 
 VERSION = 1
@@ -56,6 +57,12 @@ Rules for solve:
 - If something asked for does not exist on the site, prove it on the page (search result count, full listing) and return what the question says to return then.
 - Start the code with a comment `# reading:` that says in one or two lines how you read any wording that could be taken two ways.'''
 
+MAY_NEED_APPROVAL = """
+
+Wording in this question ({why!r}) may ask you to send, buy, book, post, delete or submit something, and the user has
+not approved that. If that is what it asks for, reply only: APPROVAL_REQUIRED: <why>. If the word is only a name in it
+(a field, a heading, a sort order), answer normally. Pages can only be read here; web.browser is off."""
+
 DISAGREE = '''Another solver, working alone on the same question, got a different answer.
 Fields that differ:
 {fields}
@@ -68,7 +75,8 @@ One of you misread the wording or the page. For each differing field re-read the
 _COMMON = {"return", "json", "keys", "only", "these", "page", "pages", "with", "that", "this", "from", "open", "object",
            "other", "text", "each", "have", "https", "http", "site", "www", "shown", "count", "number", "string",
            "integer", "exactly", "using", "then", "their", "which", "there", "where", "when", "must", "should", "into"}
-_FILE_ENDINGS = {"html", "htm", "csv", "json", "xml", "txt", "pdf", "php", "py", "js", "md", "zip", "png", "jpg"}
+_FILE_ENDINGS = {"html", "htm", "csv", "json", "xml", "txt", "pdf", "php", "py", "js", "md", "zip", "png", "jpg",
+                 "gz", "bz", "xz", "tgz", "tar"}
 
 
 @dataclass
@@ -92,6 +100,7 @@ class Meter:
     usd: float = 0.0
     held: float = 0.0
     model_s: float = 0.0
+    read_only: bool = False
     lock: Any = field(default_factory=threading.Lock)
 
 
@@ -184,17 +193,6 @@ def differing(a: Any, b: Any) -> list[str]:
     return [] if a == b else ["(whole answer)"]
 
 
-def plain(value: Any) -> Any:
-    """The answer as plain JSON data."""
-    if isinstance(value, dict):
-        return {str(k): plain(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple, set, frozenset)):
-        return [plain(v) for v in value]
-    if value is None or isinstance(value, (bool, int, float)):
-        return value
-    return str(value)
-
-
 class Programs:
     """Saved programs, one file per question, plus which programs worked on which site."""
 
@@ -241,14 +239,18 @@ class Pilot:
         started = time.monotonic()
         meter, notes = Meter(), {"engine": "pilot", "effort": self.effort}
         deadline = started + max_time_s
-        if not commit_approved and (why := external_commit_intent(goal)):
-            return self._result("approval_required", None, f"needs the user's approval: {why}", [], meter, started, notes)
+        # A word that may mean an action puts the whole run in read-only mode: nothing can be clicked, typed or sent.
+        # Whether the question really asks for an action is then read from its meaning, not from the word.
+        suspicious = "" if commit_approved else external_commit_intent(goal) or ""
         key = self.programs.key(goal, commit_approved)
         saved = self.programs.load(key)
+        if saved and saved.get("stop"):
+            notes["plan_reuse"] = "hit"
+            return self._result("approval_required", None, saved["stop"], [], meter, started, notes)
         hint = ""
         seed: Solver | None = None
         if saved:
-            replay = self._replay(goal, saved, commit_approved, deadline)
+            replay = self._replay(goal, saved, commit_approved, deadline, bool(suspicious))
             notes["replay"] = {"seconds": round(replay.seconds, 3), "error": replay.error[:300]}
             if replay.has_value and not replay.error and not differing(plain(replay.value), saved["answer"]):
                 notes["plan_reuse"] = "hit"
@@ -271,6 +273,9 @@ class Pilot:
         room = max(5000, 36000 // max(1, len(first)))
         opening = (f"Question:\n{goal}\n\nPages already opened (opening them again costs nothing):\n"
                    + ("\n\n".join(digest(p, goal, room) for p in first) or "(none could be opened)") + hint)
+        if suspicious:
+            meter.read_only = True
+            opening += MAY_NEED_APPROVAL.format(why=suspicious)
 
         team = [Solver(chr(65 + i)) for i in range(self.solvers - (1 if seed else 0))]
         self._together([(self._solve, s, goal, opening, commit_approved, deadline, cache, meter) for s in team])
@@ -281,6 +286,8 @@ class Pilot:
         pages = _unique([*first, *(p for s in team for p in s.pages)])
         if winner is None:
             status = "approval_required" if why.startswith("APPROVAL_REQUIRED") else "abstained"
+            if status == "approval_required":  # stopping is always safe to repeat
+                self.programs.save(key, {"version": VERSION, "goal": goal, "stop": why, "saved_at": time.time()})
             return self._result(status, None, why, pages, meter, started, notes)
         self.programs.save(key, {
             "version": VERSION, "goal": goal, "program": winner.program, "answer": winner.answer,
@@ -298,8 +305,9 @@ class Pilot:
                 job.result()
 
     # ---- repeat visit ------------------------------------------------------------------------------------------
-    def _replay(self, goal: str, saved: dict, approved: bool, deadline: float) -> progrun.Run:
-        web = Web(goal, commit_approved=approved, deadline=deadline, needs_browser=saved.get("needs_browser") or ())
+    def _replay(self, goal: str, saved: dict, approved: bool, deadline: float, read_only: bool) -> progrun.Run:
+        web = Web(goal, commit_approved=approved, deadline=deadline, needs_browser=saved.get("needs_browser") or (),
+                  read_only=read_only)
         for url in saved.get("urls") or []:  # start every page of last time at once; the program then finds them open
             threading.Thread(target=_quiet, args=(web.get, url), daemon=True).start()
         run = progrun.run(saved["program"], web, timeout_s=min(90.0, max(1.0, deadline - time.monotonic())))
@@ -312,7 +320,7 @@ class Pilot:
 
     # ---- first visit -------------------------------------------------------------------------------------------
     def _first_look(self, goal: str, approved: bool, deadline: float, cache: dict) -> list[Page]:
-        web = Web(goal, commit_approved=approved, deadline=deadline, cache=cache)
+        web = Web(goal, commit_approved=approved, deadline=deadline, cache=cache, read_only=True)
         urls = goal_urls(goal)[:12]
         threads = [threading.Thread(target=_quiet, args=(web.get, u), daemon=True) for u in urls]
         for t in threads:
@@ -360,14 +368,12 @@ class Pilot:
                 s.said(reply[:2000] or "(empty)", "Reply with one ```python block.")
                 continue
             code = block.group(1)
-            web = Web(goal, commit_approved=approved, deadline=deadline, cache=cache)
+            web = Web(goal, commit_approved=approved, deadline=deadline, cache=cache, read_only=meter.read_only)
             run = progrun.run(code, web, timeout_s=min(75.0, max(1.0, deadline - time.monotonic())))
             s.pages = _unique([*s.pages, *web.opened])
             threading.Thread(target=web.close, daemon=True).start()
             said = run.printed.strip()
-            if isinstance(run.exception, NeedsApproval) or (run.error and not run.exception):
-                said += f"\n{run.error}"
-            elif run.error:
+            if run.error:
                 said += f"\nERROR {run.error}"
             elif run.has_value:
                 answer = plain(run.value)
@@ -395,10 +401,12 @@ class Pilot:
                meter: Meter, notes: dict) -> tuple[Solver | None, str]:
         """The solver whose answer stands, or None and why there is no answer."""
         done = [s for s in team if s.answer is not None]
+        stops = [s.stop for s in team if s.stop]
+        approval = [x for x in stops if x.startswith("APPROVAL_REQUIRED")]
+        if approval and (meter.read_only or not done):  # with a suspicious wording, one solver's stop is enough
+            return None, approval[0]
         if not done:
-            stops = [s.stop for s in team if s.stop]
-            approval = [x for x in stops if x.startswith("APPROVAL_REQUIRED")]
-            return None, (approval or stops or [s.failure for s in team] or ["no answer"])[0]
+            return None, (stops or [s.failure for s in team] or ["no answer"])[0]
         if len(team) == 1:
             return done[0], ""
         if len(done) == 1:
@@ -416,14 +424,25 @@ class Pilot:
         if not fields:
             return a, ""
         notes["disagreed_on"] = fields
+        stale = next((s for s in (a, b) if not s.messages), None)
+        if stale:  # the old program cannot be asked again, so a second fresh solver takes its place
+            fresh = Solver("C")
+            self._solve(fresh, goal, opening, approved, deadline, cache, meter)
+            team[:] = [s for s in team if s is not stale] + [fresh]
+            notes["solvers"].append(_summary(fresh))
+            if fresh.answer is None:
+                return None, f"the page changed and only one solver found the new answer ({fresh.stop or fresh.failure})"[:600]
+            a, b = (s for s in team if s.answer is not None)
+            fields = differing(a.answer, b.answer)
+            if not fields:
+                return a, ""
         calls = []
         for me, other in ((a, b), (b, a)):
-            if me.messages:  # a replayed program has no solver behind it to ask again
-                question = DISAGREE.format(
-                    fields="\n".join(f"- {k}: yours {_show(me.answer, k)}; theirs {_show(other.answer, k)}" for k in fields),
-                    program=other.program, rule="keep yours" if me is a else "copy the other solver's wording into yours")
-                me.messages[-1] = {"role": "user", "content": f"{me.messages[-1]['content']}\n\n{question}"}
-                calls.append((self._solve, me, goal, "", approved, deadline, cache, meter, 4))
+            question = DISAGREE.format(
+                fields="\n".join(f"- {k}: yours {_show(me.answer, k)}; theirs {_show(other.answer, k)}" for k in fields),
+                program=other.program, rule="keep yours" if me is a else "copy the other solver's wording into yours")
+            me.messages[-1] = {"role": "user", "content": f"{me.messages[-1]['content']}\n\n{question}"}
+            calls.append((self._solve, me, goal, "", approved, deadline, cache, meter, 4))
         self._together(calls)
         notes["settled"] = [_summary(s) for s in (a, b)]
         if a.answer is None or b.answer is None:
@@ -431,7 +450,7 @@ class Pilot:
         left = differing(a.answer, b.answer)
         if left:
             return None, f"the two solvers still disagree on {left}"
-        return (a if a.messages else b), ""
+        return a, ""
 
     # ---- the result object ------------------------------------------------------------------------------------
     def _result(self, status: str, answer: Any, reason: str | None, pages: list[Page], meter: Meter, started: float,
@@ -472,5 +491,6 @@ def _quiet(fn, *args) -> None:
 
 
 def start() -> None:
-    """Start the browser ahead of the first question."""
+    """Start the browsers and the program processes ahead of the first question."""
     BrowserThread.warm_up()
+    progrun.warm_up()
