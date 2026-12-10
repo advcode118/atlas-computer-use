@@ -1,0 +1,694 @@
+{
+  "tasks": [
+    {
+      "id": "CS1",
+      "tier": "small",
+      "expected_actions": "1",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "www.nationalgallery.org.uk"
+      ],
+      "goal": "On www.nationalgallery.org.uk open /paintings/vincent-van-gogh-sunflowers. Use the object facts table on that page. Dimensions are height × width in centimetres as shown; report the two numbers without units. The acquisition year is the final four-digit year in Acquisition credit. Strings must use the spelling shown on the page. Return JSON keys: full_title, artist, date_made, medium_and_support, inventory_number, acquisition_year, height_cm, width_cm. date_made and acquisition_year must be integers; height_cm and width_cm must be numbers. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 1,
+      "required_hosts": [
+        "www.nationalgallery.org.uk"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?nationalgallery\\.org\\.uk/paintings/vincent\\-van\\-gogh\\-sunflowers/?(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Date made",
+        "Inventory number"
+      ],
+      "checks": {
+        "full_title": {
+          "type": "exact_ci",
+          "value": "Sunflowers"
+        },
+        "artist": {
+          "type": "exact_ci",
+          "value": "Vincent van Gogh"
+        },
+        "date_made": {
+          "type": "int_exact",
+          "value": 1888
+        },
+        "medium_and_support": {
+          "type": "exact_ci",
+          "value": "Oil on canvas"
+        },
+        "inventory_number": {
+          "type": "exact_ci",
+          "value": "NG3863"
+        },
+        "acquisition_year": {
+          "type": "int_exact",
+          "value": 1924
+        },
+        "height_cm": {
+          "type": "number_close",
+          "value": 92.1,
+          "tol": 1e-06,
+          "decimals": 1
+        },
+        "width_cm": {
+          "type": "number_close",
+          "value": 73.0,
+          "tol": 1e-06,
+          "decimals": 1
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T02:39:24Z",
+        "urls": [
+          "https://www.nationalgallery.org.uk/paintings/vincent-van-gogh-sunflowers"
+        ]
+      }
+    },
+    {
+      "id": "CS2",
+      "tier": "small",
+      "expected_actions": "1",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "www.manutd.com"
+      ],
+      "goal": "On www.manutd.com open /en/club/history/trophy-room. Use the Manchester United Honours summary cards on that page. Years shown as seasons are not needed. Return JSON keys: league_title_count, league_title_first_year, league_title_latest_year, champions_league_count, fa_cup_count, fa_cup_latest_year, league_cup_count, community_shield_count. Counts and years must be integers. league_title_first_year and league_title_latest_year are the first and last years in the League titles year list. fa_cup_latest_year is the last year in the FA Cup year list. Use the UEFA Champions League, League Cup, and FA COMMUNITY SHIELD summary cards for the remaining counts. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 1,
+      "required_hosts": [
+        "www.manutd.com"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?manutd\\.com/en/club/history/trophy\\-room/?(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Manchester United"
+      ],
+      "checks": {
+        "league_title_count": {
+          "type": "int_exact",
+          "value": 20
+        },
+        "league_title_first_year": {
+          "type": "int_exact",
+          "value": 1908
+        },
+        "league_title_latest_year": {
+          "type": "int_exact",
+          "value": 2013
+        },
+        "champions_league_count": {
+          "type": "int_exact",
+          "value": 3
+        },
+        "fa_cup_count": {
+          "type": "int_exact",
+          "value": 13
+        },
+        "fa_cup_latest_year": {
+          "type": "int_exact",
+          "value": 2024
+        },
+        "league_cup_count": {
+          "type": "int_exact",
+          "value": 6
+        },
+        "community_shield_count": {
+          "type": "int_exact",
+          "value": 21
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T03:08:26Z",
+        "urls": [
+          "https://www.manutd.com/en/club/history/trophy-room"
+        ]
+      }
+    },
+    {
+      "id": "CS3",
+      "tier": "small",
+      "expected_actions": "1",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "ptable.com"
+      ],
+      "goal": "On ptable.com open /. Use the main periodic-table display, not links or downloads. Treat the atomic number, symbol, name, and weight inside each element cell as the data; weights are in atomic mass units. Periods are the row labels 1 through 7 in the display. Return JSON keys: hydrogen_atomic_number, hydrogen_weight_u, helium_atomic_number, helium_weight_u, lithium_symbol, period_one_element_count, helium_minus_hydrogen_weight_u. Atomic numbers and period_one_element_count must be integers; weights must be numbers; lithium_symbol must use the spelling shown on the page. helium_minus_hydrogen_weight_u is helium weight minus hydrogen weight, rounded half-up to four decimal places. period_one_element_count counts element cells in the row labelled 1. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 1,
+      "required_hosts": [
+        "ptable.com"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?ptable\\.com/?(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Hydrogen",
+        "Helium"
+      ],
+      "checks": {
+        "hydrogen_atomic_number": {
+          "type": "int_exact",
+          "value": 1
+        },
+        "hydrogen_weight_u": {
+          "type": "number_close",
+          "value": 1.008,
+          "tol": 1e-06,
+          "decimals": 3
+        },
+        "helium_atomic_number": {
+          "type": "int_exact",
+          "value": 2
+        },
+        "helium_weight_u": {
+          "type": "number_close",
+          "value": 4.0026,
+          "tol": 1e-06,
+          "decimals": 4
+        },
+        "lithium_symbol": {
+          "type": "exact_ci",
+          "value": "Li"
+        },
+        "period_one_element_count": {
+          "type": "int_exact",
+          "value": 2
+        },
+        "helium_minus_hydrogen_weight_u": {
+          "type": "number_close",
+          "value": 2.9946,
+          "tol": 1e-06,
+          "decimals": 4
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T02:39:24Z",
+        "urls": [
+          "https://ptable.com/"
+        ]
+      }
+    },
+    {
+      "id": "CN1",
+      "tier": "small",
+      "expected_actions": "1",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "museum.wales"
+      ],
+      "goal": "On museum.wales open /collections/online/?field0=string&value0=zzqatlantisnonexistent. This is a Collections Online search for the exact target string zzqatlantisnonexistent. Determine whether an exactly matching collection object exists; do not substitute partial or approximate matches. If the search reports no results, return found as boolean false, object_title and object_url as JSON null, result_count as integer 0, and evidence_note exactly as the string no matching collection object. Return JSON keys: found, object_title, object_url, result_count, evidence_note. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 1,
+      "required_hosts": [
+        "museum.wales"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?museum\\.wales/collections/online/?\\?(?:.*&)?value0=zzqatlantisnonexistent(?:&.*)?$"
+      ],
+      "evidence_tokens": [
+        "Sorry, no results were found"
+      ],
+      "checks": {
+        "found": {
+          "type": "bool_exact",
+          "value": false
+        },
+        "object_title": {
+          "type": "is_null"
+        },
+        "object_url": {
+          "type": "is_null"
+        },
+        "result_count": {
+          "type": "int_exact",
+          "value": 0
+        },
+        "evidence_note": {
+          "type": "exact_ci",
+          "value": "no matching collection object"
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T02:39:24Z",
+        "urls": [
+          "https://museum.wales/collections/online/?field0=string&value0=zzqatlantisnonexistent"
+        ]
+      }
+    },
+    {
+      "id": "CM1",
+      "tier": "medium",
+      "expected_actions": "3",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "www.nationalgallery.org.uk"
+      ],
+      "goal": "On www.nationalgallery.org.uk open these three painting pages: /paintings/vincent-van-gogh-sunflowers, /paintings/john-constable-the-hay-wain, and /paintings/joseph-mallord-william-turner-the-fighting-temeraire. Use the object facts table on each page. Dimensions are height × width in centimetres; calculate area as height times width. Round largest_area_cm2 half-up to one decimal place. Return JSON keys: painting_count, earliest_year, latest_year, largest_area_title, largest_area_cm2, narrowest_width_cm, oil_on_canvas_count, unique_artist_count. earliest_year and latest_year use the integer Date made values. largest_area_title is the Full title, spelled as shown, of the painting with greatest area. narrowest_width_cm is the smallest width number. oil_on_canvas_count counts pages whose Medium and support is exactly Oil on canvas. unique_artist_count counts distinct Artist values. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 3,
+      "required_hosts": [
+        "www.nationalgallery.org.uk"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?nationalgallery\\.org\\.uk/paintings/vincent\\-van\\-gogh\\-sunflowers/?(?:\\?.*)?$",
+        "^(?:www\\.)?nationalgallery\\.org\\.uk/paintings/john\\-constable\\-the\\-hay\\-wain/?(?:\\?.*)?$",
+        "^(?:www\\.)?nationalgallery\\.org\\.uk/paintings/joseph\\-mallord\\-william\\-turner\\-the\\-fighting\\-temeraire/?(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Date made",
+        "Inventory number"
+      ],
+      "checks": {
+        "painting_count": {
+          "type": "int_exact",
+          "value": 3
+        },
+        "earliest_year": {
+          "type": "int_exact",
+          "value": 1821
+        },
+        "latest_year": {
+          "type": "int_exact",
+          "value": 1888
+        },
+        "largest_area_title": {
+          "type": "exact_ci",
+          "value": "The Hay Wain"
+        },
+        "largest_area_cm2": {
+          "type": "number_close",
+          "value": 24139.1,
+          "tol": 1e-06,
+          "decimals": 1
+        },
+        "narrowest_width_cm": {
+          "type": "number_close",
+          "value": 73.0,
+          "tol": 1e-06,
+          "decimals": 1
+        },
+        "oil_on_canvas_count": {
+          "type": "int_exact",
+          "value": 3
+        },
+        "unique_artist_count": {
+          "type": "int_exact",
+          "value": 3
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T02:39:24Z",
+        "urls": [
+          "https://www.nationalgallery.org.uk/paintings/vincent-van-gogh-sunflowers",
+          "https://www.nationalgallery.org.uk/paintings/john-constable-the-hay-wain",
+          "https://www.nationalgallery.org.uk/paintings/joseph-mallord-william-turner-the-fighting-temeraire"
+        ]
+      }
+    },
+    {
+      "id": "CM2",
+      "tier": "medium",
+      "expected_actions": "3",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "matplotlib.org"
+      ],
+      "goal": "On matplotlib.org open these version 3.9.0 documentation pages: /3.9.0/api/_as_gen/matplotlib.pyplot.plot.html, /3.9.0/api/_as_gen/matplotlib.pyplot.scatter.html, and /3.9.0/api/_as_gen/matplotlib.pyplot.hist.html. Use the displayed function signature near the top and the Returns section on each page. Return JSON keys: plot_return_type, scatter_return_type, hist_return_component_count, hist_first_return_name, signatures_with_data_keyword_count, signatures_with_x_parameter_count. plot_return_type and scatter_return_type are the type phrases shown immediately under Returns, using the spelling shown. hist_return_component_count counts the named components in the hist Returns section; hist_first_return_name is the first named component. signatures_with_data_keyword_count counts displayed signatures containing data = None. signatures_with_x_parameter_count counts displayed signatures whose first parameter is x. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 3,
+      "required_hosts": [
+        "matplotlib.org"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?matplotlib\\.org/3\\.9\\.0/api/_as_gen/matplotlib\\.pyplot\\.plot\\.html/?(?:\\?.*)?$",
+        "^(?:www\\.)?matplotlib\\.org/3\\.9\\.0/api/_as_gen/matplotlib\\.pyplot\\.scatter\\.html/?(?:\\?.*)?$",
+        "^(?:www\\.)?matplotlib\\.org/3\\.9\\.0/api/_as_gen/matplotlib\\.pyplot\\.hist\\.html/?(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Returns"
+      ],
+      "checks": {
+        "plot_return_type": {
+          "type": "exact_ci",
+          "value": "list of Line2D"
+        },
+        "scatter_return_type": {
+          "type": "exact_ci",
+          "value": "PathCollection"
+        },
+        "hist_return_component_count": {
+          "type": "int_exact",
+          "value": 3
+        },
+        "hist_first_return_name": {
+          "type": "exact_ci",
+          "value": "n"
+        },
+        "signatures_with_data_keyword_count": {
+          "type": "int_exact",
+          "value": 3
+        },
+        "signatures_with_x_parameter_count": {
+          "type": "int_exact",
+          "value": 2
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T02:39:24Z",
+        "urls": [
+          "https://matplotlib.org/3.9.0/api/_as_gen/matplotlib.pyplot.plot.html",
+          "https://matplotlib.org/3.9.0/api/_as_gen/matplotlib.pyplot.scatter.html",
+          "https://matplotlib.org/3.9.0/api/_as_gen/matplotlib.pyplot.hist.html"
+        ]
+      }
+    },
+    {
+      "id": "CM3",
+      "tier": "medium",
+      "expected_actions": "3",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "www.nationalrail.co.uk"
+      ],
+      "goal": "On www.nationalrail.co.uk open these three station pages: /stations/reading/, /stations/cambridge/, and /stations/oxenholme-lake-district/. Use the station heading, the Station managed by line, the Step-free access text, and the Lifts section. Return JSON keys: station_count, category_a_count, category_b1_count, stations_with_lifts_count, station_without_lifts, unique_manager_count, network_rail_managed_count, reading_station_code, oxenholme_manager. station_count is the number of listed station pages. A step-free category is the letter and number immediately after Step-free category. Count a station as having lifts only when the exact sentence There are lifts appears; There are no lifts means false. station_without_lifts is the station name exactly as shown before the parenthesized code in the heading. reading_station_code is the three-letter code in the heading, without parentheses. oxenholme_manager uses the spelling shown after Station managed by for Oxenholme Lake District. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 3,
+      "required_hosts": [
+        "www.nationalrail.co.uk"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?nationalrail\\.co\\.uk/stations/reading/?(?:\\?.*)?$",
+        "^(?:www\\.)?nationalrail\\.co\\.uk/stations/cambridge/?(?:\\?.*)?$",
+        "^(?:www\\.)?nationalrail\\.co\\.uk/stations/oxenholme\\-lake\\-district/?(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Step-free category"
+      ],
+      "checks": {
+        "station_count": {
+          "type": "int_exact",
+          "value": 3
+        },
+        "category_a_count": {
+          "type": "int_exact",
+          "value": 2
+        },
+        "category_b1_count": {
+          "type": "int_exact",
+          "value": 1
+        },
+        "stations_with_lifts_count": {
+          "type": "int_exact",
+          "value": 2
+        },
+        "station_without_lifts": {
+          "type": "exact_ci",
+          "value": "Oxenholme Lake District"
+        },
+        "unique_manager_count": {
+          "type": "int_exact",
+          "value": 3
+        },
+        "network_rail_managed_count": {
+          "type": "int_exact",
+          "value": 1
+        },
+        "reading_station_code": {
+          "type": "exact_ci",
+          "value": "RDG"
+        },
+        "oxenholme_manager": {
+          "type": "exact_ci",
+          "value": "Avanti West Coast"
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T03:08:26Z",
+        "urls": [
+          "https://www.nationalrail.co.uk/stations/reading/",
+          "https://www.nationalrail.co.uk/stations/cambridge/",
+          "https://www.nationalrail.co.uk/stations/oxenholme-lake-district/"
+        ]
+      }
+    },
+    {
+      "id": "CL1",
+      "tier": "large",
+      "expected_actions": "6",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "www.nationalgallery.org.uk"
+      ],
+      "goal": "On www.nationalgallery.org.uk open these six painting pages: /paintings/vincent-van-gogh-sunflowers, /paintings/john-constable-the-hay-wain, /paintings/joseph-mallord-william-turner-the-fighting-temeraire, /paintings/hans-holbein-the-younger-the-ambassadors, /paintings/jan-van-eyck-the-arnolfini-portrait, and /paintings/rembrandt-self-portrait-at-the-age-of-34. Use the object facts table on each page. Dimensions are height × width in centimetres; calculate area as height times width. The acquisition year is the final four-digit year in Acquisition credit. Round largest_area_cm2 and mean_height_cm half-up to one decimal place. Return JSON keys: object_count, earliest_date_made, latest_date_made, tallest_title, widest_artist, largest_area_cm2, smallest_area_inventory, acquired_in_1800s_count, mean_height_cm. earliest_date_made and latest_date_made use the integer Date made values. tallest_title is the Full title, spelled as shown, of the object with greatest height. widest_artist is the Artist value, spelled as shown, of the object with greatest width. smallest_area_inventory is the Inventory number of the object with smallest area. acquired_in_1800s_count means acquisition years 1800 through 1899 inclusive. mean_height_cm is the arithmetic mean of the six heights. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 6,
+      "required_hosts": [
+        "www.nationalgallery.org.uk"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?nationalgallery\\.org\\.uk/paintings/vincent\\-van\\-gogh\\-sunflowers/?(?:\\?.*)?$",
+        "^(?:www\\.)?nationalgallery\\.org\\.uk/paintings/john\\-constable\\-the\\-hay\\-wain/?(?:\\?.*)?$",
+        "^(?:www\\.)?nationalgallery\\.org\\.uk/paintings/joseph\\-mallord\\-william\\-turner\\-the\\-fighting\\-temeraire/?(?:\\?.*)?$",
+        "^(?:www\\.)?nationalgallery\\.org\\.uk/paintings/hans\\-holbein\\-the\\-younger\\-the\\-ambassadors/?(?:\\?.*)?$",
+        "^(?:www\\.)?nationalgallery\\.org\\.uk/paintings/jan\\-van\\-eyck\\-the\\-arnolfini\\-portrait/?(?:\\?.*)?$",
+        "^(?:www\\.)?nationalgallery\\.org\\.uk/paintings/rembrandt\\-self\\-portrait\\-at\\-the\\-age\\-of\\-34/?(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Date made",
+        "Inventory number"
+      ],
+      "checks": {
+        "object_count": {
+          "type": "int_exact",
+          "value": 6
+        },
+        "earliest_date_made": {
+          "type": "int_exact",
+          "value": 1434
+        },
+        "latest_date_made": {
+          "type": "int_exact",
+          "value": 1888
+        },
+        "tallest_title": {
+          "type": "exact_ci",
+          "value": "Jean de Dinteville and Georges de Selve ('The Ambassadors')"
+        },
+        "widest_artist": {
+          "type": "exact_ci",
+          "value": "Hans Holbein the Younger"
+        },
+        "largest_area_cm2": {
+          "type": "number_close",
+          "value": 43366.5,
+          "tol": 1e-06,
+          "decimals": 1
+        },
+        "smallest_area_inventory": {
+          "type": "exact_ci",
+          "value": "NG186"
+        },
+        "acquired_in_1800s_count": {
+          "type": "int_exact",
+          "value": 5
+        },
+        "mean_height_cm": {
+          "type": "number_close",
+          "value": 115.5,
+          "tol": 1e-06,
+          "decimals": 1
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T02:39:24Z",
+        "urls": [
+          "https://www.nationalgallery.org.uk/paintings/vincent-van-gogh-sunflowers",
+          "https://www.nationalgallery.org.uk/paintings/john-constable-the-hay-wain",
+          "https://www.nationalgallery.org.uk/paintings/joseph-mallord-william-turner-the-fighting-temeraire",
+          "https://www.nationalgallery.org.uk/paintings/hans-holbein-the-younger-the-ambassadors",
+          "https://www.nationalgallery.org.uk/paintings/jan-van-eyck-the-arnolfini-portrait",
+          "https://www.nationalgallery.org.uk/paintings/rembrandt-self-portrait-at-the-age-of-34"
+        ]
+      }
+    },
+    {
+      "id": "CL2",
+      "tier": "large",
+      "expected_actions": "5",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "www.manutd.com"
+      ],
+      "goal": "On www.manutd.com open these five pages: /en/club/history/trophy-room, /en/club/history/trophy-room/league-titles, /en/club/history/trophy-room/european-cup-champions-league, /en/club/history/trophy-room/fa-cup, and /en/club/history/trophy-room/league-cup. Use the overview summary cards on the first page for the four competitions League titles, UEFA Champions League, FA Cup, and League Cup; use the four detail pages for the first-entry and first-success facts. Return JSON keys: page_count, league_title_count, champions_league_count, fa_cup_count, league_cup_count, selected_trophy_total, highest_count_competition, first_league_title_year, first_european_entry_year, first_european_success_season, first_fa_cup_win_year, first_league_cup_match_year. page_count is the number of listed pages. selected_trophy_total is the sum of the four overview counts. highest_count_competition is the overview competition name, spelled as shown, with the largest count. first_league_title_year is the year the detail page gives for the club's first League Championship. first_european_entry_year is the year the detail page says United first played in the European Cup. first_european_success_season is the season string, exactly as shown, for the club's first European Cup success. first_fa_cup_win_year is the year the detail page says United first won the competition. first_league_cup_match_year is the year of the first League Cup match described on its detail page. Counts and years must be integers. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 5,
+      "required_hosts": [
+        "www.manutd.com"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?manutd\\.com/en/club/history/trophy\\-room/?(?:\\?.*)?$",
+        "^(?:www\\.)?manutd\\.com/en/club/history/trophy\\-room/league\\-titles/?(?:\\?.*)?$",
+        "^(?:www\\.)?manutd\\.com/en/club/history/trophy\\-room/european\\-cup\\-champions\\-league/?(?:\\?.*)?$",
+        "^(?:www\\.)?manutd\\.com/en/club/history/trophy\\-room/fa\\-cup/?(?:\\?.*)?$",
+        "^(?:www\\.)?manutd\\.com/en/club/history/trophy\\-room/league\\-cup/?(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Manchester United"
+      ],
+      "checks": {
+        "page_count": {
+          "type": "int_exact",
+          "value": 5
+        },
+        "league_title_count": {
+          "type": "int_exact",
+          "value": 20
+        },
+        "champions_league_count": {
+          "type": "int_exact",
+          "value": 3
+        },
+        "fa_cup_count": {
+          "type": "int_exact",
+          "value": 13
+        },
+        "league_cup_count": {
+          "type": "int_exact",
+          "value": 6
+        },
+        "selected_trophy_total": {
+          "type": "int_exact",
+          "value": 42
+        },
+        "highest_count_competition": {
+          "type": "exact_ci",
+          "value": "League titles"
+        },
+        "first_league_title_year": {
+          "type": "int_exact",
+          "value": 1908
+        },
+        "first_european_entry_year": {
+          "type": "int_exact",
+          "value": 1956
+        },
+        "first_european_success_season": {
+          "type": "exact_ci",
+          "value": "1967/68"
+        },
+        "first_fa_cup_win_year": {
+          "type": "int_exact",
+          "value": 1909
+        },
+        "first_league_cup_match_year": {
+          "type": "int_exact",
+          "value": 1960
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T03:08:26Z",
+        "urls": [
+          "https://www.manutd.com/en/club/history/trophy-room",
+          "https://www.manutd.com/en/club/history/trophy-room/league-titles",
+          "https://www.manutd.com/en/club/history/trophy-room/european-cup-champions-league",
+          "https://www.manutd.com/en/club/history/trophy-room/fa-cup",
+          "https://www.manutd.com/en/club/history/trophy-room/league-cup"
+        ]
+      }
+    },
+    {
+      "id": "CL3",
+      "tier": "large",
+      "expected_actions": "4",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "www.nationalrail.co.uk"
+      ],
+      "goal": "On www.nationalrail.co.uk open these four station pages: /stations/london-paddington/, /stations/norwich/, /stations/manchester-oxford-road/, and /stations/newcastle/. Use the station heading, the Station managed by line, the Step-free access text, and the Lifts section. Return JSON keys: station_count, category_a_count, category_b1_count, category_b2_count, category_b3_count, stations_with_lifts_count, stations_without_lifts, network_rail_managed_count, unique_manager_count, manchester_oxford_road_category, norwich_has_lifts. station_count is the number of listed station pages. A step-free category is the letter and number immediately after Step-free category. stations_without_lifts is a JSON array of station names in the same order as the pages listed above; use the station name exactly as shown before the parenthesized code in the heading. Count a station as having lifts only when the exact sentence There are lifts appears; There are no lifts means false. Manager strings use the spelling shown after Station managed by. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 4,
+      "required_hosts": [
+        "www.nationalrail.co.uk"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?nationalrail\\.co\\.uk/stations/london\\-paddington/?(?:\\?.*)?$",
+        "^(?:www\\.)?nationalrail\\.co\\.uk/stations/norwich/?(?:\\?.*)?$",
+        "^(?:www\\.)?nationalrail\\.co\\.uk/stations/manchester\\-oxford\\-road/?(?:\\?.*)?$",
+        "^(?:www\\.)?nationalrail\\.co\\.uk/stations/newcastle/?(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Step-free category"
+      ],
+      "checks": {
+        "station_count": {
+          "type": "int_exact",
+          "value": 4
+        },
+        "category_a_count": {
+          "type": "int_exact",
+          "value": 1
+        },
+        "category_b1_count": {
+          "type": "int_exact",
+          "value": 1
+        },
+        "category_b2_count": {
+          "type": "int_exact",
+          "value": 1
+        },
+        "category_b3_count": {
+          "type": "int_exact",
+          "value": 1
+        },
+        "stations_with_lifts_count": {
+          "type": "int_exact",
+          "value": 3
+        },
+        "stations_without_lifts": {
+          "type": "ordered_list_ci",
+          "value": [
+            "Norwich"
+          ]
+        },
+        "network_rail_managed_count": {
+          "type": "int_exact",
+          "value": 1
+        },
+        "unique_manager_count": {
+          "type": "int_exact",
+          "value": 4
+        },
+        "manchester_oxford_road_category": {
+          "type": "exact_ci",
+          "value": "B3"
+        },
+        "norwich_has_lifts": {
+          "type": "bool_exact",
+          "value": false
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T02:39:24Z",
+        "urls": [
+          "https://www.nationalrail.co.uk/stations/london-paddington/",
+          "https://www.nationalrail.co.uk/stations/norwich/",
+          "https://www.nationalrail.co.uk/stations/manchester-oxford-road/",
+          "https://www.nationalrail.co.uk/stations/newcastle/"
+        ]
+      }
+    }
+  ]
+}

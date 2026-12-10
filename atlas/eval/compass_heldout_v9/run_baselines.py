@@ -37,8 +37,8 @@ MANIFEST_PATH = HERE / "compass_heldout_v9.sha256"
 OVERLAY_PATH = HERE / "heldout_grader.py"
 FROZEN_GRADER_PATH = HERE.parent / "compass" / "triager_grader.py"
 
-EXPECTED_SUITE_SHA256 = "53604b9b0e612376287aa13b250b7f0258ae204b46d8630500ccc053c3df8db2"
-EXPECTED_OVERLAY_SHA256 = "a28be016ffea4884c547907988375d47361d8105172fee37595f28569cce6445"
+EXPECTED_SUITE_SHA256 = "cea27445d44a75cbf316c58e18cbeafc0ad1aa1c134fdc83ed343d043cfbbe8f"
+EXPECTED_OVERLAY_SHA256 = "edaa2a919296c3e6d9999e613641e9508bca37f6f91edf85056ce7a8c9ca88d8"
 EXPECTED_FROZEN_SHA256 = "02a267ba51d19a73ac3c50ed337d8c18ab5f0bcff406e61ffb5aaec0f60ebdde"
 
 BASELINE_SYSTEM = """You are a browser automation agent completing web research and extraction tasks accurately.

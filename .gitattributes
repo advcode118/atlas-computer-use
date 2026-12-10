@@ -11,3 +11,4 @@ atlas/eval/compass_heldout_v2/compass_heldout_v2.sha256 -text
 atlas/eval/compass_heldout_v9/compass_heldout_v9.json -text
 atlas/eval/compass_heldout_v9/heldout_grader.py -text
 atlas/eval/compass_heldout_v9/compass_heldout_v9.sha256 -text
+atlas/eval/compass_heldout_v9/authoring/* -text
