@@ -97,6 +97,38 @@ def test_typed_in_flags_literals_but_not_goal_words_booleans_or_page_reads():
     assert progrun.typed_in(read_code, {"answer": "Read from the page"}, "what is shown?") == []
 
 
+def test_typed_in_rejects_signed_bytes_and_split_literals_outside_the_goal():
+    """A number or string written in the program is still typed in when it is not one constant node."""
+    signed = 'def solve(web):\n    return {"delta": -100}\n'
+    assert progrun.typed_in(signed, {"delta": -100}, "what is the delta?") == ["-100"]
+    assert progrun.typed_in(signed, {"delta": -100}, "use the delta -100") == []
+    assert progrun.typed_in(signed, {"delta": -100}, "use the delta 100") == ["-100"]
+    assert progrun.typed_in('def solve(web):\n    return {"n": -3}\n', {"n": -3}, "how many?") == []
+    assert progrun.typed_in('def solve(web):\n    return {"n": 12}\n', {"n": 12}, "how many?") == []
+    assert progrun.typed_in('def solve(web):\n    return {"n": "12"}\n', {"n": "12"}, "how many?") == []
+
+    coded = 'def solve(web):\n    return {"answer": b"Alpha result".decode()}\n'
+    assert progrun.typed_in(coded, {"answer": "Alpha result"}, "what is the result?") == ["Alpha result"]
+    assert progrun.typed_in(coded, {"answer": "Alpha result"}, "read the Alpha result") == []
+
+    digits = 'def solve(web):\n    return {"code": int("12345")}\n'
+    assert progrun.typed_in(digits, {"code": 12345}, "what is the code?") == ["12345"]
+    assert progrun.typed_in(digits, {"code": 12345}, "the code is 12345") == []
+    assert progrun.typed_in('def solve(web):\n    return {"code": str(12345)}\n',
+                            {"code": "12345"}, "what is the code?") == ["12345"]
+    assert progrun.typed_in('def solve(web):\n    return {"code": "13"}\n', {"code": "13"}, "what is the code?") == ["13"]
+    assert progrun.typed_in('def solve(web):\n    return {"code": "13"}\n', {"code": "13"}, "item 13") == []
+
+    split = 'def solve(web):\n    return {"answer": "Alpha" + " result"}\n'
+    assert progrun.typed_in(split, {"answer": "Alpha result"}, "what is the result?") == ["Alpha result"]
+    assert progrun.typed_in(split, {"answer": "Alpha result"}, "the Alpha result") == []
+    joined = 'def solve(web):\n    return {"answer": f"Alpha {\'result\'}"}\n'
+    assert progrun.typed_in(joined, {"answer": "Alpha result"}, "what is the result?") == ["Alpha result"]
+    pieces = 'def solve(web):\n    return {"answer": "".join(["Alpha", " result"])}\n'
+    assert progrun.typed_in(pieces, {"answer": "Alpha result"}, "what is the result?") == ["Alpha result"]
+    assert progrun.typed_in('def solve(web):\n    return {"n": "1" + "2"}\n', {"n": "12"}, "how many?") == []
+
+
 # ---------------------------------------------------------------------- pilot fixtures
 
 
