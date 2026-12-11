@@ -150,6 +150,11 @@ def test_links_resolve_against_base_href():
     ]
 
 
+def test_protocol_relative_link_on_https_page_uses_https():
+    page = html_page('<html><body><a href="//cdn.example/a.png">asset</a></body></html>')
+    assert page.links == [("asset", "https://cdn.example/a.png")]
+
+
 def test_csv_ignores_a_utf8_bom():
     page = Page("https://example.test/data.csv", "https://example.test/data.csv", 200,
                 "text/csv", "\ufeffname,amount\nAda,42\n")
