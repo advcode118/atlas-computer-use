@@ -157,6 +157,13 @@ def test_csv_ignores_a_utf8_bom():
     assert page.csv_rows() == [["name", "amount"], ["Ada", "42"]]
 
 
+def test_csv_keeps_a_comma_inside_quotes():
+    page = Page("https://example.test/data.csv", "https://example.test/data.csv", 200,
+                "text/csv", 'name,note\nAda,"hello, world"\n')
+    assert page.csv() == [{"name": "Ada", "note": "hello, world"}]
+    assert page.csv_rows() == [["name", "note"], ["Ada", "hello, world"]]
+
+
 def test_thin_script_built_page_uses_the_browser_path(monkeypatch):
     url = "https://thin.test/"
     calls = {"plain": [], "rendered": []}
