@@ -101,6 +101,24 @@ def test_table_fills_rowspans_and_colspans_without_repeating_headers():
     assert table.dicts()[1] == {"Name": "Alpha", "Q1": "east", "Q2": "west"}
 
 
+def test_a_table_with_no_text_is_not_a_row_of_empty_strings():
+    blank = html_page("<table><tr><td></td><td> </td></tr><tr><td></td><td></td></tr></table>")
+    assert blank.tables == []
+
+    headed = html_page(
+        "<table><tr><th>Name</th><th>Qty</th></tr><tr><td></td><td></td></tr></table>"
+    )
+    table = headed.tables[0]
+    assert table.header == ["Name", "Qty"]
+    assert table.rows == []
+    assert table.grid == [["Name", "Qty"]]
+    assert table.dicts() == []
+
+    mixed = html_page("<table><tr><th>Name</th><th>Qty</th></tr><tr><td>Ada</td><td></td></tr></table>")
+    assert mixed.tables[0].rows == [["Ada", ""]]
+    assert mixed.tables[0].dicts() == [{"Name": "Ada", "Qty": ""}]
+
+
 def test_nested_tables_keep_their_own_rows():
     page = html_page(
         '<table><tr><td>outer before'

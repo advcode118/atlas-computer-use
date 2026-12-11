@@ -865,7 +865,7 @@ class _StartDigestHTMLParser(HTMLParser):
                     self._table["kv_rows"].append(row[:2])
             if headers and not self._table["headers"]:
                 self._table["headers"] = headers[:14]
-            elif row and len(self._table["sample_rows"]) < 3:
+            elif row and any(row) and len(self._table["sample_rows"]) < 3:
                 self._table["sample_rows"].append(row[:14])
             self._row = None
         elif tag == "table" and self._table is not None:
