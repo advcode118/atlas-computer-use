@@ -136,6 +136,23 @@ def test_page_text_skips_script_and_hidden_content_and_joins_table_cells():
     assert page.text == "visible intro\nleft | right\nbottom left | bottom right"
 
 
+def test_page_text_drops_img_alt_even_when_it_is_the_only_name_of_a_control():
+    page = html_page("""
+        <html><body>
+          <p>visible beside <img alt="ALT_BESIDE" src="x.png"> the image</p>
+          <button type="button"><img alt="ALT_ONLY_BUTTON" src="btn.png"></button>
+          <a href="/home"><img alt="ALT_ONLY_LINK" src="logo.png"></a>
+          <input type="image" alt="ALT_IMAGE_INPUT" src="go.png">
+          <button type="button">labeled <img alt="ALT_WITH_LABEL" src="i.png"></button>
+        </body></html>
+    """)
+    assert "visible beside" in page.text
+    assert "the image" in page.text
+    assert "labeled" in page.text
+    for dropped in ("ALT_BESIDE", "ALT_ONLY_BUTTON", "ALT_ONLY_LINK", "ALT_IMAGE_INPUT", "ALT_WITH_LABEL"):
+        assert dropped not in page.text
+
+
 def test_links_resolve_against_base_href():
     page = html_page("""
         <html><head><base href="https://cdn.example.test/root/"></head><body>
