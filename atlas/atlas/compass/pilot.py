@@ -141,14 +141,21 @@ def controls(page: Page, most: int = 40) -> str:
     out: list[str] = []
     for el in page.soup.select("input, select, textarea, button, [role=button], [role=tab], [role=combobox]"):
         kind = (el.get("type") or el.get("role") or el.name).lower()
+        # A file input is not a text field. Its value is a local path, and quoting that path
+        # invites typing it. Mark the control file and leave the path out.
+        file_input = el.name == "input" and (el.get("type") or "").strip().lower() == "file"
+        if file_input:
+            kind = "file"
         if kind == "hidden" or el.find_parent(["footer"]):
             continue
         label = el.get("aria-label") or el.get("placeholder") or el.get("title") or ""
         if not label and el.get("id") and (named := page.soup.find("label", attrs={"for": el["id"]})):
             label = named.get_text(" ", strip=True)
-        label = squash(label or el.get_text(" ", strip=True) or el.get("value") or "")[:60]
+        path = (el.get("value") or "").strip() if file_input else ""
+        value = "" if file_input else (el.get("value") or "")
+        label = squash(label or el.get_text(" ", strip=True) or value or "")[:60]
         target = f"#{el['id']}" if el.get("id") else f"{el.name}[name={el['name']!r}]" if el.get("name") else ""
-        if not (target or label):
+        if not (target or label) and not path:
             continue
         extra = ""
         if el.name == "select":
