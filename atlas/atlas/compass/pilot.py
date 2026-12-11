@@ -354,8 +354,12 @@ class Pilot:
                    for url in saved.get("urls") or []]
         for t in threads:  # start every page of last time at once; the program then finds them open
             t.start()
-        for t in threads:  # wait only for the time still left; a page that is still opening does not hold the program
-            t.join(timeout=max(0.0, deadline - time.monotonic()))
+        # A few seconds is enough for a page that is about to open. Waiting out the whole
+        # deadline would leave the program with only the one-second floor. A page that is
+        # still opening stays in flight, and the program's own get() shares that fetch.
+        prefetch_until = min(deadline, time.monotonic() + 5.0)
+        for t in threads:
+            t.join(timeout=max(0.0, prefetch_until - time.monotonic()))
         run = progrun.run(saved["program"], web, timeout_s=min(90.0, max(1.0, deadline - time.monotonic())))
         if run.has_value:
             for url in goal_urls(goal)[:12]:  # the pages the goal names are part of the visit even if unused

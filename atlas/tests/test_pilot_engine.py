@@ -386,6 +386,31 @@ def test_replay_does_not_wait_past_the_deadline_for_a_page_still_opening(monkeyp
     assert box["elapsed"] < 1.0
 
 
+def test_replay_does_not_spend_the_whole_deadline_waiting_for_pages(monkeypatch):
+    release = threading.Event()
+
+    def slow_get(self, url, render=False, wait_for=""):
+        release.wait(30)
+
+    def fake_run(*_args, **_kwargs):
+        out = progrun.Run()
+        out.error = "held"
+        return out
+
+    monkeypatch.setattr(Web, "get", slow_get)
+    monkeypatch.setattr(progrun, "run", fake_run)
+    saved = {
+        "program": "def solve(web):\n    return {'answer': 'Alpha'}\n",
+        "urls": [f"http://127.0.0.1:9/hung-{i}" for i in range(6)],
+    }
+    started = time.monotonic()
+    try:
+        Pilot(complete=_refuse_model)._replay("Open the hung pages", saved, False, started + 30, False)
+    finally:
+        release.set()
+    assert time.monotonic() - started < 7.0
+
+
 def test_changed_page_that_breaks_the_program_is_solved_afresh(pilot_server, tmp_path):
     first_reply = fenced(reader_program(pilot_server.url, "#answer"))
     first_complete, first_state = fake_complete(lambda _messages, _n: first_reply)
