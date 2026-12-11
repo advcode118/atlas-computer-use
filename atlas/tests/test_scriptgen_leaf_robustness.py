@@ -25,6 +25,26 @@ def test_nested_table_inside_a_cell_does_not_shift_digest_headers():
     assert table["row_count"] == 3
 
 
+def test_empty_table_is_not_a_sample_row_of_empty_strings():
+    blank = sg._html_page_digest(
+        "<html><body><table><tr><td></td><td></td></tr></table></body></html>",
+        "http://fixture.test/")
+    assert not (blank or {}).get("tables")
+
+    headed = sg._html_page_digest(
+        "<html><body><table><tr><th>Name</th><th>Qty</th></tr>"
+        "<tr><td></td><td></td></tr></table></body></html>",
+        "http://fixture.test/")
+    assert headed["tables"][0]["headers"] == ["Name", "Qty"]
+    assert headed["tables"][0]["sample_rows"] == []
+
+    mixed = sg._html_page_digest(
+        "<html><body><table><tr><th>Name</th><th>Qty</th></tr>"
+        "<tr><td>Ada</td><td></td></tr></table></body></html>",
+        "http://fixture.test/")
+    assert mixed["tables"][0]["sample_rows"] == [["Ada", ""]]
+
+
 def test_start_page_digest_exposes_table_kv_and_pre_structure():
     html = """<html><head><title>Fixture</title></head><body>
     <h1>Airport facts</h1>

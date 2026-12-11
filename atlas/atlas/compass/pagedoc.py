@@ -179,13 +179,18 @@ class Table:
                         carry[col] = (span - 1, value)
                     col += 1
             fill()
-            if row:
+            # A row of empty strings is not a row. An all-th row stays, so a later data row is not
+            # promoted into the header when the labels themselves are blank.
+            headerish = bool(cells) and all(c.tag == "th" for c in cells)
+            if any(row) or headerish:
                 grid.append(row)
-                heads.append(bool(cells) and all(c.tag == "th" for c in cells))
+                heads.append(headerish)
+        if not any(cell for one in grid for cell in one):
+            grid, heads = [], []
         self.grid = grid
         first = next((i for i, h in enumerate(heads) if h), 0)
         self.header = grid[first] if grid else []
-        self.rows = [r for i, r in enumerate(grid) if i != first and not (i < first) and not heads[i]]
+        self.rows = [r for i, r in enumerate(grid) if i != first and not (i < first) and not heads[i] and any(r)]
 
     def dicts(self) -> list[dict[str, str]]:
         names: list[str] = []
