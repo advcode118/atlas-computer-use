@@ -13,7 +13,7 @@ import threading
 import time
 from concurrent.futures import Future
 from typing import Any, Protocol
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from .memory_store import MemoryStore
 from .safety import external_commit_intent, validate_start_url
@@ -27,11 +27,16 @@ _SELECTOR = re.compile(r"^[A-Za-z0-9_#.\[\]=\"'\-\s,>*:+()]+$")
 # A group that itself contains a quantifier, then is quantified again: (a+)+ and the like.
 _NESTED_QUANTIFIER = re.compile(r"\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)(?:[+*?]|\{)")
 _SIDE = re.compile(
-    r"\b(buy|purchase|checkout|check out|place order|pay now|add to cart|book now|"
-    r"complete purchase|confirm booking|confirm payment)\b",
+    r"\b(buy|purchase|checkout|check out|place order|pay now|add to cart|add to bag|add to basket|"
+    r"book now|complete purchase|confirm booking|confirm payment|proceed to (?:payment|checkout)|"
+    r"continue to payment|place your order)\b",
     re.IGNORECASE,
 )
-_BLOCKED_PATH = re.compile(r"/(checkout|payment|cart|booking)(/|$)", re.IGNORECASE)
+_BLOCKED_PATH = re.compile(
+    r"(?:^|[/?#=])(?:checkout|check-out|payment|payments|cart|booking|bookings|purchase|purchases|pay)"
+    r"(?:[./?#=&]|$)",
+    re.IGNORECASE,
+)
 _ROLE = {
     "a": "link",
     "button": "button",
@@ -63,7 +68,12 @@ def _blocked_url(url: str) -> str | None:
     reason = validate_start_url(url)
     if reason:
         return reason
-    if _BLOCKED_PATH.search(urlsplit(url).path or ""):
+    parts = urlsplit(url)
+    blob = "?".join((
+        unquote(parts.path or ""),
+        unquote(parts.query or ""),
+    )) + "#" + unquote(parts.fragment or "")
+    if _BLOCKED_PATH.search(blob):
         return "that address is a checkout, payment, cart, or booking path"
     return None
 
@@ -449,9 +459,12 @@ class Connector:
             session_id = self.pages.open(first)
             answer, kind = self._replay(session_id, record["steps"], values)
             snap = self.pages.snapshot(session_id)
+            landed = _blocked_url(snap.get("url") or "")
+            if landed:
+                return self._unsure(record, landed, snap.get("url") or "")
             page_text = snap.get("text") or ""
             page_hash = content_hash(page_text)
-            if kind != "count" and answer is not None and _echoed_input(answer, values, page_text):
+            if kind != "count" and answer is not None and _equals_input(answer, values):
                 answer = None
             if answer is None or not _grounded(answer, page_text, kind):
                 self.store.note_skill_check(skill_id, "unsure", page_hash)
@@ -546,7 +559,7 @@ class Connector:
                 compiled = compile_step_pattern(pattern)
                 text = self.pages.snapshot(session_id).get("text") or ""
                 found = compiled.search(text)
-                answer = None if found is None else " ".join((found.group(1) if found.lastindex else found.group(0)).split())
+                answer = None if found is None else _match_value(found, values)
             else:
                 raise ValueError("step op is not allowed")
         return answer, kind
@@ -588,17 +601,29 @@ class Connector:
             return dict(self._refs.get(session_id, {}).get(ref) or {}) or None
 
 
-def _echoed_input(answer: str, values: dict[str, str], page_text: str) -> bool:
-    """A read step handed back an input that the live page does not contain."""
-    folded = " ".join(answer.split())
+def _equals_input(answer: str, values: dict[str, str]) -> bool:
+    """True when the text is just a slot value, including one wrapped in regex punctuation."""
+    folded = " ".join(answer.split()).casefold()
     if not folded:
         return False
-    hay = " ".join(page_text.split()).casefold()
     for raw in values.values():
-        candidate = " ".join(str(raw).split())
-        if candidate and candidate.casefold() == folded.casefold() and candidate.casefold() not in hay:
+        candidate = " ".join(str(raw).split()).casefold()
+        plain = " ".join(re.sub(r"[^\w]+", " ", candidate).split())
+        if folded == candidate or (plain and folded == plain):
             return True
     return False
+
+
+def _match_value(found: re.Match[str], values: dict[str, str]) -> str | None:
+    """Use the last capture that is not a slot. A match of the slot itself is not an answer."""
+    groups = [" ".join(group.split()) for group in found.groups() if group and group.strip()]
+    if not groups:
+        whole = " ".join(found.group(0).split())
+        return None if _equals_input(whole, values) else whole
+    for group in reversed(groups):
+        if not _equals_input(group, values):
+            return group
+    return None
 
 
 def _grounded(answer: str, page_text: str, kind: str) -> bool:

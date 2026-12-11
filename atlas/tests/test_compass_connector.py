@@ -421,3 +421,47 @@ def test_mcp_client_lists_the_tools(tmp_path):
     finally:
         server.should_exit = True
         thread.join(timeout=5)
+
+
+def test_a_slot_is_not_the_answer_and_a_zero_count_is_unsure(tmp_path):
+    connector, _pages, _store = _connector(tmp_path)
+    opened = connector.session_open("https://quotes.toscrape.com/tag/friendship/")
+    saved = connector.save_skill(
+        session_id=opened["session_id"], name="tag-count", intent="how many quotes are tagged",
+        inputs=[{"name": "tag"}],
+        steps=[
+            {"op": "goto", "url": "https://quotes.toscrape.com/tag/{{tag}}/"},
+            {"op": "read_match", "pattern": r"tagged ({{tag}}): (\d+)"},
+        ],
+    )
+    counted = connector.run_skill(saved["skill_id"], {"tag": "simile"})
+    assert counted["status"] == "answer" and counted["answer"] == "3"
+    echo = connector.save_skill(
+        session_id=opened["session_id"], name="echo", intent="repeat the tag",
+        inputs=[{"name": "tag"}],
+        steps=[
+            {"op": "goto", "url": "https://quotes.toscrape.com/tag/{{tag}}/"},
+            {"op": "read_match", "pattern": r"({{tag}})"},
+        ],
+    )
+    echoed = connector.run_skill(echo["skill_id"], {"tag": "simile"})
+    assert echoed["status"] == "unsure" and "answer" not in echoed
+def test_checkout_filenames_and_payment_controls_are_refused(tmp_path):
+    connector, pages, _store = _connector(tmp_path)
+    opened = connector.session_open("https://quotes.toscrape.com/")
+    for url in (
+        "https://shop.example/checkout.php",
+        "https://shop.example/cart.php",
+        "https://shop.example/pay",
+        "https://shop.example/store?route=checkout/checkout",
+        "https://shop.example/%63heckout",
+    ):
+        blocked = connector.page_act(opened["session_id"], "navigate", url=url)
+        assert blocked["ok"] is False, url
+    pages.pages[opened["session_id"]]["nodes"].append(
+        {"role": "button", "name": "Proceed to payment", "nth": 0, "type": ""},
+    )
+    read = connector.page_read(opened["session_id"])
+    ref = next(line.split()[0] for line in read["view"].splitlines() if "Proceed to payment" in line)
+    assert connector.page_act(opened["session_id"], "click", ref=ref)["ok"] is False
+    assert "Proceed to payment" not in pages.clicks
