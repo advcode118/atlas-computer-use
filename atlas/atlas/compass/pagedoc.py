@@ -16,6 +16,9 @@ _BLOCK = {"address", "article", "aside", "blockquote", "br", "caption", "dd", "d
           "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr",
           "li", "main", "nav", "ol", "option", "p", "section", "summary", "table", "tbody", "tfoot", "thead", "tr",
           "ul"}
+# Table structure inside a cell is part of that cell. Emitting it as its own rows would add a column and slide the
+# following outer cell under the wrong header.
+_NESTED_TABLE = {"caption", "table", "tbody", "tfoot", "thead", "tr"}
 
 
 class PageError(RuntimeError):
@@ -33,24 +36,26 @@ def squash(text: str) -> str:
 def _text_of(root, tables: bool = True) -> str:
     out: list[str] = []
 
-    def walk(node, pre: bool) -> None:
+    def walk(node, pre: bool, in_cell: bool = False) -> None:
         tag = node.tag if isinstance(node.tag, str) else None
         if tag is None or tag in _SKIP:
             return
         style = (node.get("style") or "").replace(" ", "").lower()
         if node.get("hidden") is not None or "display:none" in style:
             return
-        block = tag in _BLOCK
+        nested = tables and in_cell and tag in _NESTED_TABLE
+        block = tag in _BLOCK and not nested
         pre = pre or tag in ("pre", "textarea")
         if block:
             out.append("\n")
         if node.text:
             out.append(node.text if pre else re.sub(r"\s+", " ", node.text))
+        deeper = in_cell or tag in ("td", "th")
         for child in node:
-            walk(child, pre)
+            walk(child, pre, deeper)
             if child.tail:
                 out.append(child.tail if pre else re.sub(r"\s+", " ", child.tail))
-        if tables and tag in ("td", "th"):
+        if tables and tag in ("td", "th") and not in_cell:
             out.append(" | ")
         if block:
             out.append("\n")
