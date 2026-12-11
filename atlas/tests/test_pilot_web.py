@@ -136,6 +136,23 @@ def test_page_text_skips_script_and_hidden_content_and_joins_table_cells():
     assert page.text == "visible intro\nleft | right\nbottom left | bottom right"
 
 
+def test_text_inside_blockquote_appears_in_page_text():
+    page = html_page("""
+        <html><body>
+          <p>before the quote</p>
+          <blockquote cite="https://example.test/source">
+            <p>The <em>quoted</em> sentence stays.</p>
+          </blockquote>
+          <blockquote>bare quote words</blockquote>
+          <p>after the quote</p>
+        </body></html>
+    """)
+    assert "The quoted sentence stays." in page.text
+    assert "bare quote words" in page.text
+    assert "before the quote" in page.text
+    assert "after the quote" in page.text
+
+
 def test_links_resolve_against_base_href():
     page = html_page("""
         <html><head><base href="https://cdn.example.test/root/"></head><body>
