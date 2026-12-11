@@ -1,5 +1,6 @@
 """Behaviour tests for the code pilot's page-reading and browser-submit guard."""
 import http.server
+import os
 import threading
 import time
 from types import SimpleNamespace
@@ -186,6 +187,47 @@ def test_private_addresses_are_refused_unless_the_goal_names_the_host(form_serve
     page = Web(f"open {url} and read the form").get(url)
     assert page.status == 200
     assert "Save" in page.text
+
+
+def test_a_local_server_sees_a_nonempty_user_agent_without_an_api_key(monkeypatch):
+    secret = "sk-atlas-wave3-07-user-agent-must-not-carry-this"
+    monkeypatch.setenv("OPENAI_API_KEY", secret)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", secret)
+    monkeypatch.setattr("atlas.compass.pageweb._CLIENT", None)
+    seen = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            seen.append(self.headers.get("User-Agent"))
+            raw = b"<html><body><p>user agent check</p></body></html>"
+            self.send_response(200)
+            self.send_header("content-type", "text/html; charset=utf-8")
+            self.send_header("content-length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        url = f"http://127.0.0.1:{server.server_port}/plain"
+        try:
+            page = Web(f"open {url} and read it").get(url)
+        finally:
+            server.shutdown()
+            thread.join(timeout=5)
+
+    assert page.status == 200 and page.rendered is False
+    assert len(seen) == 1
+    agent = seen[0]
+    assert isinstance(agent, str) and agent.strip()
+    assert secret not in agent
+    for name, value in os.environ.items():
+        folded = name.upper()
+        if len(value) >= 12 and folded.endswith(("_API_KEY", "_SECRET", "_TOKEN", "_PASSWORD", "_KEY_FILE", "_KEYFILE")):
+            assert value not in agent
 
 
 def test_shared_cache_opens_one_address_once_when_many_threads_ask(monkeypatch):
