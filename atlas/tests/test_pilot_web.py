@@ -136,6 +136,70 @@ def test_page_text_skips_script_and_hidden_content_and_joins_table_cells():
     assert page.text == "visible intro\nleft | right\nbottom left | bottom right"
 
 
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        (
+            "<html><body><p>Before paragraph</p><svg><text>SVG label</text></svg>"
+            "<p>After paragraph</p></body></html>",
+            "Before paragraph\nAfter paragraph",
+        ),
+        (
+            "<html><body><div>Before inline <svg><text>SVG label</text></svg> After inline</div></body></html>",
+            "Before inline  After inline",
+        ),
+        (
+            "<html><body><b>Bold</b><svg><text>Tight label</text></svg><i>Italic</i></body></html>",
+            "BoldItalic",
+        ),
+        (
+            "<html><body><p>P start <svg><text>P mid</text></svg> P end</p><div>D after</div></body></html>",
+            "P start  P end\nD after",
+        ),
+        (
+            "<html><body><p>Keep left</p><svg><text>SVG <tspan>inner label</tspan> label</text></svg>"
+            "<p>Keep right</p></body></html>",
+            "Keep left\nKeep right",
+        ),
+        (
+            "<html><body><p>Upper before</p><SVG><TEXT>Upper label</TEXT></SVG><p>Upper after</p></body></html>",
+            "Upper before\nUpper after",
+        ),
+        (
+            '<html><body><p>Ns before</p><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+            '<text x="1" y="2">Ns label</text></svg><p>Ns after</p></body></html>',
+            "Ns before\nNs after",
+        ),
+        (
+            "<html><body><span>Left span</span><svg><text>One</text><text>Two</text></svg><span>Middle</span>"
+            "<svg><text>Three</text></svg><span>Right span</span></body></html>",
+            "Left spanMiddleRight span",
+        ),
+        (
+            "<html><body><p>See <text>outside label</text> here</p><svg><text>inside label</text></svg>"
+            "<p>Neighbor stays</p></body></html>",
+            "See outside label here\nNeighbor stays",
+        ),
+        (
+            "<html><body><table><tr><td>Cell before</td><td><svg><text>Cell label</text></svg></td>"
+            "<td>Cell after</td></tr></table></body></html>",
+            "Cell before |  | Cell after",
+        ),
+        (
+            '<html><body><a href="/q">Link <svg><text>A label</text></svg> words</a></body></html>',
+            "Link  words",
+        ),
+        (
+            "<html><body><h1>Title <svg><text>H label</text></svg> tail</h1><p>Under</p></body></html>",
+            "Title  tail\nUnder",
+        ),
+    ],
+)
+def test_svg_text_is_omitted_from_page_text_and_neighboring_html_stays(body, expected):
+    page = html_page(body)
+    assert page.text == expected
+
+
 def test_links_resolve_against_base_href():
     page = html_page("""
         <html><head><base href="https://cdn.example.test/root/"></head><body>
