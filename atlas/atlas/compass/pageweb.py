@@ -455,7 +455,10 @@ def _stays(tab, what: str, most_s: float, busy: set | None = None) -> None:
 
 # A whole line that is only a stand-in. A later script often replaces it with the real value.
 # A real zero is not included: waiting would let a live counter overwrite a true 0.
-_PLACEHOLDER_LINE = re.compile(r"(?:loading\.{0,3}|please wait\.{0,3}|[\u2026.]+|[-–—]|n/?a)", re.I)
+# An ellipsis is three dots or the ellipsis character. A single period is a sentence, not a placeholder.
+_PLACEHOLDER_LINE = re.compile(
+    r"(?:loading(?:\.{2,3}|\u2026+)?|please wait(?:\.{2,3}|\u2026+)?|(?:\u2026+|\.{3})|[-–—]|n/a)",
+    re.I)
 
 
 def _placeholder_line(text: str) -> bool:
