@@ -381,12 +381,15 @@ def _context(browser, web: Web, refused: list | None = None):
             except PageError:
                 return route.abort()
         if request.method.upper() not in ("GET", "HEAD", "OPTIONS") and not web._approved:
+            path = urlsplit(request.url).path
             # A page's own background calls while it loads are part of opening it. Once the program has clicked or
-            # typed, sending anything but a search is the user's decision.
-            if (web._acted or request.is_navigation_request()) and not _SEARCHY.search(urlsplit(request.url).path):
+            # typed, sending anything but a search is the user's decision. A visitor counter is never sent, including
+            # while the page is still loading, and dropping it is not worth stopping for.
+            if not request.is_navigation_request() and _STATISTICS.search(path) and not _SEARCHY.search(path):
+                return route.abort()
+            if (web._acted or request.is_navigation_request()) and not _SEARCHY.search(path):
                 # Nothing is sent either way. A page reporting to another site, or its visitor counter, is dropped quietly.
-                if request.is_navigation_request() or not (_STATISTICS.search(urlsplit(request.url).path)
-                                                           or _other_site(request)):
+                if request.is_navigation_request() or not (_STATISTICS.search(path) or _other_site(request)):
                     for log in (web.blocked, refused):
                         if log is not None:
                             log.append(f"{request.method} {request.url[:300]}")
