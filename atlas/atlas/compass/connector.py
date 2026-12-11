@@ -9,6 +9,7 @@ import hashlib
 import os
 import queue
 import re
+import secrets
 import threading
 import time
 from concurrent.futures import Future
@@ -146,6 +147,11 @@ class PagePort(Protocol):
     def close_all(self) -> None: ...
 
 
+def new_session_id() -> str:
+    """Unguessable id for one connector browser session."""
+    return secrets.token_urlsafe(16)
+
+
 class PlaywrightPort:
     """One Chromium, owned by one thread. Every call is queued onto that thread."""
 
@@ -187,7 +193,7 @@ class PlaywrightPort:
             context = browser.new_context()
             page = context.new_page()
             page.goto(url, wait_until="domcontentloaded", timeout=20000)
-            session_id = hashlib.sha256(f"{time.time()}:{url}".encode()).hexdigest()[:16]
+            session_id = new_session_id()
             pages[session_id] = page
             touched[session_id] = time.monotonic()
             return session_id

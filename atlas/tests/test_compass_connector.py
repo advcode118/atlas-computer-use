@@ -7,7 +7,7 @@ import time
 
 import httpx
 import pytest
-from atlas.compass.connector import Connector, compile_step_pattern, content_hash
+from atlas.compass.connector import Connector, compile_step_pattern, content_hash, new_session_id
 from atlas.compass.connector_server import BearerGate, RateLimiter, build_app
 from atlas.compass.memory_store import MemoryStore, tokens
 
@@ -465,3 +465,11 @@ def test_checkout_filenames_and_payment_controls_are_refused(tmp_path):
     ref = next(line.split()[0] for line in read["view"].splitlines() if "Proceed to payment" in line)
     assert connector.page_act(opened["session_id"], "click", ref=ref)["ok"] is False
     assert "Proceed to payment" not in pages.clicks
+
+
+def test_session_ids_differ_and_are_at_least_16_characters():
+    first = new_session_id()
+    second = new_session_id()
+    assert first != second
+    assert len(first) >= 16
+    assert len(second) >= 16
