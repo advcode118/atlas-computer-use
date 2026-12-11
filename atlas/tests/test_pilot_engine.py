@@ -68,6 +68,17 @@ def test_endless_loop_is_stopped_in_time():
     assert not run.has_value
 
 
+def test_solve_infinite_loop_with_short_timeout_returns_error_and_no_answer():
+    code = "def solve(web):\n    while True:\n        pass\n"
+    started = time.monotonic()
+    run = progrun.run(code, None, timeout_s=0.4)
+    elapsed = time.monotonic() - started
+    assert run.error
+    assert not run.has_value
+    assert run.value is None
+    assert elapsed < 3
+
+
 def test_printed_output_is_bounded_and_marked_as_cut():
     run = progrun.run('print("x" * 16000)\n', None, timeout_s=2)
     marker = "\n... [output cut]"
