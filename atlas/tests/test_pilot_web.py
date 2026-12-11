@@ -339,3 +339,39 @@ def test_an_element_without_size_is_not_shown(form_server):
     with pytest.raises(PageError, match="did not show up"):
         session.wait_for("#nosize", 300)
     web.close()
+
+
+def test_a_redirect_loop_fails_cleanly_instead_of_hanging():
+    """Two paths that point at each other must make Web.get fail, inside a short deadline."""
+    class LoopHandler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            with self.server.lock:
+                self.server.hits += 1
+            path = self.path.split("?", 1)[0]
+            target = "/b" if path == "/a" else "/a"
+            self.send_response(302)
+            self.send_header("Location", target)
+            self.send_header("content-length", "0")
+            self.end_headers()
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), LoopHandler) as server:
+        server.lock = threading.Lock()
+        server.hits = 0
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{server.server_port}/a"
+            started = time.monotonic()
+            with pytest.raises((PageError, TimeoutError)):
+                Web(f"open {url}", deadline=started + 2.0).get(url)
+            elapsed = time.monotonic() - started
+            with server.lock:
+                hits = server.hits
+        finally:
+            server.shutdown()
+            thread.join(timeout=2)
+    assert elapsed < 6, f"Web.get hung for {elapsed:.1f}s after {hits} hits"
+    assert hits < 80, f"followed the redirect loop {hits} times"
