@@ -7,6 +7,9 @@ the goal and the pages, and if it cannot be settled there is no answer.
 
 Repeat visit: the saved program opens the live pages again and computes the answer again, with no model call. If it
 fails or its answer changed, the task is solved afresh with the old program as a hint.
+
+A different question replays that program only when it is the same task with different inputs, the words around
+those inputs still match, and the program's own page checks pass. Otherwise it is solved afresh.
 """
 from __future__ import annotations
 
@@ -28,6 +31,10 @@ from .models import CompassResult
 from .pageweb import BrowserThread, Page, Web, registrable, squash
 from .progworker import plain
 from .safety import external_commit_intent
+from .skills import (
+    align_slots, answer_strings_grounded, extract_slots, has_page_check, intent_tokens,
+    normalize_answer_dates, parse_skill_choice, substitute, substitution_applied,
+)
 
 VERSION = 1
 # The second solver starts this much later, so it reads the shared opening from the prompt cache at 1/25 of the price.
@@ -54,10 +61,15 @@ Rules for solve:
 - Every value must be read or computed from page data in the code. Never type in a value you saw; the program is run again later on the live pages and must find it itself.
 - Count, sort, sum and compare in code, never by eye. Check the rows you count: header rows, totals, hidden duplicates, ties.
 - Use assert for what you rely on (the right table, the right heading, the expected kind of row) so a changed page fails instead of giving a wrong answer.
-- Follow the question's wording literally: what is included, units, rounding, order, spelling "as shown". Copy names exactly as the page shows them. Give numbers as JSON numbers unless the question says otherwise. Give dates in the asked form; if it names none, as YYYY-MM-DD.
+- Follow the question's wording literally: what is included, units, rounding, order, spelling "as shown". Copy names exactly as the page shows them. Give numbers as JSON numbers unless the question says otherwise. Copy a date as the page shows it unless the question asks for ISO or YYYY-MM-DD.
 - Each value is the plain thing asked for, not an object or a sentence. A name is the name itself: leave off numbering, catalogue codes, markup, units and surrounding words unless the question asks for them ("Oak", not "3. Oak tree section"). When the question itself names the things to choose between or to order, use its fullest name for each (not an abbreviation, not the page's longer title).
 - If something asked for does not exist on the site, prove it on the page (search result count, full listing) and return what the question says to return then.
 - Start the code with a comment `# reading:` that says in one or two lines how you read any wording that could be taken two ways.'''
+
+MATCH_SYSTEM = '''You decide whether a new question is an existing skill with different inputs. Reply with one JSON object and nothing else.
+{"confident": false} unless one skill is the same task and every input is copied verbatim from the new question.
+When it is, reply {"confident": true, "skill": "<id>", "params": {"<old input>": "<new input>"}}.
+The params keys are the skill's inputs. If two skills could fit, or any input is not written in the new question, confident must be false.'''
 
 MAY_NEED_APPROVAL = """
 
@@ -260,6 +272,22 @@ class Programs:
                 found.append(record)
         return sorted(found, key=lambda r: -float(r.get("saved_at") or 0))[:most]
 
+    def skill_candidates(self, sites: set[str], skip: str, most: int = 6) -> list[tuple[str, dict]]:
+        """Saved programs on these sites that named their inputs. Newest first."""
+        found = []
+        if not self.root.exists():
+            return []
+        for path in self.root.glob("*.json"):
+            if path.stem == skip:
+                continue
+            record = self.load(path.stem)
+            if not record or not record.get("program") or not record.get("slots"):
+                continue
+            if not sites & set(record.get("sites") or []):
+                continue
+            found.append((path.stem, record))
+        return sorted(found, key=lambda item: -float(item[1].get("saved_at") or 0))[:most]
+
 
 class Pilot:
     def __init__(self, *, model: str = "gpt-6.1-sol", effort: str | None = None, solvers: int = 2, turns: int = 8,
@@ -281,7 +309,7 @@ class Pilot:
         saved = self.programs.load(key)
         if saved and saved.get("stop"):
             notes["plan_reuse"] = "hit"
-            return self._result("approval_required", None, saved["stop"], [], meter, started, notes)
+            return self._result("approval_required", None, saved["stop"], [], meter, started, notes, goal)
         hint = ""
         seed: Solver | None = None
         if saved:
@@ -289,7 +317,7 @@ class Pilot:
             notes["replay"] = {"seconds": round(replay.seconds, 3), "error": replay.error[:300]}
             if replay.has_value and not replay.error and not differing(plain(replay.value), saved["answer"]):
                 notes["plan_reuse"] = "hit"
-                return self._result("completed", plain(replay.value), None, replay.pages, meter, started, notes)
+                return self._result("completed", plain(replay.value), None, replay.pages, meter, started, notes, goal)
             notes["plan_reuse"] = "stale"
             hint = ("\n\nA program that answered this before no longer gives the same result:\n"
                     f"```python\n{saved['program']}\n```")
@@ -297,6 +325,9 @@ class Pilot:
                 seed = Solver("replay", program=saved["program"], answer=plain(replay.value), pages=replay.pages)
         else:
             notes["plan_reuse"] = "miss"
+            skilled = self._try_skill(goal, commit_approved, deadline, bool(suspicious), meter, notes, started)
+            if skilled is not None:
+                return skilled
 
         cache: dict = {}
         first = self._first_look(goal, commit_approved, deadline, cache)
@@ -323,16 +354,132 @@ class Pilot:
             status = "approval_required" if why.startswith("APPROVAL_REQUIRED") else "abstained"
             if status == "approval_required":  # stopping is always safe to repeat
                 self.programs.save(key, {"version": VERSION, "goal": goal, "stop": why, "saved_at": time.time()})
-            return self._result(status, None, why, pages, meter, started, notes)
-        self.programs.save(key, {
-            "version": VERSION, "goal": goal, "program": winner.program, "answer": winner.answer,
-            "urls": list(dict.fromkeys(p.asked for p in _unique([*first, *winner.pages]))),
-            "wait_for": {p.asked: p.wait_for for p in _unique([*first, *winner.pages]) if p.wait_for},
-            "needs_browser": sorted({p.asked for p in _unique([*first, *winner.pages]) if p.rendered}),
-            "sites": sorted(sites | {registrable(urlsplit(p.url).hostname or "") for p in winner.pages}),
-            "saved_at": time.time()})
+            return self._result(status, None, why, pages, meter, started, notes, goal)
+        self._save_solved(key, goal, winner.program, winner.answer, _unique([*first, *winner.pages]), sites)
         notes["plan_save"] = "saved"
-        return self._result("completed", winner.answer, None, pages, meter, started, notes)
+        return self._result("completed", winner.answer, None, pages, meter, started, notes, goal)
+
+    def _save_solved(self, key: str, goal: str, program: str, answer: Any, pages: list[Page],
+                     sites: set[str]) -> None:
+        hosts = {host for host in sites if host}
+        for page in pages:
+            host = registrable(urlsplit(getattr(page, "url", "") or "").hostname or "")
+            if host:
+                hosts.add(host)
+        self.programs.save(key, {
+            "version": VERSION, "goal": goal, "program": program, "answer": answer,
+            "urls": list(dict.fromkeys(page.asked for page in pages)),
+            "wait_for": {page.asked: page.wait_for for page in pages if getattr(page, "wait_for", None)},
+            "needs_browser": sorted({page.asked for page in pages if getattr(page, "rendered", False)}),
+            "sites": sorted(hosts),
+            "slots": extract_slots(goal, program),
+            "saved_at": time.time(),
+        })
+
+    def _goal_sites(self, goal: str) -> set[str]:
+        sites = set()
+        for url in goal_urls(goal):
+            host = registrable(urlsplit(url).hostname or "")
+            if host:
+                sites.add(host)
+        return sites
+
+    def _accept_binding(self, record: dict, goal: str, binding: dict) -> str | None:
+        """A binding is usable only when it is exactly the skill's inputs, copied from the question."""
+        slots = [item for item in record.get("slots") or [] if isinstance(item, str)]
+        if not slots or set(binding) != set(slots):
+            return None
+        if any(not isinstance(value, str) or not value.strip() or value not in goal for value in binding.values()):
+            return None
+        program = substitute(str(record.get("program") or ""), binding)
+        if not program or not substitution_applied(program, binding) or not has_page_check(program):
+            return None
+        old_intent = intent_tokens(str(record.get("goal") or ""), list(binding))
+        if old_intent != intent_tokens(goal, list(binding.values())):
+            return None
+        return program
+
+    def _skill_record(self, record: dict, program: str, binding: dict, goal: str) -> dict:
+        urls = goal_urls(goal)[:12] or list(record.get("urls") or [])
+        wait = {}
+        for url, words in (record.get("wait_for") or {}).items():
+            if isinstance(url, str):
+                wait[binding.get(url, url)] = words
+        needs = [binding.get(url, url) for url in (record.get("needs_browser") or []) if isinstance(url, str)]
+        return {**record, "program": program, "urls": urls, "wait_for": wait, "needs_browser": needs}
+
+    def _match_skills(self, goal: str, candidates: list[tuple[str, dict]], deadline: float, meter: Meter) -> dict | None:
+        blocks = [
+            f"skill: {skill_id}\nexample question: {str(record.get('goal') or '')[:500]}\n"
+            f"inputs: {json.dumps(list(record.get('slots') or []), ensure_ascii=False)}"
+            for skill_id, record in candidates
+        ]
+        user = "New question:\n" + goal + "\n\nSaved skills:\n\n" + "\n\n".join(blocks)
+        try:
+            reply = self._ask_system(MATCH_SYSTEM, [{"role": "user", "content": user}], deadline, meter, max_out=600)
+        except llm.BudgetExceeded:
+            raise
+        except Exception:  # noqa: BLE001 - the matcher is an optimization; the cold path still runs
+            return None
+        return parse_skill_choice(reply)
+
+    def _try_skill(self, goal: str, approved: bool, deadline: float, read_only: bool, meter: Meter, notes: dict,
+                   started: float) -> CompassResult | None:
+        """Replay a site skill, or return None so the question is solved from scratch."""
+        sites = self._goal_sites(goal)
+        if not sites:
+            return None
+        candidates = self.programs.skill_candidates(sites, self.programs.key(goal, approved))
+        if not candidates:
+            return None
+        chosen = None
+        match_kind = ""
+        for skill_id, record in candidates:
+            binding = align_slots(str(record.get("goal") or ""), list(record.get("slots") or []), goal)
+            program = self._accept_binding(record, goal, binding) if binding is not None else None
+            if program:
+                chosen = (skill_id, record, binding, program)
+                match_kind = "skeleton"
+                break
+        if chosen is None:
+            choice = self._match_skills(goal, candidates, deadline, meter)
+            if choice is None:
+                notes["skill_fallback"] = "matcher_not_confident"
+                return None
+            record = next((item for item_id, item in candidates if item_id == choice["skill"]), None)
+            program = self._accept_binding(record, goal, choice["params"]) if record is not None else None
+            if program is None:
+                notes["skill_fallback"] = "binding_rejected"
+                return None
+            chosen = (choice["skill"], record, choice["params"], program)
+            match_kind = "model"
+        skill_id, record, binding, program = chosen
+        replay = self._replay(goal, self._skill_record(record, program, binding, goal), approved, deadline, read_only)
+        notes["replay"] = {"seconds": round(replay.seconds, 3), "error": (replay.error or "")[:300], "skill": skill_id}
+        if replay.error or not replay.has_value:
+            notes["skill_fallback"] = "replay_failed"
+            return None
+        answer = plain(replay.value)
+        if self._problem(program, answer, goal):
+            notes["skill_fallback"] = "ungrounded"
+            return None
+        live = [page for page in replay.pages if getattr(page, "status", 500) < 400]
+        page_text = "\n".join(page.text for page in live)
+        shown = normalize_answer_dates(answer, goal, page_text)
+        if not live or not answer_strings_grounded(shown, page_text, goal):
+            notes["skill_fallback"] = "answer_not_on_page"
+            return None
+        hosts = set(sites)
+        for page in live:
+            host = registrable(urlsplit(page.url).hostname or "")
+            if host:
+                hosts.add(host)
+        # The saved answer is what the program returns. The result object copies the page's date spelling.
+        self._save_solved(self.programs.key(goal, approved), goal, program, answer, live, hosts)
+        notes["plan_reuse"] = "skill"
+        notes["skill"] = {"id": skill_id, "match": match_kind}
+        notes["plan_save"] = "saved"
+        return self._result("completed", answer, None, replay.pages, meter, started, notes, goal)
 
     @staticmethod
     def _together(calls: list[tuple], apart: float = 0.0) -> None:
@@ -374,12 +521,15 @@ class Pilot:
         return sorted(web.opened, key=lambda p: order.get(p.asked, 99))
 
     def _ask(self, messages: list[dict], deadline: float, meter: Meter) -> str:
+        return self._ask_system(SYSTEM, messages, deadline, meter)
+
+    def _ask_system(self, system: str, messages: list[dict], deadline: float, meter: Meter, max_out: int = 12000) -> str:
         left = deadline - time.monotonic()
         if left < 8:
             raise TimeoutError("out of time")
         begun = time.monotonic()
-        reply = self._complete(self.model, SYSTEM, list(messages), max_out=12000, effort=self.effort, tag="pilot", json_mode=False,
-                               timeout=min(150.0, left), deadline=deadline)
+        reply = self._complete(self.model, system, list(messages), max_out=max_out, effort=self.effort, tag="pilot",
+                               json_mode=False, timeout=min(150.0, left), deadline=deadline)
         with meter.lock:
             meter.calls += int(reply.get("attempts") or 1)
             meter.usd += float(reply.get("usd") or 0.0)
@@ -496,7 +646,13 @@ class Pilot:
 
     # ---- the result object ------------------------------------------------------------------------------------
     def _result(self, status: str, answer: Any, reason: str | None, pages: list[Page], meter: Meter, started: float,
-                notes: dict) -> CompassResult:
+                notes: dict, goal: str = "") -> CompassResult:
+        if status == "completed" and answer is not None and goal:
+            page_text = "\n".join(getattr(page, "text", "") or "" for page in pages if getattr(page, "status", 500) < 400)
+            shown = normalize_answer_dates(answer, goal, page_text)
+            if shown != answer:
+                notes["date_form"] = "rewritten"
+                answer = shown
         notes["model_seconds"] = round(meter.model_s, 2)
         receipts = [{
             "ok": status == "completed", "verified": status == "completed", "status": status,
