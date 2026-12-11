@@ -827,3 +827,36 @@ def test_a_file_input_is_marked_file_and_its_value_path_is_not_offered():
     assert "text #q 'owls'" in shown
     for leaked in ("photo.png", "/home/a", "resume.pdf", "Users", "notes.txt", "fakepath"):
         assert leaked not in shown
+
+
+def test_meter_and_progress_expose_a_value_when_the_label_and_value_are_unseen():
+    page = Page("https://x.test/", "https://x.test/", 200, "text/html", """
+        <html><body>
+          <meter id="tank" aria-label="Tank pressure" min="0" max="100" value="37.5"></meter>
+          <progress id="upload" aria-label="Upload progress" max="100" value="64.25"></progress>
+          <div id="load" role="progressbar" aria-label="Load progress" aria-valuenow="12.5"
+               aria-valuemin="0" aria-valuemax="100"></div>
+          <div id="charge" role="meter" aria-label="Charge level" aria-valuetext="8.75" aria-valuenow="8.75"></div>
+          <meter id="steady" aria-label="Steady pressure" min="0" max="100" value="41">steady</meter>
+        </body></html>""")
+    shown = f"{page.text}\n{controls(page)}"
+    assert "37.5" not in page.text and "37.5" in shown
+    assert "64.25" not in page.text and "64.25" in shown
+    assert "12.5" not in page.text and "12.5" in shown
+    assert "8.75" not in page.text and "8.75" in shown
+    assert "41" not in page.text and "value='41'" in controls(page)
+
+    labelled = Page("https://x.test/", "https://x.test/", 200, "text/html", """
+        <html><body>
+          <label>Tank pressure <meter id="tank" min="0" max="100" value="37.5"></meter></label>
+        </body></html>""")
+    labelled_shown = f"{labelled.text}\n{controls(labelled)}"
+    assert "Tank pressure" in labelled.text
+    assert "37.5" not in labelled_shown
+
+    valued = Page("https://x.test/", "https://x.test/", 200, "text/html", """
+        <html><body>
+          <meter id="tank" aria-label="Tank pressure" min="0" max="100" value="37.5">37.5</meter>
+        </body></html>""")
+    assert "37.5" in valued.text
+    assert "value=" not in controls(valued)
