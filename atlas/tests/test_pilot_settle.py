@@ -17,6 +17,7 @@ def test_placeholder_lines_are_only_the_stand_in_itself():
     assert _placeholder_line("n/a")
     assert not _placeholder_line(".")
     assert not _placeholder_line("..")
+    assert not _placeholder_line("Please wait..")
     assert not _placeholder_line("na")
     assert not _placeholder_line("0")
     assert not _placeholder_line("Alpha costs 5")
@@ -133,4 +134,5 @@ def test_a_rendered_page_is_read_after_the_same_length_swap():
     finally:
         web.close()
         server.shutdown()
+        server.server_close()
         thread.join()
