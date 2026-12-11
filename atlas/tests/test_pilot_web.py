@@ -220,6 +220,55 @@ def test_thin_script_built_page_uses_the_browser_path(monkeypatch):
     assert page.text == "built"
 
 
+def test_a_just_a_moment_page_is_not_the_article(monkeypatch):
+    url = "https://news.test/story"
+    challenge = (
+        "<html><head><title>Just a moment...</title>"
+        "<script src='https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/orchestrate/chl_page/v1'></script>"
+        "</head><body><h1>news.test</h1><p>Just a moment...</p>"
+        "<p>Checking your browser before accessing news.test.</p>"
+        "<p>Enable JavaScript and cookies to continue</p></body></html>"
+    )
+    article = ("<html><head><title>The story</title></head><body><article><p>"
+               + "The article says this. " * 40 + "</p></article></body></html>")
+    mentioned = ("<html><head><title>The story</title></head><body><p>Just a moment while the figures load, "
+                 "then the rest of the piece.</p><p>" + "The article says this. " * 30 + "</p></body></html>")
+
+    def plain(self, asked):
+        return Page(asked, asked, 200, "text/html", challenge)
+
+    def still_blocked(self, asked, wait_for=""):
+        return Page(asked, asked, 200, "text/html", challenge, rendered=True)
+
+    def browser_down(self, asked, wait_for=""):
+        raise RuntimeError("browser failed")
+
+    def cleared(self, asked, wait_for=""):
+        return Page(asked, asked, 200, "text/html", article, rendered=True)
+
+    monkeypatch.setattr(Web, "_plain", plain)
+    monkeypatch.setattr(Web, "_rendered", still_blocked)
+    with pytest.raises(PageError, match="browser challenge"):
+        Web(f"read the article at {url}").get(url)
+
+    monkeypatch.setattr(Web, "_rendered", browser_down)
+    with pytest.raises(PageError, match="browser challenge"):
+        Web(f"read the article at {url}").get(url)
+
+    monkeypatch.setattr(Web, "_rendered", cleared)
+    page = Web(f"read the article at {url}").get(url)
+    assert page.text.startswith("The article says this.")
+    assert "Just a moment" not in page.text
+
+    def mention(self, asked, wait_for=""):
+        return Page(asked, asked, 200, "text/html", mentioned, rendered=True)
+
+    monkeypatch.setattr(Web, "_plain", lambda self, asked: Page(asked, asked, 200, "text/html", mentioned))
+    monkeypatch.setattr(Web, "_rendered", mention)
+    page = Web(f"read the article at {url}").get(url)
+    assert page.text.startswith("Just a moment while the figures load")
+
+
 def test_private_addresses_are_refused_unless_the_goal_names_the_host(form_server):
     url = form_server.url + "/form"
     with pytest.raises(PageError, match="not a public address"):
