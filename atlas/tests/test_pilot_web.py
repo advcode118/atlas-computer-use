@@ -122,6 +122,15 @@ def test_nested_table_caption_is_not_attributed_to_the_outer_table():
     assert outer.caption == ""
 
 
+def test_html_comment_does_not_appear_in_page_text():
+    secret = "comment-only-secret-9f3a"
+    page = html_page(f"<html><body><p>lighthouse<!-- {secret} --></p></body></html>")
+    assert secret in page.html
+    assert secret not in page.text
+    assert "lighthouse" in page.text
+    assert "<!--" not in page.text
+
+
 def test_page_text_skips_script_and_hidden_content_and_joins_table_cells():
     page = html_page("""
         <html><body>
