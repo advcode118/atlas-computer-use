@@ -136,6 +136,28 @@ def test_page_text_skips_script_and_hidden_content_and_joins_table_cells():
     assert page.text == "visible intro\nleft | right\nbottom left | bottom right"
 
 
+def test_page_text_skips_aria_hidden_subtrees_and_keeps_visible_text():
+    page = html_page("""
+        <html><body>
+          <p>visible intro</p>
+          <div aria-hidden="true">aria secret<span>nested secret</span>tail secret</div>
+          <p>kept before<span aria-hidden="True">inline secret</span> kept after</p>
+          <div aria-hidden="false">shown on purpose</div>
+          <p>aria-hidden is a visible word</p>
+          <table><tr><td>keep<span aria-hidden="true">drop cell</span> me</td><td>other cell</td></tr></table>
+        </body></html>
+    """)
+    assert page.text == (
+        "visible intro\n"
+        "kept before kept after\n"
+        "shown on purpose\n"
+        "aria-hidden is a visible word\n"
+        "keep me | other cell"
+    )
+    assert "secret" not in page.text
+    assert "drop cell" not in page.text
+
+
 def test_links_resolve_against_base_href():
     page = html_page("""
         <html><head><base href="https://cdn.example.test/root/"></head><body>

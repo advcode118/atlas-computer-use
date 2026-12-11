@@ -38,7 +38,8 @@ def _text_of(root, tables: bool = True) -> str:
         if tag is None or tag in _SKIP:
             return
         style = (node.get("style") or "").replace(" ", "").lower()
-        if node.get("hidden") is not None or "display:none" in style:
+        aria_hidden = (node.get("aria-hidden") or "").strip().lower() == "true"
+        if node.get("hidden") is not None or "display:none" in style or aria_hidden:
             return
         block = tag in _BLOCK
         pre = pre or tag in ("pre", "textarea")
