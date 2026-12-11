@@ -295,11 +295,16 @@ class Web:
             if plain is not None and not _needs_browser(plain) and (not wait_for or _shown(wait_for, plain.text)):
                 return plain
         try:
-            return self._rendered(url, wait_for)
+            opened = self._rendered(url, wait_for)
         except Exception as exc:
-            if plain is not None and not wait_for:
+            if plain is not None and not wait_for and not _challenge_page(plain):
                 return plain
+            if plain is not None and _challenge_page(plain):
+                raise PageError(f"{url} is a browser challenge, not the page") from exc
             raise PageError(f"could not open {url}: {problem or exc}") from exc
+        if _challenge_page(opened):
+            raise PageError(f"{url} is a browser challenge, not the page")
+        return opened
 
     def _plain(self, url: str) -> Page:
         _NAMED.hosts = self._named
@@ -350,6 +355,17 @@ def _decode(raw: bytes, ctype: str) -> str:
         except (LookupError, UnicodeDecodeError):
             continue
     return raw.decode("cp1252", "replace")
+
+
+def _challenge_page(page: Page) -> bool:
+    """The page itself is a browser check. An article that only mentions one is still the article."""
+    if not page.is_html:
+        return False
+    text = page.text
+    if len(text) >= 3000 or not _CHALLENGE.search(page.title + text[:500]):
+        return False
+    # The title is the check ("Just a moment..."), or the page has almost no text of its own.
+    return bool(_CHALLENGE.match(page.title.lstrip())) or len(text) < 600
 
 
 def _needs_browser(page: Page) -> bool:
