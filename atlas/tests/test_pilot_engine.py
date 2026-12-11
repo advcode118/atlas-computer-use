@@ -8,7 +8,7 @@ import pytest
 
 from atlas.compass import progrun
 from atlas.compass.pageweb import NeedsApproval, Page, Web
-from atlas.compass.pilot import Pilot, Programs, digest, goal_urls
+from atlas.compass.pilot import Pilot, Programs, differing, digest, goal_urls
 
 
 # ---------------------------------------------------------------------- progrun
@@ -193,6 +193,17 @@ def goal_for(url: str) -> str:
 
 
 # ---------------------------------------------------------------------- pilot agreement
+
+
+def test_dict_answers_that_differ_only_by_key_order_are_not_different():
+    """Key order is not a change in what the answer says. A real value change still is."""
+    left = {"b": 1, "a": {"y": 2, "x": 1}, "rows": [{"n": 1, "m": 2}]}
+    right = {"rows": [{"m": 2, "n": 1}], "a": {"x": 1, "y": 2}, "b": 1}
+    assert differing(left, right) == []
+    assert differing(left, {"a": {"x": 1, "y": 9}, "rows": left["rows"], "b": 1}) == ["a"]
+    assert differing({"items": [1, 2], "b": 0}, {"b": 0, "items": [2, 1]}) == ["items"]
+    assert differing({"b": 1, "a": 2}, {"a": 2}) == ["b"]
+    assert set(differing({"b": 1, "a": 2, "c": 3}, {"c": 9, "a": 2, "b": 8})) == {"b", "c"}
 
 
 def test_two_agreeing_solvers_complete(pilot_server, tmp_path):
