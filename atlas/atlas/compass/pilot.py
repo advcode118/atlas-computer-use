@@ -137,7 +137,10 @@ _STEPS = re.compile(r"\b(?:search|filter|select|choose|pick|sort|click|press|typ
 
 
 def controls(page: Page, most: int = 40) -> str:
-    """The fields, menus and buttons of a page with a target each can be reached by."""
+    """The fields, menus and buttons of a page with a target each can be reached by.
+
+    A control that is disabled, aria-disabled, or inside a disabled fieldset is labelled so it does not look clickable.
+    """
     out: list[str] = []
     for el in page.soup.select("input, select, textarea, button, [role=button], [role=tab], [role=combobox]"):
         kind = (el.get("type") or el.get("role") or el.name).lower()
@@ -155,7 +158,10 @@ def controls(page: Page, most: int = 40) -> str:
             label = label if el.get("aria-label") else ""
             options = [squash(o.get_text(" ", strip=True))[:40] for o in el.find_all("option")]
             extra = f" options={options[:15]}" + (f" and {len(options) - 15} more" if len(options) > 15 else "")
-        line = f"  {kind} {target} {label!r}{extra}"
+        fieldset = el.find_parent("fieldset")
+        off = (el.has_attr("disabled") or str(el.get("aria-disabled") or "").strip().lower() == "true"
+               or (fieldset is not None and fieldset.has_attr("disabled")))
+        line = f"  {kind} {target} {label!r}{extra}" + (" disabled" if off else "")
         if line not in out:
             out.append(line)
         if len(out) >= most:

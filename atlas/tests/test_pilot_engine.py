@@ -8,7 +8,7 @@ import pytest
 
 from atlas.compass import progrun
 from atlas.compass.pageweb import NeedsApproval, Page, Web
-from atlas.compass.pilot import Pilot, Programs, digest, goal_urls
+from atlas.compass.pilot import Pilot, Programs, controls, digest, goal_urls
 
 
 # ---------------------------------------------------------------------- progrun
@@ -391,3 +391,21 @@ def test_a_page_lists_its_controls_only_when_the_question_needs_steps():
     assert "text #q 'Find a title'" in shown or "input #q 'Find a title'" in shown
     assert "options=['Small', 'Large']" in shown and "'Load more'" in shown and "token" not in shown
     assert "controls" not in digest(page, "Return the words shown.", 5000)
+
+
+def test_a_disabled_button_is_marked_apart_from_an_enabled_one():
+    page = Page("https://x.test/", "https://x.test/", 200, "text/html", """
+        <button id=go>Save</button>
+        <button id=stop disabled>Save</button>
+        <button id=hold aria-disabled=true>Hold</button>
+        <fieldset disabled><button id=boxed>Send</button></fieldset>""")
+    listed = controls(page)
+    shown = digest(page, "Click the Save button.", 5000)
+    for text in (listed, shown):
+        enabled = next(line for line in text.splitlines() if "#go" in line)
+        stopped = next(line for line in text.splitlines() if "#stop" in line)
+        held = next(line for line in text.splitlines() if "#hold" in line)
+        boxed = next(line for line in text.splitlines() if "#boxed" in line)
+        assert enabled.endswith("'Save'") and "disabled" not in enabled
+        assert stopped.endswith("disabled") and held.endswith("disabled") and boxed.endswith("disabled")
+        assert enabled != stopped
