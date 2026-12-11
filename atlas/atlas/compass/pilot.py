@@ -32,8 +32,8 @@ from .pageweb import BrowserThread, Page, Web, registrable, squash
 from .progworker import plain
 from .safety import external_commit_intent
 from .skills import (
-    align_slots, answer_strings_grounded, extract_slots, has_page_check, intent_tokens,
-    normalize_answer_dates, parse_skill_choice, substitute, substitution_applied,
+    align_slots, answer_echoes_inputs, answer_strings_grounded, extract_slots, has_page_check,
+    intent_tokens, normalize_answer_dates, parse_skill_choice, substitute, substitution_applied,
 )
 
 VERSION = 1
@@ -466,8 +466,11 @@ class Pilot:
         live = [page for page in replay.pages if getattr(page, "status", 500) < 400]
         page_text = "\n".join(page.text for page in live)
         shown = normalize_answer_dates(answer, goal, page_text)
-        if not live or not answer_strings_grounded(shown, page_text, goal):
+        if not live or not answer_strings_grounded(shown, page_text):
             notes["skill_fallback"] = "answer_not_on_page"
+            return None
+        if answer_echoes_inputs(shown, list(binding.values())):
+            notes["skill_fallback"] = "echoed_input"
             return None
         hosts = set(sites)
         for page in live:

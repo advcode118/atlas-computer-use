@@ -7,8 +7,8 @@ import threading
 
 from atlas.compass.pilot import Pilot, Programs
 from atlas.compass.skills import (
-    align_slots, answer_strings_grounded, extract_slots, has_page_check, intent_tokens,
-    normalize_answer_dates, parse_skill_choice, substitute,
+    align_slots, answer_echoes_inputs, answer_strings_grounded, extract_slots, has_page_check,
+    intent_tokens, normalize_answer_dates, parse_skill_choice, substitute,
 )
 
 
@@ -118,10 +118,14 @@ def test_dates_copy_the_page_unless_the_question_asks_for_iso_or_the_page_shows_
         "answer": "19 March 2024"}
 
 
-def test_an_answer_string_must_be_on_the_page_or_named_by_the_question():
-    assert answer_strings_grounded({"answer": "9"}, "Alpha costs 9", cost_goal("http://x.test/a", "Beta"))
-    assert answer_strings_grounded({"answer": "Beta"}, "Alpha costs 9", cost_goal("http://x.test/a", "Beta"))
-    assert not answer_strings_grounded({"answer": "Omega"}, "Alpha costs 9", cost_goal("http://x.test/a", "Beta"))
+def test_an_answer_string_must_be_on_the_page_and_not_just_the_input():
+    goal = cost_goal("http://x.test/a", "Beta")
+    assert answer_strings_grounded({"answer": "9"}, "Alpha costs 9", goal)
+    assert not answer_strings_grounded({"answer": "Beta"}, "Alpha costs 9", goal)
+    assert answer_strings_grounded({"answer": "Beta"}, "Beta costs 9", goal)
+    assert answer_echoes_inputs({"answer": "Beta"}, ["Beta", "http://x.test/a"])
+    assert not answer_echoes_inputs({"answer": "9"}, ["Beta", "http://x.test/a"])
+    assert not answer_strings_grounded({"answer": "Omega"}, "Alpha costs 9", goal)
 
 
 # ---------------------------------------------------------------------- live replay
@@ -255,6 +259,26 @@ def test_an_unsure_matcher_and_a_failed_page_check_do_not_answer(tmp_path):
         assert missing.result is None
         assert missing.metadata.get("plan_reuse") != "skill"
         assert missing.metadata.get("skill_fallback") == "replay_failed"
+    finally:
+        server.shutdown()
+        thread.join()
+
+
+def test_a_program_that_only_echoes_the_input_is_not_replayed(tmp_path):
+    server, thread, url = shop_server()
+    try:
+        program = f'''def solve(web):
+    page = web.get({url!r})
+    assert page.status == 200
+    return {{"answer": "Alpha"}}
+'''
+        complete, _state = fake_complete(lambda _messages, _n: fenced(program))
+        pilot = pilot_for(tmp_path, complete, turns=2)
+        first = pilot.run(cost_goal(url, "Alpha"), max_time_s=40)
+        assert first.status == "completed" and first.result == {"answer": "Alpha"}
+        sibling = pilot.run(cost_goal(url, "Beta"), max_time_s=40)
+        assert sibling.metadata["skill_fallback"] == "echoed_input"
+        assert sibling.metadata["plan_reuse"] == "miss"
     finally:
         server.shutdown()
         thread.join()

@@ -259,16 +259,10 @@ def parse_skill_choice(text: str) -> dict | None:
     return {"skill": skill, "params": clean}
 
 
-def answer_strings_grounded(answer: object, page_text: str, goal: str) -> bool:
-    """Every answer string of three or more characters is on a live page or is named by the question."""
-    blob = (page_text or "").casefold()
-    asked = " ".join((goal or "").split()).casefold()
-    ok = True
+def _answer_strings(answer: object) -> list[str]:
+    found: list[str] = []
 
     def walk(item: object) -> None:
-        nonlocal ok
-        if not ok:
-            return
         if isinstance(item, dict):
             for value in item.values():
                 walk(value)
@@ -276,12 +270,27 @@ def answer_strings_grounded(answer: object, page_text: str, goal: str) -> bool:
             for value in item:
                 walk(value)
         elif isinstance(item, str):
-            text = " ".join(item.split()).casefold()
-            if len(text) >= 3 and text not in asked and text not in blob:
-                ok = False
+            found.append(" ".join(item.split()).casefold())
 
     walk(answer)
-    return ok
+    return found
+
+
+def answer_strings_grounded(answer: object, page_text: str, goal: str = "") -> bool:
+    """Every answer string of three or more characters is on a live page.
+
+    The question naming a value is not evidence. ``goal`` is accepted so callers can pass it,
+    and it is not used.
+    """
+    del goal
+    blob = (page_text or "").casefold()
+    return all(len(text) < 3 or text in blob for text in _answer_strings(answer))
+
+
+def answer_echoes_inputs(answer: object, inputs: list[str]) -> bool:
+    """The answer is just one of the question's own inputs, not something the page added."""
+    named = {" ".join(value.split()).casefold() for value in inputs if isinstance(value, str) and value.strip()}
+    return any(len(text) >= 3 and text in named for text in _answer_strings(answer))
 
 
 def asks_for_iso(goal: str) -> bool:
