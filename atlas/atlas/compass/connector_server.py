@@ -59,7 +59,7 @@ class BearerGate:
                 header = value.decode("latin1")
                 break
         supplied = header[7:].strip() if header.lower().startswith("bearer ") else ""
-        if not supplied or not secrets.compare_digest(supplied, self._token):
+        if not supplied or len(supplied) != len(self._token) or not secrets.compare_digest(supplied, self._token):
             await _http(send, 401, b'{"ok":false,"error":"unauthorized"}', b"Bearer")
             return
         if not self._limiter.allow(supplied):

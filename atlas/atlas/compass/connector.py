@@ -24,6 +24,8 @@ NAME_CAP = 80
 MAX_NODES = 40
 _SLOT = re.compile(r"\{\{([A-Za-z][A-Za-z0-9_]*)\}\}")
 _SELECTOR = re.compile(r"^[A-Za-z0-9_#.\[\]=\"'\-\s,>*:+()]+$")
+# A group that itself contains a quantifier, then is quantified again: (a+)+ and the like.
+_NESTED_QUANTIFIER = re.compile(r"\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)(?:[+*?]|\{)")
 _SIDE = re.compile(
     r"\b(buy|purchase|checkout|check out|place order|pay now|add to cart|book now|"
     r"complete purchase|confirm booking|confirm payment)\b",
@@ -72,6 +74,13 @@ def _blocked_control(name: str) -> str | None:
     if external_commit_intent(f"click {name}"):
         return "that control asks for an external commit"
     return None
+
+
+def compile_step_pattern(pattern: str) -> re.Pattern[str]:
+    """Compile a skill pattern that cannot nest quantifiers."""
+    if not pattern or len(pattern) > 200 or _NESTED_QUANTIFIER.search(pattern):
+        raise ValueError("pattern")
+    return re.compile(pattern)
 
 
 def render_template(template: str, inputs: dict[str, str]) -> str:
@@ -517,10 +526,9 @@ class Connector:
             elif op == "read_match":
                 kind = "text"
                 pattern = render_template(str(step.get("pattern") or ""), values)
-                if not pattern or len(pattern) > 200:
-                    raise ValueError("pattern")
+                compiled = compile_step_pattern(pattern)
                 text = self.pages.snapshot(session_id).get("text") or ""
-                found = re.search(pattern, text)
+                found = compiled.search(text)
                 answer = None if found is None else " ".join((found.group(1) if found.lastindex else found.group(0)).split())
             else:
                 raise ValueError("step op is not allowed")

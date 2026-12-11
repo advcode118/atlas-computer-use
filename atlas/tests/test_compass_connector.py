@@ -5,7 +5,8 @@ import asyncio
 import time
 
 import httpx
-from atlas.compass.connector import Connector, content_hash
+import pytest
+from atlas.compass.connector import Connector, compile_step_pattern, content_hash
 from atlas.compass.connector_server import BearerGate, RateLimiter, build_app
 from atlas.compass.memory_store import MemoryStore, tokens
 
@@ -176,6 +177,28 @@ def test_the_view_is_capped(tmp_path):
     assert len(read["view"]) <= 6000 + len("\n... truncated")
 
 
+def test_a_nested_quantifier_is_refused_and_a_page_pattern_is_kept():
+    compile_step_pattern(r"Born:\s+([A-Z][a-z]+ \d{1,2}, \d{4})")
+    with pytest.raises(ValueError):
+        compile_step_pattern("(a+)+")
+
+
+def test_a_nested_pattern_does_not_run_on_the_page(tmp_path):
+    connector, pages, _store = _connector(tmp_path)
+    opened = connector.session_open("https://quotes.toscrape.com/")
+    pages.pages[opened["session_id"]]["text"] = "a" * 10000
+    saved = connector.save_skill(
+        session_id=opened["session_id"], name="nested", intent="match a run of letters",
+        inputs=[], steps=[
+            {"op": "goto", "url": "https://quotes.toscrape.com/"},
+            {"op": "read_match", "pattern": "(a+)+b"},
+        ],
+    )
+    result = connector.run_skill(saved["skill_id"], {})
+    assert result["status"] == "unsure"
+    assert "answer" not in result
+
+
 def test_a_changed_page_is_marked_stale(tmp_path):
     store = MemoryStore(tmp_path / "memory.sqlite")
     first = store.save_map(
@@ -219,6 +242,11 @@ def test_health_is_open_and_mcp_requires_the_bearer_token(tmp_path):
                 json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
             )
             assert wrong.status_code == 401
+            short = await client.post(
+                "/mcp", headers={"Authorization": "Bearer x"},
+                json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            )
+            assert short.status_code == 401
 
     asyncio.run(probe())
     gate = BearerGate(app, "test-token", RateLimiter(1))
