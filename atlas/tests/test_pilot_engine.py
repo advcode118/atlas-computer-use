@@ -83,6 +83,13 @@ def test_runtime_errors_name_the_failing_program_line():
     assert "at line 3: return missing_name + first" in run.error
 
 
+def test_a_syntax_error_returns_an_error_and_no_answer():
+    run = progrun.run("def solve(web)\n    return 1\n", None, timeout_s=2)
+    assert "SyntaxError" in run.error
+    assert run.value is None
+    assert not run.has_value
+
+
 def test_typed_in_flags_literals_but_not_goal_words_booleans_or_page_reads():
     typed_code = 'def solve(web):\n    return {"answer": "Alpha result"}\n'
     assert progrun.typed_in(typed_code, {"answer": "Alpha result"}, "what is the result?") == ["Alpha result"]
