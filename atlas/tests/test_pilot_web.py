@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from atlas.compass.pageweb import NeedsApproval, Page, PageError, Web
+from atlas.compass.pageweb import BrowserSession, NeedsApproval, Page, PageError, Web
 
 
 def html_page(body: str) -> Page:
@@ -224,6 +224,31 @@ def test_shared_cache_opens_one_address_once_when_many_threads_ask(monkeypatch):
 
     assert len({id(page) for page in pages}) == 1
     assert calls == [url]
+
+
+def test_read_only_web_refuses_a_click_and_a_form_post(form_server):
+    """A read-only web may open a page, and neither a click nor a form post may be sent."""
+    url = form_server.url + "/form"
+    web = Web(f"open {url}", read_only=True)
+    with pytest.raises(NeedsApproval):
+        web.browser(url).click("#save")
+    with pytest.raises(NeedsApproval):
+        web.browser(url).fill("#q", "Ada").click("#find")
+
+    def attempt(action) -> None:
+        session = BrowserSession(web, url)
+        try:
+            with pytest.raises(NeedsApproval):
+                action(session)
+        finally:
+            session.close()
+
+    attempt(lambda session: session.click("#save"))
+    attempt(lambda session: session.fill("#name", "Ada").click("#save"))
+    attempt(lambda session: session.fill("#q", "Ada").click("#find"))
+    with form_server.server.lock:
+        assert form_server.server.posts == []
+    web.close()
 
 
 def test_browser_session_blocks_non_search_post_but_allows_a_search_post(form_server):

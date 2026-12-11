@@ -382,11 +382,13 @@ def _context(browser, web: Web, refused: list | None = None):
                 return route.abort()
         if request.method.upper() not in ("GET", "HEAD", "OPTIONS") and not web._approved:
             # A page's own background calls while it loads are part of opening it. Once the program has clicked or
-            # typed, sending anything but a search is the user's decision.
-            if (web._acted or request.is_navigation_request()) and not _SEARCHY.search(urlsplit(request.url).path):
+            # typed, sending anything but a search is the user's decision. A read-only web never submits a form,
+            # including one whose address looks like a search.
+            path = urlsplit(request.url).path
+            form_post = web._read_only and request.is_navigation_request()
+            if form_post or ((web._acted or request.is_navigation_request()) and not _SEARCHY.search(path)):
                 # Nothing is sent either way. A page reporting to another site, or its visitor counter, is dropped quietly.
-                if request.is_navigation_request() or not (_STATISTICS.search(urlsplit(request.url).path)
-                                                           or _other_site(request)):
+                if request.is_navigation_request() or not (_STATISTICS.search(path) or _other_site(request)):
                     for log in (web.blocked, refused):
                         if log is not None:
                             log.append(f"{request.method} {request.url[:300]}")
@@ -536,6 +538,8 @@ class BrowserSession:
         What is refused before the program has touched the page is the page's own doing and no reason to stop. After
         that it may be the late result of a click, so any later step reports it.
         """
+        if acts and self._web._read_only:
+            raise NeedsApproval("this question may ask for something that needs the user's approval, so pages can only be read")
         self._web._acted = True
         self._touched = self._touched or acts
 
