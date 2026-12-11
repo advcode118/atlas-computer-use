@@ -462,10 +462,15 @@ _PLACEHOLDER_LINE = re.compile(
 
 
 def _placeholder_line(text: str) -> bool:
-    """Whether any whole line is only a loading or dash placeholder."""
+    """Whether a whole line, or one tab-separated cell, is only a placeholder.
+
+    Chromium's visible text joins table cells with tabs, so a dash in a cell is
+    ``Label\\t—`` rather than a line of its own.
+    """
     for line in (text or "").splitlines():
-        if _PLACEHOLDER_LINE.fullmatch(line.strip()):
-            return True
+        for cell in re.split(r"\t+", line.strip()):
+            if _PLACEHOLDER_LINE.fullmatch(cell.strip()):
+                return True
     return False
 
 

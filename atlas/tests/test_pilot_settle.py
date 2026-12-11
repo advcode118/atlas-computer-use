@@ -22,6 +22,10 @@ def test_placeholder_lines_are_only_the_stand_in_itself():
     assert not _placeholder_line("0")
     assert not _placeholder_line("Alpha costs 5")
     assert not _placeholder_line("Loading the catalogue")
+    assert _placeholder_line("Name\t—")
+    assert _placeholder_line("Name\tLoading")
+    assert not _placeholder_line("Name\t0")
+    assert not _placeholder_line("Name\tAlpha")
 
 
 class _Page:
