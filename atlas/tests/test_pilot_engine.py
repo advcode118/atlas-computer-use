@@ -810,3 +810,20 @@ def test_a_disabled_button_is_marked_apart_from_an_enabled_one():
         assert enabled.endswith("'Save'") and "disabled" not in enabled
         assert stopped.endswith("disabled") and held.endswith("disabled") and boxed.endswith("disabled")
         assert enabled != stopped
+
+
+def test_a_file_input_is_marked_file_and_its_value_path_is_not_offered():
+    page = Page("https://x.test/", "https://x.test/", 200, "text/html", r"""
+        <label for=photo>Photo</label>
+        <input id=photo type=file name=photo value="/home/a/photo.png">
+        <input id=cv type=file value="C:\Users\a\resume.pdf">
+        <input type=file value="C:\fakepath\notes.txt">
+        <input id=q type=text value="owls">
+        <button>Search</button>""")
+    shown = controls(page)
+    assert "file #photo 'Photo'" in shown
+    assert "file #cv ''" in shown
+    assert "file  ''" in shown
+    assert "text #q 'owls'" in shown
+    for leaked in ("photo.png", "/home/a", "resume.pdf", "Users", "notes.txt", "fakepath"):
+        assert leaked not in shown
