@@ -350,8 +350,12 @@ class Pilot:
         web = Web(goal, commit_approved=approved, deadline=deadline, needs_browser=saved.get("needs_browser") or (),
                   read_only=read_only)
         late = saved.get("wait_for") or {}
-        for url in saved.get("urls") or []:  # start every page of last time at once; the program then finds them open
-            threading.Thread(target=_quiet, args=(web.get, url, False, late.get(url, "")), daemon=True).start()
+        threads = [threading.Thread(target=_quiet, args=(web.get, url, False, late.get(url, "")), daemon=True)
+                   for url in saved.get("urls") or []]
+        for t in threads:  # start every page of last time at once; the program then finds them open
+            t.start()
+        for t in threads:  # wait only for the time still left; a page that is still opening does not hold the program
+            t.join(timeout=max(0.0, deadline - time.monotonic()))
         run = progrun.run(saved["program"], web, timeout_s=min(90.0, max(1.0, deadline - time.monotonic())))
         if run.has_value:
             for url in goal_urls(goal)[:12]:  # the pages the goal names are part of the visit even if unused

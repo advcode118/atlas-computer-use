@@ -317,6 +317,75 @@ def test_second_run_reuses_the_program_with_zero_model_calls_and_reopens_live(pi
     assert get_hits(pilot_server.server) == hits_after_first + 1
 
 
+def _refuse_model(*_args, **_kwargs):
+    raise AssertionError("warm replay must not call a model")
+
+
+def test_replay_runs_the_program_only_after_saved_pages_are_open(monkeypatch):
+    marks = {}
+
+    def slow_get(self, url, render=False, wait_for=""):
+        time.sleep(0.3)
+        marks["open"] = time.monotonic()
+
+    def fake_run(*_args, **_kwargs):
+        marks["program"] = time.monotonic()
+        out = progrun.Run()
+        out.error = "held"
+        return out
+
+    monkeypatch.setattr(Web, "get", slow_get)
+    monkeypatch.setattr(progrun, "run", fake_run)
+    saved = {"program": "def solve(web):\n    return {'answer': 'Alpha'}\n", "urls": ["http://127.0.0.1:9/warm"]}
+    Pilot(complete=_refuse_model)._replay(
+        "Open http://127.0.0.1:9/warm", saved, False, time.monotonic() + 5, False)
+    assert marks["program"] >= marks["open"]
+
+
+def test_replay_does_not_wait_past_the_deadline_for_a_page_still_opening(monkeypatch):
+    release = threading.Event()
+    state = {"opened": False}
+
+    def slow_get(self, url, render=False, wait_for=""):
+        release.wait()
+        state["opened"] = True
+
+    def fake_run(*_args, **_kwargs):
+        state["opened_before_program"] = state["opened"]
+        out = progrun.Run()
+        out.error = "held"
+        return out
+
+    monkeypatch.setattr(Web, "get", slow_get)
+    monkeypatch.setattr(progrun, "run", fake_run)
+    saved = {
+        "program": "def solve(web):\n    return {'answer': 'Alpha'}\n",
+        "urls": [f"http://127.0.0.1:9/slow-{i}" for i in range(6)],
+    }
+    box = {}
+    finished = threading.Event()
+
+    def go():
+        started = time.monotonic()
+        try:
+            Pilot(complete=_refuse_model)._replay("Open the slow pages", saved, False, started + 0.3, False)
+        except Exception as exc:  # noqa: BLE001 - the assertion below reports it
+            box["error"] = exc
+        finally:
+            box["elapsed"] = time.monotonic() - started
+            finished.set()
+
+    worker = threading.Thread(target=go, daemon=True)
+    worker.start()
+    finished_in_time = finished.wait(2.0)
+    release.set()
+    worker.join(timeout=2.0)
+    assert finished_in_time
+    assert box.get("error") is None
+    assert state["opened_before_program"] is False
+    assert box["elapsed"] < 1.0
+
+
 def test_changed_page_that_breaks_the_program_is_solved_afresh(pilot_server, tmp_path):
     first_reply = fenced(reader_program(pilot_server.url, "#answer"))
     first_complete, first_state = fake_complete(lambda _messages, _n: first_reply)
