@@ -453,20 +453,41 @@ def _stays(tab, what: str, most_s: float, busy: set | None = None) -> None:
             raise PageError(f"{what!r} did not stay on {tab.url}")
 
 
-def _settle(tab, busy: set | None = None, quiet_ms: int = 300, most_s: float = 6.0) -> None:
-    """Wait until the visible text stops growing, at most ``most_s``; less when the document has fully loaded.
+# A whole line that is only a stand-in. A later script often replaces it with the real value.
+# A real zero is not included: waiting would let a live counter overwrite a true 0.
+_PLACEHOLDER_LINE = re.compile(r"(?:loading\.{0,3}|please wait\.{0,3}|[\u2026.]+|[-–—]|n/?a)", re.I)
 
-    A page that is still fetching data gets up to 3.5 s for it.
+
+def _placeholder_line(text: str) -> bool:
+    """Whether any whole line is only a loading or dash placeholder."""
+    for line in (text or "").splitlines():
+        if _PLACEHOLDER_LINE.fullmatch(line.strip()):
+            return True
+    return False
+
+
+def _settle(tab, busy: set | None = None, quiet_ms: int = 300, most_s: float = 6.0) -> None:
+    """Wait until the visible text stops changing, at most ``most_s``.
+
+    A page that is still fetching data gets up to 3.5 s for it. A long page whose text already
+    contains a placeholder line is held for up to 2 s so a same-length swap (a dash becoming a
+    value, "Loading" becoming a word of the same size) is what gets read. A placeholder that
+    never changes is kept.
     """
     started = time.monotonic()
-    end, last, since = started + most_s, -1, started
+    end, last, since = started + most_s, None, started
     while time.monotonic() < end:
-        size, loaded = tab.evaluate("() => [document.body ? document.body.innerText.length : 0, "
-                                    "document.readyState === 'complete']")
+        size, loaded, sample = tab.evaluate(
+            "() => { const text = document.body ? document.body.innerText : ''; "
+            "return [text.length, document.readyState === 'complete', text.length > 100000 ? '' : text]; }")
         now = time.monotonic()
-        if size != last:
-            last, since = size, now
+        hold = _placeholder_line(sample if isinstance(sample, str) else "")
+        signature = (size, hold)
+        if signature != last:
+            last, since = signature, now
         elif busy and now - started < 3.5:
+            pass
+        elif hold and now - started < min(most_s, 2.0):
             pass
         elif size > 200 and (now - since) * 1000 >= (quiet_ms / 2 if loaded and size > 2000 else quiet_ms):
             return
