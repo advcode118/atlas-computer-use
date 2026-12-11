@@ -354,10 +354,11 @@ class Pilot:
                    for url in saved.get("urls") or []]
         for t in threads:  # start every page of last time at once; the program then finds them open
             t.start()
-        # A few seconds is enough for a page that is about to open. Waiting out the whole
-        # deadline would leave the program with only the one-second floor. A page that is
-        # still opening stays in flight, and the program's own get() shares that fetch.
-        prefetch_until = min(deadline, time.monotonic() + 5.0)
+        # Leave the program its one-second floor, and never wait more than five seconds.
+        # Waiting until the deadline would start the program after the deadline and then
+        # run it for that extra second. A page still opening stays in flight, and the
+        # program's own get() shares that fetch.
+        prefetch_until = min(deadline - 1.0, time.monotonic() + 5.0)
         for t in threads:
             t.join(timeout=max(0.0, prefetch_until - time.monotonic()))
         run = progrun.run(saved["program"], web, timeout_s=min(90.0, max(1.0, deadline - time.monotonic())))
