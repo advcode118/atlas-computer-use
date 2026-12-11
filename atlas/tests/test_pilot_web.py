@@ -226,6 +226,44 @@ def test_shared_cache_opens_one_address_once_when_many_threads_ask(monkeypatch):
     assert calls == [url]
 
 
+def test_two_webs_sharing_a_cache_open_the_same_url_once():
+    """A second Web that is given the same cache dict must not fetch the URL again."""
+    hits = {"n": 0}
+    lock = threading.Lock()
+
+    class CountingHandler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            with lock:
+                hits["n"] += 1
+            body = ("<html><body><p>" + "shared page " * 80 + "</p></body></html>").encode()
+            self.send_response(200)
+            self.send_header("content-type", "text/html; charset=utf-8")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), CountingHandler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{server.server_port}/once"
+            cache: dict = {}
+            first = Web(f"open {url}", cache=cache).get(url)
+            after_first = hits["n"]
+            second = Web(f"open {url}", cache=cache).get(url)
+        finally:
+            server.shutdown()
+            thread.join(timeout=5)
+
+    assert after_first == 1
+    assert hits["n"] == 1
+    assert first is second
+    assert "shared page" in first.text
+
+
 def test_browser_session_blocks_non_search_post_but_allows_a_search_post(form_server):
     web = Web(f"open {form_server.url}/form and use its search")
     session = web.browser(form_server.url + "/form")
