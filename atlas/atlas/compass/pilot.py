@@ -136,8 +136,51 @@ _STEPS = re.compile(r"\b(?:search|filter|select|choose|pick|sort|click|press|typ
                     r"button|load more|show more|next page|slider|toggle)", re.I)
 
 
+def _gauge_label(page: Page, el) -> str:
+    """Name of a meter or progress element: its accessible name, not the text drawn inside it."""
+    label = el.get("aria-label") or el.get("title") or ""
+    if not label and (refs := [ref for ref in (el.get("aria-labelledby") or "").split() if ref]):
+        parts = []
+        for ref in refs:
+            named = page.soup.find(id=ref)
+            if named is not None:
+                parts.append(named.get_text(" ", strip=True))
+        label = " ".join(part for part in parts if part)
+    if not label and el.get("id") and (named := page.soup.find("label", attrs={"for": el["id"]})):
+        label = named.get_text(" ", strip=True)
+    if not label and (parent := el.find_parent("label")) is not None:
+        label = parent.get_text(" ", strip=True)
+    return squash(label)
+
+
+def _gauge_value(el) -> str:
+    for key in ("aria-valuetext", "value", "aria-valuenow"):
+        raw = el.get(key)
+        if raw is not None and str(raw).strip():
+            return squash(str(raw))
+    return ""
+
+
+def _gauge_hidden(el) -> bool:
+    """True when text extraction would omit this element, so it is not a shown gauge."""
+    skipped = {"script", "style", "noscript", "template", "svg", "head", "iframe", "object"}
+    node = el
+    while getattr(node, "name", None):
+        if node.name in skipped or node.has_attr("hidden"):
+            return True
+        style = str(node.get("style") or "").replace(" ", "").lower()
+        if "display:none" in style:
+            return True
+        node = node.parent
+    return False
+
+
 def controls(page: Page, most: int = 40) -> str:
-    """The fields, menus and buttons of a page with a target each can be reached by."""
+    """The fields, menus and buttons of a page with a target each can be reached by.
+
+    A meter or progress element is listed with its value when that value and its label are both
+    missing from the page text and from the controls above.
+    """
     out: list[str] = []
     for el in page.soup.select("input, select, textarea, button, [role=button], [role=tab], [role=combobox]"):
         kind = (el.get("type") or el.get("role") or el.name).lower()
@@ -160,6 +203,21 @@ def controls(page: Page, most: int = 40) -> str:
             out.append(line)
         if len(out) >= most:
             break
+    visible = f"{page.text}\n" + "\n".join(out)
+    if len(out) < most:
+        for el in page.soup.select("meter, progress, [role=meter], [role=progressbar]"):
+            if el.find_parent(["footer"]) or _gauge_hidden(el):
+                continue
+            label, value = _gauge_label(page, el), _gauge_value(el)
+            if not label or not value or label in visible or value in visible:
+                continue
+            kind = el.name if el.name in ("meter", "progress") else (el.get("role") or el.name)
+            target = f"#{el['id']}" if el.get("id") else f"{el.name}[name={el['name']!r}]" if el.get("name") else ""
+            line = f"  {kind.lower()} {target} {label[:60]!r} value={value!r}"
+            if line not in out:
+                out.append(line)
+            if len(out) >= most:
+                break
     return "\n--- controls (kind, selector, label)\n" + "\n".join(out)[:5000] if out else ""
 
 
