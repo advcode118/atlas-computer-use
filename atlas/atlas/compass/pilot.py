@@ -7,6 +7,11 @@ the goal and the pages, and if it cannot be settled there is no answer.
 
 Repeat visit: the saved program opens the live pages again and computes the answer again, with no model call. If it
 fails or its answer changed, the task is solved afresh with the old program as a hint.
+
+To set it up, install this package and install Chromium for Playwright. Call start() once so the browsers and the
+program processes are ready, then Pilot().run(goal). Saved programs live under the ATLAS_PLAN_CACHE_DIR environment
+variable or, if that is unset, under ~/.atlas/plans/pilot. A repeat visit runs the saved program only when the exact
+goal text matches. A changed page makes the saved program fail or disagree, and the task is solved again.
 """
 from __future__ import annotations
 
