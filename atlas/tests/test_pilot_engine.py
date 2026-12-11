@@ -264,6 +264,30 @@ def test_one_solver_stopping_triggers_a_second_try(pilot_server, tmp_path):
     assert "second_try" in result.metadata
 
 
+def test_one_solver_model_exception_lets_the_other_finish(pilot_server, tmp_path):
+    """A normal Exception from one model call must not abort the run before the other solver answers.
+
+    Agreement stays: the surviving answer is not accepted until another solver reaches the same answer.
+    The completer is local and never calls a provider.
+    """
+    correct = fenced(reader_program(pilot_server.url))
+
+    def choose(_messages, number):
+        if number == 1:
+            raise RuntimeError("model call failed")
+        return correct
+
+    complete, state = fake_complete(choose)
+    result = pilot_for(tmp_path, complete).run(goal_for(pilot_server.url), max_time_s=40)
+    solvers = result.metadata["solvers"]
+    assert result.status == "completed"
+    assert result.result == {"answer": "Alpha"}
+    assert any("RuntimeError" in s["failure"] for s in solvers)
+    assert sum(s["answer"] == {"answer": "Alpha"} for s in solvers) >= 2
+    assert state["calls"] >= 2
+    assert "second_try" in result.metadata
+
+
 def test_a_question_that_asks_for_an_action_stops_and_stays_stopped(pilot_server, tmp_path):
     """The other solver answering does not override a stop, and a program may not touch the page."""
     url = pilot_server.url
