@@ -6,9 +6,12 @@ from types import SimpleNamespace
 
 import pytest
 
+from lxml import html
+
 from atlas.compass import progrun
+from atlas.compass.pagedoc import _text_of
 from atlas.compass.pageweb import NeedsApproval, Page, Web
-from atlas.compass.pilot import Pilot, Programs, digest, goal_urls
+from atlas.compass.pilot import SYSTEM, Pilot, Programs, digest, goal_urls
 
 
 # ---------------------------------------------------------------------- progrun
@@ -381,6 +384,34 @@ def test_goal_urls_follow_hosts_paths_punctuation_parentheses_and_file_names():
     assert goal_urls("On example.com find git-2.10.0.tar.xz and redis-7.0.0.tar.bz2.") == ["https://example.com"]
     assert goal_urls("Open example.com then (/alpha).") == ["https://example.com/alpha"]
     assert goal_urls("Open www.example.co.uk and www.example.co.uk/path") == ["https://www.example.co.uk/path"]
+
+
+def test_prompt_states_both_cell_separators_and_points_at_tables():
+    page_line = next(line for line in SYSTEM.splitlines() if line.startswith("Page:"))
+    text_desc = page_line.split(".text", 1)[1].split(".lines", 1)[0]
+    assert 'fetched HTML joins table cells with " | "' in text_desc
+    assert "a browser page joins them with a tab" in text_desc
+    assert ".tables" in text_desc and "columns" in text_desc
+    assert "visible text, one block per line" in text_desc
+    assert page_line.startswith("Page: .url .status .title .text")
+    assert page_line.endswith(".lines .html .links [(text, absolute_url)]")
+    assert "Give dates in the asked form; if it names none, as YYYY-MM-DD." in SYSTEM
+
+
+def test_fetched_cells_stay_pipe_joined_and_browser_text_keeps_its_tab():
+    root = html.document_fromstring(
+        b"<html><body><table><tr><td>left</td><td>right</td></tr></table></body></html>",
+        parser=html.HTMLParser(encoding="utf-8"),
+    )
+    text = _text_of(next(iter(root.iter("body")), root))
+    assert "left | right" in text
+    shown = Page(
+        "https://example.test/asked", "https://example.test/final", 200, "text/html",
+        "<html><body><table><tr><td>left</td><td>right</td></tr></table></body></html>",
+        visible_text="left\tright",
+    )
+    assert "\t" in shown.text
+    assert shown.text == "left\tright"
 
 
 def test_a_page_lists_its_controls_only_when_the_question_needs_steps():

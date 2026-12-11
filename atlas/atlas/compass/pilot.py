@@ -43,7 +43,7 @@ You get the question and a digest of the pages it names. Reply with exactly one 
 Available in code (no other imports, no files):
 web.get(url, render=False, wait_for="") -> Page. render=True uses a real browser (only for pages whose content is built by script). wait_for="words or CSS selector" returns as soon as the page shows them, for content that comes in late.
 web.get_many([urls], render=False, wait_for="") -> [Page], opened at the same time. Always use it for several pages.
-Page: .url .status .title .text (visible text, one block per line, table cells joined by " | ") .lines .html .links [(text, absolute_url)]
+Page: .url .status .title .text (visible text, one block per line; fetched HTML joins table cells with " | ", a browser page joins them with a tab, and .tables is what to use for columns) .lines .html .links [(text, absolute_url)]
   .tables [Table] (.caption .header [str] .rows [[str]] .grid all rows .dicts() [{header: cell}]; spans are filled in)
   .soup (BeautifulSoup, lxml) .select(css) .json() .ld_json() .csv(delimiter) -> [dict] .csv_rows(delimiter) -> [[str]]
   .find(regex, before=150, after=400, limit=5) and .find_html(regex, ...) -> matching snippets, for looking around
