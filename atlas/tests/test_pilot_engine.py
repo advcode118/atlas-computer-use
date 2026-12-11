@@ -376,6 +376,15 @@ def test_the_solver_is_told_not_to_translate_names_on_the_page():
     assert "if it names none, as YYYY-MM-DD" in SYSTEM
 
 
+def test_the_solver_returns_one_value_as_itself_and_copies_library_names():
+    assert ("When the question asks for one value, return that value, not a one-item list. "
+            "When it asks for several, return a list. "
+            "Copy a library, module, or package name as the page spells it.") in SYSTEM
+    assert ("Copy a name, title, heading, or label in the page's own spelling and script, "
+            "unless the question asks for a translation or itself names the wording to use.") in SYSTEM
+    assert "if it names none, as YYYY-MM-DD" in SYSTEM
+
+
 # ---------------------------------------------------------------------- goal URLs
 
 
