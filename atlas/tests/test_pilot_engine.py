@@ -369,6 +369,20 @@ def test_changed_answer_is_never_the_old_answer_and_is_solved_afresh(pilot_serve
     assert fresh_state["calls"] >= 1
 
 
+# ---------------------------------------------------------------------- program keys
+
+
+def test_key_is_stable_for_accented_characters_and_an_emoji_and_changes_when_one_character_changes():
+    goal = "Find the café résumé for a naïve reader 🎯"
+    first = Programs.key(goal, False)
+    assert Programs.key(goal, False) == first
+    accent_changed = goal.replace("ï", "í", 1)
+    emoji_changed = goal.replace("🎯", "🎲", 1)
+    assert accent_changed != goal and emoji_changed != goal
+    assert Programs.key(accent_changed, False) != first
+    assert Programs.key(emoji_changed, False) != first
+
+
 # ---------------------------------------------------------------------- goal URLs
 
 
