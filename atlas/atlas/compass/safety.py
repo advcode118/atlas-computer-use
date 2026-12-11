@@ -710,7 +710,9 @@ def validate_start_url(start_url: str | None, site: str | None = None) -> str | 
         return "start_url must use http or https"
     if not parsed.hostname:
         return "start_url must include a host"
-    if parsed.username or parsed.password:
+    # Empty userinfo (`https://@host`, `https://:@host`) is still credentials.
+    # urlparse reports that as "" rather than None, and "" is falsy.
+    if parsed.username is not None or parsed.password is not None:
         return "start_url must not contain credentials"
     # Match on the whole URL so its scheme decides which port is the default one.
     if site and not host_matches(site, start_url):
