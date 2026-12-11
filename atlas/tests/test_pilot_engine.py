@@ -8,7 +8,7 @@ import pytest
 
 from atlas.compass import progrun
 from atlas.compass.pageweb import NeedsApproval, Page, Web
-from atlas.compass.pilot import Pilot, Programs, digest, goal_urls
+from atlas.compass.pilot import Meter, Pilot, Programs, digest, goal_urls
 
 
 # ---------------------------------------------------------------------- progrun
@@ -113,6 +113,9 @@ class AnswerHandler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self):
+        if self.path == "/down":
+            self._send(500, "<html><title>Error</title><body>server broke</body></html>")
+            return
         if self.path != "/answer":
             self._send(404, "not here")
             return
@@ -204,6 +207,29 @@ def test_two_agreeing_solvers_complete(pilot_server, tmp_path):
     assert state["calls"] == 2
     assert result.leaf_llm_calls == 2
     assert result.metadata["plan_save"] == "saved"
+
+
+def test_opened_404_and_500_pages_are_not_successful_evidence_receipts(pilot_server, tmp_path):
+    """A page the server answers with 404 or 500 is not a verified evidence receipt."""
+    missing = pilot_server.url.replace("/answer", "/no-such-entry")
+    broken = pilot_server.url.replace("/answer", "/down")
+    goal = goal_for(pilot_server.url)
+    web = Web(goal)
+    try:
+        live = web.get(pilot_server.url)
+        gone = web.get(missing)
+        down = web.get(broken)
+    finally:
+        web.close()
+    assert (live.status, gone.status, down.status) == (200, 404, 500)
+    result = pilot_for(tmp_path, lambda *_a, **_k: {})._result(
+        "completed", {"answer": "Alpha"}, None, list(web.opened), Meter(), time.monotonic(), {})
+    assert all(r.get("http_status", 0) < 400 for r in result.receipts)
+    successful = [r for r in result.receipts if r.get("ok") is True and r.get("verified") is True]
+    assert all(r["http_status"] not in (404, 500) for r in successful)
+    assert missing not in [r["final_url"] for r in successful]
+    assert broken not in [r["final_url"] for r in successful]
+    assert any(r["final_url"] == pilot_server.url and r["http_status"] == 200 for r in successful)
 
 
 def test_the_second_solver_starts_after_the_first_with_the_same_opening(pilot_server, tmp_path):
