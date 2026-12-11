@@ -2,6 +2,7 @@
 import http.server
 import threading
 import time
+from concurrent.futures import Future
 from types import SimpleNamespace
 
 import pytest
@@ -11,7 +12,7 @@ from lxml import html
 from atlas.compass import progrun
 from atlas.compass.pagedoc import _text_of
 from atlas.compass.pageweb import NeedsApproval, Page, Web
-from atlas.compass.pilot import SYSTEM, Pilot, Programs, digest, goal_urls
+from atlas.compass.pilot import SYSTEM, Meter, Pilot, Programs, Solver, digest, goal_urls
 
 
 # ---------------------------------------------------------------------- progrun
@@ -320,6 +321,250 @@ def test_second_run_reuses_the_program_with_zero_model_calls_and_reopens_live(pi
     assert get_hits(pilot_server.server) == hits_after_first + 1
 
 
+def _refuse_model(*_args, **_kwargs):
+    raise AssertionError("warm replay must not call a model")
+
+
+def test_replay_runs_the_program_only_after_saved_pages_are_open(monkeypatch):
+    marks = {}
+
+    def slow_get(self, url, render=False, wait_for=""):
+        time.sleep(0.3)
+        marks["open"] = time.monotonic()
+
+    def fake_run(*_args, **_kwargs):
+        marks["program"] = time.monotonic()
+        out = progrun.Run()
+        out.error = "held"
+        return out
+
+    monkeypatch.setattr(Web, "get", slow_get)
+    monkeypatch.setattr(progrun, "run", fake_run)
+    saved = {"program": "def solve(web):\n    return {'answer': 'Alpha'}\n", "urls": ["http://127.0.0.1:9/warm"]}
+    Pilot(complete=_refuse_model)._replay(
+        "Open http://127.0.0.1:9/warm", saved, False, time.monotonic() + 5, False)
+    assert marks["program"] >= marks["open"]
+
+
+def test_replay_does_not_wait_past_the_deadline_for_a_page_still_opening(monkeypatch):
+    release = threading.Event()
+    state = {"opened": False}
+
+    def slow_get(self, url, render=False, wait_for=""):
+        release.wait()
+        state["opened"] = True
+
+    def fake_run(*_args, **_kwargs):
+        state["opened_before_program"] = state["opened"]
+        out = progrun.Run()
+        out.error = "held"
+        return out
+
+    monkeypatch.setattr(Web, "get", slow_get)
+    monkeypatch.setattr(progrun, "run", fake_run)
+    saved = {
+        "program": "def solve(web):\n    return {'answer': 'Alpha'}\n",
+        "urls": [f"http://127.0.0.1:9/slow-{i}" for i in range(6)],
+    }
+    box = {}
+    finished = threading.Event()
+
+    def go():
+        started = time.monotonic()
+        try:
+            Pilot(complete=_refuse_model)._replay("Open the slow pages", saved, False, started + 0.3, False)
+        except Exception as exc:  # noqa: BLE001 - the assertion below reports it
+            box["error"] = exc
+        finally:
+            box["elapsed"] = time.monotonic() - started
+            finished.set()
+
+    worker = threading.Thread(target=go, daemon=True)
+    worker.start()
+    finished_in_time = finished.wait(2.0)
+    release.set()
+    worker.join(timeout=2.0)
+    assert finished_in_time
+    assert box.get("error") is None
+    assert state["opened_before_program"] is False
+    assert box["elapsed"] < 1.0
+
+
+def test_replay_does_not_spend_the_whole_deadline_waiting_for_pages(monkeypatch):
+    release = threading.Event()
+
+    def slow_get(self, url, render=False, wait_for=""):
+        release.wait(30)
+
+    def fake_run(*_args, **_kwargs):
+        out = progrun.Run()
+        out.error = "held"
+        return out
+
+    monkeypatch.setattr(Web, "get", slow_get)
+    monkeypatch.setattr(progrun, "run", fake_run)
+    saved = {
+        "program": "def solve(web):\n    return {'answer': 'Alpha'}\n",
+        "urls": [f"http://127.0.0.1:9/hung-{i}" for i in range(6)],
+    }
+    started = time.monotonic()
+    try:
+        Pilot(complete=_refuse_model)._replay("Open the hung pages", saved, False, started + 30, False)
+    finally:
+        release.set()
+    assert time.monotonic() - started < 7.0
+
+
+def test_replay_keeps_the_program_inside_a_short_deadline_when_a_page_hangs(monkeypatch):
+    release = threading.Event()
+    captured = {}
+
+    def slow_get(self, url, render=False, wait_for=""):
+        release.wait(30)
+
+    def fake_run(*_args, **kwargs):
+        captured["at"] = time.monotonic()
+        captured["timeout"] = kwargs["timeout_s"]
+        out = progrun.Run()
+        out.error = "held"
+        return out
+
+    monkeypatch.setattr(Web, "get", slow_get)
+    monkeypatch.setattr(progrun, "run", fake_run)
+    saved = {
+        "program": "def solve(web):\n    return {'answer': 'Alpha'}\n",
+        "urls": ["http://127.0.0.1:9/hung-a", "http://127.0.0.1:9/fast"],
+    }
+    started = time.monotonic()
+    deadline = started + 4.0
+    try:
+        Pilot(complete=_refuse_model)._replay("Open the hung pages", saved, False, deadline, False)
+    finally:
+        release.set()
+    assert captured["at"] < deadline
+    assert deadline - captured["at"] >= 0.8
+    assert captured["at"] + captured["timeout"] <= deadline + 0.05
+
+
+def test_replay_keeps_the_program_inside_a_five_and_a_half_second_deadline_when_a_page_hangs(monkeypatch):
+    release = threading.Event()
+    captured = {}
+
+    def slow_get(self, url, render=False, wait_for=""):
+        release.wait(30)
+
+    def fake_run(*_args, **kwargs):
+        captured["at"] = time.monotonic()
+        captured["timeout"] = kwargs["timeout_s"]
+        out = progrun.Run()
+        out.error = "held"
+        return out
+
+    monkeypatch.setattr(Web, "get", slow_get)
+    monkeypatch.setattr(progrun, "run", fake_run)
+    saved = {
+        "program": "def solve(web):\n    return {'answer': 'Alpha'}\n",
+        "urls": ["http://127.0.0.1:9/hung-a", "http://127.0.0.1:9/fast"],
+    }
+    started = time.monotonic()
+    deadline = started + 5.5
+    try:
+        Pilot(complete=_refuse_model)._replay("Open the hung pages", saved, False, deadline, False)
+    finally:
+        release.set()
+    assert captured["at"] < deadline
+    assert deadline - captured["at"] >= 0.4
+    assert captured["at"] + captured["timeout"] <= deadline + 0.05
+
+
+def _remember(tmp_path, goal: str, answer: dict) -> Programs:
+    programs = Programs(tmp_path)
+    programs.save(programs.key(goal, False), {
+        "goal": goal,
+        "program": "def solve(web):\n    return {'answer': 'Alpha'}\n",
+        "answer": answer,
+        "urls": ["http://127.0.0.1:9/warm"],
+        "saved_at": 1,
+    })
+    return programs
+
+
+def _idle_get(self, url, render=False, wait_for=""):
+    return None
+
+
+def _replay_run(monkeypatch, fake_run):
+    monkeypatch.setattr(Web, "get", _idle_get)
+    monkeypatch.setattr(progrun, "run", fake_run)
+
+
+def test_replay_error_records_replay_failed(monkeypatch, tmp_path):
+    def fake_run(*_args, **_kwargs):
+        out = progrun.Run()
+        out.error = "NameError: missing at line 2"
+        out.seconds = 0.01
+        return out
+
+    _replay_run(monkeypatch, fake_run)
+    goal = "Open http://127.0.0.1:9/warm and return the answer shown"
+    pilot = Pilot(programs=_remember(tmp_path, goal, {"answer": "Alpha"}), complete=_refuse_model)
+    result = pilot.run(goal, max_time_s=5)
+    assert result.metadata["replay_outcome"] == "replay_failed"
+    assert result.metadata["plan_reuse"] == "stale"
+    assert result.status == "abstained"
+    assert result.result is None
+    assert result.leaf_llm_calls == 0
+
+
+def test_changed_replay_answer_records_answer_changed(monkeypatch, tmp_path):
+    def fake_run(*_args, **_kwargs):
+        out = progrun.Run()
+        out.has_value = True
+        out.value = {"answer": "Beta"}
+        out.seconds = 0.01
+        return out
+
+    _replay_run(monkeypatch, fake_run)
+    goal = "Open http://127.0.0.1:9/warm and return the answer shown"
+    pilot = Pilot(programs=_remember(tmp_path, goal, {"answer": "Alpha"}), complete=_refuse_model)
+    result = pilot.run(goal, max_time_s=5)
+    assert result.metadata["replay_outcome"] == "answer_changed"
+    assert result.metadata["plan_reuse"] == "stale"
+    assert result.status == "abstained"
+    assert result.result is None
+    assert result.leaf_llm_calls == 0
+
+
+def test_matching_replay_records_hit(monkeypatch, tmp_path):
+    def fake_run(*_args, **_kwargs):
+        out = progrun.Run()
+        out.has_value = True
+        out.value = {"answer": "Alpha"}
+        out.seconds = 0.01
+        return out
+
+    _replay_run(monkeypatch, fake_run)
+    goal = "Open http://127.0.0.1:9/warm and return the answer shown"
+    pilot = Pilot(programs=_remember(tmp_path, goal, {"answer": "Alpha"}), complete=_refuse_model)
+    result = pilot.run(goal, max_time_s=30)
+    assert result.metadata["replay_outcome"] == "hit"
+    assert result.metadata["plan_reuse"] == "hit"
+    assert result.status == "completed"
+    assert result.result == {"answer": "Alpha"}
+    assert result.leaf_llm_calls == 0
+
+
+def test_missing_program_records_no_program(monkeypatch, tmp_path):
+    monkeypatch.setattr(Web, "get", _idle_get)
+    result = Pilot(programs=Programs(tmp_path), complete=_refuse_model).run(
+        "Open http://127.0.0.1:9/warm and return the answer shown", max_time_s=5)
+    assert result.metadata["replay_outcome"] == "no_program"
+    assert result.metadata["plan_reuse"] == "miss"
+    assert result.status == "abstained"
+    assert result.result is None
+    assert result.leaf_llm_calls == 0
+
+
 def test_changed_page_that_breaks_the_program_is_solved_afresh(pilot_server, tmp_path):
     first_reply = fenced(reader_program(pilot_server.url, "#answer"))
     first_complete, first_state = fake_complete(lambda _messages, _n: first_reply)
@@ -436,6 +681,46 @@ def test_fetched_cells_stay_pipe_joined_and_browser_text_keeps_its_tab():
     )
     assert "\t" in shown.text
     assert shown.text == "left\tright"
+
+
+def test_first_look_does_not_pad_each_hung_page(monkeypatch):
+    release = threading.Event()
+
+    def hang(self, url, render=False, wait_for=""):
+        release.wait(5)
+
+    monkeypatch.setattr(Web, "get", hang)
+    goal = " ".join(f"https://example.test/p{i}" for i in range(8))
+    started = time.monotonic()
+    try:
+        Pilot(complete=lambda *_a, **_k: "")._first_look(goal, False, started + 0.15, {})
+    finally:
+        release.set()
+    assert time.monotonic() - started < 0.55
+
+
+def test_a_cold_program_is_not_given_time_past_the_deadline(monkeypatch):
+    captured = {}
+
+    def fake_run(*_args, **kwargs):
+        captured["timeout"] = kwargs["timeout_s"]
+        out = progrun.Run()
+        out.error = "held"
+        return out
+
+    monkeypatch.setattr(progrun, "run", fake_run)
+    monkeypatch.setattr(Pilot, "_ask", lambda self, messages, deadline, meter: "```python\ndef solve(web):\n    return 1\n```")
+    deadline = time.monotonic() + 0.3
+    Pilot(complete=lambda *_a, **_k: "")._solve(Solver("A"), "Count the rows", "opening", False, deadline, {}, Meter())
+    assert captured["timeout"] < 0.5
+
+
+def test_a_finished_fetch_is_still_readable_when_the_deadline_has_passed():
+    page = Page("https://example.test/a", "https://example.test/a", 200, "text/html", "<p>Alpha</p>")
+    done = Future()
+    done.set_result(page)
+    web = Web("open https://example.test/a", deadline=time.monotonic() - 1, cache={"https://example.test/a": done})
+    assert "Alpha" in web.get("https://example.test/a").text
 
 
 def test_a_page_lists_its_controls_only_when_the_question_needs_steps():

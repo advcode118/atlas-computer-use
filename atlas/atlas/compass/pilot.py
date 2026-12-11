@@ -283,22 +283,29 @@ class Pilot:
         saved = self.programs.load(key)
         if saved and saved.get("stop"):
             notes["plan_reuse"] = "hit"
+            notes["replay_outcome"] = "no_program"
             return self._result("approval_required", None, saved["stop"], [], meter, started, notes)
         hint = ""
         seed: Solver | None = None
         if saved:
             replay = self._replay(goal, saved, commit_approved, deadline, bool(suspicious))
             notes["replay"] = {"seconds": round(replay.seconds, 3), "error": replay.error[:300]}
+            # A note only: the same checks as before still decide the status and the answer.
             if replay.has_value and not replay.error and not differing(plain(replay.value), saved["answer"]):
                 notes["plan_reuse"] = "hit"
+                notes["replay_outcome"] = "hit"
                 return self._result("completed", plain(replay.value), None, replay.pages, meter, started, notes)
             notes["plan_reuse"] = "stale"
             hint = ("\n\nA program that answered this before no longer gives the same result:\n"
                     f"```python\n{saved['program']}\n```")
             if replay.has_value and not replay.error:
+                notes["replay_outcome"] = "answer_changed"
                 seed = Solver("replay", program=saved["program"], answer=plain(replay.value), pages=replay.pages)
+            else:
+                notes["replay_outcome"] = "replay_failed"
         else:
             notes["plan_reuse"] = "miss"
+            notes["replay_outcome"] = "no_program"
 
         cache: dict = {}
         first = self._first_look(goal, commit_approved, deadline, cache)
@@ -352,9 +359,19 @@ class Pilot:
         web = Web(goal, commit_approved=approved, deadline=deadline, needs_browser=saved.get("needs_browser") or (),
                   read_only=read_only)
         late = saved.get("wait_for") or {}
-        for url in saved.get("urls") or []:  # start every page of last time at once; the program then finds them open
-            threading.Thread(target=_quiet, args=(web.get, url, False, late.get(url, "")), daemon=True).start()
-        run = progrun.run(saved["program"], web, timeout_s=min(90.0, max(1.0, deadline - time.monotonic())))
+        threads = [threading.Thread(target=_quiet, args=(web.get, url, False, late.get(url, "")), daemon=True)
+                   for url in saved.get("urls") or []]
+        for t in threads:  # start every page of last time at once; the program then finds them open
+            t.start()
+        # Leave the program its one-second floor, and never wait more than five seconds.
+        # Waiting until the deadline would start the program after the deadline and then
+        # run it for that extra second. A page still opening stays in flight, and the
+        # program's own get() shares that fetch.
+        prefetch_until = min(deadline - 1.0, time.monotonic() + 5.0)
+        for t in threads:
+            t.join(timeout=max(0.0, prefetch_until - time.monotonic()))
+        left = max(0.0, deadline - time.monotonic())
+        run = progrun.run(saved["program"], web, timeout_s=min(90.0, left))
         if run.has_value:
             for url in goal_urls(goal)[:12]:  # the pages the goal names are part of the visit even if unused
                 _quiet(web.get, url)
@@ -371,7 +388,7 @@ class Pilot:
             t.start()
         end = min(deadline, time.monotonic() + 25.0)
         for t in threads:
-            t.join(timeout=max(0.1, end - time.monotonic()))
+            t.join(timeout=max(0.0, end - time.monotonic()))
         order = {u: i for i, u in enumerate(urls)}
         return sorted(web.opened, key=lambda p: order.get(p.asked, 99))
 
@@ -413,7 +430,8 @@ class Pilot:
                 continue
             code = block.group(1)
             web = Web(goal, commit_approved=approved, deadline=deadline, cache=cache, read_only=meter.read_only)
-            run = progrun.run(code, web, timeout_s=min(75.0, max(1.0, deadline - time.monotonic())))
+            left = max(0.0, deadline - time.monotonic())
+            run = progrun.run(code, web, timeout_s=min(75.0, left))
             s.pages = _unique([*s.pages, *web.opened])
             threading.Thread(target=web.close, daemon=True).start()
             said = run.printed.strip()
