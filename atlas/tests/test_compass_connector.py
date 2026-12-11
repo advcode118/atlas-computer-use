@@ -220,6 +220,22 @@ def test_close_ends_the_session_and_a_later_read_is_an_error(tmp_path):
     assert later["error"]
 
 
+def test_closing_the_same_session_twice_does_not_raise(tmp_path):
+    connector, pages, _store = _connector(tmp_path)
+    opened = connector.session_open("https://quotes.toscrape.com/")
+    session_id = opened["session_id"]
+    first = connector.page_act(session_id, "close")
+    assert first["ok"] is True
+    assert first["closed"] is True
+    second = connector.page_act(session_id, "close")
+    assert isinstance(second, dict)
+    if second.get("ok"):
+        assert "error" not in second or not second["error"]
+    else:
+        assert isinstance(second.get("error"), str) and second["error"]
+    assert session_id not in pages.pages
+
+
 def test_site_map_includes_five_recent_failures_without_bodies(tmp_path):
     connector, _pages, store = _connector(tmp_path)
     blob = "BODYDATA" * 800
