@@ -184,18 +184,136 @@ def _serve(worker: _Worker, web, code: str, call: str) -> dict | None:
 _SESSION_CALLS = frozenset({"fill", "choose", "check", "click", "press", "scroll", "wait", "wait_for", "go", "page", "close"})
 
 
+def _finite_number(value: Any) -> int | float | None:
+    """A real int or float. True and false are ints in Python, and they are not counts."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if isinstance(value, float) and (value != value or abs(value) == float("inf")):
+        return None
+    return value
+
+
+def _signed_literal(node: ast.AST) -> int | float | None:
+    """The number written by a chain of unary plus and minus, such as ``-100``."""
+    sign = 1
+    current = node
+    while isinstance(current, ast.UnaryOp) and isinstance(current.op, (ast.UAdd, ast.USub)):
+        if isinstance(current.op, ast.USub):
+            sign = -sign
+        current = current.operand
+    if not isinstance(current, ast.Constant):
+        return None
+    number = _finite_number(current.value)
+    if number is None:
+        return None
+    return -number if sign < 0 else number
+
+
+def _number_spelling(text: str) -> float | None:
+    """The number a whole literal spells, when the text is that number and nothing else."""
+    try:
+        number = float(text)
+    except (ValueError, OverflowError):
+        return None
+    if number != number or abs(number) == float("inf"):
+        return None
+    return float(number)
+
+
+def _text_literal(node: ast.AST, *, numbers: bool = False) -> str | None:
+    """Text written by string literals joined with ``+`` or an f-string. Numbers stay math, not text."""
+    if isinstance(node, ast.JoinedStr):
+        parts: list[str] = []
+        for part in node.values:
+            if isinstance(part, ast.FormattedValue):
+                if part.format_spec is not None or part.conversion not in (-1, None):
+                    return None
+                piece = _text_literal(part.value, numbers=True)
+            else:
+                piece = _text_literal(part)
+            if piece is None:
+                return None
+            parts.append(piece)
+        return "".join(parts)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _text_literal(node.left), _text_literal(node.right)
+        if left is None or right is None:
+            return None
+        return left + right
+    if isinstance(node, ast.Call) and node.args and not node.keywords:
+        func = node.func
+        if isinstance(func, ast.Attribute) and func.attr == "join" and isinstance(node.args[0], (ast.List, ast.Tuple)):
+            sep = _text_literal(func.value)
+            parts: list[str] = []
+            if sep is None:
+                return None
+            for part in node.args[0].elts:
+                piece = _text_literal(part)
+                if piece is None:
+                    return None
+                parts.append(piece)
+            return sep.join(parts)
+    if isinstance(node, ast.Constant):
+        if isinstance(node.value, str):
+            return node.value
+        if isinstance(node.value, bytes):
+            try:
+                return node.value.decode()
+            except UnicodeDecodeError:
+                return None
+        if numbers:
+            number = _finite_number(node.value)
+            if number is not None:
+                return str(number)
+        return None
+    if numbers and isinstance(node, ast.UnaryOp):
+        number = _signed_literal(node)
+        if number is not None:
+            return str(number)
+    return None
+
+
 def typed_in(code: str, value: Any, goal: str) -> list[str]:
     """Answer values that are written out in the program instead of being read from a page.
 
     A value also named by the goal is fine (a label to choose between); so are true, false, null and small counts.
     """
     literals: set[Any] = set()
+
+    def add_text(text: str) -> None:
+        folded = " ".join(text.split()).casefold()
+        if not folded:
+            return
+        literals.add(folded)
+        number = _number_spelling(folded)
+        if number is not None:
+            literals.add(number)
+
+    def add_number(number: Any) -> None:
+        number = _finite_number(number)
+        if number is None:
+            return
+        literals.add(float(number))
+        if abs(number) > 12:
+            add_text(str(number))
+
     for node in ast.walk(ast.parse(code)):
         if isinstance(node, ast.Constant):
             if isinstance(node.value, str):
-                literals.add(" ".join(node.value.split()).casefold())
-            elif isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
-                literals.add(float(node.value))
+                add_text(node.value)
+            elif isinstance(node.value, bytes):
+                try:
+                    add_text(node.value.decode())
+                except UnicodeDecodeError:
+                    pass
+            else:
+                add_number(node.value)
+        elif isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+            add_number(_signed_literal(node))
+        elif isinstance(node, (ast.BinOp, ast.JoinedStr, ast.Call)):
+            folded = _text_literal(node)
+            if folded:
+                add_text(folded)
     asked = " ".join(goal.split()).casefold()
     found: list[str] = []
 
@@ -208,7 +326,9 @@ def typed_in(code: str, value: Any, goal: str) -> list[str]:
                 walk(child)
         elif isinstance(item, str):
             text = " ".join(item.split()).casefold()
-            if len(text) >= 3 and text in literals and text not in asked:
+            number = _number_spelling(text)
+            spelled = number is not None and abs(number) > 12 and float(number) in literals
+            if text not in asked and ((len(text) >= 3 and text in literals) or (len(text) < 3 and spelled)):
                 found.append(item)
         elif isinstance(item, (int, float)) and not isinstance(item, bool):
             if abs(item) > 12 and float(item) in literals and not re.search(
