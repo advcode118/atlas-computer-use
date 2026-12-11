@@ -7,6 +7,8 @@ the goal and the pages, and if it cannot be settled there is no answer.
 
 Repeat visit: the saved program opens the live pages again and computes the answer again, with no model call. If it
 fails or its answer changed, the task is solved afresh with the old program as a hint.
+
+``python -m atlas.compass.pilot --cache-check`` only looks up whether this exact question is already saved.
 """
 from __future__ import annotations
 
@@ -15,6 +17,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -250,6 +253,16 @@ class Programs:
         tmp = self.root / f"{key}.{os.getpid()}.{threading.get_ident()}.tmp"
         tmp.write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(self.root / f"{key}.json")
+
+    def has_saved(self, goal: str, commit_approved: bool) -> bool:
+        """True when load would return a record for this exact key that holds a program or a stop.
+
+        Reads that one cache file and nothing else: no model call, no network, and no program run.
+        """
+        record = self.load(self.key(goal, commit_approved))
+        if not isinstance(record, dict):
+            return False
+        return bool(record.get("program") or record.get("stop"))
 
     def for_sites(self, sites: set[str], skip: str, most: int = 2) -> list[dict]:
         """Programs that worked before on any of these sites, newest first."""
@@ -536,3 +549,22 @@ def start() -> None:
     """Start the browsers and the program processes ahead of the first question."""
     BrowserThread.warm_up()
     progrun.warm_up()
+
+
+def cache_check(argv: list[str] | None = None) -> int:
+    """Print ``hit`` or ``miss`` for one exact question, then return 0.
+
+    The goal is the arguments after ``--cache-check``, joined by spaces, or stdin when those are absent.
+    The lookup uses the same key as an unapproved run. It does not call a model or start a browser.
+    """
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] != "--cache-check":
+        print("usage: python -m atlas.compass.pilot --cache-check [goal]", file=sys.stderr)
+        return 2
+    goal = " ".join(args[1:]) if len(args) > 1 else sys.stdin.read()
+    print("hit" if Programs().has_saved(goal, False) else "miss")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(cache_check())
