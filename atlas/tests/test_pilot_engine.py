@@ -369,6 +369,24 @@ def test_changed_answer_is_never_the_old_answer_and_is_solved_afresh(pilot_serve
     assert fresh_state["calls"] >= 1
 
 
+# ---------------------------------------------------------------------- saved programs
+
+
+def test_for_sites_returns_newest_saved_at_first_skips_the_key_and_ignores_other_sites(tmp_path):
+    """Filenames run opposite to saved_at, so an unsorted directory listing cannot pass."""
+    programs = Programs(tmp_path)
+    programs.save("aaa-oldest", {"goal": "oldest", "sites": ["example.com"], "saved_at": 100})
+    programs.save("mmm-newest", {"goal": "newest", "sites": ["example.com"], "saved_at": 300})
+    programs.save("zzz-middle", {"goal": "middle", "sites": ["example.com"], "saved_at": 200})
+    programs.save("skip-me", {"goal": "skipped", "sites": ["example.com"], "saved_at": 999})
+    programs.save("other-site", {"goal": "other", "sites": ["other.test"], "saved_at": 500})
+    programs.save("shared", {"goal": "shared", "sites": ["example.com", "other.test"], "saved_at": 250})
+    programs.save("no-sites", {"goal": "none", "saved_at": 400})
+
+    found = programs.for_sites({"example.com"}, "skip-me", most=10)
+    assert [record["goal"] for record in found] == ["newest", "shared", "middle", "oldest"]
+
+
 # ---------------------------------------------------------------------- goal URLs
 
 
