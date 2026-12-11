@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sqlite3
 import time
 
 import httpx
@@ -237,6 +238,38 @@ def test_site_map_includes_five_recent_failures_without_bodies(tmp_path):
     assert "other-site" not in encoded
     assert all(set(item) == {"id", "reason"} for item in failures)
     assert len(store.recent_failures("quotes.toscrape.com", limit=100)) == 5
+
+
+def test_stored_failure_reasons_stay_short_and_recent_failures_return_at_most_five(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite")
+    huge = "R" * 8000
+    try:
+        for index in range(8):
+            store.report_failure(
+                site="quotes.toscrape.com",
+                intent="count the quotes",
+                reason=f"{index}-" + huge,
+                body={"blob": "B" * 8000},
+            )
+        failures = store.get_site_map("quotes.toscrape.com")["failures"]
+        listed = store.recent_failures("quotes.toscrape.com", limit=100)
+    finally:
+        store.close()
+
+    assert len(failures) <= 5
+    assert len(listed) <= 5
+    assert [item["reason"][:2] for item in failures] == [f"{index}-" for index in range(7, 2, -1)]
+    for item in failures:
+        assert set(item) == {"id", "reason"}
+        assert len(item["reason"]) <= 500
+        assert huge not in item["reason"]
+    db = sqlite3.connect(tmp_path / "memory.sqlite")
+    try:
+        stored = [row[0] for row in db.execute("SELECT reason FROM failures")]
+    finally:
+        db.close()
+    assert len(stored) == 8
+    assert all(len(reason) <= 500 and huge not in reason for reason in stored)
 
 
 def test_run_skill_does_not_echo_an_input_missing_from_the_page(tmp_path):
