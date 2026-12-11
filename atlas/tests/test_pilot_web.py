@@ -157,6 +157,24 @@ def test_csv_ignores_a_utf8_bom():
     assert page.csv_rows() == [["name", "amount"], ["Ada", "42"]]
 
 
+def test_ld_json_reads_application_ld_json_and_skips_a_broken_sibling():
+    valid = {"@type": "Thing", "name": "kept"}
+    broken_first = html_page("""
+        <html><head>
+          <script type="application/ld+json">{not json</script>
+          <script type="application/ld+json">{"@type": "Thing", "name": "kept"}</script>
+        </head><body></body></html>
+    """)
+    valid_first = html_page("""
+        <html><head>
+          <script type="application/ld+json">{"@type": "Thing", "name": "kept"}</script>
+          <script type="application/ld+json">{not json</script>
+        </head><body></body></html>
+    """)
+    assert broken_first.ld_json() == [valid]
+    assert valid_first.ld_json() == [valid]
+
+
 def test_thin_script_built_page_uses_the_browser_path(monkeypatch):
     url = "https://thin.test/"
     calls = {"plain": [], "rendered": []}
