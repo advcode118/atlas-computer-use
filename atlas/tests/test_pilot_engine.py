@@ -8,7 +8,7 @@ import pytest
 
 from atlas.compass import progrun
 from atlas.compass.pageweb import NeedsApproval, Page, Web
-from atlas.compass.pilot import Pilot, Programs, digest, goal_urls
+from atlas.compass.pilot import SYSTEM, Pilot, Programs, digest, goal_urls
 
 
 # ---------------------------------------------------------------------- progrun
@@ -367,6 +367,12 @@ def test_changed_answer_is_never_the_old_answer_and_is_solved_afresh(pilot_serve
     assert second.result != first.result
     assert second.metadata["plan_reuse"] == "stale"
     assert fresh_state["calls"] >= 1
+
+
+def test_the_solver_is_told_not_to_translate_names_on_the_page():
+    assert ("never translate a name, title, heading, or label into another language; "
+            "copy the page's spelling and script.") in SYSTEM
+    assert "if it names none, as YYYY-MM-DD" in SYSTEM
 
 
 # ---------------------------------------------------------------------- goal URLs
