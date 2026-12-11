@@ -251,16 +251,58 @@ def main() -> None:
     send(outbox, out)
 
 
+def _not_an_answer(value: Any) -> bool:
+    """A live program object or a custom instance, which must not be stored as an answer."""
+    if value is None or type(value) in (str, bool, int, float, bytes, bytearray):
+        return False
+    if isinstance(value, (types.FunctionType, types.MethodType, types.BuiltinFunctionType, types.BuiltinMethodType,
+                          types.ModuleType, types.GeneratorType, types.CoroutineType, types.AsyncGeneratorType)):
+        return True
+    root = (getattr(type(value), "__module__", "") or "").split(".", 1)[0]
+    if root not in {"builtins", "__builtin__"} and root not in sys.stdlib_module_names:
+        return True
+    return root in {"builtins", "__builtin__"} and " object at 0x" in repr(value)
+
+
+def _answer_order(item: Any) -> tuple:
+    """Stable order for a converted set. Set iteration order is not part of the answer."""
+    if isinstance(item, bool):
+        return (0, int(item))
+    if isinstance(item, (int, float)):
+        return (1, item)
+    if isinstance(item, str):
+        return (2, item)
+    if item is None:
+        return (3, 0)
+    return (4, json.dumps(item, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+
+
 def plain(value: Any) -> Any:
-    """The answer as plain JSON data."""
+    """The answer as plain JSON data. A page, session, or custom instance is not an answer."""
     if isinstance(value, dict):
-        return {str(k): plain(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple, set, frozenset)):
-        return [plain(v) for v in value]
-    if isinstance(value, float) and not math.isfinite(value):
-        return str(value)
-    if value is None or isinstance(value, (bool, int, float)):
+        out = {}
+        for key, item in value.items():
+            if _not_an_answer(key):
+                raise TypeError(f"{type(key).__name__} is not an answer")
+            out[str(key)] = plain(item)
+        return out
+    if isinstance(value, (set, frozenset)):
+        return sorted((plain(item) for item in value), key=_answer_order)
+    if isinstance(value, (list, tuple)):
+        return [plain(item) for item in value]
+    if isinstance(value, bool):
+        return bool(value)
+    if isinstance(value, int):
+        return int(value)
+    if isinstance(value, float):
+        number = float(value)
+        return number if math.isfinite(number) else str(number)
+    if value is None or type(value) is str:
         return value
+    if isinstance(value, str):
+        return str(value)
+    if _not_an_answer(value):
+        raise TypeError(f"{type(value).__name__} is not an answer")
     return str(value)
 
 
