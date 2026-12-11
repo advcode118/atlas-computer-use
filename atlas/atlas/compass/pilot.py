@@ -146,7 +146,9 @@ def controls(page: Page, most: int = 40) -> str:
         label = el.get("aria-label") or el.get("placeholder") or el.get("title") or ""
         if not label and el.get("id") and (named := page.soup.find("label", attrs={"for": el["id"]})):
             label = named.get_text(" ", strip=True)
-        label = squash(label or el.get_text(" ", strip=True) or el.get("value") or "")[:60]
+        # A password's current value is a secret, not a label the solver should type.
+        fallback = "" if kind == "password" else (el.get("value") or "")
+        label = squash(label or el.get_text(" ", strip=True) or fallback)[:60]
         target = f"#{el['id']}" if el.get("id") else f"{el.name}[name={el['name']!r}]" if el.get("name") else ""
         if not (target or label):
             continue

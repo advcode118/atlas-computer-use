@@ -8,7 +8,7 @@ import pytest
 
 from atlas.compass import progrun
 from atlas.compass.pageweb import NeedsApproval, Page, Web
-from atlas.compass.pilot import Pilot, Programs, digest, goal_urls
+from atlas.compass.pilot import Pilot, Programs, controls, digest, goal_urls
 
 
 # ---------------------------------------------------------------------- progrun
@@ -391,3 +391,19 @@ def test_a_page_lists_its_controls_only_when_the_question_needs_steps():
     assert "text #q 'Find a title'" in shown or "input #q 'Find a title'" in shown
     assert "options=['Small', 'Large']" in shown and "'Load more'" in shown and "token" not in shown
     assert "controls" not in digest(page, "Return the words shown.", 5000)
+
+
+def test_a_hidden_token_and_a_password_value_are_not_offered_to_type():
+    token = "hiddentoken-9f3c1a"
+    password = "passwordvalue-7k2m"
+    page = Page("https://x.test/", "https://x.test/", 200, "text/html", f"""
+        <label for=q>Find a title</label><input id=q name=q>
+        <input type=hidden name=csrf value="{token}">
+        <label for=pw>Password</label><input id=pw type=password name=password value="{password}">
+        <input type=password name=secret value="{password}">
+        <button>Search</button><p>words</p>""")
+    goal = "Search for owls and type the query."
+    for text in (digest(page, goal, 5000), controls(page)):
+        assert token not in text
+        assert password not in text
+    assert "Find a title" in digest(page, goal, 5000)
