@@ -8,7 +8,7 @@ import pytest
 
 from atlas.compass import progrun
 from atlas.compass.pageweb import NeedsApproval, Page, Web
-from atlas.compass.pilot import Pilot, Programs, digest, goal_urls
+from atlas.compass.pilot import SYSTEM, Pilot, Programs, digest, goal_urls
 
 
 # ---------------------------------------------------------------------- progrun
@@ -367,6 +367,12 @@ def test_changed_answer_is_never_the_old_answer_and_is_solved_afresh(pilot_serve
     assert second.result != first.result
     assert second.metadata["plan_reuse"] == "stale"
     assert fresh_state["calls"] >= 1
+
+
+def test_a_date_is_copied_as_shown_unless_the_question_asks_for_iso():
+    assert "copy the date as the page shows it" in SYSTEM
+    assert "Use YYYY-MM-DD only when the question asks for an ISO date or that form." in SYSTEM
+    assert "if it names none, as YYYY-MM-DD" not in SYSTEM
 
 
 # ---------------------------------------------------------------------- goal URLs
