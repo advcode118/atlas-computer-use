@@ -136,6 +136,19 @@ def test_page_text_skips_script_and_hidden_content_and_joins_table_cells():
     assert page.text == "visible intro\nleft | right\nbottom left | bottom right"
 
 
+def test_page_text_omits_display_none_and_hidden_attribute_and_keeps_visible_sibling():
+    page = html_page("""
+        <html><body>
+          <p>kept before<span style="display:none">hidden by style</span> kept after</p>
+          <div hidden>hidden by attribute</div>
+          <p>visible sibling</p>
+        </body></html>
+    """)
+    assert "hidden by style" not in page.text
+    assert "hidden by attribute" not in page.text
+    assert page.text == "kept before kept after\nvisible sibling"
+
+
 def test_links_resolve_against_base_href():
     page = html_page("""
         <html><head><base href="https://cdn.example.test/root/"></head><body>
