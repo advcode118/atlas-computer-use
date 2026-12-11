@@ -158,8 +158,10 @@ def registrable(host: str) -> str:
     parts = (host or "").lower().strip(".").split(".")
     if len(parts) <= 2:
         return ".".join(parts)
+    # blogspot.com is a public suffix, so the blog name is part of the site.
+    blog = ".".join(parts[-2:]) == "blogspot.com"
     second = parts[-2] in {"co", "com", "org", "net", "gov", "ac", "edu", "gob", "go", "or", "ne", "nic", "mil"}
-    return ".".join(parts[-3:] if second and len(parts[-1]) == 2 else parts[-2:])
+    return ".".join(parts[-3:] if blog or (second and len(parts[-1]) == 2) else parts[-2:])
 
 
 class Web:
