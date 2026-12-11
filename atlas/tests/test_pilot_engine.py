@@ -248,6 +248,23 @@ def test_disagreement_that_does_not_converge_abstains(pilot_server, tmp_path):
     assert state["calls"] == 4
 
 
+def test_empty_replies_do_not_ask_one_solver_past_its_turn_cap(tmp_path):
+    """turns=2 is the cap for one solver, including when every reply is empty."""
+    def choose(_messages, number):
+        if number > 6:
+            return "CANNOT_ANSWER: too many calls"
+        return ""
+
+    complete, state = fake_complete(choose)
+    pilot = Pilot(programs=Programs(tmp_path), complete=complete, solvers=1, turns=2)
+    result = pilot.run("Return JSON with exactly the key answer.", max_time_s=20)
+    assert state["calls"] <= 2
+    assert result.leaf_llm_calls <= 2
+    assert result.metadata["solvers"][0]["turns"] <= 2
+    assert result.status == "abstained"
+    assert result.reason == "ran out of turns"
+
+
 def test_one_solver_stopping_triggers_a_second_try(pilot_server, tmp_path):
     correct = fenced(reader_program(pilot_server.url))
 
