@@ -150,6 +150,29 @@ def test_links_resolve_against_base_href():
     ]
 
 
+def test_links_resolve_relative_hrefs_against_the_page_url_and_drop_javascript():
+    page = Page(
+        "https://docs.example.test/guide/start.html",
+        "https://docs.example.test/guide/start.html",
+        200,
+        "text/html",
+        """
+        <html><body>
+          <a href="chapter.html">Chapter</a>
+          <a href="../index.html">Index</a>
+          <a href="/root">Root</a>
+          <a href="javascript:alert(1)">Script</a>
+          <a href="JAVASCRIPT:void(0)">Other script</a>
+        </body></html>
+        """,
+    )
+    assert page.links == [
+        ("Chapter", "https://docs.example.test/guide/chapter.html"),
+        ("Index", "https://docs.example.test/index.html"),
+        ("Root", "https://docs.example.test/root"),
+    ]
+
+
 def test_csv_ignores_a_utf8_bom():
     page = Page("https://example.test/data.csv", "https://example.test/data.csv", 200,
                 "text/csv", "\ufeffname,amount\nAda,42\n")
