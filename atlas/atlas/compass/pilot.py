@@ -273,6 +273,13 @@ class Pilot:
     def run(self, goal: str, *, commit_approved: bool = False, max_time_s: float = 300.0) -> CompassResult:
         started = time.monotonic()
         meter, notes = Meter(), {"engine": "pilot", "effort": self.effort}
+        # An empty question has nothing to open and no answer to invent. Stop before any model call.
+        try:
+            blank = not isinstance(goal, str) or not goal.strip()
+        except Exception as exc:  # noqa: BLE001 - a bad goal is an abstain, not a crash and not an answer
+            return self._result("abstained", None, f"{type(exc).__name__}: {exc}"[:600], [], meter, started, notes)
+        if blank:
+            return self._result("abstained", None, "goal is empty", [], meter, started, notes)
         deadline = started + max_time_s
         # A word that may mean an action puts the whole run in read-only mode: nothing can be clicked, typed or sent.
         # Whether the question really asks for an action is then read from its meaning, not from the word.

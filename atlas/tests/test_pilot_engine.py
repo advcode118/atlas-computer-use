@@ -192,6 +192,31 @@ def goal_for(url: str) -> str:
     return f"Open {url} and return JSON with exactly the key answer, the answer shown."
 
 
+@pytest.mark.parametrize("goal", ["", " ", "\t", "\n", " \n\t ", "\u00a0"])
+def test_empty_or_whitespace_goal_abstains_without_calling_a_model(tmp_path, goal):
+    complete, state = fake_complete(lambda _messages, _n: "invented answer")
+    result = pilot_for(tmp_path, complete).run(goal, max_time_s=30)
+    assert result.status == "abstained"
+    assert result.result is None
+    assert result.reason == "goal is empty"
+    assert state["calls"] == 0
+    assert result.leaf_llm_calls == 0
+
+
+def test_a_goal_that_cannot_be_read_abstains_without_inventing_an_answer(tmp_path):
+    class Unreadable(str):
+        def strip(self, chars=None):
+            raise RuntimeError("goal unreadable")
+
+    complete, state = fake_complete(lambda _messages, _n: "invented answer")
+    result = pilot_for(tmp_path, complete).run(Unreadable("anything"), max_time_s=30)
+    assert result.status == "abstained"
+    assert result.result is None
+    assert result.reason.startswith("RuntimeError:")
+    assert state["calls"] == 0
+    assert result.leaf_llm_calls == 0
+
+
 # ---------------------------------------------------------------------- pilot agreement
 
 
