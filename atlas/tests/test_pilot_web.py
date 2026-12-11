@@ -136,6 +136,30 @@ def test_page_text_skips_script_and_hidden_content_and_joins_table_cells():
     assert page.text == "visible intro\nleft | right\nbottom left | bottom right"
 
 
+def test_details_summary_label_is_in_page_text_when_the_body_is():
+    """A disclosure's summary is visible text. Keep it when the details body is in Page.text too."""
+    closed = html_page("""
+        <html><body>
+          <details>
+            <summary>Shipping notes</summary>
+            <p>Leaves the warehouse on Tuesday.</p>
+          </details>
+        </body></html>
+    """)
+    opened = html_page("""
+        <html><body>
+          <details open>
+            <summary><span>Care instructions</span></summary>
+            <div>Hand wash only.</div>
+          </details>
+        </body></html>
+    """)
+    assert "Leaves the warehouse on Tuesday." in closed.text
+    assert "Shipping notes" in closed.text
+    assert "Hand wash only." in opened.text
+    assert "Care instructions" in opened.text
+
+
 def test_links_resolve_against_base_href():
     page = html_page("""
         <html><head><base href="https://cdn.example.test/root/"></head><body>
