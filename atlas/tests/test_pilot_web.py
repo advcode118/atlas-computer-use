@@ -136,6 +136,20 @@ def test_page_text_skips_script_and_hidden_content_and_joins_table_cells():
     assert page.text == "visible intro\nleft | right\nbottom left | bottom right"
 
 
+def test_definition_list_includes_the_term_and_the_definition():
+    page = html_page("""
+        <html><body>
+          <dl>
+            <dt><dfn>Bandwidth</dfn></dt>
+            <dd><p>The amount of data that can pass through a connection.</p></dd>
+          </dl>
+        </body></html>
+    """)
+    text = page.text
+    assert "Bandwidth" in text
+    assert "The amount of data that can pass through a connection." in text
+
+
 def test_links_resolve_against_base_href():
     page = html_page("""
         <html><head><base href="https://cdn.example.test/root/"></head><body>
