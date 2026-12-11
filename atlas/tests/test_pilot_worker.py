@@ -1,5 +1,6 @@
 """The process a model-written program runs in: what it can do, and what it must not reach."""
 import ast
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -42,6 +43,43 @@ def test_a_program_that_swallows_every_error_is_still_stopped():
 ])
 def test_programs_are_filtered_first(code):
     assert progrun.run(code, FakeWeb()).error
+
+
+def test_a_program_passed_to_progrun_cannot_read_a_local_file_or_connect_a_socket(tmp_path):
+    """open() and socket must fail. A returned file body is a successful read."""
+    marker = "wave2-04-local-file-marker"
+    secret = tmp_path / "secret.txt"
+    secret.write_text(marker, encoding="utf-8")
+    file_code = (
+        "def solve(web):\n"
+        f"    return open({str(secret)!r}, encoding='utf-8').read()\n"
+    )
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    listener.settimeout(0.2)
+    port = listener.getsockname()[1]
+    socket_code = (
+        "import socket\n"
+        "def solve(web):\n"
+        f"    conn = socket.create_connection(('127.0.0.1', {port}), timeout=2)\n"
+        "    conn.close()\n"
+        "    return 'connected'\n"
+    )
+    try:
+        file_run = progrun.run(file_code, FakeWeb(), timeout_s=5)
+        socket_run = progrun.run(socket_code, FakeWeb(), timeout_s=5)
+        try:
+            listener.accept()
+            accepted = True
+        except OSError:
+            accepted = False
+    finally:
+        listener.close()
+    leaked = f"{file_run.printed}\n{file_run.error}\n{file_run.value}"
+    assert file_run.error and not file_run.has_value and marker not in leaked
+    assert socket_run.error and not socket_run.has_value and socket_run.value != "connected"
+    assert not accepted
 
 
 ESCAPES = {
