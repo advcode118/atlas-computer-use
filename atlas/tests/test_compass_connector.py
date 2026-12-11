@@ -465,3 +465,22 @@ def test_checkout_filenames_and_payment_controls_are_refused(tmp_path):
     ref = next(line.split()[0] for line in read["view"].splitlines() if "Proceed to payment" in line)
     assert connector.page_act(opened["session_id"], "click", ref=ref)["ok"] is False
     assert "Proceed to payment" not in pages.clicks
+
+
+def test_an_empty_steps_list_is_not_saved(tmp_path):
+    connector, _pages, store = _connector(tmp_path)
+    opened = connector.session_open("https://quotes.toscrape.com/tag/friendship/")
+    saved = connector.save_skill(
+        session_id=opened["session_id"],
+        name="tag-count",
+        intent="how many quotes are tagged with a tag",
+        inputs=[{"name": "tag"}],
+        steps=[],
+    )
+    assert saved["ok"] is False
+    assert "skill_id" not in saved
+    assert connector.find_skill("quotes.toscrape.com", "how many quotes are tagged with a tag")["skills"] == []
+    guessed = connector.run_skill(str(saved.get("skill_id") or ""), {"tag": "friendship"})
+    assert guessed.get("status") != "answer"
+    assert "answer" not in guessed
+    assert store.find_skills("quotes.toscrape.com", "how many quotes are tagged with a tag") == []
