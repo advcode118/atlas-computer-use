@@ -4,6 +4,7 @@ import threading
 import time
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from atlas.compass.pageweb import NeedsApproval, Page, PageError, Web
@@ -224,6 +225,57 @@ def test_shared_cache_opens_one_address_once_when_many_threads_ask(monkeypatch):
 
     assert len({id(page) for page in pages}) == 1
     assert calls == [url]
+
+
+def test_a_different_fragment_opens_the_page_once_and_stays_off_the_wire(monkeypatch):
+    """A #fragment is not a different page and is not part of the request."""
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            self.server.paths.append(self.path)
+            body = ("<html><body><p>" + "visible " * 200 + "</p></body></html>").encode()
+            self.send_response(200)
+            self.send_header("content-type", "text/html; charset=utf-8")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    sent = []
+    stream = httpx.Client.stream
+
+    def spy(self, method, url, *args, **kwargs):
+        sent.append(str(url))
+        return stream(self, method, url, *args, **kwargs)
+
+    monkeypatch.setattr(httpx.Client, "stream", spy)
+    rendered = []
+
+    def fake_rendered(self, url, wait_for=""):
+        rendered.append(url)
+        return Page(url, url, 200, "text/html", "<html><body><p>" + "visible " * 200 + "</p></body></html>",
+                    rendered=True)
+
+    monkeypatch.setattr(Web, "_rendered", fake_rendered)
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        server.paths = []
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            base = f"http://127.0.0.1:{server.server_port}/page?q=a%23b"
+            web = Web(f"open {base}")
+            pages = web.get_many([base + "#alpha", base + "#beta", base + "#/inbox"])
+            assert pages[0] is pages[1] is pages[2]
+            assert server.paths == ["/page?q=a%23b"]
+            assert sent == [base]
+            opened = web.get_many([base + "#alpha", base + "#/other"], render=True)
+            assert opened[0] is opened[1]
+            assert rendered == [base]
+        finally:
+            server.shutdown()
+            thread.join(timeout=5)
 
 
 def test_browser_session_blocks_non_search_post_but_allows_a_search_post(form_server):
