@@ -101,6 +101,25 @@ def test_table_fills_rowspans_and_colspans_without_repeating_headers():
     assert table.dicts()[1] == {"Name": "Alpha", "Q1": "east", "Q2": "west"}
 
 
+def test_header_and_two_rows_become_dicts_and_colspan_does_not_shift_the_next_column():
+    page = html_page("""
+        <table>
+          <tr><th>City</th><th>Year</th><th>Note</th></tr>
+          <tr><td>Paris</td><td>2020</td><td>spring</td></tr>
+          <tr><td colspan="2">Rome 2021</td><td>autumn</td></tr>
+        </table>
+    """)
+    got = page.tables[0].dicts()
+    assert [list(row) for row in got] == [
+        ["City", "Year", "Note"],
+        ["City", "Year", "Note"],
+    ]
+    assert got == [
+        {"City": "Paris", "Year": "2020", "Note": "spring"},
+        {"City": "Rome 2021", "Year": "Rome 2021", "Note": "autumn"},
+    ]
+
+
 def test_nested_tables_keep_their_own_rows():
     page = html_page(
         '<table><tr><td>outer before'
