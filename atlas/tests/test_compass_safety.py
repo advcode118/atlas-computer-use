@@ -273,6 +273,44 @@ def test_check_scope_ports_are_significant_and_case_insensitive():
     assert check_scope({"start_url": "https://EVILupper-service.test:8080/x"}, scoped_port) is not None
 
 
+def test_validate_start_url_rejects_dangerous_schemes_and_credentials():
+    for url in (
+        "javascript:alert(1)",
+        "JavaScript:alert(1)",
+        "javascript://example.com/%0Aalert(1)",
+        "file:///tmp/x",
+        "FILE:///etc/passwd",
+        "file://localhost/etc/passwd",
+        "data:text/html,hello",
+        "DATA:text/plain,hi",
+        "data:text/html;base64,PGh0bWw+",
+    ):
+        assert "http or https" in (validate_start_url(url) or ""), url
+
+    for url in (
+        "https://user:secret@example.com/path",
+        "https://user@example.com/path",
+        "https://:secret@example.com/path",
+        "https://user:@example.com/path",
+        "https://@example.com/path",
+        "https://:@example.com/path",
+    ):
+        assert "credentials" in (validate_start_url(url) or ""), url
+
+    for url in (
+        "https://example.com/path",
+        "https://example.com/search?q=javascript:alert(1)",
+        "https://example.com/file/data.txt",
+        "https://example.com/path?email=a@b.com",
+        "HTTPS://Example.COM/Path",
+        "https://example.com:443/path",
+        "https://example.com/javascript:alert(1)",
+        "https://example.com?next=file:///etc/passwd",
+        "https://example.com?next=data:text/html,hello",
+    ):
+        assert validate_start_url(url) is None, url
+
+
 def test_host_normalization_matching_and_url_guard():
     assert normalize_host("HTTPS://WWW.ExampleService.TEST:443/path?q=1") == "www.exampleservice.test"
     assert normalize_host("exampleservice.test:8080") == "exampleservice.test:8080"
