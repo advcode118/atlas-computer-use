@@ -136,6 +136,11 @@ def test_page_text_skips_script_and_hidden_content_and_joins_table_cells():
     assert page.text == "visible intro\nleft | right\nbottom left | bottom right"
 
 
+def test_time_element_keeps_visible_text_in_page_text():
+    page = html_page('<html><body><time datetime="1879-03-14">March 14</time></body></html>')
+    assert "March 14" in page.text
+
+
 def test_links_resolve_against_base_href():
     page = html_page("""
         <html><head><base href="https://cdn.example.test/root/"></head><body>
