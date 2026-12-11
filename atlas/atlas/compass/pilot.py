@@ -8,11 +8,12 @@ the goal and the pages, and if it cannot be settled there is no answer.
 Repeat visit: the saved program opens the live pages again and computes the answer again, with no model call. If it
 fails or its answer changed, the task is solved afresh with the old program as a hint.
 
-To set it up, install this package and install Chromium for Playwright. Call start() once so the browsers and the
-program processes are ready, then Pilot().run(goal). Saved programs live in a directory named pilot under
-ATLAS_PLAN_CACHE_DIR or, if that variable is unset, under ~/.atlas/plans/pilot. A repeat visit runs the saved
-program only when the goal matches after whitespace is collapsed and the commit-approval flag matches. If the
-saved program fails or its answer changed, the task is solved again.
+To set it up, install this package and install Chromium for Playwright. start() is an optional warm-up: call it
+once if you want the browsers and the program processes ready before the first question. Pilot().run(goal) still
+works if you skip that call. Saved programs live in a directory named pilot under ATLAS_PLAN_CACHE_DIR or, if that
+variable is unset, under ~/.atlas/plans/pilot. A repeat visit runs the saved program only when the goal matches
+after whitespace is collapsed, the commit-approval flag matches, and the program version matches. That version is
+currently 1.
 """
 from __future__ import annotations
 

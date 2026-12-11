@@ -397,9 +397,11 @@ def test_a_page_lists_its_controls_only_when_the_question_needs_steps():
 def test_the_module_docstring_says_how_to_start_the_code_pilot():
     """An agent should be able to set the pilot up from the module text alone."""
     text = " ".join((code_pilot.__doc__ or "").split())
-    assert "start()" in text
-    assert "Pilot().run" in text
+    assert "optional warm-up" in text
+    assert "Pilot().run(goal) still works if you skip that call" in text
     assert "directory named pilot under ATLAS_PLAN_CACHE_DIR" in text
     assert "~/.atlas/plans/pilot" in text
     assert "after whitespace is collapsed" in text
     assert "commit-approval flag" in text
+    assert f"currently {code_pilot.VERSION}" in text
+    assert "solved again" not in text
