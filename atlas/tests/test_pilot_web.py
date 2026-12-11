@@ -1,5 +1,6 @@
 """Behaviour tests for the code pilot's page-reading and browser-submit guard."""
 import http.server
+import socket
 import threading
 import time
 from types import SimpleNamespace
@@ -186,6 +187,46 @@ def test_private_addresses_are_refused_unless_the_goal_names_the_host(form_serve
     page = Web(f"open {url} and read the form").get(url)
     assert page.status == 200
     assert "Save" in page.text
+
+
+def test_unnamed_private_host_is_not_fetched(monkeypatch):
+    """Web.get of a loopback, private IP, or name that resolves to one fails before any connection."""
+    connects = []
+
+    def refuse_connect(address, *args, **kwargs):
+        connects.append(address)
+        raise AssertionError(f"fetched {address}")
+
+    def stub_dns(host, port, *args, **kwargs):
+        addresses = {
+            "127.0.0.1": "127.0.0.1",
+            "10.0.0.8": "10.0.0.8",
+            "192.168.5.5": "192.168.5.5",
+            "intranet.example": "10.0.0.8",
+        }
+        ip = addresses.get(str(host).lower())
+        if ip is None:
+            raise AssertionError(f"unexpected DNS lookup for {host}")
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port))]
+
+    def no_browser(self, url, wait_for=""):
+        raise AssertionError(f"browser fetched {url}")
+
+    monkeypatch.setattr(socket, "getaddrinfo", stub_dns)
+    monkeypatch.setattr(socket, "create_connection", refuse_connect)
+    monkeypatch.setattr(Web, "_rendered", no_browser)
+
+    for url in ("http://127.0.0.1/", "http://10.0.0.8/secret", "http://192.168.5.5/",
+                "http://intranet.example/status"):
+        with pytest.raises(PageError, match="not a public address"):
+            Web("read a public page").get(url)
+        with pytest.raises(PageError, match="not a public address"):
+            Web("open https://example.com/docs").get(url)
+
+    named = Web("open http://127.0.0.1/ and intranet.example")
+    named._allowed("http://127.0.0.1/")
+    named._allowed("http://intranet.example/status")
+    assert connects == []
 
 
 def test_shared_cache_opens_one_address_once_when_many_threads_ask(monkeypatch):
