@@ -792,3 +792,21 @@ def test_a_checked_checkbox_reads_differently_from_an_unchecked_one():
     seen = digest(page, "Which checkbox is already checked?", 5000)
     assert "checkbox #on 'Notify' checked" in seen
     assert "checkbox #off 'Subscribe' unchecked" in seen
+
+
+def test_a_disabled_button_is_marked_apart_from_an_enabled_one():
+    page = Page("https://x.test/", "https://x.test/", 200, "text/html", """
+        <button id=go>Save</button>
+        <button id=stop disabled>Save</button>
+        <button id=hold aria-disabled=true>Hold</button>
+        <fieldset disabled><button id=boxed>Send</button></fieldset>""")
+    listed = controls(page)
+    shown = digest(page, "Click the Save button.", 5000)
+    for text in (listed, shown):
+        enabled = next(line for line in text.splitlines() if "#go" in line)
+        stopped = next(line for line in text.splitlines() if "#stop" in line)
+        held = next(line for line in text.splitlines() if "#hold" in line)
+        boxed = next(line for line in text.splitlines() if "#boxed" in line)
+        assert enabled.endswith("'Save'") and "disabled" not in enabled
+        assert stopped.endswith("disabled") and held.endswith("disabled") and boxed.endswith("disabled")
+        assert enabled != stopped
