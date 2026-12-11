@@ -383,6 +383,20 @@ def test_goal_urls_follow_hosts_paths_punctuation_parentheses_and_file_names():
     assert goal_urls("Open www.example.co.uk and www.example.co.uk/path") == ["https://www.example.co.uk/path"]
 
 
+def test_program_key_changes_with_version_and_commit_flag(monkeypatch):
+    from atlas.compass import pilot
+
+    goal = "count the crates named serde"
+    unapproved = Programs.key(goal, False)
+    approved = Programs.key(goal, True)
+    assert unapproved != approved
+
+    monkeypatch.setattr(pilot, "VERSION", pilot.VERSION + 1)
+    assert Programs.key(goal, False) != unapproved
+    assert Programs.key(goal, True) != approved
+    assert Programs.key(goal, False) != Programs.key(goal, True)
+
+
 def test_a_page_lists_its_controls_only_when_the_question_needs_steps():
     page = Page("https://x.test/", "https://x.test/", 200, "text/html", """
         <label for=q>Find a title</label><input id=q><input type=hidden name=token>
