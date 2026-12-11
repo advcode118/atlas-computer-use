@@ -32,11 +32,20 @@ def test_a_saved_record_is_a_hit_and_a_reword_or_other_flag_is_a_miss(tmp_path):
     assert programs.has_saved(stopped, False) is False
 
     bare = "How many chairs are listed"
-    programs.save(programs.key(bare, False), {"version": 1, "goal": bare})
+    programs.save(programs.key(bare, False), {"version": 1, "goal": bare, "answer": {"count": 1}})
     assert programs.has_saved(bare, False) is False
+    blank = "How many stools are listed"
+    programs.save(programs.key(blank, False), {"version": 1, "goal": blank, "program": "   ", "stop": ""})
+    assert programs.has_saved(blank, False) is False
+    number = "How many lamps are listed"
+    programs.save(programs.key(number, False), {"version": 1, "goal": number, "program": 123})
+    assert programs.has_saved(number, False) is False
     programs.root.mkdir(parents=True, exist_ok=True)
     (programs.root / f"{programs.key(bare, True)}.json").write_text("[]", encoding="utf-8")
     assert programs.has_saved(bare, True) is False
+    broken = "How many desks are listed"
+    (programs.root / f"{programs.key(broken, False)}.json").write_text("{not json", encoding="utf-8")
+    assert programs.has_saved(broken, False) is False
 
 
 def test_importing_the_module_does_not_change_pilot_run(tmp_path, monkeypatch, capsys):
@@ -57,6 +66,14 @@ def test_importing_the_module_does_not_change_pilot_run(tmp_path, monkeypatch, c
     assert Pilot.run is before
     assert not hasattr(Pilot.run, "__wrapped__")
     assert capsys.readouterr().out == "miss\n"
+
+
+def test_a_missing_cache_check_flag_prints_usage_and_exits_2(capsys):
+    assert pilot.cache_check([]) == 2
+    assert pilot.cache_check(["--other", "goal"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "usage: python -m atlas.compass.pilot --cache-check [goal]\n" * 2
 
 
 def test_cli_prints_miss_then_hit_offline(tmp_path):

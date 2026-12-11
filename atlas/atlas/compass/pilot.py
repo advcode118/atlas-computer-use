@@ -262,7 +262,7 @@ class Programs:
         record = self.load(self.key(goal, commit_approved))
         if not isinstance(record, dict):
             return False
-        return bool(record.get("program") or record.get("stop"))
+        return any(isinstance(record.get(key), str) and record[key].strip() for key in ("program", "stop"))
 
     def for_sites(self, sites: set[str], skip: str, most: int = 2) -> list[dict]:
         """Programs that worked before on any of these sites, newest first."""
