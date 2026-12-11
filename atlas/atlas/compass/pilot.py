@@ -193,9 +193,18 @@ def digest(page: Page, goal: str, room: int) -> str:
         head += f", {len(body)} chars, {body.count(chr(10))} lines"
     if page.is_html and _STEPS.search(goal):
         head += controls(page)
-    left = max(1500, room - len(head))
-    if len(body) <= left:
+    # A short page is shown whole, even when that is more than the room. The floor is what keeps it.
+    if len(body) <= max(1500, room - len(head)):
         return f"{head}\n--- text\n{body}"
+    # A long page, including megabytes of text, stays inside the room it was given.
+    intro = f"{head}\n--- start of text\n"
+    bridge = (f"\n--- [cut: {len(body)} chars in all] lines sharing words "
+              f"with the question (line number: text)\n")
+    spare = room - len(intro) - len(bridge)
+    if spare <= 0:
+        return (intro + body)[:max(room, 0)]
+    half = spare // 2
+    start = body[:half]
     words = {w.casefold() for w in re.findall(r"[A-Za-z][\w'-]{3,}|\d{3,}", goal)} - _COMMON
     scored = []
     for i, line in enumerate(body.splitlines()):
@@ -204,14 +213,16 @@ def digest(page: Page, goal: str, room: int) -> str:
         if hits:
             scored.append((-hits, i, line[:300]))
     keep, used = [], 0
+    line_budget = spare - len(start)
     for _, i, line in sorted(scored)[:200]:
-        if used + len(line) > left // 2:
+        rendered = f"{i}: {line}"
+        extra = len(rendered) + (1 if keep else 0)
+        if used + extra > line_budget:
             break
-        keep.append((i, line))
-        used += len(line) + 8
-    lines = "\n".join(f"{i}: {line}" for i, line in sorted(keep))
-    return (f"{head}\n--- start of text\n{body[:left // 2]}\n--- [cut: {len(body)} chars in all] lines sharing words "
-            f"with the question (line number: text)\n{lines}")
+        keep.append((i, rendered))
+        used += extra
+    lines = "\n".join(rendered for _, rendered in sorted(keep))
+    return f"{intro}{start}{bridge}{lines}"
 
 
 def normal(value: Any) -> Any:

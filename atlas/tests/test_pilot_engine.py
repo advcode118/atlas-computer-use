@@ -763,3 +763,18 @@ def test_a_page_lists_its_controls_only_when_the_question_needs_steps():
     assert "text #q 'Find a title'" in shown or "input #q 'Find a title'" in shown
     assert "options=['Small', 'Large']" in shown and "'Load more'" in shown and "token" not in shown
     assert "controls" not in digest(page, "Return the words shown.", 5000)
+
+
+def test_digest_of_a_huge_page_stays_inside_a_small_room():
+    """A megabyte of page text must be cut to the room. A short page is still shown whole."""
+    room = 400
+    body = (("alpha " + ("filler " * 40) + "\n") * 8_000)
+    assert len(body) >= 2_000_000
+    huge = Page("https://x.test/big", "https://x.test/big", 200, "text/plain", body)
+    shown = digest(huge, "How many times is alpha listed?", room)
+    assert len(shown) <= room
+    assert "alpha" in shown
+
+    short = Page("https://x.test/small", "https://x.test/small", 200, "text/plain", "keep-this-short-page")
+    whole = digest(short, "Where is keep-this-short-page?", room)
+    assert "keep-this-short-page" in whole
