@@ -157,6 +157,28 @@ def test_csv_ignores_a_utf8_bom():
     assert page.csv_rows() == [["name", "amount"], ["Ada", "42"]]
 
 
+def test_find_respects_limit_before_and_after_when_the_pattern_matches_many_times():
+    """A pattern that hits all over the page still returns only `limit` windows of `before`/`after`."""
+    left, right, gap = "L" * 30, "R" * 30, "G" * 80
+    piece = left + "NEEDLE" + right
+    text = gap.join([piece] * 12)
+    page = Page("https://example.test/a", "https://example.test/a", 200, "text/html",
+                "<html><body></body></html>", visible_text=text)
+    before, after, limit = 7, 11, 3
+    hits = page.find("NEEDLE", before=before, after=after, limit=limit)
+    window = ("L" * before) + "NEEDLE" + ("R" * after)
+    assert hits == [window, window, window]
+    assert "".join(hits) != text
+    assert len("".join(hits)) < len(text)
+
+    dense = Page("https://example.test/b", "https://example.test/b", 200, "text/html",
+                 "<html><body></body></html>", visible_text="ab" * 5000)
+    exact = dense.find("ab", before=0, after=0, limit=4)
+    assert exact == ["ab", "ab", "ab", "ab"]
+    assert "".join(exact) != dense.text
+    assert len(dense.find("ab")) == 5
+
+
 def test_thin_script_built_page_uses_the_browser_path(monkeypatch):
     url = "https://thin.test/"
     calls = {"plain": [], "rendered": []}
