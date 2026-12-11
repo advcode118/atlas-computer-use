@@ -285,8 +285,24 @@ class MemoryStore:
             ).fetchone()
         return _map_record(saved, content_hash)
 
+    def recent_failures(self, site: str, limit: int = 5) -> list[dict[str, str]]:
+        """Newest failures for one site. Id and reason only; stored bodies stay out."""
+        host = (site or "").strip().lower()
+        if not host:
+            return []
+        capped = min(5, max(0, int(limit)))
+        with self._lock:
+            rows = self._db.execute(
+                """SELECT failure_id, reason FROM failures
+                   WHERE lower(site) = ?
+                   ORDER BY created_at DESC, rowid DESC
+                   LIMIT ?""",
+                (host, capped),
+            ).fetchall()
+        return [{"id": row["failure_id"], "reason": str(row["reason"] or "")[:500]} for row in rows]
+
     def get_site_map(self, site: str) -> dict[str, Any]:
-        """Latest page notes for a site, each marked stale when a later visit hashed differently."""
+        """Latest page notes for a site, plus up to five recent failure ids and reasons."""
         with self._lock:
             rows = self._db.execute(
                 """SELECT m.* FROM maps m
@@ -314,6 +330,7 @@ class MemoryStore:
                 {"skill_id": row["skill_id"], "version": row["version"], "name": row["name"], "intent": row["intent"]}
                 for row in skills
             ],
+            "failures": self.recent_failures(site),
         }
 
     def add_trace(self, kind: str, body: dict[str, Any], trace_id: str | None = None) -> str:

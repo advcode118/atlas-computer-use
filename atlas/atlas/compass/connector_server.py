@@ -80,7 +80,7 @@ def create_server(connector: Connector) -> Any:
 
     def page_act(
         session_id: Annotated[str, Field(description="Session id from session_open.")],
-        action: Annotated[str, Field(description="click, type, select, navigate, or wait.")],
+        action: Annotated[str, Field(description="click, type, select, navigate, wait, or close.")],
         ref: Annotated[str, Field(description="Element ref such as e3 from the latest view.")] = "",
         text: Annotated[str, Field(description="Text to type, or text to wait for.")] = "",
         url: Annotated[str, Field(description="Address for navigate.")] = "",
@@ -126,11 +126,11 @@ def create_server(connector: Connector) -> Any:
     tools = [
         (session_open, "session_open", "Open a page and return a compact view with element refs. No raw HTML."),
         (page_read, "page_read", "Re-read the open page. Returns the same compact view."),
-        (page_act, "page_act", "Click, type, select, navigate, or wait, then re-read the page. Refuses purchases and bookings."),
+        (page_act, "page_act", "Click, type, select, navigate, wait, or close. Close ends the session. Refuses purchases and bookings."),
         (save_skill, "save_skill", "Save the steps for this site as a versioned skill. Inputs are {{slots}}. Does not store an answer."),
         (find_skill, "find_skill", "Find saved skills for a site and a question. Does not run them and does not guess an answer."),
         (run_skill, "run_skill", "Run a skill on the live page with new inputs. Returns the answer plus evidence, or unsure."),
-        (get_site_map, "get_site_map", "Latest remembered pages and skill names for a site. Stale when the page hash changed."),
+        (get_site_map, "get_site_map", "Latest remembered pages, skill names, and up to five recent failures for a site."),
         (report_failure, "report_failure", "Record a known failure or an unsure case for a site."),
         (trace_get, "trace_get", "Fetch one run trace by id. The body is capped."),
     ]

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 
 import httpx
@@ -175,6 +176,122 @@ def test_the_view_is_capped(tmp_path):
     read = connector.page_read(opened["session_id"])
     assert read["view"].endswith("... truncated")
     assert len(read["view"]) <= 6000 + len("\n... truncated")
+
+
+def test_a_password_value_stays_out_of_the_compact_view(tmp_path):
+    from atlas.compass.connector import _SNAPSHOT_JS, format_view
+
+    secret = "p@ss-value-should-not-leak"
+    compact = " ".join(_SNAPSHOT_JS.split())
+    assert "password ? ''" in compact
+    assert "el.getAttribute('placeholder') || el.value" not in compact
+    view, _refs = format_view("https://quotes.toscrape.com/login", "Login", [
+        {"role": "textbox", "name": "Username", "nth": 0, "type": "text"},
+        {"role": "textbox", "name": secret, "nth": 0, "type": "password"},
+    ])
+    assert secret not in view
+    assert "Username" in view
+
+    connector, pages, _store = _connector(tmp_path)
+    opened = connector.session_open("https://quotes.toscrape.com/")
+    page = pages.pages[opened["session_id"]]
+    page["text"] = "a login form"
+    page["nodes"] = [
+        {"role": "textbox", "name": "Username", "nth": 0, "type": "text"},
+        {"role": "textbox", "name": secret, "nth": 0, "type": "password"},
+    ]
+    read = connector.page_read(opened["session_id"])
+    assert read["ok"] is True
+    assert secret not in read["view"]
+    assert "Username" in read["view"]
+    mapped = connector.get_site_map("quotes.toscrape.com")
+    assert secret not in json.dumps(mapped)
+
+
+def test_close_ends_the_session_and_a_later_read_is_an_error(tmp_path):
+    connector, pages, _store = _connector(tmp_path)
+    opened = connector.session_open("https://quotes.toscrape.com/")
+    closed = connector.page_act(opened["session_id"], "close")
+    assert closed["ok"] is True
+    assert closed["closed"] is True
+    assert opened["session_id"] not in pages.pages
+    later = connector.page_read(opened["session_id"])
+    assert later["ok"] is False
+    assert later["error"]
+
+
+def test_site_map_includes_five_recent_failures_without_bodies(tmp_path):
+    connector, _pages, store = _connector(tmp_path)
+    blob = "BODYDATA" * 800
+    for index in range(6):
+        store.report_failure(
+            site="quotes.toscrape.com", intent="count the quotes", reason=f"missed-{index}",
+            body={"blob": blob},
+        )
+    store.report_failure(site="other.example", intent="other", reason="other-site", body={"blob": blob})
+    found = connector.get_site_map("https://quotes.toscrape.com/tag/friendship/")
+    failures = found["failures"]
+    assert [item["reason"] for item in failures] == [f"missed-{index}" for index in range(5, 0, -1)]
+    encoded = json.dumps(failures)
+    assert "BODYDATA" not in encoded
+    assert "other-site" not in encoded
+    assert all(set(item) == {"id", "reason"} for item in failures)
+    assert len(store.recent_failures("quotes.toscrape.com", limit=100)) == 5
+
+
+def test_run_skill_does_not_echo_an_input_missing_from_the_page(tmp_path):
+    connector, pages, _store = _connector(tmp_path)
+    secret = "echo-token-not-on-page"
+
+    def echo(_session_id, _role, name):
+        return name
+
+    pages.read_role = echo
+    opened = connector.session_open("https://quotes.toscrape.com/")
+    text_skill = connector.save_skill(
+        session_id=opened["session_id"], name="read-heading", intent="read a heading from the page",
+        inputs=[{"name": "needle"}],
+        steps=[
+            {"op": "goto", "url": "https://quotes.toscrape.com/"},
+            {"op": "read_text", "role": "heading", "name": "{{needle}}"},
+        ],
+    )
+    text_result = connector.run_skill(text_skill["skill_id"], {"needle": secret})
+    assert text_result["status"] == "unsure"
+    assert "answer" not in text_result
+    assert secret not in json.dumps(text_result)
+
+    match_skill = connector.save_skill(
+        session_id=opened["session_id"], name="match-heading", intent="match a heading on the page",
+        inputs=[{"name": "needle"}],
+        steps=[
+            {"op": "goto", "url": "https://quotes.toscrape.com/"},
+            {"op": "read_match", "pattern": "{{needle}}"},
+        ],
+    )
+    match_result = connector.run_skill(match_skill["skill_id"], {"needle": secret})
+    assert match_result["status"] == "unsure"
+    assert "answer" not in match_result
+    assert secret not in json.dumps(match_result)
+
+
+def test_a_live_count_is_an_answer_when_the_page_has_text(tmp_path):
+    connector, _pages, _store = _connector(tmp_path)
+    opened = connector.session_open("https://quotes.toscrape.com/")
+    saved = connector.save_skill(
+        session_id=opened["session_id"], name="tag-count", intent="how many quotes are on the page",
+        inputs=[{"name": "tag"}],
+        steps=[
+            {"op": "goto", "url": "https://quotes.toscrape.com/tag/{{tag}}/"},
+            {"op": "count", "selector": ".quote"},
+        ],
+    )
+    counted = connector.run_skill(saved["skill_id"], {"tag": "other"})
+    assert counted["status"] == "answer"
+    assert counted["answer"] == "0"
+    same_digits = connector.run_skill(saved["skill_id"], {"tag": "0"})
+    assert same_digits["status"] == "answer"
+    assert same_digits["answer"] == "0"
 
 
 def test_a_nested_quantifier_is_refused_and_a_page_pattern_is_kept():

@@ -100,15 +100,21 @@ def render_template(template: str, inputs: dict[str, str]) -> str:
     return rendered
 
 
+def _site_key(site: str) -> str:
+    return (site or "").lower().removeprefix("https://").removeprefix("http://").split("/")[0]
+
+
 def format_view(url: str, title: str, nodes: list[dict[str, Any]]) -> tuple[str, dict[str, dict[str, Any]]]:
     lines = [f"url: {url}", f"title: {title}"]
     refs: dict[str, dict[str, Any]] = {}
     for index, node in enumerate(nodes[:MAX_NODES], start=1):
         ref = f"e{index}"
-        name = " ".join(str(node.get("name") or "").split())[:NAME_CAP]
+        kind = str(node.get("type") or "")
+        # Password values used to arrive in `name` via el.value. Never show that text.
+        name = "" if kind.lower() == "password" else " ".join(str(node.get("name") or "").split())[:NAME_CAP]
         role = str(node.get("role") or "generic")
         lines.append(f"{ref} {role} {name!r}")
-        refs[ref] = {"role": role, "name": name, "nth": int(node.get("nth") or 0), "type": node.get("type") or ""}
+        refs[ref] = {"role": role, "name": name, "nth": int(node.get("nth") or 0), "type": kind}
     text = "\n".join(lines)
     if len(text) > VIEW_CAP:
         text = text[:VIEW_CAP] + "\n... truncated"
@@ -286,13 +292,19 @@ def _with_nth(nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 _SNAPSHOT_JS = """
 () => {
-  const take = (el) => (el.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.value || '')
-    .replace(/\\s+/g, ' ').trim().slice(0, 80);
+  const take = (el) => {
+    const type = String(el.getAttribute('type') || el.type || '').toLowerCase();
+    const password = String(el.tagName || '').toUpperCase() === 'INPUT' && type === 'password';
+    const labeled = el.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '';
+    const value = password ? '' : (typeof el.value === 'string' ? el.value : '');
+    return String(labeled || value).replace(/\\s+/g, ' ').trim().slice(0, 80);
+  };
   const nodes = [];
   for (const el of document.querySelectorAll('a,button,input,select,textarea,h1,h2,h3,label')) {
     const box = el.getBoundingClientRect();
     if (box.width < 1 || box.height < 1) continue;
-    nodes.push({tag: el.tagName.toLowerCase(), type: (el.getAttribute('type') || '').toLowerCase(), name: take(el)});
+    const fieldType = String(el.getAttribute('type') || el.type || '').toLowerCase();
+    nodes.push({tag: el.tagName.toLowerCase(), type: fieldType, name: take(el)});
     if (nodes.length >= 40) break;
   }
   const text = document.body ? document.body.innerText.slice(0, 20000) : '';
@@ -338,6 +350,11 @@ class Connector:
 
     def page_act(self, session_id: str, action: str, ref: str = "", text: str = "", url: str = "", option: str = "") -> dict[str, Any]:
         try:
+            if action == "close":
+                self.pages.close(session_id)
+                with self._lock:
+                    self._refs.pop(session_id, None)
+                return {"ok": True, "session_id": session_id, "closed": True}
             target = self._ref(session_id, ref) if ref else None
             if action == "click":
                 if target is None:
@@ -364,7 +381,7 @@ class Connector:
             elif action == "wait":
                 self.pages.wait_text(session_id, text)
             else:
-                return {"ok": False, "error": "action must be click, type, select, navigate, or wait"}
+                return {"ok": False, "error": "action must be click, type, select, navigate, wait, or close"}
             return self._view(session_id, record_map=True)
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "error": _short(exc)}
@@ -406,8 +423,7 @@ class Connector:
         return {"ok": True, "skill_id": saved["skill_id"], "version": saved["version"], "site": site}
 
     def find_skill(self, site: str, intent: str) -> dict[str, Any]:
-        host = site.lower().removeprefix("https://").removeprefix("http://").split("/")[0]
-        return {"ok": True, "skills": self.store.find_skills(host, intent)}
+        return {"ok": True, "skills": self.store.find_skills(_site_key(site), intent)}
 
     def run_skill(self, skill_id: str, inputs: dict[str, str]) -> dict[str, Any]:
         """Replay steps on a fresh page. Unsure beats a remembered answer."""
@@ -435,6 +451,8 @@ class Connector:
             snap = self.pages.snapshot(session_id)
             page_text = snap.get("text") or ""
             page_hash = content_hash(page_text)
+            if kind != "count" and answer is not None and _echoed_input(answer, values, page_text):
+                answer = None
             if answer is None or not _grounded(answer, page_text, kind):
                 self.store.note_skill_check(skill_id, "unsure", page_hash)
                 self.store.save_map(
@@ -463,13 +481,12 @@ class Connector:
                     session_id = ""
 
     def get_site_map(self, site: str) -> dict[str, Any]:
-        host = site.lower().removeprefix("https://").removeprefix("http://").split("/")[0]
-        found = self.store.get_site_map(host)
+        found = self.store.get_site_map(_site_key(site))
         found["ok"] = True
         return found
 
     def report_failure(self, site: str, intent: str, reason: str) -> dict[str, Any]:
-        saved = self.store.report_failure(site=site, intent=intent[:2000], reason=reason[:500], body={})
+        saved = self.store.report_failure(site=_site_key(site), intent=intent[:2000], reason=reason[:500], body={})
         saved["ok"] = True
         return saved
 
@@ -551,7 +568,11 @@ class Connector:
         with self._lock:
             self._refs[session_id] = refs
         if record_map:
-            names = [node["name"] for node in (snap.get("nodes") or [])]
+            names = [
+                " ".join(str(node.get("name") or "").split())[:NAME_CAP]
+                for node in (snap.get("nodes") or [])
+                if str(node.get("type") or "").lower() != "password" and str(node.get("name") or "").strip()
+            ]
             text = snap.get("text") or ""
             self.store.save_map(
                 site=_host(snap["url"]),
@@ -565,6 +586,19 @@ class Connector:
     def _ref(self, session_id: str, ref: str) -> dict[str, Any] | None:
         with self._lock:
             return dict(self._refs.get(session_id, {}).get(ref) or {}) or None
+
+
+def _echoed_input(answer: str, values: dict[str, str], page_text: str) -> bool:
+    """A read step handed back an input that the live page does not contain."""
+    folded = " ".join(answer.split())
+    if not folded:
+        return False
+    hay = " ".join(page_text.split()).casefold()
+    for raw in values.values():
+        candidate = " ".join(str(raw).split())
+        if candidate and candidate.casefold() == folded.casefold() and candidate.casefold() not in hay:
+            return True
+    return False
 
 
 def _grounded(answer: str, page_text: str, kind: str) -> bool:
