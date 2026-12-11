@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from atlas.compass import pilot as pilot_mod
 from atlas.compass import progrun
 from atlas.compass.pageweb import NeedsApproval, Page, Web
 from atlas.compass.pilot import Pilot, Programs, digest, goal_urls
@@ -218,6 +219,35 @@ def test_the_second_solver_starts_after_the_first_with_the_same_opening(pilot_se
     (t1, first), (t2, second) = seen
     assert first == second
     assert t2 - t1 > 0.5
+
+
+def test_head_start_is_0_6_and_together_starts_the_second_call_only_after_it(monkeypatch):
+    """A fake clock: sleep moves time, and the second call is submitted only after that."""
+    assert pilot_mod.HEAD_START_S == 0.6
+
+    clock = {"now": 0.0}
+    starts = []
+
+    def sleep(seconds):
+        assert seconds == pilot_mod.HEAD_START_S
+        assert len(starts) == 1
+        clock["now"] += seconds
+
+    monkeypatch.setattr(pilot_mod.time, "sleep", sleep)
+    real_submit = pilot_mod.concurrent.futures.ThreadPoolExecutor.submit
+
+    def submit(self, fn, *args, **kwargs):
+        starts.append(clock["now"])
+        return real_submit(self, fn, *args, **kwargs)
+
+    monkeypatch.setattr(pilot_mod.concurrent.futures.ThreadPoolExecutor, "submit", submit)
+
+    ran = []
+    Pilot._together([(ran.append, "first"), (ran.append, "second")], apart=pilot_mod.HEAD_START_S)
+
+    assert starts == [0.0, 0.6]
+    assert starts[1] - starts[0] == pytest.approx(pilot_mod.HEAD_START_S, abs=1e-9)
+    assert sorted(ran) == ["first", "second"]
 
 
 def test_disagreement_that_converges_completes(pilot_server, tmp_path):
