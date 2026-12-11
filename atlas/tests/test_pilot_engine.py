@@ -8,7 +8,7 @@ import pytest
 
 from atlas.compass import progrun
 from atlas.compass.pageweb import NeedsApproval, Page, Web
-from atlas.compass.pilot import Pilot, Programs, digest, goal_urls
+from atlas.compass.pilot import Pilot, Programs, controls, digest, goal_urls
 
 
 # ---------------------------------------------------------------------- progrun
@@ -391,3 +391,14 @@ def test_a_page_lists_its_controls_only_when_the_question_needs_steps():
     assert "text #q 'Find a title'" in shown or "input #q 'Find a title'" in shown
     assert "options=['Small', 'Large']" in shown and "'Load more'" in shown and "token" not in shown
     assert "controls" not in digest(page, "Return the words shown.", 5000)
+
+
+def test_controls_and_digest_list_three_select_option_labels():
+    page = Page("https://x.test/", "https://x.test/", 200, "text/html", """
+        <select id=shade name=shade aria-label=Shade>
+          <option>Amber</option><option>Cobalt</option><option>Umber</option>
+        </select>""")
+    listed = controls(page)
+    assert "options=['Amber', 'Cobalt', 'Umber']" in listed
+    shown = digest(page, "Choose a shade from the drop down.", 5000)
+    assert "options=['Amber', 'Cobalt', 'Umber']" in shown
