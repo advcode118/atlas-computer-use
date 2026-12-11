@@ -368,7 +368,8 @@ class Pilot:
         prefetch_until = min(deadline - 1.0, time.monotonic() + 5.0)
         for t in threads:
             t.join(timeout=max(0.0, prefetch_until - time.monotonic()))
-        run = progrun.run(saved["program"], web, timeout_s=min(90.0, max(1.0, deadline - time.monotonic())))
+        left = max(0.0, deadline - time.monotonic())
+        run = progrun.run(saved["program"], web, timeout_s=min(90.0, left))
         if run.has_value:
             for url in goal_urls(goal)[:12]:  # the pages the goal names are part of the visit even if unused
                 _quiet(web.get, url)

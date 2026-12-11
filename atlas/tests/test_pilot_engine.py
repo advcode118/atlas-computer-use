@@ -2,6 +2,7 @@
 import http.server
 import threading
 import time
+from concurrent.futures import Future
 from types import SimpleNamespace
 
 import pytest
@@ -625,6 +626,14 @@ def test_goal_urls_follow_hosts_paths_punctuation_parentheses_and_file_names():
     assert goal_urls("On example.com find git-2.10.0.tar.xz and redis-7.0.0.tar.bz2.") == ["https://example.com"]
     assert goal_urls("Open example.com then (/alpha).") == ["https://example.com/alpha"]
     assert goal_urls("Open www.example.co.uk and www.example.co.uk/path") == ["https://www.example.co.uk/path"]
+
+
+def test_a_finished_fetch_is_still_readable_when_the_deadline_has_passed():
+    page = Page("https://example.test/a", "https://example.test/a", 200, "text/html", "<p>Alpha</p>")
+    done = Future()
+    done.set_result(page)
+    web = Web("open https://example.test/a", deadline=time.monotonic() - 1, cache={"https://example.test/a": done})
+    assert "Alpha" in web.get("https://example.test/a").text
 
 
 def test_a_page_lists_its_controls_only_when_the_question_needs_steps():

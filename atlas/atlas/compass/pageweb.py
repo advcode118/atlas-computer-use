@@ -236,7 +236,11 @@ class Web:
                 with self._cache_lock:
                     self._cache.pop(key, None)
                 future.set_exception(exc)
-        page = future.result(timeout=self._left(60.0))
+        # A page that is already open is still evidence. Starting a new fetch is not.
+        if not mine and future.done():
+            page = future.result()
+        else:
+            page = future.result(timeout=self._left(60.0))
         return self._log(page)
 
     def get_many(self, urls, render: bool = False, wait_for: str = "") -> list[Page]:
