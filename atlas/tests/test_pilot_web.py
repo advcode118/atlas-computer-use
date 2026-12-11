@@ -136,6 +136,19 @@ def test_page_text_skips_script_and_hidden_content_and_joins_table_cells():
     assert page.text == "visible intro\nleft | right\nbottom left | bottom right"
 
 
+def test_ordered_list_shows_all_three_item_texts_in_page_text():
+    page = html_page("""
+        <html><body>
+          <ol>
+            <li>alpha</li>
+            <li>beta</li>
+            <li>gamma</li>
+          </ol>
+        </body></html>
+    """)
+    assert page.text == "alpha\nbeta\ngamma"
+
+
 def test_links_resolve_against_base_href():
     page = html_page("""
         <html><head><base href="https://cdn.example.test/root/"></head><body>
