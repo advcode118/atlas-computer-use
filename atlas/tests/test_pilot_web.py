@@ -31,6 +31,11 @@ class FormHandler(http.server.BaseHTTPRequestHandler):
                             "document.body.append('shown')\">Show</button></body></html>")
         elif self.path == "/late":
             self._send(200, "<html><body><script>setTimeout(()=>document.body.append('arrived at last'),900)</script></body></html>")
+        elif self.path == "/inject":
+            # Enough static text that a plain read looks finished; the asked-for words arrive later.
+            self._send(200, "<html><body><p>" + "steady " * 120 + "</p>"
+                            "<script>setTimeout(()=>{document.body.append(' late marker qx7');"
+                            "fetch('/injected',{method:'POST'})},700)</script></body></html>")
         elif self.path == "/selfsend":
             self._send(200, "<html><body><p>" + "text " * 60 + "</p><script>setTimeout(()=>fetch('/obscure',{method:'POST'}),2000)"
                             "</script></body></html>")
@@ -269,6 +274,24 @@ def test_waiting_for_words_returns_the_page_once_they_show(form_server):
         session = web.browser(form_server.url + "/late")
         session.wait_for("never here", 300)
     web.close()
+
+
+def test_get_wait_for_keeps_looking_until_delayed_words_appear(form_server):
+    """A plain-looking page injects the words after a short delay. Keep looking until they show or the deadline."""
+    warm = Web(f"open {form_server.url}/form")
+    warm.get(form_server.url + "/form")
+    warm.close()
+    web = Web(f"open {form_server.url}/inject", deadline=time.monotonic() + 12)
+    try:
+        started = time.monotonic()
+        page = web.get(form_server.url + "/inject", wait_for="late marker qx7")
+        elapsed = time.monotonic() - started
+        assert page.rendered and "late marker qx7" in page.text
+        assert elapsed < 12
+        with form_server.server.lock:
+            assert any(path == "/injected" for path, _body in form_server.server.posts)
+    finally:
+        web.close()
 
 
 def test_wait_for_takes_any_selector_but_only_a_visible_match(form_server):
