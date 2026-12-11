@@ -383,6 +383,14 @@ def test_goal_urls_follow_hosts_paths_punctuation_parentheses_and_file_names():
     assert goal_urls("Open www.example.co.uk and www.example.co.uk/path") == ["https://www.example.co.uk/path"]
 
 
+def test_the_same_url_named_twice_is_returned_once():
+    assert goal_urls("Open https://example.com/alpha and https://example.com/alpha") == [
+        "https://example.com/alpha"]
+    assert goal_urls("Open example.com/alpha and example.com/alpha") == ["https://example.com/alpha"]
+    assert goal_urls("Open https://example.com/alpha and example.com/alpha") == ["https://example.com/alpha"]
+    assert goal_urls("On example.com open /alpha and /alpha") == ["https://example.com/alpha"]
+
+
 def test_a_page_lists_its_controls_only_when_the_question_needs_steps():
     page = Page("https://x.test/", "https://x.test/", 200, "text/html", """
         <label for=q>Find a title</label><input id=q><input type=hidden name=token>
