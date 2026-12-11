@@ -25,6 +25,7 @@ def test_placeholder_lines_are_only_the_stand_in_itself():
     assert _placeholder_line("Name\t—")
     assert _placeholder_line("Name\tLoading")
     assert not _placeholder_line("Name\t0")
+    assert not _placeholder_line("Name\t.")
     assert not _placeholder_line("Name\tAlpha")
 
 
@@ -112,11 +113,20 @@ class _SwapHandler(http.server.BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        body = (
-            "<html><body><p>" + ("word " * 80) + "</p><p id=slot>Loading</p>"
-            "<script>setTimeout(() => { document.getElementById('slot').textContent = 'Fetched' }, 400)"
-            "</script></body></html>"
-        ).encode()
+        words = "<p>" + ("word " * 80) + "</p>"
+        if self.path.startswith("/cell"):
+            body = (
+                "<html><body>" + words + "<table><tr><td>Name</td><td id=slot>—</td></tr></table>"
+                "<script>setTimeout(() => { document.getElementById('slot').textContent = 'Fetched' }, 400)"
+                "</script></body></html>"
+            )
+        else:
+            body = (
+                "<html><body>" + words + "<p id=slot>Loading</p>"
+                "<script>setTimeout(() => { document.getElementById('slot').textContent = 'Fetched' }, 400)"
+                "</script></body></html>"
+            )
+        body = body.encode()
         self.send_response(200)
         self.send_header("content-type", "text/html; charset=utf-8")
         self.send_header("content-length", str(len(body)))
@@ -135,6 +145,9 @@ def test_a_rendered_page_is_read_after_the_same_length_swap():
         assert page.rendered
         assert "Fetched" in page.text
         assert all(line.strip() != "Loading" for line in page.text.splitlines())
+        cell = web.get(url.rsplit("/", 1)[0] + "/cell", render=True)
+        assert "Fetched" in cell.text
+        assert "—" not in cell.text
     finally:
         web.close()
         server.shutdown()

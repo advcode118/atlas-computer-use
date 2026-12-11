@@ -453,7 +453,7 @@ def _stays(tab, what: str, most_s: float, busy: set | None = None) -> None:
             raise PageError(f"{what!r} did not stay on {tab.url}")
 
 
-# A whole line that is only a stand-in. A later script often replaces it with the real value.
+# A whole line, or one tab-separated cell, that is only a stand-in. A later script often replaces it.
 # A real zero is not included: waiting would let a live counter overwrite a true 0.
 # An ellipsis is three dots or the ellipsis character. A single period is a sentence, not a placeholder.
 _PLACEHOLDER_LINE = re.compile(
@@ -468,7 +468,7 @@ def _placeholder_line(text: str) -> bool:
     ``Label\\t—`` rather than a line of its own.
     """
     for line in (text or "").splitlines():
-        for cell in re.split(r"\t+", line.strip()):
+        for cell in line.split("\t"):
             if _PLACEHOLDER_LINE.fullmatch(cell.strip()):
                 return True
     return False
