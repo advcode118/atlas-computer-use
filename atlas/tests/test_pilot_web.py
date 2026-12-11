@@ -29,6 +29,12 @@ class FormHandler(http.server.BaseHTTPRequestHandler):
         if self.path == "/counted":
             self._send(200, "<html><body><button id=show onclick=\"fetch('/g/collect',{method:'POST',body:'x'});"
                             "document.body.append('shown')\">Show</button></body></html>")
+        elif self.path == "/beaconed":
+            self._send(200, "<html><body><p>visible answer</p><script>"
+                            "fetch('/beacon',{method:'POST',body:'ping'});"
+                            "fetch('/g/collect',{method:'POST',body:'x'});"
+                            "try{navigator.sendBeacon('/pixel.gif','z')}catch(e){}"
+                            "</script><p>" + "text " * 60 + "</p></body></html>")
         elif self.path == "/late":
             self._send(200, "<html><body><script>setTimeout(()=>document.body.append('arrived at last'),900)</script></body></html>")
         elif self.path == "/selfsend":
@@ -66,6 +72,8 @@ class FormHandler(http.server.BaseHTTPRequestHandler):
             self._send(200, "<html><body><h1>Results for the query</h1></body></html>")
         elif self.path == "/commit":
             self._send(200, "<html><body>committed</body></html>")
+        elif self.path in ("/beacon", "/g/collect", "/pixel.gif"):
+            self._send(200, "<html><body>BEACON-BODY-NOT-A-PAGE</body></html>")
         else:
             self._send(404, "not here")
 
@@ -277,6 +285,25 @@ def test_browser_session_blocks_non_search_post_but_allows_a_search_post(form_se
         assert "Results for the query" in page.text
         with form_server.server.lock:
             assert any(path == "/search" and "q=Alice" in body for path, body in form_server.server.posts)
+    finally:
+        session.close()
+        web.close()
+
+
+def test_a_statistics_beacon_posted_while_the_page_loads_is_not_sent_or_kept(form_server):
+    web = Web(f"open {form_server.url}/beaconed")
+    session = web.browser(form_server.url + "/beaconed")
+    try:
+        time.sleep(0.4)
+        page = session.page()
+        assert "visible answer" in page.text
+        assert "BEACON-BODY-NOT-A-PAGE" not in page.evidence
+        assert not web.blocked
+        with form_server.server.lock:
+            assert form_server.server.posts == []
+        assert web.opened
+        assert all(p.url.rstrip("/").endswith("/beaconed") and p.asked.rstrip("/").endswith("/beaconed")
+                   for p in web.opened)
     finally:
         session.close()
         web.close()
