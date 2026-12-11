@@ -150,6 +150,17 @@ def test_links_resolve_against_base_href():
     ]
 
 
+def test_links_drop_mailto_and_tel_and_keep_https():
+    page = html_page("""
+        <html><body>
+          <a href="mailto:ada@example.test">Email Ada</a>
+          <a href="tel:+1-555-0100">Call Ada</a>
+          <a href="https://example.test/keep">Keep</a>
+        </body></html>
+    """)
+    assert page.links == [("Keep", "https://example.test/keep")]
+
+
 def test_csv_ignores_a_utf8_bom():
     page = Page("https://example.test/data.csv", "https://example.test/data.csv", 200,
                 "text/csv", "\ufeffname,amount\nAda,42\n")
