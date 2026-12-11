@@ -56,7 +56,7 @@ Rules for solve:
 - Use assert for what you rely on (the right table, the right heading, the expected kind of row) so a changed page fails instead of giving a wrong answer.
 - Follow the question's wording literally: what is included, units, rounding, order, spelling "as shown". Copy names exactly as the page shows them. Give numbers as JSON numbers unless the question says otherwise. Give dates in the asked form; if it names none, as YYYY-MM-DD.
 - Copy a name, title, heading, or label in the page's own spelling and script, unless the question asks for a translation or itself names the wording to use.
-- When the question asks for one value, return that value, not a one-item list. When it asks for several, return a list. Copy a library, module, or package name as the page spells it.
+- When the question asks for one value, return that value, not a one-item list. When it asks for a list, or for more than one value, return a list even if only one item matches. Copy a library, module, or package name as the page spells it, unless the question names another form.
 - Each value is the plain thing asked for, not an object or a sentence. A name is the name itself: leave off numbering, catalogue codes, markup, units and surrounding words unless the question asks for them ("Oak", not "3. Oak tree section"). When the question itself names the things to choose between or to order, use its fullest name for each (not an abbreviation, not the page's longer title).
 - If something asked for does not exist on the site, prove it on the page (search result count, full listing) and return what the question says to return then.
 - Start the code with a comment `# reading:` that says in one or two lines how you read any wording that could be taken two ways.'''
