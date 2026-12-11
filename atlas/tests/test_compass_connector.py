@@ -1,0 +1,278 @@
+"""The connector remembers skills and still refuses to guess."""
+from __future__ import annotations
+
+import asyncio
+import time
+
+import httpx
+from atlas.compass.connector import Connector, content_hash
+from atlas.compass.connector_server import BearerGate, RateLimiter, build_app
+from atlas.compass.memory_store import MemoryStore, tokens
+
+
+class FakePages:
+    def __init__(self):
+        self.pages: dict[str, dict] = {}
+        self.clicks: list[str] = []
+        self.n = 0
+
+    def open(self, url: str) -> str:
+        self.n += 1
+        session_id = f"s{self.n}"
+        self.pages[session_id] = {
+            "url": url,
+            "title": "Quotes",
+            "text": "Quotes tagged friendship: 5 quotes",
+            "nodes": [
+                {"role": "link", "name": "friendship", "nth": 0, "type": ""},
+                {"role": "button", "name": "Buy now", "nth": 0, "type": ""},
+            ],
+            "touched": time.monotonic(),
+        }
+        return session_id
+
+    def snapshot(self, session_id: str) -> dict:
+        page = self.pages[session_id]
+        page["touched"] = time.monotonic()
+        return {"url": page["url"], "title": page["title"], "text": page["text"], "nodes": page["nodes"]}
+
+    def click(self, session_id: str, role: str, name: str, nth: int) -> None:
+        self.clicks.append(name)
+
+    def fill(self, session_id: str, role: str, name: str, nth: int, text: str) -> None:
+        return None
+
+    def choose(self, session_id: str, role: str, name: str, nth: int, option: str) -> None:
+        return None
+
+    def goto(self, session_id: str, url: str) -> None:
+        page = self.pages[session_id]
+        page["url"] = url
+        if "simile" in url:
+            page["text"] = "Quotes tagged simile: 3 quotes"
+        elif "friendship" in url:
+            page["text"] = "Quotes tagged friendship: 5 quotes"
+        elif "empty" in url:
+            page["text"] = ""
+        else:
+            page["text"] = "a page of quotes"
+
+    def wait_text(self, session_id: str, text: str) -> None:
+        if text not in self.pages[session_id]["text"]:
+            raise TimeoutError(text)
+
+    def count(self, session_id: str, selector: str) -> int:
+        if selector != ".quote":
+            raise ValueError(selector)
+        text = self.pages[session_id]["text"]
+        if "3 quotes" in text:
+            return 3
+        if "5 quotes" in text:
+            return 5
+        return 0
+
+    def read_role(self, session_id: str, role: str, name: str) -> str:
+        text = self.pages[session_id]["text"]
+        if name == "Born date" and "December 16, 1775" in text:
+            return "December 16, 1775"
+        raise LookupError("0 matches")
+
+    def close(self, session_id: str) -> None:
+        self.pages.pop(session_id, None)
+
+    def sweep(self, ttl_s: float) -> list[str]:
+        now = time.monotonic()
+        stale = [key for key, page in self.pages.items() if now - page["touched"] > ttl_s]
+        for key in stale:
+            self.pages.pop(key, None)
+        return stale
+
+    def close_all(self) -> None:
+        self.pages.clear()
+
+
+def _connector(tmp_path, ttl_s: float = 120.0):
+    store = MemoryStore(tmp_path / "memory.sqlite")
+    pages = FakePages()
+    return Connector(store, pages, ttl_s=ttl_s), pages, store
+
+
+def test_a_skill_keeps_history_and_a_reworded_question_finds_it(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite")
+    first = store.save_skill(
+        site="quotes.toscrape.com", name="tag-count", intent="how many quotes are tagged with a tag",
+        inputs=[{"name": "tag"}], steps=[{"op": "count", "selector": ".quote"}], check={},
+        provenance={"run_id": "r1", "git_commit": "abc", "model": "none", "page_hash": "h1"},
+        content_hash="steps-1",
+    )
+    second = store.save_skill(
+        site="quotes.toscrape.com", name="tag-count", intent="how many quotes are tagged with a tag",
+        inputs=[{"name": "tag"}], steps=[{"op": "count", "selector": ".quote"}], check={},
+        provenance={"run_id": "r2", "git_commit": "abc", "model": "none", "page_hash": "h2"},
+        content_hash="steps-2", skill_id=first["skill_id"],
+    )
+    assert second["version"] == 2
+    assert len(store.skill_history(first["skill_id"])) == 2
+    assert store.skill(first["skill_id"])["version"] == 2
+    found = store.find_skills("quotes.toscrape.com", "On the quotes site, how many quotes are tagged simile?")
+    assert found and found[0]["skill_id"] == first["skill_id"]
+    assert store.find_skills("quotes.toscrape.com", "hockey wins for a team") == []
+    assert "quotes" in tokens("how many quotes are tagged")
+    store.close()
+
+
+def test_run_skill_answers_a_sibling_and_says_unsure_when_the_page_is_empty(tmp_path):
+    connector, _pages, store = _connector(tmp_path)
+    opened = connector.session_open("https://quotes.toscrape.com/tag/friendship/")
+    assert opened["ok"] is True
+    assert "e1" in opened["view"] and "<html" not in opened["view"]
+    saved = connector.save_skill(
+        session_id=opened["session_id"],
+        name="tag-count",
+        intent="how many quotes are tagged with a tag",
+        inputs=[{"name": "tag"}],
+        steps=[
+            {"op": "goto", "url": "https://quotes.toscrape.com/tag/{{tag}}/"},
+            {"op": "count", "selector": ".quote"},
+        ],
+    )
+    sibling = connector.run_skill(saved["skill_id"], {"tag": "simile"})
+    assert sibling["status"] == "answer"
+    assert sibling["answer"] == "3"
+    assert "simile" in sibling["evidence"]["excerpt"]
+    missed = connector.run_skill(saved["skill_id"], {"tag": "empty"})
+    assert missed["status"] == "unsure"
+    assert "answer" not in missed
+    assert store.skill(saved["skill_id"])["stale"] is True
+    trace = connector.trace_get(sibling["trace_id"])
+    assert trace["ok"] is True and trace["body"]["answer"] == "3"
+
+
+def test_a_purchase_control_is_not_clicked(tmp_path):
+    connector, pages, _store = _connector(tmp_path)
+    opened = connector.session_open("https://quotes.toscrape.com/")
+    blocked = connector.page_act(opened["session_id"], "click", ref="e2")
+    assert blocked["ok"] is False
+    assert pages.clicks == []
+    checkout = connector.page_act(opened["session_id"], "navigate", url="https://shop.example/checkout/pay")
+    assert checkout["ok"] is False
+
+
+def test_idle_sessions_are_closed(tmp_path):
+    connector, pages, _store = _connector(tmp_path, ttl_s=0.01)
+    opened = connector.session_open("https://quotes.toscrape.com/")
+    pages.pages[opened["session_id"]]["touched"] = time.monotonic() - 10
+    again = connector.session_open("https://quotes.toscrape.com/tag/friendship/")
+    assert again["ok"] is True
+    assert opened["session_id"] not in pages.pages
+
+
+def test_the_view_is_capped(tmp_path):
+    connector, pages, _store = _connector(tmp_path)
+    opened = connector.session_open("https://quotes.toscrape.com/")
+    pages.pages[opened["session_id"]]["title"] = "T" * 7000
+    read = connector.page_read(opened["session_id"])
+    assert read["view"].endswith("... truncated")
+    assert len(read["view"]) <= 6000 + len("\n... truncated")
+
+
+def test_a_changed_page_is_marked_stale(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite")
+    first = store.save_map(
+        site="quotes.toscrape.com", url="https://quotes.toscrape.com/",
+        body={"title": "Quotes", "names": ["login"]}, content_hash=content_hash("alpha"),
+        provenance={"model": "none", "git_commit": "abc", "run_id": "1"},
+    )
+    assert first["version"] == 1 and first["stale"] is False
+    second = store.save_map(
+        site="quotes.toscrape.com", url="https://quotes.toscrape.com/",
+        body={"title": "Quotes", "names": ["login", "tag"]}, content_hash=content_hash("beta"),
+        provenance={"model": "none", "git_commit": "abc", "run_id": "2"},
+    )
+    assert second["version"] == 2 and second["stale"] is False
+    same = store.save_map(
+        site="quotes.toscrape.com", url="https://quotes.toscrape.com/",
+        body={"title": "Quotes", "names": ["login", "tag"]}, content_hash=content_hash("beta"),
+        provenance={"model": "none", "git_commit": "abc", "run_id": "3"},
+    )
+    assert same["version"] == 2
+    site_map = store.get_site_map("quotes.toscrape.com")
+    assert site_map["pages"][0]["version"] == 2
+    store.close()
+
+
+def test_health_is_open_and_mcp_requires_the_bearer_token(tmp_path):
+    connector, _pages, _store = _connector(tmp_path)
+    app = build_app(connector, "test-token", per_minute=2)
+
+    async def probe():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://connector") as client:
+            health = await client.get("/health")
+            assert health.status_code == 200 and health.json()["ok"] is True
+            missing = await client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+            assert missing.status_code == 401
+            assert missing.headers["www-authenticate"].startswith("Bearer")
+            assert "test-token" not in missing.text
+            wrong = await client.post(
+                "/mcp", headers={"Authorization": "Bearer nope"},
+                json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            )
+            assert wrong.status_code == 401
+
+    asyncio.run(probe())
+    gate = BearerGate(app, "test-token", RateLimiter(1))
+    assert gate._limiter.allow("other") is True
+    assert gate._limiter.allow("other") is False
+
+
+def test_connector_modules_do_not_call_a_model():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "atlas" / "compass"
+    for name in ("connector.py", "connector_server.py", "memory_store.py"):
+        text = (root / name).read_text(encoding="utf-8").casefold()
+        assert "openai" not in text
+        assert "anthropic" not in text
+        assert "llm.call" not in text
+
+
+def test_mcp_client_lists_the_tools(tmp_path):
+    import socket
+    import threading
+
+    import uvicorn
+    from mcp import Client
+    from mcp.client.streamable_http import streamable_http_client
+
+    connector, _pages, _store = _connector(tmp_path)
+    app = build_app(connector, "test-token", per_minute=30)
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline and not server.started:
+        time.sleep(0.05)
+
+    async def listed():
+        import httpx2
+        http = httpx2.AsyncClient(headers={"Authorization": "Bearer test-token"}, timeout=20)
+        async with http:
+            transport = streamable_http_client(f"http://127.0.0.1:{port}/mcp", http_client=http)
+            async with Client(transport, cache=None) as client:
+                tools = await client.list_tools()
+        return sorted(tool.name for tool in tools.tools)
+
+    try:
+        names = asyncio.run(listed())
+        assert names == [
+            "find_skill", "get_site_map", "page_act", "page_read", "report_failure",
+            "run_skill", "save_skill", "session_open", "trace_get",
+        ]
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5)

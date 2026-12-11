@@ -14,6 +14,7 @@ mcp = ["mcp>=2.0,<3.0"]
 [project.scripts]
 atlas = "atlas.cli:main"
 atlas-mcp = "atlas.compass.mcp_server:main"
+atlas-compass-remote = "atlas.compass.connector_server:main"
 
 [build-system]
 requires = ["setuptools>=61"]
