@@ -739,6 +739,7 @@ class _StartDigestHTMLParser(HTMLParser):
         self._link_href = None
         self._link_text = []
         self._table = None
+        self._table_depth = 0
         self._row = None
         self._cell = None
         self._cell_header = False
@@ -804,16 +805,19 @@ class _StartDigestHTMLParser(HTMLParser):
             ordinal = sum(1 for row in self.tables) + 1
             self._table = {"headers": [], "sample_rows": [], "row_count": 0, "selector": path,
                            "index": ordinal - 1, "kv_rows": []}
+            self._table_depth = 1
+        elif tag == "table" and self._table is not None:
+            self._table_depth += 1
         elif tag == "dl" and self._dl is None and len(self.kv_tables) < 4:
             self._dl = {"selector": path, "rows": []}
         elif self._dl is not None and tag == "dt" and self._dt is None:
             self._dt, self._dt_text = tag, []
         elif self._dl is not None and tag == "dd" and self._dd is None:
             self._dd, self._dd_text = tag, []
-        elif self._table is not None and tag == "tr" and self._row is None:
+        elif self._table is not None and self._table_depth == 1 and tag == "tr" and self._row is None:
             self._table["row_count"] += 1
             self._row = []
-        elif self._row is not None and tag in ("th", "td") and self._cell is None:
+        elif self._table_depth == 1 and self._row is not None and tag in ("th", "td") and self._cell is None:
             self._cell = tag
             self._cell_header = tag == "th"
             self._cell_text = []
@@ -853,10 +857,10 @@ class _StartDigestHTMLParser(HTMLParser):
             if self._dl["rows"]:
                 self.kv_tables.append({**self._dl, "n_rows": len(self._dl["rows"])})
             self._dl = None
-        elif self._cell == tag and self._row is not None:
+        elif self._table_depth == 1 and self._cell == tag and self._row is not None:
             self._row.append((" ".join("".join(self._cell_text).split())[:100], self._cell_header))
             self._cell, self._cell_text = None, []
-        elif tag == "tr" and self._row is not None:
+        elif self._table_depth == 1 and tag == "tr" and self._row is not None:
             row = [text for text, _is_header in self._row]
             headers = [text for text, is_header in self._row if is_header]
             if len(self._row) == 2:
@@ -869,15 +873,17 @@ class _StartDigestHTMLParser(HTMLParser):
                 self._table["sample_rows"].append(row[:14])
             self._row = None
         elif tag == "table" and self._table is not None:
-            if any(self._table["headers"]) or self._table["sample_rows"]:
-                if self._table["kv_rows"] and len(self.kv_tables) < 4:
-                    self.kv_tables.append({"selector": self._table["selector"], "rows": self._table["kv_rows"][:14],
-                                           "n_rows": len(self._table["kv_rows"])})
-                self._table.pop("kv_rows", None)
-                self.tables.append(self._table)
-            self._table = None
-            self._row = None
-            self._cell = None
+            self._table_depth = max(0, self._table_depth - 1)
+            if self._table_depth == 0:
+                if any(self._table["headers"]) or self._table["sample_rows"]:
+                    if self._table["kv_rows"] and len(self.kv_tables) < 4:
+                        self.kv_tables.append({"selector": self._table["selector"], "rows": self._table["kv_rows"][:14],
+                                               "n_rows": len(self._table["kv_rows"])})
+                    self._table.pop("kv_rows", None)
+                    self.tables.append(self._table)
+                self._table = None
+                self._row = None
+                self._cell = None
         self._pop_path(tag)
 
     def handle_data(self, data):

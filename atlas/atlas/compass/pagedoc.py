@@ -6,16 +6,93 @@ import io
 import json
 import re
 import threading
+from html.parser import HTMLParser
 from urllib.parse import urljoin
 
 import lxml.html
 from bs4 import BeautifulSoup
 
 _SKIP = {"script", "style", "noscript", "template", "svg", "head", "iframe", "object"}
+
+
+class _NoscriptSpans(HTMLParser):
+    """Locate ``<noscript>`` elements the way a browser with scripting on does: raw text until ``</noscript>``."""
+
+    def __init__(self):
+        try:
+            super().__init__(convert_charrefs=False, scripting=False)
+        except TypeError:
+            super().__init__(convert_charrefs=False)
+        self.spans: list[tuple[int, int]] = []
+        self._at: int | None = None
+
+    def _raw_noscript(self) -> None:
+        try:
+            self.set_cdata_mode("noscript", escapable=False)
+        except TypeError:
+            self.set_cdata_mode("noscript")
+
+    def parse_starttag(self, i):
+        k = super().parse_starttag(i)
+        if k < 0 or self.lasttag != "noscript" or self._at is not None:
+            return k
+        if self.rawdata[i:k].rstrip().endswith("/>"):
+            return k
+        if self.cdata_elem != "noscript":
+            self._raw_noscript()
+        self._at = i
+        return k
+
+    def parse_endtag(self, i):
+        closing = self.cdata_elem == "noscript" and self._at is not None
+        k = super().parse_endtag(i)
+        if closing and k >= 0:
+            self.spans.append((self._at, k))
+            self._at = None
+        return k
+
+
+def _html_without_noscript(html: str) -> str:
+    """Remove ``<noscript>`` before lxml sees it.
+
+    lxml parses the inside as markup. An unclosed ``div``, ``table``, ``script``,
+    ``style`` or comment there swallows the following body into the noscript
+    element, and ``_text_of`` then skips that visible text with the element.
+    Scripting-on HTML treats the element as raw text up to the next ``</noscript>``,
+    so the body after it stays in the document. Text that exists only inside the
+    element stays out of ``Page.text``.
+    """
+    if "noscript" not in html.lower():
+        return html
+    parser = _NoscriptSpans()
+    try:
+        parser.feed(html)
+        parser.close()
+    except Exception:
+        return html
+    spans = list(parser.spans)
+    if parser._at is not None:
+        spans.append((parser._at, len(html)))
+    if not spans:
+        return html
+    parts: list[str] = []
+    cursor = 0
+    for start, end in spans:
+        if start < cursor or end < start or end > len(html):
+            return html
+        parts.append(html[cursor:start])
+        cursor = end
+    parts.append(html[cursor:])
+    return "".join(parts)
+
+
 _BLOCK = {"address", "article", "aside", "blockquote", "br", "caption", "dd", "details", "dialog", "div", "dl", "dt",
           "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr",
           "li", "main", "nav", "ol", "option", "p", "section", "summary", "table", "tbody", "tfoot", "thead", "tr",
           "ul"}
+# Table structure inside a cell is part of that cell. Emitting it as its own rows would add a column and slide the
+# following outer cell under the wrong header.
+_NESTED_TABLE = {"caption", "table", "tbody", "tfoot", "thead", "tr"}
 
 
 class PageError(RuntimeError):
@@ -33,24 +110,27 @@ def squash(text: str) -> str:
 def _text_of(root, tables: bool = True) -> str:
     out: list[str] = []
 
-    def walk(node, pre: bool) -> None:
+    def walk(node, pre: bool, in_cell: bool = False) -> None:
         tag = node.tag if isinstance(node.tag, str) else None
         if tag is None or tag in _SKIP:
             return
         style = (node.get("style") or "").replace(" ", "").lower()
-        if node.get("hidden") is not None or "display:none" in style:
+        aria_hidden = (node.get("aria-hidden") or "").strip().lower() == "true"
+        if node.get("hidden") is not None or "display:none" in style or aria_hidden:
             return
-        block = tag in _BLOCK
+        nested = tables and in_cell and tag in _NESTED_TABLE
+        block = tag in _BLOCK and not nested
         pre = pre or tag in ("pre", "textarea")
         if block:
             out.append("\n")
         if node.text:
             out.append(node.text if pre else re.sub(r"\s+", " ", node.text))
+        deeper = in_cell or tag in ("td", "th")
         for child in node:
-            walk(child, pre)
+            walk(child, pre, deeper)
             if child.tail:
                 out.append(child.tail if pre else re.sub(r"\s+", " ", child.tail))
-        if tables and tag in ("td", "th"):
+        if tables and tag in ("td", "th") and not in_cell:
             out.append(" | ")
         if block:
             out.append("\n")
@@ -148,7 +228,7 @@ class Page:
     @property
     def _root(self):
         def make():
-            raw = self.html.encode("utf-8", "replace")
+            raw = _html_without_noscript(self.html).encode("utf-8", "replace")
             if not raw.strip():
                 return lxml.html.fromstring("<html><body></body></html>")
             return lxml.html.document_fromstring(raw, parser=lxml.html.HTMLParser(encoding="utf-8", huge_tree=True))

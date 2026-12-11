@@ -122,6 +122,18 @@ def test_nested_table_caption_is_not_attributed_to_the_outer_table():
     assert outer.caption == ""
 
 
+def test_nested_table_inside_a_cell_does_not_shift_outer_headers():
+    """One inner cell must stay inside its outer cell, not become a column that slides the next header."""
+    page = html_page(
+        "<table><tr><th>A</th><th>B</th><th>C</th></tr>"
+        "<tr><td>L</td><td><table><tr><td>inner</td></tr></table></td><td>R</td></tr>"
+        "<tr><td>1</td><td>2</td><td>3</td></tr></table>"
+    )
+    assert page.tables[0].header == ["A", "B", "C"]
+    assert page.tables[0].grid == [["A", "B", "C"], ["L", "inner", "R"], ["1", "2", "3"]]
+    assert page.text == "A | B | C\nL | inner | R\n1 | 2 | 3"
+
+
 def test_page_text_skips_script_and_hidden_content_and_joins_table_cells():
     page = html_page("""
         <html><body>
@@ -134,6 +146,28 @@ def test_page_text_skips_script_and_hidden_content_and_joins_table_cells():
         </body></html>
     """)
     assert page.text == "visible intro\nleft | right\nbottom left | bottom right"
+
+
+def test_page_text_skips_aria_hidden_subtrees_and_keeps_visible_text():
+    page = html_page("""
+        <html><body>
+          <p>visible intro</p>
+          <div aria-hidden="true">aria secret<span>nested secret</span>tail secret</div>
+          <p>kept before<span aria-hidden="True">inline secret</span> kept after</p>
+          <div aria-hidden="false">shown on purpose</div>
+          <p>aria-hidden is a visible word</p>
+          <table><tr><td>keep<span aria-hidden="true">drop cell</span> me</td><td>other cell</td></tr></table>
+        </body></html>
+    """)
+    assert page.text == (
+        "visible intro\n"
+        "kept before kept after\n"
+        "shown on purpose\n"
+        "aria-hidden is a visible word\n"
+        "keep me | other cell"
+    )
+    assert "secret" not in page.text
+    assert "drop cell" not in page.text
 
 
 def test_links_resolve_against_base_href():

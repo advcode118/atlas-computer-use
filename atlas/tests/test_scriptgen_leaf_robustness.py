@@ -12,6 +12,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from atlas import rt, scriptgen as sg  # noqa: E402
 
 
+def test_nested_table_inside_a_cell_does_not_shift_digest_headers():
+    html = (
+        "<table><tr><th>A</th><th>B</th><th>C</th></tr>"
+        "<tr><td>L</td><td><table><tr><td>inner</td></tr></table></td><td>R</td></tr>"
+        "<tr><td>1</td><td>2</td><td>3</td></tr></table>"
+    )
+    digest = sg._html_page_digest(html, "http://fixture.test/")
+    table = digest["tables"][0]
+    assert table["headers"] == ["A", "B", "C"]
+    assert table["sample_rows"] == [["L", "inner", "R"], ["1", "2", "3"]]
+    assert table["row_count"] == 3
+
+
 def test_start_page_digest_exposes_table_kv_and_pre_structure():
     html = """<html><head><title>Fixture</title></head><body>
     <h1>Airport facts</h1>
