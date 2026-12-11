@@ -386,7 +386,7 @@ class Pilot:
             t.start()
         end = min(deadline, time.monotonic() + 25.0)
         for t in threads:
-            t.join(timeout=max(0.1, end - time.monotonic()))
+            t.join(timeout=max(0.0, end - time.monotonic()))
         order = {u: i for i, u in enumerate(urls)}
         return sorted(web.opened, key=lambda p: order.get(p.asked, 99))
 
@@ -428,7 +428,8 @@ class Pilot:
                 continue
             code = block.group(1)
             web = Web(goal, commit_approved=approved, deadline=deadline, cache=cache, read_only=meter.read_only)
-            run = progrun.run(code, web, timeout_s=min(75.0, max(1.0, deadline - time.monotonic())))
+            left = max(0.0, deadline - time.monotonic())
+            run = progrun.run(code, web, timeout_s=min(75.0, left))
             s.pages = _unique([*s.pages, *web.opened])
             threading.Thread(target=web.close, daemon=True).start()
             said = run.printed.strip()

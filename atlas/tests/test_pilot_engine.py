@@ -9,7 +9,7 @@ import pytest
 
 from atlas.compass import progrun
 from atlas.compass.pageweb import NeedsApproval, Page, Web
-from atlas.compass.pilot import Pilot, Programs, digest, goal_urls
+from atlas.compass.pilot import Meter, Pilot, Programs, Solver, digest, goal_urls
 
 
 # ---------------------------------------------------------------------- progrun
@@ -626,6 +626,38 @@ def test_goal_urls_follow_hosts_paths_punctuation_parentheses_and_file_names():
     assert goal_urls("On example.com find git-2.10.0.tar.xz and redis-7.0.0.tar.bz2.") == ["https://example.com"]
     assert goal_urls("Open example.com then (/alpha).") == ["https://example.com/alpha"]
     assert goal_urls("Open www.example.co.uk and www.example.co.uk/path") == ["https://www.example.co.uk/path"]
+
+
+def test_first_look_does_not_pad_each_hung_page(monkeypatch):
+    release = threading.Event()
+
+    def hang(self, url, render=False, wait_for=""):
+        release.wait(5)
+
+    monkeypatch.setattr(Web, "get", hang)
+    goal = " ".join(f"https://example.test/p{i}" for i in range(8))
+    started = time.monotonic()
+    try:
+        Pilot(complete=lambda *_a, **_k: "")._first_look(goal, False, started + 0.15, {})
+    finally:
+        release.set()
+    assert time.monotonic() - started < 0.55
+
+
+def test_a_cold_program_is_not_given_time_past_the_deadline(monkeypatch):
+    captured = {}
+
+    def fake_run(*_args, **kwargs):
+        captured["timeout"] = kwargs["timeout_s"]
+        out = progrun.Run()
+        out.error = "held"
+        return out
+
+    monkeypatch.setattr(progrun, "run", fake_run)
+    monkeypatch.setattr(Pilot, "_ask", lambda self, messages, deadline, meter: "```python\ndef solve(web):\n    return 1\n```")
+    deadline = time.monotonic() + 0.3
+    Pilot(complete=lambda *_a, **_k: "")._solve(Solver("A"), "Count the rows", "opening", False, deadline, {}, Meter())
+    assert captured["timeout"] < 0.5
 
 
 def test_a_finished_fetch_is_still_readable_when_the_deadline_has_passed():
