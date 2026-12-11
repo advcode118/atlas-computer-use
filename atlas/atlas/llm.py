@@ -591,6 +591,8 @@ def _prompt_cache_config(tag: str) -> tuple[str, str, str]:
         return key, ttl, mode
     if any(stage in {"VERIFY", "VERIFIER"} for stage in stage_names):
         return key, ttl, "off"
+    if "PILOT_ROUTE" in stage_names:
+        return key, ttl, "system"
     if "PILOT" in stage_names:
         return key, ttl, "turns"
     return key, ttl, "legacy"

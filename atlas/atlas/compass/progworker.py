@@ -234,8 +234,17 @@ def main() -> None:
         env: dict[str, Any] = {"__builtins__": allowed, "__name__": "program", "web": web}
         env.update({name: module for name, module in _MODULES.items() if "." not in name})
         exec(compile(tree, "<program>", "exec"), env)  # noqa: S102 - this process is the sandbox
-        if any(isinstance(n, ast.FunctionDef) and n.name == job["call"] for n in tree.body):
-            out["value"] = plain(env[job["call"]](web))
+        fn_def = next((n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == job["call"]), None)
+        if fn_def is not None:
+            fn = env[job["call"]]
+            job_params = job.get("params")
+            n_pos = len(fn_def.args.posonlyargs) + len(fn_def.args.args)
+            if job_params is not None and n_pos >= 2:
+                out["value"] = plain(fn(web, dict(job_params)))
+            elif job_params is not None and any(a.arg == "params" for a in fn_def.args.kwonlyargs):
+                out["value"] = plain(fn(web, params=dict(job_params)))
+            else:
+                out["value"] = plain(fn(web))
             out["has_value"] = True
     except BaseException as exc:  # noqa: BLE001 - reported to the parent
         line, tb = 0, exc.__traceback__

@@ -116,21 +116,44 @@ class BrowserThread:
             chosen.load += 1  # given back when the work it was asked for is done
             return chosen
 
-    @classmethod
-    def warm_up(cls) -> None:
-        """Start the shared browsers ahead of the first page that needs one."""
-        for browser in [cls.shared() for _ in range(cls.SHARED)]:
-            browser.submit(lambda _b: None).add_done_callback(lambda _f, b=browser: b.done())
-
-    def done(self) -> None:
-        with self._pool_lock:
-            self.load = max(0, self.load - 1)
-
     def __init__(self):
         self.load = 0
         self._jobs: queue.Queue = queue.Queue()
+        self._warm_context = None
+        self._warm_anchor = None
+        self._warm_browser = None
+        self.warm_reuses = 0
         self._thread = threading.Thread(target=self._loop, daemon=True, name="atlas-pilot-browser")
         self._thread.start()
+
+    @classmethod
+    def warm_up(cls) -> None:
+        """Start the shared browsers and warm contexts ahead of the first page that needs one."""
+        for browser in [cls.shared() for _ in range(cls.SHARED)]:
+            browser.submit(lambda b, t=browser: t._ensure_warm_context(b)).add_done_callback(lambda _f, b=browser: b.done())
+
+    def _ensure_warm_context(self, browser):
+        """Keep one reusable read-only BrowserContext warm across replays so Chromium, TLS and static caches persist."""
+        if (
+            self._warm_context is not None
+            and self._warm_browser is browser
+            and browser.is_connected()
+        ):
+            try:
+                if self._warm_anchor is None or self._warm_anchor.is_closed():
+                    self._warm_anchor = self._warm_context.new_page()
+                self.warm_reuses += 1
+                return self._warm_context
+            except Exception:  # noqa: BLE001 - recreate broken context cleanly
+                self._warm_context = None
+                self._warm_anchor = None
+        ctx = browser.new_context(
+            user_agent=_browser_ua(browser), locale="en-GB", viewport={"width": 1280, "height": 1600}
+        )
+        self._warm_context = ctx
+        self._warm_browser = browser
+        self._warm_anchor = ctx.new_page()
+        return ctx
 
     def _loop(self) -> None:
         from playwright.sync_api import sync_playwright  # noqa: PLC0415
@@ -140,10 +163,16 @@ class BrowserThread:
                 fn, future = self._jobs.get()
                 try:
                     if browser is None or not browser.is_connected():
+                        self._warm_context = None
+                        self._warm_anchor = None
                         browser = pw.chromium.launch(headless=True)
                     future.set_result(fn(browser))
                 except BaseException as exc:  # noqa: BLE001 - handed to the waiting caller
                     future.set_exception(exc)
+
+    def done(self) -> None:
+        with self._pool_lock:
+            self.load = max(0, self.load - 1)
 
     def run(self, fn, timeout: float = 60.0):
         return self.submit(fn).result(timeout=timeout)
@@ -319,9 +348,8 @@ class Web:
         thread = self._browser or BrowserThread.shared()
 
         def work(browser) -> Page:
-            context = _context(browser, self)
+            tab, own_context = _open_tab(browser, thread, self, refused=None)
             try:
-                tab = context.new_page()
                 busy = _loading(tab)
                 response = tab.goto(url, wait_until="domcontentloaded", timeout=self._left(25.0) * 1000)
                 if wait_for:
@@ -330,7 +358,7 @@ class Web:
                     _settle(tab, busy)
                 return _snapshot(tab, url, response)
             finally:
-                context.close()
+                _close_tab(tab, own_context)
         try:
             return thread.run(work, timeout=self._left(60.0))
         finally:
@@ -368,9 +396,7 @@ def _browser_ua(browser) -> str:
             f"Chrome/{browser.version.split('.')[0]}.0.0.0 Safari/537.36")
 
 
-def _context(browser, web: Web, refused: list | None = None):
-    context = browser.new_context(user_agent=_browser_ua(browser), locale="en-GB", viewport={"width": 1280, "height": 1600})
-
+def _guard_for(web: Web, refused: list | None = None):
     def guard(route):
         request = route.request
         if request.resource_type in ("image", "media", "font", "ping", "beacon"):
@@ -391,9 +417,45 @@ def _context(browser, web: Web, refused: list | None = None):
                         if log is not None:
                             log.append(f"{request.method} {request.url[:300]}")
                 return route.abort()
+        if request.is_navigation_request() and request.method.upper() == "GET":
+            headers = dict(request.headers)
+            headers["cache-control"] = "no-cache"
+            return route.continue_(headers=headers)
         return route.continue_()
+    return guard
 
-    context.route("**/*", guard)
+
+def _open_tab(browser, thread: BrowserThread, web: Web, refused: list | None = None):
+    """Open an isolated tab. Read-only runs reuse the thread's warm BrowserContext; approved runs get a fresh one."""
+    if web._approved:
+        context = browser.new_context(
+            user_agent=_browser_ua(browser), locale="en-GB", viewport={"width": 1280, "height": 1600}
+        )
+        tab = context.new_page()
+        tab.route("**/*", _guard_for(web, refused))
+        return tab, context
+    context = thread._ensure_warm_context(browser)
+    tab = context.new_page()
+    tab.route("**/*", _guard_for(web, refused))
+    tab.route_web_socket("**/*", lambda ws: None)  # the page talks to nobody
+    return tab, None
+
+
+def _close_tab(tab, own_context) -> None:
+    try:
+        tab.close()
+    except Exception:  # noqa: BLE001
+        pass
+    if own_context is not None:
+        try:
+            own_context.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _context(browser, web: Web, refused: list | None = None):
+    context = browser.new_context(user_agent=_browser_ua(browser), locale="en-GB", viewport={"width": 1280, "height": 1600})
+    context.route("**/*", _guard_for(web, refused))
     if not web._approved:
         context.route_web_socket("**/*", lambda ws: None)  # the page talks to nobody
     return context
@@ -496,8 +558,7 @@ class BrowserSession:
         web._sessions.append(self)
 
         def start(browser):
-            self._context = _context(browser, web, self._refusals)
-            self._tab = self._context.new_page()
+            self._tab, self._own_context = _open_tab(browser, self._thread, web, self._refusals)
             self._busy = _loading(self._tab)
             self._tab.on("response", self._arrived)
             self._response = self._tab.goto(url, wait_until="domcontentloaded", timeout=web._left(25.0) * 1000)
@@ -605,10 +666,10 @@ class BrowserSession:
         return self._web._log(page)
 
     def close(self) -> None:
-        """Close the tab. Safe to call twice."""
+        """Close the tab (keeping the shared warm context alive). Safe to call twice."""
         if not self._closed:
             self._closed = True
             try:
-                self._run(lambda _b: self._context.close())
+                self._run(lambda _b: _close_tab(self._tab, self._own_context))
             finally:
                 self._thread.done()

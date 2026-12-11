@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import atexit
+import json
 import os
 import re
 import subprocess
@@ -107,8 +108,8 @@ class Run:
         self.pages: list = []
 
 
-def run(code: str, web, *, timeout_s: float = 60.0, call: str = "solve") -> Run:
-    """Run ``code``; when it defines ``solve(web)`` call it and keep its return value."""
+def run(code: str, web, *, timeout_s: float = 60.0, call: str = "solve", params: dict[str, Any] | None = None) -> Run:
+    """Run ``code``; when it defines ``solve(web[, params])`` call it and keep its return value."""
     out = Run()
     started = time.monotonic()
     try:
@@ -122,7 +123,7 @@ def run(code: str, web, *, timeout_s: float = 60.0, call: str = "solve") -> Run:
     timer.start()
     final = None
     try:
-        final = _serve(worker, web, code, call)
+        final = _serve(worker, web, code, call, params)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         out.error = f"the program's process stopped: {type(exc).__name__}: {exc}"
     finally:
@@ -141,12 +142,12 @@ def run(code: str, web, *, timeout_s: float = 60.0, call: str = "solve") -> Run:
     return out
 
 
-def _serve(worker: _Worker, web, code: str, call: str) -> dict | None:
+def _serve(worker: _Worker, web, code: str, call: str, params: dict[str, Any] | None = None) -> dict | None:
     """Answer the program's requests until it is done; None when its process ended without a result."""
     inbox, outbox = worker.process.stdout, worker.process.stdin
     if not (receive(inbox) or {}).get("ready"):
         return None
-    send(outbox, {"code": code, "call": call})
+    send(outbox, {"code": code, "call": call, "params": params})
     sent: dict[int, int] = {}
     sessions: dict[int, Any] = {}
 
@@ -184,10 +185,11 @@ def _serve(worker: _Worker, web, code: str, call: str) -> dict | None:
 _SESSION_CALLS = frozenset({"fill", "choose", "check", "click", "press", "scroll", "wait", "wait_for", "go", "page", "close"})
 
 
-def typed_in(code: str, value: Any, goal: str) -> list[str]:
+def typed_in(code: str, value: Any, goal: str, params: dict[str, Any] | None = None) -> list[str]:
     """Answer values that are written out in the program instead of being read from a page.
 
-    A value also named by the goal is fine (a label to choose between); so are true, false, null and small counts.
+    A value also named by the goal or supplied in ``params`` is fine (a label to choose between, or a searched term);
+    so are true, false, null and small counts.
     """
     literals: set[Any] = set()
     for node in ast.walk(ast.parse(code)):
@@ -196,7 +198,11 @@ def typed_in(code: str, value: Any, goal: str) -> list[str]:
                 literals.add(" ".join(node.value.split()).casefold())
             elif isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
                 literals.add(float(node.value))
-    asked = " ".join(goal.split()).casefold()
+    param_text = ""
+    if isinstance(params, dict):
+        param_text = " " + json.dumps(params, ensure_ascii=False)
+    asked = " ".join((goal + param_text).split()).casefold()
+    goal_with_params = goal + param_text
     found: list[str] = []
 
     def walk(item: Any) -> None:
@@ -212,7 +218,7 @@ def typed_in(code: str, value: Any, goal: str) -> list[str]:
                 found.append(item)
         elif isinstance(item, (int, float)) and not isinstance(item, bool):
             if abs(item) > 12 and float(item) in literals and not re.search(
-                    rf"(?<!\d){re.escape(str(item))}(?!\d)", goal):
+                    rf"(?<!\d){re.escape(str(item))}(?!\d)", goal_with_params):
                 found.append(str(item))
 
     walk(value)

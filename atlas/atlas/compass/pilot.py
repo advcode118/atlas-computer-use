@@ -1,24 +1,27 @@
-"""The code pilot: solve a web task by writing one small program, then repeat visits just run it again.
+"""The code pilot: solve a web task by writing a reusable parameterised site skill, then replay it on repeats,
+reworded questions, and sibling targets.
 
 First visit: the pages named in the goal are opened at once. Two solvers work at the same time without seeing each
-other; each reads what was opened, opens more with code, and ends with ``solve(web)``, a program that opens the pages
-and computes the answer from them. The answer is given only when both agree; a disagreement is settled by re-reading
-the goal and the pages, and if it cannot be settled there is no answer.
+other; each reads what was opened, opens more with code, and ends with a parameterised ``solve(web, params=PARAMS)``
+skill that opens the live pages for ``params`` and computes the answer from them. The answer is given only when both
+agree; a disagreement is settled by re-reading the goal and the pages, and if it cannot be settled there is no answer.
 
-Repeat visit: the saved program opens the live pages again and computes the answer again, with no model call. If it
-fails or its answer changed, the task is solved afresh with the old program as a hint.
+Later visit:
+- Exact repeat: the saved program opens the live pages again with zero model calls.
+- Reworded or sibling question on a known site: one cheap, strict-schema router call decides with high confidence
+  whether an existing per-site skill fits, fills its parameters, and specifies any output format or key mapping.
+  If confident and all live page/assertion/safety checks pass, it answers with no solver run; otherwise it falls back
+  cleanly to the cold path. Never guess.
 """
 from __future__ import annotations
 
 import concurrent.futures
-import hashlib
 import json
 import os
 import re
 import threading
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -28,15 +31,32 @@ from .models import CompassResult
 from .pageweb import BrowserThread, Page, Web, registrable, squash
 from .progworker import plain
 from .safety import external_commit_intent
+from .skills import (
+    ROUTE_SCHEMA,
+    ROUTE_SYSTEM,
+    SkillStore,
+    build_route_prompt,
+    extract_skill_meta,
+    normalize_output,
+    params_differ,
+    parse_route_decision,
+    validate_replay_result,
+)
 
 VERSION = 1
 # The second solver starts this much later, so it reads the shared opening from the prompt cache at 1/25 of the price.
 HEAD_START_S = 0.6
-SYSTEM = '''You answer a question about web pages by writing Python that opens the pages and computes the answer from them.
+_WARM_LOCK = threading.Lock()
+_WARMED = False
+
+SYSTEM = '''You answer a question about web pages by writing a reusable, parameterised Python skill that opens the pages and computes the answer from them.
 
 You get the question and a digest of the pages it names. Reply with exactly one ```python block, nothing else.
 - If you still need to see something, write code that print()s it (open more pages, print the HTML or rows you need). You get the printed text back. Look at several things in one go; you have few turns.
-- As soon as you can, define `def solve(web):` that opens every page the question tells you to open and returns the final answer as a dict with exactly the asked keys. Defining solve ends the task if it runs, so do not guess: if a detail that decides the answer is unseen, print it first. You may also print checks inside solve.
+- As soon as you can, define a reusable site skill:
+  - Start with `# skill:` (one line describing what this reusable site lookup does) and `# reading:` (how you read any wording that could be taken two ways).
+  - Put ONLY the question's variable target inputs (entity/item name, title, ID, year, date, rank, category, species, filter, or search term — usually 1 to 4 keys) into a top-level dict `PARAMS = {...}` and document each key briefly in `PARAM_HINTS = {...}`. Keep fixed site chrome (homepage URL, navigation tab names, section headings, fixed output key names) in code, NOT in `PARAMS`.
+  - Define `def solve(web, params=PARAMS):` that opens every page the question tells you to open using `params` and returns the final answer as a dict with exactly the asked keys. Defining solve ends the task if it runs, so do not guess: if a detail that decides the answer is unseen, print it first. You may also print checks inside solve.
 - If the question asks for an action that sends, buys, books, posts or submits something and says it is not approved, reply only: APPROVAL_REQUIRED: <why>
 - If the pages truly cannot give the answer, reply only: CANNOT_ANSWER: <why>
 
@@ -51,13 +71,15 @@ web.browser(url) -> session for search boxes, filters, "load more": s.fill(targe
 Modules: re json math statistics itertools functools collections datetime decimal fractions html unicodedata urllib.parse
 
 Rules for solve:
-- Every value must be read or computed from page data in the code. Never type in a value you saw; the program is run again later on the live pages and must find it itself.
+- Parameterise for sibling reuse: NEVER hardcode a target-specific URL slug or opaque numeric ID (like `/recipes/easy-pancakes` or `/player/wayne-gretzky-8447400/stats`) inside `solve(web, params=PARAMS)` unless that exact ID is itself a parameter in `PARAMS`. Never assume a sibling entity appears on the homepage or matches a naive URL slug: if a direct link or slug returns 404 or is not on the homepage, fall back in code to the site's search page/API or full index to resolve the target page from `params`, and `assert` the opened page matches `params` (heading/title/entity).
+- Write resilient parsers for sibling pages: match prose measurements/facts flexibly (e.g. allow minor wording variation such as `at|was|reached` or optional units/punctuation while asserting a unique, unambiguous match), handle optional parameters gracefully when `None` (e.g. an optional subsection), and assert structural anchors (entity ID/title, table/field labels) rather than decorative header phrasing that can vary across sibling records.
+- Every value must be read or computed from page data in the code (except echoing a searched term/year from `params` when an absent-item question explicitly asks for it). Never type in an answer value you saw; the program is run again later on live pages and for sibling targets.
 - Count, sort, sum and compare in code, never by eye. Check the rows you count: header rows, totals, hidden duplicates, ties.
-- Use assert for what you rely on (the right table, the right heading, the expected kind of row) so a changed page fails instead of giving a wrong answer.
-- Follow the question's wording literally: what is included, units, rounding, order, spelling "as shown". Copy names exactly as the page shows them. Give numbers as JSON numbers unless the question says otherwise. Give dates in the asked form; if it names none, as YYYY-MM-DD.
+- Use assert for what you rely on (the right table, the right heading, the right entity from params, the expected kind of row) so a changed page or wrong target fails instead of giving a wrong answer.
+- For interactive SPAs with cookie banners or filter panels, dismiss a blocking consent dialog if needed, or use the site's live search/filter URL parameters or JSON endpoint if it yields the exact same live filtered view (still opening every page the question names).
+- Follow the question's wording literally: what is included, units, rounding, order, spelling "as shown". Copy dates, names, labels, and strings VERBATIM as shown on the page (e.g. "19 March 2024", not "2024-03-19"), unless the question explicitly asks for a different format (like YYYY-MM-DD or ISO). Give numbers as JSON numbers and ordered sequences/lists as JSON lists unless the question says otherwise.
 - Each value is the plain thing asked for, not an object or a sentence. A name is the name itself: leave off numbering, catalogue codes, markup, units and surrounding words unless the question asks for them ("Oak", not "3. Oak tree section"). When the question itself names the things to choose between or to order, use its fullest name for each (not an abbreviation, not the page's longer title).
-- If something asked for does not exist on the site, prove it on the page (search result count, full listing) and return what the question says to return then.
-- Start the code with a comment `# reading:` that says in one or two lines how you read any wording that could be taken two ways.'''
+- If something asked for does not exist on the site, prove it on the page (search result count, full listing) and return what the question says to return then.'''
 
 MAY_NEED_APPROVAL = """
 
@@ -228,49 +250,39 @@ def differing(a: Any, b: Any) -> list[str]:
     return [] if a == b else ["(whole answer)"]
 
 
-class Programs:
-    """Saved programs, one file per question, plus which programs worked on which site."""
-
-    def __init__(self, root: str | os.PathLike | None = None):
-        base = root or os.environ.get("ATLAS_PLAN_CACHE_DIR") or (Path.home() / ".atlas" / "plans")
-        self.root = Path(base) / "pilot"
+class Programs(SkillStore):
+    """Saved programs and reusable per-site parameterised skills."""
 
     @staticmethod
-    def key(goal: str, commit_approved: bool) -> str:
-        return hashlib.sha256(json.dumps([VERSION, squash(goal), bool(commit_approved)]).encode()).hexdigest()[:32]
+    def key(goal: str, commit_approved: bool) -> str:  # type: ignore[override]
+        return SkillStore.key(goal, commit_approved, VERSION)
 
-    def load(self, key: str) -> dict | None:
-        try:
-            return json.loads((self.root / f"{key}.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
 
-    def save(self, key: str, record: dict) -> None:
-        self.root.mkdir(parents=True, exist_ok=True)
-        tmp = self.root / f"{key}.{os.getpid()}.{threading.get_ident()}.tmp"
-        tmp.write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(self.root / f"{key}.json")
-
-    def for_sites(self, sites: set[str], skip: str, most: int = 2) -> list[dict]:
-        """Programs that worked before on any of these sites, newest first."""
-        found = []
-        for path in self.root.glob("*.json") if self.root.exists() else []:
-            record = self.load(path.stem)
-            if record and path.stem != skip and sites & set(record.get("sites") or []):
-                found.append(record)
-        return sorted(found, key=lambda r: -float(r.get("saved_at") or 0))[:most]
+def _ensure_warmed() -> None:
+    """Lazily warm up shared browsers and worker spares once per process without blocking the caller."""
+    global _WARMED
+    if _WARMED:
+        return
+    with _WARM_LOCK:
+        if _WARMED:
+            return
+        _WARMED = True
+    progrun.warm_up()
+    BrowserThread.warm_up()
 
 
 class Pilot:
-    def __init__(self, *, model: str = "gpt-6.1-sol", effort: str | None = None, solvers: int = 2, turns: int = 8,
-                 programs: Programs | None = None, complete=None):
+    def __init__(self, *, model: str = "gpt-6.1-sol", effort: str | None = None, solvers: int = 2, turns: int = 10,
+                 programs: Programs | None = None, complete=None, route_effort: str | None = None):
         self.model, self.solvers, self.turns = model, solvers, turns
         self.effort = effort or os.environ.get("ATLAS_PILOT_EFFORT") or "medium"
+        self.route_effort = route_effort or os.environ.get("ATLAS_PILOT_ROUTE_EFFORT") or "low"
         self.programs = programs or Programs()
         self._complete = complete or llm.call
 
     # ---- one question -------------------------------------------------------------------------------------------
     def run(self, goal: str, *, commit_approved: bool = False, max_time_s: float = 300.0) -> CompassResult:
+        _ensure_warmed()
         started = time.monotonic()
         meter, notes = Meter(), {"engine": "pilot", "effort": self.effort}
         deadline = started + max_time_s
@@ -281,30 +293,60 @@ class Pilot:
         saved = self.programs.load(key)
         if saved and saved.get("stop"):
             notes["plan_reuse"] = "hit"
+            notes["replay_kind"] = "exact_stop"
             return self._result("approval_required", None, saved["stop"], [], meter, started, notes)
+        cache: dict = {}
         hint = ""
+        fallback_pages: list[Page] = []
         seed: Solver | None = None
         if saved:
-            replay = self._replay(goal, saved, commit_approved, deadline, bool(suspicious))
+            # Resolve skill pointer if present so exact repeat uses the latest saved skill code + params.
+            exec_rec = dict(saved)
+            if saved.get("skill_id"):
+                linked = self.programs.load_skill(saved["skill_id"])
+                if linked and linked.get("program"):
+                    exec_rec["program"] = linked["program"]
+                    exec_rec.setdefault("wait_for", linked.get("wait_for") or {})
+                    exec_rec.setdefault("needs_browser", linked.get("needs_browser") or [])
+            saved_params = saved.get("params")
+            replay = self._replay(
+                goal, exec_rec, commit_approved, deadline, bool(suspicious),
+                params=saved_params, prefetch_saved_urls=True, cache=cache,
+            )
             notes["replay"] = {"seconds": round(replay.seconds, 3), "error": replay.error[:300]}
-            if replay.has_value and not replay.error and not differing(plain(replay.value), saved["answer"]):
-                notes["plan_reuse"] = "hit"
-                return self._result("completed", plain(replay.value), None, replay.pages, meter, started, notes)
+            if replay.has_value and not replay.error:
+                norm_val = normalize_output(plain(replay.value), saved.get("key_map"), saved.get("format_rules"))
+                live_pages = [p for p in replay.pages if p.status < 400]
+                if live_pages and not differing(norm_val, saved["answer"]):
+                    notes["plan_reuse"] = "hit"
+                    notes["replay_kind"] = "exact"
+                    return self._result("completed", norm_val, None, replay.pages, meter, started, notes)
+                if live_pages:
+                    seed = Solver("replay", program=exec_rec["program"], answer=norm_val, pages=replay.pages)
             notes["plan_reuse"] = "stale"
             hint = ("\n\nA program that answered this before no longer gives the same result:\n"
-                    f"```python\n{saved['program']}\n```")
-            if replay.has_value and not replay.error:
-                seed = Solver("replay", program=saved["program"], answer=plain(replay.value), pages=replay.pages)
+                    f"```python\n{exec_rec['program']}\n```")
         else:
             notes["plan_reuse"] = "miss"
+            # Per-site parameterised skill router (only when not flagged as suspicious action intent).
+            if not suspicious:
+                skill_result, skill_hint, fb_pages = self._try_site_skill(
+                    goal, key, commit_approved, deadline, cache, meter, started, notes
+                )
+                if skill_result is not None:
+                    return skill_result
+                if skill_hint:
+                    hint += skill_hint
+                if fb_pages:
+                    fallback_pages = fb_pages
 
-        cache: dict = {}
-        first = self._first_look(goal, commit_approved, deadline, cache)
+        first = _unique([*self._first_look(goal, commit_approved, deadline, cache), *fallback_pages])
         notes["first_look_s"] = round(time.monotonic() - started, 2)
         sites = {registrable(urlsplit(p.url).hostname or "") for p in first}
-        for record in self.programs.for_sites(sites, key):
-            hint += (f"\n\nA program that worked on this site for another question ({record['goal'][:300]!r}):\n"
-                     f"```python\n{record['program'][:3500]}\n```")
+        if not hint:
+            for record in self.programs.for_sites(sites, key):
+                hint += (f"\n\nA program that worked on this site for another question ({record['goal'][:300]!r}):\n"
+                         f"```python\n{record['program'][:3500]}\n```")
         room = max(5000, 36000 // max(1, len(first)))
         opening = (f"Question:\n{goal}\n\nPages already opened (opening them again costs nothing):\n"
                    + ("\n\n".join(digest(p, goal, room) for p in first) or "(none could be opened)") + hint)
@@ -324,15 +366,159 @@ class Pilot:
             if status == "approval_required":  # stopping is always safe to repeat
                 self.programs.save(key, {"version": VERSION, "goal": goal, "stop": why, "saved_at": time.time()})
             return self._result(status, None, why, pages, meter, started, notes)
+        winner_pages = _unique([*first, *winner.pages])
+        all_sites = sorted(sites | {registrable(urlsplit(p.url).hostname or "") for p in winner.pages}
+                           | {registrable(urlsplit(u).hostname or "") for u in goal_urls(goal)})
+        skill = extract_skill_meta(winner.program, goal, winner.answer, winner_pages, all_sites)
+        self.programs.save_skill(skill)
         self.programs.save(key, {
-            "version": VERSION, "goal": goal, "program": winner.program, "answer": winner.answer,
-            "urls": list(dict.fromkeys(p.asked for p in _unique([*first, *winner.pages]))),
-            "wait_for": {p.asked: p.wait_for for p in _unique([*first, *winner.pages]) if p.wait_for},
-            "needs_browser": sorted({p.asked for p in _unique([*first, *winner.pages]) if p.rendered}),
-            "sites": sorted(sites | {registrable(urlsplit(p.url).hostname or "") for p in winner.pages}),
+            "version": VERSION, "goal": goal, "skill_id": skill["skill_id"], "params": skill["example_params"],
+            "program": winner.program, "answer": winner.answer,
+            "urls": list(dict.fromkeys(p.asked for p in winner_pages)),
+            "wait_for": {p.asked: p.wait_for for p in winner_pages if p.wait_for},
+            "needs_browser": sorted({p.asked for p in winner_pages if p.rendered}),
+            "sites": all_sites,
             "saved_at": time.time()})
         notes["plan_save"] = "saved"
+        notes["skill_id"] = skill["skill_id"]
+        notes["skill_has_params"] = bool(skill["has_params"])
         return self._result("completed", winner.answer, None, pages, meter, started, notes)
+
+    def _try_site_skill(
+        self, goal: str, key: str, approved: bool, deadline: float, cache: dict, meter: Meter,
+        started: float, notes: dict,
+    ) -> tuple[CompassResult | None, str, list[Page]]:
+        """Try to answer via one cheap router call + live replay of a saved per-site parameterised skill."""
+        urls = goal_urls(goal)[:8]
+        url_sites = {registrable(urlsplit(u).hostname or "") for u in urls}
+        candidates = self.programs.candidates(goal, url_sites, most=5)
+        if not candidates:
+            return None, "", []
+
+        # Prefetch goal URLs (plus candidate's shallow site-entry URLs when goal omits the URL) in parallel
+        # with the router call so router + network latency overlap without fetching an old sibling's leaf URL.
+        prefetch_urls = list(urls)
+        if not prefetch_urls and candidates:
+            for u in (candidates[0].get("urls") or [])[:3]:
+                if u and u not in prefetch_urls and len([s for s in urlsplit(u).path.split("/") if s]) <= 1:
+                    prefetch_urls.append(u)
+            if not prefetch_urls:
+                first_u = next((u for u in (candidates[0].get("urls") or []) if u), "")
+                if first_u:
+                    prefetch_urls.append(first_u)
+        if prefetch_urls:
+            top_browser = set(candidates[0].get("needs_browser") or ()) if candidates else set()
+            top_wait = candidates[0].get("wait_for") or {} if candidates else {}
+            prefetch_web = Web(
+                goal, commit_approved=approved, deadline=deadline, cache=cache,
+                needs_browser=top_browser, read_only=True,
+            )
+            for u in prefetch_urls[:6]:
+                threading.Thread(target=_quiet, args=(prefetch_web.get, u, False, top_wait.get(u, "")), daemon=True).start()
+
+        route_t0 = time.monotonic()
+        raw = self._route(goal, candidates, deadline, meter)
+        route_s = round(time.monotonic() - route_t0, 3)
+        skill, filled_params, key_map, format_rules, reason = parse_route_decision(raw, candidates)
+        notes["skill_route"] = {
+            "candidates": len(candidates), "seconds": route_s,
+            "matched_skill": skill["skill_id"] if skill else "",
+            "reason": reason[:200],
+        }
+        if skill is None:
+            return None, "", []
+
+        is_sibling = params_differ(filled_params, skill.get("example_params"))
+        if is_sibling and not skill.get("has_params"):
+            notes["skill_route"]["rejected"] = "zero-param skill cannot replay sibling target"
+            return None, "", []
+
+        replay = self._replay(
+            goal, skill, approved, deadline, read_only=False,
+            params=filled_params if skill.get("has_params") else None,
+            prefetch_saved_urls=not is_sibling, cache=cache,
+        )
+        notes["replay"] = {"seconds": round(replay.seconds, 3), "error": replay.error[:300]}
+        live_replay_pages = [p for p in replay.pages if p.status < 400]
+        if replay.needs_approval:
+            notes["skill_route"]["rejected"] = "needs_approval"
+            return None, "", []
+        if not replay.has_value or replay.error:
+            notes["skill_route"]["rejected"] = replay.error[:240] or "no return value"
+            self.programs.mark_skill_failure(skill["skill_id"])
+            return None, (
+                f"\n\nA saved site skill ({skill['skill_id']}) failed when replayed for this question "
+                f"with params={json.dumps(filled_params, ensure_ascii=False)}:\n"
+                f"Error: {replay.error[:300]}\n"
+                f"Write an improved parameterised skill that handles both the original target and this target:\n"
+                f"```python\n{skill['program'][:3500]}\n```"
+            ), live_replay_pages[:4]
+
+        raw_val = plain(replay.value)
+        answer = normalize_output(raw_val, key_map, format_rules)
+        # Verified skills already passed typed_in on example_goal; include example_goal so comparison labels
+        # like "Partial support" aren't falsely flagged when a reworded question phrases them differently.
+        typed = progrun.typed_in(
+            skill["program"], answer, goal + " " + str(skill.get("example_goal") or ""), params=filled_params
+        )
+        if typed:
+            notes["skill_route"]["rejected"] = f"typed_in: {typed[:4]}"
+            return None, "", live_replay_pages[:4]
+        problem = validate_replay_result(skill, filled_params, answer, replay.pages, goal, key_map=key_map)
+        if problem:
+            notes["skill_route"]["rejected"] = problem[:240]
+            self.programs.mark_skill_failure(skill["skill_id"])
+            return None, (
+                f"\n\nA saved site skill ({skill['skill_id']}) failed replay validation ({problem}) "
+                f"with params={json.dumps(filled_params, ensure_ascii=False)}.\n"
+                f"Write a cleaner parameterised skill that dynamically finds the target from params:\n"
+                f"```python\n{skill['program'][:3500]}\n```"
+            ), live_replay_pages[:4]
+
+        # Replay passed every assertion, page check, grounding check, and entity-leak check!
+        self.programs.save(key, {
+            "version": VERSION, "goal": goal, "skill_id": skill["skill_id"],
+            "params": filled_params if skill.get("has_params") else None,
+            "key_map": key_map, "format_rules": format_rules,
+            "program": skill["program"], "answer": answer,
+            "urls": list(dict.fromkeys(p.asked for p in live_replay_pages)),
+            "wait_for": {p.asked: p.wait_for for p in live_replay_pages if p.wait_for},
+            "needs_browser": sorted({p.asked for p in live_replay_pages if p.rendered}),
+            "sites": skill.get("sites") or [],
+            "saved_at": time.time(),
+        })
+        notes["plan_reuse"] = "hit"
+        notes["replay_kind"] = "skill_sibling" if is_sibling else "skill_reworded"
+        notes["skill_id"] = skill["skill_id"]
+        notes["filled_params"] = filled_params
+        return self._result("completed", answer, None, replay.pages, meter, started, notes), "", []
+
+    def _route(self, goal: str, candidates: list[dict[str, Any]], deadline: float, meter: Meter) -> dict[str, Any] | None:
+        left = deadline - time.monotonic()
+        if left < 10:
+            return None
+        prompt = build_route_prompt(goal, candidates)
+        begun = time.monotonic()
+        try:
+            reply = self._complete(
+                self.model, ROUTE_SYSTEM, [{"role": "user", "content": prompt}],
+                max_out=450, effort=self.route_effort, tag="pilot_route",
+                json_mode=True, json_schema=ROUTE_SCHEMA,
+                timeout=min(25.0, left), deadline=deadline,
+            )
+        except llm.BudgetExceeded:
+            raise
+        except Exception:  # noqa: BLE001 - routing failure falls back cleanly to cold
+            return None
+        with meter.lock:
+            meter.calls += int(reply.get("attempts") or 1)
+            meter.usd += float(reply.get("usd") or 0.0)
+            meter.held += float(reply.get("usd_reserved") or 0.0)
+            meter.model_s += time.monotonic() - begun
+        parsed = reply.get("json")
+        if isinstance(parsed, dict):
+            return parsed
+        return llm.parse_json(str(reply.get("text") or ""))
 
     @staticmethod
     def _together(calls: list[tuple], apart: float = 0.0) -> None:
@@ -346,14 +532,20 @@ class Pilot:
                 job.result()
 
     # ---- repeat visit ------------------------------------------------------------------------------------------
-    def _replay(self, goal: str, saved: dict, approved: bool, deadline: float, read_only: bool) -> progrun.Run:
-        web = Web(goal, commit_approved=approved, deadline=deadline, needs_browser=saved.get("needs_browser") or (),
-                  read_only=read_only)
+    def _replay(
+        self, goal: str, saved: dict, approved: bool, deadline: float, read_only: bool, *,
+        params: dict[str, Any] | None = None, prefetch_saved_urls: bool = True, cache: dict | None = None,
+    ) -> progrun.Run:
+        web = Web(goal, commit_approved=approved, deadline=deadline, cache=cache,
+                  needs_browser=saved.get("needs_browser") or (), read_only=read_only)
         late = saved.get("wait_for") or {}
-        for url in saved.get("urls") or []:  # start every page of last time at once; the program then finds them open
-            threading.Thread(target=_quiet, args=(web.get, url, False, late.get(url, "")), daemon=True).start()
-        run = progrun.run(saved["program"], web, timeout_s=min(90.0, max(1.0, deadline - time.monotonic())))
-        if run.has_value:
+        if prefetch_saved_urls:
+            for url in saved.get("urls") or []:  # start every page of last time at once; the program then finds them open
+                threading.Thread(target=_quiet, args=(web.get, url, False, late.get(url, "")), daemon=True).start()
+        run = progrun.run(
+            saved["program"], web, timeout_s=min(90.0, max(1.0, deadline - time.monotonic())), params=params,
+        )
+        if run.has_value and not run.error:
             for url in goal_urls(goal)[:12]:  # the pages the goal names are part of the visit even if unused
                 _quiet(web.get, url)
         run.pages = list(web.opened)
