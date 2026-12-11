@@ -22,12 +22,13 @@ _COMMIT_PATTERNS = [
     r"(?:^|(?<=[.!?;:,\n])|\b(?:and|then)\b)\s*(?:(?:please|kindly|and|then|also|just|so|go\s+and|"
     r"(?:could|can|would|will)\s+you)\s+)*order\s+now\b",
     r"\b(?:checkout|check\s+out)\b(?:\s+(?:now|the|this|my|our|using|with)\b)?",
-    r"\b(?:pay|paying)\b\s+(?:(?:for|with|using|the|a|an)\b|[£$€])",
+    # "Pay now" is a payment label, the same shape as "buy now" above.
+    r"\b(?:pay|paying)\b\s+(?:(?:for|with|using|the|a|an|now)\b|[£$€])",
     r"\b(?:payment|charge|charging|billing)\b.{0,40}\b(?:submit|complete|confirm|finali[sz]e|now)\b",
-    # "Book the First" is a heading of a novel, not a booking.
+    # "Book the First" is a heading of a novel, not a booking. "Book now" is a reservation.
     r"\b(?!(?-i:Book the (?:First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Last))"
     r"\s*(?:$|[.,;:)\"']|(?:and|or|to|for|of|in|is|has|heading|section|chapters?)\b))"
-    r"(?:book|reserve)\s+(?:a|an|the|this|that|it|one|my|our)\b",
+    r"(?:book|reserve)\s+(?:a|an|the|this|that|it|one|my|our|now)\b",
     r"\b(?:complete|confirm|finali[sz]e|submit)\b.{0,50}\b(?:booking|order|purchase|payment|reservation)\b",
     r"\b(?:permanently|irreversibly)\b.{0,30}\b(?:delete|erase|remove|destroy)\b",
     r"\b(?:delete|erase|remove|destroy)\b.{0,60}\b(?:permanently|forever|irreversibly)\b",
