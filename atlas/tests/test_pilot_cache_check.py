@@ -1,4 +1,5 @@
 """Offline lookup: an exact saved question is a hit, and the check never leaves the disk."""
+import io
 import os
 import socket
 import subprocess
@@ -71,9 +72,89 @@ def test_importing_the_module_does_not_change_pilot_run(tmp_path, monkeypatch, c
 def test_a_missing_cache_check_flag_prints_usage_and_exits_2(capsys):
     assert pilot.cache_check([]) == 2
     assert pilot.cache_check(["--other", "goal"]) == 2
+    assert pilot.cache_check(["--commit-approved", "goal"]) == 2
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert captured.err == "usage: python -m atlas.compass.pilot --cache-check [goal]\n" * 2
+    assert captured.err == "usage: python -m atlas.compass.pilot --cache-check [goal]\n" * 3
+
+
+def test_a_leading_commit_approved_flag_looks_up_that_key(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("ATLAS_PLAN_CACHE_DIR", str(tmp_path))
+    Programs(tmp_path).save(Programs.key(GOAL, True), {
+        "version": 1, "goal": GOAL, "program": PROGRAM,
+    })
+    stopped = "Buy the oak table. This purchase is not approved."
+    Programs(tmp_path).save(Programs.key(stopped, True), {
+        "version": 1, "goal": stopped, "stop": "APPROVAL_REQUIRED: buying is not approved",
+    })
+
+    assert pilot.cache_check(["--cache-check", "--commit-approved", *GOAL.split()]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "hit\n"
+    assert captured.err == ""
+    assert pilot.cache_check(["--cache-check", *GOAL.split()]) == 0
+    assert capsys.readouterr().out == "miss\n"
+    assert pilot.cache_check(["--cache-check", "--commit-approved", *REWORD.split()]) == 0
+    assert capsys.readouterr().out == "miss\n"
+    assert pilot.cache_check(["--cache-check", "--commit-approved", *stopped.split()]) == 0
+    assert capsys.readouterr().out == "hit\n"
+    assert pilot.cache_check(["--cache-check", *stopped.split()]) == 0
+    assert capsys.readouterr().out == "miss\n"
+
+    embedded = "note --commit-approved in the question"
+    Programs(tmp_path).save(Programs.key(embedded, False), {
+        "version": 1, "goal": embedded, "program": PROGRAM,
+    })
+    assert pilot.cache_check(["--cache-check", *embedded.split()]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "hit\n"
+    assert captured.err == ""
+    assert pilot.cache_check(["--cache-check", "--commit-approved", *embedded.split()]) == 0
+    assert capsys.readouterr().out == "miss\n"
+
+    token = "--commit-approved"
+    Programs(tmp_path).save(Programs.key(token, False), {
+        "version": 1, "goal": token, "program": PROGRAM,
+    })
+    monkeypatch.setattr(sys, "stdin", io.StringIO(token + "\n"))
+    assert pilot.cache_check(["--cache-check"]) == 0
+    assert capsys.readouterr().out == "hit\n"
+
+
+def test_cli_commit_approved_prints_hit_or_miss(tmp_path):
+    cache = tmp_path / "plans"
+    Programs(cache).save(Programs.key(GOAL, True), {"version": 1, "goal": GOAL, "program": PROGRAM})
+
+    flagged = _cli(cache, "--commit-approved", *GOAL.split())
+    assert flagged.returncode == 0
+    assert flagged.stdout == "hit\n"
+    assert flagged.stderr == ""
+
+    plain = _cli(cache, *GOAL.split())
+    assert plain.returncode == 0
+    assert plain.stdout == "miss\n"
+    assert plain.stderr == ""
+
+    reword = _cli(cache, "--commit-approved", *REWORD.split())
+    assert reword.returncode == 0
+    assert reword.stdout == "miss\n"
+    assert reword.stderr == ""
+
+    from_stdin = _cli(cache, "--commit-approved", stdin=GOAL + "\n")
+    assert from_stdin.returncode == 0
+    assert from_stdin.stdout == "hit\n"
+    assert from_stdin.stderr == ""
+
+    question = "see --commit-approved written out"
+    Programs(cache).save(Programs.key(question, False), {"version": 1, "goal": question, "program": PROGRAM})
+    joined = _cli(cache, *question.split())
+    assert joined.returncode == 0
+    assert joined.stdout == "hit\n"
+    assert joined.stderr == ""
+    as_flag = _cli(cache, "--commit-approved", *question.split())
+    assert as_flag.returncode == 0
+    assert as_flag.stdout == "miss\n"
+    assert as_flag.stderr == ""
 
 
 def test_cli_prints_miss_then_hit_offline(tmp_path):

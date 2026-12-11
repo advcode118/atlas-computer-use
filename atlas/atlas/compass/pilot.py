@@ -9,6 +9,7 @@ Repeat visit: the saved program opens the live pages again and computes the answ
 fails or its answer changed, the task is solved afresh with the old program as a hint.
 
 ``python -m atlas.compass.pilot --cache-check`` only looks up whether this exact question is already saved.
+``--commit-approved`` right after it looks up the commit-approved key; anywhere later it is part of the question.
 """
 from __future__ import annotations
 
@@ -555,14 +556,19 @@ def cache_check(argv: list[str] | None = None) -> int:
     """Print ``hit`` or ``miss`` for one exact question, then return 0.
 
     The goal is the arguments after ``--cache-check``, joined by spaces, or stdin when those are absent.
-    The lookup uses the same key as an unapproved run. It does not call a model or start a browser.
+    ``--commit-approved`` is the commit-approved key only when it is the first of those arguments; later, it is
+    question text. Without that leading flag the lookup stays unapproved. No model call and no browser.
     """
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0] != "--cache-check":
         print("usage: python -m atlas.compass.pilot --cache-check [goal]", file=sys.stderr)
         return 2
-    goal = " ".join(args[1:]) if len(args) > 1 else sys.stdin.read()
-    print("hit" if Programs().has_saved(goal, False) else "miss")
+    rest = args[1:]
+    commit_approved = rest[:1] == ["--commit-approved"]
+    if commit_approved:
+        rest = rest[1:]
+    goal = " ".join(rest) if rest else sys.stdin.read()
+    print("hit" if Programs().has_saved(goal, commit_approved) else "miss")
     return 0
 
 
