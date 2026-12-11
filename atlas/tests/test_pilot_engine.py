@@ -399,5 +399,7 @@ def test_the_module_docstring_says_how_to_start_the_code_pilot():
     text = " ".join((code_pilot.__doc__ or "").split())
     assert "start()" in text
     assert "Pilot().run" in text
-    assert "ATLAS_PLAN_CACHE_DIR" in text
-    assert "exact goal text" in text
+    assert "directory named pilot under ATLAS_PLAN_CACHE_DIR" in text
+    assert "~/.atlas/plans/pilot" in text
+    assert "after whitespace is collapsed" in text
+    assert "commit-approval flag" in text
