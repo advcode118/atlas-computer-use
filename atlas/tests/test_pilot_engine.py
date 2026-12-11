@@ -383,6 +383,17 @@ def test_goal_urls_follow_hosts_paths_punctuation_parentheses_and_file_names():
     assert goal_urls("Open www.example.co.uk and www.example.co.uk/path") == ["https://www.example.co.uk/path"]
 
 
+def test_explicit_http_pages_on_delegated_file_suffixes_stay_and_bare_filenames_do_not():
+    # md, py, bz and zip are delegated public suffixes and also file endings.
+    assert goal_urls("Read README.md, then open https://example.md/page.") == ["https://example.md/page"]
+    assert goal_urls("Open https://example.py/page") == ["https://example.py/page"]
+    assert goal_urls("Open https://example.bz/guide") == ["https://example.bz/guide"]
+    assert goal_urls("Open https://example.zip/file") == ["https://example.zip/file"]
+    assert goal_urls("Open https://example.com/readme.md") == ["https://example.com/readme.md"]
+    assert goal_urls("Open example.md and archive.zip.") == []
+    assert goal_urls("Open https://example.txt/notes") == []
+
+
 def test_a_page_lists_its_controls_only_when_the_question_needs_steps():
     page = Page("https://x.test/", "https://x.test/", 200, "text/html", """
         <label for=q>Find a title</label><input id=q><input type=hidden name=token>

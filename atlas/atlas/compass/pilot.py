@@ -79,6 +79,9 @@ _COMMON = {"return", "json", "keys", "only", "these", "page", "pages", "with", "
            "integer", "exactly", "using", "then", "their", "which", "there", "where", "when", "must", "should", "into"}
 _FILE_ENDINGS = {"html", "htm", "csv", "json", "xml", "txt", "pdf", "php", "py", "js", "md", "zip", "png", "jpg",
                  "gz", "bz", "xz", "tgz", "tar"}
+# These file endings are also delegated public suffixes. An explicit http(s) URL on one is a page;
+# a bare token (readme.md, archive.zip) is still a filename.
+_FILE_TLDS = {"bz", "md", "py", "zip"}
 
 
 @dataclass
@@ -121,9 +124,11 @@ def goal_urls(goal: str) -> list[str]:
                 continue
             url = f"https://{host}{raw}"
         else:
-            url = raw if re.match(r"https?://", raw, re.I) else "https://" + raw
+            spelled = re.match(r"https?://", raw, re.I) is not None
+            url = raw if spelled else "https://" + raw
             parts = urlsplit(url)
-            if (parts.hostname or "").rsplit(".", 1)[-1].lower() in _FILE_ENDINGS:
+            ending = (parts.hostname or "").rsplit(".", 1)[-1].lower()
+            if ending in _FILE_ENDINGS and not (spelled and ending in _FILE_TLDS):
                 continue
             host = parts.netloc
         if url not in found:
