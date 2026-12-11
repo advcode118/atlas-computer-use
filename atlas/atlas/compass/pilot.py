@@ -43,7 +43,7 @@ You get the question and a digest of the pages it names. Reply with exactly one 
 Available in code (no other imports, no files):
 web.get(url, render=False, wait_for="") -> Page. render=True uses a real browser (only for pages whose content is built by script). wait_for="words or CSS selector" returns as soon as the page shows them, for content that comes in late.
 web.get_many([urls], render=False, wait_for="") -> [Page], opened at the same time. Always use it for several pages.
-Page: .url .status .title .text (visible text, one block per line, table cells joined by " | ") .lines .html .links [(text, absolute_url)]
+Page: .url .status .title .text (visible text, one block per line; fetched HTML joins table cells with " | ", a browser page joins them with a tab, and .tables is what to use for columns) .lines .html .links [(text, absolute_url)]
   .tables [Table] (.caption .header [str] .rows [[str]] .grid all rows .dicts() [{header: cell}]; spans are filled in)
   .soup (BeautifulSoup, lxml) .select(css) .json() .ld_json() .csv(delimiter) -> [dict] .csv_rows(delimiter) -> [[str]]
   .find(regex, before=150, after=400, limit=5) and .find_html(regex, ...) -> matching snippets, for looking around
@@ -54,7 +54,9 @@ Rules for solve:
 - Every value must be read or computed from page data in the code. Never type in a value you saw; the program is run again later on the live pages and must find it itself.
 - Count, sort, sum and compare in code, never by eye. Check the rows you count: header rows, totals, hidden duplicates, ties.
 - Use assert for what you rely on (the right table, the right heading, the expected kind of row) so a changed page fails instead of giving a wrong answer.
-- Follow the question's wording literally: what is included, units, rounding, order, spelling "as shown". Copy names exactly as the page shows them. Give numbers as JSON numbers unless the question says otherwise. Give dates in the asked form; if it names none, as YYYY-MM-DD.
+- Follow the question's wording literally: what is included, units, rounding, order, spelling "as shown". Copy names exactly as the page shows them. Give numbers as JSON numbers unless the question says otherwise. Give a date in the form the question asks for. If it names none, copy the date as the page shows it. Use YYYY-MM-DD only when the question asks for an ISO date or that form.
+- Copy a name, title, heading, or label in the page's own spelling and script, unless the question asks for a translation or itself names the wording to use.
+- When the question asks for one value, return that value, not a one-item list. When it asks for a list, or for more than one value, return a list even if only one item matches. Copy a library, module, or package name as the page spells it, unless the question names another form.
 - Each value is the plain thing asked for, not an object or a sentence. A name is the name itself: leave off numbering, catalogue codes, markup, units and surrounding words unless the question asks for them ("Oak", not "3. Oak tree section"). When the question itself names the things to choose between or to order, use its fullest name for each (not an abbreviation, not the page's longer title).
 - If something asked for does not exist on the site, prove it on the page (search result count, full listing) and return what the question says to return then.
 - Start the code with a comment `# reading:` that says in one or two lines how you read any wording that could be taken two ways.'''
