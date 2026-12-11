@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from atlas.compass.pageweb import NeedsApproval, Page, PageError, Web
+from atlas.compass.pilot import controls
 
 
 def html_page(body: str) -> Page:
@@ -194,6 +195,41 @@ def test_page_text_skips_aria_hidden_subtrees_and_keeps_visible_text():
     )
     assert "secret" not in page.text
     assert "drop cell" not in page.text
+
+
+def test_textarea_text_shows_in_page_text_or_controls():
+    """A textarea's text content is not dropped from the page a solver reads.
+
+    Chromium's body.innerText omits that text. With a label or a placeholder, the control list names those
+    instead of the text, so a rendered page would otherwise lose it from both places. A bare textarea is
+    already the control label, so that visible string stays as the browser gave it.
+    """
+    body = """
+        <html><body>
+          <p>intro</p>
+          <label for="bio">Bio</label>
+          <textarea id="bio" placeholder="Tell us">unique-textarea-phrase</textarea>
+          <p>after</p>
+        </body></html>
+    """
+    pages = [
+        html_page(body),
+        Page("https://example.test/asked", "https://example.test/final", 200, "text/html", body,
+             rendered=True, visible_text="intro\n\nBio  \n\nafter"),
+    ]
+    for page in pages:
+        assert "unique-textarea-phrase" in page.text or "unique-textarea-phrase" in controls(page)
+
+    bare = """
+        <html><body>
+          <p>intro</p>
+          <textarea id="bare">bare-textarea-phrase</textarea>
+        </body></html>
+    """
+    rendered = Page("https://example.test/asked", "https://example.test/final", 200, "text/html", bare,
+                    rendered=True, visible_text="intro")
+    assert "bare-textarea-phrase" in controls(rendered)
+    assert rendered.text == "intro"
 
 
 def test_links_resolve_against_base_href():

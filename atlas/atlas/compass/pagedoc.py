@@ -141,6 +141,58 @@ def _text_of(root, tables: bool = True) -> str:
     return "\n".join(line for line in lines if line.strip(" |"))
 
 
+def _concealed(node) -> bool:
+    """Same elements ``_text_of`` walks past: skipped tags, ``hidden`` and ``display:none``."""
+    tag = node.tag if isinstance(node.tag, str) else None
+    if tag is None or tag in _SKIP:
+        return True
+    style = (node.get("style") or "").replace(" ", "").lower()
+    return node.get("hidden") is not None or "display:none" in style
+
+
+def _controls_drops_textarea(node, root, flat: str) -> bool:
+    """True when ``controls()`` will not print this textarea's text.
+
+    That list uses aria-label, placeholder, or title, then a ``label for`` this id, and only then the
+    textarea's own text, cut at 60 characters. A control inside ``footer`` is left out of the list.
+    """
+    if any(getattr(ancestor, "tag", None) == "footer" for ancestor in node.iterancestors()):
+        return True
+    chosen = node.get("aria-label") or node.get("placeholder") or node.get("title") or ""
+    if not chosen and node.get("id"):
+        wanted = node.get("id")
+        named = next((lab for lab in root.iter("label") if lab.get("for") == wanted), None)
+        if named is not None:
+            chosen = "".join(named.itertext())
+    shown = squash(chosen or flat)[:60]
+    return flat[:60] not in shown
+
+
+def _with_textarea_text(visible: str, root) -> str:
+    """Add textarea text that neither the visible string nor the control list kept.
+
+    A browser's ``innerText`` leaves a textarea's text content out. A label or placeholder then keeps that
+    same text out of the control list, so a rendered page can lose it entirely. Text already in either place,
+    and text inside a hidden or skipped element, stays as it was.
+    """
+    body = next(iter(root.iter("body")), root)
+    folded = squash(visible)
+    extra: list[str] = []
+    for node in body.iter("textarea"):
+        if _concealed(node) or any(_concealed(ancestor) for ancestor in node.iterancestors()):
+            continue
+        piece = _text_of(node, tables=False).strip()
+        flat = squash(piece)
+        if not flat or flat in folded or not _controls_drops_textarea(node, root, flat):
+            continue
+        extra.append(piece)
+        folded = f"{folded} {flat}".strip()
+    if not extra:
+        return visible
+    tail = "\n".join(extra)
+    return f"{visible.rstrip()}\n{tail}" if visible.strip() else tail
+
+
 class Table:
     """One HTML table with row and column spans filled in. ``header`` is a list, ``rows`` are lists of cell text."""
 
@@ -250,7 +302,7 @@ class Page:
         if not self.is_html:
             return self.html
         if self._visible is not None:
-            return self._visible
+            return self._memo("text", lambda: _with_textarea_text(self._visible, self._root))
         return self._memo("text", lambda: _text_of(next(iter(self._root.iter("body")), self._root)))
 
     @property
