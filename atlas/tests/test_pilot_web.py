@@ -339,3 +339,57 @@ def test_an_element_without_size_is_not_shown(form_server):
     with pytest.raises(PageError, match="did not show up"):
         session.wait_for("#nosize", 300)
     web.close()
+
+
+def test_a_response_larger_than_the_byte_cap_is_refused_or_truncated(monkeypatch):
+    """A body past MAX_BYTES is refused or cut short, and the whole response is not kept."""
+    cap = 32_768
+    monkeypatch.setattr("atlas.compass.pageweb.MAX_BYTES", cap)
+    tail = "OVERSIZED-TAIL-9f3c"
+    total = cap + 200_000
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            return
+
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("content-type", "text/html; charset=utf-8")
+            self.send_header("content-length", str(total))
+            self.end_headers()
+            sent = 0
+            block = b"A" * 8192
+            try:
+                while sent < total - len(tail):
+                    piece = block[:min(len(block), total - len(tail) - sent)]
+                    self.wfile.write(piece)
+                    self.wfile.flush()
+                    sent += len(piece)
+                self.wfile.write(tail.encode())
+                self.wfile.flush()
+            except ConnectionError:
+                pass
+
+    assert total > cap
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        url = f"http://127.0.0.1:{server.server_port}/big"
+        try:
+            web = Web(f"open {url}")
+            stored = []
+            try:
+                stored.append(web.get(url))
+            except PageError as exc:
+                assert "larger than" in str(exc)
+            pages = [*stored, *web.opened]
+            for future in web._cache.values():
+                if future.done() and future.exception() is None:
+                    pages.append(future.result())
+            for page in pages:
+                kept = page.html.encode("utf-8")
+                assert tail not in page.html
+                assert len(kept) < total
+        finally:
+            server.shutdown()
+            thread.join(timeout=5)
