@@ -101,6 +101,75 @@ def test_table_fills_rowspans_and_colspans_without_repeating_headers():
     assert table.dicts()[1] == {"Name": "Alpha", "Q1": "east", "Q2": "west"}
 
 
+def test_two_header_rows_keep_column_names_and_leave_data_rows_in_place():
+    """Two header rows, and what ``Table.header`` does with each.
+
+    In ``thead``, a title repeated across the first row is not a column name. The next row's
+    cells are the column names; they used to be dropped while that title was the whole header.
+    A group label and the per-column label under it are both part of the column name, so they
+    are joined. In both tables the body row stays the only data row.
+
+    A second header row that repeats one label across the table is not part of each column
+    name, so the header stays the first row.
+
+    Outside ``thead`` the header is only the first row. The second all-``th`` row is not folded
+    into the header and is not a data row; its cells remain on ``grid`` only.
+    """
+    season = html_page("""
+        <table>
+          <thead>
+            <tr><th colspan="3">2005 Atlantic hurricane season</th></tr>
+            <tr><th>Name</th><th>Damage</th><th>Deaths</th></tr>
+          </thead>
+          <tbody><tr><td>Katrina</td><td>$125 billion</td><td>1,392</td></tr></tbody>
+        </table>
+    """)
+    table = season.tables[0]
+    assert table.grid[0] == ["2005 Atlantic hurricane season"] * 3
+    assert table.header == ["Name", "Damage", "Deaths"]
+    assert table.rows == [["Katrina", "$125 billion", "1,392"]]
+    assert table.dicts() == [{"Name": "Katrina", "Damage": "$125 billion", "Deaths": "1,392"}]
+
+    grouped = html_page("""
+        <table>
+          <thead>
+            <tr><th rowspan="2">Item</th><th colspan="2">Sales</th></tr>
+            <tr><th>Domestic</th><th>Export</th></tr>
+          </thead>
+          <tbody><tr><td>Widgets</td><td>10</td><td>4</td></tr></tbody>
+        </table>
+    """)
+    table = grouped.tables[0]
+    assert table.header == ["Item", "Sales Domestic", "Sales Export"]
+    assert table.rows == [["Widgets", "10", "4"]]
+    assert table.dicts() == [{"Item": "Widgets", "Sales Domestic": "10", "Sales Export": "4"}]
+
+    titled = html_page("""
+        <table>
+          <thead>
+            <tr><th>Name</th><th>Damage</th><th>Deaths</th></tr>
+            <tr><th colspan="3">notes</th></tr>
+          </thead>
+          <tbody><tr><td>Katrina</td><td>125</td><td>1392</td></tr></tbody>
+        </table>
+    """)
+    table = titled.tables[0]
+    assert table.header == ["Name", "Damage", "Deaths"]
+    assert table.rows == [["Katrina", "125", "1392"]]
+
+    plain = html_page("""
+        <table>
+          <tr><th>Name</th><th>Damage</th><th>Deaths</th></tr>
+          <tr><th>text</th><th>usd</th><th>count</th></tr>
+          <tr><td>Katrina</td><td>125</td><td>1392</td></tr>
+        </table>
+    """)
+    table = plain.tables[0]
+    assert table.header == ["Name", "Damage", "Deaths"]
+    assert table.rows == [["Katrina", "125", "1392"]]
+    assert table.grid[1] == ["text", "usd", "count"]
+
+
 def test_nested_tables_keep_their_own_rows():
     page = html_page(
         '<table><tr><td>outer before'

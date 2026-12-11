@@ -61,14 +61,74 @@ def _text_of(root, tables: bool = True) -> str:
     return "\n".join(line for line in lines if line.strip(" |"))
 
 
+def _in_this_thead(tr, table) -> bool:
+    for ancestor in tr.iterancestors():
+        if ancestor is table:
+            return False
+        if ancestor.tag == "thead" and next((a for a in ancestor.iterancestors("table")), None) is table:
+            return True
+    return False
+
+
+def _repeated_label(row: list[str]) -> bool:
+    """A header row that says one thing in every filled cell is a title, not a column name."""
+    labels = {cell for cell in row if cell}
+    return len(row) > 1 and len(labels) == 1
+
+
+def _merged_header(rows: list[list[str]]) -> list[str]:
+    """One name per column from several header rows. Titles repeated across a row are left out."""
+    chosen = [row for row in rows if not _repeated_label(row)]
+    if not chosen:
+        return rows[0]
+    if len(chosen) == 1:
+        return chosen[0]
+    width = max(len(row) for row in chosen)
+    names: list[str] = []
+    for col in range(width):
+        parts: list[str] = []
+        for row in chosen:
+            cell = row[col] if col < len(row) else ""
+            if cell and cell not in parts:
+                parts.append(cell)
+        names.append(" ".join(parts))
+    return names
+
+
+def _column_header(grid: list[list[str]], heads: list[bool], in_thead: list[bool], first: int) -> list[str]:
+    """The header row, plus later ``thead`` cells that name a column the first row does not.
+
+    Rows outside ``thead`` stay as they are: the header is only the first header row. Data rows are
+    chosen separately and are not moved here.
+    """
+    if not grid:
+        return []
+    if first >= len(grid) or not heads[first] or not in_thead[first]:
+        return grid[first]
+    rows: list[list[str]] = []
+    for index in range(first, len(grid)):
+        if not (in_thead[index] and heads[index]):
+            break
+        rows.append(grid[index])
+    if len(rows) < 2:
+        return grid[first]
+    return _merged_header(rows)
+
+
 class Table:
-    """One HTML table with row and column spans filled in. ``header`` is a list, ``rows`` are lists of cell text."""
+    """One HTML table with row and column spans filled in. ``header`` is a list, ``rows`` are lists of cell text.
+
+    When ``thead`` has more than one header row, a later cell that names a single column is included in
+    that column's header. A label repeated across a header row is a title, not a column name. ``rows``
+    still leaves out every all-``th`` row.
+    """
 
     def __init__(self, node):
         caption = node.find("./caption")
         self.caption = squash(caption.text_content()) if caption is not None else ""
         grid: list[list[str]] = []
         heads: list[bool] = []
+        in_thead: list[bool] = []
         carry: dict[int, tuple[int, str]] = {}
         for tr in node.iter("tr"):
             owner = next((a for a in tr.iterancestors("table")), None)
@@ -102,9 +162,10 @@ class Table:
             if row:
                 grid.append(row)
                 heads.append(bool(cells) and all(c.tag == "th" for c in cells))
+                in_thead.append(_in_this_thead(tr, node))
         self.grid = grid
         first = next((i for i, h in enumerate(heads) if h), 0)
-        self.header = grid[first] if grid else []
+        self.header = _column_header(grid, heads, in_thead, first)
         self.rows = [r for i, r in enumerate(grid) if i != first and not (i < first) and not heads[i]]
 
     def dicts(self) -> list[dict[str, str]]:
