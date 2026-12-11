@@ -136,6 +136,11 @@ def test_page_text_skips_script_and_hidden_content_and_joins_table_cells():
     assert page.text == "visible intro\nleft | right\nbottom left | bottom right"
 
 
+def test_page_text_keeps_a_superscript_two():
+    page = html_page("<html><body><p>E=mc<sup>2</sup></p></body></html>")
+    assert page.text == "E=mc2"
+
+
 def test_links_resolve_against_base_href():
     page = html_page("""
         <html><head><base href="https://cdn.example.test/root/"></head><body>
