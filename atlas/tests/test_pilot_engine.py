@@ -248,6 +248,33 @@ def test_disagreement_that_does_not_converge_abstains(pilot_server, tmp_path):
     assert state["calls"] == 4
 
 
+def test_failed_settle_after_disagreement_abstains_without_either_answer(tmp_path):
+    """Two solvers disagree and the settle step fails: abstain, and do not return either answer.
+
+    The completer is fake. The programs only add numbers, so nothing is opened and no model is called.
+    """
+    four = fenced("# reading: add the two shown pairs.\ndef solve(web):\n    return {'answer': 2 + 2}\n")
+    six = fenced("# reading: add the other shown pairs.\ndef solve(web):\n    return {'answer': 3 + 3}\n")
+    handed = []
+
+    def choose(messages, _number):
+        if any("Another solver" in m["content"] for m in messages):
+            raise RuntimeError("settle failed")
+        program = four if not handed else six
+        handed.append(program)
+        return program
+
+    complete, state = fake_complete(choose)
+    result = pilot_for(tmp_path, complete).run(
+        "How many are shown? Return JSON with exactly the key answer.", max_time_s=40)
+    assert handed == [four, six]
+    assert state["calls"] == 4
+    assert result.status == "abstained"
+    assert result.result is None
+    assert result.result not in ({"answer": 4}, {"answer": 6})
+    assert "could not be settled" in result.reason
+
+
 def test_one_solver_stopping_triggers_a_second_try(pilot_server, tmp_path):
     correct = fenced(reader_program(pilot_server.url))
 
