@@ -136,6 +136,18 @@ def test_page_text_skips_script_and_hidden_content_and_joins_table_cells():
     assert page.text == "visible intro\nleft | right\nbottom left | bottom right"
 
 
+def test_page_text_omits_text_inside_a_template_tag():
+    secret = "secretonlyintemplate"
+    page = html_page(f"""
+        <html><body>
+          <p>visibleword</p>
+          <template>{secret}</template>
+        </body></html>
+    """)
+    assert "visibleword" in page.text
+    assert secret not in page.text
+
+
 def test_links_resolve_against_base_href():
     page = html_page("""
         <html><head><base href="https://cdn.example.test/root/"></head><body>
