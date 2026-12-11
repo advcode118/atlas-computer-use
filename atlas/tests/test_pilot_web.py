@@ -157,6 +157,16 @@ def test_csv_ignores_a_utf8_bom():
     assert page.csv_rows() == [["name", "amount"], ["Ada", "42"]]
 
 
+def test_json_reads_a_json_document_and_broken_json_raises():
+    page = Page("https://example.test/data.json", "https://example.test/data.json", 200,
+                "application/json", '{"name": "Ada", "amount": 42}')
+    assert page.json() == {"name": "Ada", "amount": 42}
+    broken = Page("https://example.test/data.json", "https://example.test/data.json", 200,
+                  "application/json", '{name: "Ada", "amount": 42}')
+    with pytest.raises(ValueError):
+        broken.json()
+
+
 def test_thin_script_built_page_uses_the_browser_path(monkeypatch):
     url = "https://thin.test/"
     calls = {"plain": [], "rendered": []}
