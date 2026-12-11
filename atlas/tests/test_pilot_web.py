@@ -339,3 +339,89 @@ def test_an_element_without_size_is_not_shown(form_server):
     with pytest.raises(PageError, match="did not show up"):
         session.wait_for("#nosize", 300)
     web.close()
+
+
+def test_unapproved_click_refuses_a_non_search_form_and_still_runs_a_search_get():
+    """A click that would submit a non-search form is refused when commit is not approved.
+
+    A normal search form that navigates with GET still runs. The POST is the signal:
+    the contact form must not reach the server.
+    """
+    page = """
+        <html><body>
+        <form action="/contact" method="post">
+          <input id="message" name="message" value="hello">
+          <button id="send" type="submit">Send message</button>
+        </form>
+        <form action="/search" method="get">
+          <input id="q" name="q" value="tea">
+          <button id="search" type="submit">Search</button>
+        </form>
+        </body></html>
+    """
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def _send(self, status: int, body: str) -> None:
+            raw = body.encode()
+            self.send_response(status)
+            self.send_header("content-type", "text/html; charset=utf-8")
+            self.send_header("content-length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def _hit(self) -> None:
+            length = int(self.headers.get("content-length") or 0)
+            body = self.rfile.read(length).decode(errors="replace") if length else ""
+            with self.server.lock:
+                self.server.hits.append((self.command, self.path, body))
+
+        def do_GET(self):
+            self._hit()
+            path = self.path.split("?", 1)[0]
+            if path == "/page":
+                self._send(200, page)
+            elif path == "/search":
+                self._send(200, "<html><body><h1>Search results for tea</h1></body></html>")
+            else:
+                self._send(404, "missing")
+
+        def do_POST(self):
+            self._hit()
+            self._send(200, "<html><body>posted</body></html>")
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        server.lock = threading.Lock()
+        server.hits = []
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base = f"http://127.0.0.1:{server.server_port}"
+        web = Web(f"open {base}/page and search it", commit_approved=False)
+        try:
+            session = web.browser(base + "/page")
+            try:
+                with pytest.raises(NeedsApproval, match="needs the user's approval"):
+                    session.click("#send")
+            finally:
+                session.close()
+            with server.lock:
+                posts = [hit for hit in server.hits if hit[0] == "POST"]
+            assert posts == []
+
+            session = web.browser(base + "/page")
+            try:
+                shown = session.click("#search").page()
+                assert "Search results for tea" in shown.text
+            finally:
+                session.close()
+            with server.lock:
+                posts = [hit for hit in server.hits if hit[0] == "POST"]
+                searches = [hit for hit in server.hits if hit[0] == "GET" and hit[1].split("?", 1)[0] == "/search"]
+            assert posts == []
+            assert searches and "q=tea" in searches[-1][1]
+        finally:
+            web.close()
+            server.shutdown()
+            thread.join()
