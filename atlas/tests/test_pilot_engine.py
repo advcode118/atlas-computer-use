@@ -370,8 +370,9 @@ def test_changed_answer_is_never_the_old_answer_and_is_solved_afresh(pilot_serve
 
 
 def test_the_solver_is_told_not_to_translate_names_on_the_page():
-    assert ("never translate a name, title, heading, or label into another language; "
-            "copy the page's spelling and script.") in SYSTEM
+    assert ("Copy a name, title, heading, or label in the page's own spelling and script, "
+            "unless the question asks for a translation or itself names the wording to use.") in SYSTEM
+    assert "never translate" not in SYSTEM
     assert "if it names none, as YYYY-MM-DD" in SYSTEM
 
 
