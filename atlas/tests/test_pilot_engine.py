@@ -1,5 +1,6 @@
 """Behaviour tests for the code pilot's program runner, agreement loop and repeat visits."""
 import http.server
+import json
 import threading
 import time
 from types import SimpleNamespace
@@ -190,6 +191,50 @@ def pilot_for(tmp_path, complete, *, solvers=2):
 
 def goal_for(url: str) -> str:
     return f"Open {url} and return JSON with exactly the key answer, the answer shown."
+
+
+# ---------------------------------------------------------------------- saved programs
+
+
+def test_programs_save_leaves_readable_json_and_no_temp_file(tmp_path, monkeypatch):
+    """A successful save publishes one readable JSON file and removes its temp file.
+
+    The write goes to a temp file and replaces the published file only after that write
+    finishes, so a crash mid-write leaves the previous JSON intact instead of a partial file.
+    """
+    from atlas.compass import pilot as pilot_mod
+
+    programs = Programs(tmp_path)
+    key = "saved-program"
+    first = {"goal": "café price", "answer": {"n": 1}, "sites": ["example.test"]}
+    programs.save(key, first)
+    path = programs.root / f"{key}.json"
+    assert json.loads(path.read_text(encoding="utf-8")) == first
+    assert programs.load(key) == first
+    assert list(programs.root.glob("*.tmp")) == []
+
+    written = []
+    real_write = pilot_mod.Path.write_text
+
+    def crash_mid_write(self, data, *args, **kwargs):
+        written.append(self.name)
+        if self.name.endswith(".tmp"):
+            real_write(self, "{", *args, **kwargs)
+            raise RuntimeError("crash mid-write")
+        return real_write(self, data, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(pilot_mod.Path, "write_text", crash_mid_write)
+        with pytest.raises(RuntimeError, match="crash mid-write"):
+            programs.save(key, {"answer": "torn"})
+    assert written and all(name.endswith(".tmp") for name in written)
+    assert json.loads(path.read_text(encoding="utf-8")) == first
+
+    second = {"goal": "café price", "answer": {"n": 2}, "sites": ["example.test"]}
+    programs.save(key, second)
+    assert json.loads(path.read_text(encoding="utf-8")) == second
+    assert list(programs.root.glob("*.tmp")) == []
+    assert list(programs.root.glob("*.json")) == [path]
 
 
 # ---------------------------------------------------------------------- pilot agreement
