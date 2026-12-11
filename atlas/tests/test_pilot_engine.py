@@ -683,6 +683,8 @@ def test_goal_urls_follow_hosts_paths_punctuation_parentheses_and_file_names():
     assert goal_urls("On example.com find git-2.10.0.tar.xz and redis-7.0.0.tar.bz2.") == ["https://example.com"]
     assert goal_urls("Open example.com then (/alpha).") == ["https://example.com/alpha"]
     assert goal_urls("Open www.example.co.uk and www.example.co.uk/path") == ["https://www.example.co.uk/path"]
+    assert goal_urls("https://example.com:8443/docs") == ["https://example.com:8443/docs"]
+    assert goal_urls("localhost:8080/path") == ["https://localhost:8080/path"]
 
 
 def test_prompt_states_both_cell_separators_and_points_at_tables():

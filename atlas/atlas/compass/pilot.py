@@ -116,7 +116,7 @@ def goal_urls(goal: str) -> list[str]:
     """Addresses the goal spells out: full URLs, host/path, and /paths that follow a named host."""
     found: list[str] = []
     host = None
-    token = re.compile(r"https?://[^\s\"'<>`]+|(?<![\w@./-])(?:[a-z0-9-]+\.)+[a-z]{2,24}(?::\d+)?(?:/[^\s\"'<>`]*)?"
+    token = re.compile(r"https?://[^\s\"'<>`]+|(?<![\w@./-])(?:(?:[a-z0-9-]+\.)+[a-z]{2,24}(?::\d+)?|localhost:\d+)(?:/[^\s\"'<>`]*)?"
                        r"|(?<![\w/.<:])/[A-Za-z0-9][^\s\"'<>`]*", re.I)
     for m in token.finditer(goal):
         raw = m.group(0).rstrip(".,;:!?]}»’”")
