@@ -442,6 +442,125 @@ def test_replay_keeps_the_program_inside_a_short_deadline_when_a_page_hangs(monk
     assert captured["at"] + captured["timeout"] <= deadline + 0.05
 
 
+def test_replay_keeps_the_program_inside_a_five_and_a_half_second_deadline_when_a_page_hangs(monkeypatch):
+    release = threading.Event()
+    captured = {}
+
+    def slow_get(self, url, render=False, wait_for=""):
+        release.wait(30)
+
+    def fake_run(*_args, **kwargs):
+        captured["at"] = time.monotonic()
+        captured["timeout"] = kwargs["timeout_s"]
+        out = progrun.Run()
+        out.error = "held"
+        return out
+
+    monkeypatch.setattr(Web, "get", slow_get)
+    monkeypatch.setattr(progrun, "run", fake_run)
+    saved = {
+        "program": "def solve(web):\n    return {'answer': 'Alpha'}\n",
+        "urls": ["http://127.0.0.1:9/hung-a", "http://127.0.0.1:9/fast"],
+    }
+    started = time.monotonic()
+    deadline = started + 5.5
+    try:
+        Pilot(complete=_refuse_model)._replay("Open the hung pages", saved, False, deadline, False)
+    finally:
+        release.set()
+    assert captured["at"] < deadline
+    assert deadline - captured["at"] >= 0.4
+    assert captured["at"] + captured["timeout"] <= deadline + 0.05
+
+
+def _remember(tmp_path, goal: str, answer: dict) -> Programs:
+    programs = Programs(tmp_path)
+    programs.save(programs.key(goal, False), {
+        "goal": goal,
+        "program": "def solve(web):\n    return {'answer': 'Alpha'}\n",
+        "answer": answer,
+        "urls": ["http://127.0.0.1:9/warm"],
+        "saved_at": 1,
+    })
+    return programs
+
+
+def _idle_get(self, url, render=False, wait_for=""):
+    return None
+
+
+def _replay_run(monkeypatch, fake_run):
+    monkeypatch.setattr(Web, "get", _idle_get)
+    monkeypatch.setattr(progrun, "run", fake_run)
+
+
+def test_replay_error_records_replay_failed(monkeypatch, tmp_path):
+    def fake_run(*_args, **_kwargs):
+        out = progrun.Run()
+        out.error = "NameError: missing at line 2"
+        out.seconds = 0.01
+        return out
+
+    _replay_run(monkeypatch, fake_run)
+    goal = "Open http://127.0.0.1:9/warm and return the answer shown"
+    pilot = Pilot(programs=_remember(tmp_path, goal, {"answer": "Alpha"}), complete=_refuse_model)
+    result = pilot.run(goal, max_time_s=5)
+    assert result.metadata["replay_outcome"] == "replay_failed"
+    assert result.metadata["plan_reuse"] == "stale"
+    assert result.status == "abstained"
+    assert result.result is None
+    assert result.leaf_llm_calls == 0
+
+
+def test_changed_replay_answer_records_answer_changed(monkeypatch, tmp_path):
+    def fake_run(*_args, **_kwargs):
+        out = progrun.Run()
+        out.has_value = True
+        out.value = {"answer": "Beta"}
+        out.seconds = 0.01
+        return out
+
+    _replay_run(monkeypatch, fake_run)
+    goal = "Open http://127.0.0.1:9/warm and return the answer shown"
+    pilot = Pilot(programs=_remember(tmp_path, goal, {"answer": "Alpha"}), complete=_refuse_model)
+    result = pilot.run(goal, max_time_s=5)
+    assert result.metadata["replay_outcome"] == "answer_changed"
+    assert result.metadata["plan_reuse"] == "stale"
+    assert result.status == "abstained"
+    assert result.result is None
+    assert result.leaf_llm_calls == 0
+
+
+def test_matching_replay_records_hit(monkeypatch, tmp_path):
+    def fake_run(*_args, **_kwargs):
+        out = progrun.Run()
+        out.has_value = True
+        out.value = {"answer": "Alpha"}
+        out.seconds = 0.01
+        return out
+
+    _replay_run(monkeypatch, fake_run)
+    goal = "Open http://127.0.0.1:9/warm and return the answer shown"
+    pilot = Pilot(programs=_remember(tmp_path, goal, {"answer": "Alpha"}), complete=_refuse_model)
+    result = pilot.run(goal, max_time_s=30)
+    assert result.metadata["replay_outcome"] == "hit"
+    assert result.metadata["plan_reuse"] == "hit"
+    assert result.status == "completed"
+    assert result.result == {"answer": "Alpha"}
+    assert result.leaf_llm_calls == 0
+
+
+def test_missing_program_records_no_program(monkeypatch, tmp_path):
+    monkeypatch.setattr(Web, "get", _idle_get)
+    result = Pilot(programs=Programs(tmp_path), complete=_refuse_model).run(
+        "Open http://127.0.0.1:9/warm and return the answer shown", max_time_s=5)
+    assert result.metadata["replay_outcome"] == "no_program"
+    assert result.metadata["plan_reuse"] == "miss"
+    assert result.status == "abstained"
+    assert result.result is None
+    assert result.leaf_llm_calls == 0
+
+
 def test_changed_page_that_breaks_the_program_is_solved_afresh(pilot_server, tmp_path):
     first_reply = fenced(reader_program(pilot_server.url, "#answer"))
     first_complete, first_state = fake_complete(lambda _messages, _n: first_reply)

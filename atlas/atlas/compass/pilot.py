@@ -281,22 +281,29 @@ class Pilot:
         saved = self.programs.load(key)
         if saved and saved.get("stop"):
             notes["plan_reuse"] = "hit"
+            notes["replay_outcome"] = "no_program"
             return self._result("approval_required", None, saved["stop"], [], meter, started, notes)
         hint = ""
         seed: Solver | None = None
         if saved:
             replay = self._replay(goal, saved, commit_approved, deadline, bool(suspicious))
             notes["replay"] = {"seconds": round(replay.seconds, 3), "error": replay.error[:300]}
+            # A note only: the same checks as before still decide the status and the answer.
             if replay.has_value and not replay.error and not differing(plain(replay.value), saved["answer"]):
                 notes["plan_reuse"] = "hit"
+                notes["replay_outcome"] = "hit"
                 return self._result("completed", plain(replay.value), None, replay.pages, meter, started, notes)
             notes["plan_reuse"] = "stale"
             hint = ("\n\nA program that answered this before no longer gives the same result:\n"
                     f"```python\n{saved['program']}\n```")
             if replay.has_value and not replay.error:
+                notes["replay_outcome"] = "answer_changed"
                 seed = Solver("replay", program=saved["program"], answer=plain(replay.value), pages=replay.pages)
+            else:
+                notes["replay_outcome"] = "replay_failed"
         else:
             notes["plan_reuse"] = "miss"
+            notes["replay_outcome"] = "no_program"
 
         cache: dict = {}
         first = self._first_look(goal, commit_approved, deadline, cache)
