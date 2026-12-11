@@ -161,6 +161,10 @@ def controls(page: Page, most: int = 40) -> str:
             label = label if el.get("aria-label") else ""
             options = [squash(o.get_text(" ", strip=True))[:40] for o in el.find_all("option")]
             extra = f" options={options[:15]}" + (f" and {len(options) - 15} more" if len(options) > 15 else "")
+        elif kind == "checkbox":
+            # The checked attribute is boolean; aria-checked covers a box whose state is only on the role.
+            ticked = el.has_attr("checked") or (el.get("aria-checked") or "").lower() == "true"
+            extra = " checked" if ticked else " unchecked"
         line = f"  {kind} {target} {label!r}{extra}"
         if line not in out:
             out.append(line)

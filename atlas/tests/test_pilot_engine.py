@@ -12,7 +12,7 @@ from lxml import html
 from atlas.compass import progrun
 from atlas.compass.pagedoc import _text_of
 from atlas.compass.pageweb import NeedsApproval, Page, Web
-from atlas.compass.pilot import SYSTEM, Meter, Pilot, Programs, Solver, digest, goal_urls
+from atlas.compass.pilot import SYSTEM, Meter, Pilot, Programs, Solver, controls, digest, goal_urls
 
 
 # ---------------------------------------------------------------------- progrun
@@ -780,3 +780,15 @@ def test_digest_of_a_huge_page_stays_inside_a_small_room():
     short = Page("https://x.test/small", "https://x.test/small", 200, "text/plain", "keep-this-short-page")
     whole = digest(short, "Where is keep-this-short-page?", room)
     assert "keep-this-short-page" in whole
+
+
+def test_a_checked_checkbox_reads_differently_from_an_unchecked_one():
+    page = Page("https://x.test/", "https://x.test/", 200, "text/html", """
+        <label for=on>Notify</label><input id=on type=checkbox checked>
+        <label for=off>Subscribe</label><input id=off type=checkbox>""")
+    shown = controls(page)
+    assert "checkbox #on 'Notify' checked" in shown
+    assert "checkbox #off 'Subscribe' unchecked" in shown
+    seen = digest(page, "Which checkbox is already checked?", 5000)
+    assert "checkbox #on 'Notify' checked" in seen
+    assert "checkbox #off 'Subscribe' unchecked" in seen
