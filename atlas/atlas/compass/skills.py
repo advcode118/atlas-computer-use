@@ -12,18 +12,17 @@ import json
 import re
 from datetime import date
 
-# Words that rephrase a task without changing it. Content words (price, title, date) stay.
+# Grammatical words only. when/where/after/before/under/over and short content words stay,
+# because they change which fact the question is asking for.
 _STOP = frozenset({
     "return", "json", "exactly", "with", "that", "this", "from", "your", "into", "page", "pages",
-    "open", "shown", "have", "does", "what", "which", "when", "where", "whose", "whom", "how",
-    "please", "give", "find", "tell", "show", "keys", "only", "just", "using", "then", "their",
-    "there", "must", "should", "about", "after", "before", "between", "each", "other", "some",
-    "than", "them", "these", "those", "under", "over", "also", "back", "been", "being", "both",
-    "down", "else", "here", "once", "same", "such", "very", "were", "will", "would", "could",
-    "http", "https", "www", "html", "text", "true", "false", "null", "none",
+    "open", "shown", "have", "does", "what", "which", "whose", "whom", "please", "give", "find",
+    "tell", "show", "keys", "only", "just", "using", "then", "their", "there", "must", "should",
+    "about", "between", "other", "some", "than", "them", "these", "those", "also", "back", "been",
+    "being", "down", "else", "here", "once", "same", "such", "very", "were", "will", "would",
+    "could", "http", "https", "www", "the", "and", "for", "on", "of", "as", "is", "at", "by",
+    "to", "it", "be", "an", "do", "we", "up", "in",
 })
-# Short words that change the task. They are kept even though they are under four letters.
-_KEEP_SHORT = frozenset({"not", "no", "non", "without", "except"})
 _SLOT_STOP = frozenset({
     "answer", "json", "page", "https", "http", "true", "false", "null", "none", "text", "html",
     "utf-8", "utf8", "div", "span", "table", "href", "title", "string", "number", "integer",
@@ -34,13 +33,23 @@ _MONTHS = (
 )
 _MONTH_INDEX = {name: index for index, name in enumerate(_MONTHS, 1)}
 _MONTH_INDEX.update({name[:3]: index for index, name in enumerate(_MONTHS, 1)})
+_MONTH_INDEX["sept"] = 9
 _MONTH_RE = "|".join(sorted(_MONTH_INDEX, key=len, reverse=True))
 _ISO_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
-_DMY_RE = re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+({_MONTH_RE})\s+(\d{{4}})\b", re.I)
-_MDY_RE = re.compile(rf"\b({_MONTH_RE})\s+(\d{{1,2}})(?:st|nd|rd|th)?,?\s+(\d{{4}})\b", re.I)
-_ISO_ASK_RE = re.compile(r"yyyy-mm-dd|iso[\s-]*8601|\bas\s+iso\b|\biso\s+date\b|\biso\s+format\b", re.I)
-_QUOTED_RE = re.compile(r"[\"'“”‘’]([^\"'“”‘’]{1,200})[\"'“”‘’]")
+_ISO_FIND_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})(?=\b|T)")
+_DMY_RE = re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+({_MONTH_RE})\.?,?\s+(\d{{4}})\b", re.I)
+_MDY_RE = re.compile(rf"\b({_MONTH_RE})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?,?\s+(\d{{4}})\b", re.I)
+_NUM_DATE_RE = re.compile(r"\b(\d{1,2})[./](\d{1,2})[./](\d{4})\b")
+_DATE_LEFTOVER_RE = re.compile(
+    r"\b\d{1,2}[./-]\d{1,2}[./-]\d{4}\b|\b\d{4}[./-]\d{1,2}[./-]\d{1,2}\b|"
+    r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b",
+    re.I)
+_ISO_ASK_RE = re.compile(
+    r"yyyy-mm-dd|iso[\s-]*8601|\bas\s+iso\b|\biso[\s-]*format|\bin\s+iso\b|\(iso\)|\biso\s+date\b", re.I)
+_OTHER_FORM_RE = re.compile(r"\byyyy\b|\bdd\b|\bmm\b|month\s+dd|dd\s+month|\bdate\s+format\b|\bformatted\s+as\b", re.I)
+_QUOTED_RE = re.compile(r"\"([^\"\n]{1,200})\"|'([^'\n]{1,200})'|“([^”\n]{1,200})”|‘([^’\n]{1,200})’")
 _WORD_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9'+-]*")
+_URL_TAIL = r"(?![\w/?&=.%~:+#-])"
 
 
 def _dict_key_ids(tree: ast.AST) -> set[int]:
@@ -80,38 +89,47 @@ def _distinctive_literal(value: str) -> bool:
     return True
 
 
-def _mentioned(value: str, goal: str) -> bool:
-    if value.startswith(("http://", "https://")) or re.search(r"\s", value):
+def value_in_question(value: str, goal: str) -> bool:
+    """The input occurs as its own token. A shorter URL is not a prefix of a longer one."""
+    if not value or not goal:
+        return False
+    if value.startswith(("http://", "https://")):
+        return re.search(re.escape(value) + _URL_TAIL, goal) is not None
+    if re.search(r"\s", value):
         return value in goal
     return re.search(rf"(?<!\w){re.escape(value)}(?!\w)", goal) is not None
 
 
-def extract_slots(goal: str, program: str) -> list[str]:
-    """Inputs of one saved program: quoted question values and other literals the program reads.
+def _quoted_values(goal: str) -> list[str]:
+    found: list[str] = []
+    for match in _QUOTED_RE.finditer(goal or ""):
+        value = next(group for group in match.groups() if group is not None)
+        if value not in found:
+            found.append(value)
+    return found
 
-    A dictionary key is never an input, so rebinding cannot rename the answer's fields. A shorter
-    literal that is only a piece of a longer input is dropped.
+
+def extract_slots(goal: str, program: str) -> list[str]:
+    """Inputs are quoted question values and whole URLs, never field words or answer keys.
+
+    ``cost`` in ``return the cost of "Alpha"`` is the task, not an input. Rebinding it would let
+    a title question reuse a cost program. A quoted name that also sits inside a URL stays an
+    input; if replacing it leaves the old name inside another literal, the binding is rejected.
     """
     constants = _string_constants(program)
     present = set(constants)
     chosen: list[str] = []
-    for match in _QUOTED_RE.finditer(goal or ""):
-        value = match.group(1)
-        if value in present and _distinctive_literal(value) and value not in chosen:
+    for value in _quoted_values(goal):
+        if value in present and _distinctive_literal(value):
             chosen.append(value)
     for value in constants:
-        if value in chosen or not _distinctive_literal(value) or not _mentioned(value, goal or ""):
+        if value in chosen or not value.startswith(("http://", "https://")):
             continue
-        chosen.append(value)
-    chosen.sort(key=len, reverse=True)
-    kept: list[str] = []
-    for value in chosen:
-        if any(value != other and value in other for other in kept):
-            continue
-        kept.append(value)
+        if value_in_question(value, goal or ""):
+            chosen.append(value)
     order = {value: index for index, value in enumerate(constants)}
-    kept.sort(key=lambda value: order.get(value, 10**9))
-    return kept
+    chosen.sort(key=lambda value: order.get(value, 10**9))
+    return chosen
 
 
 def align_slots(old_goal: str, slots: list[str], new_goal: str) -> dict[str, str] | None:
@@ -161,7 +179,7 @@ def align_slots(old_goal: str, slots: list[str], new_goal: str) -> dict[str, str
         if old in binding and binding[old] != new:
             return None
         binding[old] = new
-    if set(binding) != set(slots) or any(value not in new_goal for value in binding.values()):
+    if set(binding) != set(slots) or any(not value_in_question(value, new_goal) for value in binding.values()):
         return None
     return binding
 
@@ -188,52 +206,91 @@ def substitute(program: str, binding: dict[str, str]) -> str | None:
         return None
 
 
+def _every_string_constant(program: str) -> list[str]:
+    """Every string literal, including dictionary keys, for the leftover-input check."""
+    try:
+        tree = ast.parse(program)
+    except SyntaxError:
+        return []
+    return [node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str)]
+
+
 def substitution_applied(program: str, binding: dict[str, str]) -> bool:
-    """Every input was a real literal, and an old value is gone once its replacement differs."""
+    """Every input was replaced, and an old value does not survive inside another literal.
+
+    ``assert "Beta" in page.text`` next to ``re.search(r"Alpha costs")`` still reads Alpha.
+    A swap of two inputs is allowed, because each old value is the other's new value.
+    """
     constants = set(_string_constants(program))
+    new_values = {value for value in binding.values() if isinstance(value, str)}
     for old, new in binding.items():
-        if not isinstance(old, str) or not isinstance(new, str):
+        if not isinstance(old, str) or not isinstance(new, str) or new not in constants:
             return False
-        if new not in constants:
+        if old != new and old not in new_values and old in constants:
             return False
-        if old != new and old in constants:
+    folded = [item.casefold() for item in _every_string_constant(program)]
+    for old, new in binding.items():
+        if not isinstance(old, str) or old == new or old in new_values:
+            continue
+        token = old.casefold()
+        if token and any(token in item for item in folded):
             return False
     return True
 
 
-def has_page_check(program: str) -> bool:
-    """A skill may replay only when the program asserts something about the page.
+def _status_only(test: ast.AST) -> bool:
+    try:
+        source = ast.unparse(test)
+    except (ValueError, TypeError):
+        return False
+    return re.fullmatch(r".*\.status\s*==\s*\d+", source.strip()) is not None
 
-    ``assert True`` does not count: a replay with no real check would be a guess.
+
+def has_page_check(program: str) -> bool:
+    """A skill may replay only when an assert checks the page, not a constant or the HTTP status.
+
+    ``assert True``, ``assert 1`` and ``assert page.status == 200`` do not show that the answer
+    was read. ``assert nodes`` after a select, and ``assert "Alpha" in page.text``, do.
     """
     try:
         tree = ast.parse(program)
     except SyntaxError:
         return False
     for node in ast.walk(tree):
-        if not isinstance(node, ast.Assert):
-            continue
-        test = node.test
-        if isinstance(test, ast.Constant) and test.value is True:
-            continue
-        return True
+        if isinstance(node, ast.Assert) and not isinstance(node.test, ast.Constant) and not _status_only(node.test):
+            return True
     return False
 
 
 def intent_tokens(text: str, hide: list[str]) -> tuple[str, ...]:
-    """Content words, in order, after the inputs themselves are blanked out."""
+    """Content words, in order, after the inputs themselves are blanked out.
+
+    Inputs are removed on their own boundaries, so a URL is not stripped out of a longer URL
+    and a short slot is not stripped out of a longer word.
+    """
     masked = text or ""
     for value in sorted((item for item in hide if item), key=len, reverse=True):
-        masked = masked.replace(value, " ")
+        if value.startswith(("http://", "https://")):
+            masked = re.sub(re.escape(value) + _URL_TAIL, " ", masked)
+        elif re.search(r"\s", value):
+            masked = masked.replace(value, " ")
+        else:
+            masked = re.sub(rf"(?<!\w){re.escape(value)}(?!\w)", " ", masked)
     found: list[str] = []
     for match in _WORD_RE.finditer(masked):
         word = match.group(0).casefold()
-        if word in _STOP:
-            continue
-        if len(word) < 4 and word not in _KEEP_SHORT:
+        if word in _STOP or len(word) < 2:
             continue
         found.append(word)
     return tuple(found)
+
+
+def skill_template(program: str, slots: list[str]) -> str:
+    """The program with its inputs blanked, so sibling saves of one skill count as one candidate."""
+    text = program or ""
+    for slot in sorted((item for item in slots if item), key=len, reverse=True):
+        text = text.replace(slot, "\x00")
+    return text
 
 
 def parse_skill_choice(text: str) -> dict | None:
@@ -283,8 +340,25 @@ def answer_strings_grounded(answer: object, page_text: str, goal: str = "") -> b
     and it is not used.
     """
     del goal
-    blob = (page_text or "").casefold()
+    blob = " ".join((page_text or "").split()).casefold()
     return all(len(text) < 3 or text in blob for text in _answer_strings(answer))
+
+
+def answer_is_empty(answer: object) -> bool:
+    """A blank leaf is not an answer. Zero and false are answers."""
+    if answer is None or answer == "" or answer == {} or answer == []:
+        return True
+
+    def walk(item: object) -> bool:
+        if isinstance(item, dict):
+            return not item or any(walk(value) for value in item.values())
+        if isinstance(item, (list, tuple)):
+            return not item or any(walk(value) for value in item)
+        if item is None:
+            return True
+        return isinstance(item, str) and not item.strip()
+
+    return walk(answer)
 
 
 def answer_echoes_inputs(answer: object, inputs: list[str]) -> bool:
@@ -295,6 +369,11 @@ def answer_echoes_inputs(answer: object, inputs: list[str]) -> bool:
 
 def asks_for_iso(goal: str) -> bool:
     return _ISO_ASK_RE.search(goal or "") is not None
+
+
+def asks_for_named_form(goal: str) -> bool:
+    """The question names a date layout that is not ISO. Leave the solvers' spelling alone."""
+    return _OTHER_FORM_RE.search(goal or "") is not None and not asks_for_iso(goal)
 
 
 def _as_date(year: int, month: int, day: int) -> date | None:
@@ -318,9 +397,15 @@ def _parse_date_token(text: str) -> date | None:
     return None
 
 
-def _page_dates(page_text: str) -> list[tuple[date, str, bool]]:
+def _page_dates(page_text: str) -> tuple[list[tuple[date, str, bool]], bool]:
+    """Recognized dates, and whether some other date-like text was left unread.
+
+    An unread date means the page may show a second spelling, so nothing is rewritten.
+    """
     found: list[tuple[date, str, bool]] = []
     occupied: list[tuple[int, int]] = []
+    numeric_ambiguous = False
+    text = page_text or ""
 
     def take(match: re.Match, day: date | None, is_iso: bool) -> None:
         if day is None or any(start < match.end() and match.start() < end for start, end in occupied):
@@ -328,13 +413,31 @@ def _page_dates(page_text: str) -> list[tuple[date, str, bool]]:
         occupied.append((match.start(), match.end()))
         found.append((day, match.group(0), is_iso))
 
-    for match in _ISO_RE.finditer(page_text or ""):
+    for match in _ISO_FIND_RE.finditer(text):
         take(match, _as_date(int(match.group(1)), int(match.group(2)), int(match.group(3))), True)
-    for match in _DMY_RE.finditer(page_text or ""):
-        take(match, _as_date(int(match.group(3)), _MONTH_INDEX[match.group(2).casefold()], int(match.group(1))), False)
-    for match in _MDY_RE.finditer(page_text or ""):
-        take(match, _as_date(int(match.group(3)), _MONTH_INDEX[match.group(1).casefold()], int(match.group(2))), False)
-    return found
+    for match in _DMY_RE.finditer(text):
+        month = _MONTH_INDEX.get(match.group(2).casefold().rstrip("."))
+        take(match, _as_date(int(match.group(3)), month, int(match.group(1))) if month else None, False)
+    for match in _MDY_RE.finditer(text):
+        month = _MONTH_INDEX.get(match.group(1).casefold().rstrip("."))
+        take(match, _as_date(int(match.group(3)), month, int(match.group(2))) if month else None, False)
+    for match in _NUM_DATE_RE.finditer(text):
+        first, second, year = int(match.group(1)), int(match.group(2)), int(match.group(3))
+        days = [day for day in (_as_date(year, second, first), _as_date(year, first, second)) if day is not None]
+        if len(set(days)) > 1:
+            numeric_ambiguous = True
+            occupied.append((match.start(), match.end()))
+            continue
+        if len(days) == 1:
+            take(match, days[0], False)
+    covered = []
+    cursor = 0
+    for start, end in sorted(occupied):
+        covered.append(text[cursor:start])
+        cursor = max(cursor, end)
+    covered.append(text[cursor:])
+    ambiguous = numeric_ambiguous or _DATE_LEFTOVER_RE.search(" ".join(covered)) is not None
+    return found, ambiguous
 
 
 def _page_spelling(day: date, spellings: list[tuple[date, str, bool]], wants_iso: bool) -> str | None:
@@ -351,12 +454,10 @@ def _page_spelling(day: date, spellings: list[tuple[date, str, bool]], wants_iso
         of_day.append((spelling, is_iso))
     if not of_day:
         return None
+    if len(of_day) == 1:
+        return of_day[0][0] if not wants_iso else day.isoformat()
     if wants_iso:
         return day.isoformat()
-    non_iso = [spelling for spelling, is_iso in of_day if not is_iso]
-    iso = [spelling for spelling, is_iso in of_day if is_iso]
-    if len(non_iso) == 1 and not iso:
-        return non_iso[0]
     return None
 
 
@@ -367,7 +468,11 @@ def normalize_answer_dates(answer: object, goal: str, page_text: str) -> object:
     that day (or the question asked for ISO and the day is on the page). Two spellings stay as
     the program returned them.
     """
-    spellings = _page_dates(page_text)
+    if asks_for_named_form(goal):
+        return answer
+    spellings, ambiguous = _page_dates(page_text)
+    if ambiguous:
+        return answer
     wants_iso = asks_for_iso(goal)
 
     def rewrite(value: object) -> object:

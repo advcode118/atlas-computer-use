@@ -7,8 +7,9 @@ import threading
 
 from atlas.compass.pilot import Pilot, Programs
 from atlas.compass.skills import (
-    align_slots, answer_echoes_inputs, answer_strings_grounded, extract_slots, has_page_check,
-    intent_tokens, normalize_answer_dates, parse_skill_choice, substitute,
+    align_slots, answer_echoes_inputs, answer_is_empty, answer_strings_grounded, extract_slots,
+    has_page_check, intent_tokens, normalize_answer_dates, parse_skill_choice, substitute,
+    substitution_applied, value_in_question,
 )
 
 
@@ -87,9 +88,50 @@ def test_reworded_intent_matches_and_a_different_field_does_not():
     assert intent_tokens(titled, slots) != same
 
 
-def test_a_constant_true_assert_is_not_a_page_check():
+def test_a_constant_or_status_assert_is_not_a_page_check():
     assert not has_page_check('def solve(web):\n    assert True\n    return {"answer": 1}\n')
+    assert not has_page_check('def solve(web):\n    assert 1\n    return {"answer": 1}\n')
+    assert not has_page_check('def solve(web):\n    page = web.get("http://x.test")\n    assert page.status == 200\n    return {"answer": 1}\n')
     assert has_page_check(PROGRAM)
+
+
+def test_a_field_word_is_not_an_input_and_a_leftover_literal_rejects_the_binding():
+    program = '''def solve(web):
+    page = web.get("http://x.test/a")
+    assert "cost" in page.text
+    assert "Alpha" in page.text
+    found = re.search(r"Alpha costs (\\d+)", page.text)
+    return {"answer": found.group(1)}
+'''
+    goal = 'On http://x.test/a return the cost of "Alpha" as JSON with exactly the key answer.'
+    assert extract_slots(goal, program) == ["http://x.test/a", "Alpha"]
+    binding = {"http://x.test/a": "http://x.test/a", "Alpha": "Beta"}
+    rebound = substitute(program, binding)
+    assert rebound is not None and not substitution_applied(rebound, binding)
+
+
+def test_wording_keeps_short_and_task_changing_words_and_urls_are_not_prefixes():
+    assert intent_tokens('when was "Alpha" built?', ["Alpha"]) != intent_tokens('where was "Alpha" built?', ["Alpha"])
+    assert intent_tokens('what is the age of "Alpha"?', ["Alpha"]) != intent_tokens('what is the url of "Alpha"?', ["Alpha"])
+    assert intent_tokens('what is "Alpha"?', ["Alpha"]) == ()
+    assert value_in_question("http://x.test/a", "see http://x.test/a today")
+    assert not value_in_question("http://x.test/a", "see http://x.test/a/b today")
+    assert not value_in_question("http://x.test/a", "see http://x.test/a?page=2 today")
+
+
+def test_a_named_date_format_is_left_alone_and_a_second_spelling_blocks_a_rewrite():
+    page = "Published 19 March 2024"
+    assert normalize_answer_dates({"answer": "March 19, 2024"}, "return the date as Month DD, YYYY", page) == {
+        "answer": "March 19, 2024"}
+    both = "Mar. 19, 2024 and 19 March 2024"
+    assert normalize_answer_dates({"answer": "2024-03-19"}, "return the published date", both) == {
+        "answer": "2024-03-19"}
+    assert normalize_answer_dates({"answer": "19 March 2024"}, "return the published date", "2024-03-19") == {
+        "answer": "2024-03-19"}
+    assert normalize_answer_dates({"answer": "19 March 2024"}, "return the date in ISO", page) == {
+        "answer": "2024-03-19"}
+    assert answer_is_empty({"answer": ""}) and answer_is_empty({"answer": None})
+    assert not answer_is_empty({"answer": 0}) and not answer_is_empty({"answer": "5"})
 
 
 def test_matcher_reply_is_used_only_when_it_says_it_is_sure():
@@ -116,6 +158,22 @@ def test_dates_copy_the_page_unless_the_question_asks_for_iso_or_the_page_shows_
     later = "19 March 2024\n2 April 2024"
     assert normalize_answer_dates({"answer": "2024-03-19"}, "return the published date", later) == {
         "answer": "19 March 2024"}
+
+
+def test_an_approved_skill_is_not_offered_for_an_unapproved_question(tmp_path):
+    programs = Programs(tmp_path)
+    programs.save("approved", {
+        "program": "def solve(web):\n    return {'answer': 1}\n", "slots": ["Alpha"], "goal": "approved",
+        "sites": ["example.test"], "commit_approved": True, "saved_at": 2,
+    })
+    programs.save("plain", {
+        "program": "def solve(web):\n    return {'answer': 2}\n", "slots": ["Beta"], "goal": "plain",
+        "sites": ["example.test"], "commit_approved": False, "saved_at": 1,
+    })
+    plain = programs.skill_candidates({"example.test"}, "other", commit_approved=False)
+    approved = programs.skill_candidates({"example.test"}, "other", commit_approved=True)
+    assert [item[0] for item in plain] == ["plain"]
+    assert [item[0] for item in approved] == ["approved"]
 
 
 def test_an_answer_string_must_be_on_the_page_and_not_just_the_input():
@@ -269,7 +327,7 @@ def test_a_program_that_only_echoes_the_input_is_not_replayed(tmp_path):
     try:
         program = f'''def solve(web):
     page = web.get({url!r})
-    assert page.status == 200
+    assert "Alpha" in page.text
     return {{"answer": "Alpha"}}
 '''
         complete, _state = fake_complete(lambda _messages, _n: fenced(program))

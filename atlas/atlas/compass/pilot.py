@@ -32,8 +32,9 @@ from .pageweb import BrowserThread, Page, Web, registrable, squash
 from .progworker import plain
 from .safety import external_commit_intent
 from .skills import (
-    align_slots, answer_echoes_inputs, answer_strings_grounded, extract_slots, has_page_check,
-    intent_tokens, normalize_answer_dates, parse_skill_choice, substitute, substitution_applied,
+    align_slots, answer_echoes_inputs, answer_is_empty, answer_strings_grounded, extract_slots,
+    has_page_check, intent_tokens, normalize_answer_dates, parse_skill_choice, skill_template,
+    substitute, substitution_applied, value_in_question,
 )
 
 VERSION = 1
@@ -272,8 +273,14 @@ class Programs:
                 found.append(record)
         return sorted(found, key=lambda r: -float(r.get("saved_at") or 0))[:most]
 
-    def skill_candidates(self, sites: set[str], skip: str, most: int = 6) -> list[tuple[str, dict]]:
-        """Saved programs on these sites that named their inputs. Newest first."""
+    def skill_candidates(self, sites: set[str], skip: str, most: int = 6, *,
+                         commit_approved: bool = False) -> list[tuple[str, dict]]:
+        """Saved programs on these sites that named their inputs. Newest distinct skill first.
+
+        A program saved with commit approval is not offered for a question that has none.
+        Several sibling saves of one skill count as one candidate, so they cannot crowd out
+        a different skill on the same site.
+        """
         found = []
         if not self.root.exists():
             return []
@@ -283,10 +290,22 @@ class Programs:
             record = self.load(path.stem)
             if not record or not record.get("program") or not record.get("slots"):
                 continue
+            if bool(record.get("commit_approved")) != bool(commit_approved):
+                continue
             if not sites & set(record.get("sites") or []):
                 continue
             found.append((path.stem, record))
-        return sorted(found, key=lambda item: -float(item[1].get("saved_at") or 0))[:most]
+        groups: dict[str, list[tuple[str, dict]]] = {}
+        for skill_id, record in found:
+            marker = skill_template(str(record.get("program") or ""), list(record.get("slots") or []))
+            groups.setdefault(marker, []).append((skill_id, record))
+        exemplars = []
+        for items in groups.values():
+            items.sort(key=lambda item: float(item[1].get("saved_at") or 0))
+            newest = max(float(item[1].get("saved_at") or 0) for item in items)
+            exemplars.append((newest, items[0]))
+        exemplars.sort(key=lambda item: -item[0])
+        return [item[1] for item in exemplars[:most]]
 
 
 class Pilot:
@@ -355,12 +374,13 @@ class Pilot:
             if status == "approval_required":  # stopping is always safe to repeat
                 self.programs.save(key, {"version": VERSION, "goal": goal, "stop": why, "saved_at": time.time()})
             return self._result(status, None, why, pages, meter, started, notes, goal)
-        self._save_solved(key, goal, winner.program, winner.answer, _unique([*first, *winner.pages]), sites)
+        self._save_solved(key, goal, winner.program, winner.answer, _unique([*first, *winner.pages]), sites,
+                          commit_approved=commit_approved)
         notes["plan_save"] = "saved"
         return self._result("completed", winner.answer, None, pages, meter, started, notes, goal)
 
     def _save_solved(self, key: str, goal: str, program: str, answer: Any, pages: list[Page],
-                     sites: set[str]) -> None:
+                     sites: set[str], *, commit_approved: bool = False) -> None:
         hosts = {host for host in sites if host}
         for page in pages:
             host = registrable(urlsplit(getattr(page, "url", "") or "").hostname or "")
@@ -373,6 +393,7 @@ class Pilot:
             "needs_browser": sorted({page.asked for page in pages if getattr(page, "rendered", False)}),
             "sites": sorted(hosts),
             "slots": extract_slots(goal, program),
+            "commit_approved": bool(commit_approved),
             "saved_at": time.time(),
         })
 
@@ -389,13 +410,14 @@ class Pilot:
         slots = [item for item in record.get("slots") or [] if isinstance(item, str)]
         if not slots or set(binding) != set(slots):
             return None
-        if any(not isinstance(value, str) or not value.strip() or value not in goal for value in binding.values()):
+        if any(not isinstance(value, str) or not value.strip() or not value_in_question(value, goal)
+               for value in binding.values()):
             return None
         program = substitute(str(record.get("program") or ""), binding)
         if not program or not substitution_applied(program, binding) or not has_page_check(program):
             return None
         old_intent = intent_tokens(str(record.get("goal") or ""), list(binding))
-        if old_intent != intent_tokens(goal, list(binding.values())):
+        if not old_intent or old_intent != intent_tokens(goal, list(binding.values())):
             return None
         return program
 
@@ -429,7 +451,8 @@ class Pilot:
         sites = self._goal_sites(goal)
         if not sites:
             return None
-        candidates = self.programs.skill_candidates(sites, self.programs.key(goal, approved))
+        candidates = self.programs.skill_candidates(
+            sites, self.programs.key(goal, approved), commit_approved=approved)
         if not candidates:
             return None
         chosen = None
@@ -454,13 +477,14 @@ class Pilot:
             chosen = (choice["skill"], record, choice["params"], program)
             match_kind = "model"
         skill_id, record, binding, program = chosen
-        replay = self._replay(goal, self._skill_record(record, program, binding, goal), approved, deadline, read_only)
+        replay = self._replay(goal, self._skill_record(record, program, binding, goal), approved, deadline, read_only,
+                              prefetch=False)
         notes["replay"] = {"seconds": round(replay.seconds, 3), "error": (replay.error or "")[:300], "skill": skill_id}
         if replay.error or not replay.has_value:
             notes["skill_fallback"] = "replay_failed"
             return None
         answer = plain(replay.value)
-        if self._problem(program, answer, goal):
+        if self._problem(program, answer, goal) or answer_is_empty(answer):
             notes["skill_fallback"] = "ungrounded"
             return None
         live = [page for page in replay.pages if getattr(page, "status", 500) < 400]
@@ -478,7 +502,8 @@ class Pilot:
             if host:
                 hosts.add(host)
         # The saved answer is what the program returns. The result object copies the page's date spelling.
-        self._save_solved(self.programs.key(goal, approved), goal, program, answer, live, hosts)
+        self._save_solved(self.programs.key(goal, approved), goal, program, answer, live, hosts,
+                          commit_approved=approved)
         notes["plan_reuse"] = "skill"
         notes["skill"] = {"id": skill_id, "match": match_kind}
         notes["plan_save"] = "saved"
@@ -496,14 +521,16 @@ class Pilot:
                 job.result()
 
     # ---- repeat visit ------------------------------------------------------------------------------------------
-    def _replay(self, goal: str, saved: dict, approved: bool, deadline: float, read_only: bool) -> progrun.Run:
+    def _replay(self, goal: str, saved: dict, approved: bool, deadline: float, read_only: bool,
+                prefetch: bool = True) -> progrun.Run:
         web = Web(goal, commit_approved=approved, deadline=deadline, needs_browser=saved.get("needs_browser") or (),
                   read_only=read_only)
         late = saved.get("wait_for") or {}
-        for url in saved.get("urls") or []:  # start every page of last time at once; the program then finds them open
-            threading.Thread(target=_quiet, args=(web.get, url, False, late.get(url, "")), daemon=True).start()
+        if prefetch:  # start every page of last time at once; the program then finds them open
+            for url in saved.get("urls") or []:
+                threading.Thread(target=_quiet, args=(web.get, url, False, late.get(url, "")), daemon=True).start()
         run = progrun.run(saved["program"], web, timeout_s=min(90.0, max(1.0, deadline - time.monotonic())))
-        if run.has_value:
+        if prefetch and run.has_value:
             for url in goal_urls(goal)[:12]:  # the pages the goal names are part of the visit even if unused
                 _quiet(web.get, url)
         run.pages = list(web.opened)
