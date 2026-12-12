@@ -16,7 +16,9 @@ are rejected, but the server remains responsible for supplying a pseudonymous id
 Tenant privacy and public hints
 -------------------------------
 ``learn`` is a tenant-local hint.  It never writes a shared row.  The promotion flow is therefore
-``learn`` locally, independently execute/verify, then report the outcome.  ``record_check(...,
+``learn`` locally, call ``lookup`` before the live read, independently verify, then pass
+the unchanged lookup tuple to ``record_check``. Plain header tuples do not identify a
+learning generation and cannot update trust. ``record_check(...,
 ok=True)`` has a stronger contract: the caller asserts that it independently re-verified those
 exact headers on that exact URL.  Only that positive independent check can create or refresh a
 public layout, and only when the administrator allowlist contains that exact URL, field,
@@ -323,6 +325,15 @@ class _PostgresBackend:
         self.conn.close()
 
 
+class _CheckedHeaders(tuple):
+    """Tuple-compatible layout with a local, non-serialized check binding."""
+
+    def __new__(cls, headers, binding):
+        result = super().__new__(cls, headers)
+        result.binding = binding
+        return result
+
+
 class LayoutStore:
     """Synchronous versioned layout memory.
 
@@ -339,6 +350,7 @@ class LayoutStore:
         if not database:
             raise ValueError("database must not be empty")
         self._owner = _validate_owner(owner)
+        self._check_scope = object()
         self._public_layouts = _normalise_allowlist(public_layouts)
         if database.casefold().startswith(("postgresql://", "postgres://")):
             self._backend = _PostgresBackend(database)
@@ -363,7 +375,6 @@ class LayoutStore:
         """
         url = _url_key(url)
         field = _validate_field(field)
-        now = _now()
         with self._lock, self._transaction():
             rows = self._execute(
                 """SELECT * FROM compass_layout_versions
@@ -372,10 +383,22 @@ class LayoutStore:
                    ORDER BY version DESC""",
                 (url, field, _ACTIVE, _PRIVATE, self._owner, _PUBLIC),
             ).fetchall()
-        visible = [row for row in rows if row["scope"] == _PRIVATE or self._public_row_visible(row)]
-        row = self._serving_row(visible, now)
-        headers = _row_headers(row) if row is not None else ()
-        return headers or None
+        return self._snapshot(url, field, rows, _now())
+
+    def _snapshot(self, url, field, rows, now) -> _CheckedHeaders | None:
+        visible = [row for row in rows if row is not None and float(row["fresh_until"]) > now
+                   and (row["scope"] == _PRIVATE or self._public_row_visible(row))]
+        selected = self._serving_row(visible, now)
+        if selected is None:
+            return None
+        # Bind both copies: one check may affect both. Trust counters are not
+        # generations, so parallel checks against the same learn still count.
+        generations = tuple(sorted(
+            (row["scope"], row["version"], json.loads(row["provenance_json"]).get("learn_generation", 0))
+            for row in visible
+        ))
+        headers = _row_headers(selected)
+        return _CheckedHeaders(headers, (self._check_scope, url, field, generations)) if headers else None
 
     def learn(self, url: str, field: str, headers: tuple[str, ...]) -> None:
         """Record or refresh a tenant-local layout hint.
@@ -385,15 +408,16 @@ class LayoutStore:
         public generation and refreshes private freshness; verification counts are unchanged.
         """
         url, field, headers = self._clean_key(url, field, headers)
-        now = _now()
-        fresh_until = now + LAYOUT_TTL_SECONDS
         with self._lock, self._transaction():
             self._backend.lock_layout(url, field)
+            now = _now()
+            fresh_until = now + LAYOUT_TTL_SECONDS
             basis = self._public_state(url, field) if self._is_publicly_allowed(url, field, headers) else None
             current = self._active_row(_PRIVATE, self._owner, url, field)
             if current is not None and current["schema_hash"] == _schema_hash(headers):
                 provenance = json.loads(current["provenance_json"])
                 provenance["public_basis"] = basis
+                provenance["learn_generation"] = provenance.get("learn_generation", 0) + 1
                 self._execute(
                     """UPDATE compass_layout_versions
                        SET updated_at = ?, fresh_until = ?, provenance_json = ?
@@ -420,7 +444,8 @@ class LayoutStore:
     def record_check(self, url: str, field: str, headers: tuple[str, ...], ok: bool) -> None:
         """Record an independent check of exact headers.
 
-        Checks attach only to the current active schema they name.  ``ok=True`` is verification
+        Supply the original lookup result from this instance, not a reconstructed
+        tuple. Unbound or obsolete results are ignored. ``ok=True`` is verification
         evidence, not a user hint: it refreshes the matching private version and is the only
         operation that may write the anonymous public copy.  It does not create a private layout
         from nothing or revive a retired/superseded one; use ``learn`` for that explicit schema
@@ -429,16 +454,24 @@ class LayoutStore:
         """
         if not isinstance(ok, bool):
             raise TypeError("ok must be a bool")
+        checked = headers
         url, field, headers = self._clean_key(url, field, headers)
-        now = _now()
+        if not isinstance(checked, _CheckedHeaders):
+            return
         schema_hash = _schema_hash(headers)
         with self._lock, self._transaction():
             self._backend.lock_layout(url, field)
             private = self._active_row(_PRIVATE, self._owner, url, field)
-            private_matches = private is not None and private["schema_hash"] == schema_hash
             public = self._active_row(_PUBLIC, _PUBLIC_OWNER, url, field)
+            now = _now()
+            current = self._snapshot(url, field, (private, public), now)
+            if current is None or current.binding != checked.binding or current != headers:
+                return
+            private_matches = (private is not None and private["fresh_until"] > now
+                               and private["schema_hash"] == schema_hash)
             public_allowed = self._is_publicly_allowed(url, field, headers)
-            public_matches = public is not None and public["schema_hash"] == schema_hash and public_allowed
+            public_matches = (public is not None and public["fresh_until"] > now
+                              and public["schema_hash"] == schema_hash and public_allowed)
             if ok:
                 if private_matches:
                     self._record_success(private, now)
@@ -695,6 +728,7 @@ class LayoutStore:
         except (TypeError, json.JSONDecodeError):
             provenance = {}
         provenance.pop("public_basis", None)
+        provenance.pop("learn_generation", None)
         return {
             "scope": row["scope"],
             "headers": headers,

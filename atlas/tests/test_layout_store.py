@@ -4,6 +4,7 @@ import sqlite3
 import sys
 import types
 from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 
 import pytest
 
@@ -20,6 +21,12 @@ def clock(monkeypatch):
     value = [1_800_000_000.0]
     monkeypatch.setattr(layout_store, "_now", lambda: value[0])
     return value
+
+
+def check(store, url, field, expected, ok):
+    selected = store.lookup(url, field)
+    assert selected == expected
+    store.record_check(url, field, selected, ok)
 
 
 def test_lookup_keys_exact_url_and_field(tmp_path):
@@ -43,7 +50,7 @@ def test_exact_units_do_not_share_layouts_or_trust(tmp_path):
     try:
         first.learn(URL, "MW", headers)
         assert second.lookup(URL, "MW") is None
-        first.record_check(URL, "MW", headers, True)
+        check(first, URL, "MW", headers, True)
         assert second.lookup(URL, "MW") == headers
         assert second.lookup(URL, "mW") is None
         with pytest.raises(ValueError, match="exactly match"):
@@ -62,11 +69,11 @@ def test_concurrent_checks_retire_the_shared_layout(tmp_path):
     stores = [LayoutStore(path, f"tenant-{i}", public_layouts={URL: HEADERS}) for i in range(4)]
     try:
         stores[0].learn(URL, "price", HEADERS)
-        stores[0].record_check(URL, "price", HEADERS, True)
+        check(stores[0], URL, "price", HEADERS, True)
         with ThreadPoolExecutor(max_workers=3) as pool:
-            checks = [pool.submit(store.record_check, URL, "price", HEADERS, False) for store in stores[1:]]
-            for check in checks:
-                check.result()
+            checks = [pool.submit(check, store, URL, "price", HEADERS, False) for store in stores[1:]]
+            for future in checks:
+                future.result()
         assert stores[1].lookup(URL, "price") is None
         assert stores[1].site_map(URL)["fields"]["price"]["public"][0]["failures"] == 3
     finally:
@@ -91,7 +98,7 @@ def test_sqlite_persists_across_close_and_reopen(tmp_path):
     path = str(tmp_path / "layouts.db")
     store = LayoutStore(path, "tenant-a")
     store.learn(URL, "price", HEADERS)
-    store.record_check(URL, "price", HEADERS, True)
+    check(store, URL, "price", HEADERS, True)
     store.close()
 
     reopened = LayoutStore(path, "tenant-a")
@@ -121,7 +128,7 @@ def test_successful_check_refreshes_ttl_and_score(tmp_path, clock):
     store = LayoutStore(str(tmp_path / "layouts.db"), "tenant-a")
     store.learn(URL, "price", HEADERS)
     clock[0] += LAYOUT_TTL_SECONDS - 10
-    store.record_check(URL, "price", HEADERS, True)
+    check(store, URL, "price", HEADERS, True)
     clock[0] += LAYOUT_TTL_SECONDS - 1
 
     assert store.lookup(URL, "price") == HEADERS
@@ -137,11 +144,11 @@ def test_three_consecutive_failures_retire_and_success_resets_the_count(tmp_path
     store.learn(URL, "price", HEADERS)
 
     for _ in range(2):
-        store.record_check(URL, "price", HEADERS, False)
+        check(store, URL, "price", HEADERS, False)
     assert store.lookup(URL, "price") == HEADERS
-    store.record_check(URL, "price", HEADERS, True)
+    check(store, URL, "price", HEADERS, True)
     for _ in range(3):
-        store.record_check(URL, "price", HEADERS, False)
+        check(store, URL, "price", HEADERS, False)
 
     assert store.lookup(URL, "price") is None
     latest = store.site_map(URL)["fields"]["price"]["private"][0]
@@ -155,11 +162,12 @@ def test_three_consecutive_failures_retire_and_success_resets_the_count(tmp_path
 def test_retired_schema_returns_only_through_explicit_relearn(tmp_path):
     store = LayoutStore(str(tmp_path / "layouts.db"), "tenant-a")
     store.learn(URL, "price", HEADERS)
+    old = store.lookup(URL, "price")
     for _ in range(3):
-        store.record_check(URL, "price", HEADERS, False)
+        check(store, URL, "price", HEADERS, False)
     assert store.lookup(URL, "price") is None
 
-    store.record_check(URL, "price", HEADERS, True)
+    store.record_check(URL, "price", old, True)
     assert store.lookup(URL, "price") is None
     store.learn(URL, "price", HEADERS)
     assert store.lookup(URL, "price") == HEADERS
@@ -172,7 +180,8 @@ def test_retired_schema_returns_only_through_explicit_relearn(tmp_path):
 def test_schema_change_is_versioned_and_history_is_preserved(tmp_path):
     store = LayoutStore(str(tmp_path / "layouts.db"), "tenant-a")
     store.learn(URL, "price", HEADERS)
-    store.record_check(URL, "price", HEADERS, True)
+    old = store.lookup(URL, "price")
+    store.record_check(URL, "price", old, True)
     store.learn(URL, "price", NEW_HEADERS)
 
     assert store.lookup(URL, "price") == NEW_HEADERS
@@ -184,7 +193,7 @@ def test_schema_change_is_versioned_and_history_is_preserved(tmp_path):
     assert versions[1]["successes"] == 1
 
     # Checking a non-current schema is a no-op; an explicit fresh learn is what rolls back.
-    store.record_check(URL, "price", HEADERS, True)
+    store.record_check(URL, "price", old, True)
     assert store.lookup(URL, "price") == NEW_HEADERS
     store.learn(URL, "price", HEADERS)
     assert store.lookup(URL, "price") == HEADERS
@@ -221,7 +230,7 @@ def test_positive_independent_check_publishes_exact_allowlisted_schema_anonymous
     allowlist = {(URL, "price", HEADERS)}
     first = LayoutStore(path, "tenant-a", public_layouts=allowlist)
     first.learn(URL, "price", HEADERS)
-    first.record_check(URL, "price", HEADERS, True)
+    check(first, URL, "price", HEADERS, True)
 
     second = LayoutStore(path, "tenant-b", public_layouts=allowlist)
     assert second.lookup(URL, "price") == HEADERS
@@ -232,7 +241,7 @@ def test_positive_independent_check_publishes_exact_allowlisted_schema_anonymous
     assert public["provenance"]["origin"] == "anonymous_independent_check"
     assert "owner" not in public and "tenant" not in json.dumps(public).casefold()
 
-    second.record_check(URL, "price", HEADERS, True)
+    check(second, URL, "price", HEADERS, True)
     assert second.site_map(URL)["fields"]["price"]["public"][0]["successes"] == 2
     raw = sqlite3.connect(path)
     rows = raw.execute(
@@ -249,7 +258,7 @@ def test_fresh_private_layout_is_preferred_over_public_fallback(tmp_path):
     allowlist = {(URL, "price", HEADERS), (URL, "price", NEW_HEADERS)}
     writer = LayoutStore(path, "tenant-a", public_layouts=allowlist)
     writer.learn(URL, "price", HEADERS)
-    writer.record_check(URL, "price", HEADERS, True)
+    check(writer, URL, "price", HEADERS, True)
 
     reader = LayoutStore(path, "tenant-b", public_layouts=allowlist)
     reader.learn(URL, "price", NEW_HEADERS)
@@ -265,7 +274,7 @@ def test_public_rows_require_a_current_exact_allowlist_on_read(tmp_path):
     allowlist = {(URL, "price", HEADERS)}
     writer = LayoutStore(path, "tenant-a", public_layouts=allowlist)
     writer.learn(URL, "price", HEADERS)
-    writer.record_check(URL, "price", HEADERS, True)
+    check(writer, URL, "price", HEADERS, True)
 
     unapproved_reader = LayoutStore(path, "tenant-b")
     assert unapproved_reader.lookup(URL, "price") is None
@@ -283,11 +292,11 @@ def test_unapproved_exact_url_or_schema_defaults_to_tenant_only(tmp_path):
     allowlist = {(URL, "price", HEADERS)}
     first = LayoutStore(path, "tenant-a", public_layouts=allowlist)
     first.learn(URL, "price", NEW_HEADERS)
-    first.record_check(URL, "price", NEW_HEADERS, True)
+    check(first, URL, "price", NEW_HEADERS, True)
     first.learn(URL + "?page=2", "price", HEADERS)
-    first.record_check(URL + "?page=2", "price", HEADERS, True)
+    check(first, URL + "?page=2", "price", HEADERS, True)
     first.learn(URL, "name", HEADERS)
-    first.record_check(URL, "name", HEADERS, True)
+    check(first, URL, "name", HEADERS, True)
 
     second = LayoutStore(path, "tenant-b", public_layouts=allowlist)
     assert second.lookup(URL, "price") is None
@@ -312,7 +321,7 @@ def test_documented_allowlist_forms(tmp_path, allowlist):
     path = str(tmp_path / "layouts.db")
     first = LayoutStore(path, "tenant-a", public_layouts=allowlist)
     first.learn(URL, "price", HEADERS)
-    first.record_check(URL, "price", HEADERS, True)
+    check(first, URL, "price", HEADERS, True)
     second = LayoutStore(path, "tenant-b", public_layouts=allowlist)
     assert second.lookup(URL, "price") == HEADERS
     first.close()
@@ -337,7 +346,7 @@ def test_unsafe_or_personal_urls_are_never_publicly_shared(tmp_path, shared_url)
     allowlist = {(shared_url, "price", HEADERS)}
     first = LayoutStore(path, "tenant-a", public_layouts=allowlist)
     first.learn(shared_url, "price", HEADERS)
-    first.record_check(shared_url, "price", HEADERS, True)
+    check(first, shared_url, "price", HEADERS, True)
     second = LayoutStore(path, "tenant-b", public_layouts=allowlist)
 
     assert first.lookup(shared_url, "price") == HEADERS  # private memory still works
@@ -352,9 +361,9 @@ def test_public_schema_changes_are_versioned_for_other_tenants(tmp_path):
     allowlist = {(URL, "price", HEADERS), (URL, "price", NEW_HEADERS)}
     writer = LayoutStore(path, "tenant-a", public_layouts=allowlist)
     writer.learn(URL, "price", HEADERS)
-    writer.record_check(URL, "price", HEADERS, True)
+    check(writer, URL, "price", HEADERS, True)
     writer.learn(URL, "price", NEW_HEADERS)
-    writer.record_check(URL, "price", NEW_HEADERS, True)
+    check(writer, URL, "price", NEW_HEADERS, True)
 
     reader = LayoutStore(path, "tenant-b", public_layouts=allowlist)
     assert reader.lookup(URL, "price") == NEW_HEADERS
@@ -373,28 +382,96 @@ def test_old_private_checks_cannot_reverse_a_public_change(tmp_path, clock, acti
                                for owner in ("original", "other", "reader")]
     try:
         original.learn(URL, "price", HEADERS)
-        original.record_check(URL, "price", HEADERS, True)
+        check(original, URL, "price", HEADERS, True)
         # Refresh the private copy while v1 is still active. Timestamps are
         # intentionally identical across the subsequent state transitions.
         original.learn(URL, "price", HEADERS)
         if action == "retire":
             for _ in range(3):
-                other.record_check(URL, "price", HEADERS, False)
+                check(other, URL, "price", HEADERS, False)
             expected = None
         else:
             other.learn(URL, "price", NEW_HEADERS)
-            other.record_check(URL, "price", NEW_HEADERS, True)
+            check(other, URL, "price", NEW_HEADERS, True)
             expected = NEW_HEADERS
         assert reader.lookup(URL, "price") == expected
         for _ in range(2):
-            original.record_check(URL, "price", HEADERS, True)
+            check(original, URL, "price", HEADERS, True)
             assert reader.lookup(URL, "price") == expected
         original.learn(URL, "price", HEADERS)
         assert reader.lookup(URL, "price") == expected
-        original.record_check(URL, "price", HEADERS, True)
+        check(original, URL, "price", HEADERS, True)
         assert reader.lookup(URL, "price") == HEADERS
     finally:
         for store in (original, other, reader):
+            store.close()
+
+
+def test_only_original_lookup_for_same_tenant_and_key_can_publish(tmp_path):
+    path = str(tmp_path / "layouts.db")
+    first, second = [LayoutStore(path, owner, public_layouts={URL: HEADERS}) for owner in ("first", "second")]
+    try:
+        first.learn(URL, "price", HEADERS)
+        first.learn(URL, "name", HEADERS)
+        second.learn(URL, "price", HEADERS)
+        selected = first.lookup(URL, "price")
+        assert json.loads(json.dumps(selected)) == list(HEADERS)
+        second.record_check(URL, "price", selected, True)
+        first.record_check(URL, "name", selected, True)
+        first.record_check(URL, "price", tuple(selected), True)
+        for store in (first, second):
+            for field in store.site_map(URL)["fields"].values():
+                assert not field["public"]
+                assert field["serving"]["successes"] == 0
+        first.record_check(URL, "price", selected, True)
+        assert second.site_map(URL)["fields"]["price"]["public"][0]["successes"] == 1
+    finally:
+        first.close()
+        second.close()
+
+
+@pytest.mark.parametrize("transition", ["retire", "refresh", "public_only"])
+@pytest.mark.parametrize("ok", [True, False])
+def test_late_check_cannot_attach_to_relearned_headers(tmp_path, clock, monkeypatch, transition, ok):
+    path = str(tmp_path / "layouts.db")
+    original, writer, reader = [LayoutStore(path, owner, public_layouts={URL: HEADERS})
+                                for owner in ("tenant", "tenant", "reader")]
+    paused, release = Event(), Event()
+    lock = original._backend.lock_layout
+
+    def pause_before_lock(url, field):
+        paused.set()
+        assert release.wait(5)
+        lock(url, field)
+
+    try:
+        writer.learn(URL, "price", HEADERS)
+        if transition != "refresh":
+            writer.record_check(URL, "price", writer.lookup(URL, "price"), True)
+        old = original.lookup(URL, "price")
+        assert old == HEADERS
+        monkeypatch.setattr(original._backend, "lock_layout", pause_before_lock)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            job = pool.submit(original.record_check, URL, "price", old, ok)
+            try:
+                assert paused.wait(2)
+                if transition != "refresh":
+                    checker = reader if transition == "public_only" else writer
+                    for _ in range(3):
+                        checker.record_check(URL, "price", checker.lookup(URL, "price"), False)
+                # The clock stays fixed, even for an in-place refresh with identical headers.
+                writer.learn(URL, "price", HEADERS)
+                before = writer.site_map(URL)
+                assert reader.lookup(URL, "price") is None
+            finally:
+                release.set()
+            job.result(timeout=2)
+        assert writer.site_map(URL) == before
+        assert reader.lookup(URL, "price") is None
+        writer.record_check(URL, "price", writer.lookup(URL, "price"), True)
+        assert reader.lookup(URL, "price") == HEADERS
+    finally:
+        for store in (original, writer, reader):
             store.close()
 
 
@@ -409,12 +486,12 @@ def test_failed_sqlite_commit_cannot_publish_during_later_lookup(tmp_path):
         reader.execute("BEGIN")
         reader.execute("SELECT COUNT(*) FROM compass_layout_versions").fetchone()
         with pytest.raises(sqlite3.OperationalError, match="locked"):
-            writer.record_check(URL, "price", HEADERS, True)
+            check(writer, URL, "price", HEADERS, True)
         reader.rollback()
         assert writer.lookup(URL, "price") == HEADERS
         assert other.lookup(URL, "price") is None
         assert writer.site_map(URL)["fields"]["price"]["serving"]["successes"] == 0
-        writer.record_check(URL, "price", HEADERS, True)
+        check(writer, URL, "price", HEADERS, True)
         assert other.lookup(URL, "price") == HEADERS
     finally:
         reader.close()
@@ -429,7 +506,7 @@ def test_case_sensitive_units_coexist_in_one_layout(tmp_path):
         for field in headers[1:]:
             store.learn(URL, field, headers)
         for _ in range(3):
-            store.record_check(URL, "MW", headers, False)
+            check(store, URL, "MW", headers, False)
         assert store.lookup(URL, "MW") is None
         assert store.lookup(URL, "mW") == headers
         with pytest.raises(ValueError, match="ambiguous"):
@@ -443,11 +520,11 @@ def test_public_failures_are_independent_of_private_rows_and_retire_shared_hint(
     allowlist = {(URL, "price", HEADERS)}
     first = LayoutStore(path, "tenant-a", public_layouts=allowlist)
     first.learn(URL, "price", HEADERS)
-    first.record_check(URL, "price", HEADERS, True)
+    check(first, URL, "price", HEADERS, True)
     checker = LayoutStore(path, "tenant-b", public_layouts=allowlist)
 
     for _ in range(3):
-        checker.record_check(URL, "price", HEADERS, False)
+        check(checker, URL, "price", HEADERS, False)
     third = LayoutStore(path, "tenant-c", public_layouts=allowlist)
     assert third.lookup(URL, "price") is None
     public = third.site_map(URL)["fields"]["price"]["public"][0]
@@ -461,7 +538,7 @@ def test_public_failures_are_independent_of_private_rows_and_retire_shared_hint(
 def test_site_map_is_metadata_only_and_reports_provenance(tmp_path):
     store = LayoutStore(str(tmp_path / "layouts.db"), "tenant-a")
     store.learn(URL, "price", HEADERS)
-    store.record_check(URL, "price", HEADERS, True)
+    check(store, URL, "price", HEADERS, True)
     result = store.site_map(URL)
 
     assert result["url"] == URL
