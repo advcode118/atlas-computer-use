@@ -12,7 +12,7 @@ from lxml import html
 from atlas.compass import progrun
 from atlas.compass.pagedoc import _text_of
 from atlas.compass.pageweb import NeedsApproval, Page, Web
-from atlas.compass.pilot import SYSTEM, Meter, Pilot, Programs, Solver, controls, digest, goal_urls
+from atlas.compass.pilot import SYSTEM, Meter, Pilot, Programs, Solver, controls, differing, digest, goal_urls
 
 
 # ---------------------------------------------------------------------- progrun
@@ -87,6 +87,13 @@ def test_runtime_errors_name_the_failing_program_line():
     assert "at line 3: return missing_name + first" in run.error
 
 
+def test_a_syntax_error_returns_an_error_and_no_answer():
+    run = progrun.run("def solve(web)\n    return 1\n", None, timeout_s=2)
+    assert "SyntaxError" in run.error
+    assert run.value is None
+    assert not run.has_value
+
+
 def test_typed_in_flags_literals_but_not_goal_words_booleans_or_page_reads():
     typed_code = 'def solve(web):\n    return {"answer": "Alpha result"}\n'
     assert progrun.typed_in(typed_code, {"answer": "Alpha result"}, "what is the result?") == ["Alpha result"]
@@ -149,6 +156,9 @@ class AnswerHandler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self):
+        if self.path == "/down":
+            self._send(500, "<html><title>Error</title><body>server broke</body></html>")
+            return
         if self.path != "/answer":
             self._send(404, "not here")
             return
@@ -228,6 +238,17 @@ def goal_for(url: str) -> str:
     return f"Open {url} and return JSON with exactly the key answer, the answer shown."
 
 
+@pytest.mark.parametrize("goal", ["", " ", "\t", "\n", " \n\t ", "\u00a0"])
+def test_empty_or_whitespace_goal_abstains_without_calling_a_model(tmp_path, goal):
+    complete, state = fake_complete(lambda _messages, _n: "invented answer")
+    result = pilot_for(tmp_path, complete).run(goal, max_time_s=30)
+    assert result.status == "abstained"
+    assert result.result is None
+    assert result.reason == "goal is empty"
+    assert state["calls"] == 0
+    assert result.leaf_llm_calls == 0
+
+
 # ---------------------------------------------------------------------- pilot agreement
 
 
@@ -240,6 +261,29 @@ def test_two_agreeing_solvers_complete(pilot_server, tmp_path):
     assert state["calls"] == 2
     assert result.leaf_llm_calls == 2
     assert result.metadata["plan_save"] == "saved"
+
+
+def test_opened_404_and_500_pages_are_not_successful_evidence_receipts(pilot_server, tmp_path):
+    """A page the server answers with 404 or 500 is not a verified evidence receipt."""
+    missing = pilot_server.url.replace("/answer", "/no-such-entry")
+    broken = pilot_server.url.replace("/answer", "/down")
+    goal = goal_for(pilot_server.url)
+    web = Web(goal)
+    try:
+        live = web.get(pilot_server.url)
+        gone = web.get(missing)
+        down = web.get(broken)
+    finally:
+        web.close()
+    assert (live.status, gone.status, down.status) == (200, 404, 500)
+    result = pilot_for(tmp_path, lambda *_a, **_k: {})._result(
+        "completed", {"answer": "Alpha"}, None, list(web.opened), Meter(), time.monotonic(), {})
+    assert all(r.get("http_status", 0) < 400 for r in result.receipts)
+    successful = [r for r in result.receipts if r.get("ok") is True and r.get("verified") is True]
+    assert all(r["http_status"] not in (404, 500) for r in successful)
+    assert missing not in [r["final_url"] for r in successful]
+    assert broken not in [r["final_url"] for r in successful]
+    assert any(r["final_url"] == pilot_server.url and r["http_status"] == 200 for r in successful)
 
 
 def test_the_second_solver_starts_after_the_first_with_the_same_opening(pilot_server, tmp_path):
@@ -284,6 +328,50 @@ def test_disagreement_that_does_not_converge_abstains(pilot_server, tmp_path):
     assert state["calls"] == 4
 
 
+def test_failed_settle_after_disagreement_abstains_without_either_answer(tmp_path):
+    """Two solvers disagree and the settle step fails: abstain, and do not return either answer.
+
+    The completer is fake. The programs only add numbers, so nothing is opened and no model is called.
+    """
+    four = fenced("# reading: add the two shown pairs.\ndef solve(web):\n    return {'answer': 2 + 2}\n")
+    six = fenced("# reading: add the other shown pairs.\ndef solve(web):\n    return {'answer': 3 + 3}\n")
+    handed = []
+
+    def choose(messages, _number):
+        if any("Another solver" in m["content"] for m in messages):
+            raise RuntimeError("settle failed")
+        program = four if not handed else six
+        handed.append(program)
+        return program
+
+    complete, state = fake_complete(choose)
+    result = pilot_for(tmp_path, complete).run(
+        "How many are shown? Return JSON with exactly the key answer.", max_time_s=40)
+    assert handed == [four, six]
+    assert state["calls"] == 4
+    assert result.status == "abstained"
+    assert result.result is None
+    assert result.result not in ({"answer": 4}, {"answer": 6})
+    assert "could not be settled" in result.reason
+
+
+def test_empty_replies_do_not_ask_one_solver_past_its_turn_cap(tmp_path):
+    """turns=2 is the cap for one solver, including when every reply is empty."""
+    def choose(_messages, number):
+        if number > 6:
+            return "CANNOT_ANSWER: too many calls"
+        return ""
+
+    complete, state = fake_complete(choose)
+    pilot = Pilot(programs=Programs(tmp_path), complete=complete, solvers=1, turns=2)
+    result = pilot.run("Return JSON with exactly the key answer.", max_time_s=20)
+    assert state["calls"] <= 2
+    assert result.leaf_llm_calls <= 2
+    assert result.metadata["solvers"][0]["turns"] <= 2
+    assert result.status == "abstained"
+    assert result.reason == "ran out of turns"
+
+
 def test_one_solver_stopping_triggers_a_second_try(pilot_server, tmp_path):
     correct = fenced(reader_program(pilot_server.url))
 
@@ -297,6 +385,30 @@ def test_one_solver_stopping_triggers_a_second_try(pilot_server, tmp_path):
     assert result.status == "completed"
     assert result.result == {"answer": "Alpha"}
     assert state["calls"] == 3
+    assert "second_try" in result.metadata
+
+
+def test_one_solver_model_exception_lets_the_other_finish(pilot_server, tmp_path):
+    """A normal Exception from one model call must not abort the run before the other solver answers.
+
+    Agreement stays: the surviving answer is not accepted until another solver reaches the same answer.
+    The completer is local and never calls a provider.
+    """
+    correct = fenced(reader_program(pilot_server.url))
+
+    def choose(_messages, number):
+        if number == 1:
+            raise RuntimeError("model call failed")
+        return correct
+
+    complete, state = fake_complete(choose)
+    result = pilot_for(tmp_path, complete).run(goal_for(pilot_server.url), max_time_s=40)
+    solvers = result.metadata["solvers"]
+    assert result.status == "completed"
+    assert result.result == {"answer": "Alpha"}
+    assert any("RuntimeError" in s["failure"] for s in solvers)
+    assert sum(s["answer"] == {"answer": "Alpha"} for s in solvers) >= 2
+    assert state["calls"] >= 2
     assert "second_try" in result.metadata
 
 
@@ -685,6 +797,8 @@ def test_goal_urls_follow_hosts_paths_punctuation_parentheses_and_file_names():
     assert goal_urls("Open www.example.co.uk and www.example.co.uk/path") == ["https://www.example.co.uk/path"]
     assert goal_urls("https://example.com:8443/docs") == ["https://example.com:8443/docs"]
     assert goal_urls("localhost:8080/path") == ["https://localhost:8080/path"]
+    assert goal_urls("Open example.com/alpha and https://example.com/alpha") == ["https://example.com/alpha"]
+    assert goal_urls("https://example.com/search?q=tea") == ["https://example.com/search?q=tea"]
 
 
 def test_prompt_states_both_cell_separators_and_points_at_tables():
@@ -860,3 +974,110 @@ def test_meter_and_progress_expose_a_value_when_the_label_and_value_are_unseen()
         </body></html>""")
     assert "37.5" in valued.text
     assert "value=" not in controls(valued)
+
+
+def test_explicit_http_pages_on_delegated_file_suffixes_stay_and_bare_filenames_do_not():
+    # md, py, bz and zip are delegated public suffixes and also file endings.
+    assert goal_urls("Read README.md, then open https://example.md/page.") == ["https://example.md/page"]
+    assert goal_urls("Open https://example.py/page") == ["https://example.py/page"]
+    assert goal_urls("Open https://example.bz/guide") == ["https://example.bz/guide"]
+    assert goal_urls("Open https://example.zip/file") == ["https://example.zip/file"]
+    assert goal_urls("Open https://example.com/readme.md") == ["https://example.com/readme.md"]
+    assert goal_urls("Open example.md and archive.zip.") == []
+    assert goal_urls("Open https://example.txt/notes") == []
+
+
+def test_dict_answers_that_differ_only_by_key_order_are_not_different():
+    """Key order is not a change in what the answer says. A real value change still is."""
+    left = {"b": 1, "a": {"y": 2, "x": 1}, "rows": [{"n": 1, "m": 2}]}
+    right = {"rows": [{"m": 2, "n": 1}], "a": {"x": 1, "y": 2}, "b": 1}
+    assert differing(left, right) == []
+    assert differing(left, {"a": {"x": 1, "y": 9}, "rows": left["rows"], "b": 1}) == ["a"]
+    assert differing({"items": [1, 2], "b": 0}, {"b": 0, "items": [2, 1]}) == ["items"]
+    assert differing({"b": 1, "a": 2}, {"a": 2}) == ["b"]
+    assert set(differing({"b": 1, "a": 2, "c": 3}, {"c": 9, "a": 2, "b": 8})) == {"b", "c"}
+
+
+def test_a_hidden_token_and_a_password_value_are_not_offered_to_type():
+    token = "hiddentoken-9f3c1a"
+    password = "passwordvalue-7k2m"
+    page = Page("https://x.test/", "https://x.test/", 200, "text/html", f"""
+        <label for=q>Find a title</label><input id=q name=q>
+        <input type=hidden name=csrf value="{token}">
+        <label for=pw>Password</label><input id=pw type=password name=password value="{password}">
+        <input type=password name=secret value="{password}">
+        <button>Search</button><p>words</p>""")
+    goal = "Search for owls and type the query."
+    for text in (digest(page, goal, 5000), controls(page)):
+        assert token not in text
+        assert password not in text
+    assert "Find a title" in digest(page, goal, 5000)
+
+
+def test_program_key_changes_with_version_and_commit_flag(monkeypatch):
+    from atlas.compass import pilot
+
+    goal = "count the crates named serde"
+    unapproved = Programs.key(goal, False)
+    approved = Programs.key(goal, True)
+    assert unapproved != approved
+
+    monkeypatch.setattr(pilot, "VERSION", pilot.VERSION + 1)
+    assert Programs.key(goal, False) != unapproved
+    assert Programs.key(goal, True) != approved
+    assert Programs.key(goal, False) != Programs.key(goal, True)
+
+
+def test_for_sites_returns_newest_saved_at_first_skips_the_key_and_ignores_other_sites(tmp_path):
+    """Filenames run opposite to saved_at, so an unsorted directory listing cannot pass."""
+    programs = Programs(tmp_path)
+    programs.save("aaa-oldest", {"goal": "oldest", "sites": ["example.com"], "saved_at": 100})
+    programs.save("mmm-newest", {"goal": "newest", "sites": ["example.com"], "saved_at": 300})
+    programs.save("zzz-middle", {"goal": "middle", "sites": ["example.com"], "saved_at": 200})
+    programs.save("skip-me", {"goal": "skipped", "sites": ["example.com"], "saved_at": 999})
+    programs.save("other-site", {"goal": "other", "sites": ["other.test"], "saved_at": 500})
+    programs.save("shared", {"goal": "shared", "sites": ["example.com", "other.test"], "saved_at": 250})
+    programs.save("no-sites", {"goal": "none", "saved_at": 400})
+
+    found = programs.for_sites({"example.com"}, "skip-me", most=10)
+    assert [record["goal"] for record in found] == ["newest", "shared", "middle", "oldest"]
+
+
+def test_controls_and_digest_list_three_select_option_labels():
+    page = Page("https://x.test/", "https://x.test/", 200, "text/html", """
+        <select id=shade name=shade aria-label=Shade>
+          <option>Amber</option><option>Cobalt</option><option>Umber</option>
+        </select>""")
+    listed = controls(page)
+    assert "options=['Amber', 'Cobalt', 'Umber']" in listed
+    shown = digest(page, "Choose a shade from the drop down.", 5000)
+    assert "options=['Amber', 'Cobalt', 'Umber']" in shown
+
+
+def test_key_is_stable_for_accented_characters_and_an_emoji_and_changes_when_one_character_changes():
+    goal = "Find the café résumé for a naïve reader 🎯"
+    first = Programs.key(goal, False)
+    assert Programs.key(goal, False) == first
+    accent_changed = goal.replace("ï", "í", 1)
+    emoji_changed = goal.replace("🎯", "🎲", 1)
+    assert accent_changed != goal and emoji_changed != goal
+    assert Programs.key(accent_changed, False) != first
+    assert Programs.key(emoji_changed, False) != first
+
+
+def test_an_empty_input_placeholder_is_not_its_value():
+    page = Page("https://x.test/", "https://x.test/", 200, "text/html",
+                '<html><body><input id=secret placeholder="SecretHint" value=""></body></html>')
+    assert "SecretHint" not in page.text
+    shown = controls(page)
+    assert "value='SecretHint'" not in shown and 'value="SecretHint"' not in shown
+    # The placeholder can still name the field. That quoted text is the label, not the empty value.
+    assert "input #secret 'SecretHint'" in shown
+
+
+def test_an_input_with_a_for_label_shows_that_label_in_controls():
+    page = Page("https://x.test/", "https://x.test/", 200, "text/html",
+                "<label for=q>Search titles</label><input id=q>")
+    shown = controls(page)
+    assert "#q" in shown
+    assert "Search titles" in shown

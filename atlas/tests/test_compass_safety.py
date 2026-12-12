@@ -589,3 +589,61 @@ def test_a_novels_book_headings_are_not_a_booking():
     assert external_commit_intent("Open the site and book the first available flight.")
     assert external_commit_intent("Book the First class seat now.")
     assert external_commit_intent("Book the first, whatever it costs.")
+
+
+# "Buy now" was already a purchase. "Book now" and "Pay now" are the same kind of button label
+# and must pause for approval. The match stays on the imperative; ordinary words and descriptions do not.
+@pytest.mark.parametrize("text", [
+    "Buy now",
+    "buy now",
+    "Book now",
+    "book now",
+    "Pay now",
+    "pay now",
+    "Please book now",
+    "Please pay now",
+    "Book now for Friday",
+    "Pay now for the tickets",
+    "Open the page and book now",
+    "Find the price and pay now",
+    "then book now",
+    "then pay now",
+    "Could you book now?",
+    "Could you pay now?",
+    "If the seat is free, book now",
+    "If the total is correct, pay now",
+    "Reserve now",
+])
+def test_short_buy_book_and_pay_now_labels_are_external_commits(text):
+    assert external_commit_intent(text) is not None, text
+    assert classify_effect(text, "read_only") == "external_commit"
+
+
+@pytest.mark.parametrize("text", [
+    "search",
+    "continue",
+    "click Continue",
+    "click Search",
+    "Search now",
+    "Continue now",
+    "continue reading",
+    "You can pay now",
+    "You can book now",
+    "pay attention to the due column",
+    "Read the book now",
+    "Open the book now",
+    "Select the book now and read the first page",
+    "Do not buy now",
+    "Do not book now",
+    "Do not pay now",
+    "don't pay now",
+    "never book now",
+    "Please do not pay now",
+    "Should I pay now?",
+    "Book now?",
+    "the pay now button is grey",
+    "Google Pay now supports cards",
+])
+def test_now_labels_do_not_block_ordinary_negated_or_non_imperative_wording(text):
+    assert external_commit_intent(text) is None, text
+    assert classify_effect(text, "read_only") == "read_only"

@@ -85,6 +85,9 @@ _COMMON = {"return", "json", "keys", "only", "these", "page", "pages", "with", "
            "integer", "exactly", "using", "then", "their", "which", "there", "where", "when", "must", "should", "into"}
 _FILE_ENDINGS = {"html", "htm", "csv", "json", "xml", "txt", "pdf", "php", "py", "js", "md", "zip", "png", "jpg",
                  "gz", "bz", "xz", "tgz", "tar"}
+# These file endings are also delegated public suffixes. An explicit http(s) URL on one is a page;
+# a bare token (readme.md, archive.zip) is still a filename.
+_FILE_TLDS = {"bz", "md", "py", "zip"}
 
 
 @dataclass
@@ -127,9 +130,11 @@ def goal_urls(goal: str) -> list[str]:
                 continue
             url = f"https://{host}{raw}"
         else:
-            url = raw if re.match(r"https?://", raw, re.I) else "https://" + raw
+            spelled = re.match(r"https?://", raw, re.I) is not None
+            url = raw if spelled else "https://" + raw
             parts = urlsplit(url)
-            if (parts.hostname or "").rsplit(".", 1)[-1].lower() in _FILE_ENDINGS:
+            ending = (parts.hostname or "").rsplit(".", 1)[-1].lower()
+            if ending in _FILE_ENDINGS and not (spelled and ending in _FILE_TLDS):
                 continue
             host = parts.netloc
         if url not in found:
@@ -190,7 +195,7 @@ def controls(page: Page, most: int = 40) -> str:
     """
     out: list[str] = []
     for el in page.soup.select("input, select, textarea, button, [role=button], [role=tab], [role=combobox]"):
-        kind = (el.get("type") or el.get("role") or el.name).lower()
+        kind = (el.get("type") or el.get("role") or el.name).strip().lower()
         # A file input is not a text field. Its value is a local path, and quoting that path
         # invites typing it. Mark the control file and leave the path out.
         file_input = el.name == "input" and (el.get("type") or "").strip().lower() == "file"
@@ -202,7 +207,7 @@ def controls(page: Page, most: int = 40) -> str:
         if not label and el.get("id") and (named := page.soup.find("label", attrs={"for": el["id"]})):
             label = named.get_text(" ", strip=True)
         path = (el.get("value") or "").strip() if file_input else ""
-        value = "" if file_input else (el.get("value") or "")
+        value = "" if file_input or kind == "password" else (el.get("value") or "")
         label = squash(label or el.get_text(" ", strip=True) or value or "")[:60]
         target = f"#{el['id']}" if el.get("id") else f"{el.name}[name={el['name']!r}]" if el.get("name") else ""
         if not (target or label) and not path:
@@ -373,6 +378,8 @@ class Pilot:
     def run(self, goal: str, *, commit_approved: bool = False, max_time_s: float = 300.0) -> CompassResult:
         started = time.monotonic()
         meter, notes = Meter(), {"engine": "pilot", "effort": self.effort}
+        if not isinstance(goal, str) or not str.strip(goal):
+            return self._result("abstained", None, "goal is empty", [], meter, started, notes)
         deadline = started + max_time_s
         # A word that may mean an action puts the whole run in read-only mode: nothing can be clicked, typed or sent.
         # Whether the question really asks for an action is then read from its meaning, not from the word.

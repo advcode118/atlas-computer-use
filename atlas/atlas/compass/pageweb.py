@@ -407,7 +407,7 @@ def _context(browser, web: Web, refused: list | None = None):
             # while the page is still loading, and dropping it is not worth stopping for.
             if not request.is_navigation_request() and _STATISTICS.search(path) and not _SEARCHY.search(path):
                 return route.abort()
-            if (web._acted or request.is_navigation_request()) and not _SEARCHY.search(path):
+            if web._read_only or ((web._acted or request.is_navigation_request()) and not _SEARCHY.search(path)):
                 # Nothing is sent either way. A page reporting to another site, or its visitor counter, is dropped quietly.
                 if request.is_navigation_request() or not (_STATISTICS.search(path) or _other_site(request)):
                     for log in (web.blocked, refused):
@@ -588,6 +588,8 @@ class BrowserSession:
         What is refused before the program has touched the page is the page's own doing and no reason to stop. After
         that it may be the late result of a click, so any later step reports it.
         """
+        if acts and self._web._read_only:
+            raise NeedsApproval("this question may ask for something that needs the user's approval, so pages can only be read")
         self._web._acted = True
         self._touched = self._touched or acts
 

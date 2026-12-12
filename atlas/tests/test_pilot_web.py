@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from atlas.compass.pageweb import NeedsApproval, Page, PageError, Web
+from atlas.compass.pageweb import BrowserSession, NeedsApproval, Page, PageError, Web
 from atlas.compass.pilot import controls
 
 
@@ -38,6 +38,11 @@ class FormHandler(http.server.BaseHTTPRequestHandler):
                             "</script><p>" + "text " * 60 + "</p></body></html>")
         elif self.path == "/late":
             self._send(200, "<html><body><script>setTimeout(()=>document.body.append('arrived at last'),900)</script></body></html>")
+        elif self.path == "/inject":
+            # Enough static text that a plain read looks finished; the asked-for words arrive later.
+            self._send(200, "<html><body><p>" + "steady " * 120 + "</p>"
+                            "<script>setTimeout(()=>{document.body.append(' late marker qx7');"
+                            "fetch('/injected',{method:'POST'})},700)</script></body></html>")
         elif self.path == "/selfsend":
             self._send(200, "<html><body><p>" + "text " * 60 + "</p><script>setTimeout(()=>fetch('/obscure',{method:'POST'}),2000)"
                             "</script></body></html>")
@@ -126,6 +131,63 @@ def test_a_table_with_no_text_is_not_a_row_of_empty_strings():
     mixed = html_page("<table><tr><th>Name</th><th>Qty</th></tr><tr><td>Ada</td><td></td></tr></table>")
     assert mixed.tables[0].rows == [["Ada", ""]]
     assert mixed.tables[0].dicts() == [{"Name": "Ada", "Qty": ""}]
+
+
+def test_two_header_rows_keep_column_names_and_leave_data_rows_in_place():
+    """Combine grouped headers inside thead without treating titles as column names."""
+    season = html_page("""
+        <table>
+          <thead>
+            <tr><th colspan="3">2005 Atlantic hurricane season</th></tr>
+            <tr><th>Name</th><th>Damage</th><th>Deaths</th></tr>
+          </thead>
+          <tbody><tr><td>Katrina</td><td>$125 billion</td><td>1,392</td></tr></tbody>
+        </table>
+    """)
+    table = season.tables[0]
+    assert table.grid[0] == ["2005 Atlantic hurricane season"] * 3
+    assert table.header == ["Name", "Damage", "Deaths"]
+    assert table.rows == [["Katrina", "$125 billion", "1,392"]]
+    assert table.dicts() == [{"Name": "Katrina", "Damage": "$125 billion", "Deaths": "1,392"}]
+
+    grouped = html_page("""
+        <table>
+          <thead>
+            <tr><th rowspan="2">Item</th><th colspan="2">Sales</th></tr>
+            <tr><th>Domestic</th><th>Export</th></tr>
+          </thead>
+          <tbody><tr><td>Widgets</td><td>10</td><td>4</td></tr></tbody>
+        </table>
+    """)
+    table = grouped.tables[0]
+    assert table.header == ["Item", "Sales Domestic", "Sales Export"]
+    assert table.rows == [["Widgets", "10", "4"]]
+    assert table.dicts() == [{"Item": "Widgets", "Sales Domestic": "10", "Sales Export": "4"}]
+
+    titled = html_page("""
+        <table>
+          <thead>
+            <tr><th>Name</th><th>Damage</th><th>Deaths</th></tr>
+            <tr><th colspan="3">notes</th></tr>
+          </thead>
+          <tbody><tr><td>Katrina</td><td>125</td><td>1392</td></tr></tbody>
+        </table>
+    """)
+    table = titled.tables[0]
+    assert table.header == ["Name", "Damage", "Deaths"]
+    assert table.rows == [["Katrina", "125", "1392"]]
+
+    plain = html_page("""
+        <table>
+          <tr><th>Name</th><th>Damage</th><th>Deaths</th></tr>
+          <tr><th>text</th><th>usd</th><th>count</th></tr>
+          <tr><td>Katrina</td><td>125</td><td>1392</td></tr>
+        </table>
+    """)
+    table = plain.tables[0]
+    assert table.header == ["Name", "Damage", "Deaths"]
+    assert table.rows == [["Katrina", "125", "1392"]]
+    assert table.grid[1] == ["text", "usd", "count"]
 
 
 def test_nested_tables_keep_their_own_rows():
@@ -246,11 +308,44 @@ def test_links_resolve_against_base_href():
     ]
 
 
+def test_links_drop_mailto_and_tel_and_keep_https():
+    page = html_page("""
+        <html><body>
+          <a href="mailto:ada@example.test">Email Ada</a>
+          <a href="tel:+1-555-0100">Call Ada</a>
+          <a href="https://example.test/keep">Keep</a>
+        </body></html>
+    """)
+    assert page.links == [("Keep", "https://example.test/keep")]
+
+
 def test_csv_ignores_a_utf8_bom():
     page = Page("https://example.test/data.csv", "https://example.test/data.csv", 200,
                 "text/csv", "\ufeffname,amount\nAda,42\n")
     assert page.csv() == [{"name": "Ada", "amount": "42"}]
     assert page.csv_rows() == [["name", "amount"], ["Ada", "42"]]
+
+
+def test_find_respects_limit_before_and_after_when_the_pattern_matches_many_times():
+    """A pattern that hits all over the page still returns only `limit` windows of `before`/`after`."""
+    left, right, gap = "L" * 30, "R" * 30, "G" * 80
+    piece = left + "NEEDLE" + right
+    text = gap.join([piece] * 12)
+    page = Page("https://example.test/a", "https://example.test/a", 200, "text/html",
+                "<html><body></body></html>", visible_text=text)
+    before, after, limit = 7, 11, 3
+    hits = page.find("NEEDLE", before=before, after=after, limit=limit)
+    window = ("L" * before) + "NEEDLE" + ("R" * after)
+    assert hits == [window, window, window]
+    assert "".join(hits) != text
+    assert len("".join(hits)) < len(text)
+
+    dense = Page("https://example.test/b", "https://example.test/b", 200, "text/html",
+                 "<html><body></body></html>", visible_text="ab" * 5000)
+    exact = dense.find("ab", before=0, after=0, limit=4)
+    assert exact == ["ab", "ab", "ab", "ab"]
+    assert "".join(exact) != dense.text
+    assert len(dense.find("ab")) == 5
 
 
 def test_thin_script_built_page_uses_the_browser_path(monkeypatch):
@@ -435,6 +530,24 @@ def test_waiting_for_words_returns_the_page_once_they_show(form_server):
     web.close()
 
 
+def test_get_wait_for_keeps_looking_until_delayed_words_appear(form_server):
+    """A plain-looking page injects the words after a short delay. Keep looking until they show or the deadline."""
+    warm = Web(f"open {form_server.url}/form")
+    warm.get(form_server.url + "/form")
+    warm.close()
+    web = Web(f"open {form_server.url}/inject", deadline=time.monotonic() + 12)
+    try:
+        started = time.monotonic()
+        page = web.get(form_server.url + "/inject", wait_for="late marker qx7")
+        elapsed = time.monotonic() - started
+        assert page.rendered and "late marker qx7" in page.text
+        assert elapsed < 12
+        with form_server.server.lock:
+            assert any(path == "/injected" for path, _body in form_server.server.posts)
+    finally:
+        web.close()
+
+
 def test_wait_for_takes_any_selector_but_only_a_visible_match(form_server):
     web = Web(f"open {form_server.url}/flicker")
     assert web.get(form_server.url + "/flicker", wait_for="main table").rendered
@@ -503,3 +616,262 @@ def test_an_element_without_size_is_not_shown(form_server):
     with pytest.raises(PageError, match="did not show up"):
         session.wait_for("#nosize", 300)
     web.close()
+
+
+def test_a_redirect_loop_fails_cleanly_instead_of_hanging():
+    """Two paths that point at each other must make Web.get fail, inside a short deadline."""
+    class LoopHandler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            with self.server.lock:
+                self.server.hits += 1
+            path = self.path.split("?", 1)[0]
+            target = "/b" if path == "/a" else "/a"
+            self.send_response(302)
+            self.send_header("Location", target)
+            self.send_header("content-length", "0")
+            self.end_headers()
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), LoopHandler) as server:
+        server.lock = threading.Lock()
+        server.hits = 0
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{server.server_port}/a"
+            started = time.monotonic()
+            with pytest.raises((PageError, TimeoutError)):
+                Web(f"open {url}", deadline=started + 2.0).get(url)
+            elapsed = time.monotonic() - started
+            with server.lock:
+                hits = server.hits
+        finally:
+            server.shutdown()
+            thread.join(timeout=2)
+    assert elapsed < 6, f"Web.get hung for {elapsed:.1f}s after {hits} hits"
+    assert hits < 80, f"followed the redirect loop {hits} times"
+
+
+def test_json_reads_a_json_document_and_broken_json_raises():
+    page = Page("https://example.test/data.json", "https://example.test/data.json", 200,
+                "application/json", '{"name": "Ada", "amount": 42}')
+    assert page.json() == {"name": "Ada", "amount": 42}
+    broken = Page("https://example.test/data.json", "https://example.test/data.json", 200,
+                  "application/json", '{name: "Ada", "amount": 42}')
+    with pytest.raises(ValueError):
+        broken.json()
+
+
+def test_links_resolve_relative_hrefs_against_the_page_url_and_drop_javascript():
+    page = Page(
+        "https://docs.example.test/guide/start.html",
+        "https://docs.example.test/guide/start.html",
+        200,
+        "text/html",
+        """
+        <html><body>
+          <a href="chapter.html">Chapter</a>
+          <a href="../index.html">Index</a>
+          <a href="/root">Root</a>
+          <a href="javascript:alert(1)">Script</a>
+          <a href="JAVASCRIPT:void(0)">Other script</a>
+        </body></html>
+        """,
+    )
+    assert page.links == [
+        ("Chapter", "https://docs.example.test/guide/chapter.html"),
+        ("Index", "https://docs.example.test/index.html"),
+        ("Root", "https://docs.example.test/root"),
+    ]
+
+
+def test_csv_keeps_a_comma_inside_quotes():
+    page = Page("https://example.test/data.csv", "https://example.test/data.csv", 200,
+                "text/csv", 'name,note\nAda,"hello, world"\n')
+    assert page.csv() == [{"name": "Ada", "note": "hello, world"}]
+    assert page.csv_rows() == [["name", "note"], ["Ada", "hello, world"]]
+
+
+def test_header_and_two_rows_become_dicts_and_colspan_does_not_shift_the_next_column():
+    page = html_page("""
+        <table>
+          <tr><th>City</th><th>Year</th><th>Note</th></tr>
+          <tr><td>Paris</td><td>2020</td><td>spring</td></tr>
+          <tr><td colspan="2">Rome 2021</td><td>autumn</td></tr>
+        </table>
+    """)
+    got = page.tables[0].dicts()
+    assert [list(row) for row in got] == [
+        ["City", "Year", "Note"],
+        ["City", "Year", "Note"],
+    ]
+    assert got == [
+        {"City": "Paris", "Year": "2020", "Note": "spring"},
+        {"City": "Rome 2021", "Year": "Rome 2021", "Note": "autumn"},
+    ]
+
+
+def test_ld_json_reads_application_ld_json_and_skips_a_broken_sibling():
+    valid = {"@type": "Thing", "name": "kept"}
+    broken_first = html_page("""
+        <html><head>
+          <script type="application/ld+json">{not json</script>
+          <script type="application/ld+json">{"@type": "Thing", "name": "kept"}</script>
+        </head><body></body></html>
+    """)
+    valid_first = html_page("""
+        <html><head>
+          <script type="application/ld+json">{"@type": "Thing", "name": "kept"}</script>
+          <script type="application/ld+json">{not json</script>
+        </head><body></body></html>
+    """)
+    assert broken_first.ld_json() == [valid]
+    assert valid_first.ld_json() == [valid]
+
+
+def test_read_only_web_refuses_a_click_and_a_form_post(form_server):
+    """A read-only web may open a page, and neither a click nor a form post may be sent."""
+    url = form_server.url + "/form"
+    web = Web(f"open {url}", read_only=True)
+    with pytest.raises(NeedsApproval):
+        web.browser(url).click("#save")
+    with pytest.raises(NeedsApproval):
+        web.browser(url).fill("#q", "Ada").click("#find")
+
+    session = BrowserSession(web, url)
+    try:
+        with pytest.raises(NeedsApproval):
+            session.click("#save")
+        with pytest.raises(NeedsApproval):
+            session.fill("#q", "Ada")
+        # A page's own JavaScript can also send a search without touching the session API.
+        session._run(lambda _: session._tab.evaluate(
+            "() => fetch('/search', {method: 'POST'}).then(() => true, () => false)"))
+        with form_server.server.lock:
+            assert form_server.server.posts == []
+    finally:
+        session.close()
+        web.close()
+
+
+def test_page_text_keeps_internal_spaces_inside_a_pre():
+    page = html_page("<html><body><pre>alpha    beta\nleft     right</pre></body></html>")
+    assert page.text == "alpha    beta\nleft     right"
+
+
+def test_html_comment_does_not_appear_in_page_text():
+    secret = "comment-only-secret-9f3a"
+    page = html_page(f"<html><body><p>lighthouse<!-- {secret} --></p></body></html>")
+    assert secret in page.html
+    assert secret not in page.text
+    assert "lighthouse" in page.text
+    assert "<!--" not in page.text
+
+
+def test_page_text_omits_text_inside_a_template_tag():
+    secret = "secretonlyintemplate"
+    page = html_page(f"""
+        <html><body>
+          <p>visibleword</p>
+          <template>{secret}</template>
+        </body></html>
+    """)
+    assert "visibleword" in page.text
+    assert secret not in page.text
+
+
+def test_page_text_does_not_repeat_a_title_that_is_only_in_the_head():
+    page = html_page("<html><head><title>SecretTitle</title></head><body>VisibleBody</body></html>")
+    assert page.title == "SecretTitle"
+    assert "SecretTitle" not in page.text
+    assert page.text == "VisibleBody"
+
+
+def test_page_text_omits_display_none_and_hidden_attribute_and_keeps_visible_sibling():
+    page = html_page("""
+        <html><body>
+          <p>kept before<span style="display:none">hidden by style</span> kept after</p>
+          <div hidden>hidden by attribute</div>
+          <p>visible sibling</p>
+        </body></html>
+    """)
+    assert "hidden by style" not in page.text
+    assert "hidden by attribute" not in page.text
+    assert page.text == "kept before kept after\nvisible sibling"
+
+
+def test_page_text_keeps_visible_abbr_and_omits_its_title():
+    """The visible abbreviation is page text. The abbr title attribute is not included."""
+    page = html_page(
+        '<html><body><p><abbr title="World Health Organization">WHO</abbr></p></body></html>'
+    )
+    assert page.text == "WHO"
+    assert "World Health Organization" not in page.text
+
+
+def test_protocol_relative_link_on_https_page_uses_https():
+    page = html_page('<html><body><a href="//cdn.example/a.png">asset</a></body></html>')
+    assert page.links == [("asset", "https://cdn.example/a.png")]
+
+
+def test_time_element_keeps_visible_text_in_page_text():
+    page = html_page('<html><body><time datetime="1879-03-14">March 14</time></body></html>')
+    assert "March 14" in page.text
+
+
+def test_page_text_keeps_a_superscript_two():
+    page = html_page("<html><body><p>E=mc<sup>2</sup></p></body></html>")
+    assert page.text == "E=mc2"
+
+
+def test_ordered_list_shows_all_three_item_texts_in_page_text():
+    page = html_page("""
+        <html><body>
+          <ol>
+            <li>alpha</li>
+            <li>beta</li>
+            <li>gamma</li>
+          </ol>
+        </body></html>
+    """)
+    assert page.text == "alpha\nbeta\ngamma"
+
+
+def test_definition_list_includes_the_term_and_the_definition():
+    page = html_page("""
+        <html><body>
+          <dl>
+            <dt><dfn>Bandwidth</dfn></dt>
+            <dd><p>The amount of data that can pass through a connection.</p></dd>
+          </dl>
+        </body></html>
+    """)
+    text = page.text
+    assert "Bandwidth" in text
+    assert "The amount of data that can pass through a connection." in text
+
+
+def test_details_summary_label_is_in_page_text_when_the_body_is():
+    """A disclosure's summary is visible text. Keep it when the details body is in Page.text too."""
+    closed = html_page("""
+        <html><body>
+          <details>
+            <summary>Shipping notes</summary>
+            <p>Leaves the warehouse on Tuesday.</p>
+          </details>
+        </body></html>
+    """)
+    opened = html_page("""
+        <html><body>
+          <details open>
+            <summary><span>Care instructions</span></summary>
+            <div>Hand wash only.</div>
+          </details>
+        </body></html>
+    """)
+    assert "Leaves the warehouse on Tuesday." in closed.text
+    assert "Shipping notes" in closed.text
+    assert "Hand wash only." in opened.text
+    assert "Care instructions" in opened.text

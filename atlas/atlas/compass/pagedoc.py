@@ -201,6 +201,7 @@ class Table:
         self.caption = squash(caption.text_content()) if caption is not None else ""
         grid: list[list[str]] = []
         heads: list[bool] = []
+        thead_rows: list[list[str]] = []
         carry: dict[int, tuple[int, str]] = {}
         for tr in node.iter("tr"):
             owner = next((a for a in tr.iterancestors("table")), None)
@@ -237,11 +238,21 @@ class Table:
             if any(row) or headerish:
                 grid.append(row)
                 heads.append(headerish)
+                if headerish and tr.getparent().tag == "thead":
+                    thead_rows.append(row)
         if not any(cell for one in grid for cell in one):
             grid, heads = [], []
         self.grid = grid
         first = next((i for i, h in enumerate(heads) if h), 0)
         self.header = grid[first] if grid else []
+        if len(thead_rows) > 1 and self.header is thead_rows[0]:
+            # Skip full-width titles; keep group names and collapse repeated rowspan cells.
+            labels = [r for r in thead_rows if len(r) == 1 or len(set(r)) > 1]
+            if labels:
+                self.header = [
+                    " ".join(dict.fromkeys(r[i] for r in labels if i < len(r) and r[i]))
+                    for i in range(max(map(len, labels)))
+                ]
         self.rows = [r for i, r in enumerate(grid) if i != first and not (i < first) and not heads[i] and any(r)]
 
     def dicts(self) -> list[dict[str, str]]:
