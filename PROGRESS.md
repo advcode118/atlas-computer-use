@@ -2,25 +2,41 @@
 
 Base: #288, `1bd251fe`. Work stays in stacked drafts. No production rollout.
 
-1. Rendered proof: local candidate `98516b8f` requires Chromium text, geometry
-   and accessibility agreement. Static structure can veto, never authorize.
-   120 replay and evidence tests and 229 related tests passed. Adversarial
-   fixtures and independent review pending. No accuracy claim.
+1. Rendered proof: **blocked after three reviews**. Candidate `a19d5fc3` passed
+   139 targeted tests but still produced two false answers. Keep it local.
+   Neither direct lookup nor replay is approved. See the failure log below.
 2. v12: blind author, adversarial fixture author and metrics implementation isolated.
    Do not show tasks or keys to implementers. Freeze inputs and a reviewed engine
    separately before any evaluation. v8-v11 are development only; heldout4 stays sealed.
 3. Default: **off**. No paired v12 result. A 3x second-visit win is the floor,
    5x the target, never at the expense of accuracy. Include all fallback time.
-4. MCP: the opt-in endpoint replaces generic page-text matches with live proof.
+4. MCP: **blocked by the proof dependency**. The proposed endpoint attempts to
+   replace generic page-text matches with rendered checks.
    Candidates `3da41440` and `c74f32ea` add private receipts and per-token tools.
    The loopback client passed cold, save, exact, reworded and sibling visits
    with changing prices using real HTTP and Chromium but a layout test double.
    LayoutStore, hosted integration, review and a capped model mode are pending.
    The current endpoint uses no model. No public deployment.
 5. Shadow: pending. No paired observations yet; disagreement count unknown.
-6. Packaging: `719bf016` contains a proposed Fly recipe and Grok Bot instructions.
-   28 connector and trace tests passed including config validation. The entrypoint
-   depends on LayoutStore. Docker, Inspector, Fly and Grok Bot are not verified.
+6. Packaging: hold the proposed Fly recipe and Grok Bot instructions with the
+   service. Docker, Inspector, Fly and Grok Bot are not verified.
+
+## Unresolved rendered evidence failures
+
+Round 3 reproduced both cases in real Chromium through `read_table` and Pilot
+direct and warm paths. Each should be `unsure`, never a verified receipt:
+
+- `$1<span role="deletion">2</span><span role="insertion">9</span>` was
+  concatenated into `$129`. The accessibility tree identifies a correction,
+  not a single price. Do not infer a corrected value from this markup.
+- `<td aria-roledescription="Obsolete price, now $99">$12</td>` returned
+  `$12`. The contradiction is in AX role properties, not the node description.
+
+The review budget is exhausted. No fourth round, engine tag, deployment, or
+promotion. Keep the verifier and dependent service out of the published stack.
+For future design work, require positive evidence of one unambiguous value,
+not just equal flattened strings or an expanding list of forbidden markup.
+The deadline guard rejects late answers but does not interrupt validation.
 
 ## Decision log
 
@@ -54,8 +70,11 @@ Base: #288, `1bd251fe`. Work stays in stacked drafts. No production rollout.
   The protocol branch was pushed; T3 selected Cursor Origin and did not open
   the GitHub draft. No qualifying run is authorized.
 - Rendered review 2 found conflicting row and descendant accessibility metadata
-  and late validation. Candidate `a19d5fc3` passed 139 targeted tests; final
-  independent review pending.
+  and late validation. Round 3 confirmed those fixes but blocked the candidate
+  on the separate failures above.
+- Service review 2: `0260258c` rejects conflicting token settings, binds the
+  client to the expected row indices and rejects non-array price configuration.
+  37 connector tests passed; this does not clear the rendered-proof dependency.
 
 ## Excluded rehearsal
 
