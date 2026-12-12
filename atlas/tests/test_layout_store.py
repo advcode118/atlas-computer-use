@@ -365,6 +365,79 @@ def test_public_schema_changes_are_versioned_for_other_tenants(tmp_path):
     reader.close()
 
 
+@pytest.mark.parametrize("action", ["retire", "supersede"])
+def test_old_private_checks_cannot_reverse_a_public_change(tmp_path, clock, action):
+    path = str(tmp_path / "layouts.db")
+    approved = {(URL, "price", HEADERS), (URL, "price", NEW_HEADERS)}
+    original, other, reader = [LayoutStore(path, owner, public_layouts=approved)
+                               for owner in ("original", "other", "reader")]
+    try:
+        original.learn(URL, "price", HEADERS)
+        original.record_check(URL, "price", HEADERS, True)
+        # Refresh the private copy while v1 is still active. Timestamps are
+        # intentionally identical across the subsequent state transitions.
+        original.learn(URL, "price", HEADERS)
+        if action == "retire":
+            for _ in range(3):
+                other.record_check(URL, "price", HEADERS, False)
+            expected = None
+        else:
+            other.learn(URL, "price", NEW_HEADERS)
+            other.record_check(URL, "price", NEW_HEADERS, True)
+            expected = NEW_HEADERS
+        assert reader.lookup(URL, "price") == expected
+        for _ in range(2):
+            original.record_check(URL, "price", HEADERS, True)
+            assert reader.lookup(URL, "price") == expected
+        original.learn(URL, "price", HEADERS)
+        assert reader.lookup(URL, "price") == expected
+        original.record_check(URL, "price", HEADERS, True)
+        assert reader.lookup(URL, "price") == HEADERS
+    finally:
+        for store in (original, other, reader):
+            store.close()
+
+
+def test_failed_sqlite_commit_cannot_publish_during_later_lookup(tmp_path):
+    path = str(tmp_path / "layouts.db")
+    writer = LayoutStore(path, "first", public_layouts={URL: HEADERS})
+    other = LayoutStore(path, "second", public_layouts={URL: HEADERS})
+    reader = sqlite3.connect(path)
+    try:
+        writer.learn(URL, "price", HEADERS)
+        writer._backend.conn.execute("PRAGMA busy_timeout = 10")
+        reader.execute("BEGIN")
+        reader.execute("SELECT COUNT(*) FROM compass_layout_versions").fetchone()
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            writer.record_check(URL, "price", HEADERS, True)
+        reader.rollback()
+        assert writer.lookup(URL, "price") == HEADERS
+        assert other.lookup(URL, "price") is None
+        assert writer.site_map(URL)["fields"]["price"]["serving"]["successes"] == 0
+        writer.record_check(URL, "price", HEADERS, True)
+        assert other.lookup(URL, "price") == HEADERS
+    finally:
+        reader.close()
+        writer.close()
+        other.close()
+
+
+def test_case_sensitive_units_coexist_in_one_layout(tmp_path):
+    headers = ("id", "MW", "mW")
+    store = LayoutStore(str(tmp_path / "units.db"), "tenant")
+    try:
+        for field in headers[1:]:
+            store.learn(URL, field, headers)
+        for _ in range(3):
+            store.record_check(URL, "MW", headers, False)
+        assert store.lookup(URL, "MW") is None
+        assert store.lookup(URL, "mW") == headers
+        with pytest.raises(ValueError, match="ambiguous"):
+            store.learn(URL, "MW", ("id", "MW", "MW"))
+    finally:
+        store.close()
+
+
 def test_public_failures_are_independent_of_private_rows_and_retire_shared_hint(tmp_path):
     path = str(tmp_path / "layouts.db")
     allowlist = {(URL, "price", HEADERS)}

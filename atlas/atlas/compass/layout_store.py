@@ -202,7 +202,7 @@ def _validate_headers(headers: tuple[str, ...]) -> tuple[str, ...]:
             raise ValueError("headers must be at most 120 characters without control characters")
         if _URL_HEADER.search(header) or _HTML_TAG.search(header):
             raise ValueError("headers are schema labels, not URLs or raw page data")
-    if len({label.casefold() for label in values}) != len(values):
+    if len(set(values)) != len(values):
         raise ValueError("ambiguous column labels")
     return values
 
@@ -381,21 +381,25 @@ class LayoutStore:
         """Record or refresh a tenant-local layout hint.
 
         This method never publishes to the shared/public namespace.  A changed schema starts a new
-        active version and supersedes the prior active version.  Re-learning the current schema only
-        refreshes its tenant-local freshness timestamp; verification counts are unchanged.
+        active version and supersedes the prior active version. Re-learning records the current
+        public generation and refreshes private freshness; verification counts are unchanged.
         """
         url, field, headers = self._clean_key(url, field, headers)
         now = _now()
         fresh_until = now + LAYOUT_TTL_SECONDS
         with self._lock, self._transaction():
             self._backend.lock_layout(url, field)
+            basis = self._public_state(url, field) if self._is_publicly_allowed(url, field, headers) else None
             current = self._active_row(_PRIVATE, self._owner, url, field)
             if current is not None and current["schema_hash"] == _schema_hash(headers):
+                provenance = json.loads(current["provenance_json"])
+                provenance["public_basis"] = basis
                 self._execute(
                     """UPDATE compass_layout_versions
-                       SET updated_at = ?, fresh_until = ?
+                       SET updated_at = ?, fresh_until = ?, provenance_json = ?
                        WHERE scope = ? AND owner = ? AND url = ? AND field = ? AND version = ?""",
-                    (now, fresh_until, _PRIVATE, self._owner, url, field, current["version"]),
+                    (now, fresh_until, json.dumps(provenance, sort_keys=True),
+                     _PRIVATE, self._owner, url, field, current["version"]),
                 )
                 return
             self._insert_version(
@@ -406,6 +410,7 @@ class LayoutStore:
                 headers=headers,
                 now=now,
                 origin="tenant_hint",
+                public_basis=basis,
                 successes=0,
                 failures=0,
                 consecutive_failures=0,
@@ -437,12 +442,18 @@ class LayoutStore:
             if ok:
                 if private_matches:
                     self._record_success(private, now)
-                    if public_allowed:
-                        self._activate_verified(
-                            _PUBLIC, _PUBLIC_OWNER, url, field, headers, now, "anonymous_independent_check"
-                        )
-                elif public_matches:
+                if public_matches:
                     self._record_success(public, now)
+                elif private_matches and public_allowed:
+                    # Check events never advance the learn-time generation. A retired
+                    # or superseded hint needs a fresh learn followed by another check.
+                    basis = json.loads(private["provenance_json"]).get("public_basis")
+                    if basis == self._public_state(url, field):
+                        self._insert_version(
+                            scope=_PUBLIC, owner=_PUBLIC_OWNER, url=url, field=field, headers=headers,
+                            now=now, origin="anonymous_independent_check", successes=1, failures=0,
+                            consecutive_failures=0, verified_at=now,
+                        )
                 return
             if private_matches:
                 self._record_failure(private, now)
@@ -523,11 +534,10 @@ class LayoutStore:
         self._ensure_open()
         try:
             yield
-        except Exception:
+            self._backend.commit()
+        except BaseException:
             self._backend.rollback()
             raise
-        else:
-            self._backend.commit()
 
     def _execute(self, sql: str, params: tuple[Any, ...] = ()):
         return self._backend.execute(sql, params)
@@ -539,6 +549,11 @@ class LayoutStore:
                ORDER BY version DESC LIMIT 1""",
             (scope, owner, url, field),
         ).fetchone()
+
+    def _public_state(self, url: str, field: str) -> str:
+        # Retirement changes status without incrementing the version number.
+        row = self._latest_row(_PUBLIC, _PUBLIC_OWNER, url, field)
+        return f"{row['version']}:{row['status']}" if row is not None else "absent"
 
     def _active_row(self, scope: str, owner: str, url: str, field: str):
         return self._execute(
@@ -570,6 +585,7 @@ class LayoutStore:
         failures: int,
         consecutive_failures: int,
         verified_at: float | None,
+        public_basis: str | None = None,
     ) -> None:
         latest = self._latest_row(scope, owner, url, field)
         version = int(latest["version"]) + 1 if latest is not None else 1
@@ -580,6 +596,8 @@ class LayoutStore:
         }
         if verified_at is not None:
             provenance["verification"] = origin
+        if public_basis is not None:
+            provenance["public_basis"] = public_basis
         self._execute(
             """INSERT INTO compass_layout_versions (
                  scope, owner, url, field, version, headers_json, schema_hash, status,
@@ -605,35 +623,6 @@ class LayoutStore:
                 _score(successes, failures),
                 json.dumps(provenance, sort_keys=True),
             ),
-        )
-
-    def _activate_verified(
-        self,
-        scope: str,
-        owner: str,
-        url: str,
-        field: str,
-        headers: tuple[str, ...],
-        now: float,
-        origin: str,
-    ) -> None:
-        schema_hash = _schema_hash(headers)
-        current = self._active_row(scope, owner, url, field)
-        if current is not None and current["schema_hash"] == schema_hash:
-            self._record_success(current, now)
-            return
-        self._insert_version(
-            scope=scope,
-            owner=owner,
-            url=url,
-            field=field,
-            headers=headers,
-            now=now,
-            origin=origin,
-            successes=1,
-            failures=0,
-            consecutive_failures=0,
-            verified_at=now,
         )
 
     def _record_success(self, row: Any, now: float) -> None:
@@ -705,6 +694,7 @@ class LayoutStore:
             provenance = json.loads(row["provenance_json"] or "{}")
         except (TypeError, json.JSONDecodeError):
             provenance = {}
+        provenance.pop("public_basis", None)
         return {
             "scope": row["scope"],
             "headers": headers,
