@@ -6,6 +6,7 @@ schema, row, or visibility evidence is not exact.
 """
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass
 
 from .pagedoc import Page, _concealed, squash
@@ -24,8 +25,17 @@ _MAX_TABLE_TEXT_CHARS = 200_000
 # Phrasing markup whose text preserves the cell's inline reading order. Anything
 # richer is outside the plain-table contract and is treated as uncertain.
 _INLINE_TAGS = frozenset({
-    "a", "abbr", "b", "cite", "code", "data", "dfn", "em", "font", "i", "kbd",
+    "a", "abbr", "b", "cite", "code", "data", "dfn", "em", "i", "kbd",
     "mark", "nobr", "samp", "small", "span", "strong", "time", "tt", "u", "var",
+})
+# Only ordinary flow containers. Static text also includes fallback children of media and controls.
+_TABLE_CONTAINERS = frozenset({
+    "html", "body", "main", "section", "article", "aside", "nav", "header", "footer",
+    "div", "figure", "figcaption", "details", "dialog", "blockquote", "form", "fieldset",
+    "ul", "ol", "li", "dl", "dd", "address", "center",
+})
+_PRESENTATION_ATTRIBUTES = frozenset({
+    "style", "popover", "color", "bgcolor", "background", "text", "link", "alink", "vlink", "dir",
 })
 
 
@@ -60,7 +70,7 @@ def _static_document(root) -> bool:
 
 
 def _locally_concealed(node) -> bool:
-    return (_concealed(node) or node.get("style") is not None or node.get("popover") is not None
+    return (_concealed(node) or not _PRESENTATION_ATTRIBUTES.isdisjoint(node.attrib)
             or node.get("aria-hidden", "").strip().lower() == "true"
             or node.get("aria-busy", "").strip().lower() == "true"
             or (node.tag in {"details", "dialog"} and node.get("open") is None))
@@ -68,7 +78,7 @@ def _locally_concealed(node) -> bool:
 
 def _has_concealed_content(table) -> bool:
     # Column declarations can hide cells without being ancestors of the affected rows.
-    return (any(_locally_concealed(node) for node in table.iterancestors())
+    return (any(node.tag not in _TABLE_CONTAINERS or _locally_concealed(node) for node in table.iterancestors())
             or any(isinstance(node.tag, str) and _locally_concealed(node) for node in table.iter()))
 
 
@@ -134,7 +144,10 @@ def _cell_text(cell) -> str | None:
     trailing pipe is cell data, not a table delimiter, so it must survive extraction.
     """
     value = squash(cell.text_content())
-    if len(value) > _MAX_CELL_CHARS:
+    if len(value) > _MAX_CELL_CHARS or not value.isprintable():
+        return None
+    # Reject invisible marks rather than stripping them and changing a key or disguising a placeholder.
+    if any(unicodedata.category(ch).startswith("M") or ch in "\u115f\u1160\u2800\u3164\uffa0" for ch in value):
         return None
     return value
 

@@ -211,6 +211,31 @@ def test_unverified_table_neither_answers_nor_teaches_a_plan(tmp_path, monkeypat
     assert not list(pilot.programs.root.glob("*.json"))
 
 
+@pytest.mark.parametrize("body", [
+    TABLE_HTML.replace("<td>$14</td>", '<td bgcolor="#fff"><font color="#fff">$19</font>$15</td>'),
+    '<body text="white" bgcolor="white">' + TABLE_HTML + "</body>",
+    TABLE_HTML.replace("$14", "&#8203;"),
+    TABLE_HTML.replace("$14", "Loading...&#8203;"),
+    TABLE_HTML.replace("$14", "Loading...&#xfe0f;"),
+    TABLE_HTML.replace("$14", "&#x2800;"),
+    "<video controls>" + TABLE_HTML + "</video>",
+    "<audio>" + TABLE_HTML + "</audio>",
+    "<datalist>" + TABLE_HTML + "</datalist>",
+    "<canvas>" + TABLE_HTML + "</canvas>",
+])
+@pytest.mark.parametrize("warm", [False, True], ids=["direct", "implicit-replay"])
+def test_unseen_cell_content_falls_back_even_with_a_matching_layout(tmp_path, monkeypatch, body, warm):
+    live = install_live_table(monkeypatch)
+    complete, state = fake_cold_complete()
+    if warm:
+        learn_plan(tmp_path, complete)
+    live["body"] = body
+    goal = IMPLICIT_GREEN_GOAL if warm else EXPLICIT_GOAL.replace("Blue Widget", "Green Widget")
+    pilot = enabled_pilot(tmp_path, complete, solvers=1)
+    assert_cold_fallback(pilot.run(goal), state)
+    assert len(list(pilot.programs.root.glob("table-*.json"))) == int(warm)
+
+
 def test_ambiguous_key_rows_are_uncertain_and_use_the_cold_solver(tmp_path, monkeypatch):
     install_live_table(monkeypatch, AMBIGUOUS_TABLE_HTML)
     complete, state = fake_cold_complete()
