@@ -43,6 +43,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
+from functools import partial
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
@@ -412,10 +413,12 @@ def default_answer_equivalence(normal_answer: Any, compass_answer: Any) -> bool:
     return _canonical_answer(normal_answer) == _canonical_answer(compass_answer)
 
 
-def relationship_for(
+async def relationship_for(
     normal: AgentObservation,
     compass: AgentObservation,
     answer_equivalence: Callable[[Any, Any], bool] = default_answer_equivalence,
+    *,
+    timeout_s: float = 30.0,
 ) -> tuple[str, bool | None]:
     """Return the pair relationship and answer equality (``None`` unless both answered)."""
 
@@ -431,7 +434,13 @@ def relationship_for(
         return NORMAL_ABSTAINED, None
     if compass.status == ABSTAINED:
         return COMPASS_ABSTAINED, None
-    equivalent = bool(answer_equivalence(normal.answer, compass.answer))
+    try:
+        async with asyncio.timeout(timeout_s):
+            equivalent = await _invoke_shadow(partial(answer_equivalence, normal.answer), compass.answer)
+    except Exception:
+        return INVALID_PAIR, None
+    if not isinstance(equivalent, bool):
+        return INVALID_PAIR, None
     return (AGREEMENT if equivalent else DISAGREEMENT), equivalent
 
 
@@ -599,7 +608,7 @@ class ShadowHarness:
 
     ``evaluate`` waits for the pair. ``invoke`` returns the normal object or
     re-raises its exception without awaiting Compass or the judge. Call ``flush``
-    after the last invocation. Compass and the judge each have their own timeout.
+    after the last invocation. Compass, comparison and judging have separate timeouts.
     Synchronous workers must enforce their own I/O deadlines: asyncio cannot
     forcibly stop a running thread. Supply lightweight, copyable task data.
     """
@@ -706,12 +715,10 @@ class ShadowHarness:
         normal_outcome, compass_outcome = await asyncio.gather(normal, shadow)
         agent_wall_latency = time.perf_counter() - started
 
-        try:
-            relationship, answers_agree = relationship_for(
-                normal_outcome.observation, compass_outcome.observation, self.answer_equivalence
-            )
-        except Exception:
-            relationship, answers_agree = INVALID_PAIR, None
+        relationship, answers_agree = await relationship_for(
+            normal_outcome.observation, compass_outcome.observation, self.answer_equivalence,
+            timeout_s=self.timeout_s,
+        )
         behavior_agrees: bool | None
         if relationship in {AGREEMENT, BOTH_ABSTAINED}:
             behavior_agrees = True
@@ -1106,12 +1113,15 @@ async def compare_jsonl(
         else:
             assert normal_row is not None and compass_row is not None
             assert normal_row.observation is not None and compass_row.observation is not None
-            valid_pairs += 1
-            relationship, answers_agree = relationship_for(
+            relationship, answers_agree = await relationship_for(
                 normal_row.observation,
                 compass_row.observation,
                 answer_equivalence,
             )
+            if relationship == INVALID_PAIR:
+                invalid_pairs += 1
+            else:
+                valid_pairs += 1
             if relationship in {AGREEMENT, BOTH_ABSTAINED}:
                 behavior_agrees = True
             elif relationship in JUDGEABLE_RELATIONSHIPS:
@@ -1130,6 +1140,9 @@ async def compare_jsonl(
                     ),
                 )
 
+        pair_error = "task_mismatch" if task_mismatch else None
+        if relationship == INVALID_PAIR and not task_mismatch:
+            pair_error = "comparison_failed"
         outcome_counts[relationship] += 1
         judge_statuses[judgement["status"]] += 1
         verdict = judgement.get("who_was_right")
@@ -1146,9 +1159,9 @@ async def compare_jsonl(
                 "rejected": {
                     "normal": bool(normal_missing or normal_invalid),
                     "compass": bool(compass_missing or compass_invalid),
-                    "pair": task_mismatch,
+                    "pair": pair_error is not None,
                     "reason": {
-                        "pair": "task_mismatch" if task_mismatch else None,
+                        "pair": pair_error,
                         "normal": "missing" if normal_missing else (normal_row.invalid_code if normal_invalid and normal_row else None),
                         "compass": "missing" if compass_missing else (compass_row.invalid_code if compass_invalid and compass_row else None),
                     },

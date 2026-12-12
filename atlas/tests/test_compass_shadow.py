@@ -142,6 +142,59 @@ def test_flush_bounds_slow_shadow_work_and_records_unknowns(blocked):
     run(scenario())
 
 
+def test_sync_comparator_does_not_delay_normal_calls_or_flush():
+    async def scenario():
+        loop = asyncio.get_running_loop()
+        started = asyncio.Event()
+        release, finished = threading.Event(), threading.Event()
+
+        def compare(left, right):
+            if left == "first":
+                loop.call_soon_threadsafe(started.set)
+                release.wait(2)
+                finished.set()
+            return left == right
+
+        harness = ShadowHarness(result, result, answer_equivalence=compare, timeout_s=0.1)
+        try:
+            await harness.invoke("first", "first")
+            await asyncio.wait_for(started.wait(), 1)
+            assert await asyncio.wait_for(harness.invoke("second", "second"), 1) == result("second")
+            await asyncio.wait_for(harness.flush(), 1)
+            assert not finished.is_set()
+            assert {r["case_id"]: r["relationship"] for r in harness.records} == {
+                "first": INVALID_PAIR, "second": AGREEMENT,
+            }
+        finally:
+            release.set()
+
+    run(scenario())
+
+
+def test_cancelled_comparator_records_invalid_pair_without_judging(tmp_path):
+    def cancelled(left, right):
+        raise asyncio.CancelledError
+
+    def unexpected_judge(_):
+        pytest.fail("a failed comparison cannot be judged")
+
+    async def scenario():
+        harness = ShadowHarness(result, result, answer_equivalence=cancelled, judge=unexpected_judge)
+        assert await harness.invoke("case", "answer") == result("answer")
+        await harness.flush()
+        record, = harness.records
+        assert record["relationship"] == INVALID_PAIR
+        assert record["answers_agree"] is None and record["behavior_agrees"] is None
+        path = tmp_path / "rows.jsonl"
+        write_jsonl(path, [{"case_id": "case", "answer": "answer"}])
+        report = await compare_jsonl(path, path, answer_equivalence=cancelled, judge=unexpected_judge)
+        assert report["pairs"]["total"] == report["pairs"]["invalid"] == 1
+        assert report["pairs"]["valid"] == report["pairs"]["comparable"] == 0
+        assert report["pair_details"][0]["rejected"]["reason"]["pair"] == "comparison_failed"
+
+    run(scenario())
+
+
 def test_timed_out_sync_shadow_cannot_starve_next_normal_call():
     async def scenario():
         asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(max_workers=1))
