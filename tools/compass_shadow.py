@@ -7,7 +7,9 @@ The module has two independent interfaces:
   sanitized status, agreement, abstention, latency and cost metadata, invokes a
   caller-supplied independent judge for judgeable disagreements, and returns the
   normal result object unchanged.  Compass failures are recorded, never raised
-  into the normal path.
+  into the normal path. Use ``await harness.invoke(...)`` on a persistent event
+  loop and ``await harness.flush()`` before exporting records or stopping it.
+  Use ``evaluate`` for offline callers that need both outcomes immediately.
 * ``python tools/compass_shadow.py compare --normal normal.jsonl --compass
   compass.jsonl`` compares paired local JSONL rows without invoking either
   agent.  Rows use ``case_id`` plus ``status`` and/or an answer field
@@ -35,6 +37,7 @@ import statistics
 import sys
 import time
 from collections import Counter
+from copy import deepcopy
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
@@ -85,6 +88,7 @@ _STATUS_ALIASES = {
     "pass": ANSWERED,
     "passed": ANSWERED,
     "abstain": ABSTAINED,
+    "unsure": ABSTAINED,
     "abstained": ABSTAINED,
     "not_found": ABSTAINED,
     "not-found": ABSTAINED,
@@ -136,6 +140,8 @@ class AgentObservation:
         status = canonical_status(self.status)
         if status is None:
             raise ShadowInputError(f"unrecognized agent status: {self.status!r}")
+        if status == ANSWERED and (self.answer is None or isinstance(self.answer, str) and not self.answer.strip()):
+            raise ShadowInputError("missing_answer")
         object.__setattr__(self, "status", status)
         cost_status = str(self.cost_status).strip().lower()
         if self.cost_usd is not None and cost_status == "unknown":
@@ -364,8 +370,6 @@ def interpret_agent_result(result: Any) -> AgentObservation:
     tokens = _usage_tokens(result)
     latency, latency_present = _first_field(result, _LATENCY_FIELDS)
     reported_latency = _numeric_or_none(latency, "latency_s") if latency_present else None
-    error_value = _field(result, "error_type", _field(result, "exception_type"))
-    error_type = str(error_value) if error_value is not None else None
     return AgentObservation(
         status=status,
         answer=answer,
@@ -373,7 +377,6 @@ def interpret_agent_result(result: Any) -> AgentObservation:
         cost_status=cost_status,
         tokens=tokens,
         reported_latency_s=reported_latency,
-        error_type=error_type,
     )
 
 
@@ -387,18 +390,18 @@ def _coerce_adapter_output(value: Any) -> AgentObservation:
 
 def _canonical_answer(value: Any) -> Any:
     if isinstance(value, str):
-        return " ".join(value.split()).casefold()
+        return str, " ".join(value.split())
     if isinstance(value, Mapping):
-        return tuple(sorted((str(key), _canonical_answer(child)) for key, child in value.items()))
+        return dict, {(type(key), key): _canonical_answer(child) for key, child in value.items()}
     if isinstance(value, (list, tuple)):
-        return tuple(_canonical_answer(child) for child in value)
+        return type(value), tuple(_canonical_answer(child) for child in value)
     if isinstance(value, (set, frozenset)):
-        return tuple(sorted((_canonical_answer(child) for child in value), key=repr))
-    return value
+        return type(value), tuple(sorted((_canonical_answer(child) for child in value), key=repr))
+    return type(value), value
 
 
 def default_answer_equivalence(normal_answer: Any, compass_answer: Any) -> bool:
-    """Conservative structural equivalence with whitespace/case-insensitive strings."""
+    """Normalize whitespace, but preserve case-sensitive units and value types."""
 
     return _canonical_answer(normal_answer) == _canonical_answer(compass_answer)
 
@@ -441,22 +444,9 @@ async def _invoke_callable(func: Callable[[Any], Any], argument: Any) -> Any:
     return result
 
 
-async def _run_agent(
-    agent: Callable[[Any], Any],
-    task: Any,
-    adapter: Callable[[Any], Any] | None,
-) -> _InvocationOutcome:
-    started = time.perf_counter()
-    raw = None
-    try:
-        raw = await _invoke_callable(agent, task)
-        latency = time.perf_counter() - started
-        interpreted = interpret_agent_result(raw) if adapter is None else _coerce_adapter_output(adapter(raw))
-        return _InvocationOutcome(raw=raw, exception=None, observation=interpreted, latency_s=latency)
-    except Exception as exc:
-        latency = time.perf_counter() - started
-        observation = AgentObservation(status=ERROR, error_type=type(exc).__name__)
-        return _InvocationOutcome(raw=raw, exception=exc, observation=observation, latency_s=latency)
+def _failure(exc: Exception, started: float) -> _InvocationOutcome:
+    observation = AgentObservation(status=ERROR, error_type=type(exc).__name__)
+    return _InvocationOutcome(None, exc, observation, time.perf_counter() - started)
 
 
 def _json_safe(value: Any, depth: int = 0) -> Any:
@@ -584,10 +574,11 @@ class ShadowHarness:
     ``normal``, ``compass``, ``both``, ``neither`` or ``unknown`` (a mapping with
     ``who_was_right`` is also accepted).
 
-    ``evaluate`` captures agent exceptions in the record.  ``invoke`` appends the
-    same sanitized record, re-raises a normal-agent exception, suppresses Compass
-    exceptions, and otherwise returns the exact object returned by the normal
-    agent.
+    ``evaluate`` waits for the pair. ``invoke`` returns the normal object or
+    re-raises its exception without awaiting Compass or the judge. Call ``flush``
+    after the last invocation. Compass and the judge each have their own timeout.
+    Synchronous workers must enforce their own I/O deadlines: asyncio cannot
+    forcibly stop a running thread. Supply lightweight, copyable task data.
     """
 
     def __init__(
@@ -601,6 +592,7 @@ class ShadowHarness:
         answer_equivalence: Callable[[Any, Any], bool] = default_answer_equivalence,
         include_answers: bool = False,
         include_error_details: bool = False,
+        timeout_s: float = 30.0,
     ) -> None:
         for name, value in (
             ("normal_agent", normal_agent),
@@ -620,21 +612,87 @@ class ShadowHarness:
         self.answer_equivalence = answer_equivalence
         self.include_answers = bool(include_answers)
         self.include_error_details = bool(include_error_details)
+        self.timeout_s = _finite_nonnegative_float(timeout_s, "timeout_s")
+        if not self.timeout_s:
+            raise ShadowInputError("timeout_s must be positive")
         self.records: list[dict[str, Any]] = []
+        self._pending: set[asyncio.Task] = set()
 
-    async def evaluate(self, case_id: str, task: Any = None) -> ShadowEvaluation:
+    async def _observe(self, raw, snapshot, adapter, latency) -> _InvocationOutcome:
+        try:
+            if adapter is None:
+                interpreted = interpret_agent_result(snapshot)
+            else:
+                async with asyncio.timeout(self.timeout_s):
+                    interpreted = _coerce_adapter_output(await _invoke_callable(adapter, snapshot))
+        except Exception as exc:
+            # Bad telemetry does not turn a successful normal call into an exception.
+            interpreted = AgentObservation(status=ERROR, error_type=type(exc).__name__)
+        return _InvocationOutcome(raw, None, interpreted, latency)
+
+    async def _shadow(self, task: Any) -> _InvocationOutcome:
+        started = time.perf_counter()
+        try:
+            async with asyncio.timeout(self.timeout_s):
+                raw = await _invoke_callable(self.compass_agent, deepcopy(task))
+            return await self._observe(raw, raw, self.compass_adapter, time.perf_counter() - started)
+        except asyncio.CancelledError:
+            if asyncio.current_task().cancelling():
+                raise
+            return _failure(RuntimeError("Compass cancelled"), started)
+        except Exception as exc:
+            return _failure(exc, started)
+
+    async def _start(self, case_id: str, task: Any, *, background: bool) -> Any:
         case_id = validate_case_id(case_id)
         started = time.perf_counter()
-        normal_task = asyncio.create_task(_run_agent(self.normal_agent, task, self.normal_adapter))
-        compass_task = asyncio.create_task(_run_agent(self.compass_agent, task, self.compass_adapter))
-        normal_outcome, compass_outcome = await asyncio.gather(normal_task, compass_task)
+        try:
+            snapshot = deepcopy(task)
+        except Exception as exc:
+            snapshot = None
+            shadow = asyncio.get_running_loop().create_future()
+            shadow.set_result(_failure(exc, started))
+        else:
+            shadow = asyncio.create_task(self._shadow(snapshot))
+
+        raw = None
+        normal = asyncio.get_running_loop().create_future()
+        try:
+            raw = await _invoke_callable(self.normal_agent, task)
+        except asyncio.CancelledError:
+            shadow.cancel()
+            raise
+        except Exception as exc:
+            normal.set_result(_failure(exc, started))
+        else:
+            latency = time.perf_counter() - started
+            try:
+                result_snapshot = deepcopy(raw)
+            except Exception as exc:
+                observation = AgentObservation(ERROR, error_type=type(exc).__name__)
+                normal.set_result(_InvocationOutcome(raw, None, observation, latency))
+            else:
+                normal = asyncio.create_task(self._observe(raw, result_snapshot, self.normal_adapter, latency))
+        comparison = self._finish(case_id, snapshot, normal, shadow, started)
+        if not background:
+            return await comparison
+        pending = asyncio.create_task(comparison)
+        self._pending.add(pending)
+        pending.add_done_callback(self._pending.discard)
+        if normal.done() and normal.result().exception is not None:
+            raise normal.result().exception
+        return raw
+
+    async def _finish(self, case_id, task, normal, shadow, started) -> ShadowEvaluation:
+        normal_outcome, compass_outcome = await asyncio.gather(normal, shadow)
         agent_wall_latency = time.perf_counter() - started
 
-        relationship, answers_agree = relationship_for(
-            normal_outcome.observation,
-            compass_outcome.observation,
-            self.answer_equivalence,
-        )
+        try:
+            relationship, answers_agree = relationship_for(
+                normal_outcome.observation, compass_outcome.observation, self.answer_equivalence
+            )
+        except Exception:
+            relationship, answers_agree = INVALID_PAIR, None
         behavior_agrees: bool | None
         if relationship in {AGREEMENT, BOTH_ABSTAINED}:
             behavior_agrees = True
@@ -644,18 +702,22 @@ class ShadowHarness:
             behavior_agrees = None
 
         if relationship in JUDGEABLE_RELATIONSHIPS:
-            judgement = await _judge_disagreement(
-                self.judge,
-                JudgeInput(
-                    case_id=case_id,
-                    task=task,
-                    relationship=relationship,
-                    normal_status=normal_outcome.observation.status,
-                    compass_status=compass_outcome.observation.status,
-                    normal_answer=normal_outcome.observation.answer,
-                    compass_answer=compass_outcome.observation.answer,
-                ),
+            judge_input = JudgeInput(
+                case_id=case_id,
+                task=task,
+                relationship=relationship,
+                normal_status=normal_outcome.observation.status,
+                compass_status=compass_outcome.observation.status,
+                normal_answer=normal_outcome.observation.answer,
+                compass_answer=compass_outcome.observation.answer,
             )
+            judge_started = time.perf_counter()
+            try:
+                async with asyncio.timeout(self.timeout_s):
+                    judgement = await _judge_disagreement(self.judge, judge_input)
+            except TimeoutError:
+                judgement = {"status": "error", "who_was_right": "unknown", "error_type": "TimeoutError",
+                             "latency_s": round(time.perf_counter() - judge_started, 6)}
         else:
             judgement = _not_applicable_judgement()
         total_latency = time.perf_counter() - started
@@ -694,6 +756,9 @@ class ShadowHarness:
             compass_exception=compass_outcome.exception,
         )
 
+    async def evaluate(self, case_id: str, task: Any = None) -> ShadowEvaluation:
+        return await self._start(case_id, task, background=False)
+
     async def evaluate_batch(self, cases: Iterable[Any]) -> list[ShadowEvaluation]:
         """Evaluate cases sequentially; each case internally runs both agents concurrently.
 
@@ -714,16 +779,13 @@ class ShadowHarness:
         return evaluations
 
     async def invoke(self, case_id: str, task: Any = None) -> Any:
-        """Shadow one call and return the exact normal result object.
+        """Deliver the normal result without waiting for shadow work."""
+        return await self._start(case_id, task, background=True)
 
-        A Compass exception never escapes this method.  A normal-agent exception
-        is re-raised only after its sanitized outcome has been recorded.
-        """
-
-        evaluation = await self.evaluate(case_id, task)
-        if evaluation.normal_exception is not None:
-            raise evaluation.normal_exception
-        return evaluation.normal_result
+    async def flush(self) -> None:
+        """Drain comparisons for all invocations returned so far on this loop."""
+        if self._pending:
+            await asyncio.gather(*tuple(self._pending))
 
 
 def write_records_jsonl(records: Iterable[Mapping[str, Any]], path: str | Path) -> None:
@@ -766,7 +828,6 @@ def _stored_observation(row: Mapping[str, Any]) -> AgentObservation:
         cost_status=cost_status,
         tokens=tokens,
         reported_latency_s=reported_latency,
-        error_type=error_type,
     )
 
 

@@ -72,6 +72,7 @@ def test_agents_run_concurrently_and_invoke_returns_the_exact_normal_object():
         started = time.perf_counter()
         returned = await harness.invoke("case-001", {"opaque": "payload"})
         elapsed = time.perf_counter() - started
+        await harness.flush()
         return returned, elapsed, harness.records[0]
 
     returned, elapsed, record = run(scenario())
@@ -81,6 +82,62 @@ def test_agents_run_concurrently_and_invoke_returns_the_exact_normal_object():
     assert record["wall_latency_s"] < 0.21
     assert record["normal"]["latency_s"] > 0
     assert record["compass"]["latency_s"] > 0
+
+
+@pytest.mark.parametrize("blocked", ["compass", "judge"])
+def test_normal_return_does_not_depend_on_shadow_or_judge(blocked):
+    async def scenario():
+        release = asyncio.Event()
+        normal_result = result({"value": "correct"})
+        original_task = {"row": ["first"]}
+
+        async def compass(task):
+            task["row"].clear()
+            if blocked == "compass":
+                await release.wait()
+            return result("wrong")
+
+        async def judge(pair):
+            await release.wait()
+            assert pair.task == {"row": ["first"]}
+            assert pair.normal_answer == {"value": "correct"}
+            return "normal"
+
+        harness = ShadowHarness(lambda task: normal_result, compass, judge=judge)
+        returned = await asyncio.wait_for(harness.invoke("case-bg", original_task), 1)
+        assert returned is normal_result
+        assert original_task == {"row": ["first"]}
+        assert not harness.records
+        returned["result"].clear()
+        release.set()
+        await harness.flush()
+        assert harness.records[0]["judge"]["who_was_right"] == "normal"
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("blocked", ["compass", "judge"])
+def test_flush_bounds_slow_shadow_work_and_records_unknowns(blocked):
+    async def scenario():
+        async def slow(_):
+            await asyncio.Event().wait()
+
+        async def answer(_):
+            return result("other")
+
+        harness = ShadowHarness(lambda _: result("normal"), slow if blocked == "compass" else answer,
+                                judge=slow, timeout_s=0.05)
+        assert await harness.invoke("case-timeout") == result("normal")
+        await asyncio.wait_for(harness.flush(), 1)
+        record = harness.records[0]
+        assert record[blocked]["error_type"] == "TimeoutError"
+        if blocked == "judge":
+            assert record["judge"]["who_was_right"] == "unknown"
+        else:
+            assert record["relationship"] == COMPASS_ERROR
+            assert record["compass"]["cost_usd"] is None
+
+    run(scenario())
 
 
 def test_compass_failure_is_recorded_and_never_changes_the_normal_result():
@@ -95,6 +152,7 @@ def test_compass_failure_is_recorded_and_never_changes_the_normal_result():
 
         harness = ShadowHarness(normal, compass)
         returned = await harness.invoke("case-compass-fails", "task")
+        await harness.flush()
         return returned, harness.records[0]
 
     returned, record = run(scenario())
@@ -107,6 +165,27 @@ def test_compass_failure_is_recorded_and_never_changes_the_normal_result():
     serialized = json.dumps(record)
     assert "compass secret failure detail" not in serialized
     assert "normal value" not in serialized
+
+
+def test_failing_adapter_is_background_only_and_cannot_mutate_normal_answer():
+    async def scenario():
+        release = asyncio.Event()
+        original = result("unchanged")
+
+        async def bad_adapter(data):
+            data.clear()
+            await release.wait()
+            raise ValueError("private failure")
+
+        harness = ShadowHarness(lambda _: original, lambda _: result("other"), normal_adapter=bad_adapter)
+        assert await asyncio.wait_for(harness.invoke("case-adapter"), 1) is original
+        release.set()
+        await harness.flush()
+        assert original == result("unchanged")
+        assert harness.records[0]["relationship"] == "normal_error"
+        assert "private failure" not in json.dumps(harness.records)
+
+    run(scenario())
 
 
 def test_normal_exception_is_rerecorded_and_reraised_as_the_same_exception():
@@ -122,6 +201,7 @@ def test_normal_exception_is_rerecorded_and_reraised_as_the_same_exception():
         harness = ShadowHarness(normal, compass)
         with pytest.raises(RuntimeError) as caught:
             await harness.invoke("case-normal-fails", "task")
+        await harness.flush()
         return caught.value, harness.records[0]
 
     raised, record = run(scenario())
@@ -135,7 +215,11 @@ def test_normal_exception_is_rerecorded_and_reraised_as_the_same_exception():
 @pytest.mark.parametrize(
     ("normal_row", "compass_row", "expected", "judge_expected"),
     [
-        (result("  Alpha\nanswer"), result("alpha answer"), AGREEMENT, False),
+        (result("  Alpha\nanswer"), result("Alpha answer"), AGREEMENT, False),
+        (result("2 MW"), result("2 mW"), DISAGREEMENT, True),
+        (result(True), result(1), DISAGREEMENT, True),
+        (result("normal answer"), {"status": "unsure"}, COMPASS_ABSTAINED, True),
+        (result("normal answer"), {"status": "answer"}, COMPASS_ERROR, False),
         (result("normal answer"), result("compass answer"), DISAGREEMENT, True),
         ({"status": "abstained"}, result("compass answer"), NORMAL_ABSTAINED, True),
         (result("normal answer"), {"status": "abstained"}, COMPASS_ABSTAINED, True),
@@ -160,7 +244,7 @@ def test_relationship_matrix_and_when_the_judge_is_called(normal_row, compass_ro
             return "compass"
 
         harness = ShadowHarness(normal, compass, judge=judge)
-        await harness.invoke("case-relationship", "task")
+        await harness.evaluate("case-relationship", "task")
         return harness.records[0], judge_inputs
 
     record, judge_inputs = run(scenario())
@@ -189,13 +273,14 @@ def test_judge_receives_raw_values_only_in_memory_and_record_stays_sanitized():
             return {"who_was_right": "neither", "rationale": "sensitive rationale"}
 
         harness = ShadowHarness(normal, compass, judge=judge)
-        await harness.invoke("case-judge", task_payload)
+        await harness.evaluate("case-judge", task_payload)
         return harness.records[0]
 
     record = run(scenario())
     assert len(captured) == 1
     judge_input = captured[0]
-    assert judge_input.task is task_payload
+    assert judge_input.task == task_payload
+    assert judge_input.task is not task_payload
     assert judge_input.normal_answer == "normal raw answer"
     assert judge_input.compass_answer == "compass raw answer"
     serialized = json.dumps(record)
@@ -214,7 +299,7 @@ def test_every_valid_independent_judge_verdict_is_recorded(verdict):
             lambda task: result("right"),
             judge=lambda judge_input: verdict,
         )
-        await harness.invoke("case-verdict", "task")
+        await harness.evaluate("case-verdict", "task")
         return harness.records[0]
 
     record = run(scenario())
@@ -235,6 +320,7 @@ def test_invalid_or_failing_judge_does_not_change_the_normal_result():
             judge=lambda judge_input: "definitely-not-a-verdict",
         )
         invalid_returned = await invalid_harness.invoke("case-judge-invalid", "task")
+        await asyncio.gather(harness.flush(), invalid_harness.flush())
         return returned, harness.records[0], invalid_returned, invalid_harness.records[0]
 
     returned, record, invalid_returned, invalid_record = run(scenario())
@@ -264,7 +350,7 @@ def test_missing_costs_stay_unknown_and_compass_unknown_calls_make_cost_partial(
             lambda task: result("same", cost_usd=0.25, tokens=7, latency_s=2.0),
             lambda task: CompassLike(),
         )
-        await harness.invoke("case-cost", "task")
+        await harness.evaluate("case-cost", "task")
         return harness.records[0]
 
     record = run(scenario())
@@ -278,7 +364,7 @@ def test_missing_costs_stay_unknown_and_compass_unknown_calls_make_cost_partial(
 
     async def missing_cost_scenario():
         harness = ShadowHarness(lambda task: result("same"), lambda task: result("same"))
-        await harness.invoke("case-cost-missing", "task")
+        await harness.evaluate("case-cost-missing", "task")
         return harness.records[0]
 
     missing_record = run(missing_cost_scenario())
@@ -298,7 +384,7 @@ def test_explicit_observation_adapter_controls_answer_and_cost_interpretation():
             lambda task: {"status": "completed", "result": "same"},
             normal_adapter=normal_adapter,
         )
-        await harness.invoke("case-adapter", "task")
+        await harness.evaluate("case-adapter", "task")
         return harness.records[0]
 
     record = run(scenario())
@@ -313,7 +399,7 @@ def test_default_records_are_privacy_preserving_and_writeable_jsonl(tmp_path: Pa
 
     async def scenario():
         harness = ShadowHarness(lambda task: result(secret_answer), lambda task: result(secret_answer))
-        await harness.invoke("case-private", secret_task)
+        await harness.evaluate("case-private", secret_task)
         return harness.records
 
     records = run(scenario())
