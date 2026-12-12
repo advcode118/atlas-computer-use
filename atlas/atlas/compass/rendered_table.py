@@ -13,9 +13,11 @@ from .table_evidence import TableHit, lookup_table
 _READ = r"""() => {
   if (!document.body || document.readyState !== 'complete' ||
       document.querySelectorAll('table').length !== 1 ||
-      document.querySelector('dialog[open],[aria-modal=true],[role=dialog],[aria-busy=true],iframe') ||
+      document.querySelector('dialog[open],[aria-modal=true],[role=dialog],[aria-busy=true],iframe,[style],style') ||
       document.getAnimations().length) return null;
   const table = document.querySelector('table');
+  if (table.querySelector('[headers],[aria-describedby],[aria-description],[aria-details],[aria-labelledby]') ||
+      table.querySelector('th[scope]:not([scope=col i])')) return null;
   if (table.rows.length > 5001 || table.querySelectorAll('td,th').length > 30000) return null;
   const visible = document.body.innerText;
   if (visible.length > 300000) return null;
@@ -63,6 +65,9 @@ def _accessible_rows(tab) -> tuple[tuple[str, ...], ...] | None:
     tables = [node for node in nodes if role(node) == "table"]
     if len(tables) != 1:
         return None
+    if any(node.get("description", {}).get("value") for node in nodes
+           if role(node) in {"table", "rowgroup", "row", "columnheader", "cell"}):
+        return None
     pending = list(reversed(tables[0]["childIds"]))
     rows = []
     while pending:
@@ -82,7 +87,7 @@ def _accessible_rows(tab) -> tuple[tuple[str, ...], ...] | None:
 
 def capture_table(tab, response, url: str) -> Page | None:
     """Require two identical layout samples bracketing an independent Chromium AX read."""
-    if (not response or response.status != 200 or response.request.redirected_from
+    if (not response or response.status != 200 or response.request.redirected_from or "refresh" in response.headers
             or response.url != url or tab.url != url):
         return None
     mime = response.headers.get("content-type", "").split(";")[0].strip().lower()
@@ -135,4 +140,4 @@ def read_table(url: str, *, key: str, value: str, field: str,
     if page is None:
         return None
     return lookup_table(page, key=key, value=value, field=field, expected_headers=expected_headers,
-                        implicit_key=implicit_key)
+                        implicit_key=implicit_key, exact_labels=True)

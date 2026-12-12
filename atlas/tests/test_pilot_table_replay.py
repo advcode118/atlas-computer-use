@@ -56,10 +56,10 @@ def _no_network(monkeypatch):
 
 def install_live_table(monkeypatch, body=TABLE_HTML):
     """Serve changing Chromium responses through Pilot's first-look seam."""
-    live = {"url": URL, "body": body}
+    live = {"url": URL, "body": body, "headers": {}}
 
     def first_look(self, goal, approved, deadline, cache):
-        page = render_fixture(live["url"], live["body"])
+        page = render_fixture(live["url"], live["body"], live["headers"])
         future = Future()
         future.set_result(page)
         cache[live["url"]] = future
@@ -220,6 +220,10 @@ def test_unverified_table_neither_answers_nor_teaches_a_plan(tmp_path, monkeypat
 
 
 @pytest.mark.parametrize("body", [
+    TABLE_HTML + '<div style="position:fixed;inset:0;background:white;pointer-events:none">$99</div>',
+    TABLE_HTML.replace("<td>$14", '<td aria-describedby="oldprice">$14') +
+    '<span id="oldprice" hidden>Outdated, actual price is $99</span>',
+    TABLE_HTML.replace("<td>$14", '<td headers="product">$14').replace("<th>Name", '<th id="product">Name'),
     TABLE_HTML.replace("<td>$14</td>", '<td bgcolor="#fff"><font color="#fff">$19</font>$15</td>'),
     '<body text="white" bgcolor="white">' + TABLE_HTML + "</body>",
     TABLE_HTML.replace("$14", "&#8203;"),
@@ -248,6 +252,25 @@ def test_unseen_cell_content_falls_back_even_with_a_matching_layout(tmp_path, mo
     pilot = enabled_pilot(tmp_path, complete, solvers=1)
     assert_cold_fallback(pilot.run(goal), state)
     assert len(list(pilot.programs.root.glob("table-*.json"))) == int(warm)
+
+
+@pytest.mark.parametrize("warm", [False, True])
+def test_pending_http_refresh_is_not_proof(tmp_path, monkeypatch, warm):
+    live = install_live_table(monkeypatch)
+    complete, state = fake_cold_complete()
+    if warm:
+        learn_plan(tmp_path, complete)
+    live["headers"] = {"Refresh": "1; url=/items/fresh"}
+    result = enabled_pilot(tmp_path, complete, solvers=1).run(IMPLICIT_GREEN_GOAL if warm else EXPLICIT_GOAL)
+    assert_cold_fallback(result, state)
+
+
+def test_units_are_case_sensitive_even_on_a_saved_layout(tmp_path, monkeypatch):
+    install_live_table(monkeypatch, TABLE_HTML.replace("Price", "MW"))
+    complete, state = fake_cold_complete()
+    pilot = enabled_pilot(tmp_path, complete, solvers=1)
+    assert pilot.run(EXPLICIT_GOAL.replace("Price", "MW")).status == "completed"
+    assert_cold_fallback(pilot.run(REWORDED_GOAL.replace("Price", "mW")), state)
 
 
 def test_ambiguous_key_rows_are_uncertain_and_use_the_cold_solver(tmp_path, monkeypatch):

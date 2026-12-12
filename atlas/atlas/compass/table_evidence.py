@@ -58,7 +58,8 @@ def _static_document(root) -> bool:
     for node in root.iter():
         if not isinstance(node.tag, str):
             continue
-        if node.tag in {"script", "style", "iframe", "object", "embed"}:
+        # Hit testing ignores pointer-events:none overlays, even when they cover every pixel.
+        if "style" in node.attrib or node.tag in {"script", "style", "iframe", "object", "embed"}:
             return False
         # A shadow root can replace a sibling table without any script or CSS.
         if node.tag == "template" and ("shadowrootmode" in node.attrib or "shadowroot" in node.attrib):
@@ -235,23 +236,8 @@ def _table_fingerprint_visible(page: Page, headers: tuple[str, ...], rows: list[
     return f"\n{fingerprint}\n" in f"\n{shown}\n"
 
 
-def lookup_table(page: Page, *, key: str, value: str, field: str,
-                 expected_headers: tuple[str, ...] | None = None, implicit_key: bool = False) -> TableHit | None:
-    """Find one exact row in the page's sole plain table and return its displayed field.
-
-    Matching is exact after whitespace normalization: labels are case-insensitive, while
-    the row key is case-sensitive. Redirects, uncorroborated snapshots, malformed
-    tables, duplicate targets and stale schemas are misses.
-    """
-    key_text = _bounded_input(key)
-    value_text = _bounded_input(value)
-    field_text = _bounded_input(field)
-    if key_text is None or value_text is None or field_text is None:
-        return None
-    key_label = key_text.casefold()
-    field_label = field_text.casefold()
-    if key_label == field_label:
-        return None
+def verified_headers(page: Page) -> tuple[str, ...] | None:
+    """A trustworthy schema observation is independent of whether a requested row exists."""
     if not isinstance(page, Page) or page.status != 200 or not page.is_html:
         return None
     if page.asked != page.url or page.hops or not page.rendered or not page.rendered_rows:
@@ -279,14 +265,33 @@ def lookup_table(page: Page, *, key: str, value: str, field: str,
     headers, *rows = page.rendered_rows
     if parsed[0] != headers or parsed[1] != rows or any(row[-1].endswith(" |") for row in rows):
         return None
-    if len(headers) > _MAX_COLUMNS or not _expected_headers_exact(expected_headers, headers):
+    if len(headers) > _MAX_COLUMNS or not _table_fingerprint_visible(page, headers, rows):
         return None
     labels = [header.casefold() for header in headers]
     if len(set(labels)) != len(labels):
         return None
+    return headers
+
+
+def lookup_table(page: Page, *, key: str, value: str, field: str,
+                 expected_headers: tuple[str, ...] | None = None, implicit_key: bool = False,
+                 exact_labels: bool = False) -> TableHit | None:
+    """The legacy helper folds labels; all user-facing reads require exact units (MW != mW)."""
+    key_text = _bounded_input(key)
+    value_text = _bounded_input(value)
+    field_text = _bounded_input(field)
+    if key_text is None or value_text is None or field_text is None:
+        return None
+    headers = verified_headers(page)
+    if not headers or not _expected_headers_exact(expected_headers, headers):
+        return None
+    if exact_labels and (key_text not in headers or field_text not in headers):
+        return None
+    rows = page.rendered_rows[1:]
+    labels = [header.casefold() for header in headers]
     try:
-        key_column = labels.index(key_label)
-        field_column = labels.index(field_label)
+        key_column = labels.index(key_text.casefold())
+        field_column = labels.index(field_text.casefold())
     except ValueError:
         return None
     if key_column == field_column:
@@ -299,9 +304,9 @@ def lookup_table(page: Page, *, key: str, value: str, field: str,
         return None
     row_index, row = matches[0]
     answer = row[field_column]
-    if not answer or _placeholder_line(answer) or not _table_fingerprint_visible(page, headers, rows):
+    if not answer or _placeholder_line(answer):
         return None
     return TableHit(headers=headers, row_index=row_index, answer=answer)
 
 
-__all__ = ["TableHit", "lookup_table"]
+__all__ = ["TableHit", "lookup_table", "verified_headers"]

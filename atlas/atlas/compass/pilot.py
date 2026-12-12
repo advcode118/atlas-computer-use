@@ -476,7 +476,7 @@ class Pilot:
         query = parse_table_query(goal)
         if not query or query.url != page.asked or time.monotonic() >= deadline:
             return None
-        identity = json.dumps([VERSION, query.url, query.field.casefold()])
+        identity = json.dumps([VERSION, query.url, query.field])
         key = "table-" + hashlib.sha256(identity.encode()).hexdigest()
         plan = self.programs.load(key) if reuse else None
         expected = None
@@ -490,8 +490,8 @@ class Pilot:
         if not column:
             return None
         hit = lookup_table(page, key=column, value=query.value, field=query.field, expected_headers=expected,
-                           implicit_key=query.key is None)
-        if not hit or hit.headers[0].casefold() != column.casefold() or time.monotonic() >= deadline:
+                           implicit_key=query.key is None, exact_labels=True)
+        if not hit or hit.headers[0] != column or time.monotonic() >= deadline:
             return None
         if not reuse:
             notes["table_replay"] = "direct"
