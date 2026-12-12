@@ -7,7 +7,9 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -136,6 +138,81 @@ def test_flush_bounds_slow_shadow_work_and_records_unknowns(blocked):
         else:
             assert record["relationship"] == COMPASS_ERROR
             assert record["compass"]["cost_usd"] is None
+
+    run(scenario())
+
+
+def test_timed_out_sync_shadow_cannot_starve_next_normal_call():
+    async def scenario():
+        asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(max_workers=1))
+        release = threading.Event()
+        started = threading.Event()
+
+        def compass(task):
+            if task == 1:
+                started.set()
+                release.wait(5)
+            return result(task)
+
+        harness = ShadowHarness(result, compass, timeout_s=0.1)
+        try:
+            assert await harness.invoke("first", 1) == result(1)
+            await harness.flush()
+            assert started.is_set()
+            assert harness.records[0]["compass"]["error_type"] == "TimeoutError"
+            assert await asyncio.wait_for(harness.invoke("second", 2), 1) == result(2)
+        finally:
+            release.set()
+            await harness.flush()
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("source", ["compass", "normal_adapter", "compass_adapter", "judge"])
+def test_callback_cancellation_preserves_one_record(source):
+    async def scenario():
+        async def cancelled(_):
+            if source == "compass":
+                asyncio.current_task().cancel()
+                await asyncio.sleep(0)
+            future = asyncio.get_running_loop().create_future()
+            future.cancel()
+            await future
+
+        compass = cancelled if source == "compass" else lambda _: result("other")
+        options = {} if source == "compass" else {source: cancelled}
+        harness = ShadowHarness(lambda _: result("normal"), compass, **options)
+        assert await harness.invoke("cancelled") == result("normal")
+        await harness.flush()
+        record, = harness.records
+        side = source.removesuffix("_adapter")
+        assert record[side]["status"] == "error"
+        assert record[side]["error_type"] == "ShadowCallbackCancelled"
+
+    run(scenario())
+
+
+def test_cancelling_normal_call_still_propagates_and_stops_shadow():
+    async def scenario():
+        started, stopped = asyncio.Event(), asyncio.Event()
+
+        async def compass(_):
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+
+        async def normal(_):
+            await asyncio.Event().wait()
+
+        harness = ShadowHarness(normal, compass)
+        call = asyncio.create_task(harness.invoke("cancel-call"))
+        await asyncio.wait_for(started.wait(), 1)
+        call.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await call
+        await asyncio.wait_for(stopped.wait(), 1)
 
     run(scenario())
 
@@ -425,6 +502,35 @@ def write_jsonl(path: Path, rows) -> None:
     for row in rows:
         lines.append(row if isinstance(row, str) else json.dumps(row, ensure_ascii=False))
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def test_literal_unicode_separator_stays_inside_one_answer(tmp_path):
+    normal, compass = tmp_path / "normal.jsonl", tmp_path / "compass.jsonl"
+    write_jsonl(normal, [{"case_id": "units", "answer": "2\u2028MW"}])
+    write_jsonl(compass, [{"case_id": "units", "answer": "2\u2028mW"}])
+    report = run(compare_jsonl(normal, compass))
+    assert report["pairs"]["total"] == report["outcomes"][DISAGREEMENT] == 1
+    assert report["inputs"]["normal"]["rows_invalid"] == 0
+
+
+def test_unknown_calls_override_explicit_known_zero_in_memory_and_files(tmp_path):
+    row = {"case_id": "cost", "answer": "abc", "cost_status": "known", "cost_usd": 0, "usd_unknown_calls": 1}
+    harness = ShadowHarness(lambda _: row, lambda _: row)
+    assert run(harness.evaluate("cost")).record["compass"]["cost_status"] == "partial"
+    path = tmp_path / "rows.jsonl"
+    write_jsonl(path, [row])
+    summary = run(compare_jsonl(path, path))["cost_usd"]["compass"]
+    assert summary["total_usd"] is None and summary["total_is_unknown"]
+    assert summary["known_and_partial_sum_usd"] == 0
+
+
+def test_nested_json_task_types_must_match_before_judging(tmp_path):
+    normal, compass = tmp_path / "normal.jsonl", tmp_path / "compass.jsonl"
+    write_jsonl(normal, [{"case_id": "id", "task": {"x": [True]}, "answer": "a"}])
+    write_jsonl(compass, [{"case_id": "id", "task": {"x": [1]}, "answer": "b"}])
+    report = run(compare_jsonl(normal, compass, judge=lambda _: pytest.fail("unpaired tasks")))
+    assert report["outcomes"][INVALID_PAIR] == 1
+    assert report["judge"]["applicable_disagreements"] == 0
 
 
 def test_compare_jsonl_valid_pairs_judges_disagreements_and_preserves_unknown_costs(tmp_path: Path):

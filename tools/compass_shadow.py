@@ -37,6 +37,8 @@ import statistics
 import sys
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from copy import deepcopy
 from dataclasses import dataclass
 from decimal import Decimal
@@ -71,6 +73,9 @@ VALID_WHO_WAS_RIGHT = {"normal", "compass", "both", "neither", "unknown"}
 
 _CASE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 _MISSING = object()
+# Timed-out synchronous calls can keep running. Never let them occupy the
+# normal agent's executor, even when the event loop has only one worker.
+_SHADOW_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="compass-shadow")
 
 _ANSWER_FIELDS = ("answer", "final_answer", "result", "output", "response")
 _COST_FIELDS = ("cost_usd", "total_cost_usd", "total_usd", "usd")
@@ -327,7 +332,8 @@ def _cost_from_source(source: Any) -> tuple[float | None, str]:
             raise ShadowInputError(f"{declared_status}_cost_missing_value")
         if declared_status == "unknown" and cost_usd is not None:
             raise ShadowInputError("unknown_cost_has_value")
-        cost_status = declared_status
+        if cost_status != "partial":
+            cost_status = declared_status
     return cost_usd, cost_status
 
 
@@ -434,14 +440,31 @@ def _is_async_callable(func: Callable[[Any], Any]) -> bool:
     return inspect.iscoroutinefunction(func) or inspect.iscoroutinefunction(call)
 
 
-async def _invoke_callable(func: Callable[[Any], Any], argument: Any) -> Any:
+async def _invoke_callable(func: Callable[[Any], Any], argument: Any, *, shadow: bool = False) -> Any:
     if _is_async_callable(func):
         result = func(argument)
+    elif shadow:
+        result = await asyncio.get_running_loop().run_in_executor(_SHADOW_POOL, copy_context().run, func, argument)
     else:
         result = await asyncio.to_thread(func, argument)
     if inspect.isawaitable(result):
         return await result
     return result
+
+
+async def _invoke_shadow(func: Callable[[Any], Any], argument: Any) -> Any:
+    # Isolate self-cancellation from cancellation of the caller or timeout scope.
+    callback = asyncio.create_task(_invoke_callable(func, argument, shadow=True))
+    try:
+        return await callback
+    except asyncio.CancelledError as exc:
+        if asyncio.current_task().cancelling():
+            raise
+        raise ShadowCallbackCancelled("shadow callback cancelled") from exc
+
+
+class ShadowCallbackCancelled(Exception):
+    """A callback cancelled itself, not the enclosing comparison."""
 
 
 def _failure(exc: Exception, started: float) -> _InvocationOutcome:
@@ -530,7 +553,7 @@ async def _judge_disagreement(
         }
     started = time.perf_counter()
     try:
-        raw = await _invoke_callable(judge, judge_input)
+        raw = await _invoke_shadow(judge, judge_input)
         verdict = _extract_judge_verdict(raw)
         latency = round(time.perf_counter() - started, 6)
         if verdict is None:
@@ -624,7 +647,7 @@ class ShadowHarness:
                 interpreted = interpret_agent_result(snapshot)
             else:
                 async with asyncio.timeout(self.timeout_s):
-                    interpreted = _coerce_adapter_output(await _invoke_callable(adapter, snapshot))
+                    interpreted = _coerce_adapter_output(await _invoke_shadow(adapter, snapshot))
         except Exception as exc:
             # Bad telemetry does not turn a successful normal call into an exception.
             interpreted = AgentObservation(status=ERROR, error_type=type(exc).__name__)
@@ -634,12 +657,8 @@ class ShadowHarness:
         started = time.perf_counter()
         try:
             async with asyncio.timeout(self.timeout_s):
-                raw = await _invoke_callable(self.compass_agent, deepcopy(task))
+                raw = await _invoke_shadow(self.compass_agent, deepcopy(task))
             return await self._observe(raw, raw, self.compass_adapter, time.perf_counter() - started)
-        except asyncio.CancelledError:
-            if asyncio.current_task().cancelling():
-                raise
-            return _failure(RuntimeError("Compass cancelled"), started)
         except Exception as exc:
             return _failure(exc, started)
 
@@ -785,7 +804,7 @@ class ShadowHarness:
     async def flush(self) -> None:
         """Drain comparisons for all invocations returned so far on this loop."""
         if self._pending:
-            await asyncio.gather(*tuple(self._pending))
+            await asyncio.gather(*(asyncio.shield(job) for job in tuple(self._pending)))
 
 
 def write_records_jsonl(records: Iterable[Mapping[str, Any]], path: str | Path) -> None:
@@ -841,7 +860,9 @@ def read_jsonl_observations(path: str | Path, *, case_id_field: str = "case_id")
 
     source = Path(path)
     try:
-        lines = source.read_text(encoding="utf-8").splitlines()
+        # Only physical record boundaries split JSONL. U+2028 is valid string data.
+        with source.open(encoding="utf-8") as handle:
+            lines = handle.readlines()
     except OSError as exc:
         raise PairwiseInputError(f"cannot read {source}: {exc}") from exc
 
@@ -1000,10 +1021,8 @@ def _pair_side_public(observation: AgentObservation | None) -> dict[str, Any] | 
 
 
 def _tasks_equivalent(left: Any, right: Any) -> bool:
-    try:
-        return bool(left == right)
-    except Exception:
-        return False
+    # Python considers True == 1, including inside nested lists and dicts.
+    return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
 
 
 def _ordered_union(left: Mapping[str, Any], right: Mapping[str, Any]) -> list[str]:
