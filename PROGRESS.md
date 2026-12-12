@@ -2,18 +2,25 @@
 
 Base: #288, `1bd251fe`. Work stays in stacked drafts. No production rollout.
 
-1. Rendered proof: in progress. Static HTML is not evidence of what a person sees.
-   Require fresh Chromium text, rendered geometry and accessibility agreement for
-   each read. Keep no answer cache. Uncertainty hands control back to the caller.
+1. Rendered proof: local candidate `98516b8f` requires Chromium text, geometry
+   and accessibility agreement. Static structure can veto, never authorize.
+   120 replay and evidence tests and 229 related tests passed. Adversarial
+   fixtures and independent review pending. No accuracy claim.
 2. v12: blind author, adversarial fixture author and metrics implementation isolated.
    Do not show tasks or keys to implementers. Freeze inputs and a reviewed engine
    separately before any evaluation. v8-v11 are development only; heldout4 stays sealed.
 3. Default: **off**. No paired v12 result. A 3x second-visit win is the floor,
    5x the target, never at the expense of accuracy. Include all fallback time.
-4. MCP: the base contains a streamable server, bearer gate, SQLite and browser
-   sessions. Existing generic page-text matches do not establish a verified answer.
+4. MCP: the opt-in endpoint replaces generic page-text matches with live proof.
+   Candidates `3da41440` and `c74f32ea` add private receipts and per-token tools.
+   The loopback client passed cold, save, exact, reworded and sibling visits
+   with changing prices using real HTTP and Chromium but a layout test double.
+   LayoutStore, hosted integration, review and a capped model mode are pending.
+   The current endpoint uses no model. No public deployment.
 5. Shadow: pending. No paired observations yet; disagreement count unknown.
-6. Packaging: existing Fly recipe needs end-to-end verification and user instructions.
+6. Packaging: `719bf016` contains a proposed Fly recipe and Grok Bot instructions.
+   28 connector and trace tests passed including config validation. The entrypoint
+   depends on LayoutStore. Docker, Inspector, Fly and Grok Bot are not verified.
 
 ## Decision log
 
@@ -22,3 +29,11 @@ Base: #288, `1bd251fe`. Work stays in stacked drafts. No production rollout.
   project reservation has not been reconciled. See SPEND.md.
 - Every candidate diff needs independent review before publication. Record any
   unresolved findings here and keep affected changes out of the release.
+- Global backend target: local SQLite or hosted Postgres plus private object
+  storage. Allow sharing only approved anonymous URL + header layouts, never
+  page contents, session state, answers, input values or traces. Reject logged-in
+  browsing in this pilot. Rate limits and session handles are process-local;
+  multi-region hosting needs a shared coordinator before enabling replicas.
+- The blind author and engine have separate checkouts. No task, key, or solver
+  output is exchanged before freeze. The preregistration is `96b82d16`; the
+  candidate is not tagged, and no eligible v12 result exists.
