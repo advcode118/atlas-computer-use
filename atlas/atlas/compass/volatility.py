@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from urllib.parse import unquote, urlsplit
 
-_SOCIAL = {"facebook.com", "instagram.com", "linkedin.com", "reddit.com", "tiktok.com",
+_SOCIAL = {"facebook.com", "instagram.com", "linkedin.com", "news.ycombinator.com", "reddit.com", "tiktok.com",
            "twitter.com", "x.com", "youtube.com", "bsky.app", "threads.net"}
 _HIGH_ROUTE = re.compile(
     r"(?<![a-z0-9])(?:feeds?|social|timeline|for[-_ ]?you|personali[sz]ed|recommendations?|"
@@ -29,7 +29,9 @@ def volatility(url: str, visible: str = "") -> str:
             or any(host == site or host.endswith("." + site) for site in _SOCIAL)
             or _HIGH_ROUTE.search(host + "/" + path) or _HIGH_PAGE.search(" ".join(visible.split()))):
         return "high"
-    return "low" if re.search(r"/(?:docs|reference|standards|archive)(?:/|$)", path) else "medium"
+    if host.startswith("docs.") or re.search(r"/(?:docs|reference|standards|archive)(?:/|$)", path):
+        return "low"
+    return "medium"
 
 
 def table_drift(expected: tuple[str, ...], observed: tuple[str, ...] | None, field: str) -> str:
