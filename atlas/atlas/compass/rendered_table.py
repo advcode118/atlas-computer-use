@@ -65,9 +65,20 @@ def _accessible_rows(tab) -> tuple[tuple[str, ...], ...] | None:
     tables = [node for node in nodes if role(node) == "table"]
     if len(tables) != 1:
         return None
-    if any(node.get("description", {}).get("value") for node in nodes
-           if role(node) in {"table", "rowgroup", "row", "columnheader", "cell"}):
-        return None
+    # Cell names alone lose author-supplied labels and descriptions on rows,
+    # links and other descendants. Only accept names derived from text content.
+    subtree = [tables[0]]
+    while subtree:
+        node = subtree.pop()
+        name = node.get("name", {})
+        if node.get("description", {}).get("value"):
+            return None
+        if role(node) in {"table", "rowgroup"} and name.get("value"):
+            return None
+        if any(source["type"] != "contents" and "value" in source and not source.get("superseded")
+               for source in name.get("sources", [])):
+            return None
+        subtree.extend(by_id[child] for child in node.get("childIds", []))
     pending = list(reversed(tables[0]["childIds"]))
     rows = []
     while pending:
@@ -79,7 +90,11 @@ def _accessible_rows(tab) -> tuple[tuple[str, ...], ...] | None:
             expected = "cell" if rows else "columnheader"
             if not cells or any(role(c) != expected for c in cells):
                 return None
-            rows.append(tuple(squash(c["name"]["value"]) for c in cells))
+            row = tuple(squash(c["name"]["value"]) for c in cells)
+            label = squash(node.get("name", {}).get("value", ""))
+            if label and label != squash(" ".join(row)):
+                return None
+            rows.append(row)
         else:
             return None
     return tuple(rows)
@@ -136,8 +151,12 @@ def open_table_page(url: str, *, timeout_s: float, allow_local: bool = False) ->
 def read_table(url: str, *, key: str, value: str, field: str,
                expected_headers: tuple[str, ...] | None = None, implicit_key: bool = False,
                timeout_s: float = 12.0, allow_local: bool = False) -> TableHit | None:
-    page = open_table_page(url, timeout_s=timeout_s, allow_local=allow_local)
-    if page is None:
+    if timeout_s <= 0:
         return None
-    return lookup_table(page, key=key, value=value, field=field, expected_headers=expected_headers,
-                        implicit_key=implicit_key, exact_labels=True)
+    deadline = time.monotonic() + timeout_s
+    page = open_table_page(url, timeout_s=timeout_s, allow_local=allow_local)
+    if page is None or time.monotonic() >= deadline:
+        return None
+    hit = lookup_table(page, key=key, value=value, field=field, expected_headers=expected_headers,
+                       implicit_key=implicit_key, exact_labels=True)
+    return hit if time.monotonic() < deadline else None

@@ -1,10 +1,12 @@
 """Integration contract for Pilot's opt-in zero-LLM table replay."""
 import socket
 from concurrent.futures import Future
+from types import SimpleNamespace
 
 import pytest
 from render_fixture import render_fixture
 
+from atlas.compass import rendered_table
 from atlas.compass.engine import triage
 from atlas.compass.models import GoalSpec
 from atlas.compass.pageweb import BrowserThread
@@ -221,6 +223,10 @@ def test_unverified_table_neither_answers_nor_teaches_a_plan(tmp_path, monkeypat
 
 @pytest.mark.parametrize("body", [
     TABLE_HTML + '<div style="position:fixed;inset:0;background:white;pointer-events:none">$99</div>',
+    TABLE_HTML.replace("<table>", '<table aria-label="Green Widget is $99">'),
+    TABLE_HTML.replace("<tr><td>Green", '<tr aria-label="Green Widget is $99"><td>Green'),
+    TABLE_HTML.replace("$14", '<a href="#" title="Now $99">$14</a>'),
+    TABLE_HTML.replace("$14", '<span aria-description="Now $99">$14</span>'),
     TABLE_HTML.replace("<td>$14", '<td aria-describedby="oldprice">$14') +
     '<span id="oldprice" hidden>Outdated, actual price is $99</span>',
     TABLE_HTML.replace("<td>$14", '<td headers="product">$14').replace("<th>Name", '<th id="product">Name'),
@@ -263,6 +269,25 @@ def test_pending_http_refresh_is_not_proof(tmp_path, monkeypatch, warm):
     live["headers"] = {"Refresh": "1; url=/items/fresh"}
     result = enabled_pilot(tmp_path, complete, solvers=1).run(IMPLICIT_GREEN_GOAL if warm else EXPLICIT_GOAL)
     assert_cold_fallback(result, state)
+
+
+def test_read_deadline_includes_validation_of_captured_cells(monkeypatch):
+    page = render_fixture(URL, TABLE_HTML)
+    clock = SimpleNamespace(now=0.0)
+    lookup = rendered_table.lookup_table
+
+    def slow_lookup(*args, **kwargs):
+        hit = lookup(*args, **kwargs)
+        assert hit.answer == "$14"
+        clock.now += 0.5
+        return hit
+
+    monkeypatch.setattr(rendered_table, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(rendered_table, "open_table_page", lambda *args, **kwargs: page)
+    monkeypatch.setattr(rendered_table, "lookup_table", slow_lookup)
+    args = dict(key="Name", value="Green Widget", field="Price")
+    assert rendered_table.read_table(URL, timeout_s=0.4, **args) is None
+    assert rendered_table.read_table(URL, timeout_s=1, **args).answer == "$14"
 
 
 def test_units_are_case_sensitive_even_on_a_saved_layout(tmp_path, monkeypatch):
