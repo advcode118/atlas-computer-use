@@ -1,0 +1,9 @@
+**
+!README.md
+!pyproject.toml
+!atlas/
+!atlas/atlas/
+!atlas/atlas/**/*.py
+!atlas/atlas/digest.js
+!proxy/
+!proxy/*.py

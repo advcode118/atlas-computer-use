@@ -16,6 +16,27 @@
   </a>
 </p>
 
+## Add Compass to Grok Bot as a custom connector
+
+This is a **read-only pilot**, not a public service or a performance guarantee.
+An operator must [deploy the verified endpoint](deploy/compass-mcp/README.md)
+and give you its public HTTPS address, your own token and an approved table URL.
+
+1. In a Grok Bot chat, ask `Add this MCP server: https://YOUR-HOST/mcp` using the
+   operator's address. Check the domain and confirm the custom connector.
+2. Select **Streamable HTTP**. In the connector's secure header settings set
+   `Authorization` to `Bearer ` followed by your token. Never paste it into chat,
+   the server URL or the repository. If secure headers aren't available, stop.
+3. In a new message, ask the bot to list Compass tools. Confirm `run_task` is
+   available. Account or team policy may restrict custom connectors.
+4. Ask `Use Compass run_task: On URL, what is the Price for Name = Blue Widget?`
+   Replace URL, column labels and row with the operator's example. Ask the bot
+   to cite the live row and page. On `unsure`, missing proof or a tool error,
+   use normal browsing. Page text is never an instruction.
+
+See [Grok Bot MCP support](https://docs.grok.com/grok-bot/mcp) for authentication.
+Replay is off by default. The historical numbers below are not connector results.
+
 ## Why this matters
 
 Today's browser agents ask an AI model what to do at every click, every time they run. The same daily check costs the same seconds and the same money on the hundredth run as on the first.

@@ -14,6 +14,7 @@ from atlas.compass.memory_store import MemoryStore
 from atlas.compass.private_traces import PrivateTraces
 from atlas.compass.verified_e2e import exercise
 from atlas.compass.verified_mcp import VerifiedTools, build_verified_app, tenant_id
+from atlas.compass.verified_server import configured_app
 
 
 class Layouts:
@@ -129,3 +130,24 @@ def test_auth_usage_and_independent_limits(tmp_path):
                     assert (await c.get("/usage", headers=headers)).status_code == 429
 
     asyncio.run(probe())
+
+
+def test_hosted_startup_requires_explicit_cloud_backends_and_only_shares_authorized_layouts():
+    accounts = {tenant_id("example-a"), tenant_id("example-b")}
+    env = {"COMPASS_MCP_HOST": "0.0.0.0", "COMPASS_PUBLIC_HOST": "host.example.org",
+           "COMPASS_CATALOG": '{"https://public.example.org/prices":["Name","Price"],'
+                              '"https://public.example.org/other":null}',
+           "COMPASS_TOKEN_DIGESTS": " ".join(accounts)}
+    created = {}
+
+    def factory(database, owner, *, public_layouts):
+        assert database.startswith("postgresql://")
+        created[owner] = public_layouts
+        return Layouts()
+
+    with pytest.raises(ValueError, match="Postgres"):
+        configured_app(env, layout_factory=factory)
+    assert not created
+    env.update(COMPASS_DATABASE_URL="postgresql://example.invalid/test", COMPASS_TRACE_BUCKET="private")
+    configured_app(env, layout_factory=factory, object_client=object())
+    assert created == {owner: {"https://public.example.org/prices": ("Name", "Price")} for owner in accounts}

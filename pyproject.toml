@@ -10,6 +10,7 @@ dependencies = ["playwright>=1.49", "httpx[http2,brotli]>=0.28", "beautifulsoup4
 dev = ["pytest>=8", "ruff==0.17.5"]
 browser_use = ["browser-use==1.0.6"]
 mcp = ["mcp>=2.0,<3.0"]
+compass_hosted = ["mcp>=2.3,<3", "uvicorn>=0.34,<1", "psycopg[binary]>=3.2,<4", "boto3>=1.36,<2"]
 
 [project.scripts]
 atlas = "atlas.cli:main"

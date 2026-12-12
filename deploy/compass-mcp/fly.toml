@@ -1,4 +1,4 @@
-# Sample Fly app. Rename `app` before `fly deploy`. The token is a Fly secret, not a file.
+# Set app and COMPASS_PUBLIC_HOST together. Secrets belong in the Fly secret store.
 app = "compass-connector"
 primary_region = "lhr"
 
@@ -19,5 +19,7 @@ primary_region = "lhr"
     grace_period = "20s"
 
 [env]
+  COMPASS_PUBLIC_HOST = "compass-connector.fly.dev"
   COMPASS_MCP_HOST = "0.0.0.0"
   COMPASS_MCP_PORT = "8000"
+  ATLAS_PILOT_TABLE_REPLAY = "0"
