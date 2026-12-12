@@ -34,6 +34,12 @@ Base: #288, `1bd251fe`. Work stays in stacked drafts. No production rollout.
   page contents, session state, answers, input values or traces. Reject logged-in
   browsing in this pilot. Rate limits and session handles are process-local;
   multi-region hosting needs a shared coordinator before enabling replicas.
-- The blind author and engine have separate checkouts. No task, key, or solver
-  output is exchanged before freeze. The preregistration is `96b82d16`; the
-  candidate is not tagged, and no eligible v12 result exists.
+- Independent protocol review found an ordering violation. Authoring started
+  before the reviewed engine and protocol hash were published. Isolation does
+  not cure it. First collection is rehearsal only and excluded from qualification.
+  A new independent collection is required after publication. No eligible result
+  or engine freeze tag exists. Require per-task retention against every comparator.
+- Rendered review blocked `98516b8f` on overlays, HTTP Refresh and contradictory
+  accessibility descriptions. MCP review blocked `c74f32ea` on unit case, row
+  verification, drift accounting, inaccurate save receipts and shutdown cleanup.
+  No candidate is approved for deployment.
