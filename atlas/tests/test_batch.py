@@ -139,12 +139,30 @@ def test_run_script_passes_state_in_env_not_os_environ(monkeypatch):
     assert seen["ss"] is None and "ATLAS_STORAGE_STATE" not in __import__("os").environ
 
 
+def test_reusable_now_passes_start_url_to_exact_index(monkeypatch, tmp_path):
+    from atlas import store
+    seen = {}
+    script = tmp_path / "shape.py"
+    script.write_text("def run(page, params):\n    return None\n", encoding="utf-8")
+
+    def fake_indexed(site, text, **kwargs):
+        seen.update(kwargs)
+        return {"path": str(script)}
+
+    monkeypatch.setattr(store, "indexed_task", fake_indexed)
+    monkeypatch.setattr(store, "shapes_for", lambda site: [])
+    task = {"id": "u1", "site": "a.com", "start_url": "https://a.com/docs/",
+            "task": "List the documented items."}
+    assert batch.reusable_now(task) is True
+    assert seen["start_url"] == "https://a.com/docs/"
+
+
 def test_batch_match_runs_once_per_site_and_wave_after_wave_one(monkeypatch):
     """ATLAS_MATCH_BATCH=1: wave 2's batch match is made after wave 1 finished, so it can see the new shapes."""
     from atlas import scriptgen as sg
     log = []
     monkeypatch.setenv("ATLAS_MATCH_BATCH", "1")
-    monkeypatch.setattr(sg, "prematch", lambda ts, model: log.append(("match", [t["id"] for t in ts])))
+    monkeypatch.setattr(sg, "prematch", lambda ts, model, *a, **k: log.append(("match", [t["id"] for t in ts])))
     monkeypatch.setattr(sg, "solve_script", lambda t, *a, **k: log.append(("solve", t["id"])) or {"verified": True})
     tasks = [_task("a.com", "What does the book 'X' cost?", 0), _task("a.com", "What does the book 'Y' cost?", 1),
              _task("a.com", "What does the book 'Z' cost?", 2)]

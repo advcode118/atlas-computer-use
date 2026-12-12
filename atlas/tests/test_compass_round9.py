@@ -236,6 +236,35 @@ def test_r8_disabled_and_interrupted_plan_reuse_labels(isolated_store):
     assert interrupted.metadata["plan_reuse"] == "interrupted"
 
 
+def test_finish_over_nested_record_list_leaf_path_completes():
+    nested = {
+        "airport_name": "John F Kennedy International Airport",
+        "runways": [{"runway": "13R/31L", "length_ft": 14511, "width_ft": 200}],
+    }
+    plan = {"actions": [
+        leaf("read"),
+        finish("done", {"answer": "@read.runways.0.length_ft"}, ["read"]),
+    ]}
+    result = triage("What is the first runway length?", complete=planner([plan]),
+                    solve_step=lambda s, m, **kw: receipt(s, nested))
+    assert result.status == "completed"
+    assert result.result["answer"] == 14511
+
+
+def test_compute_over_nested_record_list_leaf_path_stays_grounded():
+    nested = {"runways": [{"runway": "13R/31L", "length_ft": 14511, "width_ft": 200}]}
+    plan = {"actions": [
+        leaf("read"),
+        {"type": "compute", "id": "double", "expression": "x * 2",
+         "inputs": {"x": "@read.output.runways.0.length_ft"}, "depends_on": ["read"]},
+        finish("done", {"answer": "@double.output"}, ["double"]),
+    ]}
+    result = triage("What is twice the first runway length?", complete=planner([plan]),
+                    solve_step=lambda s, m, **kw: receipt(s, nested))
+    assert result.status == "completed"
+    assert result.result["answer"] == 29022
+
+
 def test_r9_compute_alias_origins_must_be_disjoint_and_partial_labels_fail():
     alias_plan = {"actions": [
         leaf("read"),

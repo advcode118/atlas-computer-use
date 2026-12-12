@@ -3,32 +3,41 @@ from __future__ import annotations
 
 import ast
 import copy
+import hashlib
 import inspect
 import json
+import math
+import os
 import re
 import threading
 import time
 from concurrent.futures import (FIRST_COMPLETED, Future, ThreadPoolExecutor, TimeoutError as FutureTimeoutError,
                                 wait)
 from dataclasses import replace as dataclass_replace
+from decimal import Decimal, InvalidOperation
 from typing import Any, Callable
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from .. import auth, llm, providers, runtime, scriptgen, store
 from ..compass_defaults import DEFAULT_COMPASS_MODEL
 from ..contract import ExecutionReceipt, StepSpec, output_contract_key, request_is_write_for_read_only
 from .compute import (
     ComputeError,
+    _check_ranked_outputs_are_sorted,
     OriginEvaluator as _OriginEvaluator,
+    _derive,
+    _dict_dispatch_parts,
     ProvenanceEvaluator as _ProvenanceEvaluator,
     _label_core_spans,
     _origin_shape_at,
     _origin_shape_from_value,
+    _origin_shape_state,
     _same_value,
     _shape_at,
     _shape_grounded,
     _specific_label_matches,
     evaluate,
+    parse_compute_expression,
 )
 from .models import (AUDIT_TRUNCATED_ERROR, TERMINAL_ACTIONS, GoalSpec, StepTrace, CompassAction, CompassResult,
                      receipt_public_dict, receipt_usd_held)
@@ -42,6 +51,7 @@ from .safety import GrantedScope, check_scope, classify_effect
 
 
 _SITE_REGISTRY_ENSURE_MAP = SiteRegistry.ensure_map
+DEFAULT_MAX_PARALLEL = 6
 
 PLANNER_SYSTEM = """You are the planning and reasoning stage of Atlas Compass.
 Atlas executes browser leaf steps separately and returns verified execution receipts. You do not browse directly,
@@ -72,7 +82,8 @@ Action types:
    "task_kind":"extract_value|extract_records|navigate|mutate","output_schema":{},"params":{"<slot>":"<verbatim value>"},
    "depends_on":["step-0"]}
    Create a reusable verified action when no listed action fits. Declare only words that genuinely vary and copy their
-   values verbatim from task/start_url. It first ensures the map, then writes and verifies the action. Prefer medium-grain
+   values verbatim from task/start_url. create_action requires at least one declared parameter in params; for 0-param page reads, emit run_step
+   instead of create_action rather than inventing a dummy parameter. It first ensures the map, then writes and verifies the action. Prefer medium-grain
    actions that return all needed records or all metadata fields for one page; never create micro-steps such as "click X"
    or "read one cell". Arithmetic, filtering, ranking and comparison belong in compute, never inside an action.
 6. {"type":"compute","id":"calc-1","expression":"<safe expression>","inputs":{"name":"@step-1.output"},
@@ -80,11 +91,24 @@ Action types:
    len, sum, min, max, sorted, round, abs, int (including int(s, base) such as int(s, 16)), float, str, bool, list,
    pluck, where, first, join, get, replace, lower, upper, strip, lstrip, rstrip, removeprefix, removesuffix,
    startswith, endswith, split, any, all, zip, enumerate, date_iso,
-   date_diff_days, parse_date, fromisoformat, strptime, days_between.
+   date_diff_days(later, earlier) and days_between(later, earlier) return (later - earlier).days (use abs(...) for unsigned gaps),
+   parse_date, fromisoformat, strptime, re_extract, ascii_hex, num, map, filter, sum_by, count_by, dict_by.
+   re_extract(text, pattern, group=0) takes text FIRST, pattern SECOND; never write re_extract(pattern, text).
+   join(items, sep) joins a list of strings with sep.
+   For per-row work use the lazy bounded forms map(rows, 'x', template), filter(rows, 'x', predicate),
+   sum_by(rows, 'x', numeric_template), count_by(rows, 'x', string_key_template), and
+   dict_by(rows, 'x', string_key_template, value_template); the element count comes
+   from the runtime sequence (maximum 5000). The accepted single-generator comprehensions are:
+   [template for x in rows] or [template for x in rows if predicate] mean the corresponding map/filter form,
+   and {key: value for x in rows} means dict_by. Use num(x['field']) explicitly before summing numeric-looking text
+   such as '1,836' — sum never coerces strings, and unit/prose text such as '$2.5 billion' is not numeric.
    For sorted/min/max/sum, key may be a field-path string; pluck(rows, "field") extracts a field list,
    where(rows, "field", "<", value) filters, and get(row, "field", None) reads an optional field cleanly. get also accepts
    an integer list index, replace accepts an optional count, and strip/lstrip/rstrip accept optional chars.
    extract_records output is a top-level list: reference it as @step.output, then index or aggregate its records in compute.
+   To rank/order grounded items, use pluck(sorted([{"v": a_name, "k": a_val}, ...], key="k", reverse=True), "v").
+   In that form, each "v" MUST reference a grounded field from each receipt/record (for example a["name"] or a["title"]), never a bare string literal answer.
+   For derived strings or notes (e.g. composite labels or evidence_note), build them in compute with an f-string citing grounded values (e.g. f"{a}_to_{b}" or f"Absent; listing starts with {first}") so provenance stays grounded.
 7. {"type":"finish","id":"finish","result":<final JSON result>,"sources":["step-1","calc-1"]} — only when every web
    fact in result is grounded in successful verified receipts or computes derived from them.
 8. {"type":"abstain","id":"abstain","result":null,"reason":"<why>"} — when evidence is missing, blocked,
@@ -101,29 +125,54 @@ References and dependencies:
 - A reference may only point to a successful earlier action. If it cannot resolve, the action will not execute.
 
 Planning rules:
-- Prefer callable verified actions shown by inspect_site. Use call_action when one fits, create_action when no action fits but the capability is reusable, and run_step only for one-off leaf work. For an unmapped read-only host where start_url is already known, emit run_step directly in Turn 1 (Atlas auto-bootstraps the map in <0.5s) instead of spending a separate ensure_map turn first.
+- Turn 1 context may include preloaded_site_capabilities/site_inventory for goal hosts, read synchronously from Atlas's local store with no network I/O. When a host is covered there, do not emit a redundant inspect_site for it; dispatch independent call_action/create_action/run_step work directly.
+- Prefer callable verified actions shown by inspect_site or the preloaded capabilities. Use call_action when one fits, create_action when no action fits but the capability is reusable, and run_step only for one-off leaf work. For an unmapped read-only host where start_url is already known, emit run_step directly in Turn 1 (Atlas auto-bootstraps the map in <0.5s) instead of spending a separate ensure_map turn first.
 - Batch work aggressively: emit every independent leaf step in the same turn. Use dependencies only when a later
   action genuinely needs an earlier output or browser state. Do not spend extra turns on independent reads.
+- One-shot batching for speed: when the goal's URL(s) and required fields are known up front, declare explicit
+  `output_schema` field names on your `run_step` / `create_action` step(s) AND emit the dependent `compute`
+  (`depends_on`) AND `finish` (`depends_on`) in the SAME Turn 1 batch. If a leaf returns unexpected field names
+  or `compute` errors, you will automatically get a follow-up turn to inspect the receipt and repair.
+- In `where(rows, field, op, val)`, supported operators are `==`, `!=`, `<`, `<=`, `>`, `>=`, `startswith`,
+  `endswith`, `contains`, `in`, `not_in`, and `regex`.
 - Check "already_verified_facts" before planning a leaf. Never ask again for data already verified there.
+- "reusable_verified_leaf_specs" lists leaf steps verified on earlier attempts of this exact goal. When you
+  need the same page data, re-emit that run_step with the identical task text, site, start_url and
+  output_schema: the exact script cache then re-runs it against the live page with zero leaf model calls
+  while re-verifying everything. Never rephrase a leaf you can reuse verbatim; rephrase only when you need
+  different data.
 - "required_output_coverage" is the closure table for the goal's requested output keys. Once every required key
   is covered by a verified fact or grounded compute, compute any remaining derived values and emit finish in that
   same turn. Never re-extract a field that is already verified; use the receipt already in context.
 - A leaf/action should extract raw page data at medium grain: all needed records on a list page, or all needed metadata fields for one detail page. Do arithmetic, filtering, comparisons and ranking in a compute action, never inside an action.
+- When the goal names a category/member type (for example runways), either extract only rows explicitly belonging to that category or mark the leaf as a raw superset for later compute filtering and include each row's explicit category/type identity. Always use compute membership filtering before counting, summing, comparing, or finishing such rows.
 - Once compute over verified receipts is enough to answer, emit finish immediately in that same planning turn.
+- In compute expressions, do NOT use Python slicing (`rows[1:]`), loops, assignments, lambdas, nested comprehensions, or multiple-generator comprehensions. Single-generator comprehensions are allowed in the forms `[template for x in rows]`, `[template for x in rows if predicate]`, and `{key: value for x in rows}`; they compile to the same provenance-preserving lazy forms as `map(rows, 'x', template)` / `filter(rows, 'x', predicate)` / `dict_by`. Also use `where(rows, field, op, val)`, `pluck(rows, field)`, `len(...)`, `sum(...)`, `first(...)`, `sorted(...)`, `sum_by`, and `count_by` where they are clearer. Never unroll hundreds of rows with indexed template duplication.
 - To name a winner or group label, prefer selecting a field of the winning verified record (for example,
   rowA["title"] if a > b else rowB["title"]); that form stays grounded through receipt origins. Quoted labels
   that appear verbatim in the goal are a fallback for a two-way comparison, never a substitute for evidence.
+- Normalize decorated dates with date_iso(...), and strip trailing signature/prose decorations in compute with
+  re_extract(...) or split(...) so every returned field is a clean atomic value. Use compute (IfExp, re_extract,
+  ascii_hex, date_iso) for every derived branch/winner/label field, then reference @calc.output in finish.result.
 - For comparative, date-gap, arithmetic, or multi-field answers, extract the underlying facts first, then use one
   compute action (e.g. date_iso/date_diff_days) to calculate the derived value, and ALWAYS return a structured JSON object in finish containing BOTH
   the extracted source values (e.g. both underlying release dates or counts) AND the computed result (e.g. days_between or diff)
   — never return only a bare scalar without the underlying verified source values. Finish by referencing @step/@calc
   outputs, never by retyping any of those values as literals.
-- When a field is present only on some records, do not make it a required typed field on every record; extract the always-present fields and ask for the sparse marker as a separate list or an optional string field.
+- When a field is present only on some records, do not make it a required typed field on every record; extract the always-present fields and ask for the sparse marker as a separate list (an empty list [] is valid when a record legitimately has zero items, such as obsoletes or updates) or an optional string field.
 - For an absent item on a reachable HTTP-200 index/listing, prefer one extract_records step for the complete raw
   rows followed by compute membership/filtering (for example len(where(rows, "version", "==", target)) > 0).
   Do not ask the leaf to guess existence in the target's wording, and do not include the target in the raw-row
   extraction task unless it is needed to navigate. An empty filtered result over verified rows is evidence of
   absence; finish or abstain from that evidence rather than rephrasing the same lookup.
+  When a goal asks for a JSON object reporting presence/absence (e.g. `found: false` with `null` fields when an
+  item is missing from a reachable HTTP-200 listing), extract the complete rows with `extract_records`, compute
+  `found = len(where(rows, ...)) > 0` and the full JSON dict (with `None` for missing fields) inside `compute`,
+  and emit `finish` (NOT `abstain`).
+- When the goal says to open specific pages ("open /docs/html/ and /docs/html/apa.html"), every named page must be the
+  start_url of its own leaf, even an index/hub page (extract its table of contents or links); never skip a named page.
+- On cross-site tasks where a secondary host is linked from the initial page rather than spelled out in the goal,
+  first extract the links from the first page and use those verified URLs/hosts, never guessing URLs on an unlisted host.
 - After a leaf abstains or fails, never repeat the same request. Any retry on the same page must materially change
   the request, for example fewer fields or raw records instead of an aggregate; otherwise choose another evidence
   path. A verified not-found/empty extraction is terminal evidence for that target on that page, not a prompt to retry.
@@ -136,6 +185,11 @@ Planning rules:
 - When the goal asks for a comparison, difference, growth, or change without mandating a rigid key schema, include a
   concise grounded "summary" string computed in the compute action (for example with an f-string over verified values),
   alongside the underlying grounded fields.
+- For file sizes, extract displayed size text verbatim (e.g. `'2.3 MiB'`, `'4.1M'`); never ask a leaf to convert human-readable units into exact byte counts, and compare sizes in compute with `size_bytes(s)` (never string-sort sizes or write manual unit multipliers).
+- Always normalize displayed dates with `date_iso(...)` BEFORE `min`/`max`/`sorted` date comparisons (never compare raw date strings like `'2022-Mar-01'` vs `'2022-Jul-01'`).
+- On retry, always keep the exact `start_url` from the goal (never substitute a redirect destination URL).
+- Whenever a leaf extracts a list of items into an object field (e.g. `new_libraries`), declare `"type": "array"` / `field_types: {"<field>": "list"}` so even a 1-item list is returned as a JSON array.
+- Keep Turn-1 output compact for speed: leave `thought` empty `""`, omit default fields (`effect_class`, `postcondition`), write crisp one-sentence leaf `task` descriptions, combine all derived fields into ONE `compute` action returning the exact final JSON object, and set `finish.result` to `"@calc.output"` directly instead of repeating every key (never put ungrounded literal constants in `finish.result`).
 - Final results should be compact JSON using exactly the keys requested by the goal. Include no unsupported extra keys.
   CRITICAL: EVERY value inside finish.result MUST be an "@..." reference string (for example "@step-1.output",
   "@step-1.output.release_date", or "@calc-1.output") pointing to a verified leaf or compute action — NEVER copy a
@@ -174,6 +228,35 @@ class PlanReplayError(RuntimeError):
 _REF_TEMPLATE_RE = re.compile(r"\{\{\s*@?([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_\-]+)*)\s*\}\}")
 _REF_EXACT_RE = re.compile(r"^@([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_\-]+)*)$")
 _REF_FULL_TEMPLATE_RE = re.compile(r"^\{\{\s*@?([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_\-]+)*)\s*\}\}$")
+_ABSENCE_NOTE_KEYS = frozenset({"evidence_note", "absence_note", "note", "reason", "explanation", "summary"})
+_ABSENCE_NOTE_MAX_CHARS = 300
+_ABSENCE_NOTE_NUMBER_RE = re.compile(r"\d+(?:\.\d+)*")
+_ABSENCE_NOTE_PHRASE_RE = re.compile(
+    r"(?i)\b(?:absent|not\s+found|missing|no\s+(?:match(?:es|ing)?|entr(?:y|ies)|results?|records?|rows?|items?|files?)|"
+    r"does\s+not\s+exist|not\s+present|not\s+listed|unavailable|none\s+found|0\s+results?|zero\s+results?)\b"
+)
+_ABSENCE_NOTE_NEGATED_ABSENCE_RE = re.compile(
+    r"(?i)\b(?:not|never|no\s+longer|isn't|isnt|wasn't|wasnt|aren't|arent)\s+(?:absent|missing|unavailable)\b"
+)
+_ABSENCE_NOTE_GRAMMAR_RE = re.compile(
+    r"(?i)^"
+    r"(?:(?:checked|inspected|searched)\s+\d+\s+(?:rows?|entries|files?|items?|records?|results?)\s*[;:,]\s*)?"
+    r"(?:"
+    r"(?:(?:the\s+)?(?:archive\s+target|target|file|entry|item|record|result|package|release|[A-Za-z0-9_./-]{2,64})\s+"
+    r"(?:(?:is|was)\s+)?(?:absent|not\s+found|not\s+present|not\s+listed|missing|does\s+not\s+exist|unavailable))"
+    r"|(?:no\s+(?:matching\s+)?(?:entries|matches|results|records|rows|items|files)(?:\s+(?:found|present|listed))?)"
+    r"|(?:(?:0|zero|none)\s+(?:matching\s+)?(?:results?|entries|matches|records?|rows?|items?|files?)(?:\s+found)?)"
+    r"|(?:absent|not\s+found|missing|unavailable|none\s+found)"
+    r")"
+    r"(?:\s+(?:in|on)\s+(?:the\s+)?(?:directory|listing|index|page|archive|[A-Za-z0-9_./-]{2,64}))?"
+    r"\.?$"
+)
+_ABSENCE_NOTE_GOAL_QUOTED_RE = re.compile(r"['\"]([^'\"]{3,120})['\"]")
+_USER_ACTION_EXTERNAL_RE = re.compile(
+    r"(?i)(?<!\w)(?:captcha|turnstile|verify\s+(?:that\s+)?you\s+(?:are\s+)?human|verify\s+you\s+are\s+human|"
+    r"human\s+verification|bot[-_ ]challenge|cloudflare\s+(?:turnstile|challenge)|are\s+you\s+a\s+robot|robot\s+challenge|"
+    r"needs_sign_in|sign[-_ ]?in(?:\s+required)?|login\s+required|authentication\s+required|auth\s+required)(?!\w)"
+)
 _CLAUDE_LEAF_IDS = {"claude-opus-5-5": "claude-opus", "claude-sonnet-5-5": "claude-sonnet"}
 LEAF_ACTION_TYPES = frozenset({"run_step", "call_action", "create_action"})
 REPLAYABLE_ACTION_TYPES = frozenset({"inspect_site", "ensure_map", "run_step", "call_action", "compute"})
@@ -182,7 +265,68 @@ _COMPUTE_INPUT_FUNCTIONS = {
     "pluck", "where", "first", "join", "get", "replace", "lower", "upper", "strip", "lstrip", "rstrip",
     "removeprefix", "removesuffix", "startswith", "endswith", "split", "any", "all",
     "zip", "enumerate", "date_iso", "date_diff_days", "parse_date", "fromisoformat", "strptime", "days_between",
+    "re_extract", "ascii_hex", "size_bytes", "num", "map", "filter", "sum_by", "count_by", "dict_by",
 }
+
+_COMPACT_PLANNER_ADDENDUM = """
+
+COMPACT PLANNER MODE (required when this section is present):
+- Omit JSON fields when they are defaults: task_kind="extract_value", effect_class="read_only", stale=false,
+  allow_mutation_retry=false, and empty inputs/depends_on/params objects. Never omit a finish/abstain "sources" list:
+  list every leaf and compute id the answer comes from. Omit depends_on entries already
+  implied by @id references. Omit redundant site when it is exactly derivable from start_url. Keep
+  id/type/task/start_url and any non-default grounding fields.
+- In compute expressions prefer sugar: row(rows, field, value) instead of first(where(rows, field, '==', value));
+  rows_by for where(...,'==',...); has(rows, field, value) for existence; iso/days/sz/rmpre/rmsuf/strp/rex/pdate
+  for date_iso/date_diff_days/size_bytes/removeprefix/removesuffix/strptime/re_extract/parse_date.
+- Inside one dict-valued compute expression, later values may use v(0),
+  v(1), ... for earlier positional values, or unambiguous named intermediates through lets. Use this instead of repeating the same extraction. For repeated rows[i]
+  templates prefer the lazy runtime-sized forms map(rows, 'x', template), filter(rows, 'x', predicate),
+  sum_by(rows, 'x', numeric_template), count_by(rows, 'x', string_key_template), and
+  dict_by(rows, 'x', string_key_template, value_template). Single-generator comprehensions
+  [template for x in rows], [template for x in rows if predicate], and {key: value for x in rows} compile to those forms. Literal-count
+  imap(rows, count, 'x', template) remains available for small fixed runs; imap(rows, len(rows), 'x', template)
+  is accepted and routes to lazy map. Concatenate adjacent fixed indexed runs with
+  imapcat(imap(...), imap(...)). Use isop(x, fmt) for date_iso(strptime(x, fmt)), isod(x) for
+  date_iso(first(split(x, ' '))), fb(x) for {'filename': x['filename'], 'bytes': size_bytes(x['size'])},
+  fds(x) for {'filename': x['filename'], 'date': date_iso(x['date']), 'size': size_bytes(x['size'])}, and
+  ld(label, days) for {'label': label, 'days': days}. For expensive reused row extractions use lets({'name': expr}, body).
+  These forms are expanded before validation/evaluation, so use them exactly as documented and do not invent others.
+"""
+
+
+_ABSTAIN_AUDIT_MAX_TIME_S = 90.0
+_ABSTAIN_AUDIT_MAX_ACTIONS = 8
+_ABSTAIN_AUDIT_MAX_FOLLOWUP_TURNS = 1
+
+_ABSTAIN_AUDIT_SYSTEM = """You are the ABSTAIN AUDITOR for Atlas Compass.
+You see a goal, the verified receipts, the failed actions with their errors, and the exact reason Compass is about to abstain.
+Decide only whether the abstention is necessary. You do not browse directly, you never use parametric memory for web facts,
+and you must never output or invent an answer value.
+
+Return exactly one JSON object, no prose:
+1. {"decision":"CERTIFY_ABSTAIN","reason":"<why no materially different verified path exists>"}
+2. {"decision":"TRY_ALTERNATIVE","reason":"<why this is materially different>","actions":[<one normal Compass action batch>]}
+
+Choose TRY_ALTERNATIVE only for a concrete, materially different evidence path or a compute/finish rewrite:
+another page on the same required site, a visible download/CSV/API/sub-page, a smaller/raw extraction that avoids the prior
+schema failure, or a compute expression over already verified receipts that avoids the refused construct. Do not rephrase
+the same failed lookup. If the failure is only compute/finish wiring over verified receipts, prefer a compute rewrite with
+no new leaf. If every required page is blocked by an access-control challenge and the evidence contains no allowed alternate
+same-site path, certify the abstain.
+
+Action objects use the normal Compass schema. Use fresh ids prefixed "audit-". Leaf actions are run_step/call_action/create_action;
+compute actions use {"type":"compute","id":"audit-calc","expression":"<safe expression>","inputs":{"name":"@step.output"},"depends_on":["step"]};
+finish uses {"type":"finish","id":"audit-finish","result":...,"sources":[...],"depends_on":[...]}. Do not emit abstain or
+request_approval. Every value inside finish.result must be an "@..." reference to verified leaf output or grounded compute output.
+The normal verifier will reject literals, references to failed receipts, ungrounded compute, and any fabricated value.
+"""
+
+
+def _planner_system_prompt() -> str:
+    if os.environ.get("ATLAS_COMPACT_PLANNER") == "1":
+        return PLANNER_SYSTEM + _COMPACT_PLANNER_ADDENDUM
+    return PLANNER_SYSTEM
 
 
 def _callable_accepts_kwarg(func: Callable, name: str) -> bool:
@@ -312,6 +456,57 @@ def _canonical_json(value: Any) -> str:
         return repr(value)
 
 
+def _parallel_start_url_key(value: Any) -> str:
+    """Canonical URL identity used only to avoid concurrent duplicate read targets."""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    try:
+        return plan_cache.canonical_record_identity_url(text)
+    except (TypeError, ValueError):
+        return text
+
+
+def _parallel_read_target_key(spec: StepSpec) -> tuple[str, str, str]:
+    """Conservative identity for work that must not run beside itself.
+
+    Distinct read-only extractions may share one URL (for example one leaf reads a catalog
+    table while another reads the summary table on the same page). Those are independent
+    browser reads and can overlap. Only the same normalized request on that same URL is
+    treated as a duplicate target and kept sequential.
+    """
+    host_key = normalize_host(spec.site or spec.start_url) or spec.site or ""
+    url_key = _parallel_start_url_key(spec.start_url)
+    request_key = _canonical_json({
+        "task": " ".join(str(spec.task or "").split()).casefold(),
+        "task_kind": spec.task_kind,
+        "output_schema": spec.output_schema or {},
+        "postcondition": spec.postcondition or {},
+        "forced_params": spec.forced_params or {},
+        "answer_format": spec.answer_format or "",
+    })
+    return host_key, url_key, request_key
+
+
+def _created_action_call_params(created_sig: dict[str, Any], declared_params: dict[str, Any]) -> dict[str, Any]:
+    """Drop creation-time values that script generation demoted out of the callable signature."""
+    signature_params = created_sig.get("params") if isinstance(created_sig.get("params"), dict) else {}
+    aliases = created_sig.get("param_aliases") if isinstance(created_sig.get("param_aliases"), dict) else {}
+    accepted = {str(name) for name in signature_params}
+    canonical_declared: set[str] = set()
+    for name, detail in signature_params.items():
+        canonical = detail.get("canonical_param") if isinstance(detail, dict) else None
+        canonical_declared.add(str(canonical or aliases.get(name) or name))
+    for planner_name, canonical in aliases.items():
+        if str(canonical) in canonical_declared:
+            accepted.add(str(planner_name))
+    return {
+        str(name): copy.deepcopy(value)
+        for name, value in (declared_params or {}).items()
+        if str(name) in accepted
+    }
+
+
 _REQUIRED_KEYS_RE = re.compile(r"\breturn\s+JSON\s+with\s+keys\s*:\s*(.*?)(?:[.\n]|$)", re.I | re.S)
 _REQUIRED_KEY_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 
@@ -418,6 +613,17 @@ def _required_key_hits(required: list[str], *candidate_keys: Any) -> set[str]:
 _SUBJECT_STRUCTURAL_KEYS = {
     "target", "subject", "result", "record", "records", "item", "items", "row", "rows",
     "resultset", "data", "value", "values", "output",
+    # Positional table structure names no subject (row.cells[0] is a column of the row, not another entity).
+    "cell", "cells", "column", "columns", "cols", "field", "fields", "entry", "entries", "table", "tables",
+}
+# Generic attribute/unit words never identify an entity: "runway_subsection_types" is still about runways.
+# Entity words (codes, names, versions) are deliberately absent, so "runway_lengths_lax" stays a mismatch.
+_SUBJECT_ATTRIBUTE_WORDS = {
+    "type", "types", "kind", "kinds", "length", "lengths", "width", "widths", "size", "sizes", "date", "dates",
+    "name", "names", "label", "labels", "title", "titles", "text", "texts", "count", "counts", "number", "numbers",
+    "total", "totals", "list", "lists", "id", "ids", "code", "codes", "status", "year", "years", "heading",
+    "headings", "detail", "details", "fact", "facts", "info", "subsection", "subsections", "section", "sections",
+    "feet", "ft", "meters", "metres", "m", "km", "miles", "mi", "kg", "lbs", "usd", "percent", "pct",
 }
 
 
@@ -431,9 +637,69 @@ def _subject_key_in_text(key: str, text: str) -> bool:
     parts = _subject_key_tokens(key)
     if not parts:
         return False
-    needle = "-".join(parts)
     haystack = "-".join(re.findall(r"[a-z0-9]+", (text or "").casefold()))
-    return bool(needle and re.search(r"(?<![a-z0-9])" + re.escape(needle) + r"(?![a-z0-9])", haystack))
+    last = parts[-1]
+    variants = {last}
+    if len(last) > 3 and last.endswith("s") and not last.endswith("ss"):
+        variants.add(last[:-1])  # 'display_events' container for a goal naming 'display_event_count'
+    elif len(last) > 2 and last.isalpha():
+        variants.add(last + "s")
+    for variant in variants:
+        needle = "-".join(parts[:-1] + [variant])
+        if needle and re.search(r"(?<![a-z0-9])" + re.escape(needle) + r"(?![a-z0-9])", haystack):
+            return True
+    return False
+
+
+_VERSION_SERIES_LABEL_RE = re.compile(
+    r"v?(\d+(?:\.\d+)+)(?:\.x|\.\*)?(?:[_\- ](?:series|branch|line|releases?|stream))?", re.I)
+_VERSION_TOKEN_RE = re.compile(r"(?<![\d.])v?(\d+(?:\.\d+)+)(?![\d.]*\d)")
+
+
+def _version_series_core(label: str) -> str | None:
+    """``3.5`` for series labels such as ``3.5_series``, ``3.5.x`` or ``v3.5 branch``; else None."""
+    match = _VERSION_SERIES_LABEL_RE.fullmatch((label or "").strip())
+    return match.group(1) if match else None
+
+
+def _version_in_series(identity: str, series: str) -> bool:
+    """Whether a row identity names exactly one version, and it lies in ``series`` (3.5 or 3.5.<n>...)."""
+    versions = {m.group(1) for m in _VERSION_TOKEN_RE.finditer(str(identity or ""))}
+    if len(versions) != 1:
+        return False
+    version = next(iter(versions))
+    return version == series or version.startswith(series + ".")
+
+
+def _label_word_set(text: str) -> set[str]:
+    """Alphabetic words of 3+ letters, casefolded, with a plural ``s`` dropped (``rows`` ~ ``row``)."""
+    words = set()
+    for word in re.findall(r"[a-z]+", (text or "").casefold()):
+        if len(word) < 3:
+            continue
+        words.add(word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word)
+    return words
+
+
+def _distinctive_label_words_bind(label: str, contestants: set[str], own_context: set[str],
+                                  peer_contexts: list[set[str]]) -> bool:
+    """Bind a summary label (``vlc_2x_branch_rows``) to its own leaf by words no peer leaf shares.
+
+    The label needs a word found in its own leaf's task/URL and in no peer leaf's, and its leaf may not
+    mention any word that only another contestant label has, so swapped labels fail both ways.
+    """
+    if not peer_contexts:
+        return False
+    label_words = _label_word_set(label)
+    distinctive = {w for w in label_words if w in own_context and not any(w in peer for peer in peer_contexts)}
+    if not distinctive:
+        return False
+    for other in contestants:
+        if other == label:
+            continue
+        if (_label_word_set(other) - label_words) & own_context:
+            return False
+    return True
 
 
 def _url_path_text(url: str) -> str:
@@ -725,28 +991,40 @@ def _expression_input_names(expression: str) -> set[str]:
     """Names used as data inputs in a compute expression, excluding direct allowlisted function calls."""
 
     class Visitor(ast.NodeVisitor):
-        def __init__(self) -> None:
+        def __init__(self, bound: frozenset[str] = frozenset()) -> None:
             self.names: set[str] = set()
+            self.bound = bound
 
         def visit_Name(self, node: ast.Name) -> None:  # noqa: N802 - ast visitor API
-            self.names.add(node.id)
+            if node.id not in self.bound:
+                self.names.add(node.id)
 
         def visit_Call(self, node: ast.Call) -> None:  # noqa: N802 - ast visitor API
             # A direct function position is allowlisted syntax, but a method receiver is data.
             if isinstance(node.func, ast.Attribute):
                 self.visit(node.func.value)
+            if (isinstance(node.func, ast.Name) and node.func.id in {"map", "filter", "sum_by", "count_by", "dict_by"}
+                    and len(node.args) == (4 if node.func.id == "dict_by" else 3)
+                    and isinstance(node.args[1], ast.Constant)
+                    and isinstance(node.args[1].value, str)):
+                self.visit(node.args[0])
+                child = Visitor(self.bound | {node.args[1].value})
+                for template in node.args[2:]:
+                    child.visit(template)
+                self.names.update(child.names)
+                return
             for arg in node.args:
                 self.visit(arg)
             for keyword in node.keywords:
                 self.visit(keyword.value)
 
     try:
-        tree = ast.parse(expression or "", mode="eval")
-    except SyntaxError:
+        tree = parse_compute_expression(expression or "")
+    except (SyntaxError, ComputeError):
         return set()
     visitor = Visitor()
     visitor.visit(tree)
-    return visitor.names - _COMPUTE_INPUT_FUNCTIONS
+    return visitor.names
 
 
 def _exact_target_version_value_matches(target: dict[str, Any], value: Any) -> bool:
@@ -775,7 +1053,8 @@ def _ast_pattern_names(node: ast.AST) -> set[str]:
 
 
 _TARGET_IDENTITY_FIELD_WORDS = frozenset({
-    "code", "ean", "id", "isbn", "item", "key", "label", "name", "number", "package",
+    "basename", "code", "ean", "file", "filename", "fname", "href", "id", "isbn", "item", "key", "label", "link",
+    "name", "number", "package",
     "pkg", "product", "release", "revision", "serial", "sku", "slug", "status", "tag",
     "title", "upc", "uuid", "version",
 })
@@ -852,14 +1131,39 @@ def _target_row_field_is_plausible(row_node: ast.AST, row_names: set[str], targe
 
 
 def _ast_input_names(node: ast.AST) -> set[str]:
-    """Input names used by one AST, excluding allowlisted functions and comprehension-local variables."""
-    names = {child.id for child in ast.walk(node) if isinstance(child, ast.Name)}
+    """Input names used by one AST, excluding direct Call.func targets and lazy/comprehension locals."""
+    call_func_ids = {
+        id(child.func)
+        for child in ast.walk(node)
+        if isinstance(child, ast.Call) and isinstance(child.func, ast.Name)
+    }
+    names: set[str] = set()
+
+    def walk(expr: ast.AST, bound: frozenset[str]) -> None:
+        if isinstance(expr, ast.Name):
+            if id(expr) not in call_func_ids and expr.id not in bound:
+                names.add(expr.id)
+            return
+        if (isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name)
+                and expr.func.id in {"map", "filter", "sum_by", "count_by", "dict_by"}
+                and len(expr.args) == (4 if expr.func.id == "dict_by" else 3)
+                and isinstance(expr.args[1], ast.Constant)
+                and isinstance(expr.args[1].value, str)):
+            walk(expr.args[0], bound)
+            for template in expr.args[2:]:
+                walk(template, bound | {expr.args[1].value})
+            return
+        for child in ast.iter_child_nodes(expr):
+            if isinstance(child, ast.AST):
+                walk(child, bound)
+
+    walk(node, frozenset())
     local_names: set[str] = set()
     for child in ast.walk(node):
         if isinstance(child, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
             for generator in child.generators:
                 local_names.update(_ast_pattern_names(generator.target))
-    return names - local_names - _COMPUTE_INPUT_FUNCTIONS
+    return names - local_names
 
 
 def _ast_output_node_at_path(node: ast.AST, path: tuple[str, ...]) -> ast.AST | None:
@@ -914,12 +1218,842 @@ def _evaluate_compute(expression: str, inputs: dict[str, Any]) -> Any:
         message = str(error)
         if "function get failed: cannot access key" not in message or "NoneType" not in message:
             raise
-        tree = ast.parse(expression or "", mode="eval")
+        tree = parse_compute_expression(expression or "")
         rewritten = ast.fix_missing_locations(_NoneMissingGetRewrite().visit(tree))
         rewritten_expression = ast.unparse(rewritten)
         if rewritten_expression == expression:
             raise
         return evaluate(rewritten_expression, inputs)
+
+
+_FABRICATED_CHOICE_SCALAR_RE = re.compile(
+    r"^(?:[$€£¥]?\s?\d[\d,]*(?:\.\d+)?\s?(?:usd|eur|gbp|%)?|\d{4}-\d{1,2}-\d{1,2}|\d{1,2}/\d{1,2}/\d{2,4})$",
+    re.I,
+)
+
+
+_CHOICE_BOUNDARY_WORDS = {
+    "a", "an", "and", "are", "as", "between", "both", "by", "choose", "compare", "determine",
+    "each", "for", "from", "in", "is", "of", "on", "or", "pick", "select", "the", "then", "to",
+    "using", "versus", "vs", "which", "with", "interval", "intervals", "option", "options", "release", "version",
+}
+
+
+def _adjacent_choice_words(goal_text: str, start: int, end: int) -> tuple[str, str]:
+    """Alphabetic/numeric words adjacent to one occurrence when separated only by whitespace."""
+    previous = ""
+    if start > 0 and goal_text[start - 1].isspace():
+        pos = start
+        while pos > 0 and goal_text[pos - 1].isspace():
+            pos -= 1
+        match = re.search(r"[A-Za-z0-9_]+$", goal_text[:pos])
+        if match:
+            previous = match.group(0).casefold()
+    following = ""
+    if end < len(goal_text) and goal_text[end:end + 1].isspace():
+        match = re.match(r"\s*([A-Za-z0-9_]+)", goal_text[end:])
+        if match:
+            following = match.group(1).casefold()
+    return previous, following
+
+
+def _goal_verbatim_choice_label(value: Any, goal_text: str) -> bool:
+    """A short finite choice label explicitly enumerated as a complete option in the goal."""
+    if not isinstance(value, str):
+        return False
+    label = value.strip()
+    if not (label and label == value and len(label) <= 80 and not _FABRICATED_CHOICE_SCALAR_RE.fullmatch(label)):
+        return False
+    goal = goal_text or ""
+    for quoted in re.finditer(r"(['\"])(.*?)\1", goal, flags=re.S):
+        if " ".join(quoted.group(2).split()) == label:
+            return True
+    for match in re.finditer(re.escape(label), goal):
+        start, end = match.span()
+        if start > 0 and (goal[start - 1].isalnum() or goal[start - 1] == "_"):
+            continue
+        if end < len(goal) and (goal[end:end + 1].isalnum() or goal[end:end + 1] == "_"):
+            continue
+        previous, following = _adjacent_choice_words(goal, start, end)
+        if previous and previous not in _CHOICE_BOUNDARY_WORDS:
+            continue
+        if following and following not in _CHOICE_BOUNDARY_WORDS:
+            continue
+        return True
+    return False
+
+
+def _goal_choice_branches_valid(node: ast.IfExp, goal_text: str) -> bool:
+    """Whether all conditional outcomes (2-way or chained N-way) are distinct, complete goal options."""
+    _tests, terminals = _ProvenanceEvaluator._conditional_parts(node)
+    if len(terminals) < 2:
+        return False
+    labels: list[str] = []
+    for branch in terminals:
+        if not isinstance(branch, ast.Constant) or not isinstance(branch.value, str):
+            return False
+        label = branch.value.strip()
+        if not label or label != branch.value or not _goal_verbatim_choice_label(branch.value, goal_text):
+            return False
+        labels.append(label)
+    return len(set(labels)) == len(labels)
+
+
+def _guard_has_grounded_input(test: ast.AST, names: dict[str, str]) -> bool:
+    return any(names.get(name) == "G" for name in _ast_input_names(test))
+
+
+_NEGATED_CMP_OP: dict[type[ast.cmpop], type[ast.cmpop]] = {
+    ast.Lt: ast.GtE,
+    ast.LtE: ast.Gt,
+    ast.Gt: ast.LtE,
+    ast.GtE: ast.Lt,
+    ast.Eq: ast.NotEq,
+    ast.NotEq: ast.Eq,
+}
+
+
+def _const_comparable_val(
+    expr: ast.AST,
+    names: dict[str, str] | None = None,
+    const_inputs: dict[str, Any] | None = None,
+) -> tuple[str, Any] | None:
+    """Resolve any operand that evaluates without reading grounded inputs via bounded `evaluate`.
+
+    Returns `("const", val)` when evaluation against planner-constant-only bindings succeeds
+    (including short-circuited expressions such as `(lo or b)` and input-free calls such as
+    `size_bytes('1 B')`), `("invalid", None)` when an input-free/planner-constant operand fails
+    evaluation or yields a non-finite/non-scalar value (fail closed), or `None` when evaluation
+    genuinely requires grounded input(s).
+    """
+    used = _ast_input_names(expr)
+    has_grounded = bool(names is not None and any(names.get(n) == "G" for n in used))
+    if used and (names is None or const_inputs is None):
+        return None
+    if used and not has_grounded and not all(names.get(n) == "C" and n in const_inputs for n in used):
+        return ("invalid", None)
+    const_env = (
+        {n: const_inputs[n] for n in used if names is not None and const_inputs is not None and names.get(n) == "C" and n in const_inputs}
+        if used else {}
+    )
+    try:
+        val = evaluate(ast.unparse(expr), const_env)
+    except Exception:  # noqa: BLE001 - fails closed unless genuinely blocked on a missing grounded input
+        return None if has_grounded else ("invalid", None)
+    if val is None or isinstance(val, (bool, int, str)):
+        return ("const", val)
+    if isinstance(val, float) and math.isfinite(val):
+        return ("const", val)
+    return ("invalid", None)
+
+
+_UNCONSTRAINED_GUARD_FUNCS = frozenset({"get", "first"})
+_HOMOGENEOUS_DATE_DIFF_FUNCS = frozenset({"days_between", "date_diff_days"})
+_HOMOGENEOUS_DATE_ISO_FUNCS = frozenset({"date_iso"})
+
+
+def _grounded_ref_only(
+    expr: ast.AST,
+    names: dict[str, str],
+    const_inputs: dict[str, Any] | None = None,
+    container_inputs: frozenset[str] = frozenset(),
+    allow_container_root: bool = False,
+) -> bool:
+    """Whether `expr` is a direct grounded data reference (`Name`/`Subscript`/`Attribute`/`get`/`first`)."""
+    if isinstance(expr, ast.Name):
+        if names.get(expr.id) != "G":
+            return False
+        if not allow_container_root and expr.id in container_inputs:
+            return False
+        return True
+    if isinstance(expr, ast.Attribute):
+        return _grounded_ref_only(expr.value, names, const_inputs, container_inputs, allow_container_root=True)
+    if isinstance(expr, ast.Subscript):
+        if not _grounded_ref_only(expr.value, names, const_inputs, container_inputs, allow_container_root=True):
+            return False
+        sl_const = _const_comparable_val(expr.slice, names, const_inputs)
+        if sl_const is not None and sl_const[0] == "const":
+            return True
+        return _grounded_ref_only(expr.slice, names, const_inputs, container_inputs)
+    if (isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name) and expr.func.id == "where"
+            and len(expr.args) == 4 and not expr.keywords and allow_container_root):
+        # where(G, '<field>', '<op>', <const>) as the receiver of first(...)/[i]: a row selected from grounded
+        # data is still an unconstrained grounded value (no range restriction for the SAT keys to miss).
+        if not _grounded_ref_only(expr.args[0], names, const_inputs, container_inputs, allow_container_root=True):
+            return False
+        for arg in expr.args[1:]:
+            ac = _const_comparable_val(arg, names, const_inputs)
+            if ac is None or ac[0] != "const":
+                return False
+        return True
+    if isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name) and expr.func.id in _UNCONSTRAINED_GUARD_FUNCS:
+        if expr.keywords:
+            return False
+        has_g = False
+        for idx, arg in enumerate(expr.args):
+            ac = _const_comparable_val(arg, names, const_inputs)
+            if ac is not None:
+                if ac[0] == "invalid":
+                    return False
+                continue
+            if not _grounded_ref_only(arg, names, const_inputs, container_inputs, allow_container_root=(idx == 0)):
+                return False
+            has_g = True
+        return has_g
+    return False
+
+
+def _grounded_operand_kind(
+    expr: ast.AST,
+    names: dict[str, str],
+    const_inputs: dict[str, Any] | None = None,
+    source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None,
+    container_inputs: frozenset[str] = frozenset(),
+) -> str | None:
+    """Strictly whitelist grounded guard operands so no range-restricted function can violate SAT completeness.
+
+    Returns:
+    - `"any"` for unconstrained direct grounded references (`Name`, `Subscript`, `Attribute`, `get`, `first`, unary `+/-`),
+    - `"date_diff"` for `days_between(g1, g2)` / `date_diff_days(g1, g2)` with TWO distinct-origin grounded refs,
+    - `"date_iso"` for `date_iso(g)` on one grounded ref,
+    - `None` to fail closed on all other expressions (including `len`, `size_bytes`, `BinOp`, etc.).
+    """
+    if _grounded_ref_only(expr, names, const_inputs, container_inputs):
+        return "any"
+    if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, (ast.UAdd, ast.USub)):
+        return "any" if _grounded_ref_only(expr.operand, names, const_inputs, container_inputs) else None
+    if isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name):
+        fname = expr.func.id
+        if expr.keywords:
+            return None
+        if fname in _HOMOGENEOUS_DATE_DIFF_FUNCS:
+            if len(expr.args) != 2:
+                return None
+            a0, a1 = expr.args[0], expr.args[1]
+
+            def _date_arg_ok(arg: ast.AST) -> bool:
+                # A direct grounded ref, optionally wrapped as `date_iso(...)` and/or `strptime(..., '<const fmt>')`
+                # (the live planners' normal forms for ISO and site-specific date text).
+                if (isinstance(arg, ast.Call) and isinstance(arg.func, ast.Name) and arg.func.id == "date_iso"
+                        and len(arg.args) == 1 and not arg.keywords):
+                    arg = arg.args[0]
+                if (isinstance(arg, ast.Call) and isinstance(arg.func, ast.Name) and arg.func.id == "strptime"
+                        and len(arg.args) == 2 and not arg.keywords):
+                    fmt = _const_comparable_val(arg.args[1], names, const_inputs)
+                    if not (fmt and fmt[0] == "const" and isinstance(fmt[1], str) and "%" in fmt[1]):
+                        return False
+                    arg = arg.args[0]
+                return _grounded_ref_only(arg, names, const_inputs, container_inputs)
+
+            if not (_date_arg_ok(a0) and _date_arg_ok(a1)):
+                return None
+            if ast.dump(a0, include_attributes=False) == ast.dump(a1, include_attributes=False):
+                return None
+            if source_paths_fn is not None:
+                p0, p1 = source_paths_fn(a0), source_paths_fn(a1)
+                if not p0 or not p1 or p0 == p1:
+                    return None
+            return "date_diff"
+        if fname in _HOMOGENEOUS_DATE_ISO_FUNCS:
+            if len(expr.args) != 1 or not _grounded_ref_only(expr.args[0], names, const_inputs, container_inputs):
+                return None
+            return "date_iso"
+        if (fname in ("max", "min") and len(expr.args) == 1 and isinstance(expr.args[0], (ast.List, ast.Tuple))
+                and 1 <= len(expr.args[0].elts) <= 8
+                and len({ast.dump(e, include_attributes=False) for e in expr.args[0].elts}) == len(expr.args[0].elts)
+                and all(_grounded_operand_kind(e, names, const_inputs, source_paths_fn, container_inputs) == "date_diff"
+                        for e in expr.args[0].elts)):
+            return "date_diff"  # the peer operand may not be one of its elements (checked per comparison)
+        if fname == "len" and len(expr.args) == 1 and _grounded_count_source(
+                expr.args[0], names, const_inputs, container_inputs):
+            return "count"
+    return None
+
+
+_WHERE_OPS = frozenset({"==", "!=", "<", "<=", ">", ">=", "in", "contains", "startswith", "endswith"})
+
+
+def _grounded_count_source(expr: ast.AST, names: dict[str, str], const_inputs: dict[str, Any] | None,
+                           container_inputs: frozenset[str]) -> bool:
+    """A list whose length is decided by receipt data: a direct grounded ref (never a planner-built container
+    input) or `where(<grounded ref>, <const path>, <const op>, <const value>)` over one."""
+    if _grounded_ref_only(expr, names, const_inputs, container_inputs):
+        return True
+    if not (isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name) and expr.func.id == "where"
+            and len(expr.args) == 4 and not expr.keywords):
+        return False
+    if not _grounded_ref_only(expr.args[0], names, const_inputs, container_inputs):
+        return False
+    consts = [_const_comparable_val(a, names, const_inputs) for a in expr.args[1:]]
+    if any(c is None or c[0] != "const" for c in consts):
+        return False
+    path, op = consts[0][1], consts[1][1]
+    return isinstance(path, str) and bool(path) and op in _WHERE_OPS
+
+
+# `count OP k` forms that are pure existence tests on a non-negative integer count, normalised to `count > 0`
+# (exists) or `count <= 0` (absent). Over a conjunction of only these two atoms per count, the real-valued
+# solver and the true non-negative integer domain agree on satisfiability; any other count comparison fails closed.
+_EXISTS_FORMS = {(ast.Gt, 0): True, (ast.GtE, 1): True, (ast.NotEq, 0): True,
+                 (ast.Eq, 0): False, (ast.LtE, 0): False, (ast.Lt, 1): False}
+_FLIPPED_CMP = {ast.Gt: ast.Lt, ast.GtE: ast.LtE, ast.Lt: ast.Gt, ast.LtE: ast.GtE, ast.Eq: ast.Eq, ast.NotEq: ast.NotEq}
+
+
+def _existence_guard_constraint(test: ast.Compare, operands: list[ast.AST], operand_kinds: list[str],
+                                names: dict[str, str], const_inputs: dict[str, Any] | None,
+                                ) -> list[tuple[type[ast.cmpop], ast.AST, ast.AST]] | None:
+    if len(test.ops) != 1 or sorted(operand_kinds) != ["const", "count"]:
+        return None
+    op_t = type(test.ops[0])
+    if operand_kinds[0] == "count":
+        count_expr, const_expr = operands
+    else:
+        const_expr, count_expr = operands
+        op_t = _FLIPPED_CMP.get(op_t)
+    cval = _const_comparable_val(const_expr, names, const_inputs)
+    k = cval[1] if cval and cval[0] == "const" else None
+    if op_t is None or isinstance(k, bool) or not isinstance(k, int):
+        return None
+    exists = _EXISTS_FORMS.get((op_t, k))
+    if exists is None:
+        return None
+    zero = ast.Constant(value=0)
+    return [(ast.Gt if exists else ast.LtE, count_expr, zero)]
+
+
+_COUNT_PAIR_OPS = (ast.Lt, ast.LtE, ast.Gt, ast.GtE)
+
+
+def _count_pair_constraint(test: ast.Compare, operands: list[ast.AST],
+                           source_paths_fn: Callable[[ast.AST], set[str] | None] | None,
+                           ) -> list[tuple[type[ast.cmpop], ast.AST, ast.AST]] | None:
+    """`len(G1) <op> len(G2)` over two disjoint grounded containers ("which has more rows").
+
+    Two non-negative, unbounded-above counts can always land on either side of an order comparison,
+    so both outcomes stay reachable.  Equality is not a winner test and is refused, as is any pair
+    sharing an origin.  `_goal_choice_ifexp_valid` refuses trees mixing these with count-vs-constant
+    existence guards, whose 0 floor the SAT keys cannot see.
+    """
+    if len(test.ops) != 1 or not isinstance(test.ops[0], _COUNT_PAIR_OPS) or source_paths_fn is None:
+        return None
+    left, right = operands
+    if ast.dump(left, include_attributes=False) == ast.dump(right, include_attributes=False):
+        return None
+    lp, rp = source_paths_fn(left.args[0]), source_paths_fn(right.args[0])
+    if not lp or not rp:
+        return None
+    for a in lp:
+        for b in rp:
+            if a == b or a.startswith(b + ".") or b.startswith(a + "."):
+                return None
+    return [(type(test.ops[0]), left, right)]
+
+
+def _is_count_pair(constraint: tuple[type[ast.cmpop], ast.AST, ast.AST]) -> bool:
+    return all(isinstance(side, ast.Call) and isinstance(side.func, ast.Name) and side.func.id == "len"
+               for side in constraint[1:])
+
+
+def _collect_guard_constraints(
+    test: ast.AST,
+    names: dict[str, str],
+    source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None,
+    const_inputs: dict[str, Any] | None = None,
+    container_inputs: frozenset[str] = frozenset(),
+) -> list[tuple[type[ast.cmpop], ast.AST, ast.AST]] | None:
+    """Flatten a guard in grammar `Compare | UnaryOp(not single-op Compare) | BoolOp(and)` to atomic constraints."""
+    if isinstance(test, ast.BoolOp) and isinstance(test.op, ast.And):
+        if not test.values:
+            return None
+        out: list[tuple[type[ast.cmpop], ast.AST, ast.AST]] = []
+        for sub in test.values:
+            part = _collect_guard_constraints(sub, names, source_paths_fn, const_inputs, container_inputs)
+            if part is None:
+                return None
+            out.extend(part)
+        return out
+    if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
+        if not isinstance(test.operand, ast.Compare) or len(test.operand.ops) != 1:
+            return None
+        part = _collect_guard_constraints(test.operand, names, source_paths_fn, const_inputs, container_inputs)
+        if not part:
+            return None
+        neg_op = _NEGATED_CMP_OP.get(part[0][0])
+        if neg_op is None:
+            return None
+        return [(neg_op, part[0][1], part[0][2])]
+    if not isinstance(test, ast.Compare) or not test.ops or len(test.ops) != len(test.comparators):
+        return None
+    if not _guard_has_grounded_input(test, names):
+        return None
+    operands = [test.left, *test.comparators]
+    operand_kinds: list[str] = []
+    for expr in operands:
+        cval = _const_comparable_val(expr, names, const_inputs)
+        if cval is not None:
+            if cval[0] == "invalid":
+                return None
+            operand_kinds.append("const")
+            continue
+        okind = _grounded_operand_kind(expr, names, const_inputs, source_paths_fn, container_inputs)
+        if okind is None:
+            return None
+        operand_kinds.append(okind)
+    # `date_iso(...)` and `days_between(...)`/`date_diff_days(...)` are allowed ONLY in homogeneous
+    # comparisons where every operand in the Compare has that exact same kind (never mixed with
+    # constants, unconstrained variables, or other typed calls).
+    for special in ("date_iso", "date_diff"):
+        if special in operand_kinds and any(k != special for k in operand_kinds):
+            return None
+    if operand_kinds == ["count", "count"]:
+        return _count_pair_constraint(test, operands, source_paths_fn)
+    if "count" in operand_kinds:
+        return _existence_guard_constraint(test, operands, operand_kinds, names, const_inputs)
+    constraints: list[tuple[type[ast.cmpop], ast.AST, ast.AST]] = []
+    for op, left_expr, right_expr in zip(test.ops, operands, operands[1:]):
+        op_t = type(op)
+        if op_t not in _NEGATED_CMP_OP:
+            return None
+        if ast.dump(left_expr, include_attributes=False) == ast.dump(right_expr, include_attributes=False):
+            return None
+        if source_paths_fn is not None:
+            lp = source_paths_fn(left_expr)
+            rp = source_paths_fn(right_expr)
+            if lp and rp and lp == rp:
+                return None
+        # `a >= max([a, b])` / `a <= min([a, b])` is decided by construction: no aggregate element may be its peer.
+        for agg, peer in ((left_expr, right_expr), (right_expr, left_expr)):
+            if (isinstance(agg, ast.Call) and isinstance(agg.func, ast.Name) and agg.func.id in ("max", "min")
+                    and agg.args and isinstance(agg.args[0], (ast.List, ast.Tuple))):
+                peer_dump = ast.dump(peer, include_attributes=False)
+                peer_paths = source_paths_fn(peer) if source_paths_fn is not None else None
+                for elt in agg.args[0].elts:
+                    if ast.dump(elt, include_attributes=False) == peer_dump:
+                        return None
+                    if peer_paths and source_paths_fn is not None and source_paths_fn(elt) == peer_paths:
+                        return None
+        constraints.append((op_t, left_expr, right_expr))
+    return constraints
+
+
+def _python_numeric_gap(va: int | float, vb: int | float, cap: int) -> int | None:
+    """Exact max strict `<` steps from va to vb across Python `int | float` (va < vb), or None if > cap."""
+    vals: set[int | float] = set()
+    lo_i = math.floor(va) + 1
+    hi_i = math.ceil(vb) - 1
+    if hi_i >= lo_i:
+        if hi_i - lo_i + 1 >= cap:
+            return None
+        for k in range(lo_i, hi_i + 1):
+            vals.add(k)
+    try:
+        fa = float(va)
+    except OverflowError:
+        # Both endpoints beyond finite float range (if they straddled it, integer count >= cap already returned None).
+        return len(vals) + 1
+    if not math.isfinite(fa):
+        return len(vals) + 1
+    cur = fa if fa > va else math.nextafter(fa, math.inf)
+    while cur < vb and math.isfinite(cur):
+        vals.add(cur)
+        if len(vals) >= cap:
+            return None
+        nxt = math.nextafter(cur, math.inf)
+        if nxt == cur:
+            break
+        cur = nxt
+    return len(vals) + 1
+
+
+def _constraints_satisfiable_for_keys(
+    constraints: list[tuple[type[ast.cmpop], Any, Any, Any, Any]],
+    _neq_depth: int = 0,
+) -> bool:
+    """Exact satisfiability check for a conjunction of linear-order/equality constraints over unconstrained
+    Python scalar variables (`int | float | str | None`) and concrete scalar constants.
+
+    Uses Floyd-Warshall over difference constraints (`<` weight -1, `<=` weight 0, `==` weight 0 both ways),
+    domain compatibility across connected components, exact Python string (`""` min, `s + "\\x00"*k` gap)
+    and numeric (`int | float` via `math.nextafter`) finite gaps, and recursive `!=` splitting into
+    `(u < v) OR (u > v)`.
+    """
+    node_ids: dict[Any, int] = {}
+    node_consts: dict[int, Any] = {}
+
+    def _nid(key: Any, const_val: Any) -> int:
+        idx = node_ids.get(key)
+        if idx is None:
+            idx = len(node_ids)
+            node_ids[key] = idx
+        if const_val is not None and idx not in node_consts:
+            node_consts[idx] = const_val
+        return idx
+
+    edges: list[tuple[int, int, int]] = []
+    order_edges: list[tuple[int, int]] = []
+    neq_pairs: list[tuple[int, int]] = []
+
+    for op_t, lk, rk, lconst, rconst in constraints:
+        u = _nid(lk, lconst)
+        v = _nid(rk, rconst)
+        if op_t is ast.Lt:
+            edges.append((u, v, -1))
+            order_edges.append((u, v))
+        elif op_t is ast.LtE:
+            edges.append((u, v, 0))
+            order_edges.append((u, v))
+        elif op_t is ast.Gt:
+            edges.append((v, u, -1))
+            order_edges.append((v, u))
+        elif op_t is ast.GtE:
+            edges.append((v, u, 0))
+            order_edges.append((v, u))
+        elif op_t is ast.Eq:
+            edges.append((u, v, 0))
+            edges.append((v, u, 0))
+        elif op_t is ast.NotEq:
+            neq_pairs.append((u, v))
+        else:
+            return False
+
+    n = len(node_ids)
+    if n == 0:
+        return True
+
+    # Union-Find over order/equality-linked nodes to enforce domain compatibility.
+    parent = list(range(n))
+
+    def _find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def _union(a: int, b: int) -> None:
+        ra, rb = _find(a), _find(b)
+        if ra != rb:
+            parent[ra] = rb
+
+    for u, v, _w in edges:
+        _union(u, v)
+
+    comp_domains: dict[int, set[str]] = {}
+    comp_ordered: set[int] = {_find(u) for u, _v in order_edges}
+    for idx, (_, val) in node_consts.items():
+        dom = "none" if val is None else ("str" if isinstance(val, str) else "num")
+        comp_domains.setdefault(_find(idx), set()).add(dom)
+    for root, doms in comp_domains.items():
+        if len(doms) > 1:
+            return False
+        if "none" in doms and root in comp_ordered:
+            return False
+
+    # In Python `str`, `""` is the global minimum and `s + "\x00"*k` has exact gap `k` above `s`.
+    str_comps = {root for root, doms in comp_domains.items() if doms == {"str"}}
+    comp_empty_node: dict[int, int] = {}
+    for idx, (_, val) in list(node_consts.items()):
+        if isinstance(val, str) and val == "":
+            comp_empty_node[_find(idx)] = idx
+    for root in str_comps:
+        has_null_only = any(
+            _find(idx) == root and isinstance(val, str) and all(ch == "\x00" for ch in val)
+            for idx, (_, val) in node_consts.items()
+        )
+        if has_null_only and root not in comp_empty_node:
+            v_idx = len(node_ids)
+            node_ids[("__virtual_empty_str__", root)] = v_idx
+            node_consts[v_idx] = ("const", "")
+            parent.append(root)
+            comp_empty_node[root] = v_idx
+            n += 1
+
+    INF = 10**9
+    dist = [[0 if i == j else INF for j in range(n)] for i in range(n)]
+    for u, v, w in edges:
+        if w < dist[u][v]:
+            dist[u][v] = w
+
+    for root, empty_idx in comp_empty_node.items():
+        for i in range(n):
+            if _find(i) == root and 0 < dist[empty_idx][i]:
+                dist[empty_idx][i] = 0
+
+    const_items = list(node_consts.items())
+    for idx_a, (u, (_, va)) in enumerate(const_items):
+        for v, (_, vb) in const_items[idx_a + 1:]:
+            if isinstance(va, (int, float)) and isinstance(vb, (int, float)):
+                if va < vb:
+                    if -1 < dist[u][v]:
+                        dist[u][v] = -1
+                    gap = _python_numeric_gap(va, vb, n + 1)
+                    if gap is not None and gap < dist[v][u]:
+                        dist[v][u] = gap
+                elif va > vb:
+                    if -1 < dist[v][u]:
+                        dist[v][u] = -1
+                    gap = _python_numeric_gap(vb, va, n + 1)
+                    if gap is not None and gap < dist[u][v]:
+                        dist[u][v] = gap
+                else:
+                    if 0 < dist[u][v]:
+                        dist[u][v] = 0
+                    if 0 < dist[v][u]:
+                        dist[v][u] = 0
+            elif isinstance(va, str) and isinstance(vb, str):
+                if va < vb:
+                    if -1 < dist[u][v]:
+                        dist[u][v] = -1
+                    if vb.startswith(va):
+                        suffix = vb[len(va):]
+                        if suffix and all(ch == "\x00" for ch in suffix):
+                            gap = len(suffix)
+                            if gap < dist[v][u]:
+                                dist[v][u] = gap
+                elif va > vb:
+                    if -1 < dist[v][u]:
+                        dist[v][u] = -1
+                    if va.startswith(vb):
+                        suffix = va[len(vb):]
+                        if suffix and all(ch == "\x00" for ch in suffix):
+                            gap = len(suffix)
+                            if gap < dist[u][v]:
+                                dist[u][v] = gap
+                else:
+                    if 0 < dist[u][v]:
+                        dist[u][v] = 0
+                    if 0 < dist[v][u]:
+                        dist[v][u] = 0
+            elif va is None and vb is None:
+                if 0 < dist[u][v]:
+                    dist[u][v] = 0
+                if 0 < dist[v][u]:
+                    dist[v][u] = 0
+            else:
+                neq_pairs.append((u, v))
+
+    def _floyd_ok(mat: list[list[int]]) -> bool:
+        for k in range(n):
+            dk = mat[k]
+            for i in range(n):
+                dik = mat[i][k]
+                if dik >= INF:
+                    continue
+                di = mat[i]
+                for j in range(n):
+                    if dk[j] < INF:
+                        cand = dik + dk[j]
+                        if cand < di[j]:
+                            di[j] = cand
+            if any(mat[i][i] < 0 for i in range(n)):
+                return False
+        return True
+
+    if not _floyd_ok(dist):
+        return False
+
+    split_indices: list[int] = []
+    for c_idx, (op_t, lk, rk, _lc, _rc) in enumerate(constraints):
+        if op_t is not ast.NotEq:
+            continue
+        u, v = node_ids[lk], node_ids[rk]
+        if dist[u][v] <= 0 and dist[v][u] <= 0:
+            return False
+        ru, rv = _find(u), _find(v)
+        dom_u = comp_domains.get(ru, set())
+        dom_v = comp_domains.get(rv, set())
+        if ru == rv:
+            if "none" in dom_u:
+                return False
+            split_indices.append(c_idx)
+        elif dom_u and dom_v and dom_u == dom_v and dom_u != {"none"}:
+            split_indices.append(c_idx)
+
+    if not split_indices:
+        return True
+    if _neq_depth + len(split_indices) > 6:
+        return False
+
+    first_idx = split_indices[0]
+    _op, lk, rk, lc, rc = constraints[first_idx]
+    for replacement_op in (ast.Lt, ast.Gt):
+        nxt_constraints = list(constraints)
+        nxt_constraints[first_idx] = (replacement_op, lk, rk, lc, rc)
+        if _constraints_satisfiable_for_keys(nxt_constraints, _neq_depth=_neq_depth + 1):
+            return True
+    return False
+
+
+def _constraints_are_satisfiable(
+    constraints: list[tuple[type[ast.cmpop], ast.AST, ast.AST]],
+    source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None,
+    names: dict[str, str] | None = None,
+    const_inputs: dict[str, Any] | None = None,
+) -> bool:
+    ast_items = []
+    for op_t, le, re_ in constraints:
+        lc = _const_comparable_val(le, names, const_inputs)
+        rc = _const_comparable_val(re_, names, const_inputs)
+        if (lc is not None and lc[0] == "invalid") or (rc is not None and rc[0] == "invalid"):
+            return False
+        ast_items.append((op_t, ast.dump(le, include_attributes=False), ast.dump(re_, include_attributes=False), lc, rc))
+    if not _constraints_satisfiable_for_keys(ast_items):
+        return False
+    if source_paths_fn is not None:
+        origin_items = []
+        for op_t, le, re_ in constraints:
+            lc = _const_comparable_val(le, names, const_inputs)
+            rc = _const_comparable_val(re_, names, const_inputs)
+            lp = source_paths_fn(le)
+            rp = source_paths_fn(re_)
+            lk = ("origin", frozenset(lp)) if lp else ("ast", ast.dump(le, include_attributes=False))
+            rk = ("origin", frozenset(rp)) if rp else ("ast", ast.dump(re_, include_attributes=False))
+            origin_items.append((op_t, lk, rk, lc, rc))
+        if not _constraints_satisfiable_for_keys(origin_items):
+            return False
+    return True
+
+
+def _guard_is_nontrivial_comparison(test: ast.AST, names: dict[str, str],
+                                    source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None,
+                                    const_inputs: dict[str, Any] | None = None) -> bool:
+    """Validate guard boolean grammar strictly and prove satisfiability of its comparison constraints."""
+    constraints = _collect_guard_constraints(test, names, source_paths_fn, const_inputs)
+    if not constraints:
+        return False
+    return _constraints_are_satisfiable(constraints, source_paths_fn, names, const_inputs)
+
+
+def _goal_choice_ifexp_valid(node: ast.IfExp, names: dict[str, str], goal_text: str,
+                             source_paths_fn: Callable[[ast.AST], set[str] | None] | None = None,
+                             const_inputs: dict[str, Any] | None = None,
+                             container_inputs: frozenset[str] = frozenset()) -> bool:
+    """Structural floor for inheriting evidence into a planner-written goal-enumerated label choice."""
+    if not _goal_choice_branches_valid(node, goal_text):
+        return False
+
+    # Verify every terminal branch is reachable along its actual true/false guard path in the IfExp tree.
+    def _branch_reachable(false_lists: list[list[tuple[type[ast.cmpop], ast.AST, ast.AST]]],
+                          true_required: list[tuple[type[ast.cmpop], ast.AST, ast.AST]]) -> bool:
+        if not false_lists:
+            return _constraints_are_satisfiable(true_required, source_paths_fn, names, const_inputs)
+        if len(false_lists) > 6 or any(len(pl) > 8 for pl in false_lists):
+            return False
+
+        def _dfs(idx: int, acc: list[tuple[type[ast.cmpop], ast.AST, ast.AST]]) -> bool:
+            if idx == len(false_lists):
+                return _constraints_are_satisfiable(acc, source_paths_fn, names, const_inputs)
+            for op_t, le, re_ in false_lists[idx]:
+                neg_op = _NEGATED_CMP_OP.get(op_t)
+                if neg_op is None:
+                    continue
+                nxt = [*acc, (neg_op, le, re_)]
+                if _constraints_are_satisfiable(nxt, source_paths_fn, names, const_inputs) and _dfs(idx + 1, nxt):
+                    return True
+            return False
+
+        return _dfs(0, list(true_required))
+
+    guard_count = 0
+    all_constraints: list[tuple[type[ast.cmpop], ast.AST, ast.AST]] = []
+
+    def _walk_ifexp(
+        expr: ast.AST,
+        true_acc: list[tuple[type[ast.cmpop], ast.AST, ast.AST]],
+        false_acc: list[list[tuple[type[ast.cmpop], ast.AST, ast.AST]]],
+    ) -> bool:
+        nonlocal guard_count
+        if isinstance(expr, ast.IfExp):
+            guard_count += 1
+            if guard_count > 6:
+                return False
+            constraints = _collect_guard_constraints(expr.test, names, source_paths_fn, const_inputs, container_inputs)
+            if not constraints or len(constraints) > 8 or not _constraints_are_satisfiable(constraints, source_paths_fn, names, const_inputs):
+                return False
+            all_constraints.extend(constraints)
+            return (
+                _walk_ifexp(expr.body, [*true_acc, *constraints], false_acc)
+                and _walk_ifexp(expr.orelse, true_acc, [*false_acc, constraints])
+            )
+        return _branch_reachable(false_acc, true_acc)
+
+    if not _walk_ifexp(node, [], []):
+        return False
+    pairs = [c for c in all_constraints if _is_count_pair(c)]
+    if pairs:
+        # Count pairs are only reachable-complete among themselves: any other constraint touching a count
+        # (an existence floor, a constant bound) could make a branch dead without the SAT keys noticing.
+        count_dumps = {ast.dump(side, include_attributes=False) for c in pairs for side in c[1:]}
+        for c in all_constraints:
+            if c in pairs:
+                continue
+            if any(isinstance(side, ast.Call) and isinstance(side.func, ast.Name) and side.func.id == "len"
+                   or ast.dump(side, include_attributes=False) in count_dumps for side in c[1:]):
+                return False
+    return True
+
+
+class _CompassProvenanceEvaluator(_ProvenanceEvaluator):
+    """Compass provenance evaluator with a strictly validated goal-enumerated choice fallback."""
+
+    def __init__(self, *args, container_inputs: frozenset[str] = frozenset(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self._container_inputs = frozenset(container_inputs)
+
+    def _ifexp_shape(self, node: ast.IfExp) -> Any:
+        tests, terminals = _ProvenanceEvaluator._conditional_parts(node)
+        is_goal_choice = _goal_choice_branches_valid(node, self.goal_text)
+        has_cmp_or_bool_guard = any(
+            isinstance(sub, (ast.Compare, ast.BoolOp))
+            for test in tests
+            for sub in ast.walk(test)
+        )
+        # Apply satisfiability and branch-reachability validation BEFORE accepting inherited
+        # grounding for goal-enumerated string choices with comparison/boolean guards.
+        if is_goal_choice and has_cmp_or_bool_guard:
+            if not _goal_choice_ifexp_valid(node, self.names, self.goal_text, self._source_paths, self.inputs, self._container_inputs):
+                return "U"
+        shaped = super()._ifexp_shape(node)
+        if _shape_grounded(shaped):
+            return shaped
+        # This fallback may never widen entity contestant/origin rules. For pure entity labels
+        # ("Alpha Prime" vs "Beta Prime"), strict contestant validation remains mandatory; for
+        # explicit goal-enumerated interval/category labels (e.g. "1.2.3_to_1.2.8"), every branch
+        # must be a distinct verbatim goal option and every guard a nontrivial distinct-origin comparison.
+        if not is_goal_choice or not _goal_choice_ifexp_valid(node, self.names, self.goal_text, self._source_paths, self.inputs, self._container_inputs):
+            return shaped
+        strict_valid = self._valid_goal_label_if(node)
+        interval_labels = all(
+            isinstance(branch, ast.Constant)
+            and isinstance(branch.value, str)
+            and re.fullmatch(r"[A-Za-z0-9._-]+_to_[A-Za-z0-9._-]+", branch.value.strip()) is not None
+            for branch in terminals
+        )
+        entity_like_label = any(
+            re.search(r"[A-Za-z]", str(branch.value))
+            and not re.search(r"[0-9_]", str(branch.value))
+            and str(branch.value).strip().casefold() not in {"high", "higher", "low", "lower", "yes", "no", "true", "false"}
+            for branch in terminals
+            if isinstance(branch, ast.Constant)
+        )
+        # Status labels chosen by a validated existence guard ("present"/"absent" on a grounded listing) name no
+        # contestant entity, so there is nothing for the contestant binding check to bind them to.
+        existence_only = bool(tests) and all(
+            isinstance(test, ast.Compare) and len(test.ops) == 1
+            and any(isinstance(side, ast.Call) and isinstance(side.func, ast.Name) and side.func.id == "len"
+                    for side in (test.left, *test.comparators))
+            and any(isinstance(side, ast.Constant) for side in (test.left, *test.comparators))
+            for test in tests)
+        needs_strict = not existence_only and (
+            entity_like_label or (not interval_labels and self._requires_contestant_comparison_validation(node)))
+        if needs_strict and not strict_valid:
+            return shaped
+        terminal, guards, resolved = self._selected_conditional_terminal(node)
+        if not resolved or terminal is None or not isinstance(terminal, ast.Constant):
+            return shaped
+        guard_shapes = [self.shape(guard) for guard in guards]
+        if guard_shapes and all(_shape_grounded(shape) for shape in guard_shapes):
+            return _derive(guard_shapes)
+        return shaped
 
 
 def _response_parts(response: Any) -> tuple[str, Any, dict[str, Any]]:
@@ -1061,7 +2195,7 @@ class CompassEngine:
         session_factory: Callable | None = None,
         close_session: Callable | None = None,
         commit_approved: bool = False,
-        max_parallel: int = 3,
+        max_parallel: int = DEFAULT_MAX_PARALLEL,
         max_writes: int = 3,
         planner_timeout_s: float = 180.0,
         late_join_grace_s: float = _DEFAULT_LATE_JOIN_GRACE_S,
@@ -1111,6 +2245,7 @@ class CompassEngine:
         self._read_failure_fingerprints: set[str] = set()
         self._read_target_failure_counts: dict[str, int] = {}
         self._read_target_absent_keys: set[str] = set()
+        self._read_target_external_blocked_keys: set[str] = set()
         self._read_receipt_cache: dict[str, dict[str, Any]] = {}
         self._write_locks: dict[str, dict[str, Any]] = {}
         self._approval_override: dict[str, Any] | None = None
@@ -1168,6 +2303,15 @@ class CompassEngine:
         self._last_finish_refusal_reason: str | None = None
         self._last_refused_finish_fp: str | None = None
         self._finish_refusal_progress_mark = 0
+        self._current_goal_spec: GoalSpec | None = None
+        self._abstain_audit_attempts = 0
+        self._max_abstain_audits = 1
+        self._abstain_audit_active = False
+        self._abstain_audit_started_monotonic = 0.0
+        self._abstain_audit_deadline_monotonic = 0.0
+        self._abstain_audit_action_start = 0
+        self._abstain_audit_followup_turns = 0
+        self._abstain_audit_metadata: dict[str, Any] | None = None
         self._diagnostic_counts: dict[str, int] = {}
         self._unparameterisable_actions: set[tuple[str, str]] = set()
         self._replay_contract_validation = False
@@ -1179,6 +2323,7 @@ class CompassEngine:
         self._readonly_retries_used = 0
         self._readonly_retried_action_ids: set[str] = set()
         self._planner_retries_used = 0
+        self._adaptive_low_first_attempt = False
         self._blocked_hosts: set[str] = set()
         self._used_action_ids: set[str] = set()
         self._unaudited_physical_map = False
@@ -1190,12 +2335,98 @@ class CompassEngine:
         self._pool: ThreadPoolExecutor | None = None
         self._inflight: dict[Future, dict[str, Any]] = {}
         self.late_receipts: list[dict[str, Any]] = []
+        self._raw_final_texts: dict[int, str] = {}
+        self._prewarm_started = False
 
         # Host-driven interactive sessions are optional and independent of the planner-driven
         # run() path. One engine carries at most one interactive session at a time.
         self._interactive_state: dict[str, Any] | None = None
 
     # ------------------------------------------------------------------ public
+
+    def _turn1_automap_overlap_candidates(self, spec: GoalSpec) -> list[tuple[str, str]]:
+        """Explicit HTTPS goal URLs worth overlapping with the first planner call."""
+        if self.complete is not _default_complete or self.solve_step is not scriptgen.solve_step:
+            return []
+        if not self._registry_uses_verified_readonly_automap() or external_commit_intent(spec.goal):
+            return []
+        operator_hosts = self._active_operator_hosts()
+        scope = self._granted_scope
+        candidates: list[tuple[str, str]] = []
+        seen: set[str] = set()
+        for match in _GOAL_URL_RE.finditer(spec.goal or ""):
+            url = match.group(0).rstrip(".,;:!?")
+            if not url.casefold().startswith("https://"):
+                continue
+            try:
+                host = canonical_site(urlparse(url).netloc)
+            except (TypeError, ValueError):
+                continue
+            if host in seen or not operator_host_allowed(host, operator_hosts):
+                continue
+            probe = CompassAction(type="ensure_map", id="turn1-automap-probe", host=host, start_url=url)
+            probe_payload = probe.to_dict()
+            probe_payload.update({"host": host, "site": host, "start_url": url})
+            if scope is not None and check_scope(probe_payload, scope):
+                continue
+            try:
+                report = self.registry.inspect_site(host, refresh=True, allowed_hosts=operator_hosts)
+            except Exception:  # noqa: BLE001 - local inspection failure means no speculative network work
+                continue
+            if report.mapped:
+                continue
+            seen.add(host)
+            candidates.append((host, url))
+            if len(candidates) >= 2:
+                break
+        return candidates
+
+    def _start_turn1_automap_overlap(self, spec: GoalSpec) -> list[Future]:
+        """Start bounded, tracked first-contact mapping/prewarm work beside planner Turn 1."""
+        futures: list[Future] = []
+        operator_hosts = self._active_operator_hosts()
+        for host, url in self._turn1_automap_overlap_candidates(spec):
+            def overlap_job(host: str = host, url: str = url) -> None:
+                try:
+                    self._prewarm_started = True
+                    runtime.prewarm_worker()
+                except Exception:  # noqa: BLE001 - prewarm is opportunistic
+                    pass
+                try:
+                    self.registry.ensure_map(host, url, allowed_hosts=operator_hosts)
+                except Exception:  # noqa: BLE001 - the planner's explicit ensure_map remains authoritative
+                    pass
+
+            try:
+                futures.append(self._submit_tracked(overlap_job, f"turn-1 prewarm/automap {host}", check_deadline=False))
+            except DeadlineExceeded:
+                break
+        return futures
+
+    def _join_turn1_automap_overlap(self, futures: list[Future]) -> None:
+        """Join speculative Turn-1 work before any planned action can execute."""
+        for future in futures:
+            try:
+                remaining = (self._deadline - time.monotonic()) if self._deadline is not None else None
+                timeout = max(0.0, min(2.0, remaining)) if remaining is not None else 2.0
+                future.result(timeout=timeout)
+            except FutureTimeoutError:
+                continue  # keep running future tracked in self._inflight for _stop_and_join_workers
+            except Exception:  # noqa: BLE001 - speculative work is best-effort and carries no evidence
+                pass
+            if future.done():
+                self._settle(future)
+        if futures and self._prewarm_started:
+            wait_prewarm = getattr(runtime, "wait_prewarm", None)
+            if callable(wait_prewarm):
+                remaining = (self._deadline - time.monotonic()) if self._deadline is not None else None
+                timeout = max(0.0, min(2.0, remaining)) if remaining is not None else 2.0
+                try:
+                    finished = wait_prewarm(timeout=timeout)
+                except Exception:  # noqa: BLE001 - best-effort prewarm join
+                    finished = True
+                if finished is not False:
+                    self._prewarm_started = False
 
     def run(self, goal: GoalSpec | str) -> CompassResult:
         """Run one goal to a terminal result.
@@ -1234,14 +2465,22 @@ class CompassEngine:
                 tracker.start_turn()
                 self._turn_index = tracker.turns
                 self._unlock_writes_for_new_turn()
+                overlap_futures = self._start_turn1_automap_overlap(spec) if tracker.turns == 1 else []
                 try:
-                    actions = self._plan(spec)
+                    try:
+                        actions = self._plan(spec)
+                    finally:
+                        self._join_turn1_automap_overlap(overlap_futures)
                 except DeadlineExceeded:
                     raise
                 except Exception as e:  # noqa: BLE001 - provider/parse failure becomes a bounded run result
                     if self._time_expired():
                         raise DeadlineExceeded(self._timeout_reason()) from e
                     if isinstance(e, (StopIteration, IndexError)) and self._last_finish_refusal_reason:
+                        audited = self._run_abstain_audit(self._last_finish_refusal_reason)
+                        if audited is not None:
+                            audited.latency_s = time.perf_counter() - started
+                            return audited
                         result = self._make_result(status="abstained", result=None,
                                                    reason=self._last_finish_refusal_reason,
                                                    latency_s=time.perf_counter() - started)
@@ -1326,6 +2565,10 @@ class CompassEngine:
         self._reset_run_state(commit_approved=spec.commit_approved, approved_commit_count=spec.approved_commit_count)
         self._plan_trust_domain = trust_domain
         self._max_finish_repairs = spec.max_finish_repairs
+        self._current_goal_spec = spec
+        self._max_abstain_audits = int(spec.max_abstain_audits)
+        if os.environ.get("ATLAS_ABSTAIN_AUDITOR", "1").strip().casefold() in {"0", "false", "no", "off"}:
+            self._max_abstain_audits = 0
         self._run_started_epoch = int(time.time())
         self._goal_text = spec.goal
         budgets = Budgets(
@@ -1350,7 +2593,7 @@ class CompassEngine:
 
     def _cleanup_execution_state(self, result: CompassResult | None) -> int:
         """Join workers, close browser sessions, and annotate a terminal result exactly once."""
-        unjoined = self._stop_and_join_workers() if self._inflight else 0
+        unjoined = self._stop_and_join_workers() if (self._inflight or self._prewarm_started) else 0
         self._close_sessions()
         self._shutdown_pool(wait=unjoined == 0)
         if result is not None:
@@ -1625,6 +2868,9 @@ class CompassEngine:
             entries.append(("visited_urls", url))
         for url in list(public.get("redirect_chain") or []) + list(evidence.get("redirect_chain") or []):
             entries.append(("redirect_chain", url))
+        for url in (list(public.get("operator_scope_violation_urls") or [])
+                    + list(evidence.get("operator_scope_violation_urls") or [])):
+            entries.append(("visited_urls", url))
         return self._operator_check_values(entries, hosts)
 
     def _discard_operator_crossing_receipt(self, public: dict[str, Any], violation: str) -> None:
@@ -1919,6 +3165,88 @@ class CompassEngine:
             versions[host] = store.active_version(host)
         return versions
 
+    def _maybe_save_partial_leaf_specs(self) -> None:
+        """Persist verified read-only leaf-step specs even when the run did not complete.
+
+        Full plan records only exist for completed grounded runs. A failed or abstained run can still
+        leave verified leaf steps whose scripts sit in the exact script cache; on a later attempt of
+        this exact goal the planner is shown the specs and can re-emit a leaf verbatim, so exact replay
+        re-verifies the live page with zero leaf model calls instead of paying for a fresh write plus
+        verification. Strictly additive: nothing is ever trusted without re-execution and re-verification,
+        and the same write/audit gates as full plan saving apply.
+        """
+        try:
+            if not self._plan_reuse_enabled or self._plan_reuse_key is None:
+                return
+            if self._run_contains_write_step():
+                return
+            if any(self._receipt_write_or_audit_unsafe(receipt) for receipt in self.receipts):
+                return
+            if any(not audit.get("clean") for audit in self._leaf_attempt_audits):
+                return
+            specs: list[dict[str, Any]] = []
+            for trace in self.traces:
+                if trace.action_type != "run_step" or not isinstance(trace.action, dict):
+                    continue
+                if trace.status != "ok":
+                    continue
+                receipt = trace.receipt if isinstance(trace.receipt, dict) else {}
+                if receipt.get("verified") is not True or not receipt.get("ok"):
+                    continue
+                effect = str(receipt.get("effect_class") or trace.action.get("effect_class") or "read_only")
+                kind = str(trace.action.get("task_kind") or "extract_value")
+                if kind == "mutate" or effect != "read_only":
+                    continue
+                payload = self._canonical_action_payload(trace.action)
+                if payload is None:
+                    continue
+                spec = {key: payload[key] for key in
+                        ("type", "task", "site", "start_url", "task_kind", "effect_class",
+                         "output_schema", "postcondition", "answer_format", "session", "auth_state")
+                        if payload.get(key) not in (None, [], {})}
+                spec["type"] = "run_step"
+                if spec.get("task") and spec.get("start_url"):
+                    specs.append(spec)
+            if not specs:
+                return
+            plan_cache.save_partial(self._plan_reuse_key, specs)
+        except Exception:  # noqa: BLE001 - strictly an optimization, never affects the run
+            return
+
+    def _reusable_partial_leaf_specs(self) -> list[dict[str, Any]]:
+        """Verified leaf specs from earlier attempts of this exact goal/scope, for planner reuse."""
+        try:
+            key_marker = plan_cache.key_digest(self._plan_reuse_key) if self._plan_reuse_key else None
+        except Exception:  # noqa: BLE001
+            return []
+        cached = getattr(self, "_partial_leaf_specs_memo", None)
+        if isinstance(cached, tuple) and cached[0] == key_marker:
+            return list(cached[1])
+        specs: list[dict[str, Any]] = []
+        try:
+            if key_marker and self._plan_reuse_enabled and self._plan_reuse_status != "hit":
+                record = plan_cache.load_partial(self._plan_reuse_key)
+                for spec in (record or {}).get("leaf_specs") or []:
+                    if not isinstance(spec, dict):
+                        continue
+                    # Defense in depth: never suggest a writable or unverifiable leaf shape, whatever
+                    # earlier code or a hand-edited cache file stored.
+                    if str(spec.get("task_kind") or "extract_value") == "mutate":
+                        continue
+                    if str(spec.get("effect_class") or "read_only") != "read_only":
+                        continue
+                    if not spec.get("task") or not spec.get("start_url"):
+                        continue
+                    specs.append({key: spec[key] for key in
+                                  ("task", "site", "start_url", "task_kind", "output_schema",
+                                   "postcondition", "answer_format")
+                                  if spec.get(key) not in (None, [], {})})
+        except Exception:  # noqa: BLE001
+            specs = []
+        specs = specs[:8]
+        self._partial_leaf_specs_memo = (key_marker, specs)
+        return list(specs)
+
     def _maybe_save_plan_record(self) -> None:
         """Persist the verified evidence chain and expose why a completed run was cacheable."""
         self._plan_save_ineligibility = None
@@ -2069,28 +3397,49 @@ class CompassEngine:
                     rec_for_create = self.values.get(parsed.id) or {}
                     created = rec_for_create.get("action") if isinstance(rec_for_create.get("action"), dict) else {}
                     created_action_id = str(created.get("action_id") or "")
-                    if not created_action_id:
-                        self._plan_save_ineligibility = "create_action_not_callable"
-                        return False
-                    converted = {
-                        "type": "call_action",
-                        "id": parsed.id,
-                        "action_id": created_action_id,
-                        "params": copy.deepcopy(parsed.params or self._create_action_params.get(parsed.id) or {}),
-                        "task_kind": "extract_value",
-                        "effect_class": "read_only",
-                    }
-                    created_sig = created.get("signature") if isinstance(created.get("signature"), dict) else {}
-                    if isinstance(created_sig.get("param_aliases"), dict) and created_sig.get("param_aliases"):
-                        converted["param_aliases"] = copy.deepcopy(created_sig["param_aliases"])
-                        converted["fixed_params"] = copy.deepcopy(created_sig.get("fixed_params") or {})
-                    converted["contract_key"] = str(created_sig.get("contract_key") or "")
-                    if parsed.auth_state:
-                        # The auth-qualified action_id alone is not enough: call_action validates that
-                        # its explicit auth_state agrees with that key before execution.
-                        converted["auth_state"] = parsed.auth_state
-                    if payload.get("depends_on"):
-                        converted["depends_on"] = list(payload.get("depends_on") or [])
+                    if created_action_id:
+                        created_sig = created.get("signature") if isinstance(created.get("signature"), dict) else {}
+                        declared_params = parsed.params or self._create_action_params.get(parsed.id) or {}
+                        converted = {
+                            "type": "call_action",
+                            "id": parsed.id,
+                            "action_id": created_action_id,
+                            "params": _created_action_call_params(created_sig, declared_params),
+                            "task_kind": "extract_value",
+                            "effect_class": "read_only",
+                        }
+                        if isinstance(created_sig.get("param_aliases"), dict) and created_sig.get("param_aliases"):
+                            converted["param_aliases"] = copy.deepcopy(created_sig["param_aliases"])
+                            converted["fixed_params"] = copy.deepcopy(created_sig.get("fixed_params") or {})
+                        converted["contract_key"] = str(created_sig.get("contract_key") or "")
+                        if parsed.auth_state:
+                            # The auth-qualified action_id alone is not enough: call_action validates that
+                            # its explicit auth_state agrees with that key before execution.
+                            converted["auth_state"] = parsed.auth_state
+                        if payload.get("depends_on"):
+                            converted["depends_on"] = list(payload.get("depends_on") or [])
+                    else:
+                        # A fresh read is cacheable only through the leaf's explicit record-identity
+                        # contract. Compass deliberately does not infer identity from URLs or page text.
+                        receipt_probe = trace.receipt if isinstance(trace.receipt, dict) else {}
+                        expected_params = copy.deepcopy(self._create_action_params.get(parsed.id) or parsed.params or {})
+                        pinned_identity = plan_cache.validate_record_identity(
+                            receipt_probe.get("record_identity"),
+                            expected_params=expected_params,
+                            final_url=receipt_probe.get("final_url"),
+                        )
+                        if pinned_identity is None:
+                            self._plan_save_ineligibility = "create_action_not_callable"
+                            return False
+                        if self._unaudited_physical_map:
+                            self._plan_save_ineligibility = "unaudited_physical_map"
+                            return False
+                        converted = copy.deepcopy(payload)
+                        converted["type"] = "run_step"
+                        converted.pop("action_id", None)
+                        converted["fresh_read_replay"] = True
+                        converted["pinned_record_identity"] = copy.deepcopy(pinned_identity)
+                        converted["expected_params"] = copy.deepcopy(expected_params)
                     payload = converted
                     try:
                         parsed = CompassAction.from_dict(payload)
@@ -2237,13 +3586,29 @@ class CompassEngine:
             rewritten.append(action)
         return rewritten[:-1], rewritten[-1]
 
+    @staticmethod
+    def _fresh_read_record_identity_mismatch(action: CompassAction, public: dict[str, Any]) -> bool:
+        """Whether a replayed fresh read failed to re-prove the pinned leaf-owned record identity."""
+        if action.type != "run_step" or not isinstance(action.raw, dict) or action.raw.get("fresh_read_replay") is not True:
+            return False
+        expected_params = action.raw.get("expected_params")
+        if not isinstance(expected_params, dict) or not expected_params:
+            return True
+        public = public if isinstance(public, dict) else {}
+        return not plan_cache.record_identity_matches(
+            action.raw.get("pinned_record_identity"),
+            public.get("record_identity"),
+            expected_params=expected_params,
+            final_url=public.get("final_url"),
+        )
+
     def _replay_action_ok(self, action: CompassAction) -> bool:
         rec = self.values.get(action.id)
         if not isinstance(rec, dict) or rec.get("status") != "ok":
             return False
         if action.type in LEAF_ACTION_TYPES and rec.get("verified") is not True:
             return False
-        if action.type == "compute" and rec.get("grounded") is not True:
+        if action.type == "compute" and rec.get("error"):
             return False
         return True
 
@@ -2351,7 +3716,7 @@ class CompassEngine:
                                 "cached plan action rejected by server policy: " + policy_error,
                                 cache_invalid=False,
                             )
-                prepared_specs.update(self._execute_ready(ready, tracker, allow_same_host_parallel=True))
+                prepared_specs.update(self._execute_ready(ready, tracker))
                 executed_ids = {action.id for action in ready}
                 for action in ready:
                     spec = prepared_specs.get(action.id)
@@ -2367,6 +3732,19 @@ class CompassEngine:
                     if (public or self._replay_action_ok(action)) and self._receipt_replay_write_or_audit_unsafe(public):
                         raise PlanReplayError(
                             f"replayed read-only leaf {action.id} observed a write side effect or an incomplete request audit",
+                            action=action, spec=spec, receipt=public,
+                        )
+                # Astra round-3 ordering rule: every receipt in this parallel batch has passed the
+                # write/request-audit check above before any target-identity mismatch may fall back.
+                for action in ready:
+                    if action.type not in LEAF_ACTION_TYPES:
+                        continue
+                    trace = next((t for t in reversed(self.traces) if t.action_id == action.id), None)
+                    public = trace.receipt if trace is not None and isinstance(trace.receipt, dict) else {}
+                    if self._fresh_read_record_identity_mismatch(action, public):
+                        spec = prepared_specs.get(action.id)
+                        raise PlanReplayError(
+                            f"replayed fresh-read leaf {action.id} resolved to a different record; falling back to planning",
                             action=action, spec=spec, receipt=public,
                         )
                 for action in ready:
@@ -2420,6 +3798,9 @@ class CompassEngine:
             "_create_action_ids", "_create_action_params", "_create_action_prior_ids",
             "_create_action_prior_bindings",
             "_blocked_hosts",
+            "_read_target_external_blocked_keys",
+            "_read_target_absent_keys",
+            "_read_target_failure_counts",
         )
         data: dict[str, Any] = {}
         for name in names:
@@ -2642,6 +4023,16 @@ class CompassEngine:
         closer.join(timeout=max(0.0, grace_deadline - time.monotonic()))
         if closer.is_alive():
             self.errors.append("session close still running after the late-join grace cap")
+        if self._prewarm_started:
+            wait_prewarm = getattr(runtime, "wait_prewarm", None)
+            if callable(wait_prewarm):
+                try:
+                    finished = wait_prewarm(timeout=max(0.0, grace_deadline - time.monotonic()))
+                except Exception:  # noqa: BLE001
+                    finished = True
+                if finished is False:
+                    unjoined += 1
+                    self.errors.append("runtime prewarm worker still running after the late-join grace cap")
         return unjoined
 
     def _record_late(self, info: dict[str, Any], value: Any, error: str | None,
@@ -2750,9 +4141,17 @@ class CompassEngine:
         )
         if any(term in message for term in nonretryable):
             return False
-        if not self._planner_error_is_timeout(error):
+        retryable_first_adaptive = (
+            self._planner_retries_used == 0
+            and self._planner_attempts == 1
+            and isinstance(error, llm.CallFailed)
+            and self._adaptive_low_first_attempt
+        )
+        if not self._planner_error_is_timeout(error) and not retryable_first_adaptive:
             return False
-        if not getattr(diag, "auto_retry_readonly", False) or self._planner_retries_used >= 1:
+        if self._planner_retries_used >= 1:
+            return False
+        if not retryable_first_adaptive and not getattr(diag, "auto_retry_readonly", False):
             return False
         # In the absence of a separate planner-call knob, sanity_max_turns is also the physical
         # provider-call ceiling. A retry is new physical provider work, not a free part of the turn.
@@ -2788,6 +4187,29 @@ class CompassEngine:
             )
         return action
 
+    def _planner_model_for_call(self) -> Any:
+        """Adaptive first-turn effort for the default Sol planner configuration.
+
+        Turn 1 usually only emits the initial leaf/compute/finish skeleton, so low effort is enough.
+        Any physical retry or later turn uses the configured medium default. Explicit non-medium
+        effort choices and models with constrained effort support are never rewritten.
+        """
+        if os.environ.get("ATLAS_COMPASS_ADAPTIVE_EFFORT", "1").strip().casefold() in {"0", "false", "no", "off"}:
+            return self.compass_model
+        if self._planner_attempts:
+            return self.compass_model
+        try:
+            parsed = providers.parse_model_spec(self.compass_model)
+        except Exception:  # noqa: BLE001 - unknown planner specs pass through unchanged
+            return self.compass_model
+        if parsed.provider != "openai" or parsed.model not in ("gpt-6.1-sol", "gpt-6.2-sol"):
+            return self.compass_model
+        if (parsed.effort or "medium") != "medium":
+            return self.compass_model
+        if isinstance(self.compass_model, providers.ModelSpec):
+            return providers.ModelSpec(parsed.provider, parsed.model, "low")
+        return f"openai:{parsed.model}@low"
+
     def _plan(self, spec: GoalSpec) -> list[CompassAction]:
         if self._planner_attempts >= spec.sanity_max_turns:
             raise PlannerCallBudgetExceeded(
@@ -2797,11 +4219,21 @@ class CompassEngine:
         remaining = self._require_time("planner call")
         timeout_s = max(0.001, min(self.planner_timeout_s, remaining))
         remaining_attempts = max(1, int(spec.sanity_max_turns) - int(self._planner_attempts))
+        # Adaptive Turn-1 low effort is a probe of the first physical HTTP attempt only. Give that
+        # probe no internal retry budget; a retryable failure is retried by the planner retry path at
+        # the configured effort instead of silently repeating low-effort provider work.
+        call_model = self._planner_model_for_call()
+        model_is_low = (
+            (isinstance(call_model, providers.ModelSpec) and str(call_model.effort or "").casefold() == "low")
+            or "@low" in str(call_model).casefold()
+        )
+        adaptive_first_attempt = self._planner_attempts == 0 and model_is_low
+        self._adaptive_low_first_attempt = adaptive_first_attempt
         call_kwargs = {}
         if _callable_accepts_kwarg(self.complete, "max_attempts"):
-            call_kwargs["max_attempts"] = remaining_attempts
+            call_kwargs["max_attempts"] = 1 if adaptive_first_attempt else remaining_attempts
         try:
-            response = self.complete(self.compass_model, PLANNER_SYSTEM, prompt, json_schema=None,
+            response = self.complete(call_model, _planner_system_prompt(), prompt, json_schema=None,
                                      timeout_s=timeout_s, **call_kwargs)
         except Exception as e:
             # A failed call may still have sent (and been billed for) attempts: count them before giving up.
@@ -3003,6 +4435,75 @@ class CompassEngine:
             return "external"
         return None
 
+    @classmethod
+    def _receipt_user_action_cause(cls, receipt: dict[str, Any]) -> str | None:
+        """Typed human-action gate carried by one receipt (CAPTCHA/challenge/sign-in), or None.
+
+        Inspects only typed gate fields (`status`, `external`, `external_block_gate`,
+        `external_block`, and explicit challenge booleans) — never arbitrary error tracebacks.
+        """
+        if not isinstance(receipt, dict):
+            return None
+        status = str(receipt.get("status") or "").strip().casefold()
+        raw = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
+        texts: list[str] = []
+
+        def add_text(value: Any) -> None:
+            if isinstance(value, str) and value.strip():
+                texts.append(value.strip())
+
+        add_text(receipt.get("external"))
+        add_text(raw.get("external"))
+        for gate in (receipt.get("external_block_gate"), raw.get("external_block_gate")):
+            if isinstance(gate, dict):
+                add_text(gate.get("kind"))
+                add_text(gate.get("reason"))
+                for key in ("captcha_detected", "turnstile_detected", "human_verification_required"):
+                    if gate.get(key) is True:
+                        texts.append(key.replace("_", " "))
+        for container in (receipt.get("evidence"), raw.get("evidence")):
+            if not isinstance(container, dict):
+                continue
+            block = container.get("external_block")
+            if isinstance(block, dict):
+                add_text(block.get("kind"))
+                add_text(block.get("reason"))
+            for key in ("captcha_detected", "turnstile_detected", "human_verification_required"):
+                if container.get(key):
+                    texts.append(key.replace("_", " "))
+        combined = " ".join(texts)
+        if status != "needs_sign_in" and not _USER_ACTION_EXTERNAL_RE.search(combined):
+            return None
+        external_cause = cls._receipt_external_block_cause(receipt)
+        if external_cause and external_cause != "external":
+            return external_cause
+        first_gate = next((text for text in texts if text), None)
+        if first_gate:
+            return first_gate
+        if status == "needs_sign_in":
+            for error in receipt.get("errors") or []:
+                if isinstance(error, str) and error.strip():
+                    return error.strip()
+            return "sign-in required"
+        return external_cause or "user action required"
+
+    def _all_attempts_user_action_blocked(self) -> tuple[bool, str | None]:
+        """Whether every dispatched leaf attempt stopped at a human-only access gate."""
+        if not self.receipts or any(not isinstance(receipt, dict) for receipt in self.receipts):
+            return False, None
+        causes: list[str] = []
+        for receipt in self.receipts:
+            if receipt.get("ok") is True:
+                return False, None
+            cause = self._receipt_user_action_cause(receipt)
+            if cause is None:
+                return False, None
+            causes.append(cause)
+        if not causes:
+            return False, None
+        reason = next((cause for cause in causes if cause != "user action required"), causes[0])
+        return True, _clip_text(reason, 500)
+
     def _all_attempts_externally_blocked(self) -> tuple[bool, str | None]:
         """Whether every dispatched leaf attempt was externally blocked and none produced evidence."""
         if not self._blocked_hosts_bounded() or not self.receipts:
@@ -3138,14 +4639,22 @@ class CompassEngine:
         return json.dumps({"context_truncated": True, "observations_newest_last": [], "already_verified_facts": []})
 
     def _turn1_site_inventory(self, spec: GoalSpec) -> dict[str, Any]:
-        """Compact local host detail available before the first planner round-trip."""
+        """Compact local host detail available before the first planner round-trip.
+
+        ``inspect_site`` is a local store/catalog read by contract.  This preload never calls
+        ``ensure_map`` and never performs network I/O; it covers at most six explicitly in-scope
+        goal hosts and uses the anonymous key only (planner-selected auth states are not guessed).
+        """
         if self.planner_calls or self.traces:
             return {}
         inventory: dict[str, Any] = {}
-        for host in sorted(goal_hosts(spec.goal))[:16]:
+        scope = self._granted_scope
+        for host in sorted(goal_hosts(spec.goal))[:6]:
+            if (not self._reads_unrestricted and scope is not None and scope.hosts is not None
+                    and host not in scope.hosts):
+                continue
             try:
-                inspect_kwargs = {"refresh": True} if _callable_accepts_kwarg(self.registry.inspect_site, "refresh") else {}
-                report = self.registry.inspect_site(host, **inspect_kwargs)
+                report = self.registry.inspect_site(host)
                 if hasattr(report, "to_dict"):
                     body = report.to_dict()
                 elif isinstance(report, dict):
@@ -3154,6 +4663,7 @@ class CompassEngine:
                     body = {"output": report}
                 compact = self._compact_inspect_site_output(body)
                 if compact:
+                    compact["auth_state"] = compact.get("auth_state") or "anon"
                     inventory[host] = compact
             except Exception as exc:  # noqa: BLE001 - inventory is advisory; planning remains the authority
                 inventory[host] = {"inspect_error": type(exc).__name__}
@@ -3264,8 +4774,16 @@ class CompassEngine:
             },
             "planner_errors_to_correct": self._planner_parse_errors[-4:],
         }
+        if self._last_finish_refusal_reason:
+            ctx["finish_refusal_to_repair_exactly"] = self._last_finish_refusal_reason
         if site_inventory:
+            # Keep the legacy inventory spelling for prompt compatibility while making the zero-network
+            # Turn-1 preload explicit to planners and prompt-cache consumers.
             ctx["site_inventory"] = site_inventory
+            ctx["preloaded_site_capabilities"] = site_inventory
+        reusable_leaf_specs = self._reusable_partial_leaf_specs()
+        if reusable_leaf_specs:
+            ctx["reusable_verified_leaf_specs"] = reusable_leaf_specs
         return self._serialize_planner_context(ctx)
 
     def _diagnostic_host(self, host: Any) -> str | None:
@@ -3435,11 +4953,10 @@ class CompassEngine:
             return "missing: " + ", ".join(missing)
         return "ready"
 
-    def _execute_ready(self, ready: list[CompassAction], tracker: BudgetTracker,
-                       *, allow_same_host_parallel: bool = False) -> dict[str, StepSpec]:
+    def _execute_ready(self, ready: list[CompassAction], tracker: BudgetTracker) -> dict[str, StepSpec]:
         prepared: dict[str, StepSpec] = {}
         parallel: list[tuple[CompassAction, StepSpec]] = []
-        parallel_hosts: set[str] = set()
+        parallel_targets: set[tuple[str, str, str]] = set()
         parallel_maps: list[tuple[CompassAction, dict[str, Any], float]] = []
         parallel_map_hosts: set[str] = set()
         sequential: list[CompassAction] = []
@@ -3455,9 +4972,11 @@ class CompassEngine:
                     continue
                 prepared[action.id] = spec
                 host_key = normalize_host(spec.site or spec.start_url) or spec.site or ""
+                target_key = ((host_key, _parallel_start_url_key(spec.start_url), "interactive")
+                              if self._interactive_state is not None else _parallel_read_target_key(spec))
                 if (spec.effect_class == "read_only" and not spec.session_id
-                        and host_key and (allow_same_host_parallel or host_key not in parallel_hosts)):
-                    parallel_hosts.add(host_key)
+                        and host_key and target_key not in parallel_targets):
+                    parallel_targets.add(target_key)
                     parallel.append((action, spec))
                 else:
                     sequential.append((action, spec))
@@ -3483,7 +5002,7 @@ class CompassEngine:
             else:
                 sequential.append(action)
 
-        # Sequential actions include sessioned/mutating writes, duplicate-host reads, and non-browser actions.
+        # Sequential actions include sessioned/mutating writes, exact duplicate read targets, and non-browser actions.
         for item in sequential:
             if self._approval_violation is not None:
                 action = item[0] if isinstance(item, tuple) else item
@@ -3572,6 +5091,8 @@ class CompassEngine:
         self._require_time("step execution")
         if tracker.steps >= tracker.budgets.sanity_max_actions or tracker.time_expired():
             return False
+        if self._abstain_audit_active and self._abstain_audit_budget_error(tracker):
+            return False
         tracker.count_step()
         return True
 
@@ -3597,6 +5118,24 @@ class CompassEngine:
         if effect != "read_only":
             return True
         if info.get("side_effects"):
+            return True
+        evidence = info.get("evidence") if isinstance(info.get("evidence"), dict) else {}
+        requests = info.get("requests") or evidence.get("requests") or []
+        page_or_site = info.get("final_url") or info.get("site") or info.get("cache_key")
+        return any(request_is_write_for_read_only(req, page_or_site) for req in requests)
+
+    @staticmethod
+    def _mapping_info_explicit_write_or_audit_unsafe(info: Any) -> bool:
+        """Contradicting hard evidence that even a clean-readonly attestation cannot override."""
+        if not isinstance(info, dict):
+            return True
+        if any(bool(info.get(key)) for key in (
+            "write_observed", "writes_observed", "mutation_observed", "mutating", "unsafe",
+            "audit_incomplete", "unaudited",
+        )):
+            return True
+        effect = str(info.get("effect_class") or "read_only").strip().casefold()
+        if effect != "read_only":
             return True
         evidence = info.get("evidence") if isinstance(info.get("evidence"), dict) else {}
         requests = info.get("requests") or evidence.get("requests") or []
@@ -3756,10 +5295,16 @@ class CompassEngine:
             duration = time.monotonic() - t0
         m, info = result
         cache_hit = id(result) in cache_tokens or bool((info or {}).get("cached") or (info or {}).get("reused"))
-        if not cache_hit and (
-            not self._registry_uses_verified_readonly_automap()
-            or self._mapping_info_write_or_audit_unsafe(info)
-        ):
+        verified_readonly_automap = self._registry_uses_verified_readonly_automap()
+        readonly_audit_clean = isinstance(info, dict) and info.get("readonly_audit_clean") is True
+        explicit_write_or_audit_issue = self._mapping_info_explicit_write_or_audit_unsafe(info)
+        clean_physical_readonly_map = (
+            verified_readonly_automap
+            and readonly_audit_clean
+            and not explicit_write_or_audit_issue
+            and not self._mapping_info_write_or_audit_unsafe(info)
+        )
+        if not cache_hit and not clean_physical_readonly_map:
             self._unaudited_physical_map = True
         return m, info or {}, duration, cache_hit
 
@@ -3794,7 +5339,7 @@ class CompassEngine:
                 return
             if action.type == "compute":
                 try:
-                    parsed_expression = ast.parse(action.expression or "", mode="eval")
+                    parsed_expression = parse_compute_expression(action.expression or "")
                 except SyntaxError as e:
                     raise ResolutionError(f"compute expression is invalid: {e}") from e
                 if any(isinstance(node, ast.Slice) for node in ast.walk(parsed_expression)):
@@ -3806,7 +5351,8 @@ class CompassEngine:
                 if not isinstance(inputs, dict):
                     raise ResolutionError("compute inputs must resolve to an object")
                 value = _evaluate_compute(action.expression or "", inputs)
-                provenance, origin_shape = self._compute_provenance(action, inputs)
+                _check_ranked_outputs_are_sorted(parsed_expression, value, self._goal_text)
+                provenance, origin_shape = self._compute_provenance(action, inputs, output_value=value)
                 origin_paths = self._flatten_origin_paths(origin_shape)
                 grounded = _shape_grounded(provenance)
                 if grounded:
@@ -3976,9 +5522,13 @@ class CompassEngine:
                 str(name): str(value) for name, value in (params or {}).items()
                 if str(value) != str((donor or {}).get(name, ""))
             }
-            # contract.StepSpec has no declared field for this yet; the leaf-side binding change reads
-            # the attribute duck-typed here, just as it does for max_external_operations.
+            # contract.StepSpec has no declared fields for these yet; the leaf-side binding path reads
+            # them duck-typed here, just as it does for max_external_operations.  Keep the exact
+            # (shape key, canonical params, contract key) triple together so warm replay can reuse the
+            # previously verified binding without paying verifier/model cost for already pinned inputs.
             spec.forced_params = copy.deepcopy(forced_params)
+            spec.shape_id = shape_key
+            spec.contract_key = current_contract_key
             return spec, None
         except (ResolutionError, ValueError, TypeError) as e:
             self._forced_action_shapes.pop(action.id, None)
@@ -4095,6 +5645,7 @@ class CompassEngine:
                 auth_state=auth_state,
                 answer_format=answer_format,
                 approved_commit=self._commit_approved,
+                original_goal=self._goal_text or None,
                 # The compass owns mutation replay policy. A planner can never opt a write back
                 # into the leaf's internal retry path.
                 allow_mutation_retry=False,
@@ -4118,7 +5669,7 @@ class CompassEngine:
         """Canonical exact binding params for this task when its shape already exists."""
         try:
             contract_key = output_contract_key(spec)
-            indexed = store.indexed_task(store_key, spec.task, contract_key)
+            indexed = store.indexed_task(store_key, spec.task, contract_key, start_url=spec.start_url or "")
             shape_key = str((indexed or {}).get("shape_key") or (indexed or {}).get("key") or "")
             shape = next((row for row in store.shapes_for(store_key) if str(row.get("key")) == shape_key), None) if shape_key else None
             if not isinstance(shape, dict):
@@ -4197,6 +5748,10 @@ class CompassEngine:
             self._postprocess_leaf(action, spec, None, f"{type(e).__name__}: {str(e)[:240]}",
                                    time.perf_counter() - t0, tracker=tracker, call_exception=e)
 
+    @staticmethod
+    def _bypasses_read_dedupe(action: CompassAction) -> bool:
+        return action.type == "create_action" or (isinstance(action.raw, dict) and action.raw.get("fresh_read_replay") is True)
+
     def _admit_run(self, action: CompassAction, spec: StepSpec, tracker: BudgetTracker) -> bool:
         """The one admission gate every leaf passes before it is submitted, sequential or parallel.
 
@@ -4248,7 +5803,7 @@ class CompassEngine:
             self._record_simple_trace(action, "blocked_policy", error=scope_error, host=spec.site)
             return False
 
-        read_key = self._read_dedupe_key(spec) if action.type != "create_action" else None
+        read_key = self._read_dedupe_key(spec) if not self._bypasses_read_dedupe(action) else None
         if read_key:
             cached = self._read_receipt_cache.get(read_key)
             if cached is not None:
@@ -4266,6 +5821,14 @@ class CompassEngine:
                 )
                 return False
 
+        ext_block_key = self._external_block_target_key(spec)
+        if ext_block_key and ext_block_key in self._read_target_external_blocked_keys:
+            self._record_simple_trace(
+                action, "skipped", host=spec.site,
+                error=("external block already stopped this read-only target on this page; do not retry or rephrase it, "
+                       "report the human/external access requirement instead"),
+            )
+            return False
         target_key = self._read_target_key(spec)
         if target_key and (target_key in self._read_target_absent_keys
                            or self._read_target_failure_counts.get(target_key, 0) >= 2):
@@ -4488,6 +6051,9 @@ class CompassEngine:
 
     def _account_leaf_receipt(self, receipt: ExecutionReceipt, public: dict[str, Any]) -> None:
         self.receipts.append(public)
+        raw_text = getattr(receipt, "_raw_final_text", None)
+        if isinstance(raw_text, str) and raw_text:
+            self._raw_final_texts[id(public)] = raw_text
         self.leaf_llm_calls += float(receipt.llm_calls or 0.0)
         self.leaf_usd += float(receipt.usd or 0.0)
         self.leaf_usd_held += receipt_usd_held(receipt)
@@ -4849,7 +6415,7 @@ class CompassEngine:
             created = False
             try:
                 contract_key = output_contract_key(spec)
-                indexed = store.indexed_task(store_key, spec.task, contract_key)
+                indexed = store.indexed_task(store_key, spec.task, contract_key, start_url=spec.start_url or "")
                 shape_key = str((indexed or {}).get("shape_key") or (indexed or {}).get("key") or "")
                 shape = next((row for row in store.shapes_for(store_key) if str(row.get("key")) == shape_key), None) if shape_key else None
                 slots = shape.get("slots") if isinstance(shape, dict) and isinstance(shape.get("slots"), dict) else {}
@@ -4927,9 +6493,22 @@ class CompassEngine:
             tracker.add_progress_credit(pending_work=self._planner_pending_after(action))
             self._sync_deadline()
         target_key = self._read_target_key(spec)
+        ext_block_key = self._external_block_target_key(spec)
         if (target_key and receipt.verified
                 and self._verified_absence_output(receipt.output, receipt.status, receipt.evidence)):
             self._read_target_absent_keys.add(target_key)
+        if ext_block_key and status == "external":
+            self._read_target_external_blocked_keys.add(ext_block_key)
+            final_url = (receipt.final_url or "").strip()
+            if final_url and final_url != (spec.start_url or "").strip():
+                dest_site = normalize_host(final_url) or receipt.site or spec.site or ""
+                dest_parsed = urlparse(final_url)
+                dest_url = (final_url.rstrip("/")
+                            if (dest_parsed.path or "").strip("/") and not dest_parsed.query and not dest_parsed.fragment
+                            else final_url)
+                self._read_target_external_blocked_keys.add(
+                    _canonical_json([dest_site, dest_url, spec.task_kind, ["url"], spec.auth_state or None])
+                )
         if target_key and status in {"failed", "abstained"}:
             self._read_target_failure_counts[target_key] = self._read_target_failure_counts.get(target_key, 0) + 1
         self._record_value_trace(action, status=status, output=leaf_output, host=receipt.site or spec.site,
@@ -4941,7 +6520,7 @@ class CompassEngine:
             # @<create>.action rather than anywhere under @<create>.output.
             self.values[action.id]["action"] = create_metadata
 
-        read_key = self._read_dedupe_key(spec) if action.type != "create_action" else None
+        read_key = self._read_dedupe_key(spec) if not self._bypasses_read_dedupe(action) else None
         if read_key:
             if grounded:
                 self._read_receipt_cache[read_key] = {
@@ -5035,15 +6614,36 @@ class CompassEngine:
         return True
 
     def _note_linked_hosts(self, public: dict[str, Any]) -> None:
-        """Hosts navigated to on a verified page become readable (never writable) in this run."""
+        """Hosts navigated to or linked verbatim in a verified receipt become readable (never writable) in this run."""
         if public.get("ok") is not True or public.get("verified") is not True:
             return
-        for url in list(public.get("visited_urls") or []) + [public.get("final_url")]:
-            if isinstance(url, str) and url:
-                try:
-                    self._linked_hosts.add(canonical_site(url))
-                except ValueError:
-                    continue
+        urls: list[str] = [u for u in list(public.get("visited_urls") or []) + [public.get("final_url")]
+                           if isinstance(u, str) and u]
+        # Verified receipt outputs (e.g. a registration document naming an external Unicode mapping URL)
+        # were already grounded verbatim on the verified page, so their http(s) hosts are readable.
+        url_re = re.compile(r"https?://[^\s<>'\"`)\]]+", re.I)
+
+        def collect_urls(val: Any) -> None:
+            if len(urls) >= 200:
+                return
+            if isinstance(val, str):
+                for m in url_re.finditer(val):
+                    if len(urls) >= 200:
+                        break
+                    urls.append(m.group(0).rstrip(".,;:"))
+            elif isinstance(val, dict):
+                for child in val.values():
+                    collect_urls(child)
+            elif isinstance(val, (list, tuple)):
+                for child in val:
+                    collect_urls(child)
+
+        collect_urls(public.get("output"))
+        for url in urls:
+            try:
+                self._linked_hosts.add(canonical_site(url))
+            except ValueError:
+                continue
 
     def _receipt_reason(self, receipt: ExecutionReceipt) -> str | None:
         """Best available leaf failure/abstention reason, verbatim apart from bounded truncation."""
@@ -5078,6 +6678,15 @@ class CompassEngine:
             spec.auth_state or None,
         ])
 
+    @staticmethod
+    def _task_navigates_to_other_page(task_text: str) -> bool:
+        return bool(re.search(
+            r"\b(?:follow|open|go\s+to|navigate\s+to|visit|click)\b.{0,80}"
+            r"\b(?:link|page|section|tab|docs?|documentation|manual|pricing|about|releases?|archive)\b",
+            task_text or "",
+            re.I,
+        ))
+
     def _read_target_key(self, spec: StepSpec) -> str | None:
         if spec.effect_class != "read_only" or spec.session_id or spec.task_kind == "mutate":
             return None
@@ -5090,10 +6699,27 @@ class CompassEngine:
             # is only evidence when attached to an entity by the versioned extraction above.
             if len(normalized) >= 3 and not re.fullmatch(r"v?(?:\d+(?:-\d+)*)", normalized):
                 targets.add(normalized)
+        # Distinct hex/codepoint/numeric interval slices on the same large document (e.g. A720-A76F vs A770-A7BF)
+        # are distinct read targets and must not collide in failure tracking.
+        for lo, hi in re.findall(r"\b(?:0x)?([0-9A-Fa-f]{3,6})\s*(?:-|\u2013|\u2014|\.\.)\s*(?:0x)?([0-9A-Fa-f]{3,6})\b",
+                                 spec.task or ""):
+            targets.add(f"range:{lo.lower()}-{hi.lower()}")
         site = spec.site or normalize_host(spec.start_url) or ""
         start_url = (spec.start_url or "").strip()
         if not targets:
-            return _canonical_json([site, start_url, spec.task_kind, spec.auth_state or None])
+            if not start_url or self._task_navigates_to_other_page(spec.task or ""):
+                return None
+            parsed = urlparse(start_url)
+            has_subpath = bool((parsed.path or "").strip("/")) or bool(parsed.query) or bool(parsed.fragment)
+            if not has_subpath:
+                return None
+            canonical_url = start_url.rstrip("/") if not parsed.query and not parsed.fragment else start_url
+            # A read of a different set of fields on the same page is a different target (v6 S4: runway rows
+            # verified, then smaller airport-fact reads were hard-stopped by the earlier full-page failures).
+            schema = spec.output_schema if isinstance(spec.output_schema, dict) else {}
+            props = schema.get("properties") if isinstance(schema.get("properties"), dict) else schema
+            fields = sorted(str(k) for k in props if k not in {"type", "required", "items", "additionalProperties"})
+            return _canonical_json([site, canonical_url, spec.task_kind, ["url", *fields], spec.auth_state or None])
         return _canonical_json([
             site,
             start_url,
@@ -5101,6 +6727,38 @@ class CompassEngine:
             sorted(targets),
             spec.auth_state or None,
         ])
+
+    def _external_block_target_key(self, spec: StepSpec) -> str | None:
+        """Stable hard-stop key for an externally blocked read-only step.
+
+        - Versioned/quoted targets key on the extracted target identities.
+        - Navigation tasks that follow a link/subpage from a shared starting page (whether ``/`` or
+          ``/docs``) key on the full SHA-256 of the normalized task (no prefix truncation), while
+          the blocked ``final_url`` is also recorded separately so direct reads of the blocked
+          destination hard-stop immediately.
+        - Direct unquoted reads of ``start_url`` key on ``(site, canonical_url, task_kind, ["url"])``
+          so rephrasing a blocked page read hard-stops immediately.
+        """
+        if spec.effect_class != "read_only" or spec.session_id or spec.task_kind == "mutate":
+            return None
+        target_key = self._read_target_key(spec)
+        if target_key is not None:
+            return target_key
+        site = spec.site or normalize_host(spec.start_url) or ""
+        start_url = (spec.start_url or "").strip()
+        if not start_url:
+            return None
+        parsed = urlparse(start_url)
+        has_subpath = bool((parsed.path or "").strip("/")) or bool(parsed.query) or bool(parsed.fragment)
+        canonical_url = (start_url.rstrip("/")
+                         if has_subpath and not parsed.query and not parsed.fragment
+                         else start_url)
+        task_text = spec.task or ""
+        if self._task_navigates_to_other_page(task_text):
+            normalized = _normalized_alnum_phrase(task_text)
+            digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+            return _canonical_json([site, canonical_url, spec.task_kind, [f"nav:{digest}"], spec.auth_state or None])
+        return _canonical_json([site, canonical_url, spec.task_kind, ["url"], spec.auth_state or None])
 
     def _is_write_spec(self, spec: StepSpec) -> bool:
         return spec.task_kind == "mutate" or spec.effect_class != "read_only"
@@ -5227,6 +6885,9 @@ class CompassEngine:
         public = receipt_public_dict(obs_receipt)
         public["readonly_audit"] = {"clean": audit_clean, "reason": audit_reason, "attempt": audit_record["attempt"]}
         self.receipts.append(public)
+        raw_obs_text = getattr(obs_receipt, "_raw_final_text", None)
+        if isinstance(raw_obs_text, str) and raw_obs_text:
+            self._raw_final_texts[id(public)] = raw_obs_text
         self.leaf_llm_calls += float(obs_receipt.llm_calls or 0.0)
         self.leaf_usd += float(obs_receipt.usd or 0.0)
         self.leaf_usd_held += receipt_usd_held(obs_receipt)
@@ -5251,6 +6912,261 @@ class CompassEngine:
             "final_url": public.get("final_url"), "grounded": bool(status == "ok" and obs_receipt.output is not None),
         }
 
+    # ------------------------------------------------------------------ abstain audit
+
+    def _abstain_audit_budget_error(self, tracker: BudgetTracker) -> str | None:
+        if not self._abstain_audit_active:
+            return None
+        if time.monotonic() >= self._abstain_audit_deadline_monotonic:
+            return "abstain audit time budget exhausted"
+        if tracker.steps - self._abstain_audit_action_start >= _ABSTAIN_AUDIT_MAX_ACTIONS:
+            return "abstain audit action budget exhausted"
+        return None
+
+    def _abstain_audit_prompt(self, spec: GoalSpec, reason: str | None) -> str:
+        verified_facts = []
+        for action_id, rec in self.values.items():
+            if len(verified_facts) >= 14:
+                break
+            if rec.get("type") in LEAF_ACTION_TYPES and rec.get("status") == "ok" and rec.get("verified") is True:
+                kind = "leaf"
+            elif rec.get("type") == "compute" and rec.get("status") == "ok" and rec.get("grounded") is True:
+                kind = "compute"
+            else:
+                continue
+            verified_facts.append({
+                "id": action_id,
+                "kind": kind,
+                "host": rec.get("host"),
+                "final_url": _clip_text(rec.get("final_url"), _PLANNER_FINAL_URL_MAX_CHARS),
+                "output_type": type(rec.get("output")).__name__,
+                "shape": _describe_output_shape(rec.get("output")),
+                "output": _shrink(rec.get("output"), max_items=10, max_chars=420),
+            })
+
+        failed_actions = []
+        observations = []
+        for trace in self.traces[-30:]:
+            if isinstance(trace.action, dict) and trace.action.get("replay_discarded"):
+                continue
+            row = {
+                "id": trace.action_id,
+                "type": trace.action_type,
+                "status": trace.status,
+                "host": trace.host,
+                "error": _clip_text(trace.error, 1000),
+                "output": _shrink(trace.output, max_items=6, max_chars=240),
+            }
+            observations.append(row)
+            if trace.status != "ok" and len(failed_actions) < 12:
+                failed_actions.append({
+                    "id": trace.action_id,
+                    "type": trace.action_type,
+                    "status": trace.status,
+                    "error": _clip_text(trace.error, 1000),
+                    "action": _shrink(trace.action, max_items=10, max_chars=360),
+                })
+
+        ctx = {
+            "goal": spec.goal,
+            "terminal_abstain_reason_exact": reason or "",
+            "last_finish_refusal_exact": self._last_finish_refusal_reason or "",
+            "required_output_coverage": self._required_output_coverage(),
+            "already_verified_facts": verified_facts,
+            "failed_actions_and_errors": failed_actions,
+            "observations_newest_last": observations,
+            "available_finish_refs": self._available_finish_refs(),
+            "blocked_hosts": self._blocked_hosts_bounded(),
+            "abstain_audit_budget": {
+                "max_actions": _ABSTAIN_AUDIT_MAX_ACTIONS,
+                "max_followup_planner_turns": _ABSTAIN_AUDIT_MAX_FOLLOWUP_TURNS,
+                "max_time_s": _ABSTAIN_AUDIT_MAX_TIME_S,
+            },
+        }
+        return self._serialize_planner_context(ctx)
+
+    def _call_abstain_auditor(self, spec: GoalSpec, reason: str | None, timeout_s: float) -> Any:
+        prompt = self._abstain_audit_prompt(spec, reason)
+        call_kwargs = {}
+        if _callable_accepts_kwarg(self.complete, "max_attempts"):
+            call_kwargs["max_attempts"] = 1
+        try:
+            response = self.complete(self._planner_model_for_call(), _ABSTAIN_AUDIT_SYSTEM, prompt,
+                                     json_schema=None, timeout_s=timeout_s, **call_kwargs)
+        except Exception as e:
+            sent = self._planner_exception_attempts(e)
+            self.planner_calls += sent
+            self._planner_attempts += sent
+            self.planner_usd += float(getattr(e, "usd_settled", 0.0) or 0.0)
+            self.planner_usd_held += float(getattr(e, "usd_reserved", 0.0) or 0.0)
+            raise
+        text, obj, meta = _response_parts(response)
+        try:
+            successful_attempts = max(1, int(meta.get("attempts") or 1))
+        except (TypeError, ValueError):
+            successful_attempts = 1
+        self.planner_calls += successful_attempts
+        self._planner_attempts += successful_attempts
+        try:
+            if meta.get("usd") is None:
+                self.usd_unknown_calls += 1
+            self.planner_usd += float(meta.get("usd") or 0.0)
+            self.planner_usd_held += float(meta.get("usd_held") or 0.0)
+            self.planner_latency_s += float(meta.get("latency_s") or 0.0)
+        except (TypeError, ValueError):
+            pass
+        if meta:
+            audit_meta = dict(meta)
+            audit_meta["abstain_audit"] = True
+            self.provider_responses.append(audit_meta)
+        if obj is None:
+            raise PlannerError(f"abstain auditor returned no JSON object: {text[:240]!r}")
+        return obj
+
+    def _parse_abstain_audit_alternative(self, obj: Any) -> tuple[bool, list[CompassAction], str]:
+        if not isinstance(obj, dict):
+            raise ValueError("auditor response must be a JSON object")
+        decision = str(obj.get("decision") or "").strip().upper()
+        reason = str(obj.get("reason") or "")[:500]
+        if decision == "CERTIFY_ABSTAIN":
+            return True, [], reason
+        if decision != "TRY_ALTERNATIVE":
+            raise ValueError("auditor decision must be CERTIFY_ABSTAIN or TRY_ALTERNATIVE")
+        raw_actions = obj.get("actions")
+        if not isinstance(raw_actions, list) or not raw_actions:
+            raise ValueError("TRY_ALTERNATIVE requires a non-empty actions list")
+        if len(raw_actions) > _ABSTAIN_AUDIT_MAX_ACTIONS:
+            raise ValueError(f"alternative exceeds audit action budget ({len(raw_actions)}/{_ABSTAIN_AUDIT_MAX_ACTIONS})")
+        actions: list[CompassAction] = []
+        for raw in raw_actions:
+            if not isinstance(raw, dict):
+                raise ValueError("alternative actions must be objects")
+            action = self._validated_incoming_action(raw, batch_actions=actions)
+            if action.type in {"abstain", "request_approval"}:
+                raise ValueError("alternative may not emit abstain or request_approval")
+            actions.append(action)
+        work_actions = [action for action in actions if action.type not in TERMINAL_ACTIONS]
+        if len(work_actions) > _ABSTAIN_AUDIT_MAX_ACTIONS:
+            raise ValueError(f"alternative exceeds audit action budget ({len(work_actions)}/{_ABSTAIN_AUDIT_MAX_ACTIONS})")
+        if work_actions and all(self._action_failure_counts.get(self._action_fingerprint(action), 0) > 0
+                                for action in work_actions):
+            raise ValueError("alternative repeats only action shapes that already failed")
+        return False, actions, reason
+
+    def _run_abstain_audit(self, reason: str | None) -> CompassResult | None:
+        """Run the one-shot abstain audit and any bounded verified alternative.
+
+        ``None`` means the original abstain should be accepted (certified, unauditable, or the
+        alternative did not verify).  A returned CompassResult is already terminal and replaces it.
+        """
+        if self._abstain_audit_active or self._abstain_audit_attempts >= self._max_abstain_audits:
+            return None
+        spec = self._current_goal_spec
+        tracker = self._budget_tracker
+        if spec is None or tracker is None:
+            return None
+        try:
+            run_remaining = tracker.remaining_s()
+        except Exception:  # noqa: BLE001 - a fake clock in tests may not implement the full tracker API
+            run_remaining = 0.0
+        if run_remaining <= 2.0:
+            return None
+        if self._blocked_hosts:
+            # A diagnosed external block (bot challenge, 403, out-of-scope redirect) already explains the
+            # abstain; in the recorded runs every such audit could only certify, so skip the model call.
+            return None
+
+        self._abstain_audit_attempts += 1
+        started_mono = time.monotonic()
+        self._abstain_audit_started_monotonic = started_mono
+        self._abstain_audit_deadline_monotonic = started_mono + min(_ABSTAIN_AUDIT_MAX_TIME_S, run_remaining)
+        self._abstain_audit_action_start = tracker.steps
+        self._abstain_audit_followup_turns = 0
+        audit_meta: dict[str, Any] = {
+            "attempts": int(self._abstain_audit_attempts),
+            "max_attempts": int(self._max_abstain_audits),
+            "trigger_reason": _clip_text(reason, 1000),
+            "certified": False,
+            "alternative_action_ids": [],
+            "followup_planner_turns": 0,
+            "max_actions": _ABSTAIN_AUDIT_MAX_ACTIONS,
+            "max_followup_planner_turns": _ABSTAIN_AUDIT_MAX_FOLLOWUP_TURNS,
+            "max_time_s": _ABSTAIN_AUDIT_MAX_TIME_S,
+        }
+        self._abstain_audit_metadata = audit_meta
+        self._abstain_audit_active = True
+        terminal_result: CompassResult | None = None
+        try:
+            timeout_s = max(0.001, min(self.planner_timeout_s, run_remaining,
+                                       self._abstain_audit_deadline_monotonic - started_mono))
+            try:
+                obj = self._call_abstain_auditor(spec, reason, timeout_s)
+            except Exception as e:  # noqa: BLE001 - audit is best-effort; never turn the original abstain into a crash
+                audit_meta["outcome"] = "auditor_call_failed"
+                audit_meta["error"] = f"{type(e).__name__}: {str(e)[:300]}"
+                self.errors.append("abstain auditor call failed: " + audit_meta["error"])
+                return None
+
+            try:
+                certified, alternative, alternative_reason = self._parse_abstain_audit_alternative(obj)
+            except (ValueError, TypeError) as e:
+                audit_meta["outcome"] = "invalid_alternative"
+                audit_meta["error"] = str(e)[:500]
+                return None
+            audit_meta["auditor_reason"] = alternative_reason
+            if certified:
+                audit_meta["outcome"] = "certified"
+                audit_meta["certified"] = True
+                return None
+
+            audit_meta["alternative_action_ids"] = [action.id for action in alternative]
+            terminal = self._execute_batch(alternative, tracker)
+            if terminal is not None:
+                terminal_result = terminal
+                audit_meta["outcome"] = ("alternative_completed" if terminal.status == "completed"
+                                         else f"terminal_{terminal.status}")
+                return terminal
+
+            while self._abstain_audit_followup_turns < _ABSTAIN_AUDIT_MAX_FOLLOWUP_TURNS:
+                budget_error = self._abstain_audit_budget_error(tracker)
+                if budget_error:
+                    audit_meta["budget_stop"] = budget_error
+                    break
+                self._abstain_audit_followup_turns += 1
+                audit_meta["followup_planner_turns"] = int(self._abstain_audit_followup_turns)
+                followup_actions = self._plan(spec)
+                repeated = self._repeated_failed_action(followup_actions)
+                if repeated is not None:
+                    audit_meta["budget_stop"] = "followup repeated an action that already failed twice"
+                    break
+                terminal = self._execute_batch(followup_actions, tracker)
+                if terminal is not None:
+                    terminal_result = terminal
+                    audit_meta["outcome"] = ("alternative_completed" if terminal.status == "completed"
+                                             else f"terminal_{terminal.status}")
+                    return terminal
+
+            budget_error = self._abstain_audit_budget_error(tracker)
+            if budget_error:
+                audit_meta["budget_stop"] = budget_error
+                audit_meta["outcome"] = "budget_exhausted"
+            else:
+                audit_meta["outcome"] = "alternative_incomplete"
+            return None
+        except DeadlineExceeded:
+            raise
+        except Exception as e:  # noqa: BLE001 - audit failure must not weaken or crash the original terminal path
+            audit_meta["outcome"] = "auditor_execution_error"
+            audit_meta["error"] = f"{type(e).__name__}: {str(e)[:300]}"
+            self.errors.append("abstain auditor execution failed: " + audit_meta["error"])
+            return None
+        finally:
+            self._abstain_audit_active = False
+            audit_meta["elapsed_s"] = round(max(0.0, time.monotonic() - started_mono), 3)
+            audit_meta["followup_planner_turns"] = int(self._abstain_audit_followup_turns)
+            if terminal_result is not None:
+                terminal_result.metadata["abstain_audit"] = copy.deepcopy(audit_meta)
+
     # ------------------------------------------------------------------ progress stopping
 
     def _progress_total(self) -> int:
@@ -5271,6 +7187,10 @@ class CompassEngine:
         if repeated is not None:
             metadata["no_progress"]["repeated_action_type"] = repeated.type
         reason = self._last_finish_refusal_reason or "no progress"
+        audited = self._run_abstain_audit(reason)
+        if audited is not None:
+            audited.latency_s = time.perf_counter() - started
+            return audited
         return self._make_result(status="abstained", result=None, reason=reason,
                                  latency_s=time.perf_counter() - started, metadata=metadata)
 
@@ -5366,7 +7286,166 @@ class CompassEngine:
         if can_repair:
             self._finish_repair_attempts += 1
             return None
+        if allow_repair:
+            audited = self._run_abstain_audit(reason)
+            if audited is not None:
+                return audited
         return self._make_result(status="abstained", result=None, reason=reason)
+
+    @staticmethod
+    def _membership_lemma(word: str) -> str:
+        word = word.casefold()
+        if len(word) > 4 and word.endswith("ies"):
+            return word[:-3] + "y"
+        if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
+            return word[:-1]
+        return word
+
+    def _goal_inclusion_category_words(self) -> set[str]:
+        """High-precision category nouns mentioned positively in the goal.
+
+        This is not a general NLU pass.  It deliberately extracts only simple lowercase tokens
+        so it can make a deterministic wrong-category check for rows that explicitly identify
+        their own kind (for example ``Runway 10L/28R`` versus ``Helipad H1``).
+        """
+        out: set[str] = set()
+        stop = {
+            "the", "and", "for", "all", "each", "every", "count", "counts", "length", "lengths",
+            "total", "totals", "information", "subsection", "subsections", "airport", "airports",
+            "what", "which", "with", "from", "into", "using", "report", "answer", "record", "records",
+        }
+        goal = self._goal_text or ""
+        for match in re.finditer(r"\b[A-Za-z][A-Za-z-]{2,}\b", goal):
+            word = self._membership_lemma(match.group(0))
+            if word in stop:
+                continue
+            prefix = goal[max(0, match.start() - 100):match.start()].casefold()
+            excluded = re.search(
+                r"(?:exclude|excluding|except(?:\s+for)?|other\s+than|not\s+including|ignore|omit)\W[^.;\n]{0,80}$",
+                prefix,
+            ) is not None
+            if not excluded:
+                out.add(word)
+        return out
+
+    def _explicit_row_kind(self, row: Any) -> str | None:
+        if not isinstance(row, dict):
+            return None
+        generic = {"information", "section", "details", "detail", "item", "row", "record", "type", "name", "code"}
+        for field in ("heading", "designator", "name", "title", "label", "category", "kind"):
+            value = row.get(field)
+            if not isinstance(value, str) or len(value) > 120:
+                continue
+            tokens = value.split()
+            if not (2 <= len(tokens) <= 5):
+                continue
+            identifier_index = None
+            for index, token in enumerate(tokens):
+                stripped = token.strip("()[]{}#")
+                if any(ch.isdigit() for ch in stripped) or "/" in stripped:
+                    identifier_index = index
+                    break
+            if identifier_index is None:
+                continue
+            candidates: list[str] = []
+            for index in range(identifier_index - 1, -1, -1):
+                token = tokens[index].strip("()[]{}#,:;").casefold()
+                if token.isalpha() and len(token) > 2:
+                    candidates.append(token)
+                    break
+            if not candidates:
+                for index in range(identifier_index + 1, len(tokens)):
+                    token = tokens[index].strip("()[]{}#,:;").casefold()
+                    if token.isalpha() and len(token) > 2:
+                        candidates.append(token)
+                        break
+            if candidates:
+                kind = self._membership_lemma(candidates[0])
+                if kind not in generic:
+                    return kind
+        return None
+
+    def _leaf_output_for_root(self, root: str) -> Any:
+        for trace in reversed(self.traces):
+            if trace.action_id == root and isinstance(trace.receipt, dict):
+                return trace.receipt.get("output")
+        return None
+
+    def _origin_row_reference(self, path: str) -> tuple[str, str, int, list[Any], Any] | None:
+        parts = str(path or "").split(".")
+        if len(parts) < 2:
+            return None
+        root = parts[0]
+        current = self._leaf_output_for_root(root)
+        prefix = root
+        for part in parts[1:]:
+            if isinstance(current, (list, tuple)) and part.isdigit():
+                index = int(part)
+                if index < 0 or index >= len(current):
+                    return None
+                return root, prefix, index, list(current), current[index]
+            if isinstance(current, dict) and part in current:
+                current = current[part]
+                prefix += "." + part
+                continue
+            return None
+        return None
+
+    def _wrong_category_row_paths(self, origin_paths: set[str]) -> list[str]:
+        """Explicit wrong-category rows among referenced collection members.
+
+        The check fires only when the collection itself contains at least one explicit member of
+        a category positively named by the goal.  Rows with no explicit kind are ignored: many
+        correct tables use bare designators, and the LLM verifier remains responsible there.
+        """
+        inclusion = self._goal_inclusion_category_words()
+        if not inclusion or not origin_paths:
+            return []
+        refs: dict[tuple[str, str], tuple[list[Any], set[int]]] = {}
+        for raw_path in list(origin_paths)[:20000]:
+            if not isinstance(raw_path, str):
+                continue
+            ref = self._origin_row_reference(self._canonical_origin_path(raw_path))
+            if ref is None:
+                continue
+            root, prefix, index, rows, _row = ref
+            key = (root, prefix)
+            if key not in refs:
+                refs[key] = (rows, set())
+            refs[key][1].add(index)
+        bad: set[str] = set()
+        for (root, prefix), (rows, referenced_indexes) in refs.items():
+            kinds = {index: self._explicit_row_kind(row) for index, row in enumerate(rows) if isinstance(row, dict)}
+            explicit_kinds = {kind for kind in kinds.values() if kind}
+            if not explicit_kinds or not (explicit_kinds & inclusion):
+                continue
+            for index, kind in kinds.items():
+                if kind and kind not in inclusion and index in referenced_indexes:
+                    bad.add(f"{prefix}.{index}")
+        return sorted(bad)
+
+    def _finish_membership_violation(self, value: Any) -> list[str]:
+        refs: set[str] = set()
+
+        def walk(node: Any, depth: int = 0) -> None:
+            if depth > 12 or len(refs) > 20000:
+                return
+            if isinstance(node, dict):
+                if set(node) == {"$ref"} and isinstance(node.get("$ref"), str):
+                    paths = self._reference_origin_paths(node["$ref"]) or set()
+                    refs.update(self._canonical_origin_path(path) for path in paths)
+                    return
+                for child in node.values():
+                    walk(child, depth + 1)
+            elif isinstance(node, list):
+                for child in node:
+                    walk(child, depth + 1)
+            elif isinstance(node, str) and node.strip().startswith("@"):
+                paths = self._reference_origin_paths(node) or set()
+                refs.update(self._canonical_origin_path(path) for path in paths)
+
+        walk(value)
+        return self._wrong_category_row_paths(refs)
 
     def _execute_terminal(self, action: CompassAction, *, allow_finish_repair: bool = True) -> CompassResult | None:
         if action.type == "request_approval":
@@ -5396,8 +7475,29 @@ class CompassEngine:
                     explicit_absence_answer=self._explicit_absence_answer_context(reason),
                 )
             )
+            def absence_null_pair(raw_node: Any, resolved_node: Any) -> bool:
+                if not isinstance(raw_node, dict) or not isinstance(resolved_node, dict):
+                    return False
+                has_null_reference = any(
+                    resolved_node.get(key) is None and self._reference_token(raw_child) is not None
+                    for key, raw_child in raw_node.items()
+                )
+                has_false = any(
+                    resolved_node.get(key) is False and self._false_flag_key(str(key))
+                    for key in raw_node
+                )
+                return (has_null_reference and has_false) or any(
+                    absence_null_pair(raw_child, resolved_node.get(key))
+                    for key, raw_child in raw_node.items()
+                )
+
+            if (withhold_reason is None and wants_not_found and absence_null_pair(action.result, result)
+                    and not self._target_specific_absence_evidence(absence_sources)):
+                withhold_reason = "abstain result withheld: not_found requires verified target-specific absence evidence"
             if withhold_reason is None and result is not None:
-                provenance, bad_paths = self._provenance_detail(action.result, finish_sources=absence_sources)
+                absence_null_paths = self._validated_absence_null_paths(action.result, result, absence_sources)
+                provenance, bad_paths = self._provenance_detail(
+                    action.result, finish_sources=absence_sources, absence_null_paths=absence_null_paths)
                 if provenance != "grounded":
                     detail = ", ".join(bad_paths[:6]) or "$"
                     withhold_reason = ("abstain result withheld: payload is ungrounded in active verified evidence at "
@@ -5416,6 +7516,9 @@ class CompassEngine:
                 combined_reason = reason or withhold_reason
                 if reason and withhold_reason.casefold() not in reason.casefold():
                     combined_reason = f"{reason} ({withhold_reason})"
+                audited = self._run_abstain_audit(combined_reason)
+                if audited is not None:
+                    return audited
                 return self._make_result(
                     status="abstained",
                     result=None,
@@ -5423,6 +7526,10 @@ class CompassEngine:
                     metadata={"payload_withheld_reason": withhold_reason},
                 )
             status = "not_found" if wants_not_found else "abstained"
+            if status == "abstained":
+                audited = self._run_abstain_audit(reason)
+                if audited is not None:
+                    return audited
             self._record_value_trace(action, status="ok", output=result)
             return self._make_result(status=status, result=result, reason=reason)
 
@@ -5448,13 +7555,36 @@ class CompassEngine:
             reason = "finish refused: no successful verified leaf receipt grounds the answer"
             return self._finish_refusal(action, reason, "no_ok_leaf", has_ok_leaf=False,
                                         allow_repair=allow_finish_repair)
-        provenance, bad_paths = self._provenance_detail(action.result, finish_sources=set(action.sources))
+        finish_source_ids = set(action.sources)
+        absence_note_paths = self._verified_absence_note_paths(action.result, result, finish_source_ids)
+        absence_null_paths = self._validated_absence_null_paths(action.result, result, finish_source_ids)
+        provenance, bad_paths = self._provenance_detail(
+            action.result,
+            finish_sources=finish_source_ids,
+            absence_note_paths=absence_note_paths,
+            absence_null_paths=absence_null_paths,
+        )
         if provenance != "grounded":
             detail = ", ".join(bad_paths[:6]) or "$"
             reason = ("finish refused: final result contains literal or ungrounded values at " + detail +
-                      "; use references to verified leaf output or grounded compute results")
+                      "; use references to verified leaf output or grounded compute results "
+                      "(for composite/interval labels like 'a_to_b', build them in compute with an f-string citing grounded values)")
             return self._finish_refusal(action, reason, "ungrounded_literal", bad_paths=bad_paths,
                                         has_ok_leaf=bool(ok_leaf), allow_repair=allow_finish_repair)
+        membership_bad = self._finish_membership_violation(action.result)
+        if membership_bad:
+            bad_text = ", ".join(membership_bad[:4])
+            reason = (
+                "finish refused: final result depends on wrong-category collection row(s) "
+                f"({bad_text}); filter collection rows to the category named by the original goal "
+                "in a compute step before aggregating or finishing"
+            )
+            return self._finish_refusal(
+                action, reason, "membership_mismatch",
+                bad_paths=membership_bad,
+                has_ok_leaf=bool(ok_leaf),
+                allow_repair=allow_finish_repair,
+            )
         subject_mismatch = self._finish_subject_mismatch(action.result)
         if subject_mismatch is not None:
             result_path, reference_path, subject = subject_mismatch
@@ -5483,10 +7613,150 @@ class CompassEngine:
                 reason = "finish refused: not_found requires verified target-specific absence evidence"
                 return self._finish_refusal(action, reason, "ungrounded_literal",
                                             has_ok_leaf=bool(ok_leaf), allow_repair=allow_finish_repair)
+        self._attach_final_answer_source_lines(action, result)
         self._record_value_trace(action, status="ok", output=result, grounded=True)
         return self._make_result(status="completed", result=_jsonable(result), reason=action.reason)
 
+    @staticmethod
+    def _final_result_string_scalars(value: Any, *, limit: int = 32) -> list[str]:
+        out: list[str] = []
+
+        def walk(node: Any) -> None:
+            if len(out) >= limit:
+                return
+            if isinstance(node, dict):
+                for child in node.values():
+                    walk(child)
+            elif isinstance(node, (list, tuple)):
+                for child in node:
+                    walk(child)
+            elif isinstance(node, str):
+                text = node.strip()
+                if text and len(text) <= 200 and text not in out:
+                    out.append(text)
+
+        walk(value)
+        return out[:limit]
+
+    @staticmethod
+    def _verbatim_source_window(final_text: str, needle: str, *, width: int = 240) -> str | None:
+        """One compact verbatim line/window from captured page text containing ``needle``."""
+        if not final_text or not needle:
+            return None
+        for line in final_text.splitlines():
+            pos = line.find(needle)
+            if pos < 0:
+                continue
+            raw_line = line.strip()
+            if len(raw_line) <= width:
+                return raw_line
+            # Long table rows are still verbatim text: choose the smallest contiguous window that
+            # contains the answer token verbatim without collapsing internal spaces.
+            offset = max(0, pos - max(0, (width - len(needle)) // 2))
+            window = line[offset:offset + width]
+            if needle not in window:
+                window = line[pos:pos + width]
+            return window.strip()[:width]
+        pos = final_text.find(needle)
+        if pos < 0:
+            return None
+        offset = max(0, pos - max(0, (width - len(needle)) // 2))
+        window = final_text[offset:offset + width]
+        if needle not in window:
+            window = final_text[pos:pos + width]
+        return window.strip()[:width]
+
+    def _attach_final_answer_source_lines(self, action: CompassAction, result: Any) -> None:
+        """Expose verbatim source lines for final scalars hidden by page-text truncation.
+
+        Only harness-captured leaf ``final_text`` is consulted. The attachment is a bounded tail of
+        at most sixteen lines and four kilobytes; existing excerpt content is never rewritten.
+        """
+        scalars = self._final_result_string_scalars(result)
+        if not scalars:
+            return
+        for _leaf_action, receipt in self._cited_leaf_evidence(set(action.sources)):
+            raw_contract = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
+            final_text = (self._raw_final_texts.get(id(receipt))
+                          or receipt.get("_raw_final_text") or receipt.get("final_text")
+                          or raw_contract.get("_raw_final_text") or raw_contract.get("final_text"))
+            if not isinstance(final_text, str) or not final_text:
+                continue
+            exported = str(receipt.get("page_text_excerpt") or receipt.get("page_excerpt") or "")
+            additions: list[str] = []
+            addition_chars = 0
+            for scalar in scalars:
+                if len(additions) >= 16 or addition_chars >= 4096 or scalar in exported:
+                    continue
+                line = self._verbatim_source_window(final_text, scalar)
+                if not line or line in exported or line in additions:
+                    continue
+                if addition_chars + len(line) + 1 > 4096:
+                    continue
+                additions.append(line)
+                addition_chars += len(line) + 1
+            if not additions:
+                continue
+            cap = 48000
+
+            def append_bounded(base_text: str) -> str:
+                extra_lines = list(additions)
+                tail = "\n...\n" + "\n".join(extra_lines)
+                if len(base_text) + len(tail) <= cap:
+                    return base_text + tail
+                # Loop rescue to a fixed point so shrinking head_budget never evicts an earlier scalar.
+                while True:
+                    head_budget = max(0, cap - len(tail))
+                    prefix = base_text[:head_budget]
+                    changed = False
+                    for scalar in scalars:
+                        if scalar in prefix or scalar in tail or scalar not in base_text:
+                            continue
+                        rescue = self._verbatim_source_window(base_text, scalar)
+                        if rescue and rescue not in extra_lines:
+                            candidate = "\n...\n" + "\n".join([*extra_lines, rescue])
+                            if len(candidate) <= cap:
+                                extra_lines.append(rescue)
+                                tail = candidate
+                                changed = True
+                                break
+                    if not changed:
+                        break
+                return base_text[:max(0, cap - len(tail))] + tail
+
+            for key in ("page_text_excerpt", "page_excerpt"):
+                base = str(receipt.get(key) or "")
+                receipt[key] = append_bounded(base)
+            evidence = receipt.get("evidence")
+            if isinstance(evidence, dict):
+                base = str(evidence.get("page_excerpt") or "")
+                evidence["page_excerpt"] = append_bounded(base)
+            if isinstance(raw_contract, dict):
+                raw_evidence = raw_contract.get("evidence")
+                if isinstance(raw_evidence, dict):
+                    base = str(raw_evidence.get("page_excerpt") or "")
+                    raw_evidence["page_excerpt"] = append_bounded(base)
+
     # ------------------------------------------------------------------ provenance
+
+    def _reference_provenance_shape(self, token: str) -> Any:
+        parts = token.strip().lstrip("@").split(".")
+        if not parts or not parts[0]:
+            return None
+        rec = self.values.get(parts[0])
+        if rec is None or rec.get("status") != "ok" or "provenance" not in rec:
+            return None
+        output = rec.get("output")
+        path = parts[1:]
+        if path and path[0] in ("output", "result", "value"):
+            path = path[1:]
+        elif path and not ((isinstance(output, dict) and path[0] in output)
+                           or (isinstance(output, (list, tuple)) and path[0].isdigit())):
+            return None
+        return _shape_at(rec["provenance"], path)
+
+    def _reference_is_absence_null(self, token: str) -> bool:
+        return self._reference_provenance_shape(token) == "absence_null"
 
     def _reference_is_grounded(self, token: str) -> bool:
         parts = token.strip().lstrip("@").split(".")
@@ -5498,13 +7768,7 @@ class CompassEngine:
         path = parts[1:]
         if "provenance" in rec:
             # Compute results carry per-path provenance: only the referenced path must be grounded.
-            output = rec.get("output")
-            if path and path[0] in ("output", "result", "value"):
-                path = path[1:]
-            elif path and not ((isinstance(output, dict) and path[0] in output)
-                               or (isinstance(output, (list, tuple)) and path[0].isdigit())):
-                return False  # record metadata (status/host/...) is never evidence
-            return _shape_grounded(_shape_at(rec["provenance"], path))
+            return _shape_grounded(self._reference_provenance_shape(token))
         if rec.get("grounded") is not True:
             return False
         try:
@@ -5665,6 +7929,8 @@ class CompassEngine:
         # Bare domains are a fallback for goals that name hosts without a URL. Positions can be
         # slightly shifted when URLs are blanked, so they are used only as nearest-context hints.
         rest = _GOAL_URL_RE.sub(lambda match: " " * len(match.group(0)), self._goal_text)
+        for literal in self._goal_existence_targets(rest.casefold()):
+            rest = re.sub(re.escape(literal), lambda match: " " * len(match.group(0)), rest, flags=re.I)
         for match in _GOAL_DOMAIN_RE.finditer(rest):
             add(match)
         return mentions
@@ -5690,29 +7956,73 @@ class CompassEngine:
         compact_labels = {"".join(labels), *labels}
         return compact_entity in compact_labels
 
+    @staticmethod
+    def _goal_clause_spans(text: str) -> list[tuple[int, int]]:
+        """Clause spans used for host binding; host-coordinating phrases start a new clause."""
+        if not text:
+            return [(0, 0)]
+        cuts = {0, len(text)}
+        for match in re.finditer(r";|\n|\.(?=\s|$)", text):
+            cuts.add(match.end())
+        host_ahead = r"(?=\s+(?:https?://|(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+))"
+        for match in re.finditer(r"(?i)(?:,\s*(?:and\s+)?|\band\s+)on" + host_ahead, text):
+            cuts.add(match.start())
+        ordered = sorted(cuts)
+        spans: list[tuple[int, int]] = []
+        for start, end in zip(ordered, ordered[1:]):
+            if start < end:
+                spans.append((start, end))
+        return spans or [(0, len(text))]
+
+    @staticmethod
+    def _target_obligation_key(target: dict[str, Any]) -> tuple[str, str | None]:
+        """Independent absence obligation: normalized target spelling plus normalized host binding."""
+        hosts = sorted(str(host) for host in (target.get("hosts") or set()) if str(host))
+        host = hosts[0] if len(hosts) == 1 else None
+        return (str(target.get("key") or ""), host)
+
     def _assign_target_hosts(self, targets: list[dict[str, Any]]) -> None:
         mentions = self._goal_host_mentions()
         explicit_hosts = {host for _start, _end, host in mentions}
+        clauses = self._goal_clause_spans(self._goal_text or "")
+
+        def clause_index(span: tuple[int, int] | None) -> int | None:
+            if not isinstance(span, tuple):
+                return None
+            for index, (start, end) in enumerate(clauses):
+                if start <= span[0] < end:
+                    return index
+            return None
+
         for target in targets:
             assigned: set[str] = set()
-            # A unique project/host correspondence is stronger evidence than nearest-text position:
-            # in "curl ... at curl.test and Unicode ... at unicode.test", the first host is textually
-            # close to the second target but semantically belongs to the first entity.
-            entity_matches = {host for host in explicit_hosts if self._entity_matches_host(target["entity"], host)}
+            span = target.get("span")
+            index = clause_index(span)
+            clause_mentions = []
+            if index is not None:
+                clause_start, clause_end = clauses[index]
+                clause_mentions = [
+                    (start, end, host) for start, end, host in mentions
+                    if clause_start <= start and end <= clause_end
+                ]
+            # Host binding is clause-scoped: a later "on host B" clause must never capture a
+            # filename mentioned in an earlier clause merely because B is textually closer.
+            entity_matches = {
+                host for _start, _end, host in clause_mentions
+                if self._entity_matches_host(target["entity"], host)
+            }
             if len(entity_matches) == 1:
                 assigned.update(entity_matches)
-            span = target.get("span")
-            if not assigned and isinstance(span, tuple) and mentions:
+            elif isinstance(span, tuple) and clause_mentions:
                 candidates: list[tuple[int, str]] = []
-                for start, end, host in mentions:
+                for start, end, host in clause_mentions:
                     if end <= span[0]:
                         distance = span[0] - end
                     elif start >= span[1]:
                         distance = start - span[1]
                     else:
                         distance = 0
-                    if distance <= 180:
-                        candidates.append((distance, host))
+                    candidates.append((distance, host))
                 if candidates:
                     candidates.sort(key=lambda item: item[0])
                     assigned.add(candidates[0][1])
@@ -5723,6 +8033,13 @@ class CompassEngine:
     def _finish_target_specs(self) -> list[dict[str, Any]]:
         """Distinct entity targets requested by the goal, with version identity when present."""
         targets = _extract_versioned_target_specs(self._goal_text)
+        exact_existence_keys: set[str] = set()
+        exact_occurrences = self._goal_existence_target_occurrences(self._goal_text or "")
+        for literal, occurrence_span in sorted(exact_occurrences, key=lambda item: item[1]):
+            spec = self._legacy_goal_absence_target(literal, span=occurrence_span)
+            if spec is not None:
+                exact_existence_keys.add(spec["key"])
+                targets.insert(0, spec)
         leading_stopwords = {
             "a", "an", "and", "are", "as", "at", "be", "by", "check", "does", "do", "find", "for", "from",
             "in", "is", "it", "of", "on", "open", "or", "report", "return", "the", "to", "what", "which", "with",
@@ -5756,12 +8073,47 @@ class CompassEngine:
             spec = _target_spec(phrase, allow_single_stopword=True, span=span)
             if spec is not None:
                 targets.append(spec)
-        unique: dict[str, dict[str, Any]] = {}
+        unique: dict[tuple[str, tuple[int, int] | None], dict[str, Any]] = {}
         for target in targets:
-            unique.setdefault(target["key"], target)
+            unique.setdefault((target["key"], target.get("span")), target)
         targets = list(unique.values())
+        if exact_existence_keys:
+            exact_targets = [target for target in targets if target.get("key") in exact_existence_keys]
+            exact_entity_keys = {
+                str(target.get("entity_key") or "") for target in exact_targets
+            }
+
+            def overlaps_exact(target: dict[str, Any]) -> bool:
+                span = target.get("span")
+                if not isinstance(span, tuple):
+                    return False
+                return any(
+                    isinstance(exact.get("span"), tuple)
+                    and span[0] < exact["span"][1]
+                    and exact["span"][0] < span[1]
+                    for exact in exact_targets
+                )
+
+            def shadowed_by_exact(target: dict[str, Any]) -> bool:
+                if target.get("version_key"):
+                    # A separately worded entity+version clause is a distinct request even when
+                    # its entity prefix resembles an exact filename. Suppress it only when the
+                    # spans themselves overlap.
+                    return overlaps_exact(target)
+                entity_key = str(target.get("entity_key") or "")
+                return bool(entity_key and any(key.startswith(entity_key) for key in exact_entity_keys))
+
+            targets = [
+                target for target in targets
+                if target.get("key") in exact_existence_keys or not shadowed_by_exact(target)
+            ]
         self._assign_target_hosts(targets)
-        return targets
+        obligations: dict[tuple[str, str | None], dict[str, Any]] = {}
+        for target in targets:
+            obligation = self._target_obligation_key(target)
+            target["obligation_key"] = obligation
+            obligations.setdefault(obligation, target)
+        return list(obligations.values())
 
     def _finish_target_phrases(self) -> set[str]:
         """The target entity phrases requested by the goal itself.
@@ -5922,7 +8274,7 @@ class CompassEngine:
             return False
         values = self._targeted_evidence_values(receipt.get("output"), evidence)
         other_bound = any(
-            other.get("key") != target.get("key") and self._leaf_entity_bound(other, receipt)
+            self._target_obligation_key(other) != self._target_obligation_key(target) and self._leaf_entity_bound(other, receipt)
             for other in (all_targets or [])
         )
         if other_bound and not self._leaf_entity_bound(target, receipt):
@@ -5946,7 +8298,7 @@ class CompassEngine:
                 # Structured verifier metadata may split the entity and version across fields.
                 return bool(version_evidence)
             other_entity = any(
-                other is not target and other.get("key") != target.get("key")
+                other is not target and self._target_obligation_key(other) != self._target_obligation_key(target)
                 and self._target_entity_in_text(other, value)
                 for other in (all_targets or []) for value in evidence_targets
             )
@@ -5995,19 +8347,32 @@ class CompassEngine:
         text = str(value).strip()
         if not text:
             return False
+
+        def url_terminal_matches() -> bool:
+            """Accept an exact target URL on the target's own host as that target's identity."""
+            parsed = urlparse(text)
+            if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+                return False
+            url_host = normalize_host(parsed.netloc) or parsed.hostname.lower()
+            hosts = {str(host) for host in (target.get("hosts") or set())}
+            if not hosts or not any(host_matches(url_host, host) for host in hosts):
+                return False
+            terminal = unquote(parsed.path.rstrip("/").rsplit("/", 1)[-1]).strip()
+            return bool(terminal and terminal != text and self._target_operand_value_matches(target, terminal))
+
         if target.get("version_key"):
             if _exact_target_version_value_matches(target, text):
                 return True
-            return bool(
-                self._target_entity_in_text(target, text)
-                and _exact_target_version_in_text(target, text)
-            )
+            if (self._target_entity_in_text(target, text)
+                    and _exact_target_version_in_text(target, text)):
+                return True
+            return url_terminal_matches()
         normalized = _normalized_alnum_phrase(text)
         expected = {
             str(target.get("entity_key") or ""),
             _normalized_alnum_phrase(target.get("label") or ""),
         }
-        return bool(normalized) and normalized in expected
+        return bool(normalized) and (normalized in expected or url_terminal_matches())
 
     def _valid_target_operand(self, node: ast.AST, target: dict[str, Any], inputs: dict[str, Any],
                               raw_inputs: dict[str, Any], collection_inputs: set[str]) -> bool:
@@ -6252,7 +8617,7 @@ class CompassEngine:
         """
         expression = str(action.get("expression") or "")
         try:
-            tree = ast.parse(expression, mode="eval")
+            tree = parse_compute_expression(expression)
         except (SyntaxError, ValueError):
             return None
         output_node = _ast_output_node_at_path(tree.body, output_path)
@@ -6341,7 +8706,7 @@ class CompassEngine:
         trace_by_id = {trace.action_id: trace for trace in self.traces}
         for source in sources or ():
             rec = self.values.get(str(source)) or {}
-            if rec.get("type") != "compute" or rec.get("status") != "ok" or rec.get("grounded") is not True:
+            if rec.get("type") != "compute" or rec.get("status") != "ok":
                 continue
             compute_trace = trace_by_id.get(str(source))
             compute_action = compute_trace.action if compute_trace is not None and isinstance(compute_trace.action, dict) else {}
@@ -6351,13 +8716,24 @@ class CompassEngine:
             if not evidence_paths:
                 continue
             raw_inputs = compute_action.get("inputs") if isinstance(compute_action.get("inputs"), dict) else {}
+            expr = str(compute_action.get("expression") or "")
+            try:
+                tree = parse_compute_expression(expr)
+                inputs = self._resolve_refs(raw_inputs)
+            except (SyntaxError, ValueError, ResolutionError):
+                continue
+            if not isinstance(inputs, dict):
+                continue
             for target in targets:
-                if target["key"] in covered:
+                if self._target_obligation_key(target) in covered:
                     continue
                 for output_path, expected_value in evidence_paths:
                     filter_inputs = self._compute_output_absence_inputs(
                         target, compute_action, output_path, expected_value)
                     if not filter_inputs:
+                        continue
+                    output_node = _ast_output_node_at_path(tree.body, output_path)
+                    if output_node is None:
                         continue
                     scoped_shape = _origin_shape_at(rec.get("origin_shape"), list(output_path))
                     origin_paths = self._flatten_origin_shape(scoped_shape)
@@ -6373,12 +8749,17 @@ class CompassEngine:
                         if leaf_trace is None or leaf_trace.action_type not in LEAF_ACTION_TYPES or leaf_trace.status != "ok":
                             continue
                         receipt = leaf_trace.receipt if isinstance(leaf_trace.receipt, dict) else {}
-                        if receipt.get("ok") is not True or receipt.get("verified") is not True:
-                            continue
-                        if self._leaf_entity_bound(target, receipt):
-                            covered.add(target["key"])
+                        leaf_action = leaf_trace.action if isinstance(leaf_trace.action, dict) else {}
+                        listing = receipt.get("output")
+                        if (self._leaf_covers_full_listing(leaf_action, receipt)
+                                and isinstance(listing, list)
+                                and self._full_listing_input_names(
+                                    output_node, filter_inputs, raw_inputs, root, listing, inputs)
+                                and self._target_absent_in_listing(target, listing)
+                                and self._leaf_entity_bound(target, receipt)):
+                            covered.add(self._target_obligation_key(target))
                             break
-                    if target["key"] in covered:
+                    if self._target_obligation_key(target) in covered:
                         break
 
     def _absence_target_coverage(self, sources: frozenset[str] | set[str] | None) -> tuple[list[dict[str, Any]], set[str]]:
@@ -6407,18 +8788,18 @@ class CompassEngine:
                                                             action=action,
                                                             single_unbound_target=single_unbound,
                                                             all_targets=targets)):
-                    covered.add(target["key"])
+                    covered.add(self._target_obligation_key(target))
         self._compute_absence_coverage(sources, targets, covered)
         return targets, covered
 
     def _target_specific_absence_evidence(self, sources: frozenset[str] | set[str] | None) -> bool:
         targets, covered = self._absence_target_coverage(sources)
-        return bool(targets) and len(covered) == len({target["key"] for target in targets})
+        return bool(targets) and len(covered) == len({self._target_obligation_key(target) for target in targets})
 
     def _target_key_for_result_path(self, path: str, targets: list[dict[str, Any]]) -> str | None:
         """The single target subject named by a result key, or the sole target when unambiguous."""
         if len(targets) == 1:
-            return targets[0]["key"]
+            return self._target_obligation_key(targets[0])
         path_tokens = re.findall(r"[a-z0-9]+", path.casefold())
         matches: list[str] = []
         for target in targets:
@@ -6427,8 +8808,410 @@ class CompassEngine:
                 continue
             width = len(entity_tokens)
             if any(path_tokens[index:index + width] == entity_tokens for index in range(0, len(path_tokens) - width + 1)):
-                matches.append(target["key"])
+                matches.append(self._target_obligation_key(target))
         return matches[0] if len(matches) == 1 else None
+
+    @staticmethod
+    def _goal_existence_target_occurrences(goal_text: str) -> list[tuple[str, tuple[int, int]]]:
+        """Every explicit existence-target occurrence, preserving repeated spellings and spans."""
+        if not goal_text:
+            return []
+        found: list[tuple[str, tuple[int, int]]] = []
+        seen_spans: set[tuple[int, int]] = set()
+        item_nouns = r"(?:file|archive|package|release|version|item|entry|record|rfc|document|artifact|tarball)"
+        token_pat = r"(?:['\"]([^'\"]{2,120})['\"]|([a-z0-9][a-z0-9._/-]*[\d._/-][a-z0-9._/-]*))"
+        patterns = (
+            rf"\b(?:whether|if)\s+(?:the\s+)?(?:exact\s+)?(?:{item_nouns}\s+)?{token_pat}\s+"
+            r"(?:exists?|is\s+(?:listed|present|available|found|in\b))",
+            rf"\b(?:check\s+(?:for|whether)|look\s+(?:for|up)|search\s+for|find|locate|contains?)\s+"
+            rf"(?:the\s+)?(?:exact\s+)?(?:{item_nouns}\s+)?{token_pat}",
+        )
+        for pat in patterns:
+            for m in re.finditer(pat, goal_text, re.I):
+                group_index = 1 if m.group(1) is not None else 2
+                segment = m.group(group_index) or ""
+                raw = segment.strip().rstrip(".?!,;:")
+                if not (len(raw) >= 3 and not raw.startswith(("http://", "https://", "/"))
+                        and not raw.endswith("/")):
+                    continue
+                offset = segment.casefold().find(raw.casefold())
+                if offset < 0:
+                    offset = 0
+                start = m.start(group_index) + offset
+                span = (start, start + len(raw))
+                if span not in seen_spans:
+                    seen_spans.add(span)
+                    found.append((raw.casefold(), span))
+        return sorted(found, key=lambda item: item[1])
+
+    @classmethod
+    def _goal_existence_target_spans(cls, goal_text: str) -> dict[str, tuple[int, int]]:
+        """First explicit existence-target span keyed case-insensitively (compatibility helper)."""
+        found: dict[str, tuple[int, int]] = {}
+        for literal, span in cls._goal_existence_target_occurrences(goal_text):
+            found.setdefault(literal, span)
+        return found
+
+    @classmethod
+    def _goal_existence_targets(cls, goal_lower: str) -> set[str]:
+        """Explicit item/file/version targets named by an existence/absence clause in the goal."""
+        return set(cls._goal_existence_target_spans(goal_lower))
+
+    @classmethod
+    def _goal_literal_present(cls, literal: Any, goal_lower: str,
+                              excluded_hosts: set[str] | None = None,
+                              excluded_paths: set[str] | None = None) -> bool:
+        """Whether a candidate membership literal matches the exact requested item in the goal.
+
+        Accepts sentence-final periods (e.g. ``hello-99.0.0.tar.gz.``) without matching a longer
+        filename suffix (``hello-99.0.0.tar.gz.sig``). Rejects URLs, directory paths (such as
+        ``/gnu/hello/`` or ``gnu/hello/``), hostnames (e.g. ``ftp.gnu.org``), and plain unquoted
+        English words without identifier structure. When the goal explicitly names existence
+        target(s), only those requested targets are accepted.
+        """
+        text = str(literal or "").strip()
+        if len(text) < 3 or not goal_lower:
+            return False
+        low = text.casefold()
+        if low.startswith(("http://", "https://", "/")) or low.endswith("/"):
+            return False
+        if excluded_hosts and low in excluded_hosts:
+            return False
+        if excluded_paths and low.strip("/") in excluded_paths:
+            return False
+        explicit_targets = cls._goal_existence_targets(goal_lower)
+        if explicit_targets and low not in explicit_targets:
+            return False
+        pattern = r"(?<![\w.-])" + re.escape(low) + r"(?!(?:[\w-]|\.\w))"
+        if re.search(pattern, goal_lower) is None:
+            return False
+        quoted = bool(re.search(r"['\"]\s*" + re.escape(low) + r"\s*['\"]", goal_lower))
+        if not quoted and re.fullmatch(
+            r"[a-z0-9-]+(?:\.[a-z0-9-]+)+\.(?:com|org|net|edu|gov|io|co|uk|de|fr|jp|dev|app|test|example|localhost)",
+            low,
+        ):
+            return False
+        if quoted:
+            return True
+        return bool(re.search(r"[\d._/-]", text))
+
+    @staticmethod
+    def _leaf_covers_full_listing(leaf_action: dict[str, Any], receipt: dict[str, Any]) -> bool:
+        """True only when the verified leaf receipt explicitly requested and returned a complete listing."""
+        if receipt.get("ok") is not True or receipt.get("verified") is not True:
+            return False
+        listing = receipt.get("output")
+        if not isinstance(listing, list) or len(listing) == 0:
+            return False
+        if str(leaf_action.get("task_kind") or "").strip().casefold() == "extract_value":
+            return False
+        for container in (leaf_action.get("output_schema"), leaf_action.get("postcondition")):
+            if isinstance(container, dict) and container.get("max_items") is not None:
+                try:
+                    cap = int(container["max_items"])
+                except (TypeError, ValueError):
+                    return False
+                if cap <= 1 or len(listing) >= cap:
+                    return False
+        task = str(leaf_action.get("task") or "")
+        qty = r"(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)"
+        partial_re = re.compile(
+            rf"\b(?:only\s+(?:the\s+)?(?:first|top|last|{qty})|"
+            rf"(?:the\s+)?first\s+(?:row|file|item|entry|record|{qty})|"
+            rf"(?:top|last)\s+{qty}|limit(?:ed)?\s+to\s+{qty}|up\s+to\s+{qty}|at\s+most\s+{qty}|"
+            r"sample\s+of|subset\s+of|single\s+(?:row|file|item|entry|record))\b",
+            re.I,
+        )
+        if partial_re.search(task):
+            return False
+        exhaustive_re = re.compile(r"\b(?:all|every|complete|exhaustive|full|entire)\b", re.I)
+        return bool(exhaustive_re.search(task))
+
+    @staticmethod
+    def _full_listing_input_names(node: ast.AST, filter_inputs: set[str], raw_inputs: dict[str, Any],
+                                  root: str, receipt_output: list[Any], inputs: dict[str, Any]) -> bool:
+        """True only when the entire AST path from the leaf listing to the membership test is untruncated."""
+        full_refs = {f"@{root}", f"@{root}.output"}
+        valid_names = {
+            name for name in filter_inputs
+            if str(raw_inputs.get(name) or "").strip() in full_refs
+            and isinstance(inputs.get(name), list)
+            and len(inputs.get(name) or ()) == len(receipt_output)
+        }
+        if not valid_names:
+            return False
+        parent_map: dict[int, ast.AST] = {}
+        for parent in ast.walk(node):
+            for child in ast.iter_child_nodes(parent):
+                parent_map[id(child)] = parent
+        seen_valid = False
+        for child in ast.walk(node):
+            if not (isinstance(child, ast.Name) and child.id in valid_names):
+                continue
+            seen_valid = True
+            parent = parent_map.get(id(child))
+            if isinstance(parent, ast.Call):
+                fn = parent.func
+                fn_name = fn.id if isinstance(fn, ast.Name) else ""
+                if fn_name not in {"where", "pluck"} or not parent.args or parent.args[0] is not child:
+                    return False
+            elif isinstance(parent, ast.comprehension):
+                if parent.iter is not child:
+                    return False
+            elif not isinstance(parent, ast.Compare):
+                return False
+            # Walk the FULL ancestor chain up to `node` to reject pre-filtering/re-wrapping/truncation
+            # such as `where([first(where(rows, ...))], ...)` or `rows[:1]`.
+            where_count = 0
+            saw_terminal_first = False
+            cur: ast.AST | None = parent
+            while cur is not None:
+                if isinstance(cur, (ast.Subscript, ast.List, ast.Tuple, ast.Set)):
+                    return False
+                if isinstance(cur, ast.Call):
+                    fn = cur.func
+                    cname = fn.id if isinstance(fn, ast.Name) else ""
+                    if cname == "where":
+                        where_count += 1
+                        if where_count > 1 or saw_terminal_first:
+                            return False
+                    elif cname == "first":
+                        if saw_terminal_first:
+                            return False
+                        saw_terminal_first = True
+                        # `first(where(rows, ...), default)` is valid only as a terminal or inside `get(...)`.
+                        outer = parent_map.get(id(cur))
+                        if outer is not None:
+                            if not (isinstance(outer, ast.Call) and isinstance(outer.func, ast.Name)
+                                    and outer.func.id == "get" and outer.args and outer.args[0] is cur):
+                                return False
+                    elif cname in {"last", "head", "tail", "slice", "take", "drop",
+                                   "sample", "limit", "min_by", "max_by", "nth", "item"}:
+                        return False
+                if cur is node:
+                    break
+                cur = parent_map.get(id(cur))
+        return seen_valid
+
+    @staticmethod
+    def _listing_scalar_values(listing: list[Any]) -> list[str]:
+        out: list[str] = []
+
+        def walk(val: Any) -> None:
+            if isinstance(val, dict):
+                for child in val.values():
+                    walk(child)
+            elif isinstance(val, (list, tuple)):
+                for child in val:
+                    walk(child)
+            elif isinstance(val, (str, int, float)) and not isinstance(val, bool):
+                text = str(val).strip()
+                if text:
+                    out.append(text)
+
+        for row in listing:
+            walk(row)
+        return out
+
+    @staticmethod
+    def _listing_scalar_match_values(value: str) -> list[str]:
+        """Raw scalar plus its raw/decoded terminal path filename for URL-like listing values."""
+        out: list[str] = []
+
+        def add(text: str) -> None:
+            text = text.strip()
+            if text and text not in out:
+                out.append(text)
+
+        raw = value.strip()
+        add(raw)
+        parsed = urlparse(raw)
+        path = parsed.path if parsed.scheme or parsed.netloc else raw.split("#", 1)[0].split("?", 1)[0]
+        terminal = path.rstrip("/").rsplit("/", 1)[-1]
+        add(terminal)
+        add(unquote(terminal))
+        return out
+
+    @classmethod
+    def _listing_match_scalars(cls, listing: list[Any]) -> list[str]:
+        return [
+            variant.casefold()
+            for val in cls._listing_scalar_values(listing)
+            for variant in cls._listing_scalar_match_values(val)
+        ]
+
+    @classmethod
+    def _literal_absent_in_listing(cls, literal: str, listing: list[Any]) -> bool:
+        want = literal.strip().casefold()
+        if not want:
+            return False
+        return all(val != want for val in cls._listing_match_scalars(listing))
+
+    @classmethod
+    def _target_absent_in_listing(cls, target: dict[str, Any], listing: list[Any]) -> bool:
+        """Confirm a versioned or named target does not actually appear in the verified receipt listing."""
+        scalars = cls._listing_match_scalars(listing)
+        ver = str(target.get("version_key") or "").strip().casefold()
+        if ver:
+            # Major/prefix versions like "8" match "8", "v8", "8.1", and "8.1.2" (not "18" or "80").
+            ver_re = re.compile(r"(?<![\w.])v?" + re.escape(ver) + r"(?:\.\d+)*(?![\w.])")
+            return not any(ver_re.search(val) for val in scalars)
+        label = str(target.get("label") or target.get("entity") or "").strip().casefold()
+        if not label:
+            return False
+        if re.search(r"[\d._/-]", label):
+            token_re = re.compile(r"(?<![\w.-])" + re.escape(label) + r"(?!(?:[\w-]|\.\w))")
+            return not any(token_re.search(val) for val in scalars)
+        return all(val != label for val in scalars)
+
+    def _excluded_goal_paths(self) -> set[str]:
+        paths: set[str] = set()
+        for receipt in self.receipts:
+            if isinstance(receipt, dict) and isinstance(receipt.get("final_url"), str):
+                p = (urlparse(receipt["final_url"]).path or "").strip("/").casefold()
+                if p:
+                    paths.add(p)
+        for trace in self.traces:
+            action = trace.action if isinstance(trace.action, dict) else {}
+            if isinstance(action.get("start_url"), str):
+                p = (urlparse(action["start_url"]).path or "").strip("/").casefold()
+                if p:
+                    paths.add(p)
+        return paths
+
+    def _excluded_goal_hosts(self) -> set[str]:
+        hosts: set[str] = set()
+        for receipt in self.receipts:
+            if not isinstance(receipt, dict):
+                continue
+            for candidate in (receipt.get("site"), normalize_host(receipt.get("final_url"))):
+                if isinstance(candidate, str) and candidate.strip():
+                    hosts.add(candidate.strip().casefold())
+        for trace in self.traces:
+            if trace.host:
+                hosts.add(str(trace.host).strip().casefold())
+            action = trace.action if isinstance(trace.action, dict) else {}
+            for candidate in (action.get("site"), normalize_host(action.get("start_url"))):
+                if isinstance(candidate, str) and candidate.strip():
+                    hosts.add(candidate.strip().casefold())
+        for m in re.finditer(r"\b(?:on|at|from)\s+([a-z0-9-]+(?:\.[a-z0-9-]+)+)\b", self._goal_text or "", re.I):
+            hosts.add(m.group(1).casefold())
+        for m in re.finditer(r"https?://([a-z0-9.-]+)", self._goal_text or "", re.I):
+            hosts.add(m.group(1).casefold())
+        return hosts
+
+    @staticmethod
+    def _legacy_goal_absence_target(literal: str, *, span: tuple[int, int] | None = None) -> dict[str, Any] | None:
+        normalized = _normalized_alnum_phrase(literal)
+        if not normalized:
+            return None
+        text = literal.strip()
+        return {
+            "key": normalized,
+            "label": text,
+            "entity": text,
+            "entity_key": normalized,
+            "version_key": None,
+            "span": span,
+            "hosts": set(),
+        }
+
+    def _legacy_goal_literal_candidates(self, node: ast.AST, goal_lower: str,
+                                        inputs: dict[str, Any], raw_inputs: dict[str, Any]) -> list[dict[str, Any]]:
+        """Exact goal literals available to one output expression, including constant input operands."""
+        candidates: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        excluded_hosts = self._excluded_goal_hosts()
+        excluded_paths = self._excluded_goal_paths()
+
+        def add(value: Any) -> None:
+            if not isinstance(value, str) or not self._goal_literal_present(
+                value, goal_lower, excluded_hosts=excluded_hosts, excluded_paths=excluded_paths
+            ):
+                return
+            target = self._legacy_goal_absence_target(value.strip())
+            if target is None or target["key"] in seen:
+                return
+            seen.add(target["key"])
+            candidates.append(target)
+
+        for child in ast.walk(node):
+            if isinstance(child, ast.Constant):
+                add(child.value)
+        for name in _ast_input_names(node):
+            if self._input_is_planner_constant(raw_inputs, name):
+                add(inputs.get(name))
+        return candidates
+
+    def _legacy_membership_filter_proof(self, node: ast.AST, goal_lower: str,
+                                        inputs: dict[str, Any], raw_inputs: dict[str, Any]) -> tuple[str, set[str]] | None:
+        """(literal, collection inputs) when this exact node is a presence-polarity goal-literal membership test."""
+        for target in self._legacy_goal_literal_candidates(node, goal_lower, inputs, raw_inputs):
+            proof = self._membership_polarity(node, target, inputs, raw_inputs)
+            if proof is not None and proof[0] == "presence":
+                return str(target["entity"]), proof[1]
+        return None
+
+    def _compute_membership_absence_grounded(self, sources: frozenset[str] | set[str] | None) -> bool:
+        """True when a cited compute's own false field proves absence from a complete verified leaf listing."""
+        trace_by_id = {trace.action_id: trace for trace in self.traces}
+        goal_lower = str(self._goal_text or "").casefold()
+        if not goal_lower:
+            return False
+        for source in sources or ():
+            rec = self.values.get(str(source)) or {}
+            if rec.get("type") != "compute" or rec.get("status") != "ok":
+                continue
+            output = rec.get("output")
+            false_paths = self._false_flag_paths(output)
+            if not false_paths:
+                continue
+            compute_trace = trace_by_id.get(str(source))
+            compute_action = (compute_trace.action if compute_trace is not None and isinstance(compute_trace.action, dict)
+                              else {})
+            expr = str(compute_action.get("expression") or "")
+            raw_inputs = compute_action.get("inputs") if isinstance(compute_action.get("inputs"), dict) else {}
+            try:
+                inputs = self._resolve_refs(raw_inputs)
+            except ResolutionError:
+                continue
+            if not isinstance(inputs, dict):
+                continue
+            try:
+                tree = parse_compute_expression(expr)
+            except (SyntaxError, ValueError):
+                continue
+            for false_path in false_paths:
+                # Grounding is per output path: an unrelated planner literal in a sibling field
+                # neither proves nor poisons this exact false membership field.
+                scoped_shape = _origin_shape_at(rec.get("origin_shape"), list(false_path))
+                origin_paths = self._flatten_origin_shape(scoped_shape)
+                if not origin_paths:
+                    continue
+                output_node = _ast_output_node_at_path(tree.body, false_path)
+                if output_node is None:
+                    continue
+                matched = self._legacy_membership_filter_proof(output_node, goal_lower, inputs, raw_inputs)
+                if matched is None:
+                    continue
+                tested_literal, filter_inputs = matched
+                for origin in origin_paths:
+                    root = self._canonical_origin_path(origin).split(".", 1)[0]
+                    if not self._filter_inputs_include_root(raw_inputs, filter_inputs, root):
+                        continue
+                    leaf_trace = trace_by_id.get(root)
+                    if leaf_trace is None or leaf_trace.action_type not in LEAF_ACTION_TYPES or leaf_trace.status != "ok":
+                        continue
+                    receipt = leaf_trace.receipt if isinstance(leaf_trace.receipt, dict) else {}
+                    leaf_action = leaf_trace.action if isinstance(leaf_trace.action, dict) else {}
+                    listing = receipt.get("output")
+                    if (self._leaf_covers_full_listing(leaf_action, receipt)
+                            and isinstance(listing, list)
+                            and self._full_listing_input_names(
+                                output_node, filter_inputs, raw_inputs, root, listing, inputs)
+                            and self._literal_absent_in_listing(tested_literal, listing)):
+                        return True
+        return False
 
     def _untargeted_absence_evidence(self, sources: frozenset[str] | set[str] | None) -> bool:
         """Legacy verified-absence verdict when the goal exposes no parseable distinct target."""
@@ -6440,7 +9223,7 @@ class CompassEngine:
                 evidence.update(raw_contract["evidence"])
             if self._verified_absence_output(output, str(receipt.get("status") or ""), evidence):
                 return True
-        return False
+        return self._compute_membership_absence_grounded(sources)
 
     def _literal_absence_allowed(self, path: str, sources: frozenset[str] | set[str] | None = None) -> bool:
         targets, covered = self._absence_target_coverage(sources)
@@ -6451,6 +9234,196 @@ class CompassEngine:
 
     def _literal_false_allowed(self, path: str, sources: frozenset[str] | set[str] | None = None) -> bool:
         return self._false_flag_key(path) and self._literal_absence_allowed(path, sources)
+
+    def _cited_receipt_supports_absence_note(self, sources: frozenset[str] | set[str] | None) -> bool:
+        """Whether a cited verified receipt explicitly carries successful/absence execution evidence."""
+        for _action, receipt in self._cited_leaf_evidence(sources):
+            if receipt.get("ok") is True:
+                return True
+            containers = [receipt]
+            evidence = receipt.get("evidence") if isinstance(receipt.get("evidence"), dict) else None
+            raw_contract = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else None
+            if evidence is not None:
+                containers.append(evidence)
+            if raw_contract is not None:
+                containers.append(raw_contract)
+                raw_evidence = raw_contract.get("evidence")
+                if isinstance(raw_evidence, dict):
+                    containers.append(raw_evidence)
+            for container in containers:
+                if container.get("verified_empty_results") is True or container.get("empty_results_verified") is True:
+                    return True
+                verified_absence = container.get("verified_absence")
+                if verified_absence is True or (isinstance(verified_absence, dict) and bool(verified_absence)):
+                    return True
+        return False
+
+    @staticmethod
+    def _absence_note_number_tokens(text: str) -> set[str]:
+        return set(_ABSENCE_NOTE_NUMBER_RE.findall(text))
+
+    @staticmethod
+    def _decimal_number_values(tokens: set[str]) -> set[Decimal]:
+        values: set[Decimal] = set()
+        for token in tokens:
+            if token.count(".") > 1:
+                continue
+            try:
+                values.add(Decimal(token))
+            except InvalidOperation:
+                continue
+        return values
+
+    def _verified_receipt_numeric_corpus(self, sources: frozenset[str] | set[str] | None) -> str:
+        """Goal plus cited verified page/output text used to validate numeric absence-note claims."""
+        parts = [str(self._goal_text or "")]
+        for _action, receipt in self._cited_leaf_evidence(sources):
+            values = [
+                receipt.get("output"),
+                receipt.get("final_url"),
+                receipt.get("final_title"),
+                receipt.get("page_excerpt"),
+                receipt.get("page_text_excerpt"),
+                receipt.get("verifier_quote"),
+                receipt.get("evidence"),
+            ]
+            raw_contract = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
+            values.extend((
+                raw_contract.get("output"),
+                raw_contract.get("final_url"),
+                raw_contract.get("final_text"),
+                raw_contract.get("evidence"),
+            ))
+            for value in values:
+                if value is None or value == "":
+                    continue
+                try:
+                    text = json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
+                except (TypeError, ValueError):
+                    text = str(value)
+                parts.append(text)
+        return "\n".join(parts)
+
+    def _absence_note_numbers_grounded(self, note: str, corpus: str) -> bool:
+        note_tokens = self._absence_note_number_tokens(note)
+        if not note_tokens:
+            return True
+        source_tokens = self._absence_note_number_tokens(corpus)
+        source_values = self._decimal_number_values(source_tokens)
+        for token in note_tokens:
+            if token in source_tokens:
+                continue
+            if token.count(".") <= 1:
+                try:
+                    if Decimal(token) in source_values:
+                        continue
+                except InvalidOperation:
+                    pass
+            return False
+        return True
+
+    def _absence_note_value_allowed(self, value: Any, numeric_corpus: str) -> bool:
+        if not isinstance(value, str):
+            return False
+        # Validate length and pure ASCII on the original returned value before normalizing whitespace.
+        if not value or len(value) > _ABSENCE_NOTE_MAX_CHARS or not value.isascii():
+            return False
+        text = " ".join(value.strip().split())
+        if not text:
+            return False
+        if _ABSENCE_NOTE_NEGATED_ABSENCE_RE.search(text):
+            return False
+        if not self._absence_note_numbers_grounded(text, numeric_corpus):
+            return False
+        # Path A: exact quoted absence label requested verbatim in the user's goal prompt.
+        goal_quotes = {
+            " ".join(m.group(1).strip().split()).casefold()
+            for m in _ABSENCE_NOTE_GOAL_QUOTED_RE.finditer(str(self._goal_text or ""))
+        }
+        if text.casefold() in goal_quotes and _ABSENCE_NOTE_PHRASE_RE.search(text):
+            return True
+        # Path B: strict single-clause canonical absence grammar with every non-grammar identifier grounded
+        # against complete source identifier tokens (never substring matching).
+        if not _ABSENCE_NOTE_GRAMMAR_RE.fullmatch(text):
+            return False
+        corpus_tokens = {
+            tok.strip(".").casefold()
+            for tok in re.findall(r"[A-Za-z0-9_./-]+", numeric_corpus)
+            if tok.strip(".")
+        }
+        for raw_token in re.findall(r"[A-Za-z0-9_./-]+", text.rstrip(".")):
+            token = raw_token.strip(".")
+            if not token or token.isdigit():
+                continue
+            low = token.casefold()
+            if low in {
+                "checked", "inspected", "searched", "row", "rows", "entry", "entries", "file", "files",
+                "item", "items", "record", "records", "result", "results", "the", "archive", "target",
+                "package", "release", "is", "was", "absent", "not", "found", "present", "listed", "missing",
+                "does", "exist", "unavailable", "no", "matching", "matches", "zero", "none", "in", "on",
+                "directory", "listing", "index", "page",
+            }:
+                continue
+            if low not in corpus_tokens:
+                return False
+        return True
+
+    def _result_value_reference_roots(self, value: Any) -> set[str]:
+        roots: set[str] = set()
+        token = self._reference_token(value)
+        if token is not None:
+            parts = token.strip().lstrip("@").split(".")
+            if parts and parts[0]:
+                roots.add(parts[0])
+        if isinstance(value, dict):
+            for child in value.values():
+                roots.update(self._result_value_reference_roots(child))
+        elif isinstance(value, (list, tuple)):
+            for child in value:
+                roots.update(self._result_value_reference_roots(child))
+        return roots
+
+    def _other_absence_field_grounded(self, planner_result: dict[str, Any],
+                                      sources: frozenset[str] | set[str] | None) -> bool:
+        """Whether a non-note sibling field is structurally grounded through a cited action."""
+        source_ids = {str(source) for source in sources or ()}
+        if not source_ids:
+            return False
+        for key, child in planner_result.items():
+            if key == "found" or key in _ABSENCE_NOTE_KEYS:
+                continue
+            kind, _bad = self._provenance_detail(
+                child,
+                f"$.{key}",
+                finish_sources=sources,
+                allow_absence_literals=False,
+            )
+            if kind == "grounded" and self._result_value_reference_roots(child) & source_ids:
+                return True
+        return False
+
+    def _verified_absence_note_paths(self, planner_result: Any, resolved_result: Any,
+                                     sources: frozenset[str] | set[str] | None) -> set[tuple[str | int, ...]]:
+        """Top-level typed tuple paths of narrowly constrained absence notes in a verified negative-control result."""
+        if not isinstance(planner_result, dict) or not isinstance(resolved_result, dict):
+            return set()
+        if resolved_result.get("found") is not False:
+            return set()
+        if not (
+            self._cited_receipt_supports_absence_note(sources)
+            or self._other_absence_field_grounded(planner_result, sources)
+        ):
+            return set()
+        numeric_corpus = self._verified_receipt_numeric_corpus(sources)
+        paths: set[tuple[str | int, ...]] = set()
+        for key in planner_result:
+            if not isinstance(key, str) or key not in resolved_result:
+                continue
+            if key in _ABSENCE_NOTE_KEYS and self._absence_note_value_allowed(
+                resolved_result.get(key), numeric_corpus
+            ):
+                paths.add(("$", key))
+        return paths
 
     @staticmethod
     def _reference_value_path_parts(token: str) -> list[str]:
@@ -6473,6 +9446,18 @@ class CompassEngine:
             if normalized in _SUBJECT_STRUCTURAL_KEYS:
                 continue
             if not _subject_key_in_text(part, self._goal_text):
+                # "release_rows": a goal-named head plus a structural tail names the same subject as its head.
+                tokens = _subject_key_tokens(part)
+                if (len(tokens) >= 2 and tokens[-1] in _SUBJECT_STRUCTURAL_KEYS
+                        and _subject_key_in_text("_".join(tokens[:-1]), self._goal_text)):
+                    continue
+                # "runway_lengths_feet" for a goal about runway lengths in feet: a goal-named head whose every
+                # other word is also goal wording (or structural) is an attribute container of that subject.
+                if (len(tokens) >= 2 and tokens[0] not in _SUBJECT_STRUCTURAL_KEYS
+                        and _subject_key_in_text(tokens[0], self._goal_text)
+                        and all(t in _SUBJECT_STRUCTURAL_KEYS or t in _SUBJECT_ATTRIBUTE_WORDS
+                                or _subject_key_in_text(t, self._goal_text) for t in tokens[1:])):
+                    continue
                 return part
         return None
 
@@ -6526,17 +9511,159 @@ class CompassEngine:
                     return found
         return None
 
+    @staticmethod
+    def _finish_path_text(path_tuple: tuple[str | int, ...]) -> str:
+        out = "$"
+        for part in path_tuple[1:]:
+            out += f"[{part}]" if isinstance(part, int) else f".{part}"
+        return out
+
+    def _reference_absence_null_container_valid(self, token: str, sources: frozenset[str] | set[str]) -> bool:
+        """Whether every tagged null inside a referenced compute container is absence-backed."""
+        try:
+            value = self._resolve_reference(token)
+        except ResolutionError:
+            return False
+        shape = self._reference_provenance_shape(token)
+
+        has_absence_null = False
+
+        def walk(value_node: Any, shape_node: Any, path: str) -> bool:
+            nonlocal has_absence_null
+            if value_node is None or shape_node == "absence_null":
+                return False  # a bare or list-element null is valid only inside an enclosing false-flagged object
+            if isinstance(value_node, dict):
+                if not value_node:
+                    return _shape_grounded(shape_node)
+                is_dict_shape = isinstance(shape_node, dict)
+                has_grounded_false = any(
+                    child is False and self._false_flag_key(str(key))
+                    and _shape_grounded(_shape_at(shape_node, [str(key)]) if is_dict_shape else shape_node)
+                    for key, child in value_node.items()
+                )
+                for key, child in value_node.items():
+                    child_shape = _shape_at(shape_node, [str(key)]) if is_dict_shape else shape_node
+                    child_path = f"{path}.{key}" if path != "$" else f"$.{key}"
+                    if child is None or child_shape == "absence_null":
+                        has_absence_null = True
+                        if not has_grounded_false or not self._literal_absence_allowed(child_path, sources):
+                            return False
+                    elif isinstance(child, dict) or isinstance(child, (list, tuple)):
+                        if not walk(child, child_shape, child_path):
+                            return False
+                    elif not _shape_grounded(child_shape):
+                        return False
+                return True
+            if isinstance(value_node, (list, tuple)):
+                if not value_node:
+                    return _shape_grounded(shape_node)
+                is_list_shape = isinstance(shape_node, list)
+                for index, child in enumerate(value_node):
+                    if is_list_shape and index >= len(shape_node):
+                        return False
+                    child_shape = shape_node[index] if is_list_shape else shape_node
+                    if not walk(child, child_shape, f"{path}[{index}]"):
+                        return False
+                return True
+            return _shape_grounded(shape_node)
+
+        return walk(value, shape, "$") and has_absence_null
+
+    def _validated_absence_null_paths(self, planner_result: Any, resolved_result: Any,
+                                      sources: frozenset[str] | set[str]) -> set[tuple[str | int, ...]]:
+        """Null answer holes backed by a matching grounded false presence flag and target coverage."""
+        allowed: set[tuple[str | int, ...]] = set()
+
+        def false_flag_origins(raw_obj: dict[str, Any], resolved_obj: dict[str, Any],
+                               obj_path: tuple[str | int, ...]) -> tuple[list[set[str]], bool]:
+            origins_out: list[set[str]] = []
+            literal_false_allowed = False
+            for key, raw_flag in raw_obj.items():
+                if resolved_obj.get(key) is not False or not self._false_flag_key(str(key)):
+                    continue
+                token = self._reference_token(raw_flag)
+                if token is None:
+                    flag_path = self._finish_path_text(obj_path + (key,))
+                    literal_false_allowed = literal_false_allowed or self._literal_false_allowed(flag_path, sources)
+                    continue
+                if not self._reference_is_grounded(token):
+                    continue
+                origins = self._reference_origin_paths(token)
+                if origins:
+                    origins_out.append(set(origins))
+            return origins_out, literal_false_allowed
+
+        def target_ok(path_tuple: tuple[str | int, ...]) -> bool:
+            return self._literal_absence_allowed(self._finish_path_text(path_tuple), sources)
+
+        def walk(raw_node: Any, resolved_node: Any, path_tuple: tuple[str | int, ...]) -> None:
+            if isinstance(raw_node, dict) and isinstance(resolved_node, dict):
+                flag_origins, literal_false_allowed = false_flag_origins(raw_node, resolved_node, path_tuple)
+                false_flag_valid = bool(flag_origins) or literal_false_allowed
+                for key, raw_child in raw_node.items():
+                    if resolved_node.get(key) is not None or not false_flag_valid or not target_ok(path_tuple + (key,)):
+                        continue
+                    token = self._reference_token(raw_child)
+                    if token is not None:
+                        is_absence_null = self._reference_is_absence_null(token)
+                        is_grounded_null = self._reference_is_grounded(token)
+                        if not is_absence_null and not is_grounded_null:
+                            continue
+                        if is_absence_null and not literal_false_allowed:
+                            null_origins = self._reference_origin_paths(token)
+                            if null_origins is None or set(null_origins) not in flag_origins:
+                                continue
+                    elif raw_child is not None:
+                        continue
+                    # A literal null has no origins of its own; it may inherit only in this tightly
+                    # scoped false-flag context. A compute absence_null must itself carry the same origins.
+                    allowed.add(path_tuple + (key,))
+                for key, raw_child in raw_node.items():
+                    walk(raw_child, resolved_node.get(key), path_tuple + (key,))
+            elif isinstance(raw_node, (list, tuple)) and isinstance(resolved_node, (list, tuple)):
+                for index, raw_child in enumerate(raw_node):
+                    if index < len(resolved_node):
+                        walk(raw_child, resolved_node[index], path_tuple + (index,))
+
+        walk(planner_result, resolved_result, ("$",))
+        return allowed
+
     def _provenance_detail(self, value: Any, path: str = "$",
                            finish_sources: frozenset[str] | set[str] | None = None,
-                           allow_absence_literals: bool = True) -> tuple[str, list[str]]:
+                           allow_absence_literals: bool = True,
+                           absence_note_paths: set[tuple[str | int, ...]] | None = None,
+                           path_tuple: tuple[str | int, ...] = ("$",),
+                           absence_null_paths: set[tuple[str | int, ...]] | None = None,
+                           allow_intermediate_null: bool = False) -> tuple[str, list[str]]:
         """Classify a planner JSON value as grounded, constant, mixed, or unsupported.
 
         Only structural references count. A copied literal is never provenance, even if it happens
         to match page evidence. Dict keys are request shape/labels and are not treated as values.
         """
+        if absence_note_paths and path_tuple in absence_note_paths:
+            return "grounded", []
         token = self._reference_token(value)
         if token is not None:
-            if self._reference_is_grounded(token):
+            def _contains_none(node: Any) -> bool:
+                if node is None:
+                    return True
+                if isinstance(node, dict):
+                    return any(_contains_none(v) for v in node.values())
+                if isinstance(node, (list, tuple)):
+                    return any(_contains_none(v) for v in node)
+                return False
+
+            try:
+                resolved_ref = self._resolve_reference(token)
+                reference_has_null = _contains_none(resolved_ref)
+            except ResolutionError:
+                reference_has_null = False
+            if (allow_intermediate_null or not reference_has_null) and self._reference_is_grounded(token):
+                return "grounded", []
+            if (absence_null_paths and path_tuple in absence_null_paths
+                    and (self._reference_is_absence_null(token) or self._reference_is_grounded(token))):
+                return "grounded", []
+            if self._reference_absence_null_container_valid(token, finish_sources or set()):
                 return "grounded", []
             return "unsupported", [path]
         if isinstance(value, dict):
@@ -6546,7 +9673,8 @@ class CompassEngine:
             bad: list[str] = []
             for key, child in value.items():
                 kind, child_bad = self._provenance_detail(
-                    child, f"{path}.{key}", finish_sources, allow_absence_literals)
+                    child, f"{path}.{key}", finish_sources, allow_absence_literals,
+                    absence_note_paths, path_tuple + (key,), absence_null_paths)
                 kinds.append(kind)
                 bad.extend(child_bad)
         elif isinstance(value, (list, tuple)):
@@ -6556,11 +9684,13 @@ class CompassEngine:
             bad = []
             for i, child in enumerate(value):
                 kind, child_bad = self._provenance_detail(
-                    child, f"{path}[{i}]", finish_sources, allow_absence_literals)
+                    child, f"{path}[{i}]", finish_sources, allow_absence_literals,
+                    absence_note_paths, path_tuple + (i,), absence_null_paths)
                 kinds.append(kind)
                 bad.extend(child_bad)
         else:
-            if value is None and allow_absence_literals and self._literal_absence_allowed(path, finish_sources):
+            if (value is None and allow_absence_literals and absence_null_paths
+                    and path_tuple in absence_null_paths):
                 return "grounded", []
             if value is False and allow_absence_literals and self._literal_false_allowed(path, finish_sources):
                 return "grounded", []
@@ -6616,6 +9746,20 @@ class CompassEngine:
             return [self._planner_input_origin_shape(child) for child in value]
         return frozenset()
 
+    def _planner_input_provenance_shape(self, value: Any) -> Any:
+        """Provenance shape of a planner-supplied compute input, preserving container structure."""
+        token = self._reference_token(value)
+        if token is not None:
+            shape = self._reference_provenance_shape(token)
+            if shape is not None:
+                return shape
+            return "G" if self._reference_is_grounded(token) else "U"
+        if isinstance(value, dict):
+            return {str(key): self._planner_input_provenance_shape(child) for key, child in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [self._planner_input_provenance_shape(child) for child in value]
+        return "C"
+
     @staticmethod
     def _flatten_origin_shape(shape: Any) -> set[str] | None:
         if shape is None:
@@ -6655,8 +9799,28 @@ class CompassEngine:
         walk(shape, "")
         return out
 
-    def _expression_origin_shape(self, node: ast.AST, origins: dict[str, Any], inputs: dict[str, Any]) -> Any:
-        return _OriginEvaluator(origins, inputs, inherit_grounded_constants=True).shape(node)
+    def _expression_origin_shape(self, node: ast.AST, origins: dict[str, Any], inputs: dict[str, Any],
+                                 choice_validator: Any = None) -> Any:
+        evaluator = _OriginEvaluator(origins, inputs, inherit_grounded_constants=True)
+
+        def goal_choice_inherits_origins(choice_node: ast.AST) -> bool:
+            if _dict_dispatch_parts(choice_node) is not None:
+                try:
+                    return bool(choice_validator(choice_node)) if choice_validator is not None else False
+                except Exception:  # noqa: BLE001 - dispatch evidence fails closed
+                    return False
+            if not isinstance(choice_node, ast.IfExp):
+                return False
+            terminal, guards, resolved = evaluator._selected_conditional_terminal(choice_node)
+            if not resolved or terminal is None or not isinstance(terminal, ast.Constant):
+                return False
+            if not _goal_verbatim_choice_label(terminal.value, self._goal_text):
+                return False
+            guard_shapes = [evaluator.shape(guard) for guard in guards]
+            return bool(guard_shapes) and all(_origin_shape_state(shape) == "G" for shape in guard_shapes)
+
+        evaluator.label_if_validator = goal_choice_inherits_origins
+        return evaluator.shape(node)
 
     def _canonical_origin_path(self, path: str) -> str:
         """Resolve negative list indices in one receipt-origin path to absolute positions."""
@@ -6725,6 +9889,60 @@ class CompassEngine:
                 out.add(str(value))
         return out
 
+    @staticmethod
+    def _version_identity_texts(record: dict[str, Any]) -> set[str]:
+        """Identity spellings plus release-identity fields (version/release/tag/branch) of one record."""
+        out = CompassEngine._identity_texts(record)
+        for key in ("version", "release", "tag", "branch"):
+            value = record.get(key)
+            if isinstance(value, (str, int, float)) and not isinstance(value, bool) and str(value):
+                out.add(str(value))
+        return out
+
+    def _origin_evidence_text_for_paths(self, paths: frozenset[str] | set[str]) -> str:
+        """Captured page text for the leaf roots behind origin paths (never the model's answer).
+
+        Compute provenance uses this only to validate site-declared normalization legends such as
+        ``P = Partial``.  Verifier quotes and answer text are deliberately excluded.
+        """
+        roots = set()
+        for path in paths:
+            if isinstance(path, str) and path:
+                roots.add(self._canonical_origin_path(path).split(".", 1)[0])
+        if not roots:
+            return ""
+        texts: list[str] = []
+        seen: set[str] = set()
+
+        def add(text: Any) -> None:
+            if not isinstance(text, str) or not text.strip() or len(texts) >= 12:
+                return
+            clipped = text[:60000]
+            if clipped not in seen:
+                seen.add(clipped)
+                texts.append(clipped)
+
+        for trace in self.traces:
+            if trace.action_id not in roots or not isinstance(trace.receipt, dict):
+                continue
+            receipt = trace.receipt
+            add(self._raw_final_texts.get(id(receipt)))
+            add(receipt.get("_raw_final_text"))
+            add(receipt.get("page_text_excerpt"))
+            add(receipt.get("page_excerpt"))
+            add(receipt.get("final_text"))
+            raw_contract = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
+            add(raw_contract.get("final_text"))
+            evidence = receipt.get("evidence") if isinstance(receipt.get("evidence"), dict) else {}
+            add(evidence.get("page_excerpt"))
+            entries = evidence.get("evidence")
+            if isinstance(entries, list):
+                for entry in entries[:80]:
+                    if isinstance(entry, dict) and entry.get("label") == "page excerpt":
+                        add(entry.get("quote"))
+        return '\n'.join(texts)[:180000]
+
+
     def _origin_label_bound(self, paths: frozenset[str] | set[str], label: str,
                             peer_paths: frozenset[str] | set[str] | None = None,
                             contestant_labels: frozenset[str] | set[str] | None = None) -> bool:
@@ -6754,6 +9972,33 @@ class CompassEngine:
             per_path_labels.append(labels)
         if per_path_labels and all(label in labels for labels in per_path_labels):
             return True
+        series = _version_series_core(label)
+        if series is not None and peer_paths is not None:
+            # "3.5_series" binds to an operand whose every source row is a 3.5.x release, when no peer row is,
+            # and no other contestant series also claims those rows.
+            other_series = [s for s in (_version_series_core(c) for c in (contestant_labels or ()) if c != label)
+                            if s is not None]
+
+            def version_ids(path_set: Any) -> list[set[str]] | None:
+                out: list[set[str]] = []
+                for path in {self._canonical_origin_path(p) for p in path_set if isinstance(p, str) and p}:
+                    chain = self._origin_value_chain(path)
+                    if chain is None:
+                        return None
+                    ids: set[str] = set()
+                    for record in chain[0]:
+                        ids.update(self._version_identity_texts(record))
+                    out.append(ids)
+                return out
+
+            own_versions = version_ids(canonical_paths)
+            peer_labels = version_ids(peer_paths)
+            if (own_versions and peer_labels
+                    and all(any(_version_in_series(i, series) for i in ids)
+                            and not any(_version_in_series(i, other) for i in ids for other in other_series)
+                            for ids in own_versions)
+                    and not any(_version_in_series(i, series) for ids in peer_labels for i in ids)):
+                return True
 
         def in_goal_text(value: str) -> bool:
             return bool(re.search(r"(?<!\w)" + re.escape(value) + r"(?!\w)", self._goal_text))
@@ -6797,17 +10042,80 @@ class CompassEngine:
             task = str(trace.action.get("task") or "")
             start_url = str(trace.action.get("start_url") or start_url)
         url_path = _url_path_text(start_url)
+        # The page's own title is site-written evidence ("Norway at the 1948 Winter Olympics" for /NOR/).
+        page_title = ""
+        if trace is not None and isinstance(getattr(trace, "receipt", None), dict):
+            page_title = str(trace.receipt.get("final_title") or "")[:300]
         if contestants:
-            # Task/URL context is evidence only for a single-entity receipt.  If the leaf text
+            # Task/URL/title context is evidence only for a single-entity receipt.  If the leaf text
             # names both contestants, a bare aggregate could just as easily have come from either
             # entity; overlapping nested labels count only their most specific phrase (so a
             # "Black Tea" page is not also evidence for a separate "Tea" contestant).
             matched = (_specific_label_matches(contestants, task)
-                       | _specific_label_matches(contestants, url_path))
-            return label in matched and len(matched) == 1
+                       | _specific_label_matches(contestants, url_path)
+                       | _specific_label_matches(contestants, page_title))
+            if matched:
+                return label in matched and len(matched) == 1
+            if peer_paths is None:
+                return False
+            peer_contexts = []
+            for peer_root in peer_roots:
+                peer_trace = next((t for t in self.traces if t.action_id == peer_root), None)
+                if peer_trace is None or not isinstance(peer_trace.action, dict):
+                    return False
+                peer_receipt = peer_trace.receipt if isinstance(getattr(peer_trace, "receipt", None), dict) else {}
+                peer_contexts.append(_label_word_set(
+                    f"{peer_trace.action.get('task') or ''} {peer_trace.action.get('start_url') or ''} "
+                    f"{str(peer_receipt.get('final_title') or '')[:300]}"))
+            return _distinctive_label_words_bind(
+                label, contestants, _label_word_set(f"{task} {start_url} {page_title}"), peer_contexts)
         return bool(_label_core_spans(label, task) or _label_core_spans(label, url_path))
 
-    def _compute_provenance(self, action: CompassAction, resolved_inputs: dict[str, Any]) -> Any:
+    @staticmethod
+    def _repair_grounded_absence_none_provenance(value: Any, provenance: Any, origin_shape: Any) -> tuple[Any, Any]:
+        """Treat absence-schema ``None`` siblings of a grounded false presence flag as absence evidence.
+
+        The null itself carries no positive fact; the grounded false membership bit is what gives those
+        schema fields evidentiary meaning.  Target-specific absence validation still runs separately at finish.
+        """
+        if not isinstance(value, dict) or not isinstance(provenance, dict):
+            return provenance, origin_shape
+        repaired_provenance = copy.deepcopy(provenance)
+        repaired_origins = copy.deepcopy(origin_shape) if isinstance(origin_shape, dict) else origin_shape
+
+        def repair_dict(value_node: dict[str, Any], provenance_node: dict[str, Any], origins_node: Any) -> None:
+            false_flag_key = None
+            for key, child in value_node.items():
+                if child is not False:
+                    continue
+                tokens = {part for part in re.split(r"[^a-z0-9]+", str(key).casefold()) if part}
+                if not tokens & {"found", "exists", "present"}:
+                    continue
+                if _shape_grounded(_shape_at(provenance_node, [str(key)])):
+                    false_flag_key = key
+                    break
+            if false_flag_key is not None:
+                flag_origins = origins_node.get(false_flag_key) if isinstance(origins_node, dict) else None
+                for key, child in value_node.items():
+                    if key == false_flag_key or child is not None:
+                        continue
+                    # A None is absence-shaped even when the lookup that produced it was itself
+                    # grounded: a missing ``first(where(...))``/``.get`` result is never positive
+                    # evidence and must pass the same enclosing false-flag/target checks as a literal null.
+                    provenance_node[key] = "absence_null"
+                    if isinstance(origins_node, dict) and key in origins_node and flag_origins is not None:
+                        origins_node[key] = copy.deepcopy(flag_origins)
+            for key, child in value_node.items():
+                child_provenance = provenance_node.get(key)
+                child_origins = origins_node.get(key) if isinstance(origins_node, dict) else None
+                if isinstance(child, dict) and isinstance(child_provenance, dict):
+                    repair_dict(child, child_provenance, child_origins)
+
+        repair_dict(value, repaired_provenance, repaired_origins)
+        return repaired_provenance, repaired_origins
+
+    def _compute_provenance(self, action: CompassAction, resolved_inputs: dict[str, Any],
+                            output_value: Any = None) -> Any:
         """Per-output-path provenance of a compute result (see ``_ProvenanceEvaluator``).
 
         Constants may appear as operands, but cannot be the whole evidence chain. Every supplied
@@ -6819,24 +10127,28 @@ class CompassEngine:
         used_names = _expression_input_names(action.expression or "")
         if not used_names or not isinstance(action.inputs, dict):
             return "U", None
-        names: dict[str, str] = {}
+        names: dict[str, Any] = {}
         origins: dict[str, Any] = {}
         for name, raw_value in action.inputs.items():
             # Finish-time false absence exceptions are answer-shape allowances, not evidence.
-            # A planner-supplied compute input is therefore grounded only by a structural reference
-            # whose own provenance reaches a verified receipt.
-            kind, _bad = self._provenance_detail(raw_value, f"$.{name}", allow_absence_literals=False)
-            if kind not in ("grounded", "constant"):
-                return "U", None
-            names[name] = "G" if kind == "grounded" else "C"
+            # Unsupported reference leaves stay U here; a value-aware expression may still avoid them,
+            # while using one taints exactly the result paths it affects.
+            names[name] = self._planner_input_provenance_shape(raw_value)
             origins[name] = self._planner_input_origin_shape(raw_value)
         try:
-            tree = ast.parse(action.expression or "", mode="eval")
-            evaluator = _ProvenanceEvaluator(
+            tree = parse_compute_expression(action.expression or "")
+            container_inputs = frozenset(
+                name for name, raw_val in action.inputs.items() if isinstance(raw_val, (list, dict))
+            )
+            evaluator = _CompassProvenanceEvaluator(
                 names, resolved_inputs, goal_text=self._goal_text, input_origins=origins,
                 label_binding=self._origin_label_bound, origin_canonicalizer=self._canonical_origin_path,
+                container_inputs=container_inputs,
+                evidence_text_for_paths=self._origin_evidence_text_for_paths,
             )
-            return evaluator.shape(tree), self._expression_origin_shape(tree, origins, resolved_inputs)
+            provenance = evaluator.shape(tree)
+            origin_shape = self._expression_origin_shape(tree, origins, resolved_inputs, evaluator._valid_grounded_choice)
+            return self._repair_grounded_absence_none_provenance(output_value, provenance, origin_shape)
         except Exception:  # noqa: BLE001 - unknown provenance fails closed
             return "U", None
 
@@ -6949,11 +10261,20 @@ class CompassEngine:
             reason = str(self._approval_violation.get("error") or "approval violation")
         merged_metadata = dict(metadata or {})
         externally_blocked, external_reason = self._all_attempts_externally_blocked()
+        user_action_blocked, user_action_reason = self._all_attempts_user_action_blocked()
         if externally_blocked and status == "abstained":
             result = None
             merged_metadata["external"] = True
             merged_metadata["external_reason"] = external_reason or "external"
             merged_metadata["blocked_hosts"] = self._blocked_hosts_bounded()
+            merged_metadata["user_action_required"] = bool(user_action_blocked)
+            if user_action_blocked:
+                merged_metadata["user_action_reason"] = user_action_reason or external_reason or "user action required"
+        elif user_action_blocked and status == "abstained":
+            result = None
+            merged_metadata["user_action_required"] = True
+            merged_metadata["user_action_reason"] = user_action_reason or "user action required"
+            merged_metadata["external_reason"] = user_action_reason or "user action required"
         if self._approval_violation is not None:
             merged_metadata["approval_violation"] = dict(self._approval_violation)
         if self._budget_tracker is not None:
@@ -6975,6 +10296,8 @@ class CompassEngine:
             "unclean_attempts": len(unclean_audits),
             "unclean": unclean_audits[-8:],
         }
+        if self._abstain_audit_metadata is not None:
+            merged_metadata["abstain_audit"] = copy.deepcopy(self._abstain_audit_metadata)
         merged_metadata["diagnostics"] = {
             "finish_repairs_used": int(self._finish_repair_attempts),
             "readonly_retries_used": int(self._readonly_retries_used),
@@ -6984,6 +10307,7 @@ class CompassEngine:
             "blocked_hosts": self._blocked_hosts_bounded(),
             "classes": dict(sorted(self._diagnostic_counts.items())),
         }
+        self._maybe_save_partial_leaf_specs()
         return CompassResult(
             status=status,
             result=result,
@@ -7061,10 +10385,10 @@ def triage(goal: str | GoalSpec, *, compass_model: Any = None, triager_model: An
            registry: SiteRegistry | None = None, max_turns: int | None = None, max_steps: int | None = None,
            no_progress_turns: int = 4, max_time_s: float = 600.0, hard_max_time_s: float = 1500.0,
            mapping_allowance_s: float = 300.0, progress_credit_s: float = 45.0,
-           max_parallel: int = 3, metadata: dict | None = None,
+           max_parallel: int = DEFAULT_MAX_PARALLEL, metadata: dict | None = None,
            granted_hosts: list[str] | None = None, granted_auth_states: list[str] | None = None,
            plan_reuse: bool | None = None, approved_commit_count: int | None = None,
-           max_finish_repairs: int | None = None) -> CompassResult:
+           max_finish_repairs: int | None = None, max_abstain_audits: int | None = None) -> CompassResult:
     """Programmatic triage API.
 
     ``complete`` and ``solve_step`` are injectable for offline tests; production defaults are the provider
@@ -7073,6 +10397,16 @@ def triage(goal: str | GoalSpec, *, compass_model: Any = None, triager_model: An
     """
     if not isinstance(commit_approved, bool):
         raise TypeError("commit_approved must be a bool")
+    if os.environ.get("ATLAS_COMPASS_ENGINE") == "pilot" and complete is None and solve_step is None:
+        from .pilot import Pilot  # noqa: PLC0415
+
+        given = goal if isinstance(goal, GoalSpec) else None
+        model = str(leaf_model).removeprefix("openai:").split("@")[0]
+        reuse = given.plan_reuse if given else True
+        return Pilot(model=model).run(
+            given.goal if given else str(goal), max_time_s=given.max_time_s if given else max_time_s,
+            plan_reuse=reuse if plan_reuse is None else bool(plan_reuse),
+            commit_approved=commit_approved or bool(given and given.commit_approved))
     if isinstance(goal, GoalSpec):
         spec = goal
         updates: dict[str, Any] = {}
@@ -7088,6 +10422,8 @@ def triage(goal: str | GoalSpec, *, compass_model: Any = None, triager_model: An
             updates["approved_commit_count"] = approved_commit_count
         if max_finish_repairs is not None:
             updates["max_finish_repairs"] = max_finish_repairs
+        if max_abstain_audits is not None:
+            updates["max_abstain_audits"] = max_abstain_audits
         if max_turns is not None:
             updates["sanity_max_turns"] = max_turns
         if max_steps is not None:
@@ -7106,6 +10442,7 @@ def triage(goal: str | GoalSpec, *, compass_model: Any = None, triager_model: An
             plan_reuse=True if plan_reuse is None else bool(plan_reuse),
             approved_commit_count=1 if approved_commit_count is None else approved_commit_count,
             max_finish_repairs=2 if max_finish_repairs is None else max_finish_repairs,
+            max_abstain_audits=1 if max_abstain_audits is None else max_abstain_audits,
         )
     engine = CompassEngine(compass_model=compass_model, triager_model=triager_model, leaf_model=leaf_model,
                            complete=complete, solve_step=solve_step, registry=registry,

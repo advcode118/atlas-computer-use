@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from ..compass_defaults import DEFAULT_COMPASS_MODEL
-from .engine import triage
+from .engine import DEFAULT_MAX_PARALLEL, triage
 
 DEFAULT_LEAF_MODEL = "openai:gpt-6.1-sol@medium"
 
@@ -35,7 +35,7 @@ def add_parser(subparsers):
                    help="base per-goal wall-time budget in seconds (default: 600)")
     p.add_argument("--hard-max-wall-s", dest="hard_max_time_s", type=float, default=1500.0,
                    help="absolute per-goal wall-time ceiling in seconds (default: 1500)")
-    p.add_argument("--max-parallel", type=int, default=3)
+    p.add_argument("--max-parallel", type=int, default=DEFAULT_MAX_PARALLEL)
     p.add_argument("--grant-host", dest="granted_hosts", action="append", default=None,
                    help="restrict leaf/mapping execution to this host; repeatable (default: unrestricted)")
     p.add_argument("--grant-auth-state", dest="granted_auth_states", action="append", default=None,

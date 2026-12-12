@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Benchmark harness for the script_first to browser_use cascade."
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["playwright>=1.49", "httpx>=0.28"]
+dependencies = ["playwright>=1.49", "httpx[http2,brotli]>=0.28", "beautifulsoup4>=4.12", "lxml>=5"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff==0.17.5"]
@@ -14,6 +14,7 @@ mcp = ["mcp>=2.0,<3.0"]
 [project.scripts]
 atlas = "atlas.cli:main"
 atlas-mcp = "atlas.compass.mcp_server:main"
+atlas-compass-remote = "atlas.compass.connector_server:main"
 
 [build-system]
 requires = ["setuptools>=61"]

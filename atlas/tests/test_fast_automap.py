@@ -46,10 +46,10 @@ def test_fast_crawl_config_tightens_without_mutating_the_saved_config(monkeypatc
            "custom": "kept"}
     fast = automap.fast_crawl_config(cfg)
     assert fast["max_pages"] == 3 and fast["per_shape"] == 2 and fast["crawl_budget_s"] == 5.0
-    assert fast["min_pages"] == 1 and fast["delay_s"] == 0.15 and fast["settle_ms"] == 800
+    assert fast["min_pages"] == 1 and fast["delay_s"] == 0.1 and fast["settle_ms"] == 450
     assert fast["block_media"] is True and fast["probe_terms"] == ["one"]
     assert fast["probe_typing_wait_ms"] == 100 and fast["probe_submit_wait_ms"] == 100
-    assert fast["verify_max_pages"] == 1 and fast["verify_settle_ms"] == 900
+    assert fast["verify_max_pages"] == 1 and fast["verify_settle_ms"] == 450
     assert fast["verify_block_media"] is True and fast["custom"] == "kept"
     assert cfg == {"max_pages": 60, "per_shape": 10, "delay_s": 0.7,
                    "probe_terms": ["one", "two", "three"], "custom": "kept"}

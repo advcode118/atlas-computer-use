@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<title>Post-action auth fixture</title>
+<main>
+  <h1>Member documentation</h1>
+  <nav>
+    <button type="button" aria-expanded="false" onclick="window.navExpanded = true">Sections</button>
+  </nav>
+</main>
+<div id="cookie-consent" role="dialog" aria-modal="true" aria-label="Cookie consent"
+     style="display: none; position: fixed; inset: 20%; background: white; z-index: 40">
+  <p>Cookie choices for optional cookies.</p>
+  <button type="button" id="accept-cookies">Accept all cookies</button>
+</div>
+<div id="first-modal" role="dialog" aria-modal="true" aria-label="Welcome"
+     style="display: none; position: fixed; inset: 20%; background: white; z-index: 20">
+  <p>Welcome to the documentation.</p>
+  <button type="button" id="close-first">Close</button>
+</div>
+<div id="second-modal" role="dialog" aria-modal="true" aria-label="Notice"
+     style="display: none; position: fixed; inset: 22%; background: white; z-index: 30">
+  <p>One more notice before the documentation.</p>
+  <button type="button" id="close-second">Close</button>
+</div>
+<div id="auth-wall" role="dialog" aria-modal="true" aria-label="Sign in"
+     style="display: none; position: fixed; inset: 25%; background: white; z-index: 50">
+  <h2>Sign in</h2>
+  <p>Authentication is required to read this documentation.</p>
+</div>
+<script>
+  const params = new URLSearchParams(location.search);
+  const show = el => { el.style.display = 'block'; };
+  const authWall = document.getElementById('auth-wall');
+  if (params.get('reveal') === 'cookie') {
+    const cookie = document.getElementById('cookie-consent');
+    show(cookie);
+    document.getElementById('accept-cookies').addEventListener('click', () => {
+      cookie.remove();
+      show(authWall);
+    });
+  } else {
+    const first = document.getElementById('first-modal');
+    const second = document.getElementById('second-modal');
+    show(first);
+    document.getElementById('close-first').addEventListener('click', () => {
+      first.remove();
+      show(second);
+    });
+    document.getElementById('close-second').addEventListener('click', () => {
+      second.remove();
+      show(authWall);
+    });
+  }
+</script>
+</html>

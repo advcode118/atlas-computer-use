@@ -56,7 +56,10 @@ def migrate(src_path: str | Path, target: str, dry_run: bool = False, log=print)
         for t in KEYED:
             cols = store.COLS[t]
             for r in data[t]:
-                store.upsert(c, t, dict(zip(cols, r)))
+                row = dict(zip(cols, r))
+                if "start_url_key" in row and row["start_url_key"] is None:
+                    row["start_url_key"] = ""  # pre-url-key SQLite rows are the default URL-less binding, never NULL
+                store.upsert(c, t, row)
         sites = sorted({r[0] for t in FTS for r in data[t]})
         for t in FTS:
             cols = store.COLS[t]

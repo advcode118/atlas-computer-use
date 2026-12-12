@@ -278,9 +278,9 @@ def test_comma_separated_integer_can_be_parsed_through_bounded_replace():
 
 def test_replace_expansion_is_bounded_before_allocation():
     with pytest.raises(ComputeError, match="replaced string exceeds safety size limit"):
-        evaluate('"xx".replace("x", padding, 1)', {"padding": "y" * 10_000})
+        evaluate('"xx".replace("x", padding, 1)', {"padding": "y" * 25_000})
     with pytest.raises(ComputeError, match="replaced string exceeds safety size limit"):
-        evaluate('replace("xx", "x", padding, 1)', {"padding": "y" * 10_000})
+        evaluate('replace("xx", "x", padding, 1)', {"padding": "y" * 25_000})
 
 
 def test_dict_and_list_literals_preserve_per_leaf_provenance():

@@ -400,7 +400,8 @@ def intent_candidate(task: dict, site: str, shapes: list[dict] | None, *, allow_
             continue  # moved-host reuse never crosses login states, and the bare host must really move
         if not _same_task(task["task"], row["task_key"]):
             continue
-        sh = store.indexed_task(row["site"], row["task_key"], contract_key=row.get("contract_key", ""))
+        sh = store.indexed_task(row["site"], row["task_key"], contract_key=row.get("contract_key", ""),
+                                start_url=row.get("start_url_key", ""))
         if not sh or not all(isinstance(v, str) and fold(v) in fold(task["task"]) for v in sh["params"].values()):
             continue
         if not (sh.get("path") and Path(sh["path"]).exists()):
@@ -452,7 +453,8 @@ def sweep(run, check, site: str | None = None) -> dict:
         if site and row["site"] != site:
             continue
         t0 = time.perf_counter()
-        entry = store.indexed_task(row["site"], row["task_key"], contract_key=row.get("contract_key", ""))
+        entry = store.indexed_task(row["site"], row["task_key"], contract_key=row.get("contract_key", ""),
+                                   start_url=row.get("start_url_key", ""))
         out = {"site": row["site"], "task_key": row["task_key"], "contract_key": row.get("contract_key", ""),
                "status": "broken", "drift": None, "why": "", "s": 0.0}
         if not entry or not Path(entry["path"]).exists():

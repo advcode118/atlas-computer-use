@@ -1,0 +1,703 @@
+{
+  "cold": {
+    "run": true,
+    "arms": {
+      "compass": {
+        "tasks": 30,
+        "passed": 26,
+        "wrong": 2,
+        "abstained": 2,
+        "right_page_not_proven": 0,
+        "mean_s": 473.18,
+        "median_s": 28.37,
+        "mean_s_no_startup": 473.18,
+        "median_s_no_startup": 28.37,
+        "p90_s": 96.48,
+        "usd_per_task": 0.06102,
+        "median_usd": 0.05362,
+        "usd": 1.8306
+      },
+      "playwright_mcp": {
+        "tasks": 30,
+        "passed": 27,
+        "wrong": 2,
+        "abstained": 0,
+        "right_page_not_proven": 1,
+        "mean_s": 38.27,
+        "median_s": 29.97,
+        "mean_s_no_startup": 35.91,
+        "median_s_no_startup": 27.76,
+        "p90_s": 61.89,
+        "usd_per_task": 0.02665,
+        "median_usd": 0.01939,
+        "usd": 0.7995
+      },
+      "browser_use": {
+        "tasks": 30,
+        "passed": 26,
+        "wrong": 1,
+        "abstained": 1,
+        "right_page_not_proven": 2,
+        "mean_s": 30.06,
+        "median_s": 29.92,
+        "mean_s_no_startup": 28.34,
+        "median_s_no_startup": 27.31,
+        "p90_s": 46.77,
+        "usd_per_task": 0.03337,
+        "median_usd": 0.0347,
+        "usd": 1.0012
+      }
+    },
+    "best_rival": "playwright_mcp",
+    "versus": {
+      "playwright_mcp": {
+        "speed_mean_x": 0.08,
+        "speed_median_x": 1.06,
+        "speed_mean_x_no_startup": 0.08,
+        "speed_mean_x_95": [
+          0.02,
+          1.26
+        ],
+        "cost_mean_x": 0.44,
+        "cost_median_x": 0.36,
+        "cost_mean_x_95": [
+          0.34,
+          0.54
+        ],
+        "only_compass_passed": 2,
+        "only_rival_passed": 3,
+        "p": 1.0,
+        "no_more_wrong": true,
+        "clearly_faster": false,
+        "clearly_cheaper": false,
+        "rule_met": false,
+        "passed_at_least_as_many": false
+      },
+      "browser_use": {
+        "speed_mean_x": 0.06,
+        "speed_median_x": 1.05,
+        "speed_mean_x_no_startup": 0.06,
+        "speed_mean_x_95": [
+          0.02,
+          0.91
+        ],
+        "cost_mean_x": 0.55,
+        "cost_median_x": 0.65,
+        "cost_mean_x_95": [
+          0.46,
+          0.65
+        ],
+        "only_compass_passed": 3,
+        "only_rival_passed": 3,
+        "p": 1.0,
+        "no_more_wrong": false,
+        "clearly_faster": false,
+        "clearly_cheaper": false,
+        "rule_met": false,
+        "passed_at_least_as_many": true
+      }
+    },
+    "compass_wins": false,
+    "compass_wins_outright": false,
+    "by_kind": {
+      "hard": {
+        "compass": [
+          10,
+          0,
+          12
+        ],
+        "playwright_mcp": [
+          11,
+          0,
+          12
+        ],
+        "browser_use": [
+          11,
+          0,
+          12
+        ]
+      },
+      "plain": {
+        "compass": [
+          14,
+          2,
+          16
+        ],
+        "playwright_mcp": [
+          14,
+          2,
+          16
+        ],
+        "browser_use": [
+          14,
+          1,
+          16
+        ]
+      },
+      "absent": {
+        "compass": [
+          2,
+          0,
+          2
+        ],
+        "playwright_mcp": [
+          2,
+          0,
+          2
+        ],
+        "browser_use": [
+          1,
+          0,
+          2
+        ]
+      }
+    },
+    "failures": {
+      "compass": {
+        "B1": "gave up",
+        "E1": "timeout",
+        "B2": "wrong answer",
+        "E7": "wrong answer"
+      },
+      "playwright_mcp": {
+        "B2": "wrong answer",
+        "B3": "required page not proven",
+        "A4": "wrong answer"
+      },
+      "browser_use": {
+        "B2": "wrong answer",
+        "E3": "required page not proven",
+        "B7": "required page not proven",
+        "C7": "site blocked us"
+      }
+    }
+  },
+  "exact": {
+    "run": true,
+    "arms": {
+      "compass": {
+        "tasks": 30,
+        "passed": 26,
+        "wrong": 2,
+        "abstained": 2,
+        "right_page_not_proven": 0,
+        "mean_s": 6.63,
+        "median_s": 1.59,
+        "mean_s_no_startup": 6.63,
+        "median_s_no_startup": 1.59,
+        "p90_s": 13.64,
+        "usd_per_task": 0.0077,
+        "median_usd": 0.0,
+        "usd": 0.231
+      },
+      "playwright_mcp": {
+        "tasks": 30,
+        "passed": 27,
+        "wrong": 2,
+        "abstained": 0,
+        "right_page_not_proven": 1,
+        "mean_s": 34.49,
+        "median_s": 30.68,
+        "mean_s_no_startup": 31.82,
+        "median_s_no_startup": 28.02,
+        "p90_s": 49.19,
+        "usd_per_task": 0.0248,
+        "median_usd": 0.02082,
+        "usd": 0.7441
+      },
+      "browser_use": {
+        "tasks": 30,
+        "passed": 27,
+        "wrong": 1,
+        "abstained": 0,
+        "right_page_not_proven": 2,
+        "mean_s": 34.38,
+        "median_s": 31.75,
+        "mean_s_no_startup": 32.69,
+        "median_s_no_startup": 30.1,
+        "p90_s": 64.22,
+        "usd_per_task": 0.03459,
+        "median_usd": 0.03139,
+        "usd": 1.0376
+      }
+    },
+    "best_rival": "browser_use",
+    "versus": {
+      "playwright_mcp": {
+        "speed_mean_x": 5.2,
+        "speed_median_x": 19.3,
+        "speed_mean_x_no_startup": 4.8,
+        "speed_mean_x_95": [
+          2.27,
+          17.55
+        ],
+        "cost_mean_x": 3.22,
+        "cost_median_x": null,
+        "cost_mean_x_95": null,
+        "only_compass_passed": 2,
+        "only_rival_passed": 3,
+        "p": 1.0,
+        "no_more_wrong": true,
+        "clearly_faster": true,
+        "clearly_cheaper": true,
+        "rule_met": true,
+        "passed_at_least_as_many": false
+      },
+      "browser_use": {
+        "speed_mean_x": 5.19,
+        "speed_median_x": 19.97,
+        "speed_mean_x_no_startup": 4.93,
+        "speed_mean_x_95": [
+          2.21,
+          20.26
+        ],
+        "cost_mean_x": 4.49,
+        "cost_median_x": null,
+        "cost_mean_x_95": null,
+        "only_compass_passed": 2,
+        "only_rival_passed": 3,
+        "p": 1.0,
+        "no_more_wrong": false,
+        "clearly_faster": true,
+        "clearly_cheaper": true,
+        "rule_met": false,
+        "passed_at_least_as_many": false
+      }
+    },
+    "compass_wins": false,
+    "compass_wins_outright": false,
+    "by_kind": {
+      "hard": {
+        "compass": [
+          10,
+          0,
+          12
+        ],
+        "playwright_mcp": [
+          11,
+          0,
+          12
+        ],
+        "browser_use": [
+          11,
+          0,
+          12
+        ]
+      },
+      "plain": {
+        "compass": [
+          14,
+          2,
+          16
+        ],
+        "playwright_mcp": [
+          14,
+          2,
+          16
+        ],
+        "browser_use": [
+          15,
+          1,
+          16
+        ]
+      },
+      "absent": {
+        "compass": [
+          2,
+          0,
+          2
+        ],
+        "playwright_mcp": [
+          2,
+          0,
+          2
+        ],
+        "browser_use": [
+          1,
+          0,
+          2
+        ]
+      }
+    },
+    "failures": {
+      "compass": {
+        "B1": "gave up",
+        "E1": "gave up",
+        "B2": "wrong answer",
+        "E7": "wrong answer"
+      },
+      "playwright_mcp": {
+        "B2": "wrong answer",
+        "B3": "required page not proven",
+        "A4": "wrong answer"
+      },
+      "browser_use": {
+        "B2": "wrong answer",
+        "A3": "required page not proven",
+        "B7": "required page not proven"
+      }
+    },
+    "compass_replayed": 28
+  },
+  "reworded": {
+    "run": true,
+    "arms": {
+      "compass": {
+        "tasks": 30,
+        "passed": 24,
+        "wrong": 4,
+        "abstained": 2,
+        "right_page_not_proven": 0,
+        "mean_s": 28.21,
+        "median_s": 19.1,
+        "mean_s_no_startup": 28.21,
+        "median_s_no_startup": 19.1,
+        "p90_s": 65.78,
+        "usd_per_task": 0.03749,
+        "median_usd": 0.02564,
+        "usd": 1.1248
+      },
+      "playwright_mcp": {
+        "tasks": 30,
+        "passed": 22,
+        "wrong": 6,
+        "abstained": 0,
+        "right_page_not_proven": 2,
+        "mean_s": 33.58,
+        "median_s": 28.67,
+        "mean_s_no_startup": 30.84,
+        "median_s_no_startup": 26.07,
+        "p90_s": 58.65,
+        "usd_per_task": 0.02177,
+        "median_usd": 0.01766,
+        "usd": 0.6531
+      },
+      "browser_use": {
+        "tasks": 30,
+        "passed": 24,
+        "wrong": 4,
+        "abstained": 0,
+        "right_page_not_proven": 2,
+        "mean_s": 33.97,
+        "median_s": 30.18,
+        "mean_s_no_startup": 32.33,
+        "median_s_no_startup": 28.61,
+        "p90_s": 62.41,
+        "usd_per_task": 0.02761,
+        "median_usd": 0.02377,
+        "usd": 0.8284
+      }
+    },
+    "best_rival": "browser_use",
+    "versus": {
+      "playwright_mcp": {
+        "speed_mean_x": 1.19,
+        "speed_median_x": 1.5,
+        "speed_mean_x_no_startup": 1.09,
+        "speed_mean_x_95": [
+          0.83,
+          1.44
+        ],
+        "cost_mean_x": 0.58,
+        "cost_median_x": 0.69,
+        "cost_mean_x_95": [
+          0.48,
+          0.72
+        ],
+        "only_compass_passed": 5,
+        "only_rival_passed": 3,
+        "p": 0.7266,
+        "no_more_wrong": true,
+        "clearly_faster": false,
+        "clearly_cheaper": false,
+        "rule_met": false,
+        "passed_at_least_as_many": true
+      },
+      "browser_use": {
+        "speed_mean_x": 1.2,
+        "speed_median_x": 1.58,
+        "speed_mean_x_no_startup": 1.15,
+        "speed_mean_x_95": [
+          0.91,
+          1.48
+        ],
+        "cost_mean_x": 0.74,
+        "cost_median_x": 0.93,
+        "cost_mean_x_95": [
+          0.56,
+          1.0
+        ],
+        "only_compass_passed": 3,
+        "only_rival_passed": 3,
+        "p": 1.0,
+        "no_more_wrong": true,
+        "clearly_faster": false,
+        "clearly_cheaper": false,
+        "rule_met": false,
+        "passed_at_least_as_many": true
+      }
+    },
+    "compass_wins": false,
+    "compass_wins_outright": false,
+    "by_kind": {
+      "hard": {
+        "compass": [
+          9,
+          1,
+          12
+        ],
+        "playwright_mcp": [
+          9,
+          1,
+          12
+        ],
+        "browser_use": [
+          10,
+          1,
+          12
+        ]
+      },
+      "plain": {
+        "compass": [
+          13,
+          3,
+          16
+        ],
+        "playwright_mcp": [
+          11,
+          5,
+          16
+        ],
+        "browser_use": [
+          13,
+          3,
+          16
+        ]
+      },
+      "absent": {
+        "compass": [
+          2,
+          0,
+          2
+        ],
+        "playwright_mcp": [
+          2,
+          0,
+          2
+        ],
+        "browser_use": [
+          1,
+          0,
+          2
+        ]
+      }
+    },
+    "failures": {
+      "compass": {
+        "B1": "gave up",
+        "C1": "wrong answer",
+        "E1": "gave up",
+        "B2": "wrong answer",
+        "D6": "wrong answer",
+        "E7": "wrong answer"
+      },
+      "playwright_mcp": {
+        "C1": "wrong answer",
+        "D2": "wrong answer",
+        "B3": "required page not proven",
+        "A4": "wrong answer",
+        "B5": "required page not proven",
+        "B6": "wrong answer",
+        "D6": "wrong answer",
+        "E7": "wrong answer"
+      },
+      "browser_use": {
+        "A1": "required page not proven",
+        "C1": "wrong answer",
+        "B6": "wrong answer",
+        "D6": "wrong answer",
+        "B7": "required page not proven",
+        "E7": "wrong answer"
+      }
+    },
+    "compass_replayed": 0
+  },
+  "sibling": {
+    "run": true,
+    "arms": {
+      "compass": {
+        "tasks": 30,
+        "passed": 25,
+        "wrong": 2,
+        "abstained": 3,
+        "right_page_not_proven": 0,
+        "mean_s": 49.8,
+        "median_s": 38.52,
+        "mean_s_no_startup": 49.8,
+        "median_s_no_startup": 38.52,
+        "p90_s": 105.27,
+        "usd_per_task": 0.04682,
+        "median_usd": 0.04033,
+        "usd": 1.4046
+      },
+      "playwright_mcp": {
+        "tasks": 30,
+        "passed": 28,
+        "wrong": 1,
+        "abstained": 1,
+        "right_page_not_proven": 0,
+        "mean_s": 40.06,
+        "median_s": 34.81,
+        "mean_s_no_startup": 37.35,
+        "median_s_no_startup": 32.08,
+        "p90_s": 71.65,
+        "usd_per_task": 0.0248,
+        "median_usd": 0.02076,
+        "usd": 0.7439
+      },
+      "browser_use": {
+        "tasks": 30,
+        "passed": 27,
+        "wrong": 1,
+        "abstained": 1,
+        "right_page_not_proven": 1,
+        "mean_s": 50.67,
+        "median_s": 43.35,
+        "mean_s_no_startup": 49.09,
+        "median_s_no_startup": 41.73,
+        "p90_s": 104.74,
+        "usd_per_task": 0.03173,
+        "median_usd": 0.02783,
+        "usd": 0.9518
+      }
+    },
+    "best_rival": "playwright_mcp",
+    "versus": {
+      "playwright_mcp": {
+        "speed_mean_x": 0.8,
+        "speed_median_x": 0.9,
+        "speed_mean_x_no_startup": 0.75,
+        "speed_mean_x_95": [
+          0.62,
+          0.91
+        ],
+        "cost_mean_x": 0.53,
+        "cost_median_x": 0.51,
+        "cost_mean_x_95": [
+          0.44,
+          0.64
+        ],
+        "only_compass_passed": 0,
+        "only_rival_passed": 3,
+        "p": 0.25,
+        "no_more_wrong": false,
+        "clearly_faster": false,
+        "clearly_cheaper": false,
+        "rule_met": false,
+        "passed_at_least_as_many": false
+      },
+      "browser_use": {
+        "speed_mean_x": 1.02,
+        "speed_median_x": 1.13,
+        "speed_mean_x_no_startup": 0.99,
+        "speed_mean_x_95": [
+          0.78,
+          1.25
+        ],
+        "cost_mean_x": 0.68,
+        "cost_median_x": 0.69,
+        "cost_mean_x_95": [
+          0.56,
+          0.82
+        ],
+        "only_compass_passed": 2,
+        "only_rival_passed": 4,
+        "p": 0.6875,
+        "no_more_wrong": false,
+        "clearly_faster": false,
+        "clearly_cheaper": false,
+        "rule_met": false,
+        "passed_at_least_as_many": false
+      }
+    },
+    "compass_wins": false,
+    "compass_wins_outright": false,
+    "by_kind": {
+      "hard": {
+        "compass": [
+          10,
+          0,
+          12
+        ],
+        "playwright_mcp": [
+          12,
+          0,
+          12
+        ],
+        "browser_use": [
+          11,
+          0,
+          12
+        ]
+      },
+      "plain": {
+        "compass": [
+          13,
+          2,
+          16
+        ],
+        "playwright_mcp": [
+          14,
+          1,
+          16
+        ],
+        "browser_use": [
+          15,
+          1,
+          16
+        ]
+      },
+      "absent": {
+        "compass": [
+          2,
+          0,
+          2
+        ],
+        "playwright_mcp": [
+          2,
+          0,
+          2
+        ],
+        "browser_use": [
+          1,
+          0,
+          2
+        ]
+      }
+    },
+    "failures": {
+      "compass": {
+        "B1": "gave up",
+        "E1": "gave up",
+        "B2": "wrong answer",
+        "C6": "gave up",
+        "E7": "wrong answer"
+      },
+      "playwright_mcp": {
+        "B2": "wrong answer",
+        "C6": "site blocked us"
+      },
+      "browser_use": {
+        "B2": "wrong answer",
+        "B5": "gave up",
+        "B7": "required page not proven"
+      }
+    },
+    "compass_replayed": 0
+  },
+  "total_usd": {
+    "compass": 4.591,
+    "playwright_mcp": 2.9405,
+    "browser_use": 3.8189
+  }
+}

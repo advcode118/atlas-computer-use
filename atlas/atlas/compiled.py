@@ -2040,6 +2040,69 @@ def _html_response_text(response: httpx.Response) -> str:
         return content.decode("utf-8", errors="replace")
 
 
+def _wrap_plain_text_as_html(text: str) -> str:
+    """HTML spelling equivalent to a browser's text/plain document rendering."""
+    return "<!doctype html><html><body><pre>" + html_escape(str(text or "")) + "</pre></body></html>"
+
+
+def _fresh_cached_get_response(final_url: str) -> tuple[str, str, int] | None:
+    """A fresh compile-time GET body already fetched by siteprobe/automap, or None.
+
+    This cache is used only while compiling a verified browser run.  compiled.replay() intentionally
+    fetches live on every replay and never consults it.
+    """
+    now = time.time()
+    candidates = []
+
+    def consider(value, ts):
+        try:
+            age = now - float(ts)
+        except (TypeError, ValueError):
+            return
+        if age < 0 or age >= 120.0 or not isinstance(value, dict):
+            return
+        body = value.get("body_text")
+        if not isinstance(body, str) or not body or value.get("status") != 200 or value.get("policy_blocked"):
+            return
+        urls = [value.get("final_url"), value.get("url"), value.get("requested_url")]
+        if not any(isinstance(u, str) and _same_url(u, final_url) for u in urls):
+            return
+        ctype = str(value.get("content_type") or "").lower()
+        if "attachment" in str(value.get("content_disposition") or "").lower():
+            return
+        if "text/plain" in ctype:
+            body = _wrap_plain_text_as_html(body)
+        candidates.append((age, body, str(value.get("final_url") or final_url), 200))
+
+    try:
+        from . import siteprobe  # noqa: PLC0415
+        with siteprobe._LOCK:
+            rows = list(siteprobe._CACHE.items())
+        for cache_key, (ts, value) in rows:
+            urls = []
+            if isinstance(cache_key, tuple):
+                urls.append(cache_key[0])
+            else:
+                urls.append(cache_key)
+            if any(isinstance(u, str) and _same_url(u, final_url) for u in urls):
+                consider({**value, "url": value.get("url") or urls[0]}, ts)
+            else:
+                consider(value, ts)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from . import automap  # noqa: PLC0415
+        hit = automap.fresh_static_bootstrap(final_url)
+        if hit:
+            consider(hit, time.time())
+    except Exception:  # noqa: BLE001
+        pass
+    if not candidates:
+        return None
+    _age, body, url, status = sorted(candidates, key=lambda x: x[0])[0]
+    return body, url, status
+
+
 def fetch(url: str, timeout: float = 15.0, *, site=None, allowed_hosts=None) -> tuple[str, str, int]:
     """GET ``url`` with redirects handled manually, bounded, and authorized before every hop."""
     policy = _FETCH_POLICY.get() or {}
@@ -2092,8 +2155,7 @@ def fetch(url: str, timeout: float = 15.0, *, site=None, allowed_hosts=None) -> 
             elif media_type == "text/plain":
                 disposition = r.headers.get("content-disposition", "").split(";", 1)[0].strip().lower()
                 if disposition != "attachment":
-                    body = ("<!doctype html><html><body><pre>" + html_escape(_html_response_text(r))
-                            + "</pre></body></html>")
+                    body = _wrap_plain_text_as_html(_html_response_text(r))
             return body, str(r.url) or current, r.status_code
 
 
@@ -2660,29 +2722,11 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
                 hops = [hop]
         try:
             html, url, status = "", final_url, 0
-            # Inside compile build (never replay), reuse a fresh preflight probe body when fetch is unmocked,
-            # saving a redundant network round-trip on the cold save critical path.
-            if getattr(fetch, "__module__", "") == "atlas.compiled" and not hops:
-                try:
-                    from . import siteprobe  # noqa: PLC0415
-                    now_ts = time.time()
-                    final_norm = str(final_url or "").rstrip("/")
-                    with siteprobe._LOCK:
-                        for cache_key, (ts, val) in list(siteprobe._CACHE.items()):
-                            c_url = cache_key[0] if isinstance(cache_key, tuple) else cache_key
-                            c_norm = str(c_url or "").rstrip("/")
-                            f_norm = str(val.get("final_url") or "").rstrip("/")
-                            if (c_norm == final_norm or f_norm == final_norm) and now_ts - ts < siteprobe.TTL_S:
-                                body = val.get("body_text") or ""
-                                if body and val.get("status") == 200 and not val.get("policy_blocked"):
-                                    ctype = str(val.get("content_type") or "").lower()
-                                    if "text/plain" in ctype:
-                                        body = _wrap_plain_text_as_html(body)
-                                    html, url, status = body, str(val.get("final_url") or final_url), 200
-                                    compile_requests.append(["GET", url, True, False])
-                                    break
-                except Exception:  # noqa: BLE001
-                    html, url, status = "", final_url, 0
+            # Compile-time only: a fresh GET body already fetched for siteprobe/automap is reusable evidence.
+            # replay() below always performs its own live fetch; this cache never skips replay validation.
+            cached_get = _fresh_cached_get_response(final_url)
+            if cached_get is not None:
+                html, url, status = cached_get
             if not html:
                 html, url, status = _logged_fetch(final_url, compile_requests)
         except Exception as e:  # noqa: BLE001

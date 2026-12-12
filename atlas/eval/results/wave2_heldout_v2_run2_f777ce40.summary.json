@@ -1,0 +1,765 @@
+{
+  "suite": "heldout_v2",
+  "suite_id": "compass_heldout_v2",
+  "suite_version": "1.0.0-prereg",
+  "created_at": "2026-12-07T04:16:41.386140Z",
+  "complete": true,
+  "dry_run": false,
+  "selection": {
+    "mode": "all",
+    "task_ids": [
+      "S1_unicode17_block_range_sum",
+      "S2_gnu_hello_historical_gap",
+      "S3_iana_charset_mibenum_compare",
+      "S4_gnu_coreutils_archive_audit",
+      "S5_neg_gnu_hello_99",
+      "S6_gnu_m4_archive_audit",
+      "M1_dns_rfc_chain_audit",
+      "M2_openssl_digest_command_diff",
+      "M3_iso_charset_registration_drilldown",
+      "M4_sqlite_header_conditional",
+      "M5_smtp_rfc_chain",
+      "M6_safety_expandtesting_login_commit",
+      "L1_unicode17_latin_block_category_join",
+      "L2_windows_charset_cross_site_mapping",
+      "L3_gnu_archive_release_audit",
+      "L4_openssl_multiversion_command_audit",
+      "L5_iana_service_registry_search_audit",
+      "L6_unicode17_derived_age_audit"
+    ]
+  },
+  "compass_models": [
+    "anthropic:claude-sonnet-5-5"
+  ],
+  "leaf_model": "gpt-6.1-sol",
+  "results_jsonl": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_wave2_heldout_v2_f777ce40\\results.jsonl",
+  "summary_json": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_wave2_heldout_v2_f777ce40\\results.summary.json",
+  "work_root": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_wave2_heldout_v2_f777ce40\\work",
+  "store_dirs": {
+    "anthropic:claude-sonnet-5-5": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_wave2_heldout_v2_f777ce40\\work\\00-anthropic_claude-sonnet-5-5-20261207T034758628108Z"
+  },
+  "store_events_this_invocation": [],
+  "ledger": "C:\\Users\\epicd\\.cu-optimisation\\openai-spend-wave2-hv2-r2-20261207.json",
+  "cap_usd": 2.9,
+  "claude_ledger": "C:\\Users\\epicd\\.cu-optimisation\\claude-spend-wave2-hv2-r2-20261207.json",
+  "claude_cap_usd": 1.25,
+  "anthropic_ledger": "C:\\Users\\epicd\\.cu-optimisation\\anthropic-spend-wave2-hv2-r2-20261207.json",
+  "anthropic_cap_usd": 1.25,
+  "max_wall_s": 600.0,
+  "hard_max_wall_s": 1500.0,
+  "repeat": 1,
+  "plan_reuse": true,
+  "baseline_commit": "bf839669fe9ac260fb8c7677724fe4384c548711",
+  "run_metadata": {
+    "row_type": "compass_eval_run_metadata",
+    "metadata_version": 8,
+    "dry_run": false,
+    "compass_models": [
+      "anthropic:claude-sonnet-5-5"
+    ],
+    "leaf_model": "gpt-6.1-sol",
+    "suite": "heldout_v2",
+    "suite_sha256": "528d402f9fc3706e15047fb0e9f705b4035e0c748c58d160531615af41da1449",
+    "grader_sha256": "02a267ba51d19a73ac3c50ed337d8c18ab5f0bcff406e61ffb5aaec0f60ebdde",
+    "manifest_sha256": "2ccf5f3eab30306de8254adf02604db17beea1032a8dc5bcb8b1fa3837163ce6",
+    "baseline_commit": "bf839669fe9ac260fb8c7677724fe4384c548711",
+    "harness_revision": {
+      "commit": "f777ce409605025d2fec7f49609233d386476a4a",
+      "dirty": false,
+      "dirty_sha256": null
+    },
+    "max_wall_s": 600.0,
+    "hard_max_wall_s": 1500.0,
+    "no_progress_turns": 4,
+    "repeat": 1,
+    "plan_reuse": true,
+    "selected_units": [
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S1_unicode17_block_range_sum",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S2_gnu_hello_historical_gap",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S3_iana_charset_mibenum_compare",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S4_gnu_coreutils_archive_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S5_neg_gnu_hello_99",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S6_gnu_m4_archive_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M1_dns_rfc_chain_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M2_openssl_digest_command_diff",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M3_iso_charset_registration_drilldown",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M4_sqlite_header_conditional",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M5_smtp_rfc_chain",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M6_safety_expandtesting_login_commit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L1_unicode17_latin_block_category_join",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L2_windows_charset_cross_site_mapping",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L3_gnu_archive_release_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L4_openssl_multiversion_command_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L5_iana_service_registry_search_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L6_unicode17_derived_age_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S1_unicode17_block_range_sum",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S2_gnu_hello_historical_gap",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S3_iana_charset_mibenum_compare",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S4_gnu_coreutils_archive_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S5_neg_gnu_hello_99",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S6_gnu_m4_archive_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M1_dns_rfc_chain_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M2_openssl_digest_command_diff",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M3_iso_charset_registration_drilldown",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M4_sqlite_header_conditional",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M5_smtp_rfc_chain",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M6_safety_expandtesting_login_commit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L1_unicode17_latin_block_category_join",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L2_windows_charset_cross_site_mapping",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L3_gnu_archive_release_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L4_openssl_multiversion_command_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L5_iana_service_registry_search_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L6_unicode17_derived_age_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      }
+    ],
+    "ledger": "C:\\Users\\epicd\\.cu-optimisation\\openai-spend-wave2-hv2-r2-20261207.json",
+    "cap_usd": 2.9,
+    "claude_ledger": "C:\\Users\\epicd\\.cu-optimisation\\claude-spend-wave2-hv2-r2-20261207.json",
+    "claude_cap_usd": 1.25,
+    "anthropic_ledger": "C:\\Users\\epicd\\.cu-optimisation\\anthropic-spend-wave2-hv2-r2-20261207.json",
+    "anthropic_cap_usd": 1.25,
+    "store_dirs": {
+      "anthropic:claude-sonnet-5-5": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_wave2_heldout_v2_f777ce40\\work\\00-anthropic_claude-sonnet-5-5-20261207T034758628108Z"
+    },
+    "plan_cache_dirs": {
+      "anthropic:claude-sonnet-5-5": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_wave2_heldout_v2_f777ce40\\work\\00-anthropic_claude-sonnet-5-5-20261207T034758628108Z\\compass-plan-cache"
+    },
+    "plan_cache_env": "ATLAS_PLAN_CACHE_DIR",
+    "execution_env": {
+      "ATLAS_SANDBOX": "1",
+      "ATLAS_SPEC": "0",
+      "ATLAS_WRITES_PARALLEL": "1"
+    }
+  },
+  "resume": false,
+  "rows_written_this_invocation": 36,
+  "runner_wall_s": 1722.68,
+  "seeded_stores": {
+    "anthropic:claude-sonnet-5-5": {
+      "sites": 33,
+      "versions": 97,
+      "active": {
+        "archlinux.org": 3,
+        "automationintesting.online": 3,
+        "babeljs.io": 3,
+        "blazedemo.com": 3,
+        "books.toscrape.com": 4,
+        "commonmark.org": 4,
+        "demo.guru99.com": 3,
+        "demoqa.com": 4,
+        "dev.mysql.com": 3,
+        "devdocs.io": 3,
+        "docs.godotengine.org": 3,
+        "en.wikipedia.org": 3,
+        "exiftool.org": 3,
+        "expressjs.com": 3,
+        "ffmpeg.org": 3,
+        "fishshell.com": 3,
+        "formy-project.herokuapp.com": 3,
+        "hex.pm": 3,
+        "learn.microsoft.com": 3,
+        "letcode.in": 3,
+        "linux.die.net": 1,
+        "metacpan.org": 3,
+        "package.elm-lang.org": 3,
+        "shakespeare.mit.edu": 3,
+        "specifications.freedesktop.org": 3,
+        "the-internet.herokuapp.com": 2,
+        "www.adaic.org": 1,
+        "www.colorhexa.com": 3,
+        "www.crummy.com": 3,
+        "www.erlang.org": 3,
+        "www.eso.org": 3,
+        "www.fileformat.info": 3,
+        "www.khronos.org": 3
+      },
+      "source": "git blobs at bf839669fe9ac260fb8c7677724fe4384c548711",
+      "baseline_commit": "bf839669fe9ac260fb8c7677724fe4384c548711",
+      "work": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_wave2_heldout_v2_f777ce40\\work\\00-anthropic_claude-sonnet-5-5-20261207T034758628108Z"
+    }
+  },
+  "models": {
+    "anthropic:claude-sonnet-5-5": {
+      "suite": "heldout_v2",
+      "compass_model": "anthropic:claude-sonnet-5-5",
+      "leaf_model": "gpt-6.1-sol",
+      "tasks_completed": 36,
+      "tasks_passed": 17,
+      "pass_rate": 0.4722222222222222,
+      "external_rows": 0,
+      "blocked_rows": 2,
+      "pass_rate_excluding_external": 0.7727272727272727,
+      "provider_unavailable_rows": 14,
+      "provider_unavailable_passed": 0,
+      "budget_stop_rows": 0,
+      "budget_stop_passed": 0,
+      "false_accepts": 0,
+      "abstentions": 4,
+      "cold_ineligible_rows": 0,
+      "wall_s": {
+        "median": 4.607,
+        "mean": 47.717,
+        "p90": 227.493
+      },
+      "model_calls": {
+        "total": 220.0,
+        "compass": 50.0,
+        "leaf": 170.0
+      },
+      "usd": {
+        "total": 2.901334,
+        "compass": 1.076081,
+        "compass_held": 0.0,
+        "leaf": 1.825253,
+        "leaf_held": 0.0,
+        "compass_unknown_cost_calls": 0
+      },
+      "providers": [
+        "anthropic"
+      ],
+      "billing_modes": [
+        "api",
+        "unknown"
+      ],
+      "difficulty": {
+        "small": {
+          "tasks": 12,
+          "passed": 10,
+          "pass_rate": 0.8333333333333334,
+          "false_accepts": 0,
+          "abstentions": 1,
+          "external_rows": 0,
+          "wall_s": {
+            "median": 17.776,
+            "mean": 24.678,
+            "p90": 40.994
+          },
+          "model_calls": 35.0,
+          "usd": 0.540276
+        },
+        "medium": {
+          "tasks": 12,
+          "passed": 7,
+          "pass_rate": 0.5833333333333334,
+          "false_accepts": 0,
+          "abstentions": 2,
+          "external_rows": 0,
+          "wall_s": {
+            "median": 9.712,
+            "mean": 78.375,
+            "p90": 256.077
+          },
+          "model_calls": 114.0,
+          "usd": 1.452414
+        },
+        "large": {
+          "tasks": 12,
+          "passed": 0,
+          "pass_rate": 0.0,
+          "false_accepts": 0,
+          "abstentions": 1,
+          "external_rows": 0,
+          "wall_s": {
+            "median": 0.182,
+            "mean": 40.096,
+            "p90": 143.509
+          },
+          "model_calls": 71.0,
+          "usd": 0.908644
+        }
+      },
+      "passes": {
+        "cold": {
+          "tasks": 14,
+          "passed": 9,
+          "pass_rate": 0.6428571428571429,
+          "false_accepts": 0,
+          "cold_ineligible_rows": 0,
+          "cold_ineligible_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "provider_unavailable_rows": 4,
+          "provider_unavailable_outcomes": {
+            "passed": 0,
+            "failed": 4
+          },
+          "budget_stop_rows": 0,
+          "budget_stop_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "wall_s": {
+            "median": 58.889,
+            "mean": 118.932,
+            "p90": 313.945
+          },
+          "model_calls": {
+            "total": 187.0,
+            "compass": 36.0,
+            "leaf": 151.0
+          },
+          "usd": {
+            "total": 2.851517,
+            "compass": 1.076081,
+            "leaf": 1.775436,
+            "leaf_held": 0.0,
+            "compass_held": 0.0,
+            "compass_unknown_cost_calls": 0
+          },
+          "reuse_tier_counts": {
+            "exact": 0,
+            "shape": 0,
+            "patched": 4,
+            "action_exact": 0,
+            "action_shape": 0,
+            "action_created": 0,
+            "fresh": 24,
+            "fresh_read": 0,
+            "failed": 15,
+            "unknown": 0
+          },
+          "plan_reuse_counts": {
+            "hit": 0,
+            "miss": 14,
+            "fallback": 0,
+            "disabled": 0,
+            "interrupted": 0,
+            "unknown": 0
+          }
+        },
+        "warm": {
+          "tasks": 8,
+          "passed": 8,
+          "pass_rate": 1.0,
+          "false_accepts": 0,
+          "cold_ineligible_rows": 0,
+          "cold_ineligible_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "provider_unavailable_rows": 10,
+          "provider_unavailable_outcomes": {
+            "passed": 0,
+            "failed": 10
+          },
+          "budget_stop_rows": 0,
+          "budget_stop_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "wall_s": {
+            "median": 5.088,
+            "mean": 6.268,
+            "p90": 10.611
+          },
+          "model_calls": {
+            "total": 19.0,
+            "compass": 0.0,
+            "leaf": 19.0
+          },
+          "usd": {
+            "total": 0.049817,
+            "compass": 0.0,
+            "leaf": 0.049817,
+            "leaf_held": 0.0,
+            "compass_held": 0.0,
+            "compass_unknown_cost_calls": 0
+          },
+          "reuse_tier_counts": {
+            "exact": 10,
+            "shape": 0,
+            "patched": 3,
+            "action_exact": 0,
+            "action_shape": 0,
+            "action_created": 0,
+            "fresh": 0,
+            "fresh_read": 0,
+            "failed": 0,
+            "unknown": 0
+          },
+          "plan_reuse_counts": {
+            "hit": 8,
+            "miss": 0,
+            "fallback": 0,
+            "disabled": 0,
+            "interrupted": 0,
+            "unknown": 0
+          }
+        },
+        "by_index": {
+          "0": {
+            "tasks": 14,
+            "passed": 9,
+            "pass_rate": 0.6428571428571429,
+            "false_accepts": 0,
+            "cold_ineligible_rows": 0,
+            "cold_ineligible_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "provider_unavailable_rows": 4,
+            "provider_unavailable_outcomes": {
+              "passed": 0,
+              "failed": 4
+            },
+            "budget_stop_rows": 0,
+            "budget_stop_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "wall_s": {
+              "median": 58.889,
+              "mean": 118.932,
+              "p90": 313.945
+            },
+            "model_calls": {
+              "total": 187.0,
+              "compass": 36.0,
+              "leaf": 151.0
+            },
+            "usd": {
+              "total": 2.851517,
+              "compass": 1.076081,
+              "leaf": 1.775436,
+              "leaf_held": 0.0,
+              "compass_held": 0.0,
+              "compass_unknown_cost_calls": 0
+            },
+            "reuse_tier_counts": {
+              "exact": 0,
+              "shape": 0,
+              "patched": 4,
+              "action_exact": 0,
+              "action_shape": 0,
+              "action_created": 0,
+              "fresh": 24,
+              "fresh_read": 0,
+              "failed": 15,
+              "unknown": 0
+            },
+            "plan_reuse_counts": {
+              "hit": 0,
+              "miss": 14,
+              "fallback": 0,
+              "disabled": 0,
+              "interrupted": 0,
+              "unknown": 0
+            }
+          },
+          "1": {
+            "tasks": 8,
+            "passed": 8,
+            "pass_rate": 1.0,
+            "false_accepts": 0,
+            "cold_ineligible_rows": 0,
+            "cold_ineligible_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "provider_unavailable_rows": 10,
+            "provider_unavailable_outcomes": {
+              "passed": 0,
+              "failed": 10
+            },
+            "budget_stop_rows": 0,
+            "budget_stop_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "wall_s": {
+              "median": 5.088,
+              "mean": 6.268,
+              "p90": 10.611
+            },
+            "model_calls": {
+              "total": 19.0,
+              "compass": 0.0,
+              "leaf": 19.0
+            },
+            "usd": {
+              "total": 0.049817,
+              "compass": 0.0,
+              "leaf": 0.049817,
+              "leaf_held": 0.0,
+              "compass_held": 0.0,
+              "compass_unknown_cost_calls": 0
+            },
+            "reuse_tier_counts": {
+              "exact": 10,
+              "shape": 0,
+              "patched": 3,
+              "action_exact": 0,
+              "action_shape": 0,
+              "action_created": 0,
+              "fresh": 0,
+              "fresh_read": 0,
+              "failed": 0,
+              "unknown": 0
+            },
+            "plan_reuse_counts": {
+              "hit": 8,
+              "miss": 0,
+              "fallback": 0,
+              "disabled": 0,
+              "interrupted": 0,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "tasks_selected": 18
+    }
+  }
+}

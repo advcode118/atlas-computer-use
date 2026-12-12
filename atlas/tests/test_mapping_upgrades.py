@@ -397,6 +397,9 @@ def test_held_out_counts_successfully_loaded_unseen_pages_not_scheduled_urls():
         def new_page(self):
             return FakePage()
 
+        def on(self, *args, **kwargs):
+            pass
+
         def close(self):
             pass
 

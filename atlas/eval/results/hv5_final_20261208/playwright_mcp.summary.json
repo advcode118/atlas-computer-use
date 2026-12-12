@@ -1,0 +1,18 @@
+{
+  "arm": "playwright_mcp",
+  "model": "gpt-6.1-sol",
+  "tasks": 18,
+  "passed": 10,
+  "pass_rate": 0.5556,
+  "pass_rate_excluding_external": 0.7692,
+  "answer_correct": 10,
+  "false_accepts": 3,
+  "external_rows": 5,
+  "wall_s": {
+    "median": 17.319,
+    "mean": 18.661,
+    "p90": 32.267
+  },
+  "llm_calls": 108,
+  "usd_total": 0.251497
+}

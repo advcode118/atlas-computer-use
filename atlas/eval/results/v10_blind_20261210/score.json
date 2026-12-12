@@ -1,0 +1,106 @@
+{
+  "cold": {
+    "compass": {
+      "tasks": 24,
+      "passed": 23,
+      "wrong": 0,
+      "abstained": 0,
+      "right_but_required_page_not_proven": 1,
+      "median_s": 14.66,
+      "mean_s": 17.67,
+      "median_s_ex_startup": 14.66,
+      "p90_s": 34.52,
+      "usd": 1.143,
+      "usd_per_task": 0.047624
+    },
+    "playwright_mcp": {
+      "tasks": 24,
+      "passed": 21,
+      "wrong": 0,
+      "abstained": 2,
+      "right_but_required_page_not_proven": 1,
+      "median_s": 23.44,
+      "mean_s": 22.58,
+      "median_s_ex_startup": 21.72,
+      "p90_s": 45.19,
+      "usd": 0.3904,
+      "usd_per_task": 0.016265
+    },
+    "only_compass_passed": 3,
+    "only_pmcp_passed": 1,
+    "p": 0.625,
+    "compass_wins": false
+  },
+  "warm": {
+    "compass": {
+      "tasks": 24,
+      "passed": 23,
+      "wrong": 0,
+      "abstained": 0,
+      "right_but_required_page_not_proven": 1,
+      "median_s": 0.16,
+      "mean_s": 0.39,
+      "median_s_ex_startup": 0.16,
+      "p90_s": 0.97,
+      "usd": 0.0,
+      "usd_per_task": 0.0
+    },
+    "playwright_mcp": {
+      "tasks": 24,
+      "passed": 21,
+      "wrong": 0,
+      "abstained": 2,
+      "right_but_required_page_not_proven": 1,
+      "median_s": 20.22,
+      "mean_s": 21.7,
+      "median_s_ex_startup": 18.93,
+      "p90_s": 37.42,
+      "usd": 0.3283,
+      "usd_per_task": 0.013681
+    },
+    "compass_wins": true
+  },
+  "distance": {
+    "wrong_answers": {
+      "value": 0,
+      "goal": 0,
+      "met": true
+    },
+    "abstained": {
+      "value": 0,
+      "goal": 2,
+      "met": true
+    },
+    "passed": {
+      "compass": 23,
+      "playwright_mcp": 21,
+      "vs_playwright_mcp": 2
+    },
+    "warm_vs_playwright_mcp": {
+      "speed_ratio": {
+        "median": 108.025,
+        "mean": 408.352,
+        "undefined": 0,
+        "goal": 20.0,
+        "met": true
+      },
+      "speed_of_medians": 126.375,
+      "speed_of_means": 55.641,
+      "cost_ratio": {
+        "median": null,
+        "mean": null,
+        "undefined": 24,
+        "goal": 20.0,
+        "met": null,
+        "compass_usd": 0.0,
+        "playwright_mcp_usd": 0.3283
+      }
+    },
+    "cold_time_ratio_vs_playwright_mcp": {
+      "median": 0.625,
+      "mean": 0.783,
+      "goal": 1.0,
+      "met": true
+    }
+  }
+}

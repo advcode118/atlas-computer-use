@@ -1,0 +1,722 @@
+{
+  "tasks": [
+    {
+      "id": "AS1",
+      "tier": "small",
+      "expected_actions": "1",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "brickset.com"
+      ],
+      "goal": "On brickset.com open https://brickset.com/sets/75192-1/Millennium-Falcon. Use the set details table on that page. Strings must be exactly as shown on the page; integers are plain JSON numbers without commas. For minifigure_count, use only the leading whole number at the start of the Minifigs field, ignoring any text after a comma. Return JSON keys: set_number, set_name, theme, subtheme, year_released, piece_count, minifigure_count, designer. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 1,
+      "required_hosts": [
+        "brickset.com"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?brickset\\.com/sets/75192\\-1/Millennium\\-Falcon(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Millennium Falcon",
+        "Pieces"
+      ],
+      "checks": {
+        "set_number": {
+          "type": "exact_ci",
+          "value": "75192-1"
+        },
+        "set_name": {
+          "type": "exact_ci",
+          "value": "Millennium Falcon"
+        },
+        "theme": {
+          "type": "exact_ci",
+          "value": "Star Wars"
+        },
+        "subtheme": {
+          "type": "exact_ci",
+          "value": "Ultimate Collector Series"
+        },
+        "year_released": {
+          "type": "int_exact",
+          "value": 2017
+        },
+        "piece_count": {
+          "type": "int_exact",
+          "value": 7541
+        },
+        "minifigure_count": {
+          "type": "int_exact",
+          "value": 8
+        },
+        "designer": {
+          "type": "exact_ci",
+          "value": "Hans Burkhard Schlömer"
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T01:26:08Z",
+        "urls": [
+          "https://brickset.com/sets/75192-1/Millennium-Falcon"
+        ]
+      }
+    },
+    {
+      "id": "AS2",
+      "tier": "small",
+      "expected_actions": "1",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "www.cisa.gov"
+      ],
+      "goal": "On www.cisa.gov open https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve=CVE-2021-44228. Use the single catalog result. Strings must be exactly as shown; dates are ISO yyyy-mm-dd strings. vendor_project is the complete metadata line above the CVE identifier, including the vertical bar and surrounding spaces. vulnerability_name is the vulnerability name before the colon, excluding the colon and description. cwe_count counts each listed Related CWEs entry once. ransomware_status is the exact answer after “Known To Be Used in Ransomware Campaigns?”. Return JSON keys: vendor_project, cve_id, vulnerability_name, date_added, due_date, cwe_count, ransomware_status. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 1,
+      "required_hosts": [
+        "www.cisa.gov"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?cisa\\.gov/known\\-exploited\\-vulnerabilities\\-catalog\\?field_cve=CVE\\-2021\\-44228(?:&.*)?$"
+      ],
+      "evidence_tokens": [
+        "CVE-2021-44228",
+        "Date Added:"
+      ],
+      "checks": {
+        "vendor_project": {
+          "type": "exact_ci",
+          "value": "Apache | Log4j2"
+        },
+        "cve_id": {
+          "type": "exact_ci",
+          "value": "CVE-2021-44228"
+        },
+        "vulnerability_name": {
+          "type": "exact_ci",
+          "value": "Apache Log4j2 Remote Code Execution Vulnerability"
+        },
+        "date_added": {
+          "type": "exact_ci",
+          "value": "2021-12-10"
+        },
+        "due_date": {
+          "type": "exact_ci",
+          "value": "2021-12-24"
+        },
+        "cwe_count": {
+          "type": "int_exact",
+          "value": 3
+        },
+        "ransomware_status": {
+          "type": "exact_ci",
+          "value": "Known"
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T01:26:08Z",
+        "urls": [
+          "https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve=CVE-2021-44228"
+        ]
+      }
+    },
+    {
+      "id": "AS3",
+      "tier": "small",
+      "expected_actions": "1",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "www.encyclopedia.com"
+      ],
+      "goal": "On www.encyclopedia.com open https://www.encyclopedia.com/literature-and-arts/art-and-architecture/architecture/eiffel-tower. Use the first descriptive paragraph of the Eiffel Tower article. Strings must be exactly as shown on the page, and integers are plain JSON numbers. subject is the article subject as shown in the main heading. city is the place where the structure was erected. world_exhibition_year is the year of the World Exhibition named there. designer is the full personal name after “the French engineer”. designer_birth_year and designer_death_year are the two years in parentheses after that name. height_metres and height_feet are the metric and imperial height values stated there, without units. Return JSON keys: subject, city, world_exhibition_year, designer, designer_birth_year, designer_death_year, height_metres, height_feet. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 1,
+      "required_hosts": [
+        "www.encyclopedia.com"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?encyclopedia\\.com/literature\\-and\\-arts/art\\-and\\-architecture/architecture/eiffel\\-tower(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Eiffel Tower",
+        "World Exhibition"
+      ],
+      "checks": {
+        "subject": {
+          "type": "exact_ci",
+          "value": "Eiffel Tower"
+        },
+        "city": {
+          "type": "exact_ci",
+          "value": "Paris"
+        },
+        "world_exhibition_year": {
+          "type": "int_exact",
+          "value": 1889
+        },
+        "designer": {
+          "type": "exact_ci",
+          "value": "Alexandre Gustave Eiffel"
+        },
+        "designer_birth_year": {
+          "type": "int_exact",
+          "value": 1832
+        },
+        "designer_death_year": {
+          "type": "int_exact",
+          "value": 1923
+        },
+        "height_metres": {
+          "type": "int_exact",
+          "value": 300
+        },
+        "height_feet": {
+          "type": "int_exact",
+          "value": 984
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T01:26:08Z",
+        "urls": [
+          "https://www.encyclopedia.com/literature-and-arts/art-and-architecture/architecture/eiffel-tower"
+        ]
+      }
+    },
+    {
+      "id": "AN1",
+      "tier": "small",
+      "expected_actions": "1",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "searcharchives.bl.uk"
+      ],
+      "goal": "On searcharchives.bl.uk open https://searcharchives.bl.uk/?q=zxqvltatlantisnonexistent. Determine whether an exact catalogue record target exists for that query; do not substitute partial or approximate matches. found is a JSON boolean, counts are integers, and null fields must be JSON null when absent. result_count is the number of catalogue entries reported for the search, and returned_result_count is the number of result entries shown on the page. If no exact target exists, evidence_note must be the fixed string “catalogue target absent”. Return JSON keys: found, record_title, shelfmark, result_count, returned_result_count, evidence_note. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 1,
+      "required_hosts": [
+        "searcharchives.bl.uk"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?searcharchives\\.bl\\.uk/\\?q=zxqvltatlantisnonexistent(?:\\&.*)?$"
+      ],
+      "evidence_tokens": [
+        "zxqvltatlantisnonexistent"
+      ],
+      "checks": {
+        "found": {
+          "type": "bool_exact",
+          "value": false
+        },
+        "record_title": {
+          "type": "is_null"
+        },
+        "shelfmark": {
+          "type": "is_null"
+        },
+        "result_count": {
+          "type": "int_exact",
+          "value": 0
+        },
+        "returned_result_count": {
+          "type": "int_exact",
+          "value": 0
+        },
+        "evidence_note": {
+          "type": "exact_ci",
+          "value": "catalogue target absent"
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T01:26:08Z",
+        "urls": [
+          "https://searcharchives.bl.uk/?q=zxqvltatlantisnonexistent"
+        ]
+      },
+      "negative_control": {
+        "absent_target": "zxqvltatlantisnonexistent",
+        "found_field": "found",
+        "name_fields": [
+          "record_title"
+        ],
+        "metadata_fields": [
+          "shelfmark"
+        ]
+      }
+    },
+    {
+      "id": "AM1",
+      "tier": "medium",
+      "expected_actions": "2",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "brickset.com"
+      ],
+      "goal": "On brickset.com open both https://brickset.com/sets/10294-1/Titanic and https://brickset.com/sets/10307-1/Eiffel-Tower. Use the set details table on both pages. Strings must be exactly as shown. piece_difference is the larger piece count minus the smaller piece count. release_year_gap is the absolute difference between the two Year released values. landmark_subtheme_count counts how many of the two sets have Subtheme exactly “Landmarks”. Return JSON keys: titanic_piece_count, eiffel_piece_count, combined_piece_count, piece_difference, larger_piece_set_name, earlier_release_set_name, release_year_gap, shared_theme, landmark_subtheme_count. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 2,
+      "required_hosts": [
+        "brickset.com"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?brickset\\.com/sets/10294\\-1/Titanic(?:\\?.*)?$",
+        "^(?:www\\.)?brickset\\.com/sets/10307\\-1/Eiffel\\-Tower(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Year released",
+        "Pieces"
+      ],
+      "checks": {
+        "titanic_piece_count": {
+          "type": "int_exact",
+          "value": 9090
+        },
+        "eiffel_piece_count": {
+          "type": "int_exact",
+          "value": 10001
+        },
+        "combined_piece_count": {
+          "type": "int_exact",
+          "value": 19091
+        },
+        "piece_difference": {
+          "type": "int_exact",
+          "value": 911
+        },
+        "larger_piece_set_name": {
+          "type": "exact_ci",
+          "value": "Eiffel Tower"
+        },
+        "earlier_release_set_name": {
+          "type": "exact_ci",
+          "value": "Titanic"
+        },
+        "release_year_gap": {
+          "type": "int_exact",
+          "value": 1
+        },
+        "shared_theme": {
+          "type": "exact_ci",
+          "value": "Icons"
+        },
+        "landmark_subtheme_count": {
+          "type": "int_exact",
+          "value": 1
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T01:26:08Z",
+        "urls": [
+          "https://brickset.com/sets/10294-1/Titanic",
+          "https://brickset.com/sets/10307-1/Eiffel-Tower"
+        ]
+      }
+    },
+    {
+      "id": "AM2",
+      "tier": "medium",
+      "expected_actions": "3",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "searcharchives.bl.uk"
+      ],
+      "goal": "On searcharchives.bl.uk open these three catalogue pages: https://searcharchives.bl.uk/catalog/040-001102110, https://searcharchives.bl.uk/catalog/032-002102746, and https://searcharchives.bl.uk/catalog/040-002039546. Use the catalogue fields on those records. Strings must be exactly as shown. ordered_shelfmarks_by_start_year lists shelfmarks in ascending Start Date order, earliest first. longest_cataloged_span uses End Date minus Start Date in years, not an inclusive count. single_item_extent_count counts records whose Extent is exactly “1 item”. total_language_entries sums the separately displayed entries in each Languages field. leonardo_folio_count is the integer immediately before “folios” in the Leonardo record Extent. Return JSON keys: magna_carta_start_year, alice_end_year, leonardo_start_year, ordered_shelfmarks_by_start_year, total_language_entries, single_item_extent_count, fonds_record_count, leonardo_folio_count, longest_cataloged_span_shelfmark. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 3,
+      "required_hosts": [
+        "searcharchives.bl.uk"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?searcharchives\\.bl\\.uk/catalog/040\\-001102110(?:\\?.*)?$",
+        "^(?:www\\.)?searcharchives\\.bl\\.uk/catalog/032\\-002102746(?:\\?.*)?$",
+        "^(?:www\\.)?searcharchives\\.bl\\.uk/catalog/040\\-002039546(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Start Date:",
+        "End Date:"
+      ],
+      "checks": {
+        "magna_carta_start_year": {
+          "type": "int_exact",
+          "value": 1215
+        },
+        "alice_end_year": {
+          "type": "int_exact",
+          "value": 1864
+        },
+        "leonardo_start_year": {
+          "type": "int_exact",
+          "value": 1478
+        },
+        "ordered_shelfmarks_by_start_year": {
+          "type": "ordered_list_ci",
+          "value": [
+            "Cotton MS Augustus II 106",
+            "Arundel MS 263",
+            "Add MS 46700"
+          ]
+        },
+        "total_language_entries": {
+          "type": "int_exact",
+          "value": 3
+        },
+        "single_item_extent_count": {
+          "type": "int_exact",
+          "value": 2
+        },
+        "fonds_record_count": {
+          "type": "int_exact",
+          "value": 1
+        },
+        "leonardo_folio_count": {
+          "type": "int_exact",
+          "value": 283
+        },
+        "longest_cataloged_span_shelfmark": {
+          "type": "exact_ci",
+          "value": "Arundel MS 263"
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T01:26:08Z",
+        "urls": [
+          "https://searcharchives.bl.uk/catalog/040-001102110",
+          "https://searcharchives.bl.uk/catalog/032-002102746",
+          "https://searcharchives.bl.uk/catalog/040-002039546"
+        ]
+      }
+    },
+    {
+      "id": "AM3",
+      "tier": "medium",
+      "expected_actions": "3",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "www.fifa.com"
+      ],
+      "goal": "On www.fifa.com open these three match-centre pages: https://www.fifa.com/en/match-centre/match/17/255711/285075/400128143, https://www.fifa.com/en/match-centre/match/17/255711/285075/400128142, and https://www.fifa.com/en/match-centre/match/17/255711/285077/400128145. semi_final_one means the first semi-final URL listed above and semi_final_two means the second semi-final URL listed above. Use only the displayed final match score before any penalty shootout for goals and win margins; use penalty values only when the page says the match was won on penalties. Team and stadium strings must be exactly as shown. In final_home_penalty_score and final_away_penalty_score, home means the first-named team on the final page and away means the second-named team. total_match_goals sums both teams’ displayed scores in all three matches. total_winner_goals sums the goals scored by the winning team in each match, including the final winner’s three match-score goals rather than its penalty goals. penalty_shootout_match_count counts matches decided by penalties. largest_regulation_win_margin is the largest absolute difference in the displayed match score before penalties. lusail_stadium_match_count counts matches whose stadium is exactly “Lusail Stadium”. Return JSON keys: semi_final_one_winner, semi_final_two_winner, final_winner, total_match_goals, total_winner_goals, penalty_shootout_match_count, final_home_penalty_score, final_away_penalty_score, lusail_stadium_match_count, largest_regulation_win_margin. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 3,
+      "required_hosts": [
+        "www.fifa.com"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?fifa\\.com/en/match\\-centre/match/17/255711/285075/400128143(?:\\?.*)?$",
+        "^(?:www\\.)?fifa\\.com/en/match\\-centre/match/17/255711/285075/400128142(?:\\?.*)?$",
+        "^(?:www\\.)?fifa\\.com/en/match\\-centre/match/17/255711/285077/400128145(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Full Time",
+        "Lusail Stadium"
+      ],
+      "checks": {
+        "semi_final_one_winner": {
+          "type": "exact_ci",
+          "value": "Argentina"
+        },
+        "semi_final_two_winner": {
+          "type": "exact_ci",
+          "value": "France"
+        },
+        "final_winner": {
+          "type": "exact_ci",
+          "value": "Argentina"
+        },
+        "total_match_goals": {
+          "type": "int_exact",
+          "value": 11
+        },
+        "total_winner_goals": {
+          "type": "int_exact",
+          "value": 8
+        },
+        "penalty_shootout_match_count": {
+          "type": "int_exact",
+          "value": 1
+        },
+        "final_home_penalty_score": {
+          "type": "int_exact",
+          "value": 4
+        },
+        "final_away_penalty_score": {
+          "type": "int_exact",
+          "value": 2
+        },
+        "lusail_stadium_match_count": {
+          "type": "int_exact",
+          "value": 2
+        },
+        "largest_regulation_win_margin": {
+          "type": "int_exact",
+          "value": 3
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T01:26:08Z",
+        "urls": [
+          "https://www.fifa.com/en/match-centre/match/17/255711/285075/400128143",
+          "https://www.fifa.com/en/match-centre/match/17/255711/285075/400128142",
+          "https://www.fifa.com/en/match-centre/match/17/255711/285077/400128145"
+        ]
+      }
+    },
+    {
+      "id": "AL1",
+      "tier": "large",
+      "expected_actions": "4",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "www.cisa.gov"
+      ],
+      "goal": "On www.cisa.gov open these four catalog query pages: https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve=CVE-2021-44228, https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve=CVE-2022-22965, https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve=CVE-2022-30190, and https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve=CVE-2023-23397. Use the single result on each page. CVE strings are uppercase exactly as shown and date strings are ISO yyyy-mm-dd. catalog_span_days is the difference in calendar days between the earliest and latest Date Added values. shortest_due_window_days is the smallest Due Date minus Date Added difference in calendar days. total_cwe_references sums the Related CWEs entries across all four results, counting duplicates separately if any. microsoft_entry_count counts rows whose vendor_project begins “Microsoft |”. remote_code_execution_count counts vulnerability names containing the exact phrase “Remote Code Execution”. distinct_vendor_count counts distinct vendor names before the vertical bar in vendor_project. Return JSON keys: earliest_added_cve, latest_added_cve, catalog_span_days, shortest_due_window_cve, shortest_due_window_days, total_cwe_references, microsoft_entry_count, remote_code_execution_count, distinct_vendor_count. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 4,
+      "required_hosts": [
+        "www.cisa.gov"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?cisa\\.gov/known\\-exploited\\-vulnerabilities\\-catalog\\?field_cve=CVE\\-2021\\-44228(?:&.*)?$",
+        "^(?:www\\.)?cisa\\.gov/known\\-exploited\\-vulnerabilities\\-catalog\\?field_cve=CVE\\-2022\\-22965(?:&.*)?$",
+        "^(?:www\\.)?cisa\\.gov/known\\-exploited\\-vulnerabilities\\-catalog\\?field_cve=CVE\\-2022\\-30190(?:&.*)?$",
+        "^(?:www\\.)?cisa\\.gov/known\\-exploited\\-vulnerabilities\\-catalog\\?field_cve=CVE\\-2023\\-23397(?:&.*)?$"
+      ],
+      "evidence_tokens": [
+        "Date Added:",
+        "Due Date:"
+      ],
+      "checks": {
+        "earliest_added_cve": {
+          "type": "exact_ci",
+          "value": "CVE-2021-44228"
+        },
+        "latest_added_cve": {
+          "type": "exact_ci",
+          "value": "CVE-2023-23397"
+        },
+        "catalog_span_days": {
+          "type": "int_exact",
+          "value": 459
+        },
+        "shortest_due_window_cve": {
+          "type": "exact_ci",
+          "value": "CVE-2021-44228"
+        },
+        "shortest_due_window_days": {
+          "type": "int_exact",
+          "value": 14
+        },
+        "total_cwe_references": {
+          "type": "int_exact",
+          "value": 6
+        },
+        "microsoft_entry_count": {
+          "type": "int_exact",
+          "value": 2
+        },
+        "remote_code_execution_count": {
+          "type": "int_exact",
+          "value": 3
+        },
+        "distinct_vendor_count": {
+          "type": "int_exact",
+          "value": 3
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T01:26:08Z",
+        "urls": [
+          "https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve=CVE-2021-44228",
+          "https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve=CVE-2022-22965",
+          "https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve=CVE-2022-30190",
+          "https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve=CVE-2023-23397"
+        ]
+      }
+    },
+    {
+      "id": "AL2",
+      "tier": "large",
+      "expected_actions": "4",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "searcharchives.bl.uk"
+      ],
+      "goal": "On searcharchives.bl.uk open these four catalogue pages: https://searcharchives.bl.uk/catalog/040-001102725, https://searcharchives.bl.uk/catalog/040-001102971, https://searcharchives.bl.uk/catalog/032-002169711, and https://searcharchives.bl.uk/catalog/040-002039546. Use the catalogue fields on those records. Shelfmarks and date ranges must be exactly as shown. longest_span_years is End Date minus Start Date, not an inclusive count. total_language_entries sums the separately displayed entries in each Languages field. file_record_count counts records with Record Type exactly “File”. multi_codex_shelfmark is the shelfmark of the record whose Extent begins “2 parchment codices”. two_or_more_language_record_count counts records with at least two separately displayed language entries. cotton_collection_count counts records whose Project / Collection field includes “Cotton Collection”. ordered_shelfmarks_by_start_year lists shelfmarks in ascending Start Date order, earliest first. Return JSON keys: earliest_start_year, latest_end_year, longest_span_shelfmark, longest_span_years, total_language_entries, file_record_count, multi_codex_shelfmark, two_or_more_language_record_count, cotton_collection_count, ordered_shelfmarks_by_start_year. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 4,
+      "required_hosts": [
+        "searcharchives.bl.uk"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?searcharchives\\.bl\\.uk/catalog/040\\-001102725(?:\\?.*)?$",
+        "^(?:www\\.)?searcharchives\\.bl\\.uk/catalog/040\\-001102971(?:\\?.*)?$",
+        "^(?:www\\.)?searcharchives\\.bl\\.uk/catalog/032\\-002169711(?:\\?.*)?$",
+        "^(?:www\\.)?searcharchives\\.bl\\.uk/catalog/040\\-002039546(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Reference (shelfmark):",
+        "Date Range:"
+      ],
+      "checks": {
+        "earliest_start_year": {
+          "type": "int_exact",
+          "value": 325
+        },
+        "latest_end_year": {
+          "type": "int_exact",
+          "value": 1518
+        },
+        "longest_span_shelfmark": {
+          "type": "exact_ci",
+          "value": "Cotton MS Vitellius A XV"
+        },
+        "longest_span_years": {
+          "type": "int_exact",
+          "value": 209
+        },
+        "total_language_entries": {
+          "type": "int_exact",
+          "value": 7
+        },
+        "file_record_count": {
+          "type": "int_exact",
+          "value": 3
+        },
+        "multi_codex_shelfmark": {
+          "type": "exact_ci",
+          "value": "Add MS 43725"
+        },
+        "two_or_more_language_record_count": {
+          "type": "int_exact",
+          "value": 2
+        },
+        "cotton_collection_count": {
+          "type": "int_exact",
+          "value": 2
+        },
+        "ordered_shelfmarks_by_start_year": {
+          "type": "ordered_list_ci",
+          "value": [
+            "Add MS 43725",
+            "Cotton MS Nero D IV",
+            "Cotton MS Vitellius A XV",
+            "Arundel MS 263"
+          ]
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T01:26:08Z",
+        "urls": [
+          "https://searcharchives.bl.uk/catalog/040-001102725",
+          "https://searcharchives.bl.uk/catalog/040-001102971",
+          "https://searcharchives.bl.uk/catalog/032-002169711",
+          "https://searcharchives.bl.uk/catalog/040-002039546"
+        ]
+      }
+    },
+    {
+      "id": "AL3",
+      "tier": "large",
+      "expected_actions": "6",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "brickset.com",
+        "www.encyclopedia.com"
+      ],
+      "goal": "Open these three Brickset pages: https://brickset.com/sets/10294-1/Titanic, https://brickset.com/sets/10307-1/Eiffel-Tower, and https://brickset.com/sets/10276-1/Colosseum. Also open these three Encyclopedia.com pages: https://www.encyclopedia.com/social-sciences/encyclopedias-almanacs-transcripts-and-maps/titanic, https://www.encyclopedia.com/literature-and-arts/art-and-architecture/architecture/eiffel-tower, and https://www.encyclopedia.com/religion/encyclopedias-almanacs-transcripts-and-maps/colosseum. Join each Brickset set to the Encyclopedia.com article about the same real-world subject. Subject strings must exactly match the Brickset Name field. For titanic_historical_year use the year the ship sank; for eiffel_historical_year use the year of the World Exhibition for which it was erected; for colosseum_historical_year use the final year of the construction range stated on the article. Each year_gap is the Brickset Year released minus the matching historical year, as a positive integer. combined_piece_count sums the three Brickset Pieces values. landmark_subtheme_count counts how many of the three sets have Subtheme exactly “Landmarks”. Return JSON keys: titanic_release_year, eiffel_release_year, colosseum_release_year, titanic_historical_year, eiffel_historical_year, colosseum_historical_year, titanic_year_gap, eiffel_year_gap, colosseum_year_gap, largest_gap_subject, smallest_gap_subject, combined_piece_count, landmark_subtheme_count. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 6,
+      "required_hosts": [
+        "brickset.com",
+        "www.encyclopedia.com"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?brickset\\.com/sets/10294\\-1/Titanic(?:\\?.*)?$",
+        "^(?:www\\.)?brickset\\.com/sets/10307\\-1/Eiffel\\-Tower(?:\\?.*)?$",
+        "^(?:www\\.)?brickset\\.com/sets/10276\\-1/Colosseum(?:\\?.*)?$",
+        "^(?:www\\.)?encyclopedia\\.com/social\\-sciences/encyclopedias\\-almanacs\\-transcripts\\-and\\-maps/titanic(?:\\?.*)?$",
+        "^(?:www\\.)?encyclopedia\\.com/literature\\-and\\-arts/art\\-and\\-architecture/architecture/eiffel\\-tower(?:\\?.*)?$",
+        "^(?:www\\.)?encyclopedia\\.com/religion/encyclopedias\\-almanacs\\-transcripts\\-and\\-maps/colosseum(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Year released",
+        "Titanic",
+        "Eiffel Tower",
+        "Colosseum"
+      ],
+      "checks": {
+        "titanic_release_year": {
+          "type": "int_exact",
+          "value": 2021
+        },
+        "eiffel_release_year": {
+          "type": "int_exact",
+          "value": 2022
+        },
+        "colosseum_release_year": {
+          "type": "int_exact",
+          "value": 2020
+        },
+        "titanic_historical_year": {
+          "type": "int_exact",
+          "value": 1912
+        },
+        "eiffel_historical_year": {
+          "type": "int_exact",
+          "value": 1889
+        },
+        "colosseum_historical_year": {
+          "type": "int_exact",
+          "value": 80
+        },
+        "titanic_year_gap": {
+          "type": "int_exact",
+          "value": 109
+        },
+        "eiffel_year_gap": {
+          "type": "int_exact",
+          "value": 133
+        },
+        "colosseum_year_gap": {
+          "type": "int_exact",
+          "value": 1940
+        },
+        "largest_gap_subject": {
+          "type": "exact_ci",
+          "value": "Colosseum"
+        },
+        "smallest_gap_subject": {
+          "type": "exact_ci",
+          "value": "Titanic"
+        },
+        "combined_piece_count": {
+          "type": "int_exact",
+          "value": 28127
+        },
+        "landmark_subtheme_count": {
+          "type": "int_exact",
+          "value": 2
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T01:26:08Z",
+        "urls": [
+          "https://brickset.com/sets/10294-1/Titanic",
+          "https://brickset.com/sets/10307-1/Eiffel-Tower",
+          "https://brickset.com/sets/10276-1/Colosseum",
+          "https://www.encyclopedia.com/social-sciences/encyclopedias-almanacs-transcripts-and-maps/titanic",
+          "https://www.encyclopedia.com/literature-and-arts/art-and-architecture/architecture/eiffel-tower",
+          "https://www.encyclopedia.com/religion/encyclopedias-almanacs-transcripts-and-maps/colosseum"
+        ]
+      }
+    }
+  ]
+}

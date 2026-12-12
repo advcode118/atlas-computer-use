@@ -1,0 +1,552 @@
+{
+  "tasks": [
+    {
+      "id": "DS1",
+      "tier": "small",
+      "expected_actions": "1",
+      "model_compare": true,
+      "map_mode": "unmapped",
+      "sites": [
+        "www.wood-database.com"
+      ],
+      "goal": "On www.wood-database.com open https://www.wood-database.com/english-oak/. Use the species fact panel near the top of the page, not linked articles or comments. Return only one JSON object with exactly these keys: common_names (array of strings: the Common Name(s) values in the order shown, spelling and capitalization as shown on the page), scientific_name (string exactly as shown on the page), average_dried_weight_kg_m3 (integer, the metric kg/m^3 value in parentheses), janka_hardness_n (integer, the metric newtons value in parentheses), modulus_of_rupture_mpa (number, the metric MPa value in parentheses, with exactly one decimal place).",
+      "expected_status": "completed",
+      "min_distinct_urls": 1,
+      "required_hosts": [
+        "www.wood-database.com"
+      ],
+      "required_url_patterns": [
+        "(?:www\\.)?wood-database\\.com/english-oak(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Average Dried Weight",
+        "English Oak"
+      ],
+      "checks": {
+        "common_names": {
+          "type": "ordered_list_ci",
+          "value": [
+            "English Oak",
+            "European Oak"
+          ]
+        },
+        "scientific_name": {
+          "type": "exact_ci",
+          "value": "Quercus robur"
+        },
+        "average_dried_weight_kg_m3": {
+          "type": "int_exact",
+          "value": 675
+        },
+        "janka_hardness_n": {
+          "type": "int_exact",
+          "value": 4980
+        },
+        "modulus_of_rupture_mpa": {
+          "type": "number_close",
+          "value": 97.1,
+          "tol": 0.0
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T05:57:25Z",
+        "urls": [
+          "https://www.wood-database.com/english-oak/"
+        ]
+      }
+    },
+    {
+      "id": "DS2",
+      "tier": "small",
+      "expected_actions": "1",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "api.zippopotam.us"
+      ],
+      "goal": "On api.zippopotam.us open https://api.zippopotam.us/us/90210. Use only the JSON object returned by that URL. Return only one JSON object with exactly these keys: country (string exactly as shown), country_abbreviation (string from the JSON key \"country abbreviation\"), post_code (string exactly as shown), place_count (integer count of objects in the places array), first_place_name (string exactly as shown for places[0]), first_state (string exactly as shown for places[0]), first_latitude (string exactly as shown for places[0], preserving the sign and decimal places), first_longitude (string exactly as shown for places[0], preserving the sign and decimal places).",
+      "expected_status": "completed",
+      "min_distinct_urls": 1,
+      "required_hosts": [
+        "api.zippopotam.us"
+      ],
+      "required_url_patterns": [
+        "api\\.zippopotam\\.us/us/90210(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "90210",
+        "Beverly Hills"
+      ],
+      "checks": {
+        "country": {
+          "type": "exact_ci",
+          "value": "United States"
+        },
+        "country_abbreviation": {
+          "type": "exact_ci",
+          "value": "US"
+        },
+        "post_code": {
+          "type": "exact_ci",
+          "value": "90210"
+        },
+        "place_count": {
+          "type": "int_exact",
+          "value": 1
+        },
+        "first_place_name": {
+          "type": "exact_ci",
+          "value": "Beverly Hills"
+        },
+        "first_state": {
+          "type": "exact_ci",
+          "value": "California"
+        },
+        "first_latitude": {
+          "type": "exact_ci",
+          "value": "34.0901"
+        },
+        "first_longitude": {
+          "type": "exact_ci",
+          "value": "-118.4065"
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T05:57:25Z",
+        "urls": [
+          "https://api.zippopotam.us/us/90210"
+        ]
+      }
+    },
+    {
+      "id": "DM1",
+      "tier": "medium",
+      "expected_actions": "2",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "api.tvmaze.com"
+      ],
+      "goal": "On api.tvmaze.com open both https://api.tvmaze.com/shows/1 and https://api.tvmaze.com/shows/1/episodes. Use only those two JSON responses. For episode calculations include only episode objects whose type is \"regular\". Count each distinct season number once. Air dates must be ISO YYYY-MM-DD strings exactly as shown. Runtime values are integer minutes; treat a missing or null runtime as zero. Return only one JSON object with exactly these keys: show_name (string exactly as shown), show_status (string exactly as shown), total_regular_episode_count (integer), season_count (integer), season2_episode_count (integer), season2_first_airdate (string, the earliest airdate among season 2 regular episodes), season2_last_airdate (string, the latest airdate among season 2 regular episodes), season2_total_runtime_minutes (integer sum across season 2 regular episodes).",
+      "expected_status": "completed",
+      "min_distinct_urls": 2,
+      "required_hosts": [
+        "api.tvmaze.com"
+      ],
+      "required_url_patterns": [
+        "api\\.tvmaze\\.com/shows/1(?:\\?.*)?$",
+        "api\\.tvmaze\\.com/shows/1/episodes(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Under the Dome",
+        "airdate"
+      ],
+      "checks": {
+        "show_name": {
+          "type": "exact_ci",
+          "value": "Under the Dome"
+        },
+        "show_status": {
+          "type": "exact_ci",
+          "value": "Ended"
+        },
+        "total_regular_episode_count": {
+          "type": "int_exact",
+          "value": 39
+        },
+        "season_count": {
+          "type": "int_exact",
+          "value": 3
+        },
+        "season2_episode_count": {
+          "type": "int_exact",
+          "value": 13
+        },
+        "season2_first_airdate": {
+          "type": "exact_ci",
+          "value": "2014-06-30"
+        },
+        "season2_last_airdate": {
+          "type": "exact_ci",
+          "value": "2014-09-22"
+        },
+        "season2_total_runtime_minutes": {
+          "type": "int_exact",
+          "value": 780
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T05:57:25Z",
+        "urls": [
+          "https://api.tvmaze.com/shows/1",
+          "https://api.tvmaze.com/shows/1/episodes"
+        ]
+      }
+    },
+    {
+      "id": "DM2",
+      "tier": "medium",
+      "expected_actions": "3",
+      "model_compare": true,
+      "map_mode": "unmapped",
+      "sites": [
+        "corpo.viarail.ca"
+      ],
+      "goal": "On corpo.viarail.ca open these three pages: https://corpo.viarail.ca/en/train-fleet, https://corpo.viarail.ca/en/train-fleet/locomotives-f40ph-2, and https://corpo.viarail.ca/en/train-fleet/locomotives-p42dc. On the overview page count only the tiles under the \"Locomotive\" heading whose tile titles begin \"Locomotives -\". On the two detail pages use the labelled specification facts. Model names are the model part of the page heading after \"Locomotives - \", spelled exactly as shown. Use metric kilograms without commas and horsepower as integers. Return only one JSON object with exactly these keys: locomotive_tile_count (integer), higher_horsepower_model (string), horsepower_difference (integer), lighter_model_by_listed_weight (string), weight_difference_kg (integer), earlier_built_model (string), p42dc_top_speed_kmh (integer), f40ph2_engine (string exactly as shown), p42dc_engine (string exactly as shown).",
+      "expected_status": "completed",
+      "min_distinct_urls": 3,
+      "required_hosts": [
+        "corpo.viarail.ca"
+      ],
+      "required_url_patterns": [
+        "corpo\\.viarail\\.ca/en/train-fleet(?:\\?.*)?$",
+        "corpo\\.viarail\\.ca/en/train-fleet/locomotives-f40ph-2(?:\\?.*)?$",
+        "corpo\\.viarail\\.ca/en/train-fleet/locomotives-p42dc(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Locomotives - F40PH-2",
+        "Horsepower",
+        "P42DC"
+      ],
+      "checks": {
+        "locomotive_tile_count": {
+          "type": "int_exact",
+          "value": 3
+        },
+        "higher_horsepower_model": {
+          "type": "exact_ci",
+          "value": "P42DC"
+        },
+        "horsepower_difference": {
+          "type": "int_exact",
+          "value": 1250
+        },
+        "lighter_model_by_listed_weight": {
+          "type": "exact_ci",
+          "value": "F40PH-2"
+        },
+        "weight_difference_kg": {
+          "type": "int_exact",
+          "value": 3992
+        },
+        "earlier_built_model": {
+          "type": "exact_ci",
+          "value": "F40PH-2"
+        },
+        "p42dc_top_speed_kmh": {
+          "type": "int_exact",
+          "value": 160
+        },
+        "f40ph2_engine": {
+          "type": "exact_ci",
+          "value": "16-645E3C"
+        },
+        "p42dc_engine": {
+          "type": "exact_ci",
+          "value": "7FDL16"
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T05:57:25Z",
+        "urls": [
+          "https://corpo.viarail.ca/en/train-fleet",
+          "https://corpo.viarail.ca/en/train-fleet/locomotives-f40ph-2",
+          "https://corpo.viarail.ca/en/train-fleet/locomotives-p42dc"
+        ]
+      }
+    },
+    {
+      "id": "DM3",
+      "tier": "medium",
+      "expected_actions": "3",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "v4.vitejs.dev"
+      ],
+      "goal": "On v4.vitejs.dev open these three Vite 4 documentation pages: https://v4.vitejs.dev/config/shared-options.html, https://v4.vitejs.dev/config/server-options.html, and https://v4.vitejs.dev/config/build-options.html. Use the documented Type and Default lines in those versioned pages, not any newer documentation. Return only one JSON object with exactly these keys: default_public_dir (string exactly as shown, without surrounding quotes), default_cache_dir (string exactly as shown, without surrounding quotes), default_server_port (integer), default_build_out_dir (string exactly as shown, without surrounding quotes), default_build_assets_dir (string exactly as shown, without surrounding quotes), default_build_target (string exactly as shown, without surrounding quotes), chunk_size_warning_limit_kb (integer, in kilobytes).",
+      "expected_status": "completed",
+      "min_distinct_urls": 3,
+      "required_hosts": [
+        "v4.vitejs.dev"
+      ],
+      "required_url_patterns": [
+        "v4\\.vitejs\\.dev/config/shared-options\\.html(?:\\?.*)?$",
+        "v4\\.vitejs\\.dev/config/server-options\\.html(?:\\?.*)?$",
+        "v4\\.vitejs\\.dev/config/build-options\\.html(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "publicDir",
+        "server.port",
+        "build.outDir"
+      ],
+      "checks": {
+        "default_public_dir": {
+          "type": "exact_ci",
+          "value": "public"
+        },
+        "default_cache_dir": {
+          "type": "exact_ci",
+          "value": "node_modules/.vite"
+        },
+        "default_server_port": {
+          "type": "int_exact",
+          "value": 5173
+        },
+        "default_build_out_dir": {
+          "type": "exact_ci",
+          "value": "dist"
+        },
+        "default_build_assets_dir": {
+          "type": "exact_ci",
+          "value": "assets"
+        },
+        "default_build_target": {
+          "type": "exact_ci",
+          "value": "modules"
+        },
+        "chunk_size_warning_limit_kb": {
+          "type": "int_exact",
+          "value": 500
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T05:57:25Z",
+        "urls": [
+          "https://v4.vitejs.dev/config/shared-options.html",
+          "https://v4.vitejs.dev/config/server-options.html",
+          "https://v4.vitejs.dev/config/build-options.html"
+        ]
+      }
+    },
+    {
+      "id": "DL1",
+      "tier": "large",
+      "expected_actions": "4",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "www.wood-database.com"
+      ],
+      "goal": "On www.wood-database.com open these four species pages: https://www.wood-database.com/english-oak/, https://www.wood-database.com/white-oak/, https://www.wood-database.com/hard-maple/, and https://www.wood-database.com/black-walnut/. For each page use only the species fact panel near the top and take the metric Average Dried Weight in kg/m^3 and metric Modulus of Rupture in MPa. Species names are the first Common Name(s) value on each page, spelled and capitalized exactly as shown. Strictly greater than 700 means 701 or more. Return only one JSON object with exactly these keys: weight_ranking_desc (array of the four species names ordered from highest to lowest average dried weight), heaviest_species (string), lightest_species (string), highest_minus_lowest_weight_kg_m3 (integer), total_weight_kg_m3 (integer sum of the four metric weights), species_over_700kg_count (integer), highest_modulus_species (string), highest_minus_lowest_modulus_mpa (number, in MPa with exactly one decimal place).",
+      "expected_status": "completed",
+      "min_distinct_urls": 4,
+      "required_hosts": [
+        "www.wood-database.com"
+      ],
+      "required_url_patterns": [
+        "(?:www\\.)?wood-database\\.com/english-oak(?:\\?.*)?$",
+        "(?:www\\.)?wood-database\\.com/white-oak(?:\\?.*)?$",
+        "(?:www\\.)?wood-database\\.com/hard-maple(?:\\?.*)?$",
+        "(?:www\\.)?wood-database\\.com/black-walnut(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Average Dried Weight",
+        "White oak",
+        "Black walnut"
+      ],
+      "checks": {
+        "weight_ranking_desc": {
+          "type": "ordered_list_ci",
+          "value": [
+            "White oak",
+            "Hard maple",
+            "English Oak",
+            "Black walnut"
+          ]
+        },
+        "heaviest_species": {
+          "type": "exact_ci",
+          "value": "White oak"
+        },
+        "lightest_species": {
+          "type": "exact_ci",
+          "value": "Black walnut"
+        },
+        "highest_minus_lowest_weight_kg_m3": {
+          "type": "int_exact",
+          "value": 145
+        },
+        "total_weight_kg_m3": {
+          "type": "int_exact",
+          "value": 2745
+        },
+        "species_over_700kg_count": {
+          "type": "int_exact",
+          "value": 2
+        },
+        "highest_modulus_species": {
+          "type": "exact_ci",
+          "value": "Hard maple"
+        },
+        "highest_minus_lowest_modulus_mpa": {
+          "type": "number_close",
+          "value": 11.9,
+          "tol": 0.0
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T05:57:25Z",
+        "urls": [
+          "https://www.wood-database.com/english-oak/",
+          "https://www.wood-database.com/white-oak/",
+          "https://www.wood-database.com/hard-maple/",
+          "https://www.wood-database.com/black-walnut/"
+        ]
+      }
+    },
+    {
+      "id": "DL2",
+      "tier": "large",
+      "expected_actions": "4",
+      "model_compare": true,
+      "map_mode": "unmapped",
+      "sites": [
+        "api.tvmaze.com"
+      ],
+      "goal": "On api.tvmaze.com open these four URLs: https://api.tvmaze.com/shows/82, https://api.tvmaze.com/shows/82/episodes, https://api.tvmaze.com/shows/161, and https://api.tvmaze.com/shows/161/episodes. Use only those JSON responses. For every episode calculation include only episode objects whose type is \"regular\". Season count means the count of distinct season numbers among regular episodes for that show. Runtime values are integer minutes; treat a missing or null runtime as zero. Show names must be spelled exactly as shown in the show JSON. Return only one JSON object with exactly these keys: game_of_thrones_episode_count (integer), dexter_episode_count (integer), larger_episode_count_show (string), episode_count_difference (integer, absolute difference), earlier_premiere_show (string), combined_season_count (integer sum of the two shows' distinct season counts), combined_regular_runtime_minutes (integer), longer_total_runtime_show (string).",
+      "expected_status": "completed",
+      "min_distinct_urls": 4,
+      "required_hosts": [
+        "api.tvmaze.com"
+      ],
+      "required_url_patterns": [
+        "api\\.tvmaze\\.com/shows/82(?:\\?.*)?$",
+        "api\\.tvmaze\\.com/shows/82/episodes(?:\\?.*)?$",
+        "api\\.tvmaze\\.com/shows/161(?:\\?.*)?$",
+        "api\\.tvmaze\\.com/shows/161/episodes(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Game of Thrones",
+        "Dexter",
+        "airdate"
+      ],
+      "checks": {
+        "game_of_thrones_episode_count": {
+          "type": "int_exact",
+          "value": 73
+        },
+        "dexter_episode_count": {
+          "type": "int_exact",
+          "value": 96
+        },
+        "larger_episode_count_show": {
+          "type": "exact_ci",
+          "value": "Dexter"
+        },
+        "episode_count_difference": {
+          "type": "int_exact",
+          "value": 23
+        },
+        "earlier_premiere_show": {
+          "type": "exact_ci",
+          "value": "Dexter"
+        },
+        "combined_season_count": {
+          "type": "int_exact",
+          "value": 16
+        },
+        "combined_regular_runtime_minutes": {
+          "type": "int_exact",
+          "value": 10236
+        },
+        "longer_total_runtime_show": {
+          "type": "exact_ci",
+          "value": "Dexter"
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T05:57:25Z",
+        "urls": [
+          "https://api.tvmaze.com/shows/82",
+          "https://api.tvmaze.com/shows/82/episodes",
+          "https://api.tvmaze.com/shows/161",
+          "https://api.tvmaze.com/shows/161/episodes"
+        ]
+      }
+    },
+    {
+      "id": "DL3",
+      "tier": "large",
+      "expected_actions": "5",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "www.themealdb.com"
+      ],
+      "goal": "On www.themealdb.com open these five meal lookup URLs in this order: https://www.themealdb.com/api/json/v1/1/lookup.php?i=52771, https://www.themealdb.com/api/json/v1/1/lookup.php?i=52772, https://www.themealdb.com/api/json/v1/1/lookup.php?i=52874, https://www.themealdb.com/api/json/v1/1/lookup.php?i=52959, and https://www.themealdb.com/api/json/v1/1/lookup.php?i=53065. Use only the first meal object in each JSON response. For each meal count every non-empty strIngredient1 through strIngredient20 field, including duplicates if the same ingredient text appears in more than one numbered field; ignore empty strings and nulls. Meal, category, area, and ingredient strings must be exactly as shown in the JSON. Return only one JSON object with exactly these keys: input_meal_names (array of meal names in the input URL order), ingredient_counts_in_input_order (array of integers in the input URL order), most_ingredients_meal (string), total_ingredient_entries (integer sum across all five meals), seafood_meal_count (integer count whose category is exactly Seafood), meals_with_fewer_than_10_ingredients_count (integer), vegetarian_meal_count (integer count whose category is exactly Vegetarian), first_ingredient_of_sushi (string).",
+      "expected_status": "completed",
+      "min_distinct_urls": 5,
+      "required_hosts": [
+        "www.themealdb.com"
+      ],
+      "required_url_patterns": [
+        "(?:www\\.)?themealdb\\.com/api/json/v1/1/lookup\\.php\\?i=52771(?:&.*)?$",
+        "(?:www\\.)?themealdb\\.com/api/json/v1/1/lookup\\.php\\?i=52772(?:&.*)?$",
+        "(?:www\\.)?themealdb\\.com/api/json/v1/1/lookup\\.php\\?i=52874(?:&.*)?$",
+        "(?:www\\.)?themealdb\\.com/api/json/v1/1/lookup\\.php\\?i=52959(?:&.*)?$",
+        "(?:www\\.)?themealdb\\.com/api/json/v1/1/lookup\\.php\\?i=53065(?:&.*)?$"
+      ],
+      "evidence_tokens": [
+        "strMeal",
+        "Sushi"
+      ],
+      "checks": {
+        "input_meal_names": {
+          "type": "ordered_list_ci",
+          "value": [
+            "Spicy Arrabiata Penne",
+            "Teriyaki Chicken Casserole",
+            "Beef and Mustard Pie",
+            "Baked salmon with fennel & tomatoes",
+            "Sushi"
+          ]
+        },
+        "ingredient_counts_in_input_order": {
+          "type": "ordered_int_list",
+          "value": [
+            8,
+            9,
+            15,
+            7,
+            7
+          ]
+        },
+        "most_ingredients_meal": {
+          "type": "exact_ci",
+          "value": "Beef and Mustard Pie"
+        },
+        "total_ingredient_entries": {
+          "type": "int_exact",
+          "value": 46
+        },
+        "seafood_meal_count": {
+          "type": "int_exact",
+          "value": 2
+        },
+        "meals_with_fewer_than_10_ingredients_count": {
+          "type": "int_exact",
+          "value": 4
+        },
+        "vegetarian_meal_count": {
+          "type": "int_exact",
+          "value": 1
+        },
+        "first_ingredient_of_sushi": {
+          "type": "exact_ci",
+          "value": "Sushi Rice"
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T05:57:25Z",
+        "urls": [
+          "https://www.themealdb.com/api/json/v1/1/lookup.php?i=52771",
+          "https://www.themealdb.com/api/json/v1/1/lookup.php?i=52772",
+          "https://www.themealdb.com/api/json/v1/1/lookup.php?i=52874",
+          "https://www.themealdb.com/api/json/v1/1/lookup.php?i=52959",
+          "https://www.themealdb.com/api/json/v1/1/lookup.php?i=53065"
+        ]
+      }
+    }
+  ]
+}

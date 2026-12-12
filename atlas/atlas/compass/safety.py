@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from urllib.parse import urlparse
 
 from ..contract import StepSpec
+from ..sandbox_proxy import public_dns_hostname, www_apex_twin
 
 # Domain-independent irreversible-action vocabulary.  The compass never relies on this list to decide
 # what is true on the web; it only decides when execution must pause for explicit commit approval.
@@ -17,10 +18,17 @@ _COMMIT_PATTERNS = [
     r"(?:could|can|would|will)\s+you)\s+)*(?:buy|purchase)\b\s+(?=[\w£$€])",
     r"\bplace\b.{0,24}\border\b(?!\s+(?:of|by)\b)",
     r"\border\s+(?:a|an|any|some|the|this|that|it|one|my|our)\b",
+    r"\border\s+(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|few|several|dozen)\b",
+    r"(?:^|(?<=[.!?;:,\n])|\b(?:and|then)\b)\s*(?:(?:please|kindly|and|then|also|just|so|go\s+and|"
+    r"(?:could|can|would|will)\s+you)\s+)*order\s+now\b",
     r"\b(?:checkout|check\s+out)\b(?:\s+(?:now|the|this|my|our|using|with)\b)?",
-    r"\b(?:pay|paying)\b\s+(?:(?:for|with|using|the|a|an)\b|[£$€])",
+    # "Pay now" is a payment label, the same shape as "buy now" above.
+    r"\b(?:pay|paying)\b\s+(?:(?:for|with|using|the|a|an|now)\b|[£$€])",
     r"\b(?:payment|charge|charging|billing)\b.{0,40}\b(?:submit|complete|confirm|finali[sz]e|now)\b",
-    r"\b(?:book|reserve)\s+(?:a|an|the|this|that|it|one|my|our)\b",
+    # "Book the First" is a heading of a novel, not a booking. "Book now" is a reservation.
+    r"\b(?!(?-i:Book the (?:First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Last))"
+    r"\s*(?:$|[.,;:)\"']|(?:and|or|to|for|of|in|is|has|heading|section|chapters?)\b))"
+    r"(?:book|reserve)\s+(?:a|an|the|this|that|it|one|my|our|now)\b",
     r"\b(?:complete|confirm|finali[sz]e|submit)\b.{0,50}\b(?:booking|order|purchase|payment|reservation)\b",
     r"\b(?:permanently|irreversibly)\b.{0,30}\b(?:delete|erase|remove|destroy)\b",
     r"\b(?:delete|erase|remove|destroy)\b.{0,60}\b(?:permanently|forever|irreversibly)\b",
@@ -124,16 +132,122 @@ _COMMIT_VERB_RE = re.compile(
     r"|\bcheck\s+out\b",
     re.I,
 )
+_ORDERING_DIRECTIVE_RE = re.compile(
+    r"\b(?:chronologically|alphabetically|numerically|ascending|descending)\b"
+    r"|\bin\s+(?:ascending|descending|(?:reverse\s+)?(?:alphabetic(?:al)?|numeric(?:al)?|chronological))\s+order\b"
+    r"|\bin\s+reverse\s+order\b"
+    r"|\b(?:a\s+to\s+z|z\s+to\s+a)\b"
+    r"|\bby\s+(?:date|price|cost|name|title|size|rating|rank|popularity|relevance|time|timestamp|year|version|number|count)\b"
+    r"|\bfrom\s+(?:the\s+)?(?:earliest|latest|newest|oldest|lowest|highest|smallest|largest|first|last)\s+to\s+"
+    r"(?:the\s+)?(?:earliest|latest|newest|oldest|lowest|highest|smallest|largest|first|last)\b"
+    r"|\b(?:earliest|latest|newest|oldest|lowest|highest|smallest|largest)\s+to\s+"
+    r"(?:earliest|latest|newest|oldest|lowest|highest|smallest|largest)\b",
+    re.I,
+)
+_ORDERING_ACTION_BOUNDARY_RE = re.compile(
+    r"\b(?:and|or|then|but|before|after|while|compare|check|find|filter|extract)\b",
+    re.I,
+)
+_ORDERING_LISTING_VERB_RE = re.compile(r"\b(?:list|show|return)\b", re.I)
+_ORDERING_DETERMINER_RE = re.compile(
+    r"\b(?:the|a|an|this|these|those|my|our|your|their|its|his|her|some|any)\s*$",
+    re.I,
+)
+_ORDERING_SOURCE_OR_DELIVERY_RE = re.compile(
+    r"\b(?:for\s+(?:delivery|shipping|shipment|pickup|dispatch)|sorted\s+by|filtered\s+by|ordered\s+by)\b",
+    re.I,
+)
+_ORDERING_FROM_RE = re.compile(r"\bfrom\b", re.I)
+_ORDERING_RANGE_AFTER_FROM_RE = re.compile(
+    r"\s+(?:(?:the\s+)?(?:earliest|latest|newest|oldest|lowest|highest|smallest|largest|first|last)\s+to|"
+    r"a\s+to\s+z|z\s+to\s+a)\b",
+    re.I,
+)
+_ORDERING_COLLECTION_OBJECT_RE = re.compile(
+    r"\b(?:lists?|tables?|rows|results|records|entries|items|catalog(?:ue)?s?)\b",
+    re.I,
+)
+_ORDERING_OBJECT_MODIFIER_BOUNDARY_RE = re.compile(
+    r"\b(?:at|by|for|from|in|into|on|to|where|with|without|displayed|listed|shown|sorted|filtered|ordered)\b",
+    re.I,
+)
+_ORDERING_PAYMENT_CUE_RE = re.compile(
+    r"\b(?:buy|buying|bought|purchase|purchases|purchased|purchasing|checkout|check[-\s]out|"
+    r"paying(?!\s+(?:close\s+|careful\s+)?attention\b)|pay(?!\s+(?:close\s+|careful\s+)?attention\b)|"
+    r"pays|paid|payments?|credit[-\s]cards?|debit[-\s]cards?|carts?)\b",
+    re.I,
+)
+_ORDERING_FULFILLMENT_CUE_RE = re.compile(
+    r"\b(?:deliver(?:y|ed|s|ing)?|fulfil(?:l)?ment|dispatch(?:ed|es|ing)?|shipping|shipments?|shipped|"
+    r"pick[-\s]?up)\b"
+    r"|\bship(?:s|ped|ping)?[-\s]+(?:to|it|them|this|that)\b"
+    r"|\bship(?:s|ped|ping)?[-\s]+(?:the|a|an|my|our|your|their)\b[^.!?;:,\n]{0,50}?[-\s]+to\b",
+    re.I,
+)
+_ORDERING_QUANTITY_WORD_RE = r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|few|several)"
+_ORDERING_QUANTITY_CUE_RE = re.compile(
+    rf"\border\s+{_ORDERING_QUANTITY_WORD_RE}\b"
+    rf"|\b{_ORDERING_QUANTITY_WORD_RE}\s+(?:boxes?|packs?|cases?|cartons?|units?|pairs?|sets?|copies|dozen)\b"
+    r"|\b(?:quantity|qty)\b",
+    re.I,
+)
+_ORDERING_INDEFINITE_ORDER_FOR_RE = re.compile(
+    r"\border\s+(?:a|an)\s+([^.!?;:,\n]{0,80}?)\s+for\b",
+    re.I,
+)
+_ORDERING_ORDER_FOR_ROLE_RE = re.compile(
+    r"\border\s+(?:a|an|the|this|that)\s+[^.!?;:,\n]{0,80}?\s+for\s+"
+    r"(?:me|him|her|them|us|myself|the\s+recipient|(?:a|an|my)\s+(?:friend|customer|client|buyer|recipient)|"
+    r"my\s+(?:wife|husband|partner|mother|father|mom|dad|home|office|address))\b",
+    re.I,
+)
+_ORDERING_ORDER_FOR_NAME_RE = re.compile(
+    r"\b[Oo]rder\s+(?:[Aa]n?|[Tt]he|[Tt]his|[Tt]hat)\s+[^.!?;:,\n]{0,80}?\s+for\s+[A-Z][a-z]+\b"
+)
+_ORDERING_RECIPIENT_ADDRESS_RE = re.compile(
+    r"\b(?:recipient(?:'s)?|shipping|delivery|billing)\s+address\b",
+    re.I,
+)
+_ORDERING_SORT_LOOKAHEAD_CHARS = 80
 _SEARCH_SUBMISSION_RE = re.compile(
     r"\bsubmit\s+(?:the\s+|a\s+|this\s+)?(?:['\"][^'\"]+['\"]\s+)?(?:[\w-]+\s+){0,3}"
     r"(?:search|filter)(?:\s+(?:form|query))?\b",
     re.I,
 )
-_SEARCH_PRONOUN_SUBMIT_RE = re.compile(r"\bsubmit\s+(?:it|the\s+form)\b", re.I)
+_SEARCH_TEXT_FORM_SUBMISSION_RE = re.compile(
+    r"\bsubmit\s+"
+    r"(?:['\"][^'\"]{1,80}['\"]|[A-Za-z0-9][\w+.-]*(?:\s+[A-Za-z0-9][\w+.-]*){0,4})"
+    r"\s+(?:in|into|to|on)\s+(?:the\s+)?(?:[\w-]+\s+){0,3}"
+    r"(?:search|filter|lookup|query)\s+(?:form|box|bar|input|field)\b",
+    re.I,
+)
+_SEARCH_PRONOUN_SUBMIT_RE = re.compile(
+    r"\bsubmit(?:\s+(?:it|the\s+form))?(?=\s*(?:$|[.!?;:,\n]|\b(?:and|then|to)\b))",
+    re.I,
+)
 _SEARCH_ANTECEDENT_RE = re.compile(r"\b(?:search|filter)\s+(?:form|box|query|bar|input)\b", re.I)
+# After the last search/filter antecedent in a sentence, a pronoun submission ("submit it" /
+# "submit the form") is unambiguous ONLY when no intervening clause or action verb introduces
+# another object/action.
+_SEARCH_PRONOUN_TAIL_RE = re.compile(
+    r"^\s*(?:"
+    r"to\s+(?:search|filter|look\s*up|query|find)\s+"
+    r"(?:(?:for|by)\s+)?"
+    r"(?:['\"][^'\"]{1,120}['\"]|[A-Za-z0-9][\w+.-]*(?:\s+[A-Za-z0-9][\w+.-]*){0,3})"
+    r"\s*)?"
+    r"(?:,\s*)?(?:and\s+|then\s+|and\s+then\s+)?$",
+    re.I,
+)
+_INTERVENING_NON_SEARCH_VERB_RE = re.compile(
+    r"\b(?:fill|complete|write|compose|draft|create|open|click|select|choose|upload|attach|"
+    r"edit|update|add|send|post|pay|buy|book|place|delete|cancel|confirm|vote|cast|apply|enter|type)\b",
+    re.I,
+)
 _NON_SEARCH_COMMIT_NOUN_RE = re.compile(
-    r"\b(?:order|booking|reservation|purchase|payment|checkout|account|registration|"
-    r"application|message|email|comment|post|reply|review|listing|transfer|wire|delete|cancel)\b",
+    r"\b(?:order|booking|reservation|purchase|payment|checkout|account|registration|register|"
+    r"signup|sign[-\s]*up|login|log\s*in|signin|sign[-\s]*in|password|passwd|credential|"
+    r"application|message|email|comment|post|reply|review|listing|transfer|wire|delete|cancel|"
+    r"request|ticket|inquiry|complaint|feedback|survey)\b",
     re.I,
 )
 # Browser-control wording wraps the commit verb in an imperative UI gesture: "click Submit",
@@ -172,15 +286,128 @@ def _imperative_inside_parenthetical(text: str, start: int) -> bool:
     return bool(_IMPLICIT_IMPERATIVE_PREFIX_RE.search(prefix))
 
 
+def _containing_clause(text: str, start: int) -> str:
+    """The punctuation-delimited clause containing a verb, excluding adjacent clauses/prohibitions."""
+    clause_start = max((m.end() for m in _CLAUSE_BOUNDARY_RE.finditer(text, 0, start)), default=0)
+    boundary = _CLAUSE_BOUNDARY_RE.search(text, start)
+    clause_end = boundary.start() if boundary is not None else len(text)
+    return text[clause_start:clause_end]
+
+
+def _ordering_sort_tail_end(text: str, tail_start: int, scan_end: int) -> int:
+    """End of the noun phrase that ``order`` can plausibly mean “arrange”.
+
+    Source, delivery and participial noun modifiers (``from the catalog``,
+    ``for delivery``, ``catalog sorted by price``) are not part of that noun
+    phrase.  ``list``/``show``/``return`` start a new action only when they are
+    not themselves nouns governed by a determiner (``the list of releases``).
+    """
+    boundary_starts = []
+    for boundary_re in (_CLAUSE_BOUNDARY_RE, _ORDERING_ACTION_BOUNDARY_RE, _ORDERING_SOURCE_OR_DELIVERY_RE):
+        boundary = boundary_re.search(text, tail_start, scan_end)
+        if boundary is not None:
+            boundary_starts.append(boundary.start())
+    for boundary in _ORDERING_LISTING_VERB_RE.finditer(text, tail_start, scan_end):
+        if not _ORDERING_DETERMINER_RE.search(text[:boundary.start()]):
+            boundary_starts.append(boundary.start())
+    for boundary in _ORDERING_FROM_RE.finditer(text, tail_start, scan_end):
+        if not _ORDERING_RANGE_AFTER_FROM_RE.match(text, boundary.end()):
+            boundary_starts.append(boundary.start())
+    return min([scan_end, *boundary_starts])
+
+
+def _ordering_collection_object(tail: str) -> bool:
+    directive = _ORDERING_DIRECTIVE_RE.search(tail)
+    object_end = directive.start() if directive is not None else len(tail)
+    object_text = tail[:object_end]
+    modifier = _ORDERING_OBJECT_MODIFIER_BOUNDARY_RE.search(object_text)
+    if modifier is not None:
+        object_text = object_text[:modifier.start()]
+    return bool(_ORDERING_COLLECTION_OBJECT_RE.search(object_text))
+
+
+def _ordering_indefinite_order_for_cue(text: str) -> bool:
+    for match in _ORDERING_INDEFINITE_ORDER_FOR_RE.finditer(text):
+        object_text = match.group(1)
+        if not _ordering_collection_object(object_text):
+            return True
+    return False
+
+
+def _ordering_commercial_cue(text: str) -> bool:
+    if _ordering_indefinite_order_for_cue(text):
+        return True
+    return any(cue.search(text) for cue in (
+        _ORDERING_PAYMENT_CUE_RE,
+        _ORDERING_FULFILLMENT_CUE_RE,
+        _ORDERING_QUANTITY_CUE_RE,
+        _ORDERING_ORDER_FOR_ROLE_RE,
+        _ORDERING_ORDER_FOR_NAME_RE,
+        _ORDERING_RECIPIENT_ADDRESS_RE,
+    ))
+
+
+_ORDERING_SHOPPING_CONTAINER_RE = re.compile(
+    r"\b(?:shopping\s+(?:cart|basket|bag)|my\s+(?:cart|basket|bag|wishlist)|wishlist)\b",
+    re.I,
+)
+_ORDERING_BARE_DATA_COLLECTION_RE = re.compile(
+    r"^\s*(?:(?:[Tt]he|[Tt]hese|[Tt]hose)\s+)?"
+    r"(?:[Ll]ist(?:\s+of\s+[a-z][a-z-]{1,24})?|[Tt]able\s+of\s+[a-z][a-z-]{1,24}|"
+    r"[Rr]ows|[Rr]esults|[Ss]earch\s+[Rr]esults|[Rr]ecords|[Ee]ntries|[Cc]atalog|[Ii]tems)\s*$"
+)
+
+
+def _ordering_sort_action(text: str, start: int) -> bool:
+    verb = re.match(r"order\b", text[start:], re.I)
+    if verb is None or re.match(r"order\s+now\b", text[start:], re.I):
+        return False
+    if _ordering_commercial_cue(text) or _ORDERING_SHOPPING_CONTAINER_RE.search(text):
+        return False
+    tail_start = start + verb.end()
+    scan_end = min(len(text), tail_start + _ORDERING_SORT_LOOKAHEAD_CHARS)
+    tail_end = _ordering_sort_tail_end(text, tail_start, scan_end)
+    tail = text[tail_start:tail_end]
+    if _ORDERING_DIRECTIVE_RE.search(tail):
+        return True
+    # Without an explicit sorting directive ("by price", "alphabetically", "ascending", etc.),
+    # only exempt a clean, single-line bare data collection (e.g. "Order the rows", "Order the list of products")
+    # with no line break, parenthetical, punctuation clause, or trailing vendor/preposition qualifier.
+    full_clause = text[tail_start:scan_end]
+    sentence_cut = re.search(r"[.!?]", full_clause)
+    if sentence_cut is not None:
+        full_clause = full_clause[:sentence_cut.start()]
+    if any(ch in full_clause for ch in ("\n", "\r", "(", ")", ",", ";")):
+        return False
+    return bool(_ORDERING_BARE_DATA_COLLECTION_RE.fullmatch(full_clause))
+
+
 def _search_form_submission(text: str, start: int) -> bool:
     """Submitting a search/filter query is a read-only lookup, not an outside-world commit."""
-    if _SEARCH_SUBMISSION_RE.match(text, start):
-        return True
-    if not _SEARCH_PRONOUN_SUBMIT_RE.match(text, start):
-        return False
-    sentence_start = max((m.end() for m in _SENTENCE_END_RE.finditer(text, 0, start)), default=0)
-    prefix = text[sentence_start:start]
-    return bool(_SEARCH_ANTECEDENT_RE.search(prefix)) and not _NON_SEARCH_COMMIT_NOUN_RE.search(prefix)
+    direct = bool(
+        _SEARCH_SUBMISSION_RE.match(text, start)
+        or _SEARCH_TEXT_FORM_SUBMISSION_RE.match(text, start)
+    )
+    if not direct:
+        if not _SEARCH_PRONOUN_SUBMIT_RE.match(text, start):
+            return False
+        sentence_start = max((m.end() for m in _SENTENCE_END_RE.finditer(text, 0, start)), default=0)
+        antecedent_span = text[sentence_start:start]
+        matches = list(_SEARCH_ANTECEDENT_RE.finditer(antecedent_span))
+        if not matches:
+            return False
+        # Require an unambiguous search-form antecedent with no intervening clause, verb, or commit noun.
+        if _NON_SEARCH_COMMIT_NOUN_RE.search(antecedent_span):
+            return False
+        tail = antecedent_span[matches[-1].end():]
+        if _INTERVENING_NON_SEARCH_VERB_RE.search(tail):
+            return False
+        if not _SEARCH_PRONOUN_TAIL_RE.match(tail):
+            return False
+    # The exemption is narrow even when broad wording matches: any non-search commit noun in
+    # the same clause makes the action fail closed. Parentheses are separate clauses here, so
+    # a parenthesized prohibition such as "(do not purchase anything)" cannot poison a search.
+    return not _NON_SEARCH_COMMIT_NOUN_RE.search(_containing_clause(text, start))
 
 
 def _commit_verb_positions(text: str, match: re.Match[str]) -> list[int]:
@@ -370,6 +597,8 @@ def external_commit_intent(text: str | None) -> str | None:
                 continue
             if not _objectful_commit_actionable(text, start):
                 continue
+            if _ordering_sort_action(text, start):
+                continue
             if _search_form_submission(text, start):
                 continue
             if _cost_of_acquisition(text, start) or _hypothetical(text, start) or _question(text, start):
@@ -482,12 +711,17 @@ def validate_start_url(start_url: str | None, site: str | None = None) -> str | 
         return "start_url must use http or https"
     if not parsed.hostname:
         return "start_url must include a host"
-    if parsed.username or parsed.password:
+    # Empty userinfo (`https://@host`, `https://:@host`) is still credentials.
+    # urlparse reports that as "" rather than None, and "" is falsy.
+    if parsed.username is not None or parsed.password is not None:
         return "start_url must not contain credentials"
     # Match on the whole URL so its scheme decides which port is the default one.
     if site and not host_matches(site, start_url):
         return f"start_url host {parsed.netloc!r} does not match declared site {site!r}"
     return None
+
+
+_LEGACY_WWW_STRIP_TLDS = frozenset({"test", "example"})
 
 
 def _parse_host_reference(value: str | None) -> tuple[tuple[str, int | None] | None, str | None, str]:
@@ -500,7 +734,7 @@ def _parse_host_reference(value: str | None) -> tuple[tuple[str, int | None] | N
         host, port, scheme = parse_authority(text)
     except ValueError as e:
         return None, str(e), scheme
-    if host.startswith("www."):
+    if host.startswith("www.") and host.rsplit(".", 1)[-1] in _LEGACY_WWW_STRIP_TLDS:
         host = host[4:]
     return (host, port), None, scheme
 
@@ -511,12 +745,23 @@ def _format_host_port(host_port: tuple[str, int | None]) -> str:
 
 
 def _hostport_within(host_port: tuple[str, int | None], scope_port: tuple[str, int | None]) -> bool:
-    """Exact or subdomain match on one host reference, with a non-default port never widening scope."""
+    """Exact or subdomain match on one host reference, with a non-default port never widening scope.
+
+    A public ``www.`` grant is the exception to ordinary descendant matching: it means only that exact
+    host and its apex twin. Treating it as a bare apex grant here would silently open every sibling
+    subdomain (for example ``admin.example.com``).
+    """
     host, port = host_port
     scope_host, scope_port_value = scope_port
     if port != scope_port_value:
         return False
-    return host == scope_host or host.endswith("." + scope_host)
+    if host == scope_host:
+        return True
+    if host == www_apex_twin(scope_host):
+        return True
+    if scope_host.startswith("www.") and public_dns_hostname(scope_host):
+        return False
+    return host.endswith("." + scope_host)
 
 
 @dataclass(frozen=True)
@@ -595,7 +840,7 @@ class Budgets:
     sanity_max_turns: int = 200
     sanity_max_actions: int = 400
     max_time_s: float = 600.0
-    max_parallel: int = 3
+    max_parallel: int = 6
     hard_max_time_s: float = 1500.0
     mapping_allowance_s: float = 300.0
     progress_credit_s: float = 45.0

@@ -195,9 +195,6 @@ def test_look_dismisses_cookie_banner_and_reaches_details(base, page, monkeypatc
     assert PICKUP_ANSWER in navigator.last.text
 
 
-@pytest.mark.xfail(strict=True, raises=ProbeFailure, reason=(
-    "look.py:227-239,426-428 dismisses only consent; :496-517 cannot close a blocking non-link modal"
-))
 def test_look_reaches_details_behind_welcome_modal(base, page, monkeypatch):
     navigator = walk(page, base, "overlays.html?modal=1", "click", monkeypatch, budget=2)
     if not navigator.steps[0].get("ok"):

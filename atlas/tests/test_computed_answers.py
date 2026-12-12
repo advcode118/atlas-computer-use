@@ -194,7 +194,7 @@ def test_count_answer_grounded_and_replays_zero_calls(tmp_path, monkeypatch, com
     assert first["verified"] and first["answer"] == "3" and calls == ["write", "verify"]
     assert len(first["last_run"]["evidence"]) == 3
     assert first["last_run"]["computation"]["op"] == "count"
-    indexed = store.indexed_task(site, task["task"])
+    indexed = store.indexed_task(site, task["task"], start_url=task["start_url"])
     assert indexed["answer_sig"]["computation_op"] == "count"
     assert indexed["answer_sig"]["requires_evidence"] is True
     assert "3" not in first["last_run"]["final_text"]
@@ -561,7 +561,7 @@ def test_shape_reuse_persists_accepted_computation_contract(tmp_path, monkeypatc
     got = sg.solve_script(task, "fake", reuse=True)
     assert got["reuse"] == "shape" and got["verified"] and got["shape_key"] == key
 
-    indexed = store.indexed_task(site, task_text)
+    indexed = store.indexed_task(site, task_text, start_url=url)
     assert indexed["answer_sig"]["requires_evidence"] is True
     assert indexed["answer_sig"]["computation_op"] == "count"
     assert store.compiled_for(site, task_text) is None

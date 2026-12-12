@@ -33,11 +33,16 @@ RES = ROOT / "eval" / "results"
 OUT = RES / "benchmark"
 KINDS = ["nav", "value", "search", "form", "title", "spa"]
 STEPS = ["reuse_lookup", "match_llm", "map_context", "write_llm", "exec", "verify_llm", "store", "other"]
+EMPTY_SCHEMAS = {
+    "steps": ["phase", "path", "n", "step", "mean_s"],
+    "tasks": ["task_id", "kind", "baseline_runs", "baseline_passed", "atlas_A", "atlas_A_s", "atlas_A_calls",
+              "atlas_D", "atlas_D_s", "atlas_D_path"],
+}
 
 
 def jl(name: str) -> list[dict]:
     p = RES / name
-    return [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()] if p.exists() else []
+    return [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line.strip()] if p.exists() else []
 
 
 def q(xs, p):
@@ -45,13 +50,33 @@ def q(xs, p):
     return round(xs[min(len(xs) - 1, int(p * len(xs)))], 1) if xs else None
 
 
-def summary(rows: list[dict], *, verified: bool) -> dict:
+def is_bookkeeping(row: dict) -> bool:
+    """Spend-only rows are included in cost numerators, never in task pass/fail or latency aggregates."""
+    return bool(row.get("bookkeeping") or row.get("record_type") == "batch_match_spend" or row.get("correct") is None)
+
+
+def attributable_spend_rows(rows: list[dict], task_ids: set[str]) -> list[dict]:
+    """Bookkeeping rows whose triggering task is in a comparison cohort."""
+    out = []
+    for row in rows:
+        parent = row.get("parent_task_id")
+        if parent is None:
+            synthetic = str(row.get("task_id") or "")
+            parent = synthetic.split("__batch_match_spend__", 1)[0] if "__batch_match_spend__" in synthetic else None
+        if parent in task_ids:
+            out.append(row)
+    return out
+
+
+def summary(rows: list[dict], *, verified: bool, spend_rows: list[dict] | None = None) -> dict:
     n = len(rows)
+    spend_source = list(rows) + list(spend_rows or [])
     lat = [r["latency_s"] for r in rows if r.get("latency_s") is not None]
     out = {"n": n, "passed": sum(bool(r["correct"]) for r in rows),
            "median_s": round(st.median(lat), 1) if lat else None, "mean_s": round(st.mean(lat), 1) if lat else None,
-           "p90_s": q(lat, 0.9), "calls_per_task": round(sum(r.get("llm_calls") or 0 for r in rows) / n, 2) if n else None,
-           "usd_per_task": round(sum(r.get("usd") or 0 for r in rows) / n, 4) if n else None}
+           "p90_s": q(lat, 0.9),
+           "calls_per_task": round(sum(r.get("llm_calls") or 0 for r in spend_source) / n, 2) if n else None,
+           "usd_per_task": round(sum(r.get("usd") or 0 for r in spend_source) / n, 4) if n else None}
     out["pass_pct"] = round(100 * out["passed"] / n, 1) if n else None
     if verified:  # Atlas only answers when verified; a wrong verified answer is a false accept
         out["false_accepts"] = sum(bool(r.get("verified")) and not r["correct"] for r in rows)
@@ -71,7 +96,12 @@ def main(argv=None) -> None:
     base = [r for r in jl("dev3_baseline.jsonl") if not not_run(r)]
     for r in base:
         r["correct"] = bool(r.get("correct"))
-    shape = jl(f"dev3_shape_{a.model}.jsonl")
+    shape_all = jl(f"dev3_shape_{a.model}.jsonl")
+    shape = [r for r in shape_all if not is_bookkeeping(r)]
+    spend_by_phase = defaultdict(list)
+    for r in shape_all:
+        if is_bookkeeping(r):
+            spend_by_phase[r.get("phase")].append(r)
     by_phase = defaultdict(list)
     for r in shape:  # a resumed run may repeat a task: keep the last row per (phase, task)
         by_phase[r["phase"]].append(r)
@@ -89,8 +119,9 @@ def main(argv=None) -> None:
 
     arms = []
 
-    def add(aid, arm, model, scope, rows, verified, like, src):
-        arms.append({"id": aid, "arm": arm, "model": model, "scope": scope, **summary(rows, verified=verified),
+    def add(aid, arm, model, scope, rows, verified, like, src, spend_rows=None):
+        arms.append({"id": aid, "arm": arm, "model": model, "scope": scope,
+                     **summary(rows, verified=verified, spend_rows=spend_rows),
                      "like_for_like": like, "source": src})
 
     add("sol_baseline", "Today's one-shot script (no map, 1-3 shots)", a.model, f"{len(measured)} tasks x 2 reps",
@@ -105,15 +136,16 @@ def main(argv=None) -> None:
         if not rs:
             continue
         add(f"atlas_{ph}", labels[ph], a.model, f"{len(rs)} tasks", rs, True, "same model as reference",
-            f"dev3_shape_{a.model}.jsonl phase {ph}")
+            f"dev3_shape_{a.model}.jsonl phase {ph}", spend_rows=spend_by_phase.get(ph, []))
         if ph == "D":  # only the repeats that ran a saved script (others were refused or had none, and were rewritten)
             ex = [r for r in rs if r.get("path") == "exact"]
             add("atlas_D_exact", "Atlas, exact repeat that ran its saved script", a.model, f"{len(ex)} tasks", ex, True,
                 "same model as reference", f"dev3_shape_{a.model}.jsonl phase D, path exact")
         if ph in "AD":
             sub = [r for r in rs if r["task_id"] in measured]
+            sub_spend = attributable_spend_rows(spend_by_phase.get(ph, []), {r["task_id"] for r in sub})
             add(f"atlas_{ph}_matched", labels[ph] + ", baseline's tasks only", a.model, f"{len(sub)} tasks", sub, True,
-                "same model, same tasks as reference", f"dev3_shape_{a.model}.jsonl phase {ph}")
+                "same model, same tasks as reference", f"dev3_shape_{a.model}.jsonl phase {ph}", spend_rows=sub_spend)
     add("opus_atlas_A", "Atlas, first visit (script written from the map)", "claude-opus", f"{len(opus)} tasks",
         list(opus.values()), True, "different (stronger) model", "dev3_script_opus.jsonl + _rerun")
     add("opus_atlas_D", "Atlas, second visit replay (0 calls)", "claude-opus", f"{len(replay)} tasks", replay, True,
@@ -160,9 +192,11 @@ def main(argv=None) -> None:
 
     maps = [r for r in jl("dev3_maps.jsonl") if "cost_usd" in r]
     latest = {r["site"]: r for r in maps}
+    walls = [r["wall_s"] for r in latest.values()]
+    pages = [r["pages"] for r in latest.values()]
     mapping = {"sites": len(latest), "runs": len(maps), "usd_all_runs": round(sum(r["cost_usd"] or 0 for r in maps), 2),
-               "wall_s_per_site_median": round(st.median([r["wall_s"] for r in latest.values()]), 1),
-               "pages_per_site_median": st.median([r["pages"] for r in latest.values()])}
+               "wall_s_per_site_median": round(st.median(walls), 1) if walls else None,
+               "pages_per_site_median": st.median(pages) if pages else None}
 
     code = Path(__file__).read_text(encoding="utf-8")  # shipped with the data so the page's readers can check it
     inputs = {"arms": "dev3_baseline.jsonl, dev3_shape_*.jsonl, dev3_script_opus*.jsonl, dev3_replay_visit.jsonl, "
@@ -171,9 +205,11 @@ def main(argv=None) -> None:
               "mapping": "dev3_maps.jsonl"}
     for name, rows in [("arms", arms), ("kinds", kinds), ("steps", steps), ("tasks", tasks), ("mapping", [mapping])]:
         with (OUT / f"{name}.csv").open("w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=list(rows[0]))
-            w.writeheader()
-            w.writerows(rows)
+            fieldnames = list(rows[0]) if rows else EMPTY_SCHEMAS.get(name, [])
+            if fieldnames:
+                w = csv.DictWriter(f, fieldnames=fieldnames)
+                w.writeheader()
+                w.writerows(rows)
         meta = [{"label": "benchmark_data.py", "value": code, "type": "code", "lang": "python"},
                 {"label": "Input", "value": "atlas/eval/results/: " + inputs[name]}]
         (OUT / f"{name}.json").write_text(json.dumps({"rows": rows, "meta": meta}, ensure_ascii=False), encoding="utf-8")
