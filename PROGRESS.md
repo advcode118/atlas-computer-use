@@ -43,3 +43,9 @@ Base: #288, `1bd251fe`. Work stays in stacked drafts. No production rollout.
   accessibility descriptions. MCP review blocked `c74f32ea` on unit case, row
   verification, drift accounting, inaccurate save receipts and shutdown cleanup.
   No candidate is approved for deployment.
+- Review fixes: `c8cd396a` checks overlays, refresh and AX conflicts and uses
+  exact labels for public reads (130 tests passed). `40ee7c94` enforces exact
+  units, requires evidence of the requested row in the client, separates save
+  from answer receipts, closes both stores and counts only confirmed drift as
+  a layout failure (31 tests passed). These checks do not replace a hosted test.
+  `14fa7127` clarified the baseline and chronology. Re-review required.
