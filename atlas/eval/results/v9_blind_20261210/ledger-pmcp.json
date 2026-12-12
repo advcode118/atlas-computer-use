@@ -1,0 +1,5045 @@
+{
+  "cap_usd": 1.8,
+  "calls": [
+    {
+      "ts": "2026-12-10T04:37:10.341396Z",
+      "arm": "playwright_mcp",
+      "task_id": "AS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3025,
+        "output_tokens": 35,
+        "cached_tokens": 0,
+        "cache_write_30m_tokens": 3022,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.007911
+    },
+    {
+      "ts": "2026-12-10T04:37:13.448327Z",
+      "arm": "playwright_mcp",
+      "task_id": "AS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3224,
+        "output_tokens": 30,
+        "cached_tokens": 3022,
+        "cache_write_30m_tokens": 199,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001106
+    },
+    {
+      "ts": "2026-12-10T04:37:15.376248Z",
+      "arm": "playwright_mcp",
+      "task_id": "AS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3514,
+        "output_tokens": 44,
+        "cached_tokens": 3221,
+        "cache_write_30m_tokens": 290,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001493
+    },
+    {
+      "ts": "2026-12-10T04:37:17.461094Z",
+      "arm": "playwright_mcp",
+      "task_id": "AS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4248,
+        "output_tokens": 29,
+        "cached_tokens": 3511,
+        "cache_write_30m_tokens": 734,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002482
+    },
+    {
+      "ts": "2026-12-10T04:37:19.899719Z",
+      "arm": "playwright_mcp",
+      "task_id": "AS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5565,
+        "output_tokens": 87,
+        "cached_tokens": 4245,
+        "cache_write_30m_tokens": 1317,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004593
+    },
+    {
+      "ts": "2026-12-10T04:37:23.224025Z",
+      "arm": "playwright_mcp",
+      "task_id": "BS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3069,
+        "output_tokens": 36,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 170,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001081
+    },
+    {
+      "ts": "2026-12-10T04:37:28.895863Z",
+      "arm": "playwright_mcp",
+      "task_id": "BS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3221,
+        "output_tokens": 28,
+        "cached_tokens": 3066,
+        "cache_write_30m_tokens": 152,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000973
+    },
+    {
+      "ts": "2026-12-10T04:37:31.752934Z",
+      "arm": "playwright_mcp",
+      "task_id": "BS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7508,
+        "output_tokens": 116,
+        "cached_tokens": 3218,
+        "cache_write_30m_tokens": 4287,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.012205
+    },
+    {
+      "ts": "2026-12-10T04:37:34.553074Z",
+      "arm": "playwright_mcp",
+      "task_id": "BS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7877,
+        "output_tokens": 51,
+        "cached_tokens": 7505,
+        "cache_write_30m_tokens": 369,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002189
+    },
+    {
+      "ts": "2026-12-10T04:37:37.736184Z",
+      "arm": "playwright_mcp",
+      "task_id": "CS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3037,
+        "output_tokens": 39,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 138,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001031
+    },
+    {
+      "ts": "2026-12-10T04:37:41.012251Z",
+      "arm": "playwright_mcp",
+      "task_id": "CS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3252,
+        "output_tokens": 30,
+        "cached_tokens": 3034,
+        "cache_write_30m_tokens": 215,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001147
+    },
+    {
+      "ts": "2026-12-10T04:37:42.573644Z",
+      "arm": "playwright_mcp",
+      "task_id": "CS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3466,
+        "output_tokens": 29,
+        "cached_tokens": 3249,
+        "cache_write_30m_tokens": 214,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001156
+    },
+    {
+      "ts": "2026-12-10T04:37:45.397955Z",
+      "arm": "playwright_mcp",
+      "task_id": "CS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4056,
+        "output_tokens": 59,
+        "cached_tokens": 3463,
+        "cache_write_30m_tokens": 590,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002417
+    },
+    {
+      "ts": "2026-12-10T04:37:48.357833Z",
+      "arm": "playwright_mcp",
+      "task_id": "DS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3014,
+        "output_tokens": 30,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 115,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000883
+    },
+    {
+      "ts": "2026-12-10T04:37:51.034366Z",
+      "arm": "playwright_mcp",
+      "task_id": "DS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3201,
+        "output_tokens": 28,
+        "cached_tokens": 3011,
+        "cache_write_30m_tokens": 187,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001055
+    },
+    {
+      "ts": "2026-12-10T04:37:53.864567Z",
+      "arm": "playwright_mcp",
+      "task_id": "DS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7086,
+        "output_tokens": 115,
+        "cached_tokens": 3198,
+        "cache_write_30m_tokens": 3885,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.011188
+    },
+    {
+      "ts": "2026-12-10T04:37:57.098635Z",
+      "arm": "playwright_mcp",
+      "task_id": "AS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3068,
+        "output_tokens": 46,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 169,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001178
+    },
+    {
+      "ts": "2026-12-10T04:38:00.167243Z",
+      "arm": "playwright_mcp",
+      "task_id": "AS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3301,
+        "output_tokens": 36,
+        "cached_tokens": 3065,
+        "cache_write_30m_tokens": 233,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001255
+    },
+    {
+      "ts": "2026-12-10T04:38:01.647639Z",
+      "arm": "playwright_mcp",
+      "task_id": "AS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3582,
+        "output_tokens": 29,
+        "cached_tokens": 3298,
+        "cache_write_30m_tokens": 281,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001328
+    },
+    {
+      "ts": "2026-12-10T04:38:04.359021Z",
+      "arm": "playwright_mcp",
+      "task_id": "AS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4327,
+        "output_tokens": 98,
+        "cached_tokens": 3579,
+        "cache_write_30m_tokens": 745,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003206
+    },
+    {
+      "ts": "2026-12-10T04:38:07.626782Z",
+      "arm": "playwright_mcp",
+      "task_id": "BS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3088,
+        "output_tokens": 47,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 189,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001238
+    },
+    {
+      "ts": "2026-12-10T04:38:11.375192Z",
+      "arm": "playwright_mcp",
+      "task_id": "BS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3330,
+        "output_tokens": 74,
+        "cached_tokens": 3085,
+        "cache_write_30m_tokens": 242,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00166
+    },
+    {
+      "ts": "2026-12-10T04:38:14.674570Z",
+      "arm": "playwright_mcp",
+      "task_id": "BS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4121,
+        "output_tokens": 104,
+        "cached_tokens": 3327,
+        "cache_write_30m_tokens": 791,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003356
+    },
+    {
+      "ts": "2026-12-10T04:38:17.537889Z",
+      "arm": "playwright_mcp",
+      "task_id": "CS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3063,
+        "output_tokens": 32,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 164,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001026
+    },
+    {
+      "ts": "2026-12-10T04:38:20.076993Z",
+      "arm": "playwright_mcp",
+      "task_id": "CS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3201,
+        "output_tokens": 29,
+        "cached_tokens": 3060,
+        "cache_write_30m_tokens": 138,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000947
+    },
+    {
+      "ts": "2026-12-10T04:38:22.693239Z",
+      "arm": "playwright_mcp",
+      "task_id": "CS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5574,
+        "output_tokens": 32,
+        "cached_tokens": 3198,
+        "cache_write_30m_tokens": 2373,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.006578
+    },
+    {
+      "ts": "2026-12-10T04:38:24.289157Z",
+      "arm": "playwright_mcp",
+      "task_id": "CS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5657,
+        "output_tokens": 29,
+        "cached_tokens": 5571,
+        "cache_write_30m_tokens": 83,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001061
+    },
+    {
+      "ts": "2026-12-10T04:38:25.845297Z",
+      "arm": "playwright_mcp",
+      "task_id": "CS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5897,
+        "output_tokens": 29,
+        "cached_tokens": 5654,
+        "cache_write_30m_tokens": 240,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001461
+    },
+    {
+      "ts": "2026-12-10T04:38:27.637768Z",
+      "arm": "playwright_mcp",
+      "task_id": "CS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5958,
+        "output_tokens": 32,
+        "cached_tokens": 5894,
+        "cache_write_30m_tokens": 61,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001068
+    },
+    {
+      "ts": "2026-12-10T04:38:29.763234Z",
+      "arm": "playwright_mcp",
+      "task_id": "CS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6295,
+        "output_tokens": 65,
+        "cached_tokens": 5955,
+        "cache_write_30m_tokens": 337,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002094
+    },
+    {
+      "ts": "2026-12-10T04:38:32.796807Z",
+      "arm": "playwright_mcp",
+      "task_id": "AN1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3051,
+        "output_tokens": 36,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 152,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001036
+    },
+    {
+      "ts": "2026-12-10T04:38:36.318958Z",
+      "arm": "playwright_mcp",
+      "task_id": "AN1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3215,
+        "output_tokens": 26,
+        "cached_tokens": 3048,
+        "cache_write_30m_tokens": 164,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000981
+    },
+    {
+      "ts": "2026-12-10T04:38:37.950124Z",
+      "arm": "playwright_mcp",
+      "task_id": "AN1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5227,
+        "output_tokens": 40,
+        "cached_tokens": 3212,
+        "cache_write_30m_tokens": 2012,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.005757
+    },
+    {
+      "ts": "2026-12-10T04:38:41.152954Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3160,
+        "output_tokens": 45,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 261,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001398
+    },
+    {
+      "ts": "2026-12-10T04:38:43.268824Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3400,
+        "output_tokens": 36,
+        "cached_tokens": 3157,
+        "cache_write_30m_tokens": 240,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001282
+    },
+    {
+      "ts": "2026-12-10T04:38:45.542977Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5208,
+        "output_tokens": 37,
+        "cached_tokens": 3397,
+        "cache_write_30m_tokens": 1808,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.005236
+    },
+    {
+      "ts": "2026-12-10T04:38:47.447935Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5417,
+        "output_tokens": 36,
+        "cached_tokens": 5205,
+        "cache_write_30m_tokens": 209,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001409
+    },
+    {
+      "ts": "2026-12-10T04:38:49.889110Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7140,
+        "output_tokens": 38,
+        "cached_tokens": 5414,
+        "cache_write_30m_tokens": 1723,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.005235
+    },
+    {
+      "ts": "2026-12-10T04:38:52.421624Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7349,
+        "output_tokens": 36,
+        "cached_tokens": 7137,
+        "cache_write_30m_tokens": 209,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001602
+    },
+    {
+      "ts": "2026-12-10T04:38:56.740214Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8692,
+        "output_tokens": 165,
+        "cached_tokens": 7346,
+        "cache_write_30m_tokens": 1343,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.005748
+    },
+    {
+      "ts": "2026-12-10T04:38:59.899093Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3061,
+        "output_tokens": 33,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 162,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001031
+    },
+    {
+      "ts": "2026-12-10T04:39:02.712015Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3253,
+        "output_tokens": 30,
+        "cached_tokens": 3058,
+        "cache_write_30m_tokens": 192,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001092
+    },
+    {
+      "ts": "2026-12-10T04:39:04.568958Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3526,
+        "output_tokens": 29,
+        "cached_tokens": 3250,
+        "cache_write_30m_tokens": 273,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001304
+    },
+    {
+      "ts": "2026-12-10T04:39:06.295946Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4544,
+        "output_tokens": 34,
+        "cached_tokens": 3523,
+        "cache_write_30m_tokens": 1018,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003243
+    },
+    {
+      "ts": "2026-12-10T04:39:08.120608Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4740,
+        "output_tokens": 30,
+        "cached_tokens": 4541,
+        "cache_write_30m_tokens": 196,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00125
+    },
+    {
+      "ts": "2026-12-10T04:39:09.861209Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5037,
+        "output_tokens": 31,
+        "cached_tokens": 4737,
+        "cache_write_30m_tokens": 297,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001532
+    },
+    {
+      "ts": "2026-12-10T04:39:12.322656Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6316,
+        "output_tokens": 100,
+        "cached_tokens": 5034,
+        "cache_write_30m_tokens": 1279,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004707
+    },
+    {
+      "ts": "2026-12-10T04:39:15.594854Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3118,
+        "output_tokens": 39,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 219,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001233
+    },
+    {
+      "ts": "2026-12-10T04:39:18.940253Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3333,
+        "output_tokens": 30,
+        "cached_tokens": 3115,
+        "cache_write_30m_tokens": 215,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001155
+    },
+    {
+      "ts": "2026-12-10T04:39:20.387882Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3546,
+        "output_tokens": 29,
+        "cached_tokens": 3330,
+        "cache_write_30m_tokens": 213,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001162
+    },
+    {
+      "ts": "2026-12-10T04:39:22.135476Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4136,
+        "output_tokens": 39,
+        "cached_tokens": 3543,
+        "cache_write_30m_tokens": 590,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002225
+    },
+    {
+      "ts": "2026-12-10T04:39:25.194871Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4355,
+        "output_tokens": 30,
+        "cached_tokens": 4133,
+        "cache_write_30m_tokens": 219,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001267
+    },
+    {
+      "ts": "2026-12-10T04:39:26.787331Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4602,
+        "output_tokens": 31,
+        "cached_tokens": 4352,
+        "cache_write_30m_tokens": 247,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001369
+    },
+    {
+      "ts": "2026-12-10T04:39:28.591876Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5353,
+        "output_tokens": 46,
+        "cached_tokens": 4599,
+        "cache_write_30m_tokens": 751,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002803
+    },
+    {
+      "ts": "2026-12-10T04:39:30.633439Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5593,
+        "output_tokens": 30,
+        "cached_tokens": 5350,
+        "cache_write_30m_tokens": 240,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001441
+    },
+    {
+      "ts": "2026-12-10T04:39:32.454833Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5947,
+        "output_tokens": 31,
+        "cached_tokens": 5590,
+        "cache_write_30m_tokens": 354,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00176
+    },
+    {
+      "ts": "2026-12-10T04:39:35.093811Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6690,
+        "output_tokens": 72,
+        "cached_tokens": 5944,
+        "cache_write_30m_tokens": 743,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003178
+    },
+    {
+      "ts": "2026-12-10T04:39:39.273107Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6879,
+        "output_tokens": 88,
+        "cached_tokens": 6687,
+        "cache_write_30m_tokens": 189,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002027
+    },
+    {
+      "ts": "2026-12-10T04:39:42.359480Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3125,
+        "output_tokens": 31,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 226,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001171
+    },
+    {
+      "ts": "2026-12-10T04:39:45.962690Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3269,
+        "output_tokens": 26,
+        "cached_tokens": 3122,
+        "cache_write_30m_tokens": 144,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000938
+    },
+    {
+      "ts": "2026-12-10T04:39:47.818947Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6845,
+        "output_tokens": 31,
+        "cached_tokens": 3266,
+        "cache_write_30m_tokens": 3576,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.009583
+    },
+    {
+      "ts": "2026-12-10T04:39:50.420352Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6988,
+        "output_tokens": 55,
+        "cached_tokens": 6842,
+        "cache_write_30m_tokens": 143,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001598
+    },
+    {
+      "ts": "2026-12-10T04:39:53.235774Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 10911,
+        "output_tokens": 82,
+        "cached_tokens": 6985,
+        "cache_write_30m_tokens": 3923,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.011332
+    },
+    {
+      "ts": "2026-12-10T04:39:55.967176Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 11314,
+        "output_tokens": 31,
+        "cached_tokens": 10908,
+        "cache_write_30m_tokens": 403,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002414
+    },
+    {
+      "ts": "2026-12-10T04:39:59.048358Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 11458,
+        "output_tokens": 82,
+        "cached_tokens": 11311,
+        "cache_write_30m_tokens": 144,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002317
+    },
+    {
+      "ts": "2026-12-10T04:40:02.933038Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 11874,
+        "output_tokens": 140,
+        "cached_tokens": 11455,
+        "cache_write_30m_tokens": 416,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003592
+    },
+    {
+      "ts": "2026-12-10T04:40:05.904777Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3150,
+        "output_tokens": 30,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 251,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001223
+    },
+    {
+      "ts": "2026-12-10T04:40:12.074139Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3285,
+        "output_tokens": 91,
+        "cached_tokens": 3147,
+        "cache_write_30m_tokens": 135,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001568
+    },
+    {
+      "ts": "2026-12-10T04:40:14.402778Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4810,
+        "output_tokens": 30,
+        "cached_tokens": 3282,
+        "cache_write_30m_tokens": 1525,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004447
+    },
+    {
+      "ts": "2026-12-10T04:40:18.369669Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4945,
+        "output_tokens": 99,
+        "cached_tokens": 4807,
+        "cache_write_30m_tokens": 135,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001814
+    },
+    {
+      "ts": "2026-12-10T04:40:23.482537Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5437,
+        "output_tokens": 222,
+        "cached_tokens": 4942,
+        "cache_write_30m_tokens": 492,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00395
+    },
+    {
+      "ts": "2026-12-10T04:40:26.654319Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3106,
+        "output_tokens": 39,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 207,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001203
+    },
+    {
+      "ts": "2026-12-10T04:40:30.403177Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3273,
+        "output_tokens": 90,
+        "cached_tokens": 3103,
+        "cache_write_30m_tokens": 167,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001634
+    },
+    {
+      "ts": "2026-12-10T04:40:33.260399Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3626,
+        "output_tokens": 39,
+        "cached_tokens": 3270,
+        "cache_write_30m_tokens": 353,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001606
+    },
+    {
+      "ts": "2026-12-10T04:40:36.417355Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3793,
+        "output_tokens": 90,
+        "cached_tokens": 3623,
+        "cache_write_30m_tokens": 167,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001686
+    },
+    {
+      "ts": "2026-12-10T04:40:38.802437Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4164,
+        "output_tokens": 39,
+        "cached_tokens": 3790,
+        "cache_write_30m_tokens": 371,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001703
+    },
+    {
+      "ts": "2026-12-10T04:40:42.578556Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4331,
+        "output_tokens": 112,
+        "cached_tokens": 4161,
+        "cache_write_30m_tokens": 167,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00196
+    },
+    {
+      "ts": "2026-12-10T04:40:45.277720Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4983,
+        "output_tokens": 73,
+        "cached_tokens": 4328,
+        "cache_write_30m_tokens": 652,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002799
+    },
+    {
+      "ts": "2026-12-10T04:40:49.198731Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3269,
+        "output_tokens": 43,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 370,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001651
+    },
+    {
+      "ts": "2026-12-10T04:40:52.528048Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3478,
+        "output_tokens": 26,
+        "cached_tokens": 3266,
+        "cache_write_30m_tokens": 209,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001115
+    },
+    {
+      "ts": "2026-12-10T04:40:54.360742Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4791,
+        "output_tokens": 38,
+        "cached_tokens": 3475,
+        "cache_write_30m_tokens": 1313,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004016
+    },
+    {
+      "ts": "2026-12-10T04:40:57.230655Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5012,
+        "output_tokens": 37,
+        "cached_tokens": 4788,
+        "cache_write_30m_tokens": 221,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001407
+    },
+    {
+      "ts": "2026-12-10T04:41:00.240542Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5197,
+        "output_tokens": 32,
+        "cached_tokens": 5009,
+        "cache_write_30m_tokens": 185,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001289
+    },
+    {
+      "ts": "2026-12-10T04:41:02.562790Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6381,
+        "output_tokens": 43,
+        "cached_tokens": 5194,
+        "cache_write_30m_tokens": 1184,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003915
+    },
+    {
+      "ts": "2026-12-10T04:41:05.225941Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6590,
+        "output_tokens": 30,
+        "cached_tokens": 6378,
+        "cache_write_30m_tokens": 209,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001466
+    },
+    {
+      "ts": "2026-12-10T04:41:07.343098Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7161,
+        "output_tokens": 43,
+        "cached_tokens": 6587,
+        "cache_write_30m_tokens": 571,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002522
+    },
+    {
+      "ts": "2026-12-10T04:41:09.823500Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7368,
+        "output_tokens": 37,
+        "cached_tokens": 7158,
+        "cache_write_30m_tokens": 207,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001609
+    },
+    {
+      "ts": "2026-12-10T04:41:13.667605Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8546,
+        "output_tokens": 117,
+        "cached_tokens": 7365,
+        "cache_write_30m_tokens": 1178,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004858
+    },
+    {
+      "ts": "2026-12-10T04:41:17.590062Z",
+      "arm": "playwright_mcp",
+      "task_id": "BX1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 2990,
+        "output_tokens": 91,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 91,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001433
+    },
+    {
+      "ts": "2026-12-10T04:41:20.760306Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3220,
+        "output_tokens": 46,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 321,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001558
+    },
+    {
+      "ts": "2026-12-10T04:41:23.267718Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3453,
+        "output_tokens": 32,
+        "cached_tokens": 3217,
+        "cache_write_30m_tokens": 233,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00123
+    },
+    {
+      "ts": "2026-12-10T04:41:25.744865Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4338,
+        "output_tokens": 46,
+        "cached_tokens": 3450,
+        "cache_write_30m_tokens": 885,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003024
+    },
+    {
+      "ts": "2026-12-10T04:41:27.968659Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4571,
+        "output_tokens": 32,
+        "cached_tokens": 4335,
+        "cache_write_30m_tokens": 233,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001342
+    },
+    {
+      "ts": "2026-12-10T04:41:30.391893Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5275,
+        "output_tokens": 46,
+        "cached_tokens": 4568,
+        "cache_write_30m_tokens": 704,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002683
+    },
+    {
+      "ts": "2026-12-10T04:41:32.206790Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5508,
+        "output_tokens": 32,
+        "cached_tokens": 5272,
+        "cache_write_30m_tokens": 233,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001436
+    },
+    {
+      "ts": "2026-12-10T04:41:34.715402Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6225,
+        "output_tokens": 46,
+        "cached_tokens": 5505,
+        "cache_write_30m_tokens": 717,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002809
+    },
+    {
+      "ts": "2026-12-10T04:41:36.876690Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6458,
+        "output_tokens": 32,
+        "cached_tokens": 6222,
+        "cache_write_30m_tokens": 233,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001531
+    },
+    {
+      "ts": "2026-12-10T04:41:41.460196Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7155,
+        "output_tokens": 161,
+        "cached_tokens": 6455,
+        "cache_write_30m_tokens": 697,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004004
+    },
+    {
+      "ts": "2026-12-10T04:41:44.810280Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7584,
+        "output_tokens": 120,
+        "cached_tokens": 7152,
+        "cache_write_30m_tokens": 429,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002994
+    },
+    {
+      "ts": "2026-12-10T04:41:47.802846Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3144,
+        "output_tokens": 33,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 245,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001238
+    },
+    {
+      "ts": "2026-12-10T04:41:52.414958Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3284,
+        "output_tokens": 28,
+        "cached_tokens": 3141,
+        "cache_write_30m_tokens": 140,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00095
+    },
+    {
+      "ts": "2026-12-10T04:41:55.301309Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7591,
+        "output_tokens": 126,
+        "cached_tokens": 3281,
+        "cache_write_30m_tokens": 4307,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.012362
+    },
+    {
+      "ts": "2026-12-10T04:41:57.456773Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7986,
+        "output_tokens": 35,
+        "cached_tokens": 7588,
+        "cache_write_30m_tokens": 395,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002102
+    },
+    {
+      "ts": "2026-12-10T04:42:02.277607Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8143,
+        "output_tokens": 133,
+        "cached_tokens": 7983,
+        "cache_write_30m_tokens": 157,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002527
+    },
+    {
+      "ts": "2026-12-10T04:42:04.838835Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8578,
+        "output_tokens": 46,
+        "cached_tokens": 8140,
+        "cache_write_30m_tokens": 435,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002368
+    },
+    {
+      "ts": "2026-12-10T04:42:10.558957Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8766,
+        "output_tokens": 133,
+        "cached_tokens": 8575,
+        "cache_write_30m_tokens": 188,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002664
+    },
+    {
+      "ts": "2026-12-10T04:42:12.733210Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 9192,
+        "output_tokens": 36,
+        "cached_tokens": 8763,
+        "cache_write_30m_tokens": 426,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002307
+    },
+    {
+      "ts": "2026-12-10T04:42:18.823163Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 9347,
+        "output_tokens": 133,
+        "cached_tokens": 9189,
+        "cache_write_30m_tokens": 155,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002642
+    },
+    {
+      "ts": "2026-12-10T04:42:22.592979Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 9763,
+        "output_tokens": 115,
+        "cached_tokens": 9344,
+        "cache_write_30m_tokens": 416,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00313
+    },
+    {
+      "ts": "2026-12-10T04:42:28.519286Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 10048,
+        "output_tokens": 250,
+        "cached_tokens": 9760,
+        "cache_write_30m_tokens": 285,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004195
+    },
+    {
+      "ts": "2026-12-10T04:42:32.258634Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3223,
+        "output_tokens": 39,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 324,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001496
+    },
+    {
+      "ts": "2026-12-10T04:42:35.755966Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3438,
+        "output_tokens": 30,
+        "cached_tokens": 3220,
+        "cache_write_30m_tokens": 215,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001166
+    },
+    {
+      "ts": "2026-12-10T04:42:37.716193Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3652,
+        "output_tokens": 40,
+        "cached_tokens": 3435,
+        "cache_write_30m_tokens": 214,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001285
+    },
+    {
+      "ts": "2026-12-10T04:42:39.707775Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4348,
+        "output_tokens": 39,
+        "cached_tokens": 3649,
+        "cache_write_30m_tokens": 696,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002501
+    },
+    {
+      "ts": "2026-12-10T04:42:43.968186Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4526,
+        "output_tokens": 185,
+        "cached_tokens": 4345,
+        "cache_write_30m_tokens": 178,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002736
+    },
+    {
+      "ts": "2026-12-10T04:42:50.195230Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5660,
+        "output_tokens": 130,
+        "cached_tokens": 4523,
+        "cache_write_30m_tokens": 1134,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004593
+    },
+    {
+      "ts": "2026-12-10T04:42:53.685912Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5969,
+        "output_tokens": 123,
+        "cached_tokens": 5657,
+        "cache_write_30m_tokens": 309,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002574
+    },
+    {
+      "ts": "2026-12-10T04:42:56.891015Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3105,
+        "output_tokens": 37,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 206,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001181
+    },
+    {
+      "ts": "2026-12-10T04:43:02.077348Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3318,
+        "output_tokens": 31,
+        "cached_tokens": 3102,
+        "cache_write_30m_tokens": 213,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001159
+    },
+    {
+      "ts": "2026-12-10T04:43:03.634111Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3511,
+        "output_tokens": 38,
+        "cached_tokens": 3315,
+        "cache_write_30m_tokens": 193,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.0012
+    },
+    {
+      "ts": "2026-12-10T04:43:06.622728Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3675,
+        "output_tokens": 47,
+        "cached_tokens": 3508,
+        "cache_write_30m_tokens": 164,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001237
+    },
+    {
+      "ts": "2026-12-10T04:43:08.253538Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5735,
+        "output_tokens": 36,
+        "cached_tokens": 3672,
+        "cache_write_30m_tokens": 2060,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.005883
+    },
+    {
+      "ts": "2026-12-10T04:43:10.445964Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5895,
+        "output_tokens": 39,
+        "cached_tokens": 5732,
+        "cache_write_30m_tokens": 160,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001369
+    },
+    {
+      "ts": "2026-12-10T04:43:12.982478Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6510,
+        "output_tokens": 47,
+        "cached_tokens": 5892,
+        "cache_write_30m_tokens": 615,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002603
+    },
+    {
+      "ts": "2026-12-10T04:43:15.740848Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6761,
+        "output_tokens": 78,
+        "cached_tokens": 6507,
+        "cache_write_30m_tokens": 251,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002064
+    },
+    {
+      "ts": "2026-12-10T04:43:19.091895Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7530,
+        "output_tokens": 48,
+        "cached_tokens": 6758,
+        "cache_write_30m_tokens": 769,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003084
+    },
+    {
+      "ts": "2026-12-10T04:43:22.030087Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7785,
+        "output_tokens": 78,
+        "cached_tokens": 7527,
+        "cache_write_30m_tokens": 255,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002176
+    },
+    {
+      "ts": "2026-12-10T04:43:25.215103Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8478,
+        "output_tokens": 37,
+        "cached_tokens": 7782,
+        "cache_write_30m_tokens": 693,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002887
+    },
+    {
+      "ts": "2026-12-10T04:43:27.805962Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8695,
+        "output_tokens": 78,
+        "cached_tokens": 8475,
+        "cache_write_30m_tokens": 217,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002176
+    },
+    {
+      "ts": "2026-12-10T04:43:32.100768Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 9317,
+        "output_tokens": 101,
+        "cached_tokens": 8692,
+        "cache_write_30m_tokens": 622,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00344
+    },
+    {
+      "ts": "2026-12-10T04:43:35.684932Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 9525,
+        "output_tokens": 137,
+        "cached_tokens": 9314,
+        "cache_write_30m_tokens": 208,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002827
+    },
+    {
+      "ts": "2026-12-10T04:43:38.815618Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3177,
+        "output_tokens": 31,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 278,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001301
+    },
+    {
+      "ts": "2026-12-10T04:43:42.306088Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3320,
+        "output_tokens": 28,
+        "cached_tokens": 3174,
+        "cache_write_30m_tokens": 143,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000961
+    },
+    {
+      "ts": "2026-12-10T04:43:44.889039Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7661,
+        "output_tokens": 87,
+        "cached_tokens": 3317,
+        "cache_write_30m_tokens": 4341,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.01206
+    },
+    {
+      "ts": "2026-12-10T04:43:47.252422Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8278,
+        "output_tokens": 31,
+        "cached_tokens": 7658,
+        "cache_write_30m_tokens": 617,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002624
+    },
+    {
+      "ts": "2026-12-10T04:43:50.739020Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8423,
+        "output_tokens": 87,
+        "cached_tokens": 8275,
+        "cache_write_30m_tokens": 145,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002066
+    },
+    {
+      "ts": "2026-12-10T04:43:52.811393Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 9062,
+        "output_tokens": 31,
+        "cached_tokens": 8420,
+        "cache_write_30m_tokens": 639,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002756
+    },
+    {
+      "ts": "2026-12-10T04:43:55.548554Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 9205,
+        "output_tokens": 87,
+        "cached_tokens": 9059,
+        "cache_write_30m_tokens": 143,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002139
+    },
+    {
+      "ts": "2026-12-10T04:43:57.942202Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 9850,
+        "output_tokens": 31,
+        "cached_tokens": 9202,
+        "cache_write_30m_tokens": 645,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002849
+    },
+    {
+      "ts": "2026-12-10T04:44:00.606672Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 9994,
+        "output_tokens": 87,
+        "cached_tokens": 9847,
+        "cache_write_30m_tokens": 144,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002221
+    },
+    {
+      "ts": "2026-12-10T04:44:05.709009Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 10641,
+        "output_tokens": 210,
+        "cached_tokens": 9991,
+        "cache_write_30m_tokens": 647,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004723
+    },
+    {
+      "ts": "2026-12-10T04:44:08.557142Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3267,
+        "output_tokens": 32,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 368,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001536
+    },
+    {
+      "ts": "2026-12-10T04:44:12.202065Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3405,
+        "output_tokens": 26,
+        "cached_tokens": 3264,
+        "cache_write_30m_tokens": 138,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000937
+    },
+    {
+      "ts": "2026-12-10T04:44:13.980973Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5038,
+        "output_tokens": 36,
+        "cached_tokens": 3402,
+        "cache_write_30m_tokens": 1633,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004789
+    },
+    {
+      "ts": "2026-12-10T04:44:15.991931Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5828,
+        "output_tokens": 36,
+        "cached_tokens": 5035,
+        "cache_write_30m_tokens": 790,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002845
+    },
+    {
+      "ts": "2026-12-10T04:44:18.349231Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5978,
+        "output_tokens": 36,
+        "cached_tokens": 5825,
+        "cache_write_30m_tokens": 150,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001324
+    },
+    {
+      "ts": "2026-12-10T04:44:20.692373Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6953,
+        "output_tokens": 42,
+        "cached_tokens": 5975,
+        "cache_write_30m_tokens": 975,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003461
+    },
+    {
+      "ts": "2026-12-10T04:44:25.412495Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7124,
+        "output_tokens": 36,
+        "cached_tokens": 6950,
+        "cache_write_30m_tokens": 171,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001489
+    },
+    {
+      "ts": "2026-12-10T04:44:28.075497Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7966,
+        "output_tokens": 35,
+        "cached_tokens": 7121,
+        "cache_write_30m_tokens": 842,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003173
+    },
+    {
+      "ts": "2026-12-10T04:44:30.260443Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8113,
+        "output_tokens": 36,
+        "cached_tokens": 7963,
+        "cache_write_30m_tokens": 147,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00153
+    },
+    {
+      "ts": "2026-12-10T04:44:32.826750Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 9430,
+        "output_tokens": 36,
+        "cached_tokens": 8110,
+        "cache_write_30m_tokens": 1317,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00447
+    },
+    {
+      "ts": "2026-12-10T04:44:37.048106Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 9580,
+        "output_tokens": 36,
+        "cached_tokens": 9427,
+        "cache_write_30m_tokens": 150,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001684
+    },
+    {
+      "ts": "2026-12-10T04:44:40.898920Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 10828,
+        "output_tokens": 145,
+        "cached_tokens": 9577,
+        "cache_write_30m_tokens": 1248,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.005534
+    },
+    {
+      "ts": "2026-12-10T04:44:43.980290Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3099,
+        "output_tokens": 30,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 200,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001096
+    },
+    {
+      "ts": "2026-12-10T04:44:49.006699Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3284,
+        "output_tokens": 32,
+        "cached_tokens": 3096,
+        "cache_write_30m_tokens": 185,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001098
+    },
+    {
+      "ts": "2026-12-10T04:44:51.456748Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4739,
+        "output_tokens": 50,
+        "cached_tokens": 3281,
+        "cache_write_30m_tokens": 1455,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004472
+    },
+    {
+      "ts": "2026-12-10T04:44:54.274099Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4978,
+        "output_tokens": 32,
+        "cached_tokens": 4736,
+        "cache_write_30m_tokens": 239,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001397
+    },
+    {
+      "ts": "2026-12-10T04:44:57.046895Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6007,
+        "output_tokens": 30,
+        "cached_tokens": 4975,
+        "cache_write_30m_tokens": 1029,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003376
+    },
+    {
+      "ts": "2026-12-10T04:44:58.986673Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6144,
+        "output_tokens": 32,
+        "cached_tokens": 6004,
+        "cache_write_30m_tokens": 137,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001269
+    },
+    {
+      "ts": "2026-12-10T04:45:01.261433Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6869,
+        "output_tokens": 32,
+        "cached_tokens": 6141,
+        "cache_write_30m_tokens": 725,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002753
+    },
+    {
+      "ts": "2026-12-10T04:45:05.460553Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7055,
+        "output_tokens": 32,
+        "cached_tokens": 6866,
+        "cache_write_30m_tokens": 186,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001478
+    },
+    {
+      "ts": "2026-12-10T04:45:09.483272Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 10558,
+        "output_tokens": 152,
+        "cached_tokens": 7052,
+        "cache_write_30m_tokens": 3503,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.010989
+    },
+    {
+      "ts": "2026-12-10T04:45:14.025898Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 10943,
+        "output_tokens": 182,
+        "cached_tokens": 10555,
+        "cache_write_30m_tokens": 385,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003844
+    },
+    {
+      "ts": "2026-12-10T04:45:17.227311Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3268,
+        "output_tokens": 33,
+        "cached_tokens": 2896,
+        "cache_write_30m_tokens": 369,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001548
+    },
+    {
+      "ts": "2026-12-10T04:45:20.900219Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3460,
+        "output_tokens": 30,
+        "cached_tokens": 3265,
+        "cache_write_30m_tokens": 192,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001113
+    },
+    {
+      "ts": "2026-12-10T04:45:22.958419Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3733,
+        "output_tokens": 44,
+        "cached_tokens": 3457,
+        "cache_write_30m_tokens": 273,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001474
+    },
+    {
+      "ts": "2026-12-10T04:45:25.880174Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4167,
+        "output_tokens": 34,
+        "cached_tokens": 3730,
+        "cache_write_30m_tokens": 434,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001804
+    },
+    {
+      "ts": "2026-12-10T04:45:28.513666Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4363,
+        "output_tokens": 44,
+        "cached_tokens": 4164,
+        "cache_write_30m_tokens": 196,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001352
+    },
+    {
+      "ts": "2026-12-10T04:45:30.641993Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4910,
+        "output_tokens": 34,
+        "cached_tokens": 4360,
+        "cache_write_30m_tokens": 547,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00215
+    },
+    {
+      "ts": "2026-12-10T04:45:32.821049Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5107,
+        "output_tokens": 44,
+        "cached_tokens": 4907,
+        "cache_write_30m_tokens": 197,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001429
+    },
+    {
+      "ts": "2026-12-10T04:45:35.088257Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5663,
+        "output_tokens": 45,
+        "cached_tokens": 5104,
+        "cache_write_30m_tokens": 556,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002356
+    },
+    {
+      "ts": "2026-12-10T04:45:37.156320Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5887,
+        "output_tokens": 30,
+        "cached_tokens": 5660,
+        "cache_write_30m_tokens": 224,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001432
+    },
+    {
+      "ts": "2026-12-10T04:45:38.834651Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6160,
+        "output_tokens": 42,
+        "cached_tokens": 5884,
+        "cache_write_30m_tokens": 273,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001697
+    },
+    {
+      "ts": "2026-12-10T04:45:41.051751Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6376,
+        "output_tokens": 30,
+        "cached_tokens": 6157,
+        "cache_write_30m_tokens": 216,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001462
+    },
+    {
+      "ts": "2026-12-10T04:45:42.838214Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6668,
+        "output_tokens": 46,
+        "cached_tokens": 6373,
+        "cache_write_30m_tokens": 292,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001833
+    },
+    {
+      "ts": "2026-12-10T04:45:44.934267Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6897,
+        "output_tokens": 29,
+        "cached_tokens": 6665,
+        "cache_write_30m_tokens": 229,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001535
+    },
+    {
+      "ts": "2026-12-10T04:45:48.065973Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7432,
+        "output_tokens": 89,
+        "cached_tokens": 6894,
+        "cache_write_30m_tokens": 535,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002923
+    },
+    {
+      "ts": "2026-12-10T04:45:51.995776Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7614,
+        "output_tokens": 154,
+        "cached_tokens": 7429,
+        "cache_write_30m_tokens": 182,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002744
+    },
+    {
+      "ts": "2026-12-10T04:45:55.784258Z",
+      "arm": "playwright_mcp",
+      "task_id": "AS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3025,
+        "output_tokens": 35,
+        "cached_tokens": 3022,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000658
+    },
+    {
+      "ts": "2026-12-10T04:45:57.908952Z",
+      "arm": "playwright_mcp",
+      "task_id": "AS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3224,
+        "output_tokens": 30,
+        "cached_tokens": 3022,
+        "cache_write_30m_tokens": 199,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001106
+    },
+    {
+      "ts": "2026-12-10T04:45:59.738067Z",
+      "arm": "playwright_mcp",
+      "task_id": "AS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3514,
+        "output_tokens": 47,
+        "cached_tokens": 3221,
+        "cache_write_30m_tokens": 290,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001523
+    },
+    {
+      "ts": "2026-12-10T04:46:01.450238Z",
+      "arm": "playwright_mcp",
+      "task_id": "AS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4251,
+        "output_tokens": 29,
+        "cached_tokens": 3511,
+        "cache_write_30m_tokens": 737,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00249
+    },
+    {
+      "ts": "2026-12-10T04:46:03.513006Z",
+      "arm": "playwright_mcp",
+      "task_id": "AS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5568,
+        "output_tokens": 87,
+        "cached_tokens": 4248,
+        "cache_write_30m_tokens": 1317,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004593
+    },
+    {
+      "ts": "2026-12-10T04:46:06.649225Z",
+      "arm": "playwright_mcp",
+      "task_id": "BS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3069,
+        "output_tokens": 36,
+        "cached_tokens": 3066,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000673
+    },
+    {
+      "ts": "2026-12-10T04:46:11.295620Z",
+      "arm": "playwright_mcp",
+      "task_id": "BS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3221,
+        "output_tokens": 75,
+        "cached_tokens": 3066,
+        "cache_write_30m_tokens": 152,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001443
+    },
+    {
+      "ts": "2026-12-10T04:46:15.044402Z",
+      "arm": "playwright_mcp",
+      "task_id": "BS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4797,
+        "output_tokens": 114,
+        "cached_tokens": 3218,
+        "cache_write_30m_tokens": 1576,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.005408
+    },
+    {
+      "ts": "2026-12-10T04:46:17.398766Z",
+      "arm": "playwright_mcp",
+      "task_id": "BS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5164,
+        "output_tokens": 51,
+        "cached_tokens": 4794,
+        "cache_write_30m_tokens": 367,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001913
+    },
+    {
+      "ts": "2026-12-10T04:46:20.478955Z",
+      "arm": "playwright_mcp",
+      "task_id": "CS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3037,
+        "output_tokens": 39,
+        "cached_tokens": 3034,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000699
+    },
+    {
+      "ts": "2026-12-10T04:46:23.782038Z",
+      "arm": "playwright_mcp",
+      "task_id": "CS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3252,
+        "output_tokens": 30,
+        "cached_tokens": 3034,
+        "cache_write_30m_tokens": 215,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001147
+    },
+    {
+      "ts": "2026-12-10T04:46:25.272370Z",
+      "arm": "playwright_mcp",
+      "task_id": "CS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3466,
+        "output_tokens": 29,
+        "cached_tokens": 3249,
+        "cache_write_30m_tokens": 214,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001156
+    },
+    {
+      "ts": "2026-12-10T04:46:28.213107Z",
+      "arm": "playwright_mcp",
+      "task_id": "CS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4056,
+        "output_tokens": 59,
+        "cached_tokens": 3463,
+        "cache_write_30m_tokens": 590,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002417
+    },
+    {
+      "ts": "2026-12-10T04:46:31.281164Z",
+      "arm": "playwright_mcp",
+      "task_id": "DS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3014,
+        "output_tokens": 30,
+        "cached_tokens": 3011,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000607
+    },
+    {
+      "ts": "2026-12-10T04:46:33.634447Z",
+      "arm": "playwright_mcp",
+      "task_id": "DS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3199,
+        "output_tokens": 32,
+        "cached_tokens": 3011,
+        "cache_write_30m_tokens": 185,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00109
+    },
+    {
+      "ts": "2026-12-10T04:46:36.853760Z",
+      "arm": "playwright_mcp",
+      "task_id": "DS1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4654,
+        "output_tokens": 115,
+        "cached_tokens": 3196,
+        "cache_write_30m_tokens": 1455,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.005113
+    },
+    {
+      "ts": "2026-12-10T04:46:40.573884Z",
+      "arm": "playwright_mcp",
+      "task_id": "AS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3068,
+        "output_tokens": 46,
+        "cached_tokens": 3065,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000773
+    },
+    {
+      "ts": "2026-12-10T04:46:43.151960Z",
+      "arm": "playwright_mcp",
+      "task_id": "AS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3301,
+        "output_tokens": 36,
+        "cached_tokens": 3065,
+        "cache_write_30m_tokens": 233,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001255
+    },
+    {
+      "ts": "2026-12-10T04:46:44.932107Z",
+      "arm": "playwright_mcp",
+      "task_id": "AS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3582,
+        "output_tokens": 29,
+        "cached_tokens": 3298,
+        "cache_write_30m_tokens": 281,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001328
+    },
+    {
+      "ts": "2026-12-10T04:46:47.607296Z",
+      "arm": "playwright_mcp",
+      "task_id": "AS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4327,
+        "output_tokens": 98,
+        "cached_tokens": 3579,
+        "cache_write_30m_tokens": 745,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003206
+    },
+    {
+      "ts": "2026-12-10T04:46:50.818765Z",
+      "arm": "playwright_mcp",
+      "task_id": "BS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3088,
+        "output_tokens": 47,
+        "cached_tokens": 3085,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000785
+    },
+    {
+      "ts": "2026-12-10T04:46:54.969474Z",
+      "arm": "playwright_mcp",
+      "task_id": "BS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3330,
+        "output_tokens": 69,
+        "cached_tokens": 3085,
+        "cache_write_30m_tokens": 242,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00161
+    },
+    {
+      "ts": "2026-12-10T04:46:57.020872Z",
+      "arm": "playwright_mcp",
+      "task_id": "BS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4101,
+        "output_tokens": 35,
+        "cached_tokens": 3327,
+        "cache_write_30m_tokens": 771,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002616
+    },
+    {
+      "ts": "2026-12-10T04:46:59.666723Z",
+      "arm": "playwright_mcp",
+      "task_id": "BS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4563,
+        "output_tokens": 104,
+        "cached_tokens": 4098,
+        "cache_write_30m_tokens": 462,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002611
+    },
+    {
+      "ts": "2026-12-10T04:47:02.911332Z",
+      "arm": "playwright_mcp",
+      "task_id": "CS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3063,
+        "output_tokens": 32,
+        "cached_tokens": 3060,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000632
+    },
+    {
+      "ts": "2026-12-10T04:47:05.436487Z",
+      "arm": "playwright_mcp",
+      "task_id": "CS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3201,
+        "output_tokens": 29,
+        "cached_tokens": 3060,
+        "cache_write_30m_tokens": 138,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000947
+    },
+    {
+      "ts": "2026-12-10T04:47:07.124037Z",
+      "arm": "playwright_mcp",
+      "task_id": "CS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5062,
+        "output_tokens": 40,
+        "cached_tokens": 3198,
+        "cache_write_30m_tokens": 1861,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.005378
+    },
+    {
+      "ts": "2026-12-10T04:47:09.477235Z",
+      "arm": "playwright_mcp",
+      "task_id": "CS2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5487,
+        "output_tokens": 65,
+        "cached_tokens": 5059,
+        "cache_write_30m_tokens": 425,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002224
+    },
+    {
+      "ts": "2026-12-10T04:47:12.484860Z",
+      "arm": "playwright_mcp",
+      "task_id": "AN1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3051,
+        "output_tokens": 36,
+        "cached_tokens": 3048,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000671
+    },
+    {
+      "ts": "2026-12-10T04:47:15.352866Z",
+      "arm": "playwright_mcp",
+      "task_id": "AN1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3215,
+        "output_tokens": 26,
+        "cached_tokens": 3048,
+        "cache_write_30m_tokens": 164,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000981
+    },
+    {
+      "ts": "2026-12-10T04:47:17.013432Z",
+      "arm": "playwright_mcp",
+      "task_id": "AN1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5527,
+        "output_tokens": 40,
+        "cached_tokens": 3212,
+        "cache_write_30m_tokens": 2312,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.006507
+    },
+    {
+      "ts": "2026-12-10T04:47:20.428087Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3160,
+        "output_tokens": 45,
+        "cached_tokens": 3157,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000772
+    },
+    {
+      "ts": "2026-12-10T04:47:22.883021Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3400,
+        "output_tokens": 37,
+        "cached_tokens": 3157,
+        "cache_write_30m_tokens": 240,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001292
+    },
+    {
+      "ts": "2026-12-10T04:47:25.339829Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5527,
+        "output_tokens": 37,
+        "cached_tokens": 3397,
+        "cache_write_30m_tokens": 2127,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.006033
+    },
+    {
+      "ts": "2026-12-10T04:47:27.674681Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5736,
+        "output_tokens": 37,
+        "cached_tokens": 5524,
+        "cache_write_30m_tokens": 209,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001451
+    },
+    {
+      "ts": "2026-12-10T04:47:29.962780Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7771,
+        "output_tokens": 38,
+        "cached_tokens": 5733,
+        "cache_write_30m_tokens": 2035,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.006047
+    },
+    {
+      "ts": "2026-12-10T04:47:32.211214Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7980,
+        "output_tokens": 37,
+        "cached_tokens": 7768,
+        "cache_write_30m_tokens": 209,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001675
+    },
+    {
+      "ts": "2026-12-10T04:47:36.986978Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 9577,
+        "output_tokens": 165,
+        "cached_tokens": 7977,
+        "cache_write_30m_tokens": 1597,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.006446
+    },
+    {
+      "ts": "2026-12-10T04:47:40.085988Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3061,
+        "output_tokens": 33,
+        "cached_tokens": 3058,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000642
+    },
+    {
+      "ts": "2026-12-10T04:47:42.810949Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3253,
+        "output_tokens": 30,
+        "cached_tokens": 3058,
+        "cache_write_30m_tokens": 192,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001092
+    },
+    {
+      "ts": "2026-12-10T04:47:44.908283Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3526,
+        "output_tokens": 29,
+        "cached_tokens": 3250,
+        "cache_write_30m_tokens": 273,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001304
+    },
+    {
+      "ts": "2026-12-10T04:47:47.495132Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4544,
+        "output_tokens": 34,
+        "cached_tokens": 3523,
+        "cache_write_30m_tokens": 1018,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003243
+    },
+    {
+      "ts": "2026-12-10T04:47:49.618435Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4740,
+        "output_tokens": 30,
+        "cached_tokens": 4541,
+        "cache_write_30m_tokens": 196,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00125
+    },
+    {
+      "ts": "2026-12-10T04:47:51.248747Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5037,
+        "output_tokens": 31,
+        "cached_tokens": 4737,
+        "cache_write_30m_tokens": 297,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001532
+    },
+    {
+      "ts": "2026-12-10T04:47:54.298170Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6316,
+        "output_tokens": 100,
+        "cached_tokens": 5034,
+        "cache_write_30m_tokens": 1279,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004707
+    },
+    {
+      "ts": "2026-12-10T04:47:57.508385Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3118,
+        "output_tokens": 39,
+        "cached_tokens": 3115,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000708
+    },
+    {
+      "ts": "2026-12-10T04:48:01.555645Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3333,
+        "output_tokens": 30,
+        "cached_tokens": 3115,
+        "cache_write_30m_tokens": 215,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001155
+    },
+    {
+      "ts": "2026-12-10T04:48:03.772648Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3546,
+        "output_tokens": 29,
+        "cached_tokens": 3330,
+        "cache_write_30m_tokens": 213,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001162
+    },
+    {
+      "ts": "2026-12-10T04:48:05.762629Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4136,
+        "output_tokens": 39,
+        "cached_tokens": 3543,
+        "cache_write_30m_tokens": 590,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002225
+    },
+    {
+      "ts": "2026-12-10T04:48:08.299420Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4353,
+        "output_tokens": 30,
+        "cached_tokens": 4133,
+        "cache_write_30m_tokens": 217,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001262
+    },
+    {
+      "ts": "2026-12-10T04:48:09.788637Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4600,
+        "output_tokens": 31,
+        "cached_tokens": 4350,
+        "cache_write_30m_tokens": 247,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001369
+    },
+    {
+      "ts": "2026-12-10T04:48:12.245850Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5351,
+        "output_tokens": 46,
+        "cached_tokens": 4597,
+        "cache_write_30m_tokens": 751,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002803
+    },
+    {
+      "ts": "2026-12-10T04:48:14.626318Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5591,
+        "output_tokens": 30,
+        "cached_tokens": 5348,
+        "cache_write_30m_tokens": 240,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001441
+    },
+    {
+      "ts": "2026-12-10T04:48:16.548734Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5945,
+        "output_tokens": 31,
+        "cached_tokens": 5588,
+        "cache_write_30m_tokens": 354,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00176
+    },
+    {
+      "ts": "2026-12-10T04:48:19.157663Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6688,
+        "output_tokens": 77,
+        "cached_tokens": 5942,
+        "cache_write_30m_tokens": 743,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003228
+    },
+    {
+      "ts": "2026-12-10T04:48:22.153851Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6887,
+        "output_tokens": 88,
+        "cached_tokens": 6685,
+        "cache_write_30m_tokens": 199,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002052
+    },
+    {
+      "ts": "2026-12-10T04:48:25.559595Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3125,
+        "output_tokens": 31,
+        "cached_tokens": 3122,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000628
+    },
+    {
+      "ts": "2026-12-10T04:48:29.974737Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3269,
+        "output_tokens": 28,
+        "cached_tokens": 3122,
+        "cache_write_30m_tokens": 144,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000958
+    },
+    {
+      "ts": "2026-12-10T04:48:31.898138Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6847,
+        "output_tokens": 31,
+        "cached_tokens": 3266,
+        "cache_write_30m_tokens": 3578,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.009588
+    },
+    {
+      "ts": "2026-12-10T04:48:34.197999Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6990,
+        "output_tokens": 28,
+        "cached_tokens": 6844,
+        "cache_write_30m_tokens": 143,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001328
+    },
+    {
+      "ts": "2026-12-10T04:48:36.786701Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 11191,
+        "output_tokens": 75,
+        "cached_tokens": 6987,
+        "cache_write_30m_tokens": 4201,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.011957
+    },
+    {
+      "ts": "2026-12-10T04:48:38.961789Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 11533,
+        "output_tokens": 31,
+        "cached_tokens": 11188,
+        "cache_write_30m_tokens": 342,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00229
+    },
+    {
+      "ts": "2026-12-10T04:48:41.979637Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 11677,
+        "output_tokens": 84,
+        "cached_tokens": 11530,
+        "cache_write_30m_tokens": 144,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002359
+    },
+    {
+      "ts": "2026-12-10T04:48:45.737845Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 12244,
+        "output_tokens": 140,
+        "cached_tokens": 11674,
+        "cache_write_30m_tokens": 567,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003991
+    },
+    {
+      "ts": "2026-12-10T04:48:48.794595Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3150,
+        "output_tokens": 30,
+        "cached_tokens": 3147,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000621
+    },
+    {
+      "ts": "2026-12-10T04:48:53.580612Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3285,
+        "output_tokens": 91,
+        "cached_tokens": 3147,
+        "cache_write_30m_tokens": 135,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001568
+    },
+    {
+      "ts": "2026-12-10T04:48:55.924182Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4810,
+        "output_tokens": 30,
+        "cached_tokens": 3282,
+        "cache_write_30m_tokens": 1525,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004447
+    },
+    {
+      "ts": "2026-12-10T04:48:59.812723Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4945,
+        "output_tokens": 115,
+        "cached_tokens": 4807,
+        "cache_write_30m_tokens": 135,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001974
+    },
+    {
+      "ts": "2026-12-10T04:49:04.721332Z",
+      "arm": "playwright_mcp",
+      "task_id": "BM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5478,
+        "output_tokens": 222,
+        "cached_tokens": 4942,
+        "cache_write_30m_tokens": 533,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004053
+    },
+    {
+      "ts": "2026-12-10T04:49:07.748507Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3106,
+        "output_tokens": 39,
+        "cached_tokens": 3103,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000706
+    },
+    {
+      "ts": "2026-12-10T04:49:10.660300Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3273,
+        "output_tokens": 75,
+        "cached_tokens": 3103,
+        "cache_write_30m_tokens": 167,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001484
+    },
+    {
+      "ts": "2026-12-10T04:49:12.950421Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3583,
+        "output_tokens": 39,
+        "cached_tokens": 3270,
+        "cache_write_30m_tokens": 310,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001498
+    },
+    {
+      "ts": "2026-12-10T04:49:15.319915Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3750,
+        "output_tokens": 75,
+        "cached_tokens": 3580,
+        "cache_write_30m_tokens": 167,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001532
+    },
+    {
+      "ts": "2026-12-10T04:49:17.967856Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4078,
+        "output_tokens": 39,
+        "cached_tokens": 3747,
+        "cache_write_30m_tokens": 328,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001591
+    },
+    {
+      "ts": "2026-12-10T04:49:20.642141Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4245,
+        "output_tokens": 75,
+        "cached_tokens": 4075,
+        "cache_write_30m_tokens": 167,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001581
+    },
+    {
+      "ts": "2026-12-10T04:49:23.503989Z",
+      "arm": "playwright_mcp",
+      "task_id": "CM2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4770,
+        "output_tokens": 73,
+        "cached_tokens": 4242,
+        "cache_write_30m_tokens": 525,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002473
+    },
+    {
+      "ts": "2026-12-10T04:49:27.086147Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3269,
+        "output_tokens": 43,
+        "cached_tokens": 3266,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000763
+    },
+    {
+      "ts": "2026-12-10T04:49:30.351875Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3478,
+        "output_tokens": 29,
+        "cached_tokens": 3266,
+        "cache_write_30m_tokens": 209,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001145
+    },
+    {
+      "ts": "2026-12-10T04:49:32.124721Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4443,
+        "output_tokens": 31,
+        "cached_tokens": 3475,
+        "cache_write_30m_tokens": 965,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003076
+    },
+    {
+      "ts": "2026-12-10T04:49:34.233338Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4684,
+        "output_tokens": 43,
+        "cached_tokens": 4440,
+        "cache_write_30m_tokens": 241,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001483
+    },
+    {
+      "ts": "2026-12-10T04:49:38.003703Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4909,
+        "output_tokens": 41,
+        "cached_tokens": 4681,
+        "cache_write_30m_tokens": 225,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001447
+    },
+    {
+      "ts": "2026-12-10T04:49:39.762276Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7030,
+        "output_tokens": 43,
+        "cached_tokens": 4906,
+        "cache_write_30m_tokens": 2121,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.006229
+    },
+    {
+      "ts": "2026-12-10T04:49:41.868171Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7239,
+        "output_tokens": 39,
+        "cached_tokens": 7027,
+        "cache_write_30m_tokens": 209,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001621
+    },
+    {
+      "ts": "2026-12-10T04:49:45.087077Z",
+      "arm": "playwright_mcp",
+      "task_id": "AM3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8052,
+        "output_tokens": 117,
+        "cached_tokens": 7236,
+        "cache_write_30m_tokens": 813,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003932
+    },
+    {
+      "ts": "2026-12-10T04:49:48.765219Z",
+      "arm": "playwright_mcp",
+      "task_id": "BX1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 2990,
+        "output_tokens": 61,
+        "cached_tokens": 2987,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000915
+    },
+    {
+      "ts": "2026-12-10T04:49:52.063173Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3220,
+        "output_tokens": 46,
+        "cached_tokens": 3217,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000788
+    },
+    {
+      "ts": "2026-12-10T04:49:54.979638Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3453,
+        "output_tokens": 36,
+        "cached_tokens": 3217,
+        "cache_write_30m_tokens": 233,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00127
+    },
+    {
+      "ts": "2026-12-10T04:49:56.471170Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3734,
+        "output_tokens": 29,
+        "cached_tokens": 3450,
+        "cache_write_30m_tokens": 281,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001344
+    },
+    {
+      "ts": "2026-12-10T04:49:58.355822Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4479,
+        "output_tokens": 46,
+        "cached_tokens": 3731,
+        "cache_write_30m_tokens": 745,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002702
+    },
+    {
+      "ts": "2026-12-10T04:50:00.587938Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4712,
+        "output_tokens": 44,
+        "cached_tokens": 4476,
+        "cache_write_30m_tokens": 233,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001476
+    },
+    {
+      "ts": "2026-12-10T04:50:03.065326Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4944,
+        "output_tokens": 46,
+        "cached_tokens": 4709,
+        "cache_write_30m_tokens": 232,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001517
+    },
+    {
+      "ts": "2026-12-10T04:50:05.089077Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5177,
+        "output_tokens": 44,
+        "cached_tokens": 4941,
+        "cache_write_30m_tokens": 233,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001523
+    },
+    {
+      "ts": "2026-12-10T04:50:08.041751Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5422,
+        "output_tokens": 46,
+        "cached_tokens": 5174,
+        "cache_write_30m_tokens": 245,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001596
+    },
+    {
+      "ts": "2026-12-10T04:50:10.929702Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5655,
+        "output_tokens": 83,
+        "cached_tokens": 5419,
+        "cache_write_30m_tokens": 233,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00196
+    },
+    {
+      "ts": "2026-12-10T04:50:14.579090Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6433,
+        "output_tokens": 120,
+        "cached_tokens": 5652,
+        "cache_write_30m_tokens": 778,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003716
+    },
+    {
+      "ts": "2026-12-10T04:50:17.505816Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3144,
+        "output_tokens": 33,
+        "cached_tokens": 3141,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00065
+    },
+    {
+      "ts": "2026-12-10T04:50:22.283210Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3284,
+        "output_tokens": 28,
+        "cached_tokens": 3141,
+        "cache_write_30m_tokens": 140,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00095
+    },
+    {
+      "ts": "2026-12-10T04:50:25.831411Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7591,
+        "output_tokens": 149,
+        "cached_tokens": 3281,
+        "cache_write_30m_tokens": 4307,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.012592
+    },
+    {
+      "ts": "2026-12-10T04:50:28.103381Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8158,
+        "output_tokens": 35,
+        "cached_tokens": 7588,
+        "cache_write_30m_tokens": 567,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002532
+    },
+    {
+      "ts": "2026-12-10T04:50:33.093100Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8315,
+        "output_tokens": 148,
+        "cached_tokens": 8155,
+        "cache_write_30m_tokens": 157,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002694
+    },
+    {
+      "ts": "2026-12-10T04:50:35.598778Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8893,
+        "output_tokens": 46,
+        "cached_tokens": 8312,
+        "cache_write_30m_tokens": 578,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002742
+    },
+    {
+      "ts": "2026-12-10T04:50:40.972117Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 9081,
+        "output_tokens": 148,
+        "cached_tokens": 8890,
+        "cache_write_30m_tokens": 188,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002845
+    },
+    {
+      "ts": "2026-12-10T04:50:43.112752Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 9650,
+        "output_tokens": 36,
+        "cached_tokens": 9078,
+        "cache_write_30m_tokens": 569,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002696
+    },
+    {
+      "ts": "2026-12-10T04:50:48.212957Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 9805,
+        "output_tokens": 148,
+        "cached_tokens": 9647,
+        "cache_write_30m_tokens": 155,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002838
+    },
+    {
+      "ts": "2026-12-10T04:50:51.740745Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 10362,
+        "output_tokens": 117,
+        "cached_tokens": 9802,
+        "cache_write_30m_tokens": 557,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003549
+    },
+    {
+      "ts": "2026-12-10T04:50:57.184768Z",
+      "arm": "playwright_mcp",
+      "task_id": "BL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 10651,
+        "output_tokens": 250,
+        "cached_tokens": 10359,
+        "cache_write_30m_tokens": 289,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004264
+    },
+    {
+      "ts": "2026-12-10T04:51:00.326406Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3223,
+        "output_tokens": 39,
+        "cached_tokens": 3220,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000718
+    },
+    {
+      "ts": "2026-12-10T04:51:03.391164Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3438,
+        "output_tokens": 30,
+        "cached_tokens": 3220,
+        "cache_write_30m_tokens": 215,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001166
+    },
+    {
+      "ts": "2026-12-10T04:51:05.060283Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3652,
+        "output_tokens": 44,
+        "cached_tokens": 3435,
+        "cache_write_30m_tokens": 214,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001325
+    },
+    {
+      "ts": "2026-12-10T04:51:07.372263Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3857,
+        "output_tokens": 39,
+        "cached_tokens": 3649,
+        "cache_write_30m_tokens": 205,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001273
+    },
+    {
+      "ts": "2026-12-10T04:51:09.832551Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4074,
+        "output_tokens": 44,
+        "cached_tokens": 3854,
+        "cache_write_30m_tokens": 217,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001374
+    },
+    {
+      "ts": "2026-12-10T04:51:12.537035Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4295,
+        "output_tokens": 46,
+        "cached_tokens": 4071,
+        "cache_write_30m_tokens": 221,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001426
+    },
+    {
+      "ts": "2026-12-10T04:51:14.709442Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4535,
+        "output_tokens": 44,
+        "cached_tokens": 4292,
+        "cache_write_30m_tokens": 240,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001475
+    },
+    {
+      "ts": "2026-12-10T04:51:17.481166Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4867,
+        "output_tokens": 41,
+        "cached_tokens": 4532,
+        "cache_write_30m_tokens": 332,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001699
+    },
+    {
+      "ts": "2026-12-10T04:51:19.909723Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5093,
+        "output_tokens": 44,
+        "cached_tokens": 4864,
+        "cache_write_30m_tokens": 226,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001497
+    },
+    {
+      "ts": "2026-12-10T04:51:22.664762Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5326,
+        "output_tokens": 42,
+        "cached_tokens": 5090,
+        "cache_write_30m_tokens": 233,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001518
+    },
+    {
+      "ts": "2026-12-10T04:51:25.106982Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5553,
+        "output_tokens": 44,
+        "cached_tokens": 5323,
+        "cache_write_30m_tokens": 227,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001546
+    },
+    {
+      "ts": "2026-12-10T04:51:27.800581Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5784,
+        "output_tokens": 40,
+        "cached_tokens": 5550,
+        "cache_write_30m_tokens": 231,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001539
+    },
+    {
+      "ts": "2026-12-10T04:51:30.357605Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6006,
+        "output_tokens": 44,
+        "cached_tokens": 5781,
+        "cache_write_30m_tokens": 222,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001579
+    },
+    {
+      "ts": "2026-12-10T04:51:33.867706Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6205,
+        "output_tokens": 131,
+        "cached_tokens": 6003,
+        "cache_write_30m_tokens": 199,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002414
+    },
+    {
+      "ts": "2026-12-10T04:51:37.577935Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6538,
+        "output_tokens": 123,
+        "cached_tokens": 6202,
+        "cache_write_30m_tokens": 333,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002689
+    },
+    {
+      "ts": "2026-12-10T04:51:40.851663Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3105,
+        "output_tokens": 37,
+        "cached_tokens": 3102,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000686
+    },
+    {
+      "ts": "2026-12-10T04:51:46.434053Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3318,
+        "output_tokens": 31,
+        "cached_tokens": 3102,
+        "cache_write_30m_tokens": 213,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001159
+    },
+    {
+      "ts": "2026-12-10T04:51:48.049289Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3511,
+        "output_tokens": 38,
+        "cached_tokens": 3315,
+        "cache_write_30m_tokens": 193,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.0012
+    },
+    {
+      "ts": "2026-12-10T04:51:50.383441Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3675,
+        "output_tokens": 32,
+        "cached_tokens": 3508,
+        "cache_write_30m_tokens": 164,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001087
+    },
+    {
+      "ts": "2026-12-10T04:51:53.035392Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4201,
+        "output_tokens": 30,
+        "cached_tokens": 3672,
+        "cache_write_30m_tokens": 526,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001988
+    },
+    {
+      "ts": "2026-12-10T04:51:54.617935Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4372,
+        "output_tokens": 37,
+        "cached_tokens": 4198,
+        "cache_write_30m_tokens": 171,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001223
+    },
+    {
+      "ts": "2026-12-10T04:51:56.588199Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4533,
+        "output_tokens": 32,
+        "cached_tokens": 4369,
+        "cache_write_30m_tokens": 161,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001165
+    },
+    {
+      "ts": "2026-12-10T04:51:59.644270Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5135,
+        "output_tokens": 47,
+        "cached_tokens": 4530,
+        "cache_write_30m_tokens": 602,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002434
+    },
+    {
+      "ts": "2026-12-10T04:52:02.180802Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5386,
+        "output_tokens": 71,
+        "cached_tokens": 5132,
+        "cache_write_30m_tokens": 251,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001857
+    },
+    {
+      "ts": "2026-12-10T04:52:05.640458Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6141,
+        "output_tokens": 48,
+        "cached_tokens": 5383,
+        "cache_write_30m_tokens": 755,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002912
+    },
+    {
+      "ts": "2026-12-10T04:52:08.231220Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6396,
+        "output_tokens": 71,
+        "cached_tokens": 6138,
+        "cache_write_30m_tokens": 255,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001967
+    },
+    {
+      "ts": "2026-12-10T04:52:11.653913Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7195,
+        "output_tokens": 37,
+        "cached_tokens": 6393,
+        "cache_write_30m_tokens": 799,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003013
+    },
+    {
+      "ts": "2026-12-10T04:52:14.178947Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7412,
+        "output_tokens": 71,
+        "cached_tokens": 7192,
+        "cache_write_30m_tokens": 217,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001978
+    },
+    {
+      "ts": "2026-12-10T04:52:19.127774Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8196,
+        "output_tokens": 131,
+        "cached_tokens": 7409,
+        "cache_write_30m_tokens": 784,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004017
+    },
+    {
+      "ts": "2026-12-10T04:52:22.760041Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL1",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8585,
+        "output_tokens": 137,
+        "cached_tokens": 8193,
+        "cache_write_30m_tokens": 389,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003168
+    },
+    {
+      "ts": "2026-12-10T04:52:26.156195Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3177,
+        "output_tokens": 31,
+        "cached_tokens": 3174,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000633
+    },
+    {
+      "ts": "2026-12-10T04:52:30.992200Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3320,
+        "output_tokens": 32,
+        "cached_tokens": 3174,
+        "cache_write_30m_tokens": 143,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001001
+    },
+    {
+      "ts": "2026-12-10T04:52:33.102655Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7962,
+        "output_tokens": 31,
+        "cached_tokens": 3317,
+        "cache_write_30m_tokens": 4642,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.012253
+    },
+    {
+      "ts": "2026-12-10T04:52:35.937402Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8107,
+        "output_tokens": 81,
+        "cached_tokens": 7959,
+        "cache_write_30m_tokens": 145,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001974
+    },
+    {
+      "ts": "2026-12-10T04:52:38.293109Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8724,
+        "output_tokens": 31,
+        "cached_tokens": 8104,
+        "cache_write_30m_tokens": 617,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002669
+    },
+    {
+      "ts": "2026-12-10T04:52:42.023400Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8867,
+        "output_tokens": 81,
+        "cached_tokens": 8721,
+        "cache_write_30m_tokens": 143,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002046
+    },
+    {
+      "ts": "2026-12-10T04:52:44.475969Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 9338,
+        "output_tokens": 31,
+        "cached_tokens": 8864,
+        "cache_write_30m_tokens": 471,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00238
+    },
+    {
+      "ts": "2026-12-10T04:52:47.422547Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 9482,
+        "output_tokens": 81,
+        "cached_tokens": 9335,
+        "cache_write_30m_tokens": 144,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00211
+    },
+    {
+      "ts": "2026-12-10T04:52:52.246359Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 9908,
+        "output_tokens": 206,
+        "cached_tokens": 9479,
+        "cache_write_30m_tokens": 426,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004079
+    },
+    {
+      "ts": "2026-12-10T04:52:55.283401Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3267,
+        "output_tokens": 32,
+        "cached_tokens": 3264,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000652
+    },
+    {
+      "ts": "2026-12-10T04:52:57.959744Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3405,
+        "output_tokens": 29,
+        "cached_tokens": 3264,
+        "cache_write_30m_tokens": 138,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000967
+    },
+    {
+      "ts": "2026-12-10T04:52:59.709085Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5266,
+        "output_tokens": 30,
+        "cached_tokens": 3402,
+        "cache_write_30m_tokens": 1861,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.005299
+    },
+    {
+      "ts": "2026-12-10T04:53:01.274408Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6272,
+        "output_tokens": 36,
+        "cached_tokens": 5263,
+        "cache_write_30m_tokens": 1006,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003407
+    },
+    {
+      "ts": "2026-12-10T04:53:04.298167Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6422,
+        "output_tokens": 29,
+        "cached_tokens": 6269,
+        "cache_write_30m_tokens": 150,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001298
+    },
+    {
+      "ts": "2026-12-10T04:53:06.211916Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7321,
+        "output_tokens": 42,
+        "cached_tokens": 6419,
+        "cache_write_30m_tokens": 899,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003315
+    },
+    {
+      "ts": "2026-12-10T04:53:07.991033Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7492,
+        "output_tokens": 29,
+        "cached_tokens": 7318,
+        "cache_write_30m_tokens": 171,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001455
+    },
+    {
+      "ts": "2026-12-10T04:53:09.665233Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8286,
+        "output_tokens": 35,
+        "cached_tokens": 7489,
+        "cache_write_30m_tokens": 794,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00309
+    },
+    {
+      "ts": "2026-12-10T04:53:11.840029Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8433,
+        "output_tokens": 29,
+        "cached_tokens": 8283,
+        "cache_write_30m_tokens": 147,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001492
+    },
+    {
+      "ts": "2026-12-10T04:53:13.818806Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 9671,
+        "output_tokens": 36,
+        "cached_tokens": 8430,
+        "cache_write_30m_tokens": 1238,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004304
+    },
+    {
+      "ts": "2026-12-10T04:53:15.863856Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 9821,
+        "output_tokens": 29,
+        "cached_tokens": 9668,
+        "cache_write_30m_tokens": 150,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001638
+    },
+    {
+      "ts": "2026-12-10T04:53:19.089262Z",
+      "arm": "playwright_mcp",
+      "task_id": "CL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 11019,
+        "output_tokens": 145,
+        "cached_tokens": 9818,
+        "cache_write_30m_tokens": 1198,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.005433
+    },
+    {
+      "ts": "2026-12-10T04:53:22.403002Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3099,
+        "output_tokens": 30,
+        "cached_tokens": 3096,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000616
+    },
+    {
+      "ts": "2026-12-10T04:53:24.478667Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3286,
+        "output_tokens": 32,
+        "cached_tokens": 3096,
+        "cache_write_30m_tokens": 187,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001103
+    },
+    {
+      "ts": "2026-12-10T04:53:26.756170Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4740,
+        "output_tokens": 50,
+        "cached_tokens": 3283,
+        "cache_write_30m_tokens": 1454,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004469
+    },
+    {
+      "ts": "2026-12-10T04:53:29.483340Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4979,
+        "output_tokens": 32,
+        "cached_tokens": 4737,
+        "cache_write_30m_tokens": 239,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001397
+    },
+    {
+      "ts": "2026-12-10T04:53:32.055448Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6008,
+        "output_tokens": 30,
+        "cached_tokens": 4976,
+        "cache_write_30m_tokens": 1029,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003376
+    },
+    {
+      "ts": "2026-12-10T04:53:34.229201Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6145,
+        "output_tokens": 32,
+        "cached_tokens": 6005,
+        "cache_write_30m_tokens": 137,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001269
+    },
+    {
+      "ts": "2026-12-10T04:53:36.169712Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6870,
+        "output_tokens": 32,
+        "cached_tokens": 6142,
+        "cache_write_30m_tokens": 725,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002753
+    },
+    {
+      "ts": "2026-12-10T04:53:40.354686Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7056,
+        "output_tokens": 32,
+        "cached_tokens": 6867,
+        "cache_write_30m_tokens": 186,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001478
+    },
+    {
+      "ts": "2026-12-10T04:53:44.133661Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 10559,
+        "output_tokens": 151,
+        "cached_tokens": 7053,
+        "cache_write_30m_tokens": 3503,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.010979
+    },
+    {
+      "ts": "2026-12-10T04:53:48.329302Z",
+      "arm": "playwright_mcp",
+      "task_id": "DL2",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 11394,
+        "output_tokens": 167,
+        "cached_tokens": 10556,
+        "cache_write_30m_tokens": 835,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.004819
+    },
+    {
+      "ts": "2026-12-10T04:53:51.464676Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3268,
+        "output_tokens": 33,
+        "cached_tokens": 3265,
+        "cache_write_30m_tokens": 0,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.000663
+    },
+    {
+      "ts": "2026-12-10T04:53:54.120366Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3460,
+        "output_tokens": 30,
+        "cached_tokens": 3265,
+        "cache_write_30m_tokens": 192,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001113
+    },
+    {
+      "ts": "2026-12-10T04:53:55.724703Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 3733,
+        "output_tokens": 29,
+        "cached_tokens": 3457,
+        "cache_write_30m_tokens": 273,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001324
+    },
+    {
+      "ts": "2026-12-10T04:53:57.341765Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4751,
+        "output_tokens": 34,
+        "cached_tokens": 3730,
+        "cache_write_30m_tokens": 1018,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.003264
+    },
+    {
+      "ts": "2026-12-10T04:53:59.956937Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 4947,
+        "output_tokens": 71,
+        "cached_tokens": 4748,
+        "cache_write_30m_tokens": 196,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001681
+    },
+    {
+      "ts": "2026-12-10T04:54:02.128011Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5243,
+        "output_tokens": 34,
+        "cached_tokens": 4944,
+        "cache_write_30m_tokens": 296,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.00158
+    },
+    {
+      "ts": "2026-12-10T04:54:04.665796Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5440,
+        "output_tokens": 71,
+        "cached_tokens": 5240,
+        "cache_write_30m_tokens": 197,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001733
+    },
+    {
+      "ts": "2026-12-10T04:54:06.912711Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5737,
+        "output_tokens": 45,
+        "cached_tokens": 5437,
+        "cache_write_30m_tokens": 297,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001742
+    },
+    {
+      "ts": "2026-12-10T04:54:08.992793Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 5961,
+        "output_tokens": 30,
+        "cached_tokens": 5734,
+        "cache_write_30m_tokens": 224,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001439
+    },
+    {
+      "ts": "2026-12-10T04:54:10.784532Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6660,
+        "output_tokens": 42,
+        "cached_tokens": 5958,
+        "cache_write_30m_tokens": 699,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002769
+    },
+    {
+      "ts": "2026-12-10T04:54:12.661888Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 6876,
+        "output_tokens": 30,
+        "cached_tokens": 6657,
+        "cache_write_30m_tokens": 216,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001512
+    },
+    {
+      "ts": "2026-12-10T04:54:14.462135Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7168,
+        "output_tokens": 46,
+        "cached_tokens": 6873,
+        "cache_write_30m_tokens": 292,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001883
+    },
+    {
+      "ts": "2026-12-10T04:54:16.098516Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7397,
+        "output_tokens": 29,
+        "cached_tokens": 7165,
+        "cache_write_30m_tokens": 229,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.001585
+    },
+    {
+      "ts": "2026-12-10T04:54:18.204476Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 7932,
+        "output_tokens": 68,
+        "cached_tokens": 7394,
+        "cache_write_30m_tokens": 535,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002763
+    },
+    {
+      "ts": "2026-12-10T04:54:22.149322Z",
+      "arm": "playwright_mcp",
+      "task_id": "AL3",
+      "model": "gpt-6.1-sol",
+      "usage": {
+        "input_tokens": 8112,
+        "output_tokens": 154,
+        "cached_tokens": 7929,
+        "cache_write_30m_tokens": 180,
+        "cache_write_12h_tokens": 0
+      },
+      "usd": 0.002789
+    }
+  ]
+}

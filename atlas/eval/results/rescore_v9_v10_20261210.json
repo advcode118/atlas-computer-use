@@ -1,0 +1,138 @@
+{
+  "v9": {
+    "playwright_mcp": {
+      "raw_sha256": "0102af7d539cd5b89782073d5022e20d1f9ed3aa9d144b170b1350c46b11959a",
+      "passes": {
+        "0": {
+          "before": 23,
+          "pages_only": 24,
+          "strict": 24,
+          "wrong": 0
+        },
+        "1": {
+          "before": 24,
+          "pages_only": 24,
+          "strict": 24,
+          "wrong": 0
+        }
+      },
+      "changes": [
+        {
+          "task": "CL1",
+          "pass": 0,
+          "before": false,
+          "pages_only": true,
+          "strict": true,
+          "pages_added": 4
+        }
+      ]
+    },
+    "browser_use": {
+      "raw_sha256": "189781505f7f1a8e6cbc1971b21f60455740eb98455e246c88e07e9296b174a1",
+      "passes": {
+        "0": {
+          "before": 24,
+          "pages_only": 24,
+          "strict": 24,
+          "wrong": 0
+        },
+        "1": {
+          "before": 24,
+          "pages_only": 24,
+          "strict": 24,
+          "wrong": 0
+        }
+      },
+      "changes": []
+    },
+    "compass": {
+      "raw_sha256": "eef567d53d71813969ad18eb37f32a19c2be838f33bc15a44d7028645e8d9c01",
+      "passes": {
+        "0": {
+          "before": 24,
+          "pages_only": 24,
+          "strict": 24,
+          "wrong": 0
+        },
+        "1": {
+          "before": 24,
+          "pages_only": 24,
+          "strict": 24,
+          "wrong": 0
+        }
+      },
+      "changes": []
+    }
+  },
+  "v10": {
+    "playwright_mcp": {
+      "raw_sha256": "b7e35bf1f6e4cc3e7091655ea75c46253c5d5beb30dcdebd651aa3c7daddb9c4",
+      "passes": {
+        "0": {
+          "before": 21,
+          "pages_only": 22,
+          "strict": 21,
+          "wrong": 0
+        },
+        "1": {
+          "before": 21,
+          "pages_only": 22,
+          "strict": 21,
+          "wrong": 0
+        }
+      },
+      "changes": [
+        {
+          "task": "AN1",
+          "pass": 0,
+          "before": true,
+          "pages_only": true,
+          "strict": false,
+          "pages_added": 0
+        },
+        {
+          "task": "DL2",
+          "pass": 0,
+          "before": false,
+          "pages_only": true,
+          "strict": true,
+          "pages_added": 2
+        },
+        {
+          "task": "AN1",
+          "pass": 1,
+          "before": true,
+          "pages_only": true,
+          "strict": false,
+          "pages_added": 0
+        },
+        {
+          "task": "DL2",
+          "pass": 1,
+          "before": false,
+          "pages_only": true,
+          "strict": true,
+          "pages_added": 3
+        }
+      ]
+    },
+    "compass": {
+      "raw_sha256": "e27917b0843ea971438856466ed4c5a3c00c63a618c0188a3fde8980954655a0",
+      "passes": {
+        "0": {
+          "before": 23,
+          "pages_only": 23,
+          "strict": 23,
+          "wrong": 0
+        },
+        "1": {
+          "before": 23,
+          "pages_only": 23,
+          "strict": 23,
+          "wrong": 0
+        }
+      },
+      "changes": []
+    }
+  }
+}

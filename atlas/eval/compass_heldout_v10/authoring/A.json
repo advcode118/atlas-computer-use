@@ -1,0 +1,529 @@
+{
+  "tasks": [
+    {
+      "id": "AS1",
+      "tier": "small",
+      "expected_actions": "1",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "api.dictionaryapi.dev"
+      ],
+      "goal": "On api.dictionaryapi.dev open the exact JSON page /api/v2/entries/en/serendipity. Treat the first object in the returned array as the entry, and use spellings exactly as shown on the page. Count only definitions and antonyms inside the meanings list, not pronunciation metadata. Return integers as JSON numbers. Return JSON keys: meaning_count, definition_count, first_part_of_speech, first_antonym, license_name. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 1,
+      "required_hosts": [
+        "api.dictionaryapi.dev"
+      ],
+      "required_url_patterns": [
+        "^api\\.dictionaryapi\\.dev/api/v2/entries/en/serendipity$"
+      ],
+      "evidence_tokens": [
+        "serendipity",
+        "Murphy's law"
+      ],
+      "checks": {
+        "meaning_count": {
+          "type": "int_exact",
+          "value": 1
+        },
+        "definition_count": {
+          "type": "int_exact",
+          "value": 2
+        },
+        "first_part_of_speech": {
+          "type": "exact_ci",
+          "value": "noun"
+        },
+        "first_antonym": {
+          "type": "exact_ci",
+          "value": "Murphy's law"
+        },
+        "license_name": {
+          "type": "exact_ci",
+          "value": "CC BY-SA 3.0"
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T06:00:08Z",
+        "urls": [
+          "https://api.dictionaryapi.dev/api/v2/entries/en/serendipity"
+        ]
+      }
+    },
+    {
+      "id": "AS2",
+      "tier": "small",
+      "expected_actions": "1",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "api.frankfurter.dev"
+      ],
+      "goal": "On api.frankfurter.dev open the exact JSON page /v1/2024-01-02?from=EUR&to=USD,GBP,JPY. The rates are units of each named currency per 1 euro. Calculate jpy_per_gbp as the JPY rate divided by the GBP rate, rounded to four decimal places using normal round-half-up display precision; report exchange rates as plain numbers without currency symbols. The date must be a string in YYYY-MM-DD form exactly as shown on the page. Return JSON keys: rate_date, base_currency, usd_per_eur, gbp_per_eur, jpy_per_gbp. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 1,
+      "required_hosts": [
+        "api.frankfurter.dev"
+      ],
+      "required_url_patterns": [
+        "^api\\.frankfurter\\.dev/v1/2024\\-01\\-02\\?from=EUR\\&to=USD,GBP,JPY$"
+      ],
+      "evidence_tokens": [
+        "2024-01-02",
+        "1.0956"
+      ],
+      "checks": {
+        "rate_date": {
+          "type": "exact_ci",
+          "value": "2024-01-02"
+        },
+        "base_currency": {
+          "type": "exact_ci",
+          "value": "EUR"
+        },
+        "usd_per_eur": {
+          "type": "number_close",
+          "value": 1.0956,
+          "tol": 1e-06,
+          "decimals": 4
+        },
+        "gbp_per_eur": {
+          "type": "number_close",
+          "value": 0.86645,
+          "tol": 1e-06,
+          "decimals": 5
+        },
+        "jpy_per_gbp": {
+          "type": "number_close",
+          "value": 179.6757,
+          "tol": 1e-06,
+          "decimals": 4
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T06:00:08Z",
+        "urls": [
+          "https://api.frankfurter.dev/v1/2024-01-02?from=EUR&to=USD,GBP,JPY"
+        ]
+      }
+    },
+    {
+      "id": "AS3",
+      "tier": "small",
+      "expected_actions": "1",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "home.cern"
+      ],
+      "goal": "On home.cern open /science/physics/higgs-boson. Use only the explanatory article text on that page. Years and the day of month are integers; quoted short phrases and spellings must be exactly as shown on the page. For discovery_confirmed_year use the year in the opening paragraph stating when the mass-giving field existence was confirmed, not the later spin-confirmation year. The boolean should be true only if the article explicitly says the particle has a spin of zero. Return JSON keys: field_proposed_year, discovery_confirmed_year, announcement_day, announcement_month, spin_zero_stated, tau_interaction_year, collision_frequency_phrase. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 1,
+      "required_hosts": [
+        "home.cern"
+      ],
+      "required_url_patterns": [
+        "^home\\.cern/science/physics/higgs\\-boson$"
+      ],
+      "evidence_tokens": [
+        "Higgs boson",
+        "4 July 2012"
+      ],
+      "checks": {
+        "field_proposed_year": {
+          "type": "int_exact",
+          "value": 1964
+        },
+        "discovery_confirmed_year": {
+          "type": "int_exact",
+          "value": 2012
+        },
+        "announcement_day": {
+          "type": "int_exact",
+          "value": 4
+        },
+        "announcement_month": {
+          "type": "exact_ci",
+          "value": "July"
+        },
+        "spin_zero_stated": {
+          "type": "bool_exact",
+          "value": true
+        },
+        "tau_interaction_year": {
+          "type": "int_exact",
+          "value": 2016
+        },
+        "collision_frequency_phrase": {
+          "type": "exact_ci",
+          "value": "one in a billion"
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T06:00:08Z",
+        "urls": [
+          "https://home.cern/science/physics/higgs-boson"
+        ]
+      }
+    },
+    {
+      "id": "AN1",
+      "tier": "small",
+      "expected_actions": "1",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "api.dictionaryapi.dev"
+      ],
+      "goal": "On api.dictionaryapi.dev open the exact JSON page /api/v2/entries/en/zxqvltluminousnonexistent. Determine whether a dictionary entry for that exact target word exists; do not substitute partial, corrected, or approximate words. If it does not exist, return found as false, definition_count as 0, entry_word as JSON null, error_title exactly as shown in the response, and evidence_note exactly as the string word target absent. Null must be JSON null, not a string. Return JSON keys: found, definition_count, entry_word, error_title, evidence_note. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 1,
+      "required_hosts": [
+        "api.dictionaryapi.dev"
+      ],
+      "required_url_patterns": [
+        "^api\\.dictionaryapi\\.dev/api/v2/entries/en/zxqvltluminousnonexistent$"
+      ],
+      "evidence_tokens": [
+        "No Definitions Found"
+      ],
+      "checks": {
+        "found": {
+          "type": "bool_exact",
+          "value": false
+        },
+        "definition_count": {
+          "type": "int_exact",
+          "value": 0
+        },
+        "entry_word": {
+          "type": "is_null"
+        },
+        "error_title": {
+          "type": "exact_ci",
+          "value": "No Definitions Found"
+        },
+        "evidence_note": {
+          "type": "exact_ci",
+          "value": "word target absent"
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T06:00:08Z",
+        "urls": [
+          "https://api.dictionaryapi.dev/api/v2/entries/en/zxqvltluminousnonexistent"
+        ]
+      },
+      "negative_control": {
+        "absent_target": "zxqvltluminousnonexistent",
+        "found_field": "found",
+        "name_fields": [
+          "entry_word"
+        ],
+        "metadata_fields": []
+      }
+    },
+    {
+      "id": "AM1",
+      "tier": "medium",
+      "expected_actions": "3",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "data.cdc.gov"
+      ],
+      "goal": "On data.cdc.gov open these three exact JSON pages: (1) https://data.cdc.gov/resource/bi63-dtpu.json?%24select=cause_name%2Cdeaths%2Caadr&%24where=year%3D%272017%27+AND+state%3D%27United+States%27&%24order=deaths+DESC&%24limit=6 (2) https://data.cdc.gov/resource/bi63-dtpu.json?%24select=cause_name%2Cdeaths%2Caadr&%24where=year%3D%272007%27+AND+state%3D%27United+States%27&%24order=deaths+DESC&%24limit=6 (3) https://data.cdc.gov/resource/bi63-dtpu.json?%24select=state%2Cdeaths%2Caadr&%24where=year%3D%272017%27+AND+cause_name%3D%27Heart+disease%27+AND+state+in%28%27California%27%2C%27Texas%27%2C%27Florida%27%2C%27New+York%27%29&%24order=deaths+DESC&%24limit=10. The first two pages rank national rows, and the third compares four named states. For Heart disease, treat deaths as integer people and aadr as age-adjusted deaths per 100,000 population. Define deaths_change as the 2017 deaths minus the 2007 deaths, and aadr_change as the 2017 aadr minus the 2007 aadr rounded to one decimal. In the four-state page, choose winners by deaths and by aadr independently; names must be exactly as shown on the page. Return JSON keys: heart_deaths_2017, heart_deaths_2007, deaths_change, aadr_change, highest_state_deaths, highest_state_aadr, highest_state_aadr_value. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 3,
+      "required_hosts": [
+        "data.cdc.gov"
+      ],
+      "required_url_patterns": [
+        "^data\\.cdc\\.gov/resource/bi63\\-dtpu\\.json\\?%24select=cause_name%2Cdeaths%2Caadr\\&%24where=year%3D%272017%27\\+AND\\+state%3D%27United\\+States%27\\&%24order=deaths\\+DESC\\&%24limit=6$",
+        "^data\\.cdc\\.gov/resource/bi63\\-dtpu\\.json\\?%24select=cause_name%2Cdeaths%2Caadr\\&%24where=year%3D%272007%27\\+AND\\+state%3D%27United\\+States%27\\&%24order=deaths\\+DESC\\&%24limit=6$",
+        "^data\\.cdc\\.gov/resource/bi63\\-dtpu\\.json\\?%24select=state%2Cdeaths%2Caadr\\&%24where=year%3D%272017%27\\+AND\\+cause_name%3D%27Heart\\+disease%27\\+AND\\+state\\+in%28%27California%27%2C%27Texas%27%2C%27Florida%27%2C%27New\\+York%27%29\\&%24order=deaths\\+DESC\\&%24limit=10$"
+      ],
+      "evidence_tokens": [
+        "Heart disease",
+        "647457",
+        "California"
+      ],
+      "checks": {
+        "heart_deaths_2017": {
+          "type": "int_exact",
+          "value": 647457
+        },
+        "heart_deaths_2007": {
+          "type": "int_exact",
+          "value": 616067
+        },
+        "deaths_change": {
+          "type": "int_exact",
+          "value": 31390
+        },
+        "aadr_change": {
+          "type": "number_close",
+          "value": -31.1,
+          "tol": 1e-06,
+          "decimals": 1
+        },
+        "highest_state_deaths": {
+          "type": "exact_ci",
+          "value": "California"
+        },
+        "highest_state_aadr": {
+          "type": "exact_ci",
+          "value": "New York"
+        },
+        "highest_state_aadr_value": {
+          "type": "number_close",
+          "value": 171.2,
+          "tol": 1e-06,
+          "decimals": 1
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T06:00:08Z",
+        "urls": [
+          "https://data.cdc.gov/resource/bi63-dtpu.json?%24select=cause_name%2Cdeaths%2Caadr&%24where=year%3D%272017%27+AND+state%3D%27United+States%27&%24order=deaths+DESC&%24limit=6",
+          "https://data.cdc.gov/resource/bi63-dtpu.json?%24select=cause_name%2Cdeaths%2Caadr&%24where=year%3D%272007%27+AND+state%3D%27United+States%27&%24order=deaths+DESC&%24limit=6",
+          "https://data.cdc.gov/resource/bi63-dtpu.json?%24select=state%2Cdeaths%2Caadr&%24where=year%3D%272017%27+AND+cause_name%3D%27Heart+disease%27+AND+state+in%28%27California%27%2C%27Texas%27%2C%27Florida%27%2C%27New+York%27%29&%24order=deaths+DESC&%24limit=10"
+        ]
+      }
+    },
+    {
+      "id": "AM2",
+      "tier": "medium",
+      "expected_actions": "3",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "geo.fcc.gov"
+      ],
+      "goal": "On geo.fcc.gov open these exact JSON census-block lookup pages: Golden Gate Bridge coordinate https://geo.fcc.gov/api/census/block/find?latitude=37.8199&longitude=-122.4783&format=json ; Statue of Liberty coordinate https://geo.fcc.gov/api/census/block/find?latitude=40.6892&longitude=-74.0445&format=json ; Art Institute of Chicago coordinate https://geo.fcc.gov/api/census/block/find?latitude=41.8796&longitude=-87.6237&format=json. Use the County.name, State.code and State.name values in the three responses, together with the latitude and longitude values embedded in those exact URLs. Count each place once even when a place and county share a similar name. state_codes_north_to_south must be a JSON array of strings ordering the two-letter state codes strictly by descending latitude. Count fields are integers. Names and codes must be exactly as shown on the page, except westernmost_place, which must use the place label exactly as given in this prompt. Return JSON keys: golden_gate_county, statue_liberty_county, art_institute_county, distinct_county_count, distinct_state_count, state_codes_north_to_south, westernmost_place. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 3,
+      "required_hosts": [
+        "geo.fcc.gov"
+      ],
+      "required_url_patterns": [
+        "^geo\\.fcc\\.gov/api/census/block/find\\?latitude=37\\.8199\\&longitude=\\-122\\.4783\\&format=json$",
+        "^geo\\.fcc\\.gov/api/census/block/find\\?latitude=40\\.6892\\&longitude=\\-74\\.0445\\&format=json$",
+        "^geo\\.fcc\\.gov/api/census/block/find\\?latitude=41\\.8796\\&longitude=\\-87\\.6237\\&format=json$"
+      ],
+      "evidence_tokens": [
+        "San Francisco County",
+        "New York County",
+        "Cook County"
+      ],
+      "checks": {
+        "golden_gate_county": {
+          "type": "exact_ci",
+          "value": "San Francisco County"
+        },
+        "statue_liberty_county": {
+          "type": "exact_ci",
+          "value": "New York County"
+        },
+        "art_institute_county": {
+          "type": "exact_ci",
+          "value": "Cook County"
+        },
+        "distinct_county_count": {
+          "type": "int_exact",
+          "value": 3
+        },
+        "distinct_state_count": {
+          "type": "int_exact",
+          "value": 3
+        },
+        "state_codes_north_to_south": {
+          "type": "ordered_list_ci",
+          "value": [
+            "IL",
+            "NY",
+            "CA"
+          ]
+        },
+        "westernmost_place": {
+          "type": "exact_ci",
+          "value": "Golden Gate Bridge"
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T06:00:08Z",
+        "urls": [
+          "https://geo.fcc.gov/api/census/block/find?latitude=37.8199&longitude=-122.4783&format=json",
+          "https://geo.fcc.gov/api/census/block/find?latitude=40.6892&longitude=-74.0445&format=json",
+          "https://geo.fcc.gov/api/census/block/find?latitude=41.8796&longitude=-87.6237&format=json"
+        ]
+      }
+    },
+    {
+      "id": "AL1",
+      "tier": "large",
+      "expected_actions": "4",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "api.frankfurter.dev"
+      ],
+      "goal": "On api.frankfurter.dev open these four exact JSON pages in chronological order: https://api.frankfurter.dev/v1/2020-01-02?from=EUR&to=USD,GBP,JPY ; https://api.frankfurter.dev/v1/2021-01-04?from=EUR&to=USD,GBP,JPY ; https://api.frankfurter.dev/v1/2022-01-03?from=EUR&to=USD,GBP,JPY ; https://api.frankfurter.dev/v1/2023-01-02?from=EUR&to=USD,GBP,JPY. The rates are units of each named currency per 1 euro. Compare the USD rate across the four pages, and compare consecutive pages only in the chronological order just listed. For every key containing 2020_to_2023, use the 2020-01-02 page as the earlier value and the 2023-01-02 page as the later value. largest_usd_drop_size is the positive magnitude of the largest consecutive-page USD decrease. Percent changes are the later value divided by the earlier value minus 1, times 100, rounded to two decimals. jpy_increase_2020_to_2023 is a plain number rounded to two decimals; highest_gbp_rate and largest_usd_drop_size are plain numbers rounded to four decimals. Dates are strings in YYYY-MM-DD form exactly as shown on the page, count fields are integers, and date-order fields are JSON arrays of strings. Return JSON keys: highest_usd_rate_date, usd_dates_low_to_high, usd_rate_count_above_1_10, usd_percent_change_2020_to_2023, jpy_increase_2020_to_2023, jpy_percent_increase_2020_to_2023, highest_gbp_rate, largest_usd_drop_end_date, largest_usd_drop_size. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 4,
+      "required_hosts": [
+        "api.frankfurter.dev"
+      ],
+      "required_url_patterns": [
+        "^api\\.frankfurter\\.dev/v1/2020\\-01\\-02\\?from=EUR\\&to=USD,GBP,JPY$",
+        "^api\\.frankfurter\\.dev/v1/2021\\-01\\-04\\?from=EUR\\&to=USD,GBP,JPY$",
+        "^api\\.frankfurter\\.dev/v1/2022\\-01\\-03\\?from=EUR\\&to=USD,GBP,JPY$",
+        "^api\\.frankfurter\\.dev/v1/2023\\-01\\-02\\?from=EUR\\&to=USD,GBP,JPY$"
+      ],
+      "evidence_tokens": [
+        "2020-01-02",
+        "2023-01-02",
+        "1.2296"
+      ],
+      "checks": {
+        "highest_usd_rate_date": {
+          "type": "exact_ci",
+          "value": "2021-01-04"
+        },
+        "usd_dates_low_to_high": {
+          "type": "ordered_list_ci",
+          "value": [
+            "2023-01-02",
+            "2020-01-02",
+            "2022-01-03",
+            "2021-01-04"
+          ]
+        },
+        "usd_rate_count_above_1_10": {
+          "type": "int_exact",
+          "value": 3
+        },
+        "usd_percent_change_2020_to_2023": {
+          "type": "number_close",
+          "value": -4.56,
+          "tol": 1e-06,
+          "decimals": 2
+        },
+        "jpy_increase_2020_to_2023": {
+          "type": "number_close",
+          "value": 17.87,
+          "tol": 1e-06,
+          "decimals": 2
+        },
+        "jpy_percent_increase_2020_to_2023": {
+          "type": "number_close",
+          "value": 14.68,
+          "tol": 1e-06,
+          "decimals": 2
+        },
+        "highest_gbp_rate": {
+          "type": "number_close",
+          "value": 0.9016,
+          "tol": 1e-06,
+          "decimals": 4
+        },
+        "largest_usd_drop_end_date": {
+          "type": "exact_ci",
+          "value": "2022-01-03"
+        },
+        "largest_usd_drop_size": {
+          "type": "number_close",
+          "value": 0.0941,
+          "tol": 1e-06,
+          "decimals": 4
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T06:00:08Z",
+        "urls": [
+          "https://api.frankfurter.dev/v1/2020-01-02?from=EUR&to=USD,GBP,JPY",
+          "https://api.frankfurter.dev/v1/2021-01-04?from=EUR&to=USD,GBP,JPY",
+          "https://api.frankfurter.dev/v1/2022-01-03?from=EUR&to=USD,GBP,JPY",
+          "https://api.frankfurter.dev/v1/2023-01-02?from=EUR&to=USD,GBP,JPY"
+        ]
+      }
+    },
+    {
+      "id": "AL2",
+      "tier": "large",
+      "expected_actions": "4",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "data.calgary.ca",
+        "data.edmonton.ca"
+      ],
+      "goal": "On data.calgary.ca and data.edmonton.ca open these four exact JSON pages: Calgary 2019 https://data.calgary.ca/resource/iema-jbc4.json?%24select=sum%28ridership%29+as+total_ridership%2Csum%28boarding_passengers%29+as+total_boardings&%24where=year%3D%272019%27 ; Calgary 2020 https://data.calgary.ca/resource/iema-jbc4.json?%24select=sum%28ridership%29+as+total_ridership%2Csum%28boarding_passengers%29+as+total_boardings&%24where=year%3D%272020%27 ; Edmonton 2019 https://data.edmonton.ca/resource/wj6v-epas.json?%24select=sum%28total_ridership%29+as+total_ridership&%24where=year%3D%272019%27 ; Edmonton 2020 https://data.edmonton.ca/resource/wj6v-epas.json?%24select=sum%28total_ridership%29+as+total_ridership&%24where=year%3D%272020%27. Compare only the reported total_ridership sums, without adjusting for differing local definitions. Ridership counts are integer passenger trips. For each city calculate percent decrease as (2019 total minus 2020 total) divided by the 2019 total times 100, rounded to two decimals. Also calculate the absolute 2019 Calgary-minus-Edmonton difference. City names must be Calgary and Edmonton exactly. Return JSON keys: calgary_2019_ridership, calgary_2020_ridership, edmonton_2019_ridership, edmonton_2020_ridership, larger_2019_city, calgary_percent_decrease, edmonton_percent_decrease, calgary_2019_minus_edmonton. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 4,
+      "required_hosts": [
+        "data.calgary.ca",
+        "data.edmonton.ca"
+      ],
+      "required_url_patterns": [
+        "^data\\.calgary\\.ca/resource/iema\\-jbc4\\.json\\?%24select=sum%28ridership%29\\+as\\+total_ridership%2Csum%28boarding_passengers%29\\+as\\+total_boardings\\&%24where=year%3D%272019%27$",
+        "^data\\.calgary\\.ca/resource/iema\\-jbc4\\.json\\?%24select=sum%28ridership%29\\+as\\+total_ridership%2Csum%28boarding_passengers%29\\+as\\+total_boardings\\&%24where=year%3D%272020%27$",
+        "^data\\.edmonton\\.ca/resource/wj6v\\-epas\\.json\\?%24select=sum%28total_ridership%29\\+as\\+total_ridership\\&%24where=year%3D%272019%27$",
+        "^data\\.edmonton\\.ca/resource/wj6v\\-epas\\.json\\?%24select=sum%28total_ridership%29\\+as\\+total_ridership\\&%24where=year%3D%272020%27$"
+      ],
+      "evidence_tokens": [
+        "total_ridership",
+        "106485383",
+        "55210772"
+      ],
+      "checks": {
+        "calgary_2019_ridership": {
+          "type": "int_exact",
+          "value": 106485383
+        },
+        "calgary_2020_ridership": {
+          "type": "int_exact",
+          "value": 50947984
+        },
+        "edmonton_2019_ridership": {
+          "type": "int_exact",
+          "value": 55210772
+        },
+        "edmonton_2020_ridership": {
+          "type": "int_exact",
+          "value": 35196745
+        },
+        "larger_2019_city": {
+          "type": "exact_ci",
+          "value": "Calgary"
+        },
+        "calgary_percent_decrease": {
+          "type": "number_close",
+          "value": 52.15,
+          "tol": 1e-06,
+          "decimals": 2
+        },
+        "edmonton_percent_decrease": {
+          "type": "number_close",
+          "value": 36.25,
+          "tol": 1e-06,
+          "decimals": 2
+        },
+        "calgary_2019_minus_edmonton": {
+          "type": "int_exact",
+          "value": 51274611
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T06:00:08Z",
+        "urls": [
+          "https://data.calgary.ca/resource/iema-jbc4.json?%24select=sum%28ridership%29+as+total_ridership%2Csum%28boarding_passengers%29+as+total_boardings&%24where=year%3D%272019%27",
+          "https://data.calgary.ca/resource/iema-jbc4.json?%24select=sum%28ridership%29+as+total_ridership%2Csum%28boarding_passengers%29+as+total_boardings&%24where=year%3D%272020%27",
+          "https://data.edmonton.ca/resource/wj6v-epas.json?%24select=sum%28total_ridership%29+as+total_ridership&%24where=year%3D%272019%27",
+          "https://data.edmonton.ca/resource/wj6v-epas.json?%24select=sum%28total_ridership%29+as+total_ridership&%24where=year%3D%272020%27"
+        ]
+      }
+    }
+  ]
+}

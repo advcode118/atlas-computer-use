@@ -1,0 +1,653 @@
+{
+  "tasks": [
+    {
+      "id": "CS1",
+      "tier": "small",
+      "expected_actions": "1",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "www.ns.nl"
+      ],
+      "goal": "On www.ns.nl open https://www.ns.nl/en/about-ns/learning-about-ns/history . Expand the accordion sections named The first Dutch train, A network that connects the Netherlands, War, cooperation and reconstruction, The rise of the car and a new railway plan, and Corporatisation and focus on core tasks. Use only facts shown in those sections. Years are integer years. Copy names exactly as shown, but for the first company omit the parenthetical abbreviation HIJSM. The locomotive list preserves the order in the sentence. Return JSON keys: first_company_year, first_company_name, first_line_opening_year, first_locomotives, network_mostly_in_place_year, ns_cooperation_year, official_merger_year, last_steam_locomotive_year, corporatisation_year. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 1,
+      "required_hosts": [
+        "www.ns.nl"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?ns\\.nl/en/about\\-ns/learning\\-about\\-ns/history/?(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "History of NS",
+        "The first Dutch train"
+      ],
+      "checks": {
+        "first_company_year": {
+          "type": "int_exact",
+          "value": 1837
+        },
+        "first_company_name": {
+          "type": "exact_ci",
+          "value": "Hollandsche IJzeren Spoorweg Maatschappij"
+        },
+        "first_line_opening_year": {
+          "type": "int_exact",
+          "value": 1839
+        },
+        "first_locomotives": {
+          "type": "ordered_list_ci",
+          "value": [
+            "De Arend",
+            "De Snelheid"
+          ]
+        },
+        "network_mostly_in_place_year": {
+          "type": "int_exact",
+          "value": 1900
+        },
+        "ns_cooperation_year": {
+          "type": "int_exact",
+          "value": 1917
+        },
+        "official_merger_year": {
+          "type": "int_exact",
+          "value": 1937
+        },
+        "last_steam_locomotive_year": {
+          "type": "int_exact",
+          "value": 1958
+        },
+        "corporatisation_year": {
+          "type": "int_exact",
+          "value": 1995
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T05:49:40Z",
+        "urls": [
+          "https://www.ns.nl/en/about-ns/learning-about-ns/history"
+        ]
+      }
+    },
+    {
+      "id": "CS2",
+      "tier": "small",
+      "expected_actions": "1",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "collection.sciencemuseumgroup.org.uk"
+      ],
+      "goal": "On collection.sciencemuseumgroup.org.uk open https://collection.sciencemuseumgroup.org.uk/objects/co205767/steam-locomotive-no-1-locomotion-stockton-darlington-railway . Use the Made field, designer field, and Details panel. Copy strings exactly as shown. The object type answer is the lowercase type field. overall_first_measurement_mm is the first integer before mm in the overall Measurements entry, overall_mass_kg is the integer before kg in that same entry, and material_count counts the linked material names in the Materials field. Return JSON keys: object_number, made_year, made_place, designer, overall_first_measurement_mm, overall_mass_kg, object_type, material_count. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 1,
+      "required_hosts": [
+        "collection.sciencemuseumgroup.org.uk"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?collection\\.sciencemuseumgroup\\.org\\.uk/objects/co205767/steam\\-locomotive\\-no\\-1\\-locomotion\\-stockton\\-darlington\\-railway/?(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "1978-7010",
+        "Locomotives and Rolling Stock"
+      ],
+      "checks": {
+        "object_number": {
+          "type": "exact_ci",
+          "value": "1978-7010"
+        },
+        "made_year": {
+          "type": "int_exact",
+          "value": 1825
+        },
+        "made_place": {
+          "type": "exact_ci",
+          "value": "Newcastle upon Tyne"
+        },
+        "designer": {
+          "type": "exact_ci",
+          "value": "George Stephenson"
+        },
+        "overall_first_measurement_mm": {
+          "type": "int_exact",
+          "value": 8179
+        },
+        "overall_mass_kg": {
+          "type": "int_exact",
+          "value": 6500
+        },
+        "object_type": {
+          "type": "exact_ci",
+          "value": "steam locomotive"
+        },
+        "material_count": {
+          "type": "int_exact",
+          "value": 4
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T05:49:40Z",
+        "urls": [
+          "https://collection.sciencemuseumgroup.org.uk/objects/co205767/steam-locomotive-no-1-locomotion-stockton-darlington-railway"
+        ]
+      }
+    },
+    {
+      "id": "CM1",
+      "tier": "medium",
+      "expected_actions": "2",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "www.rijksmuseum.nl"
+      ],
+      "goal": "On www.rijksmuseum.nl open these two object pages: https://www.rijksmuseum.nl/en/collection/object/Joseph-Telling-his-Dreams--012801784a722a40791728005bf66acb and https://www.rijksmuseum.nl/en/collection/object/Portrait-of-an-Artist--477e7dd0c3f4c6a250d0ffdb2c5a7d54 . Use each page's title, Object number, Creation painter, Dating, and Physical description as shown. Both Dating values are single years; creation_year_difference is the portrait year minus the Joseph year. Copy spelling and capitalization exactly as shown, including Dutch physical descriptions. oil_on_canvas_object_number is the object number of the page whose physical description is exactly oil on canvas. Return JSON keys: joseph_object_number, portrait_object_number, joseph_dating_year, portrait_dating_year, creation_year_difference, earlier_work_title, portrait_maker, joseph_physical_description, portrait_physical_description, oil_on_canvas_object_number. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 2,
+      "required_hosts": [
+        "www.rijksmuseum.nl"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?rijksmuseum\\.nl/en/collection/object/Joseph\\-Telling\\-his\\-Dreams\\-\\-012801784a722a40791728005bf66acb/?(?:\\?.*)?$",
+        "^(?:www\\.)?rijksmuseum\\.nl/en/collection/object/Portrait\\-of\\-an\\-Artist\\-\\-477e7dd0c3f4c6a250d0ffdb2c5a7d54/?(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Object number",
+        "SK-A-3477",
+        "SK-A-1479"
+      ],
+      "checks": {
+        "joseph_object_number": {
+          "type": "exact_ci",
+          "value": "SK-A-3477"
+        },
+        "portrait_object_number": {
+          "type": "exact_ci",
+          "value": "SK-A-1479"
+        },
+        "joseph_dating_year": {
+          "type": "int_exact",
+          "value": 1633
+        },
+        "portrait_dating_year": {
+          "type": "int_exact",
+          "value": 1655
+        },
+        "creation_year_difference": {
+          "type": "int_exact",
+          "value": 22
+        },
+        "earlier_work_title": {
+          "type": "exact_ci",
+          "value": "Joseph Telling his Dreams"
+        },
+        "portrait_maker": {
+          "type": "exact_ci",
+          "value": "Gerard van Honthorst"
+        },
+        "joseph_physical_description": {
+          "type": "exact_ci",
+          "value": "olieverf op papier op karton"
+        },
+        "portrait_physical_description": {
+          "type": "exact_ci",
+          "value": "oil on canvas"
+        },
+        "oil_on_canvas_object_number": {
+          "type": "exact_ci",
+          "value": "SK-A-1479"
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T05:49:40Z",
+        "urls": [
+          "https://www.rijksmuseum.nl/en/collection/object/Joseph-Telling-his-Dreams--012801784a722a40791728005bf66acb",
+          "https://www.rijksmuseum.nl/en/collection/object/Portrait-of-an-Artist--477e7dd0c3f4c6a250d0ffdb2c5a7d54"
+        ]
+      }
+    },
+    {
+      "id": "CM2",
+      "tier": "medium",
+      "expected_actions": "3",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "www.planetary.org"
+      ],
+      "goal": "On www.planetary.org open these three pages: https://www.planetary.org/space-missions/voyager , https://www.planetary.org/space-missions/cassini , and https://www.planetary.org/space-missions/every-jupiter-mission . Use only the article text on those pages. Years and counts are integers; voyager_radio_dish_meters is a one-decimal number. cassini_transit_years is its orbit year minus its launch year, galileo_transit_years is its Jupiter orbit insertion year minus its launch year, and transit_year_difference is the absolute difference between those two calculated year spans. Return JSON keys: voyager_spacecraft_count, voyager2_neptune_year, voyager1_saturn_year, voyager_radio_dish_meters, voyager_instruments_each, cassini_launch_year, cassini_orbit_year, cassini_years_in_system, cassini_named_moons, cassini_transit_years, galileo_launch_year, galileo_orbit_insertion_year, galileo_transit_years, transit_year_difference. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 3,
+      "required_hosts": [
+        "www.planetary.org"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?planetary\\.org/space\\-missions/voyager/?(?:\\?.*)?$",
+        "^(?:www\\.)?planetary\\.org/space\\-missions/cassini/?(?:\\?.*)?$",
+        "^(?:www\\.)?planetary\\.org/space\\-missions/every\\-jupiter\\-mission/?(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "The Voyager missions",
+        "What was Cassini?",
+        "Galileo"
+      ],
+      "checks": {
+        "voyager_spacecraft_count": {
+          "type": "int_exact",
+          "value": 2
+        },
+        "voyager2_neptune_year": {
+          "type": "int_exact",
+          "value": 1989
+        },
+        "voyager1_saturn_year": {
+          "type": "int_exact",
+          "value": 1980
+        },
+        "voyager_radio_dish_meters": {
+          "type": "number_close",
+          "value": 3.7,
+          "tol": 1e-06,
+          "decimals": 1
+        },
+        "voyager_instruments_each": {
+          "type": "int_exact",
+          "value": 11
+        },
+        "cassini_launch_year": {
+          "type": "int_exact",
+          "value": 1997
+        },
+        "cassini_orbit_year": {
+          "type": "int_exact",
+          "value": 2004
+        },
+        "cassini_years_in_system": {
+          "type": "int_exact",
+          "value": 13
+        },
+        "cassini_named_moons": {
+          "type": "int_exact",
+          "value": 6
+        },
+        "cassini_transit_years": {
+          "type": "int_exact",
+          "value": 7
+        },
+        "galileo_launch_year": {
+          "type": "int_exact",
+          "value": 1989
+        },
+        "galileo_orbit_insertion_year": {
+          "type": "int_exact",
+          "value": 1995
+        },
+        "galileo_transit_years": {
+          "type": "int_exact",
+          "value": 6
+        },
+        "transit_year_difference": {
+          "type": "int_exact",
+          "value": 1
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T05:49:40Z",
+        "urls": [
+          "https://www.planetary.org/space-missions/voyager",
+          "https://www.planetary.org/space-missions/cassini",
+          "https://www.planetary.org/space-missions/every-jupiter-mission"
+        ]
+      }
+    },
+    {
+      "id": "CM3",
+      "tier": "medium",
+      "expected_actions": "2",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "packagist.org"
+      ],
+      "goal": "On packagist.org open https://packagist.org/packages/monolog/monolog and https://packagist.org/packages/phpunit/phpunit . On the first page expand the release details for monolog/monolog 2.8.0; on the second expand phpunit/phpunit 9.6.12. Use the package-level license shown on each package page and the UTC date part (yyyy-mm-dd) of each selected release timestamp. Copy php constraints exactly as shown after php:. A require count counts every list entry under Requires, including php and extension entries, and excludes Requires (Dev), Suggests, Provides, Conflicts, and Replaces. require_count_difference and release_day_difference are absolute differences. later_release_package is the vendor/package name of the later selected release. Return JSON keys: monolog_license, phpunit_license, monolog_release_date, phpunit_release_date, monolog_php_constraint, phpunit_php_constraint, monolog_require_count, phpunit_require_count, require_count_difference, release_day_difference, later_release_package. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 2,
+      "required_hosts": [
+        "packagist.org"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?packagist\\.org/packages/monolog/monolog/?(?:\\?.*)?$",
+        "^(?:www\\.)?packagist\\.org/packages/phpunit/phpunit/?(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "requires",
+        "MIT",
+        "BSD-3-Clause"
+      ],
+      "checks": {
+        "monolog_license": {
+          "type": "exact_ci",
+          "value": "MIT"
+        },
+        "phpunit_license": {
+          "type": "exact_ci",
+          "value": "BSD-3-Clause"
+        },
+        "monolog_release_date": {
+          "type": "exact_ci",
+          "value": "2022-07-24"
+        },
+        "phpunit_release_date": {
+          "type": "exact_ci",
+          "value": "2023-09-12"
+        },
+        "monolog_php_constraint": {
+          "type": "exact_ci",
+          "value": ">=7.2"
+        },
+        "phpunit_php_constraint": {
+          "type": "exact_ci",
+          "value": ">=7.3"
+        },
+        "monolog_require_count": {
+          "type": "int_exact",
+          "value": 2
+        },
+        "phpunit_require_count": {
+          "type": "int_exact",
+          "value": 27
+        },
+        "require_count_difference": {
+          "type": "int_exact",
+          "value": 25
+        },
+        "release_day_difference": {
+          "type": "int_exact",
+          "value": 415
+        },
+        "later_release_package": {
+          "type": "exact_ci",
+          "value": "phpunit/phpunit"
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T05:49:40Z",
+        "urls": [
+          "https://packagist.org/packages/monolog/monolog",
+          "https://packagist.org/packages/phpunit/phpunit"
+        ]
+      }
+    },
+    {
+      "id": "CL1",
+      "tier": "large",
+      "expected_actions": "4",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "www.ns.nl",
+        "grupo.renfe.com",
+        "collection.sciencemuseumgroup.org.uk"
+      ],
+      "goal": "Open these four pages: the NS history page https://www.ns.nl/en/about-ns/learning-about-ns/history (expand the historical accordion sections as needed), the Renfe history page https://grupo.renfe.com/es/en/discover-renfe/about-us/our-history , the Science Museum Group object page https://collection.sciencemuseumgroup.org.uk/objects/co205767/steam-locomotive-no-1-locomotion-stockton-darlington-railway , and https://collection.sciencemuseumgroup.org.uk/objects/co26704/rocket-locomotive . Use only facts shown on those pages. Years are integer years. renfe_minus_ns_merger_years is the RENFE creation year minus the year the two Dutch companies officially merged into NS. rocket_minus_locomotion_years is the Rocket make year minus the Locomotion make year. For combined_locomotive_mass_kg, add the integer kg value in the overall Measurements entry on each object page, treating Rocket's parenthetical estimated mass as its numeric value. Copy designer names exactly as shown. Return JSON keys: dutch_first_line_year, dutch_official_merger_year, renfe_creation_year, renfe_minus_ns_merger_years, ave_inauguration_year, renfe_infrastructure_independence_year, locomotion_make_year, rocket_make_year, rocket_minus_locomotion_years, locomotion_designer, rocket_designer, combined_locomotive_mass_kg. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 4,
+      "required_hosts": [
+        "www.ns.nl",
+        "grupo.renfe.com",
+        "collection.sciencemuseumgroup.org.uk"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?ns\\.nl/en/about\\-ns/learning\\-about\\-ns/history/?(?:\\?.*)?$",
+        "^(?:www\\.)?grupo\\.renfe\\.com/es/en/discover\\-renfe/about\\-us/our\\-history/?(?:\\?.*)?$",
+        "^(?:www\\.)?collection\\.sciencemuseumgroup\\.org\\.uk/objects/co205767/steam\\-locomotive\\-no\\-1\\-locomotion\\-stockton\\-darlington\\-railway/?(?:\\?.*)?$",
+        "^(?:www\\.)?collection\\.sciencemuseumgroup\\.org\\.uk/objects/co26704/rocket\\-locomotive/?(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "History of NS",
+        "Our history",
+        "1862-5"
+      ],
+      "checks": {
+        "dutch_first_line_year": {
+          "type": "int_exact",
+          "value": 1839
+        },
+        "dutch_official_merger_year": {
+          "type": "int_exact",
+          "value": 1937
+        },
+        "renfe_creation_year": {
+          "type": "int_exact",
+          "value": 1941
+        },
+        "renfe_minus_ns_merger_years": {
+          "type": "int_exact",
+          "value": 4
+        },
+        "ave_inauguration_year": {
+          "type": "int_exact",
+          "value": 1992
+        },
+        "renfe_infrastructure_independence_year": {
+          "type": "int_exact",
+          "value": 2005
+        },
+        "locomotion_make_year": {
+          "type": "int_exact",
+          "value": 1825
+        },
+        "rocket_make_year": {
+          "type": "int_exact",
+          "value": 1829
+        },
+        "rocket_minus_locomotion_years": {
+          "type": "int_exact",
+          "value": 4
+        },
+        "locomotion_designer": {
+          "type": "exact_ci",
+          "value": "George Stephenson"
+        },
+        "rocket_designer": {
+          "type": "exact_ci",
+          "value": "Robert Stephenson"
+        },
+        "combined_locomotive_mass_kg": {
+          "type": "int_exact",
+          "value": 9500
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T05:49:40Z",
+        "urls": [
+          "https://www.ns.nl/en/about-ns/learning-about-ns/history",
+          "https://grupo.renfe.com/es/en/discover-renfe/about-us/our-history",
+          "https://collection.sciencemuseumgroup.org.uk/objects/co205767/steam-locomotive-no-1-locomotion-stockton-darlington-railway",
+          "https://collection.sciencemuseumgroup.org.uk/objects/co26704/rocket-locomotive"
+        ]
+      }
+    },
+    {
+      "id": "CL2",
+      "tier": "large",
+      "expected_actions": "4",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "packagist.org"
+      ],
+      "goal": "On packagist.org open these four package pages: https://packagist.org/packages/monolog/monolog , https://packagist.org/packages/guzzlehttp/guzzle , https://packagist.org/packages/symfony/console , and https://packagist.org/packages/phpunit/phpunit . Expand exactly these release details: monolog/monolog 2.9.0, guzzlehttp/guzzle 7.8.0, symfony/console v6.3.4, and phpunit/phpunit 9.6.13. Use each package-level license shown on its page and the UTC date part (yyyy-mm-dd) of each selected release timestamp. A require count counts every list entry under Requires, including php and extension entries, and excludes Requires (Dev), Suggests, Provides, Conflicts, and Replaces. ordered_release_packages lists vendor/package names in ascending release datetime order. earliest_to_latest_days is the calendar-day difference between the earliest and latest release dates. Count a package in php7_allowing_package_count when its php constraint visibly has a PHP 7 lower bound or a ^7 branch; do not count a lower bound of PHP 8. august_2023_release_count means release dates from 2023-08-01 through 2023-08-31 inclusive. Return JSON keys: ordered_release_packages, earliest_release_date, latest_release_date, earliest_to_latest_days, total_require_count, highest_require_count, highest_require_count_package, august_2023_release_count, php7_allowing_package_count, mit_license_count, distinct_license_count. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 4,
+      "required_hosts": [
+        "packagist.org"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?packagist\\.org/packages/monolog/monolog/?(?:\\?.*)?$",
+        "^(?:www\\.)?packagist\\.org/packages/guzzlehttp/guzzle/?(?:\\?.*)?$",
+        "^(?:www\\.)?packagist\\.org/packages/symfony/console/?(?:\\?.*)?$",
+        "^(?:www\\.)?packagist\\.org/packages/phpunit/phpunit/?(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "monolog/monolog",
+        "phpunit/phpunit",
+        "guzzlehttp/guzzle",
+        "symfony/console"
+      ],
+      "checks": {
+        "ordered_release_packages": {
+          "type": "ordered_list_ci",
+          "value": [
+            "monolog/monolog",
+            "symfony/console",
+            "guzzlehttp/guzzle",
+            "phpunit/phpunit"
+          ]
+        },
+        "earliest_release_date": {
+          "type": "exact_ci",
+          "value": "2023-02-05"
+        },
+        "latest_release_date": {
+          "type": "exact_ci",
+          "value": "2023-09-19"
+        },
+        "earliest_to_latest_days": {
+          "type": "int_exact",
+          "value": 226
+        },
+        "total_require_count": {
+          "type": "int_exact",
+          "value": 40
+        },
+        "highest_require_count": {
+          "type": "int_exact",
+          "value": 27
+        },
+        "highest_require_count_package": {
+          "type": "exact_ci",
+          "value": "phpunit/phpunit"
+        },
+        "august_2023_release_count": {
+          "type": "int_exact",
+          "value": 2
+        },
+        "php7_allowing_package_count": {
+          "type": "int_exact",
+          "value": 3
+        },
+        "mit_license_count": {
+          "type": "int_exact",
+          "value": 3
+        },
+        "distinct_license_count": {
+          "type": "int_exact",
+          "value": 2
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T05:49:40Z",
+        "urls": [
+          "https://packagist.org/packages/monolog/monolog",
+          "https://packagist.org/packages/guzzlehttp/guzzle",
+          "https://packagist.org/packages/symfony/console",
+          "https://packagist.org/packages/phpunit/phpunit"
+        ]
+      }
+    },
+    {
+      "id": "CL3",
+      "tier": "large",
+      "expected_actions": "4",
+      "model_compare": false,
+      "map_mode": "unmapped",
+      "sites": [
+        "www.ssb.no",
+        "www.scb.se"
+      ],
+      "goal": "Open these four pages: https://www.ssb.no/en/befolkning/statistikker/folkemengde/aar-per-1-januar/2021-02-23 , https://www.ssb.no/en/befolkning/artikler-og-publikasjoner/covid-induced-immigration-slump-sees-slowest-population-growth-since-2001 , https://www.scb.se/en/finding-statistics/statistics-by-subject-area/population-and-living-conditions/population-composition-and-development/population-statistics/pong/statistical-news/swedens-population-2020--population-changes/ , and https://www.scb.se/en/finding-statistics/statistics-by-subject-area/housing-construction-and-building/built-up-areas/localities-and-urban-areas/pong/statistical-news/localities-and-urban-areas-2020/ . For Norway's exact population, growth, net migration, and immigration use the archived annual table, not the rounded narrative figures in the article; use the article only for the 2019-to-2020 immigration decline percent and the April immigration shortfall. Integers omit thousands separators; percentages are plain integer numbers without the percent sign. sweden_minus_norway_population subtracts Norway's end-of-2020 population from Sweden's. combined_population_growth adds Norway's exact 2020 population growth and Sweden's 2020 population growth. sweden_large_locality_count is the stated count of localities with more than 100000 inhabitants. sweden_outside_locality_increase is the stated increase from 2015 to the end of 2020 in people living outside localities. Return JSON keys: norway_population_end_2020, sweden_population_end_2020, sweden_minus_norway_population, norway_population_growth, sweden_population_growth, combined_population_growth, norway_net_migration, norway_immigration, norway_immigration_decline_percent, norway_april_immigration_shortfall, sweden_urban_population_percent, sweden_large_locality_count, sweden_outside_locality_increase. Return only these keys, as one JSON object with no other text.",
+      "expected_status": "completed",
+      "min_distinct_urls": 4,
+      "required_hosts": [
+        "www.ssb.no",
+        "www.scb.se"
+      ],
+      "required_url_patterns": [
+        "^(?:www\\.)?ssb\\.no/en/befolkning/statistikker/folkemengde/aar\\-per\\-1\\-januar/2021\\-02\\-23/?(?:\\?.*)?$",
+        "^(?:www\\.)?ssb\\.no/en/befolkning/artikler\\-og\\-publikasjoner/covid\\-induced\\-immigration\\-slump\\-sees\\-slowest\\-population\\-growth\\-since\\-2001/?(?:\\?.*)?$",
+        "^(?:www\\.)?scb\\.se/en/finding\\-statistics/statistics\\-by\\-subject\\-area/population\\-and\\-living\\-conditions/population\\-composition\\-and\\-development/population\\-statistics/pong/statistical\\-news/swedens\\-population\\-2020\\-\\-population\\-changes/?(?:\\?.*)?$",
+        "^(?:www\\.)?scb\\.se/en/finding\\-statistics/statistics\\-by\\-subject\\-area/housing\\-construction\\-and\\-building/built\\-up\\-areas/localities\\-and\\-urban\\-areas/pong/statistical\\-news/localities\\-and\\-urban\\-areas\\-2020/?(?:\\?.*)?$"
+      ],
+      "evidence_tokens": [
+        "Population and population changes",
+        "Smallest population increase in 15 years",
+        "Increasing proportion of people live in urban areas"
+      ],
+      "checks": {
+        "norway_population_end_2020": {
+          "type": "int_exact",
+          "value": 5391369
+        },
+        "sweden_population_end_2020": {
+          "type": "int_exact",
+          "value": 10379295
+        },
+        "sweden_minus_norway_population": {
+          "type": "int_exact",
+          "value": 4987926
+        },
+        "norway_population_growth": {
+          "type": "int_exact",
+          "value": 23789
+        },
+        "sweden_population_growth": {
+          "type": "int_exact",
+          "value": 51706
+        },
+        "combined_population_growth": {
+          "type": "int_exact",
+          "value": 75495
+        },
+        "norway_net_migration": {
+          "type": "int_exact",
+          "value": 11327
+        },
+        "norway_immigration": {
+          "type": "int_exact",
+          "value": 38071
+        },
+        "norway_immigration_decline_percent": {
+          "type": "int_exact",
+          "value": 27
+        },
+        "norway_april_immigration_shortfall": {
+          "type": "int_exact",
+          "value": 1900
+        },
+        "sweden_urban_population_percent": {
+          "type": "int_exact",
+          "value": 88
+        },
+        "sweden_large_locality_count": {
+          "type": "int_exact",
+          "value": 10
+        },
+        "sweden_outside_locality_increase": {
+          "type": "int_exact",
+          "value": 12400
+        }
+      },
+      "live_evidence": {
+        "verified_at": "2026-12-10T05:49:40Z",
+        "urls": [
+          "https://www.ssb.no/en/befolkning/statistikker/folkemengde/aar-per-1-januar/2021-02-23",
+          "https://www.ssb.no/en/befolkning/artikler-og-publikasjoner/covid-induced-immigration-slump-sees-slowest-population-growth-since-2001",
+          "https://www.scb.se/en/finding-statistics/statistics-by-subject-area/population-and-living-conditions/population-composition-and-development/population-statistics/pong/statistical-news/swedens-population-2020--population-changes/",
+          "https://www.scb.se/en/finding-statistics/statistics-by-subject-area/housing-construction-and-building/built-up-areas/localities-and-urban-areas/pong/statistical-news/localities-and-urban-areas-2020/"
+        ]
+      }
+    }
+  ]
+}
