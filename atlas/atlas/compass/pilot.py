@@ -40,8 +40,9 @@ from .pageweb import BrowserThread, Page, Web, registrable, squash
 from .progworker import plain
 from .rendered_table import open_table_page
 from .safety import external_commit_intent
-from .table_evidence import lookup_table
+from .table_evidence import lookup_table, verified_headers
 from .table_query import parse_table_query
+from .volatility import table_drift, volatility
 
 VERSION = 1
 # The second solver starts this much later, so it reads the shared opening from the prompt cache at 1/25 of the price.
@@ -408,12 +409,24 @@ class Pilot:
             notes["plan_reuse"] = "hit"
             notes["replay_outcome"] = "no_program"
             return self._result("approval_required", None, saved["stop"], [], meter, started, notes)
+        urls = goal_urls(goal)
+        risk = max((volatility(url) for url in urls), key=("low", "medium", "high").index, default="high")
+        notes["volatility"] = risk
+        # An old exact program runs before the first look and carries an answer.
+        # Never let it preempt a navigation-only visit or a volatile route.
+        navigation_only = risk == "high" or parse_table_query(goal) is not None
+        if navigation_only:
+            saved = None
         hint = ""
         seed: Solver | None = None
         if saved:
             replay = self._replay(goal, saved, commit_approved, deadline, bool(suspicious))
             notes["replay"] = {"seconds": round(replay.seconds, 3), "error": replay.error[:300]}
             # A note only: the same checks as before still decide the status and the answer.
+            if any(volatility(p.url, p.text) == "high" for p in replay.pages):
+                replay.has_value = False
+                replay.error = "volatile page requires normal browsing"
+                navigation_only = True
             if replay.has_value and not replay.error and not differing(plain(replay.value), saved["answer"]):
                 notes["plan_reuse"] = "hit"
                 notes["replay_outcome"] = "hit"
@@ -433,12 +446,16 @@ class Pilot:
         cache: dict = {}
         first = self._first_look(goal, commit_approved, deadline, cache)
         notes["first_look_s"] = round(time.monotonic() - started, 2)
-        if self.table_lookup and not (saved or suspicious or commit_approved) and len(first) == 1:
+        if any(volatility(p.url, p.text) == "high" for p in first):
+            notes["volatility"] = "high"
+            navigation_only = True
+        if (self.table_lookup and notes["volatility"] != "high"
+                and not (saved or suspicious or commit_approved) and len(first) == 1):
             answer = self._table_answer(goal, first[0], deadline, notes, reuse=plan_reuse and self.table_replay)
             if answer is not None:
                 return self._result("completed", {"answer": answer}, None, first, meter, started, notes)
         sites = {registrable(urlsplit(p.url).hostname or "") for p in first}
-        for record in self.programs.for_sites(sites, key) if plan_reuse else ():
+        for record in self.programs.for_sites(sites, key) if plan_reuse and not navigation_only else ():
             hint += (f"\n\nA program that worked on this site for another question ({record['goal'][:300]!r}):\n"
                      f"```python\n{record['program'][:3500]}\n```")
         room = max(5000, 36000 // max(1, len(first)))
@@ -460,7 +477,7 @@ class Pilot:
             if plan_reuse and status == "approval_required":  # stopping is always safe to repeat
                 self.programs.save(key, {"version": VERSION, "goal": goal, "stop": why, "saved_at": time.time()})
             return self._result(status, None, why, pages, meter, started, notes)
-        if plan_reuse:
+        if plan_reuse and not navigation_only and not any(volatility(p.url, p.text) == "high" for p in pages):
             self.programs.save(key, {
                 "version": VERSION, "goal": goal, "program": winner.program, "answer": winner.answer,
                 "urls": list(dict.fromkeys(p.asked for p in _unique([*first, *winner.pages]))),
@@ -476,15 +493,31 @@ class Pilot:
         query = parse_table_query(goal)
         if not query or query.url != page.asked or time.monotonic() >= deadline:
             return None
-        identity = json.dumps([VERSION, query.url, query.field])
+        identity = json.dumps(["navigation-v1", query.url, query.field])
         key = "table-" + hashlib.sha256(identity.encode()).hexdigest()
         plan = self.programs.load(key) if reuse else None
+        observed = verified_headers(page)
+        if not observed or time.monotonic() >= deadline:
+            return None
+        navigation = {"route": query.url, "landmarks": [{"role": "columnheader", "label": h} for h in observed]}
         expected = None
+        drift = None
         if plan is not None:
-            headers = plan.get("headers") if isinstance(plan, dict) else None
-            if not isinstance(headers, list) or not headers or not all(isinstance(h, str) and h for h in headers):
+            if not isinstance(plan, dict) or plan.get("route") != query.url:
                 return None
-            expected = tuple(headers)
+            marks = plan.get("landmarks")
+            if not isinstance(marks, list) or not all(
+                isinstance(m, dict) and m.get("role") == "columnheader" and isinstance(m.get("label"), str)
+                for m in marks
+            ):
+                return None
+            expected = tuple(m["label"] for m in marks)
+            drift = table_drift(expected, observed, query.field)
+            notes["landmark_drift"] = drift
+            if drift == "mismatch":
+                return None
+            if drift == "partial":
+                expected = observed
         # Never guess a key from the contents of the requested row.
         column = query.key or (expected[0] if expected else None)
         if not column:
@@ -495,13 +528,18 @@ class Pilot:
             return None
         if not reuse:
             notes["table_replay"] = "direct"
-        elif expected is None:
+        elif expected is None or drift == "partial":
             try:
-                self.programs.save(key, {"headers": list(hit.headers)})
+                self.programs.save(key, navigation)
             except OSError:
                 notes["table_replay"] = "uncached"
             else:
                 notes["table_replay"] = "learned"
+            if drift == "partial":
+                # This visit repairs the navigation hint only. Require another
+                # independent read before trusting the changed layout.
+                notes.pop("table_replay", None)
+                return None
         else:
             notes.update(table_replay="hit", plan_reuse="hit", replay_outcome="table_hit")
         notes["table_evidence"] = {"key": hit.headers[0], "value": query.value, "field": query.field,

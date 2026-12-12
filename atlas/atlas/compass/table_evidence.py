@@ -5,12 +5,14 @@ answer. The original document is a conservative veto, never an answer source.
 """
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import dataclass
 from html import unescape
 
 from .pagedoc import Page, _concealed, squash
 from .pageweb import _placeholder_line
+from .volatility import volatility
 
 _MAX_INPUT_CHARS = 2_048
 _MAX_HEADER_CHARS = 512
@@ -21,6 +23,8 @@ _MAX_COLUMNS = 100
 _MAX_DATA_ROWS = 5_000
 _MAX_TOTAL_CELLS = 30_000
 _MAX_TABLE_TEXT_CHARS = 200_000
+_PRICE = re.compile(r"(?:[$\u00a3\u20ac]|[A-Z]{3} )?[0-9]+(?:[.,][0-9]{2})?")
+_STALE = re.compile(r"\b(?:obsolete|stale|expired|superseded|outdated|previous|old price|was|discontinued)\b", re.I)
 
 # Phrasing markup whose text preserves the cell's inline reading order. Anything
 # richer is outside the plain-table contract and is treated as uncertain.
@@ -242,6 +246,8 @@ def verified_headers(page: Page) -> tuple[str, ...] | None:
         return None
     if page.asked != page.url or page.hops or not page.rendered or not page.rendered_rows:
         return None
+    if volatility(page.url, page.text) == "high":
+        return None
     if len(page.html) > _MAX_HTML_CHARS:
         return None
     try:
@@ -263,6 +269,9 @@ def verified_headers(page: Page) -> tuple[str, ...] | None:
     if parsed is None:
         return None
     headers, *rows = page.rendered_rows
+    if any(not any(c.isalpha() for c in label) or any(unicodedata.category(c) == "Sc" for c in label)
+           for label in headers):
+        return None
     if parsed[0] != headers or parsed[1] != rows or any(row[-1].endswith(" |") for row in rows):
         return None
     if len(headers) > _MAX_COLUMNS or not _table_fingerprint_visible(page, headers, rows):
@@ -306,6 +315,19 @@ def lookup_table(page: Page, *, key: str, value: str, field: str,
     answer = row[field_column]
     if not answer or _placeholder_line(answer):
         return None
+    if exact_labels:
+        if _STALE.search(page.title + "\n" + page.text):
+            return None
+        if re.search(r"\b(?:price|cost|amount)\b", field_text, re.I):
+            # One money literal, not a flattened correction, range or promotion.
+            if not _PRICE.fullmatch(answer):
+                return None
+            table = next(page._root.iter("table"))
+            cell = _direct_cells(list(table.iter("tr"))[row_index + 1])[field_column]
+            if sum(any(c.isdigit() for c in text) for text in cell.itertext()) != 1:
+                return None
+            if squash(page.text) != squash(" ".join(" ".join(r) for r in page.rendered_rows)):
+                return None
     return TableHit(headers=headers, row_index=row_index, answer=answer)
 
 

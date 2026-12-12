@@ -175,6 +175,27 @@ def test_units_and_missing_rows_do_not_penalize_a_valid_layout(tmp_path, monkeyp
         tools.close()
 
 
+def test_partial_layout_change_relearns_without_returning_or_sharing_a_price(tmp_path, monkeypatch):
+    url = "https://example.org/catalog"
+    tools = tenant(tmp_path, "drift", url, replay=True)
+    goal = f"On {url}, what is the Price for Name = Blue Widget?"
+    html = "<table><tr><th>Name</th><th>Price</th></tr><tr><td>Blue Widget</td><td>$10</td></tr></table>"
+    monkeypatch.setattr("atlas.compass.verified_mcp.open_table_page", lambda *a, **kw: render_fixture(url, html))
+    try:
+        assert tools.save_skill(goal)["status"] == "saved"
+        html = html.replace("<th>Price", "<th>Brand</th><th>Price").replace("<td>$10", "<td>B</td><td>$15")
+        partial = tools.run_skill(goal)
+        assert partial["status"] == "unsure" and "answer" not in partial
+        assert tools.layouts.lookup(url, "Price") == ("Name", "Brand", "Price")
+        html = html.replace("$15", "$21")
+        assert tools.run_skill(goal)["answer"] == "$21"
+        html = html.replace("<th>Name", "<th>Maker")
+        assert tools.run_skill(goal)["status"] == "unsure"
+        assert tools.layouts.lookup(url, "Price") == ("Name", "Brand", "Price")
+    finally:
+        tools.close()
+
+
 def test_e2e_rejects_matching_price_from_the_wrong_row():
     url = "https://example.org/items"
     data = {"status": "answer", "answer": "$10", "reused": True, "implicit_key": True,

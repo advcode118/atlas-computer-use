@@ -22,6 +22,7 @@ from .rendered_table import open_table_page
 from .safety import external_commit_intent
 from .table_evidence import lookup_table, verified_headers
 from .table_query import parse_table_query
+from .volatility import table_drift, volatility
 
 
 class LayoutMemory(Protocol):
@@ -56,6 +57,8 @@ class VerifiedTools:
         query = parse_table_query(goal)
         if not query or external_commit_intent(goal) or not self._allowed(query.url):
             return unsure("Need one explicit, approved public table URL and a single lookup.")
+        if volatility(query.url) == "high":
+            return unsure("Volatile route requires normal browsing.")
         if mode == "skill" and not self.replay:
             return unsure("Replay disabled.")
         if mode == "save" and not query.key:
@@ -67,14 +70,30 @@ class VerifiedTools:
         if headers and (headers[0] != key or query.field not in headers):
             return unsure("Saved layout uses a different key or field.")
         page = open_table_page(query.url, timeout_s=12, allow_local=self.allow_local)
+        if not page or page.asked != query.url or page.url != query.url or volatility(query.url, page.text) == "high":
+            return unsure("No stable page at the requested route.")
+        if headers:
+            observed = verified_headers(page)
+            if not observed:
+                return unsure("No verified landmarks.")
+            drift = table_drift(headers, observed, query.field)
+            if drift == "mismatch":
+                self.layouts.record_check(query.url, query.field, headers, False)
+                return unsure("Landmarks changed; use normal browsing.")
+            if drift == "partial":
+                # Only teach the changed step when the original key and field
+                # still bind an unambiguous row. Do not promote or answer here.
+                rebound = lookup_table(page, key=key, value=query.value, field=query.field,
+                                       expected_headers=observed, implicit_key=query.key is None, exact_labels=True)
+                if rebound and time.monotonic() - start < 12:
+                    self.layouts.learn(query.url, query.field, observed)
+                    return unsure("Layout re-learned; verify on a fresh visit.")
+                return unsure("Cannot re-learn this layout.")
         hit = lookup_table(page, key=key, value=query.value, field=query.field, expected_headers=headers,
-                           implicit_key=query.key is None, exact_labels=True) if page else None
-        verified = hit is not None and hit.headers[0] == key
-        if headers and page:
-            # Missing rows and unreadable pages are not evidence against a shared layout.
-            observed = hit.headers if hit else verified_headers(page)
-            if verified or (observed is not None and observed != headers):
-                self.layouts.record_check(query.url, query.field, headers, verified)
+                           implicit_key=query.key is None, exact_labels=True)
+        verified = hit is not None and hit.headers[0] == key and time.monotonic() - start < 12
+        if headers and verified:
+            self.layouts.record_check(query.url, query.field, headers, True)
         status = "unsure"
         if verified:
             if mode == "save":
@@ -106,7 +125,7 @@ class VerifiedTools:
 
     def find_skill(self, url: str, field: str) -> dict[str, Any]:
         """Find the first-column key for a saved URL and field. A hint, not evidence."""
-        headers = self.layouts.lookup(url, field) if self._allowed(url) and self.replay else None
+        headers = self.layouts.lookup(url, field) if self._allowed(url) and self.replay and volatility(url) != "high" else None
         return {"status": "hint", "key": headers[0]} if headers and field in headers else unsure("No enabled skill.")
 
     def run_skill(self, goal: str) -> dict[str, Any]:

@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from .pagedoc import Page, squash
 from .pageweb import BrowserThread, Web, _context
 from .table_evidence import TableHit, lookup_table
+from .volatility import volatility
 
 # innerText and the AX tree can both include off-screen or covered text. Require every
 # text run to occupy visible space in the viewport and hit its own cell, too.
@@ -16,11 +17,20 @@ _READ = r"""() => {
       document.querySelector('dialog[open],[aria-modal=true],[role=dialog],[aria-busy=true],iframe,[style],style') ||
       document.getAnimations().length) return null;
   const table = document.querySelector('table');
+  // The table contract is native HTML with ordinary inline formatting only.
+  // Flattening an author-defined semantic subtree can invent a third value.
+  for (const el of [table, ...table.querySelectorAll('*')]) {
+    if (el.getAttributeNames().some(n => n === 'role' || n.startsWith('aria-') ||
+        ['title','inert','hidden','alt','headers'].includes(n))) return null;
+  }
+  if (table.closest('[inert],[hidden],[aria-hidden],[aria-busy],[role],[aria-label],[aria-describedby]') ||
+      document.querySelector('[role=feed i],[role=search i],[aria-live],search')) return null;
   if (table.querySelector('[headers],[aria-describedby],[aria-description],[aria-details],[aria-labelledby]') ||
       table.querySelector('th[scope]:not([scope=col i])')) return null;
   if (table.rows.length > 5001 || table.querySelectorAll('td,th').length > 30000) return null;
   const visible = document.body.innerText;
   if (visible.length > 300000) return null;
+  if ([...document.querySelectorAll('*')].some(el => el.shadowRoot)) return null;
   const rows = [];
   for (const row of table.rows) {
     const cells = [];
@@ -71,7 +81,8 @@ def _accessible_rows(tab) -> tuple[tuple[str, ...], ...] | None:
     while subtree:
         node = subtree.pop()
         name = node.get("name", {})
-        if node.get("description", {}).get("value"):
+        if (node.get("description", {}).get("value")
+                or any(p.get("name") == "roledescription" for p in node.get("properties", []))):
             return None
         if role(node) in {"table", "rowgroup"} and name.get("value"):
             return None
@@ -112,7 +123,8 @@ def capture_table(tab, response, url: str) -> Page | None:
     if len(source) > 2_000_000:
         return None
     sample = tab.evaluate(_READ)
-    if not sample or sample["url"] != url or len(sample["rows"]) < 2:
+    if (not sample or sample["url"] != url or len(sample["rows"]) < 2
+            or volatility(url, sample["visible"]) == "high"):
         return None
     rows = tuple(tuple(squash(cell) for cell in row) for row in sample["rows"])
     if _accessible_rows(tab) != rows or tab.evaluate(_READ) != sample:

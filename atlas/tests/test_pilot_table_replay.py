@@ -316,6 +316,40 @@ def test_implicit_key_form_without_a_saved_explicit_plan_uses_the_cold_solver(tm
     assert_cold_fallback(result, state)
 
 
+def test_partial_drift_teaches_only_new_landmarks_then_requires_fresh_read(tmp_path, monkeypatch):
+    live = install_live_table(monkeypatch)
+    complete, state = fake_cold_complete()
+    learn_plan(tmp_path, complete)
+    pilot = enabled_pilot(tmp_path, complete, solvers=1)
+    live["body"] = TABLE_HTML.replace(
+        "<th>Price", "<th>Color</th><th>Price").replace("<td>$", "<td>Blue</td><td>$")
+    partial = pilot.run(IMPLICIT_GREEN_GOAL)
+    assert_cold_fallback(partial, state)
+    assert partial.metadata["landmark_drift"] == "partial"
+    plan, = pilot.programs.root.glob("table-*.json")
+    text = plan.read_text(encoding="utf-8")
+    assert "columnheader" in text and "Color" in text
+    assert all(token not in text for token in ("$12", "$14", "Green Widget", "Blue Widget"))
+    live["body"] = live["body"].replace("$14", "$92")
+    current = pilot.run(IMPLICIT_GREEN_GOAL)
+    assert current.metadata["landmark_drift"] == "match"
+    assert current.result == {"answer": "$92"}
+
+
+def test_personalisation_disables_both_layout_and_legacy_program_paths(tmp_path, monkeypatch):
+    live = install_live_table(monkeypatch)
+    complete, state = fake_cold_complete()
+    pilot = enabled_pilot(tmp_path, complete, solvers=1)
+    learn_plan(tmp_path, complete)
+    pilot.programs.save(pilot.programs.key(IMPLICIT_GREEN_GOAL, False),
+                        {"program": "old", "answer": {"answer": "$14"}})
+    monkeypatch.setattr(pilot, "_replay", lambda *a: pytest.fail("legacy answer replay"))
+    live["body"] = "<h1>Your feed</h1>" + TABLE_HTML
+    result = pilot.run(IMPLICIT_GREEN_GOAL)
+    assert_cold_fallback(result, state)
+    assert result.metadata["volatility"] == "high"
+
+
 def test_a_stale_ordered_schema_does_not_hit(tmp_path, monkeypatch):
     live = install_live_table(monkeypatch)
     complete, state = fake_cold_complete()

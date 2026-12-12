@@ -151,6 +151,36 @@ def test_run_skill_answers_a_sibling_and_says_unsure_when_the_page_is_empty(tmp_
     assert trace["ok"] is True and trace["body"]["answer"] == "3"
 
 
+def test_replay_checks_landmarks_and_live_personalisation_before_read(tmp_path):
+    connector, pages, store = _connector(tmp_path)
+    url = "https://quotes.toscrape.com/tag/friendship/"
+    opened = connector.session_open(url)
+    saved = connector.save_skill(
+        session_id=opened["session_id"], name="count", intent="count quotes", inputs=[],
+        steps=[{"op": "goto", "url": url, "answer": "$99"},
+               {"op": "count", "selector": ".quote", "text": "$99"}],
+    )
+    assert "$99" not in json.dumps(store.skill(saved["skill_id"]))
+    original = pages.snapshot
+    original_count = pages.count
+    assert connector.run_skill(saved["skill_id"], {})["answer"] == "5"
+
+    def forbidden_count(*args):
+        raise AssertionError("must not read a drifted page")
+
+    pages.count = forbidden_count
+    for nodes, text, reason in [
+        ([{"role": "link", "name": "friendship"}], "5 quotes", "partial"),
+        ([{"role": "button", "name": "New"}], "5 quotes", "missing"),
+        ([], "Your feed", "volatile"),
+    ]:
+        pages.snapshot = lambda session_id: {**original(session_id), "nodes": nodes, "text": text}
+        result = connector.run_skill(saved["skill_id"], {})
+        assert result["status"] == "unsure" and reason in result["reason"]
+        assert "answer" not in result
+    pages.count = original_count
+
+
 def test_a_purchase_control_is_not_clicked(tmp_path):
     connector, pages, _store = _connector(tmp_path)
     opened = connector.session_open("https://quotes.toscrape.com/")

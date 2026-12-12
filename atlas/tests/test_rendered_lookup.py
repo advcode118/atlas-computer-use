@@ -201,6 +201,60 @@ def test_synchronously_built_table_is_read_after_render(local_site):
     assert_hit(lookup(local_site.url("/script-built")))
 
 
+def test_shuffled_rows_insertions_and_banners_on_each_visit(local_site):
+    versions = [
+        (ROWS, "", "$12", 0),
+        ((("New", "$12"), ("Bob", "$9"), ("Alice Smith", "$17")), "", "$17", 2),
+        ((("Bob", "$17"), ("Alice Smith", "$22")), "<aside>Sale: $17</aside>", "$22", 1),
+        ((("New", "$22"), ("Bob", "$9")), "", None, None),
+        ((("Alice Smith", "$31"), ("New", "$22")), "", "$31", 0),
+    ]
+
+    def respond(_):
+        rows, banner, _, _ = versions[local_site.hit_count("/catalog") - 1]
+        return 200, document(banner + table_html(rows=rows)), {}
+
+    local_site.add_route("/catalog", respond)
+    for visit, (_, banner, answer, index) in enumerate(versions, 1):
+        hit = lookup(local_site.url("/catalog"), implicit_key=True)
+        assert local_site.hit_count("/catalog") == visit
+        if answer is None:
+            assert hit is None
+        elif not banner or hit is not None:
+            assert_hit(hit, answer=answer, row_index=index)
+
+
+@pytest.mark.parametrize("body", [
+    "<h2>Archived prices: replaced by $99</h2>" + BASE_TABLE,
+    price_table("$12 now $19"),
+    price_table("$1<span>2</span><b>9</b>"),
+    BASE_TABLE.replace("<table>", '<table aria-roledescription="Last year">'),
+    BASE_TABLE.replace("Alice Smith", '<span role="deletion">Alice Smith</span>'),
+    '<main role="feed">' + BASE_TABLE + "</main>",
+    "<h2>Recommended for you</h2>" + BASE_TABLE,
+    BASE_TABLE + '<div id="lazy"></div><script>setTimeout(() => document.querySelector("tbody").'
+    'insertAdjacentHTML("afterbegin", "<tr><td>Alice Smith</td><td>$99</td></tr>"), 500)</script>',
+])
+def test_decoys_never_earn_a_verified_price_on_cold_or_warm_reads(local_site, body):
+    url = local_site.url("/products")
+    local_site.add_html("/products", document(BASE_TABLE))
+    assert_hit(lookup(url, implicit_key=True))
+    local_site.add_html("/products", document(body))
+    assert lookup(url, expected_headers=None) is None
+    assert lookup(url, implicit_key=True) is None
+
+
+@pytest.mark.parametrize("path", ["/feed", "/search", "/personalised", "/for-you"])
+def test_personalised_results_are_never_replayed(local_site, path):
+    def respond(_):
+        price = "$12" if local_site.hit_count(path) == 1 else "$87"
+        return 200, document(price_table(price)), {}
+
+    local_site.add_route(path, respond)
+    for _ in range(2):
+        assert lookup(local_site.url(path), implicit_key=True) is None
+
+
 def test_second_request_reads_the_changed_rendered_price(local_site):
     state = {"price": "$12"}
     state_lock = threading.Lock()
