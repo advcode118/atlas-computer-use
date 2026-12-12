@@ -34,6 +34,319 @@ _CONSENT = (
     "#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll, #CybotCookiebotDialogBodyButtonAccept",
 )
 _CONSENT_NAME = re.compile(r"^\s*(accept|reject|decline|allow)( all( cookies)?| cookies)\s*$", re.I)
+_MODAL_HELPERS = r"""  const AUTH = /\b(?:sign[\s-]*in|log[\s-]*in|login|password|passcode|credentials?|authenticate|authentication|sso|single[\s-]*sign[\s-]*on|magic[\s-]*link)\b|send\s+(?:me\s+)?(?:a\s+)?(?:secure\s+|magic\s+)?link|continue\s+with\s+(?:google|git\s*hub|sso)/i;
+  const norm = (x, limit = 200) => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim().slice(0, limit);
+  const visible = e => {
+    const style = getComputedStyle(e);
+    const rect = e.getBoundingClientRect();
+    return !!e.getClientRects().length && !!(rect.width || rect.height) &&
+      style.visibility !== 'hidden' && style.display !== 'none' && style.opacity !== '0';
+  };
+  const labelledText = c => {
+    const root = c.getRootNode();
+    const byId = id => typeof root.getElementById === 'function' ? root.getElementById(id) :
+      (root.querySelector ? root.querySelector('#' + CSS.escape(id)) : null);
+    return norm(c.getAttribute('aria-labelledby')).split(/\s+/)
+      .filter(Boolean).map(id => byId(id)?.textContent || '').join(' ');
+  };
+  const labels = c => [
+    c.innerText, c.value, c.getAttribute('aria-label'), labelledText(c), c.getAttribute('title'), c.getAttribute('alt'),
+  ].map(value => norm(value)).filter(Boolean);
+  const inputType = input => (input.getAttribute('type') || 'text').toLowerCase();
+  const credentialish = input => {
+    const attrs = ['name', 'id', 'autocomplete', 'aria-label', 'placeholder']
+      .map(name => input.getAttribute(name) || '').join(' ');
+    const text = [attrs, ...Array.from(input.labels || []).map(label => label.textContent)].map(value => norm(value)).join(' ');
+    return inputType(input) === 'password' ||
+      /(?:user(?:name)?|log[\s-]*in|sign[\s-]*in|pass(?:word|code)?|credential|auth|otp|one[\s-]*time[\s-]*code|verification[\s-]*code|magic[\s-]*link|sso|single[\s-]*sign[\s-]*on)/i.test(text);
+  };
+  const deepQueryAll = (root, selector) => {
+    const out = [];
+    const visit = node => {
+      if (!node || !node.querySelectorAll) return;
+      if (node instanceof Element && node.matches(selector)) out.push(node);
+      out.push(...node.querySelectorAll(selector));
+      if (node instanceof Element && node.shadowRoot) visit(node.shadowRoot);
+      for (const el of node.querySelectorAll('*')) {
+        if (el.shadowRoot) visit(el.shadowRoot);
+      }
+    };
+    visit(root);
+    return Array.from(new Set(out));
+  };
+  const deepText = root => {
+    const chunks = [];
+    const visit = node => {
+      if (!node) return;
+      if (node instanceof Element) {
+        chunks.push(node.getAttribute('aria-label'), node.getAttribute('title'));
+        if (node.shadowRoot) visit(node.shadowRoot);
+      }
+      for (const child of node.childNodes || []) {
+        if (child.nodeType === Node.TEXT_NODE) chunks.push(child.textContent);
+        else if (child instanceof Element) visit(child);
+      }
+    };
+    visit(root);
+    return chunks.map(chunk => norm(chunk, 4000)).filter(Boolean).join(' ');
+  };
+  const controlLabels = dialog => deepQueryAll(
+    dialog, 'button,[role=button],input[type=button],input[type=submit],input[type=reset],input[type=image],a[href]')
+    .flatMap(labels);
+  const accessibleNames = dialog => [
+    dialog.getAttribute('aria-label'), labelledText(dialog),
+    ...deepQueryAll(dialog, 'h1,h2,h3,h4,h5,h6,[role=heading]').map(h => h.innerText || h.textContent),
+  ].map(value => norm(value, 1000)).filter(Boolean);
+  const evidence = dialog => norm([
+    dialog.innerText, deepText(dialog), dialog.getAttribute('aria-label'), labelledText(dialog), dialog.id,
+    dialog.getAttribute('class'), ...controlLabels(dialog),
+  ].filter(Boolean).join(' '), 4000);
+  const authWall = dialog => {
+    const inputs = deepQueryAll(dialog, 'input,textarea');
+    if (inputs.some(credentialish)) return true;
+    return AUTH.test(evidence(dialog)) || accessibleNames(dialog).some(text => AUTH.test(text));
+  };
+  const nativeModal = dialog => {
+    if (dialog.tagName !== 'DIALOG' || !dialog.open) return false;
+    try { return dialog.matches(':modal'); } catch { return false; }
+  };
+  const layerBlocksCenter = (node, x, y) => {
+    if (!node || node === document.body || node === document.documentElement) return false;
+    const style = getComputedStyle(node);
+    const rect = node.getBoundingClientRect();
+    const covers = rect.left <= x && rect.right >= x && rect.top <= y && rect.bottom >= y;
+    const fullscreen = rect.width >= window.innerWidth * 0.9 && rect.height >= window.innerHeight * 0.9;
+    return covers && style.pointerEvents !== 'none' && (style.position === 'fixed' || fullscreen);
+  };
+  const contentElement = el => !el || el === document.body || el === document.documentElement ||
+    el.tagName === 'MAIN' || el.tagName === 'ARTICLE';
+  const backdropCue = el => {
+    const text = [el.id, el.getAttribute('class'), el.getAttribute('role'), el.getAttribute('aria-label')]
+      .map(value => norm(value)).join(' ');
+    return el.getAttribute('aria-hidden') === 'true' ||
+      /(?:back\s?drop|over\s?lay|scrim|underlay|veil|dimmer)/i.test(text);
+  };
+  const relatedBackdrop = (el, dialog) => {
+    if (contentElement(el) || el === dialog || dialog.contains(el) || !backdropCue(el)) return false;
+    if (el.contains(dialog)) return true;
+    for (let node = dialog; node && node !== document.body && node !== document.documentElement;
+         node = node.parentElement) {
+      if (el !== node && el.parentElement === node.parentElement) return true;
+    }
+    return false;
+  };
+  const coversViewportCenter = dialog => {
+    const x = window.innerWidth / 2;
+    const y = window.innerHeight / 2;
+    return document.elementsFromPoint(x, y).some(el => {
+      if (el === dialog || dialog.contains(el)) return true;
+      return relatedBackdrop(el, dialog) && layerBlocksCenter(el, x, y);
+    });
+  };
+  const overlayPositioned = dialog => ['fixed', 'sticky', 'absolute']
+    .includes(getComputedStyle(dialog).position);
+  const blocking = dialog => {
+    if (!visible(dialog)) return false;
+    const ariaModal = (dialog.getAttribute('aria-modal') || '').trim().toLowerCase();
+    if (ariaModal === 'false') return false;
+    if (nativeModal(dialog)) return true;
+    if (ariaModal === 'true') return true;
+    if (!overlayPositioned(dialog)) return false;
+    return coversViewportCenter(dialog);
+  };
+"""
+_DISMISS_MODAL = (r"""() => {
+  const COMMIT = /(^|[^a-z])(confirm[\s_-]*(and|&)[\s_-]*pay|confirm[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|complete[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|place[\s_-]+(my[\s_-]+)?(order|booking)|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now|(proceed|continue|go)[\s_-]+to[\s_-]+(checkout|check out|payment)|check[\s-]?out(?![\s-]*(date|day|time|from|on|in)\b)|submit[\s_-]+(order|booking|reservation|payment))([^a-z]|$)/i;
+  const COMMIT_EXACT = /^\W*(confirm|pay)\W*$/i;
+  const DESTRUCTIVE = /\b(?:delete|erase|remove|destroy|irreversible|purchase|order|payment|submit|confirm|agree|accept|book|booking|reserve|reservation|checkout|buy|pay)\b|\bcheck\s*out\b|\bcancel\s+(?:order|booking|reservation|subscription)\b/i;
+  const SAFE_EXACT = /^(?:×|✕|close|dismiss|no\s*,?\s*thanks|not\s+now|skip|maybe\s+later)[.!?…]*$/i;
+  const SAFE_QUALIFIED = /^(?:close|dismiss)(?:\s+(?:the\s+|this\s+)?(?:dialog|modal|popup|pop-up|window|message|notice|notification|newsletter|alert|offer|overlay|panel|drawer|banner|welcome))[.!?…]*$/i;
+  const AMBIGUOUS = /^(?:got\s+it|ok(?:ay)?|continue(?:\s+.*)?)[.!?…]*$/i;
+  const LEGAL = /\b(?:terms(?:\s+of\s+(?:service|use)|\s+and\s+conditions)?|privacy\s+(?:agreement|policy|notice)|legal\s+(?:consent|terms)|consent|agree(?:ment)?(?:\s+to)?|accept(?:ance)?(?:\s+of)?)\b/i;
+""" + _MODAL_HELPERS + r"""  const selector = 'dialog[open],[role=dialog i],[aria-modal=true i]';
+  const controlSelector = 'button,[role=button],a[href],input[type=button],input[type=submit],input[type=reset],input[type=image]';
+  const clearMarks = () => {
+    for (const el of deepQueryAll(document,
+      '[data-atlas-modal-dismiss],[data-atlas-modal-dialog],[data-atlas-dismiss-candidate],[data-atlas-escape-tried]')) {
+      el.removeAttribute('data-atlas-modal-dismiss');
+      el.removeAttribute('data-atlas-modal-dialog');
+      el.removeAttribute('data-atlas-dismiss-candidate');
+      el.removeAttribute('data-atlas-escape-tried');
+    }
+  };
+  clearMarks();
+  const attemptId = () => 'atlas-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  const zIndex = el => {
+    let z = null;
+    for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
+      const value = Number.parseFloat(getComputedStyle(node).zIndex);
+      if (Number.isFinite(value)) z = z === null ? value : Math.max(z, value);
+    }
+    return z ?? 0;
+  };
+  const compareOrder = (a, b) => {
+    const aTop = nativeModal(a);
+    const bTop = nativeModal(b);
+    if (aTop !== bTop) return aTop ? 1 : -1;
+    const z = zIndex(a) - zIndex(b);
+    if (z) return z;
+    const position = a.compareDocumentPosition(b);
+    if (position & Node.DOCUMENT_POSITION_FOLLOWING) return -1;
+    if (position & Node.DOCUMENT_POSITION_PRECEDING) return 1;
+    return 0;
+  };
+  const visibleDialogs = Array.from(new Set(deepQueryAll(document, selector))).filter(visible);
+  const nativeModalCount = deepQueryAll(document, 'dialog[open]').filter(nativeModal).length;
+  const dialogs = visibleDialogs.filter(blocking);
+  if (dialogs.some(authWall)) return {action: 'none', auth: true};
+  if (!dialogs.length) return {action: 'none', auth: false};
+  const ordered = dialogs.slice().sort((a, b) => compareOrder(b, a));
+  const topmost = ordered[0];
+  const unsafeNames = control => labels(control)
+    .some(name => COMMIT.test(name) || COMMIT_EXACT.test(name) || DESTRUCTIVE.test(name));
+  const ambiguousNames = control => labels(control).some(name => AMBIGUOUS.test(name));
+  const safeName = control => {
+    const safe = name => SAFE_EXACT.test(name) || SAFE_QUALIFIED.test(name);
+    const visibleName = norm(control.innerText || control.value);
+    if (visibleName) return safe(visibleName) ? visibleName : null;
+    return labels(control).find(safe) || null;
+  };
+  const controlsFor = dialog => Array.from(dialog.querySelectorAll(controlSelector));
+  const legal = dialog => LEGAL.test(evidence(dialog));
+  const unsafeActivation = c => {
+    if (c.tagName !== 'BUTTON') return true;
+    const type = (c.type || 'submit').toLowerCase();
+    if (type === 'button') return false;
+    const form = c.form;
+    if (!form) return c.hasAttribute('form') || type === 'reset';
+    if (type !== 'submit') return true;
+    if (!c.closest('dialog')) return true;
+    if (c.hasAttribute('formmethod'))
+      return (c.getAttribute('formmethod') || '').toLowerCase() !== 'dialog';
+    return (form.method || '').toLowerCase() !== 'dialog';
+  };
+  if (topmost && !legal(topmost)) {
+    for (const control of controlsFor(topmost)) {
+      if (control.closest(selector) !== topmost) continue;
+      if (!visible(control) || control.hasAttribute('disabled') || control.getAttribute('aria-disabled') === 'true') continue;
+      const names = labels(control);
+      const safe = safeName(control);
+      if (!names.length || unsafeNames(control) || ambiguousNames(control)) continue;
+      if (!safe || unsafeActivation(control)) continue;
+      const attempt = attemptId();
+      control.setAttribute('data-atlas-modal-dismiss', attempt);
+      control.setAttribute('data-atlas-overlay-clicked', 'control');
+      topmost.setAttribute('data-atlas-modal-dialog', attempt);
+      topmost.setAttribute('data-atlas-overlay-clicked', 'dialog');
+      return {action: 'click', label: safe, attempt};
+    }
+  }
+  if (topmost && nativeModal(topmost) && nativeModalCount <= 1 && !legal(topmost)) {
+    const controls = deepQueryAll(topmost, controlSelector);
+    if (!controls.some(control => unsafeNames(control) || ambiguousNames(control))) {
+      const attempt = attemptId();
+      topmost.setAttribute('data-atlas-modal-dialog', attempt);
+      topmost.setAttribute('data-atlas-overlay-clicked', 'dialog');
+      return {action: 'escape', attempt};
+    }
+  }
+  return {action: 'none', auth: false};
+}""")
+_DISMISSAL_GONE = (r"""attempt => {
+""" + _MODAL_HELPERS + r"""  const dialog = deepQueryAll(document, '[data-atlas-modal-dialog="' + attempt + '"]')[0];
+  return !dialog || !visible(dialog);
+}""")
+_AUTH_WALL_PRESENT = (r"""() => {
+  const selector = 'dialog[open],[role=dialog i],[aria-modal=true i]';
+""" + _MODAL_HELPERS + r"""  return Array.from(new Set(deepQueryAll(document, selector))).filter(visible).filter(blocking).some(authWall);
+}""")
+_CLEAR_MODAL_MARKERS = (r"""() => {
+""" + _MODAL_HELPERS + r"""  for (const el of deepQueryAll(document,
+    '[data-atlas-modal-dismiss],[data-atlas-modal-dialog],[data-atlas-dismiss-candidate],[data-atlas-escape-tried]')) {
+    el.removeAttribute('data-atlas-modal-dismiss');
+    el.removeAttribute('data-atlas-modal-dialog');
+    el.removeAttribute('data-atlas-dismiss-candidate');
+    el.removeAttribute('data-atlas-escape-tried');
+  }
+}""")
+_CONSENT_SCOPE_HELPERS = r"""
+  const consentHardBoundary = el => !el || el === document.body || el === document.documentElement ||
+    el.matches('main,article,[role=main],#app,#root,#__next,#__nuxt,[data-app],[data-app-root],[data-reactroot]');
+  const consentText = el => norm(el.textContent || el.innerText || '', 2001);
+  const compactConsent = el => consentText(el).length <= 1500;
+  const consentPageSection = el => {
+    if (el.matches('main,article,section,footer,header,nav,aside')) return true;
+    const role = (el.getAttribute('role') || '').toLowerCase();
+    if (/^(?:main|contentinfo|banner|navigation|complementary)$/.test(role)) return true;
+    const label = [el.id, el.getAttribute('class')].map(value => norm(value)).join(' ');
+    return /(?:^|[\s_-])(?:footer|header|nav|sidebar|main)(?:[\s_-]|$)/i.test(label);
+  };
+  const consentContainerCue = el => {
+    const label = [el.id, el.getAttribute('class'), el.getAttribute('role'), el.getAttribute('aria-label')]
+      .map(value => norm(value)).join(' ');
+    if (/(?:cookie|consent|privacy|banner|notice|modal|dialog|overlay|pop-?up)/i.test(label)) return true;
+    return ['fixed', 'sticky', 'absolute'].includes(getComputedStyle(el).position);
+  };
+  const consentUnrelatedSection = (node, button) => {
+    for (const el of node.querySelectorAll('*')) {
+      if (el === button || el.contains(button) || button.contains(el)) continue;
+      if (consentPageSection(el)) return true;
+    }
+    return false;
+  };
+  const compactConsentScopes = button => {
+    const scopes = [];
+    for (let node = button.parentElement, depth = 0; node && depth < 8; node = node.parentElement, depth++) {
+      if (consentHardBoundary(node) || !compactConsent(node) || consentUnrelatedSection(node, button)) break;
+      const section = consentPageSection(node);
+      const cue = consentContainerCue(node);
+      if (!section || cue) scopes.push(node);
+      if (section || cue) break;
+    }
+    return scopes;
+  };
+"""
+_CLEAR_OVERLAY_ATTEMPTS = (r"""() => {
+""" + _MODAL_HELPERS + r"""  for (const el of deepQueryAll(document,
+    '[data-atlas-overlay-clicked],[data-atlas-consent-target],[data-atlas-consent-root]')) {
+    el.removeAttribute('data-atlas-overlay-clicked');
+    el.removeAttribute('data-atlas-consent-target');
+    el.removeAttribute('data-atlas-consent-root');
+  }
+}""")
+_MARK_CONSENT_TARGET = (r"""(button, token) => {
+""" + _MODAL_HELPERS + _CONSENT_SCOPE_HELPERS + r"""  button.setAttribute('data-atlas-consent-target', token);
+  const dialog = button.closest('dialog[open],[role=dialog i],[aria-modal=true i]');
+  const scopes = compactConsentScopes(button);
+  const root = dialog || scopes[scopes.length - 1] || button;
+  root.setAttribute('data-atlas-consent-root', token);
+}""")
+_NON_CONSENT_MODAL = (r"""button => {
+  const selector = 'dialog[open],[role=dialog i],[aria-modal=true i]';
+""" + _MODAL_HELPERS + _CONSENT_SCOPE_HELPERS + r"""  if (button.closest('[data-atlas-overlay-clicked]')) return true;
+  const cookieEvidence = root => /\bcookies?\b/i.test(evidence(root));
+  const legalDataSharing = root => /\b(?:terms(?:\s+of\s+(?:service|use)|\s+and\s+conditions)?|data[\s-]*sharing|(?:share(?:s|d)?|sharing)\s+(?:your\s+)?(?:personal\s+)?(?:data|information)|sell(?:s|ing)?\s+(?:or\s+(?:share(?:s|d)?|sharing)\s+)?(?:your\s+)?(?:personal\s+)?(?:data|information)|personal\s+(?:data|information)\s+(?:is\s+)?(?:sold|shared)|(?:agree(?:ment)?|consent)\s+to\s+(?:the\s+)?(?:terms|data[\s-]*sharing))\b/i.test(evidence(root));
+  let dialog = button.closest(selector);
+  if (!dialog) {
+    if (legalDataSharing(button)) return true;
+    let cookie = cookieEvidence(button);
+    for (const node of compactConsentScopes(button)) {
+      if (legalDataSharing(node)) return true;
+      cookie = cookie || cookieEvidence(node);
+    }
+    return !cookie;
+  }
+  for (; dialog; dialog = dialog.parentElement ? dialog.parentElement.closest(selector) : null) {
+    if (authWall(dialog)) return true;
+    if (!visible(dialog)) continue;
+    if (!cookieEvidence(dialog) || legalDataSharing(dialog)) return true;
+  }
+  return false;
+}""")
+_CONSENT_TARGET_GONE = (r"""token => {
+""" + _MODAL_HELPERS + r"""  const root = deepQueryAll(document, '[data-atlas-consent-root="' + token + '"]')[0];
+  return !root || !visible(root);
+}""")
 _EXPAND_NAV = r"""async (body, milliseconds) => {
     const scope = 'nav,aside,[role=tree],[role=navigation]';
     const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -225,19 +538,105 @@ def _timeout(deadline):
     return max(1, int(1000 * remaining))
 
 
-def dismiss_consent(page, deadline):
+def _post_action_auth_wall(page, status):
+    try:
+        present = bool(page.evaluate(_AUTH_WALL_PRESENT))
+    except (Error, TimeoutError):
+        return False
+    if present and status is not None:
+        status["auth"] = True
+    return present
+
+
+def _clear_overlay_attempts(page):
+    try:
+        page.evaluate(_CLEAR_OVERLAY_ATTEMPTS)
+    except (Error, TimeoutError):
+        pass
+
+
+def dismiss_consent(page, deadline, status=None):
     candidates = [page.locator(sel) for sel in _CONSENT]
     candidates.append(page.get_by_role("button", name=_CONSENT_NAME))
     for group in candidates:
         try:
             for i in range(min(group.count(), 8)):
                 button = group.nth(i)
-                if button.is_visible():
-                    button.click(timeout=min(700, _timeout(deadline)))
-                    return True
+                if not button.is_visible() or button.evaluate(_NON_CONSENT_MODAL):
+                    continue
+                token = f"atlas-consent-{time.time_ns()}"
+                button.evaluate(_MARK_CONSENT_TARGET, token)
+                try:
+                    page.locator(f'[data-atlas-consent-target="{token}"]').nth(0).click(
+                        timeout=min(700, _timeout(deadline)))
+                    page.wait_for_timeout(75)
+                    _post_action_auth_wall(page, status)
+                    return bool(page.evaluate(_CONSENT_TARGET_GONE, token))
+                except (Error, TimeoutError):
+                    _post_action_auth_wall(page, status)
+                    continue
         except (Error, TimeoutError):
             continue
     return False
+
+
+def dismiss_modals(page, deadline, status=None):
+    dismissed = False
+    _clear_overlay_attempts(page)
+    for _ in range(2):
+        try:
+            result = page.evaluate(_DISMISS_MODAL)
+        except (Error, TimeoutError):
+            break
+        action = result.get("action") if isinstance(result, dict) else None
+        try:
+            if isinstance(result, dict) and result.get("auth"):
+                if status is not None:
+                    status["auth"] = True
+                break
+            attempt = result.get("attempt") if isinstance(result, dict) else None
+            if (action not in ("click", "escape") or not isinstance(attempt, str)
+                    or not re.fullmatch(r"[\w-]+", attempt)):
+                break
+            if action == "click":
+                page.locator(f'[data-atlas-modal-dismiss="{attempt}"]').nth(0).click(
+                    timeout=min(700, _timeout(deadline)))
+            else:
+                page.keyboard.press("Escape")
+            page.wait_for_timeout(75)
+            auth_seen = _post_action_auth_wall(page, status)
+            gone = page.evaluate(_DISMISSAL_GONE, attempt)
+            if gone:
+                dismissed = True
+            if auth_seen or (not gone and action == "click"):
+                break
+        except (Error, TimeoutError):
+            _post_action_auth_wall(page, status)
+            break
+        finally:
+            try:
+                page.evaluate(_CLEAR_MODAL_MARKERS)
+            except (Error, TimeoutError):
+                pass
+    return dismissed
+
+
+def dismiss_overlays(page, deadline, status=None):
+    try:
+        modal_dismissed = dismiss_modals(page, deadline, status)
+        if status is not None:
+            status["modal_dismissed"] = modal_dismissed
+        if status is not None and status.get("auth"):
+            status["consent_dismissed"] = False
+            return modal_dismissed
+        consent_dismissed = dismiss_consent(page, deadline, status)
+        if status is not None:
+            status["consent_dismissed"] = consent_dismissed
+        if modal_dismissed or consent_dismissed:
+            _post_action_auth_wall(page, status)
+        return consent_dismissed or modal_dismissed
+    finally:
+        _clear_overlay_attempts(page)
 
 
 @dataclass
@@ -251,11 +650,13 @@ class Observation:
     headings: list
     links: list
     consent_dismissed: bool
+    modal_dismissed: bool = False
 
     def summary(self):
         return {"url": self.url, "status": self.status, "title": _label(self.title), "a11y_chars": len(self.a11y),
                 "links": [{k: a[k] for k in ("text", "href", "score")} for a in self.links[:15]],
-                "text_excerpt": self.excerpt[:1500], "consent_dismissed": self.consent_dismissed}
+                "text_excerpt": self.excerpt[:1500], "consent_dismissed": self.consent_dismissed,
+                "modal_dismissed": self.modal_dismissed}
 
     def prompt(self):
         data = {**self.summary(),
@@ -424,7 +825,11 @@ class Navigator:
             if auth.LOGIN_URL.search(urlsplit(page.url).path):
                 self.needs_sign_in = True
                 return None
-            dismissed = dismiss_consent(page, page_deadline)
+            overlay_status = {}
+            dismiss_overlays(page, page_deadline, overlay_status)
+            if overlay_status.get("auth"):
+                self.needs_sign_in = True
+                return None
             body = page.locator("body")
             expand_nav(body, page_deadline)
             if not _host_url(page.url, self.host):
@@ -442,7 +847,8 @@ class Navigator:
             excerpt = f"{data['lead']}\n…\n{windows}" if data["lead"] and data["lead"] not in windows else windows
             obs = Observation(page.url, status, data["title"], a11y, data["text"], excerpt, data["headings"],
                               rank_links([*data["links"], *known_links], self.task["task"], self.host, self.deny),
-                              dismissed)
+                              overlay_status.get("consent_dismissed", False),
+                              overlay_status.get("modal_dismissed", False))
             self.last = obs
             if self.first is None:
                 self.first = obs
