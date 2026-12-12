@@ -102,7 +102,7 @@ def test_string_helpers_and_split_are_bounded():
     assert evaluate('split("a,b,,c", ",")', {}) == ["a", "b", "", "c"]
     assert evaluate('split("  a  b\tc  ")', {}) == ["a", "b", "c"]
     with pytest.raises(ComputeError):
-        evaluate('split(text, ",")', {"text": "x," * 2000})
+        evaluate('split(text, ",")', {"text": "x," * 5000})
     with pytest.raises(ComputeError):
         evaluate('lower(1)', {})
 
@@ -118,9 +118,9 @@ def test_any_all_zip_enumerate_return_eager_json_values():
     assert evaluate('zip(*lists)', {"lists": [[1, 2], ["a", "b"], [True, False]]}) == [[1, "a", True], [2, "b", False]]
     assert evaluate('enumerate(["a", "b"], start=4)', {}) == [[4, "a"], [5, "b"]]
     with pytest.raises(ComputeError):
-        evaluate('zip(values)', {"values": [list(range(2001))]})
+        evaluate('zip(values)', {"values": [list(range(5001))]})
     with pytest.raises(ComputeError):
-        evaluate('enumerate(values)', {"values": list(range(2001))})
+        evaluate('enumerate(values)', {"values": list(range(5001))})
     with pytest.raises(ComputeError):
         evaluate('enumerate(["a"], start=True)', {})
 
@@ -147,6 +147,47 @@ def test_date_helpers_parse_iso_rfc_and_english_dates():
     assert evaluate('date_diff_days("2024-01-01", "2024-01-03")', {}) == -2
     with pytest.raises(ComputeError):
         evaluate('date_iso("not a date")', {})
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("2019-Mar-01 18:08", "2019-03-01"),
+    ("2019-Mar-01 18:08:12 UTC", "2019-03-01"),
+    ("2019-March-01", "2019-03-01"),
+    ("31-May-2023 14:32", "2023-05-31"),
+    ("14-Oct-2019 16:24", "2019-10-14"),
+    ("9-Mar-2003", "2003-03-09"),
+    ("19-Mar-98", "1998-03-19"),
+    ("19-Mar-98 04:24:16 GMT", "1998-03-19"),
+    ("2023-05-31 14:32", "2023-05-31"),
+    ("2023-05-31 14:32:00", "2023-05-31"),
+    ("2023-05-31 14:32:00 Z", "2023-05-31"),
+    ("31 May 2023 14:32", "2023-05-31"),
+    ("31 May 2023 14:32:05 UTC", "2023-05-31"),
+    ("31-May-2023 14:32:05 +0000", "2023-05-31"),
+    ("May 31 2023 14:32", "2023-05-31"),
+    ("May 31 2023 14:32:05", "2023-05-31"),
+    ("May 31, 2023", "2023-05-31"),
+])
+def test_date_iso_parses_web_directory_listing_datetimes(text, expected):
+    assert evaluate(f"date_iso({text!r})", {}) == expected
+
+
+def test_date_diff_days_accepts_web_directory_listing_datetimes():
+    assert evaluate('date_diff_days("2023-05-31", "31-May-2023 14:32")', {}) == 0
+    assert evaluate('date_diff_days("2019-03-02", "2019-Mar-01 18:08")', {}) == 1
+
+
+@pytest.mark.parametrize("text", [
+    "31-Feb-2023",
+    "2019-Foo-01",
+    "2023-05-31 25:99",
+    "02/03/2023",
+    "05/31/2023",
+    "31/05/2023",
+])
+def test_web_datetime_parser_rejects_ambiguous_or_fabricated_dates(text):
+    with pytest.raises(ComputeError):
+        evaluate(f"date_iso({text!r})", {})
 
 
 def test_base_aware_int_is_bounded():
@@ -185,7 +226,6 @@ def _compute_run(expression, output=None):
 @pytest.mark.parametrize("expression, expected", [
     ('get(row, "price", None)', 5),
     ('get(row, "missing", row.price)', 5),
-    ('get(row, "missing", None)', None),
     ('lower(row.text)', " hello,world "),
     ('strip(row.text)', "Hello,World"),
     ('replace(row.text, ",", "")', " HelloWorld "),

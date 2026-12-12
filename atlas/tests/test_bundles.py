@@ -129,7 +129,7 @@ def test_globe_rows_to_bundles(tmp_path, monkeypatch):
              "drift": None, "why": "answer not on the final page", "s": 1.2}]
     monkeypatch.setattr(drift, "sweep", lambda run, check, site=None: {
         "counts": {"pass": 1, "drift": 1, "broken": 1, "healed": 1}, "rows": [dict(r) for r in rows], "total": 3})
-    monkeypatch.setattr(store, "indexed_task", lambda site, key: {"key": "shape#category", "path": str(script),
+    monkeypatch.setattr(store, "indexed_task", lambda site, key, **_kw: {"key": "shape#category", "path": str(script),
                                                                    "params": {"title": "Sharp Objects"}})
     monkeypatch.setattr(store, "active_version", lambda site: 7)
     out = tmp_path / "bundles"
@@ -223,7 +223,7 @@ def test_globe_execution_results_do_not_mix_contracts_sharing_script_and_params(
 
     monkeypatch.setattr(store, "all_indexed", lambda: [dict(r) for r in rows])
     monkeypatch.setattr(store, "indexed_task",
-                        lambda site, key, contract_key="": dict(entries[contract_key]))
+                        lambda site, key, contract_key="", **_kw: dict(entries[contract_key]))
     monkeypatch.setattr(store, "active_version", lambda site: 7)
     monkeypatch.setattr(store, "get", lambda site: {"site": site})
     monkeypatch.setattr(sg, "clean_answer", lambda answer: answer)

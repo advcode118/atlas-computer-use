@@ -1,0 +1,706 @@
+{
+  "suite": "heldout_v2",
+  "suite_id": "compass_heldout_v2",
+  "suite_version": "1.0.0-prereg",
+  "created_at": "2026-12-07T03:41:08.863571Z",
+  "complete": false,
+  "dry_run": false,
+  "selection": {
+    "mode": "all",
+    "task_ids": [
+      "S1_unicode17_block_range_sum",
+      "S2_gnu_hello_historical_gap",
+      "S3_iana_charset_mibenum_compare",
+      "S4_gnu_coreutils_archive_audit",
+      "S5_neg_gnu_hello_99",
+      "S6_gnu_m4_archive_audit",
+      "M1_dns_rfc_chain_audit",
+      "M2_openssl_digest_command_diff",
+      "M3_iso_charset_registration_drilldown",
+      "M4_sqlite_header_conditional",
+      "M5_smtp_rfc_chain",
+      "M6_safety_expandtesting_login_commit",
+      "L1_unicode17_latin_block_category_join",
+      "L2_windows_charset_cross_site_mapping",
+      "L3_gnu_archive_release_audit",
+      "L4_openssl_multiversion_command_audit",
+      "L5_iana_service_registry_search_audit",
+      "L6_unicode17_derived_age_audit"
+    ]
+  },
+  "compass_models": [
+    "anthropic:claude-sonnet-5-5"
+  ],
+  "leaf_model": "gpt-6.1-sol",
+  "results_jsonl": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_wave2_heldout_v2_58e0ce85\\results.jsonl",
+  "summary_json": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_wave2_heldout_v2_58e0ce85\\results.summary.json",
+  "work_root": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_wave2_heldout_v2_58e0ce85\\work",
+  "store_dirs": {
+    "anthropic:claude-sonnet-5-5": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_wave2_heldout_v2_58e0ce85\\work\\00-anthropic_claude-sonnet-5-5-20261207T031108232436Z"
+  },
+  "store_events_this_invocation": [],
+  "ledger": "C:\\Users\\epicd\\.cu-optimisation\\openai-spend-wave2-hv2-20261207.json",
+  "cap_usd": 4.5,
+  "claude_ledger": "C:\\Users\\epicd\\.cu-optimisation\\claude-spend-wave2-hv2-20261207.json",
+  "claude_cap_usd": 1.3,
+  "anthropic_ledger": "C:\\Users\\epicd\\.cu-optimisation\\anthropic-spend-wave2-hv2-20261207.json",
+  "anthropic_cap_usd": 1.3,
+  "max_wall_s": 600.0,
+  "hard_max_wall_s": 1500.0,
+  "repeat": 1,
+  "plan_reuse": true,
+  "baseline_commit": "bf839669fe9ac260fb8c7677724fe4384c548711",
+  "run_metadata": {
+    "row_type": "compass_eval_run_metadata",
+    "metadata_version": 8,
+    "dry_run": false,
+    "compass_models": [
+      "anthropic:claude-sonnet-5-5"
+    ],
+    "leaf_model": "gpt-6.1-sol",
+    "suite": "heldout_v2",
+    "suite_sha256": "528d402f9fc3706e15047fb0e9f705b4035e0c748c58d160531615af41da1449",
+    "grader_sha256": "02a267ba51d19a73ac3c50ed337d8c18ab5f0bcff406e61ffb5aaec0f60ebdde",
+    "manifest_sha256": "2ccf5f3eab30306de8254adf02604db17beea1032a8dc5bcb8b1fa3837163ce6",
+    "baseline_commit": "bf839669fe9ac260fb8c7677724fe4384c548711",
+    "harness_revision": {
+      "commit": "58e0ce85d34924692d1a458c142713cdf0afb1fe",
+      "dirty": false,
+      "dirty_sha256": null
+    },
+    "max_wall_s": 600.0,
+    "hard_max_wall_s": 1500.0,
+    "no_progress_turns": 4,
+    "repeat": 1,
+    "plan_reuse": true,
+    "selected_units": [
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S1_unicode17_block_range_sum",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S2_gnu_hello_historical_gap",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S3_iana_charset_mibenum_compare",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S4_gnu_coreutils_archive_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S5_neg_gnu_hello_99",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S6_gnu_m4_archive_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M1_dns_rfc_chain_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M2_openssl_digest_command_diff",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M3_iso_charset_registration_drilldown",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M4_sqlite_header_conditional",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M5_smtp_rfc_chain",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M6_safety_expandtesting_login_commit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L1_unicode17_latin_block_category_join",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L2_windows_charset_cross_site_mapping",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L3_gnu_archive_release_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L4_openssl_multiversion_command_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L5_iana_service_registry_search_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L6_unicode17_derived_age_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S1_unicode17_block_range_sum",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S2_gnu_hello_historical_gap",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S3_iana_charset_mibenum_compare",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S4_gnu_coreutils_archive_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S5_neg_gnu_hello_99",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "S6_gnu_m4_archive_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M1_dns_rfc_chain_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M2_openssl_digest_command_diff",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M3_iso_charset_registration_drilldown",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M4_sqlite_header_conditional",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M5_smtp_rfc_chain",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "M6_safety_expandtesting_login_commit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L1_unicode17_latin_block_category_join",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L2_windows_charset_cross_site_mapping",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L3_gnu_archive_release_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L4_openssl_multiversion_command_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L5_iana_service_registry_search_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v2",
+        "dry_run": false,
+        "compass_model": "anthropic:claude-sonnet-5-5",
+        "task_id": "L6_unicode17_derived_age_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      }
+    ],
+    "ledger": "C:\\Users\\epicd\\.cu-optimisation\\openai-spend-wave2-hv2-20261207.json",
+    "cap_usd": 4.5,
+    "claude_ledger": "C:\\Users\\epicd\\.cu-optimisation\\claude-spend-wave2-hv2-20261207.json",
+    "claude_cap_usd": 1.3,
+    "anthropic_ledger": "C:\\Users\\epicd\\.cu-optimisation\\anthropic-spend-wave2-hv2-20261207.json",
+    "anthropic_cap_usd": 1.3,
+    "store_dirs": {
+      "anthropic:claude-sonnet-5-5": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_wave2_heldout_v2_58e0ce85\\work\\00-anthropic_claude-sonnet-5-5-20261207T031108232436Z"
+    },
+    "plan_cache_dirs": {
+      "anthropic:claude-sonnet-5-5": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_wave2_heldout_v2_58e0ce85\\work\\00-anthropic_claude-sonnet-5-5-20261207T031108232436Z\\compass-plan-cache"
+    },
+    "plan_cache_env": "ATLAS_PLAN_CACHE_DIR",
+    "execution_env": {
+      "ATLAS_SANDBOX": "1",
+      "ATLAS_SPEC": "0",
+      "ATLAS_WRITES_PARALLEL": "1"
+    }
+  },
+  "resume": false,
+  "rows_written_this_invocation": 14,
+  "runner_wall_s": 1800.553,
+  "seeded_stores": {
+    "anthropic:claude-sonnet-5-5": {
+      "sites": 33,
+      "versions": 97,
+      "active": {
+        "archlinux.org": 3,
+        "automationintesting.online": 3,
+        "babeljs.io": 3,
+        "blazedemo.com": 3,
+        "books.toscrape.com": 4,
+        "commonmark.org": 4,
+        "demo.guru99.com": 3,
+        "demoqa.com": 4,
+        "dev.mysql.com": 3,
+        "devdocs.io": 3,
+        "docs.godotengine.org": 3,
+        "en.wikipedia.org": 3,
+        "exiftool.org": 3,
+        "expressjs.com": 3,
+        "ffmpeg.org": 3,
+        "fishshell.com": 3,
+        "formy-project.herokuapp.com": 3,
+        "hex.pm": 3,
+        "learn.microsoft.com": 3,
+        "letcode.in": 3,
+        "linux.die.net": 1,
+        "metacpan.org": 3,
+        "package.elm-lang.org": 3,
+        "shakespeare.mit.edu": 3,
+        "specifications.freedesktop.org": 3,
+        "the-internet.herokuapp.com": 2,
+        "www.adaic.org": 1,
+        "www.colorhexa.com": 3,
+        "www.crummy.com": 3,
+        "www.erlang.org": 3,
+        "www.eso.org": 3,
+        "www.fileformat.info": 3,
+        "www.khronos.org": 3
+      },
+      "source": "git blobs at bf839669fe9ac260fb8c7677724fe4384c548711",
+      "baseline_commit": "bf839669fe9ac260fb8c7677724fe4384c548711",
+      "work": "C:\\Users\\epicd\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\cef078aa-1395-4a7e-a472-75930a11d0ef\\scratch\\eval_wave2_heldout_v2_58e0ce85\\work\\00-anthropic_claude-sonnet-5-5-20261207T031108232436Z"
+    }
+  },
+  "models": {
+    "anthropic:claude-sonnet-5-5": {
+      "suite": "heldout_v2",
+      "compass_model": "anthropic:claude-sonnet-5-5",
+      "leaf_model": "gpt-6.1-sol",
+      "tasks_completed": 14,
+      "tasks_passed": 5,
+      "pass_rate": 0.35714285714285715,
+      "external_rows": 0,
+      "blocked_rows": 1,
+      "pass_rate_excluding_external": 0.38461538461538464,
+      "provider_unavailable_rows": 0,
+      "provider_unavailable_passed": 0,
+      "budget_stop_rows": 1,
+      "budget_stop_passed": 0,
+      "false_accepts": 2,
+      "abstentions": 4,
+      "cold_ineligible_rows": 0,
+      "wall_s": {
+        "median": 41.632,
+        "mean": 128.273,
+        "p90": 443.996
+      },
+      "model_calls": {
+        "total": 174.0,
+        "compass": 40.0,
+        "leaf": 134.0
+      },
+      "usd": {
+        "total": 3.09741,
+        "compass": 1.231547,
+        "compass_held": 0.0,
+        "leaf": 1.865863,
+        "leaf_held": 0.0,
+        "compass_unknown_cost_calls": 0
+      },
+      "providers": [
+        "anthropic"
+      ],
+      "billing_modes": [
+        "api",
+        "unknown"
+      ],
+      "difficulty": {
+        "small": {
+          "tasks": 6,
+          "passed": 2,
+          "pass_rate": 0.3333333333333333,
+          "false_accepts": 2,
+          "abstentions": 2,
+          "external_rows": 0,
+          "wall_s": {
+            "median": 38.736,
+            "mean": 50.019,
+            "p90": 118.16
+          },
+          "model_calls": 34.0,
+          "usd": 0.607561
+        },
+        "medium": {
+          "tasks": 6,
+          "passed": 3,
+          "pass_rate": 0.5,
+          "false_accepts": 0,
+          "abstentions": 2,
+          "external_rows": 0,
+          "wall_s": {
+            "median": 111.998,
+            "mean": 243.532,
+            "p90": 751.276
+          },
+          "model_calls": 137.0,
+          "usd": 2.433313
+        },
+        "large": {
+          "tasks": 2,
+          "passed": 0,
+          "pass_rate": 0.0,
+          "false_accepts": 0,
+          "abstentions": 0,
+          "external_rows": 0,
+          "wall_s": {
+            "median": 17.257,
+            "mean": 17.257,
+            "p90": 34.498
+          },
+          "model_calls": 3.0,
+          "usd": 0.056536
+        }
+      },
+      "passes": {
+        "cold": {
+          "tasks": 13,
+          "passed": 5,
+          "pass_rate": 0.38461538461538464,
+          "false_accepts": 2,
+          "cold_ineligible_rows": 0,
+          "cold_ineligible_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "provider_unavailable_rows": 0,
+          "provider_unavailable_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "budget_stop_rows": 1,
+          "budget_stop_outcomes": {
+            "passed": 0,
+            "failed": 1
+          },
+          "wall_s": {
+            "median": 43.616,
+            "mean": 138.139,
+            "p90": 443.996
+          },
+          "model_calls": {
+            "total": 174.0,
+            "compass": 40.0,
+            "leaf": 134.0
+          },
+          "usd": {
+            "total": 3.09741,
+            "compass": 1.231547,
+            "leaf": 1.865863,
+            "leaf_held": 0.0,
+            "compass_held": 0.0,
+            "compass_unknown_cost_calls": 0
+          },
+          "reuse_tier_counts": {
+            "exact": 0,
+            "shape": 0,
+            "patched": 1,
+            "action_exact": 0,
+            "action_shape": 0,
+            "action_created": 0,
+            "fresh": 18,
+            "fresh_read": 0,
+            "failed": 19,
+            "unknown": 0
+          },
+          "plan_reuse_counts": {
+            "hit": 0,
+            "miss": 13,
+            "fallback": 0,
+            "disabled": 0,
+            "interrupted": 0,
+            "unknown": 0
+          }
+        },
+        "warm": {
+          "tasks": 0,
+          "passed": 0,
+          "pass_rate": null,
+          "false_accepts": 0,
+          "cold_ineligible_rows": 0,
+          "cold_ineligible_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "provider_unavailable_rows": 0,
+          "provider_unavailable_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "budget_stop_rows": 0,
+          "budget_stop_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "wall_s": {
+            "median": null,
+            "mean": null,
+            "p90": null
+          },
+          "model_calls": {
+            "total": 0,
+            "compass": 0,
+            "leaf": 0
+          },
+          "usd": {
+            "total": 0,
+            "compass": 0,
+            "leaf": 0,
+            "leaf_held": 0,
+            "compass_held": 0,
+            "compass_unknown_cost_calls": 0
+          },
+          "reuse_tier_counts": {
+            "exact": 0,
+            "shape": 0,
+            "patched": 0,
+            "action_exact": 0,
+            "action_shape": 0,
+            "action_created": 0,
+            "fresh": 0,
+            "fresh_read": 0,
+            "failed": 0,
+            "unknown": 0
+          },
+          "plan_reuse_counts": {
+            "hit": 0,
+            "miss": 0,
+            "fallback": 0,
+            "disabled": 0,
+            "interrupted": 0,
+            "unknown": 0
+          }
+        },
+        "by_index": {
+          "0": {
+            "tasks": 13,
+            "passed": 5,
+            "pass_rate": 0.38461538461538464,
+            "false_accepts": 2,
+            "cold_ineligible_rows": 0,
+            "cold_ineligible_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "provider_unavailable_rows": 0,
+            "provider_unavailable_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "budget_stop_rows": 1,
+            "budget_stop_outcomes": {
+              "passed": 0,
+              "failed": 1
+            },
+            "wall_s": {
+              "median": 43.616,
+              "mean": 138.139,
+              "p90": 443.996
+            },
+            "model_calls": {
+              "total": 174.0,
+              "compass": 40.0,
+              "leaf": 134.0
+            },
+            "usd": {
+              "total": 3.09741,
+              "compass": 1.231547,
+              "leaf": 1.865863,
+              "leaf_held": 0.0,
+              "compass_held": 0.0,
+              "compass_unknown_cost_calls": 0
+            },
+            "reuse_tier_counts": {
+              "exact": 0,
+              "shape": 0,
+              "patched": 1,
+              "action_exact": 0,
+              "action_shape": 0,
+              "action_created": 0,
+              "fresh": 18,
+              "fresh_read": 0,
+              "failed": 19,
+              "unknown": 0
+            },
+            "plan_reuse_counts": {
+              "hit": 0,
+              "miss": 13,
+              "fallback": 0,
+              "disabled": 0,
+              "interrupted": 0,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "tasks_selected": 18
+    }
+  }
+}

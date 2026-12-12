@@ -87,7 +87,7 @@ def test_network_json_action_captures_records_and_grounding_accepts_same_site_js
         data = network_json(page, 'data.json', action=lambda: page.click('#load'))
         return [{{'title': row['title'], 'price': str(row['price'])}} for row in data['items']]
     """)
-    res = runtime.run_script(script)
+    res = runtime.run_script(script, allowed_hosts=[json_servers.base])
     assert res["error"] is None
     assert res["answer"] == [{"title": "AJAX Alpha", "price": "51.77"}]
     assert any(entry.get("url", "").endswith("/data.json") and "json" in entry
@@ -106,7 +106,7 @@ def test_cross_site_json_never_grounds_a_value(tmp_path, json_servers):
         page.wait_for_timeout(1000)
         return 'done'
     """)
-    res = runtime.run_script(script)
+    res = runtime.run_script(script, allowed_hosts=[json_servers.base])
     assert res["error"] is None
     assert not any(entry.get("url", "").startswith(json_servers.cross_base) for entry in res.get("network_json") or [])
 
@@ -135,7 +135,7 @@ def test_network_json_capture_is_truncated_at_the_body_bound(tmp_path, json_serv
         network_json(page, 'large.json', action=lambda: page.click('#large'))
         return 'done'
     """)
-    res = runtime.run_script(script)
+    res = runtime.run_script(script, allowed_hosts=[json_servers.base])
     assert res["error"] is None
     assert res.get("network_json_truncated") is True
     entry = next(entry for entry in res.get("network_json") or [] if entry.get("url", "").endswith("/large.json"))
@@ -160,7 +160,7 @@ def test_caller_supplied_fake_page_cannot_inject_network_json_evidence(tmp_path,
         except Exception:
             return 'refused'
     """)
-    res = runtime.run_script(script)
+    res = runtime.run_script(script, allowed_hosts=[json_servers.base])
     assert res["error"] is None
     assert res["answer"] == "refused"
     assert not any("fake.json" in str(entry.get("url") or "") for entry in res.get("network_json") or [])

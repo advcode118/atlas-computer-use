@@ -111,6 +111,200 @@ KV_JS = r"""([sel]) => {
   return out;
 }"""
 
+# Compact DOM helper library injected into every page. It intentionally exposes plain-data,
+# read-only extraction primitives: safe text conversion, rowspan/colspan-aware table matrices,
+# key/value rows, preformatted lines and structural outlines. Model scripts normally use the
+# Python wrappers below; custom in-page JS may use window.__atlasDom.text(value) for safe strings.
+ATLAS_DOM_API_JS = r"""(() => {
+  if (window.__atlasDom) return window.__atlasDom;
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const text = (v) => {
+    try {
+      if (v == null) return '';
+      if (typeof v === 'string') return norm(v);
+      if (typeof v === 'number' || typeof v === 'boolean') return norm(String(v));
+      if (Array.isArray(v)) return norm(v.map(text).filter(Boolean).join(' '));
+      if (typeof v.innerText === 'string' || typeof v.textContent === 'string') return norm(v.innerText || v.textContent);
+      return norm(String(v));
+    } catch (_) { return ''; }
+  };
+  const esc = (s) => (window.CSS && CSS.escape) ? CSS.escape(String(s)) : String(s).replace(/[^A-Za-z0-9_-]/g, '\\$&');
+  const cssPath = (el) => {
+    if (!el || el.nodeType !== 1) return '';
+    const parts = [];
+    while (el && el.nodeType === 1 && parts.length < 5) {
+      const tag = el.tagName.toLowerCase();
+      let part = tag;
+      if (el.id) part += '#' + esc(el.id);
+      else {
+        const cls = [...el.classList].filter((x) => /^[A-Za-z_][A-Za-z0-9_-]*$/.test(x)).slice(0, 2);
+        if (cls.length) part += cls.map((x) => '.' + esc(x)).join('');
+        const p = el.parentElement;
+        if (p) {
+          const same = [...p.children].filter((x) => x.tagName === el.tagName);
+          if (same.length > 1) part += `:nth-of-type(${same.indexOf(el) + 1})`;
+        }
+      }
+      parts.unshift(part);
+      if (el.id) break;
+      el = el.parentElement;
+    }
+    return parts.join(' ');
+  };
+  const matrix = (table) => {
+    const grid = [];
+    [...(table.rows || [])].forEach((tr, ri) => {
+      if (!grid[ri]) grid[ri] = [];
+      let ci = 0;
+      [...(tr.cells || [])].forEach((cell) => {
+        while (grid[ri][ci] !== undefined) ci++;
+        const rs = Math.min(Math.max(cell.rowSpan || 1, 1), 30), cs = Math.min(Math.max(cell.colSpan || 1, 1), 30);
+        const val = text(cell);
+        for (let r = 0; r < rs; r++) {
+          const rr = ri + r;
+          if (!grid[rr]) grid[rr] = [];
+          for (let c = 0; c < cs; c++) grid[rr][ci + c] = val;
+        }
+        ci += cs;
+      });
+    });
+    const width = Math.max(0, ...grid.map((row) => row.length));
+    return grid.map((row) => Array.from({length: width}, (_x, i) => row[i] || ''));
+  };
+  const tableList = () => [...document.querySelectorAll('table')];
+  const headerInfo = (table, rows) => {
+    let n = 0;
+    const headRows = table.tHead ? table.tHead.rows.length : 0;
+    if (headRows) n = Math.min(headRows, rows.length);
+    else if (table.rows && table.rows[0] && [...table.rows[0].cells].every((c) => c.tagName === 'TH')) n = 1;
+    if (!n) return {count: 0, headers: []};
+    const width = Math.max(0, ...rows.map((r) => r.length));
+    const headers = [];
+    const firstHeaderValues = [...new Set((rows[0] || []).filter(Boolean))];
+    const spanningTitleRow = n > 1 && firstHeaderValues.length === 1;
+    for (let c = 0; c < width; c++) {
+      const vals = [];
+      for (let r = spanningTitleRow ? 1 : 0; r < n; r++) if (rows[r] && rows[r][c] && !vals.includes(rows[r][c])) vals.push(rows[r][c]);
+      headers.push(vals.join(' '));
+    }
+    return {count: n, headers};
+  };
+  const nearestHeading = (el) => {
+    let cur = el;
+    while (cur) {
+      for (let sib = cur.previousElementSibling; sib; sib = sib.previousElementSibling) {
+        const h = sib.matches && sib.matches('h1,h2,h3,h4') ? sib : (sib.querySelector && sib.querySelector('h1,h2,h3,h4'));
+        if (h && text(h)) return text(h);
+      }
+      cur = cur.parentElement;
+    }
+    return '';
+  };
+  const tableInfo = (table, index) => {
+    const rows = matrix(table).filter((r) => r.some(Boolean));
+    const hi = headerInfo(table, rows);
+    return {index, selector: cssPath(table), row_count: rows.length, column_count: Math.max(0, ...rows.map((r) => r.length)),
+            headers: hi.headers, header_rows: hi.count, heading: nearestHeading(table), sample_rows: rows.slice(hi.count, hi.count + 3)};
+  };
+  const resolveTable = (which) => {
+    const tables = tableList();
+    if (typeof which === 'number') return {table: tables[which] || null, index: which, tables};
+    const sel = which ? String(which) : '';
+    const table = sel ? document.querySelector(sel) : tables[0];
+    return {table, index: table ? tables.indexOf(table) : -1, tables};
+  };
+  const tableData = (which = 0, opts = {}) => {
+    const got = resolveTable(which);
+    if (!got.table) return {error: 'TABLE_MISSING', observed_tables: tableList().slice(0, 20).map((t, i) => tableInfo(t, i))};
+    const rows = matrix(got.table).filter((r) => r.some(Boolean));
+    const hi = headerInfo(got.table, rows);
+    const maxRows = Math.max(1, Math.min((opts && opts.maxRows) || 2000, 5000));
+    const width = Math.max(0, ...rows.map((r) => r.length));
+    const keys = [];
+    for (let c = 0; c < width; c++) {
+      let key = (hi.headers[c] || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || `col${c}`;
+      if (keys.includes(key)) key = `${key}_${c}`;
+      keys.push(key);
+    }
+    const body = rows.slice(hi.count);
+    const records = body.map((row) => Object.fromEntries(row.map((v, i) => [keys[i] || `col${i}`, v])));
+    return {index: got.index, selector: cssPath(got.table), row_count: rows.length, column_count: width,
+            header_rows: hi.count, headers: hi.headers, rows: rows.slice(0, maxRows), records: records.slice(0, maxRows),
+            heading: nearestHeading(got.table)};
+  };
+  const tableKvRows = (table) => {
+    const rows = [];
+    [...(table.rows || [])].forEach((tr) => {
+      const cells = [...(tr.cells || [])];
+      if (cells.length !== 2) return;
+      const key = text(cells[0]), val = text(cells[1]);
+      const labelish = cells[0].tagName === 'TH' || /[:：]$/.test(key) || !!cells[0].querySelector('label,strong,b');
+      if (key && val && labelish) rows.push([key, val]);
+    });
+    return rows.slice(0, 80);
+  };
+  const kvBlocks = () => {
+    const out = [];
+    tableList().slice(0, 30).forEach((t, i) => {
+      const rows = tableKvRows(t);
+      if (rows.length >= 2) out.push({type: 'table', index: i, selector: cssPath(t), n_rows: rows.length, rows: rows.slice(0, 14)});
+    });
+    [...document.querySelectorAll('dl')].slice(0, 10).forEach((dl, i) => {
+      const rows = [];
+      [...dl.children].forEach((child) => {
+        if (child.tagName !== 'DT') return;
+        let dd = child.nextElementSibling;
+        while (dd && dd.tagName !== 'DD') dd = dd.nextElementSibling;
+        if (dd && text(child) && text(dd)) rows.push([text(child), text(dd)]);
+      });
+      if (rows.length) out.push({type: 'dl', index: i, selector: cssPath(dl), n_rows: rows.length, rows: rows.slice(0, 14)});
+    });
+    return out.slice(0, 8);
+  };
+  const preLines = (which = 0, opts = {}) => {
+    const pres = [...document.querySelectorAll('pre')];
+    let el = null, index = -1;
+    if (typeof which === 'number') { el = pres[which] || null; index = which; }
+    else if (which) { el = document.querySelector(String(which)); index = pres.indexOf(el); }
+    else { el = pres[0] || null; index = 0; }
+    if (!el) return {error: 'PRE_MISSING', pre_count: pres.length};
+    const raw = String(el.textContent || '').replace(/\r\n?/g, '\n').replace(/^\n+|\n+$/g, '');
+    const lines = raw ? raw.split('\n') : [];
+    const limit = Math.max(1, Math.min((opts && opts.limit) || 600, 2000));
+    return {index, selector: cssPath(el), line_count: lines.length, lines: lines.slice(0, limit)};
+  };
+  const findLabelValue = (label) => {
+    const needle = norm(label).toLowerCase();
+    const labels = [];
+    for (const block of kvBlocks()) {
+      for (const pair of block.rows) {
+        const key = norm(pair[0]);
+        if (key) labels.push(key);
+        const low = key.toLowerCase();
+        if (low === needle || low.includes(needle) || needle.includes(low)) return {value: pair[1], label: pair[0], selector: block.selector};
+      }
+    }
+    return {value: null, labels: labels.slice(0, 80)};
+  };
+  const outline = () => ({
+    title: norm(document.title),
+    url: location.href,
+    headings: [...document.querySelectorAll('h1,h2,h3,h4')].slice(0, 24).map((h) => ({text: text(h), sel: cssPath(h)})).filter((h) => h.text),
+    tables: tableList().slice(0, 18).map((t, i) => tableInfo(t, i)),
+    kv_tables: kvBlocks(),
+    pre_blocks: [...document.querySelectorAll('pre')].slice(0, 3).map((p, i) => preLines(i, {limit: 40})).filter((p) => !p.error),
+  });
+  const api = {text, cssPath, matrix, tableData, tableInfo, kvBlocks, preLines, findLabelValue, outline};
+  api.tableRecords = (which = 0, opts = {}) => {
+    const d = tableData(which, opts);
+    return d.error ? d : d.records;
+  };
+  window.__atlasDom = api;
+  return api;
+})()"""
+
+ATLAS_DOM_CALL_JS = "([method, args]) => (" + ATLAS_DOM_API_JS + ")[method](...(args || []))"
+
 LINKS_JS = r"""([sel]) => [...document.querySelectorAll(sel)].map((a) => ({
   href: a.href, text: (a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim(), title: a.getAttribute('title') || '' }))"""
 
@@ -120,6 +314,107 @@ LINKS_JS = r"""([sel]) => [...document.querySelectorAll(sel)].map((a) => ({
 # request contexts, navigation incl. reloads). The receipt carries them as `script_actions`, so a grader can tell a
 # reread that only read from one that reloaded or re-clicked. Harness-owned reads suspend recording per greenlet.
 _EFFECT = __import__("threading").local()
+_RECORD_OBS = __import__("threading").local()
+_RECORD_KINDS = frozenset({"url_path", "url_query", "hash_route", "dom_selector", "heading", "record_field"})
+_FORBIDDEN_RECORD_TOKENS = frozenset({"row", "donor_url"})
+_PAGINATION_QUERY_KEYS = frozenset({"limit", "per_page", "page_size", "offset", "cursor", "sort", "order", "dir", "page"})
+
+
+def _canonical_record_url(url):
+    """Stable record URL identity aligned with compass.plan_cache, except non-route anchors are omitted.
+
+    Query parameters stay ordered (duplicates included), hash-route queries are parsed the same way, and
+    ordinary ``#section`` anchors are view state rather than record identity.
+    """
+    try:
+        parts = urllib.parse.urlparse(str(url or "").strip())
+        port = parts.port
+    except (TypeError, ValueError):
+        return ""
+    scheme = parts.scheme.lower()
+    if scheme not in {"http", "https"} or not parts.hostname or parts.username or parts.password:
+        return ""
+    host = parts.hostname.lower().rstrip(".")
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    if port is not None and not (scheme == "http" and port == 80) and not (scheme == "https" and port == 443):
+        host = f"{host}:{port}"
+    query = urllib.parse.urlencode(urllib.parse.parse_qsl(parts.query, keep_blank_values=True), doseq=True)
+    fragment = ""
+    raw_fragment = parts.fragment
+    if raw_fragment.startswith(("/", "!/")):
+        route_path, sep, route_query = raw_fragment.partition("?")
+        fragment = route_path
+        if sep:
+            fragment += "?" + urllib.parse.urlencode(
+                urllib.parse.parse_qsl(route_query, keep_blank_values=True), doseq=True)
+    return urllib.parse.urlunparse((scheme, host, parts.path or "/", "", query, fragment))
+
+
+def _clean_record_binding(row):
+    """One JSON-safe record binding that obeys the leaf contract's hard exclusions, or None."""
+    if not isinstance(row, dict):
+        return None
+    param = str(row.get("param") or "").strip()
+    kind = str(row.get("kind") or "").strip()
+    locator = str(row.get("locator") or "").strip()
+    if not param or not locator or kind not in _RECORD_KINDS:
+        return None
+    if kind in _FORBIDDEN_RECORD_TOKENS or locator.casefold() in _FORBIDDEN_RECORD_TOKENS:
+        return None
+    if kind in {"url_query", "hash_route"} and locator.casefold() in _PAGINATION_QUERY_KEYS:
+        return None
+    try:
+        value = json.loads(json.dumps(row.get("value")))
+    except (TypeError, ValueError, RecursionError):
+        return None
+    return {"param": param, "value": value, "kind": kind, "locator": locator[:240]}
+
+
+def _record_selector_locator(selector):
+    """The strongest stable selector token in a read helper's selector: its #id when present."""
+    text = " ".join(str(selector or "").split())
+    if not text:
+        return ""
+    match = re.search(r"#(-?[A-Za-z_][A-Za-z0-9_-]*)", text)
+    if match:
+        return "#" + match.group(1)
+    if "[data-" in text or re.search(r"(?:^|[\s>+~(])table(?:[\s>+~[.#:]|$)", text, re.I):
+        return text[:240]
+    return ""
+
+
+def _selector_param_match(selector, value):
+    """Whether a scalar slot value names the #id/data selector that was read (table1 -> #table1)."""
+    sel = str(selector or "")
+    raw = " ".join(str(value or "").split())
+    if not sel or not raw:
+        return False
+    words = re.findall(r"[a-z0-9]+", raw.casefold())
+    forms = {raw, raw.casefold(), "-".join(words), "_".join(words), "".join(words)}
+    forms = {x for x in forms if x}
+    for match in re.finditer(r"#(-?[A-Za-z_][A-Za-z0-9_-]*)", sel):
+        ident = match.group(1)
+        if ident in forms or ident.casefold() in forms:
+            return True
+    for attr, attr_value in re.findall(r"\[\s*(data-[A-Za-z0-9_-]+)(?:\s*=\s*['\"]?([^'\"]+)['\"]?)?\s*\]", sel):
+        if attr_value and (attr_value in forms or attr_value.casefold() in forms):
+            return True
+        if not attr_value and raw.casefold() == attr.casefold():
+            return True
+    return False
+
+
+def _note_dom_selector(selector):
+    """Record a successful targeted DOM read with the active run's collector, when one is installed."""
+    locator = _record_selector_locator(selector)
+    recorder = getattr(_RECORD_OBS, "dom_selector", None)
+    if locator and callable(recorder):
+        try:
+            recorder(str(selector), locator)
+        except Exception:  # noqa: BLE001 - record provenance must never break the script
+            pass
+
 READ_ONLY_CALLS = frozenset("""
 locator get_by_role get_by_text get_by_label get_by_placeholder get_by_alt_text get_by_title get_by_test_id
 frame_locator content_frame owner nth first last filter and_ or_ all count inner_text inner_html text_content
@@ -306,6 +601,7 @@ def read_field(page, selector, attr="text"):
     v = ev(page, READ_JS, [selector, attr, None])
     if v is None:
         raise RuntimeError(f"SELECTOR_MISSING: {selector}")
+    _note_dom_selector(selector)
     return v
 
 
@@ -358,24 +654,26 @@ def _normalize_list_fields(fields):
 
 
 @_trusted_read
-def read_list(page, item_selector, fields, limit=100):
+def read_list(page, item_selector, fields, limit=500):
     items = ev(page, LIST_JS, [item_selector, _normalize_list_fields(fields), limit])
     if not items:
         raise RuntimeError(f"SELECTOR_MISSING: list {item_selector}")
+    _note_dom_selector(item_selector)
     return items
 
 
 @_trusted_read
-def read_results_list(page, item_selector, fields, results_selector=None, limit=100):
+def read_results_list(page, item_selector, fields, results_selector=None, limit=500):
     """Read a results list while distinguishing a trusted empty result set from a missing container."""
     try:
-        cap = max(0, min(int(limit or 100), 500))
+        cap = max(0, min(int(limit or 500), 500))
     except (TypeError, ValueError):
         cap = 100
     items = ev(page, RESULT_LIST_JS, [item_selector, _normalize_list_fields(fields), results_selector, cap])
     if items is None:
         missing = f"results container {results_selector}" if results_selector else "page body/main landmark"
         raise RuntimeError(f"SELECTOR_MISSING: {missing}")
+    _note_dom_selector(results_selector or item_selector)
     return items
 
 
@@ -384,6 +682,7 @@ def read_kv(page, selector, key=None):
     kv = ev(page, KV_JS, [selector])
     if kv is None:
         raise RuntimeError(f"SELECTOR_MISSING: {selector}")
+    _note_dom_selector(selector)
     if key is None:
         return kv
     k = norm(key)
@@ -394,6 +693,70 @@ def read_kv(page, selector, key=None):
         if k and (k in norm(name) or norm(name) in k):
             return v
     raise RuntimeError(f"KEY_MISSING: {key!r} not in {list(kv)[:15]}")
+
+
+def _dom_call(page, method, *args):
+    return ev(page, ATLAS_DOM_CALL_JS, [method, list(args)])
+
+
+@_trusted_read
+def dom_outline(page):
+    """Compact structural outline of the current page: headings, tables, kv blocks and pre blocks."""
+    data = _dom_call(page, "outline")
+    if not isinstance(data, dict):
+        raise RuntimeError("DOM outline unavailable")
+    return data
+
+
+@_trusted_read
+def read_table(page, table=0, max_rows=2000):
+    """Read a table as exact visible text: headers, rows, rowspan/colspan-expanded matrix, and records.
+
+    `table` is either a zero-based table index or a CSS selector. Headerless tables use col0,
+    col1, ... in records; use rows/matrix positions when the page has no real header row.
+    """
+    data = _dom_call(page, "tableData", table, {"maxRows": max_rows})
+    if not isinstance(data, dict):
+        raise RuntimeError("TABLE_MISSING: no table data returned")
+    if data.get("error"):
+        observed = [
+            {"index": t.get("index"), "selector": t.get("selector"), "headers": t.get("headers"),
+             "row_count": t.get("row_count"), "heading": t.get("heading")}
+            for t in (data.get("observed_tables") or [])[:12]
+        ]
+        raise RuntimeError(f"TABLE_MISSING: {table!r}; observed tables: {json.dumps(observed, ensure_ascii=False)[:1200]}")
+    if data.get("selector"):
+        _note_dom_selector(data["selector"])
+    return data
+
+
+@_trusted_read
+def table_records(page, table=0, max_rows=2000):
+    """Return row dicts from read_table; project/rename fields before using them as final answers."""
+    return list((read_table(page, table, max_rows=max_rows).get("records") or []))
+
+
+@_trusted_read
+def find_label_value(page, label):
+    """Find a value in table/dl key-value rows using exact-then-contains label matching."""
+    data = _dom_call(page, "findLabelValue", label)
+    if isinstance(data, dict) and data.get("value") not in (None, ""):
+        return data["value"]
+    labels = data.get("labels") if isinstance(data, dict) else []
+    raise RuntimeError(f"KEY_MISSING: {label!r}; observed key/value labels: {json.dumps(labels[:30], ensure_ascii=False)[:700]}")
+
+
+@_trusted_read
+def read_pre_lines(page, which=0, limit=600):
+    """Read a preformatted block as lines with whitespace/column positions preserved."""
+    data = _dom_call(page, "preLines", which, {"limit": limit})
+    if isinstance(data, dict) and data.get("error"):
+        raise RuntimeError(f"PRE_MISSING: {which!r}; page has {data.get('pre_count', 0)} pre block(s)")
+    if not isinstance(data, dict) or not isinstance(data.get("lines"), list):
+        raise RuntimeError(f"PRE_MISSING: {which!r}")
+    if data.get("selector"):
+        _note_dom_selector(data["selector"])
+    return data
 
 
 def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=8):
@@ -903,30 +1266,43 @@ def _sniff(head, ext, ctype):
     return "unknown"
 
 
-def download_file(page, link, max_bytes=None):
-    _note_call("rt", "download_file")  # a network request
-    """Download the document a link ON THE CURRENT PAGE points to (an <a href>, e.g. a PDF on an assets/CDN host).
-    GET only; public http(s) hosts only (every redirect hop is checked); at most 25 MB; into a per-run sandbox
-    directory that Atlas deletes after the run. Returns metadata read from the bytes and headers:
-    {filename, extension, file_type (from magic bytes), content_type, size_bytes, sha256, url, final_url}.
-    Atlas grounds these values against its own record of the download, not against the page."""
+def _download_in_scope(url, scope_host):
+    """Whether a direct-download URL/redirect stays inside the caller-derived host scope."""
+    if not scope_host:
+        return True
+    try:
+        netloc = urllib.parse.urlsplit(str(url or "")).netloc
+    except ValueError:
+        return False
+    return bool(netloc) and _host_key(netloc) == _host_key(scope_host)
+
+
+def _download_confined(page, url, max_bytes=None, scope_host="", capture=False):
+    """Shared confined GET implementation for link and direct-document downloads.
+
+    Every redirect hop is scheme/credential checked, DNS resolution and the connected peer are pinned to public
+    addresses, the response is size-capped, and bytes land only in the per-run sandbox. When scope_host is given,
+    the initial URL and every redirect hop must stay on that host key."""
     import hashlib
     import os
     import tempfile
-    if not isinstance(link, str):
-        raise RuntimeError("DOWNLOAD_BLOCKED: pass the link's selector (a string), e.g. \"a:has-text('PDF')\"")
     if len(_DL_STATE["records"]) >= DOWNLOAD_MAX_FILES:
         raise RuntimeError(f"DOWNLOAD_BLOCKED: at most {DOWNLOAD_MAX_FILES} downloads per run")
-    loc = page.locator(link).first
-    info = loc.evaluate("e => ({tag: e.tagName.toLowerCase(), href: e.href || ''})", timeout=10000)
-    if info.get("tag") not in ("a", "area") or not info.get("href"):
-        raise RuntimeError("DOWNLOAD_BLOCKED: download_file needs an <a href> element on the current page")
-    url = info["href"]
     _check_url(url)
+    if scope_host and not _download_in_scope(url, scope_host):
+        raise RuntimeError("DOWNLOAD_BLOCKED: URL is outside the allowed host scope")
     cap = min(int(max_bytes or DOWNLOAD_MAX_BYTES), DOWNLOAD_MAX_BYTES)
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _SafeRedirect(), _CheckedHTTP(),
+
+    class ScopedRedirect(_SafeRedirect):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            _check_url(newurl)
+            if scope_host and not _download_in_scope(newurl, scope_host):
+                raise RuntimeError("DOWNLOAD_BLOCKED: redirect outside the allowed host scope")
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), ScopedRedirect(), _CheckedHTTP(),
                                          _CheckedHTTPS())
-    ref = urllib.parse.urlsplit(page.url)
+    ref = urllib.parse.urlsplit(str(getattr(page, "url", "") or ""))
     hdrs = {"User-Agent": UA}
     if ref.scheme in ("http", "https") and ref.netloc:
         hdrs["Referer"] = f"{ref.scheme}://{ref.netloc}/"
@@ -934,13 +1310,18 @@ def download_file(page, link, max_bytes=None):
     deadline = time.monotonic() + DOWNLOAD_TIMEOUT_S
     with opener.open(req, timeout=DOWNLOAD_TIMEOUT_S) as resp:
         final_url = resp.geturl()
+        if scope_host and not _download_in_scope(final_url, scope_host):
+            raise RuntimeError("DOWNLOAD_BLOCKED: final URL is outside the allowed host scope")
         status = getattr(resp, "status", 200)
         if status != 200:
             raise RuntimeError(f"DOWNLOAD: HTTP {status}")
         clen = resp.length  # Content-Length is ignored by HTTPResponse for chunked transfers
         if clen is not None and clen > cap:
             raise RuntimeError(f"DOWNLOAD_BLOCKED: {clen} bytes is over the {cap}-byte cap")
-        ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        ctype_full = resp.headers.get("Content-Type") or ""
+        ctype = ctype_full.split(";")[0].strip().lower()
+        charset_m = re.search(r"(?:^|;)\s*charset\s*=\s*[\"']?([^;\s\"']+)", ctype_full, re.I)
+        charset = charset_m.group(1).strip().lower() if charset_m else ""
         cd = resp.headers.get("Content-Disposition") or ""
         m = re.search(r"filename\*\s*=\s*[^']*'[^']*'([^;]+)", cd) or re.search(r'filename\s*=\s*"?([^";]+)"?', cd)
         name = _safe_name(m.group(1) if m else urllib.parse.urlsplit(final_url).path)
@@ -951,6 +1332,7 @@ def download_file(page, link, max_bytes=None):
         if os.path.dirname(dest) != root:
             raise RuntimeError("DOWNLOAD_BLOCKED: path escapes the sandbox")
         h, size, head = hashlib.sha256(), 0, b""
+        captured = bytearray() if capture else None
         try:
             with open(dest, "wb") as f:
                 while True:
@@ -966,6 +1348,8 @@ def download_file(page, link, max_bytes=None):
                         head = (head + chunk)[:64]
                     h.update(chunk)
                     f.write(chunk)
+                    if captured is not None:
+                        captured.extend(chunk)
                 if clen is not None and size != clen:
                     raise RuntimeError(f"DOWNLOAD: incomplete response ({size} of {clen} bytes)")
         except BaseException:
@@ -975,9 +1359,212 @@ def download_file(page, link, max_bytes=None):
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     rec = {"filename": name, "extension": ext, "file_type": _sniff(head, ext, ctype), "content_type": ctype,
            "size_bytes": size, "sha256": h.hexdigest(), "url": url, "final_url": final_url}
+    if charset:
+        rec["charset"] = charset
+    return rec, (bytes(captured) if captured is not None else None)
+
+
+def download_file(page, link, max_bytes=None):
+    _note_call("rt", "download_file")  # a network request
+    """Download the document a link ON THE CURRENT PAGE points to (an <a href>, e.g. a PDF on an assets/CDN host).
+    GET only; public http(s) hosts only (every redirect hop is checked); at most 25 MB; into a per-run sandbox
+    directory that Atlas deletes after the run. Returns metadata read from the bytes and headers:
+    {filename, extension, file_type (from magic bytes), content_type, size_bytes, sha256, url, final_url}.
+    Atlas grounds these values against its own record of the download, not against the page."""
+    if not isinstance(link, str):
+        raise RuntimeError("DOWNLOAD_BLOCKED: pass the link's selector (a string), e.g. \"a:has-text('PDF')\"")
+    loc = page.locator(link).first
+    info = loc.evaluate("e => ({tag: e.tagName.toLowerCase(), href: e.href || ''})", timeout=10000)
+    if info.get("tag") not in ("a", "area") or not info.get("href"):
+        raise RuntimeError("DOWNLOAD_BLOCKED: download_file needs an <a href> element on the current page")
+    rec, _data = _download_confined(page, info["href"], max_bytes=max_bytes)
     _DL_STATE["records"].append(dict(rec))
     return dict(rec)
 
+
+DOWNLOAD_PARSE_MAX_BYTES = 2 * 1024 * 1024
+DOWNLOAD_CONTENT_TEXT_CHARS = 200000
+DOWNLOAD_CONTENT_VALUE_MAX_ITEMS = 2000
+DOWNLOAD_CONTENT_VALUE_MAX_CHARS = 500
+
+
+def _download_parse_kind(rec, requested):
+    kind = str(requested or "auto").strip().lower()
+    ext = str(rec.get("extension") or "").lower()
+    ctype = str(rec.get("content_type") or "").lower()
+    if kind in ("", "auto"):
+        if ext in ("csv", "tsv", "json", "txt", "md"):
+            kind = ext
+        elif ctype == "text/csv":
+            kind = "csv"
+        elif ctype == "text/tab-separated-values":
+            kind = "tsv"
+        elif ctype == "application/json" or ctype.endswith("+json"):
+            kind = "json"
+        elif ctype.startswith("text/"):
+            kind = "text"
+    if kind == "txt":
+        kind = "text"
+    if kind not in {"csv", "tsv", "json", "text", "md"}:
+        raise RuntimeError("DOWNLOAD_PARSE: parse must be one of auto, csv, tsv, json, text")
+    if rec.get("file_type") in {"pdf", "zip", "ole", "png", "jpg", "gif", "unknown"} and kind != "text":
+        raise RuntimeError(f"DOWNLOAD_PARSE: {rec.get('file_type')} bytes are not parseable {kind} text")
+    return kind
+
+
+def _append_download_value(values, seen, value, omitted):
+    if len(values) >= DOWNLOAD_CONTENT_VALUE_MAX_ITEMS:
+        omitted[0] += 1
+        return
+    if not isinstance(value, str):
+        if isinstance(value, bool) or value is None or not isinstance(value, (int, float)):
+            return
+        value = str(value)
+    if not value or len(value) > DOWNLOAD_CONTENT_VALUE_MAX_CHARS:
+        omitted[0] += 1
+        return
+    key = value.casefold()
+    if key in seen:
+        return
+    seen.add(key)
+    values.append(value)
+
+
+def _flatten_download_json_values(value, values, seen, omitted, depth=0):
+    if depth > 30:
+        omitted[0] += 1
+        return
+    if isinstance(value, dict):
+        for key, child in value.items():
+            _append_download_value(values, seen, str(key), omitted)
+            _flatten_download_json_values(child, values, seen, omitted, depth + 1)
+    elif isinstance(value, (list, tuple)):
+        for child in value:
+            _flatten_download_json_values(child, values, seen, omitted, depth + 1)
+    else:
+        _append_download_value(values, seen, value, omitted)
+
+
+def _parse_download_bytes(rec, data, requested):
+    """Decode and parse captured document bytes inside trusted runtime code.
+
+    Returns (evidence_fields, public_fields). Evidence fields are bounded scalar values/prefixes measured before
+    the sandbox is deleted; public rows/data/text are the script's convenient parsed view of the same bytes."""
+    if data is None:
+        raise RuntimeError("DOWNLOAD_PARSE: bytes were not captured")
+    if len(data) > DOWNLOAD_PARSE_MAX_BYTES:
+        raise RuntimeError(f"DOWNLOAD_PARSE: {len(data)} bytes is over the {DOWNLOAD_PARSE_MAX_BYTES}-byte parse cap")
+    kind = _download_parse_kind(rec, requested)
+    encoding = str(rec.get("charset") or "utf-8-sig")
+    try:
+        text = data.decode(encoding)
+    except (LookupError, UnicodeDecodeError) as e:
+        raise RuntimeError(f"DOWNLOAD_PARSE: bytes do not decode as {encoding}: {e}")
+    values, seen, omitted = [], set(), [0]
+
+    def note_values(iterable):
+        for value in iterable:
+            _append_download_value(values, seen, value, omitted)
+
+    public = {}
+    evidence = {"parse": kind}
+    if kind in ("csv", "tsv"):
+        import csv
+        import io
+        delimiter = "\t" if kind == "tsv" else ","
+        rows = [list(row) for row in csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)]
+        headers = list(rows[0]) if rows else []
+        records = []
+        if rows:
+            keys = []
+            for i, header in enumerate(headers):
+                key = header.strip() or f"column_{i + 1}"
+                if key in keys:
+                    key = f"{key}_{i + 1}"
+                keys.append(key)
+            for row in rows[1:]:
+                records.append({key: (row[i] if i < len(row) else "") for i, key in enumerate(keys)})
+        note_values(cell for row in rows for cell in row)
+        public.update(rows=rows, records=records)
+        evidence.update(row_count=max(0, len(rows) - 1), column_count=max((len(row) for row in rows), default=0),
+                        headers=headers[:80], delimiter=delimiter)
+    elif kind == "json":
+        try:
+            parsed = json.loads(text)
+        except (TypeError, ValueError, RecursionError) as e:
+            raise RuntimeError(f"DOWNLOAD_PARSE: invalid JSON: {e}")
+        _flatten_download_json_values(parsed, values, seen, omitted)
+        public["data"] = parsed
+        evidence["json_root"] = type(parsed).__name__
+    else:
+        lines = text.splitlines()
+        note_values(line for line in lines if line.strip())
+        public["text"] = text
+        evidence.update(line_count=len(lines))
+    content_lines, lines_seen = [], set()
+    for line in text.splitlines():
+        if len(content_lines) >= 1000:
+            break
+        if not line.strip() or len(line) > DOWNLOAD_CONTENT_VALUE_MAX_CHARS:
+            continue
+        key = line.casefold()
+        if key in lines_seen:
+            continue
+        lines_seen.add(key)
+        content_lines.append(line)
+    evidence["content_text"] = text[:DOWNLOAD_CONTENT_TEXT_CHARS]
+    evidence["content_truncated"] = len(text) > DOWNLOAD_CONTENT_TEXT_CHARS
+    evidence["content_lines"] = content_lines
+    evidence["content_values"] = values
+    if omitted[0]:
+        evidence["content_values_omitted"] = omitted[0]
+    return evidence, public
+
+
+def _direct_download_scope(page):
+    """Caller/page-derived host scope for a script-supplied direct URL; empty means fail closed."""
+    allowed = _allowed_host()
+    if allowed:
+        return allowed
+    try:
+        ref = urllib.parse.urlsplit(str(getattr(page, "url", "") or ""))
+    except Exception:  # noqa: BLE001
+        return ""
+    return ref.netloc if ref.scheme in ("http", "https") and ref.netloc else ""
+
+
+def download_url(page, url, max_bytes=None, parse=None):
+    """Download a script-supplied direct document URL through Atlas's audited confined-download channel.
+
+    Unlike download_file (which follows a visible <a href>, possibly to a CDN), a script-supplied URL is confined
+    to the task/page host scope and every redirect hop. With parse="csv"/"tsv"/"json"/"text" (or "auto"), the
+    trusted runtime decodes the captured bytes, returns rows/records/data/text to the script, and records bounded
+    byte-derived scalar values plus a bounded content prefix in the download receipt before the sandbox is deleted."""
+    _note_call("rt", "download_url")  # a network request
+    if not isinstance(url, str) or not url.strip():
+        raise RuntimeError("DOWNLOAD_BLOCKED: pass the direct document URL as a string")
+    url = url.strip()
+    page_url = str(getattr(page, "url", "") or "")
+    if not urllib.parse.urlsplit(url).scheme and page_url.startswith(("http://", "https://")):
+        url = urllib.parse.urljoin(page_url, url)
+    scope = _direct_download_scope(page)
+    if not scope:
+        raise RuntimeError("DOWNLOAD_BLOCKED: no allowed host scope for a direct URL")
+    capture = parse is not None
+    cap = max_bytes
+    if capture:
+        cap = min(int(max_bytes or DOWNLOAD_PARSE_MAX_BYTES), DOWNLOAD_PARSE_MAX_BYTES)
+    rec, data = _download_confined(page, url, max_bytes=cap, scope_host=scope, capture=capture)
+    rec["direct"] = True
+    public = {}
+    if capture:
+        evidence, public = _parse_download_bytes(rec, data, parse)
+        rec.update(evidence)
+    import copy
+    _DL_STATE["records"].append(copy.deepcopy(rec))  # canonical evidence is detached before model code can mutate it
+    out = copy.deepcopy(rec)
+    out.update(public)
+    return out
 
 def _dl_finish():
     """Run end: delete the sandbox dir, hand back the download records (Atlas's grounding evidence)."""
@@ -996,6 +1583,102 @@ ANSWER_AROUND_JS = r"""(ans) => {
   const flat = (root ? (root.innerText || root.textContent || "") : "").replace(/\s+/g, " ");
   const i = flat.toLowerCase().indexOf(ans.replace(/\s+/g, " ").trim().toLowerCase());
   return i < 0 ? "" : flat.slice(Math.max(0, i - 3000), i + ans.length + 3000);
+}"""
+
+
+# Batched long-page provenance: one DOM read and one IPC round trip for every missing answer value.  Matching is
+# case-insensitive with whitespace folded, while the returned windows are verbatim slices of the original innerText.
+ANSWER_AROUND_BATCH_JS = r"""(needles) => {
+  const root = document.body || document.documentElement;
+  const raw = root ? (root.innerText || root.textContent || "") : "";
+  if (!raw || !Array.isArray(needles)) return {snippets: [], found: [], text_length: raw.length};
+  const foldOne = (s) => String(s == null ? "" : s).replace(/\s+/g, " ").trim().toLowerCase();
+  const wants = [];
+  const seen = new Set();
+  for (const item of needles) {
+    const original = String(item == null ? "" : item).trim();
+    const folded = foldOne(original);
+    if (!original || !folded || seen.has(folded)) continue;
+    seen.add(folded);
+    wants.push({original, folded});
+    if (wants.length >= 600) break;
+  }
+  const chars = [];
+  const starts = [];
+  const ends = [];
+  let pendingSpace = false;
+  let pos = 0;
+  const push = (out, at, width) => {
+    chars.push(out);
+    starts.push(at);
+    ends.push(at + width);
+  };
+  for (const ch of raw) {
+    const width = ch.length;
+    if (/\s/u.test(ch)) {
+      pendingSpace = chars.length > 0;
+    } else {
+      if (pendingSpace) {
+        push(" ", pos, 0);
+        pendingSpace = false;
+      }
+      const lower = ch.toLowerCase();
+      for (let j = 0; j < lower.length; j++) push(lower[j], pos, width);
+    }
+    pos += width;
+  }
+  const flat = chars.join("");
+  const hits = [];
+  const found = [];
+  for (const want of wants) {
+    const at = flat.indexOf(want.folded);
+    if (at < 0) continue;
+    const last = Math.min(at + want.folded.length - 1, starts.length - 1);
+    const hitStart = starts[at];
+    const hitEnd = ends[last];
+    hits.push({start: hitStart, end: hitEnd, value: want.original});
+    if (!found.includes(want.original)) found.push(want.original);
+  }
+  hits.sort((a, b) => a.start - b.start || a.end - b.end);
+  const cap = 250000;
+  const mergeGap = 24;
+  const buildRanges = (radius) => {
+    const rows = [];
+    for (const hit of hits) {
+      const start = Math.max(0, hit.start - radius);
+      const end = Math.min(raw.length, hit.end + radius);
+      if (end <= start) continue;
+      const lastRow = rows[rows.length - 1];
+      if (lastRow && start <= lastRow.end + mergeGap) {
+        lastRow.end = Math.max(lastRow.end, end);
+        if (!lastRow.values.includes(hit.value)) lastRow.values.push(hit.value);
+      } else {
+        rows.push({start, end, values: [hit.value]});
+      }
+    }
+    return rows;
+  };
+  const rangeChars = (rows) => rows.reduce((total, row) => total + Math.max(0, row.end - row.start), 0);
+  let merged = [];
+  for (const radius of [260, 180, 120, 60, 0]) {
+    merged = buildRanges(radius);
+    if (rangeChars(merged) <= cap || radius === 0) break;
+  }
+  const snippets = [];
+  let total = 0;
+  for (const row of merged) {
+    let text = raw.slice(row.start, row.end).replace(/^\s+|\s+$/g, "");
+    if (!text) continue;
+    if (total + text.length > cap) {
+      const room = cap - total;
+      if (room < 80) break;
+      text = text.slice(0, room);
+    }
+    snippets.push(text);
+    total += text.length;
+    if (total >= cap) break;
+  }
+  return {snippets, text_length: raw.length};
 }"""
 
 
@@ -1211,12 +1894,43 @@ PAGE_TEXT_JS = r"""() => {
   }
   const links = [];
   for (const a of document.querySelectorAll("a[href]")) {
-    if (links.length >= 300) { captureTruncated = true; break; }
+    if (links.length >= 2500) { captureTruncated = true; break; }
     if (!vis(a)) continue;
     const href = a.href || a.getAttribute("href") || "";
     if (!href) continue;
     if (href.length > 1200) { captureTruncated = true; continue; }
     links.push([clean(a.innerText || a.textContent || "").slice(0, 80), href]);
+  }
+  const forms = [];
+  for (const form of document.querySelectorAll("form")) {
+    if (forms.length >= 10) break;
+    if (!vis(form)) continue;
+    const rawAction = form.getAttribute("action") || "";
+    const resolvedAction = form.action || "";
+    const method = (form.getAttribute("method") || "GET").toUpperCase();
+    const formInputs = [];
+    for (const inp of form.querySelectorAll("input, select, textarea")) {
+      const itype = (inp.getAttribute("type") || "text").toLowerCase();
+      if (itype === "password" || itype === "hidden") continue;
+      const iname = inp.getAttribute("name") || "";
+      if (iname) {
+        formInputs.push(iname);
+        const dk = "input\u0000name\u0000" + iname;
+        if (!attrDetailSeen.has(dk)) { attrDetailSeen.add(dk); attributeDetails.push(["input", "name", iname]); }
+        if (!attrSeen.has(iname)) { attrSeen.add(iname); attributes.push(iname); }
+      }
+    }
+    if (rawAction) {
+      const dk = "form\u0000action\u0000" + rawAction;
+      if (!attrDetailSeen.has(dk)) { attrDetailSeen.add(dk); attributeDetails.push(["form", "action", rawAction]); }
+      if (!attrSeen.has(rawAction)) { attrSeen.add(rawAction); attributes.push(rawAction); }
+    }
+    if (resolvedAction && resolvedAction !== rawAction && resolvedAction.length <= 500) {
+      const dk = "form\u0000action\u0000" + resolvedAction;
+      if (!attrDetailSeen.has(dk)) { attrDetailSeen.add(dk); attributeDetails.push(["form", "action", resolvedAction]); }
+      if (!attrSeen.has(resolvedAction)) { attrSeen.add(resolvedAction); attributes.push(resolvedAction); }
+    }
+    forms.push({action: rawAction || resolvedAction, resolved_action: resolvedAction, method, inputs: formInputs.slice(0, 12)});
   }
   const rowTexts = [];
   const rowSel = "tr, li, article, [class*='card'], [class*='result'], [class*='product'], [class*='item'], [class*='row']";
@@ -1277,6 +1991,18 @@ PAGE_TEXT_JS = r"""() => {
     const el = scored[0][2];
     resultsText = clean(el.innerText || el.textContent || "").slice(0, 20000);
   }
+  const anyWidget = (selector) => Array.from(document.querySelectorAll(selector)).some((el) => {
+    if (el.hidden || el.getAttribute("aria-hidden") === "true") return false;
+    if ((el.getAttribute("data-size") || "").toLowerCase() === "invisible") return false;
+    const cs = getComputedStyle(el);
+    if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity || "1") === 0) return false;
+    return true;
+  });
+  const challengeMarkers = [];
+  if (anyWidget(".cf-turnstile, [class*='cf-turnstile'], [id*='cf-turnstile'], [class*='cf-challenge'], [id*='cf-challenge'], iframe[src*='challenges.cloudflare.com']")) challengeMarkers.push("turnstile");
+  if (anyWidget(".g-recaptcha, [class*='g-recaptcha'], iframe[src*='recaptcha/api2/bframe'], iframe[src*='recaptcha/enterprise/bframe']")) challengeMarkers.push("recaptcha");
+  if (anyWidget(".h-captcha, [class*='h-captcha'], iframe[src*='hcaptcha']")) challengeMarkers.push("hcaptcha");
+  if (anyWidget("altcha-widget, [class*='altcha'], iframe[src*='altcha']")) challengeMarkers.push("altcha");
   return {
     text: raw.slice(0, 200000),
     all_text: all.slice(0, 200000),
@@ -1289,9 +2015,11 @@ PAGE_TEXT_JS = r"""() => {
     attributes,
     attribute_details: attributeDetails,
     links,
+    forms,
     row_texts: rowTexts,
     block_texts: blockTexts,
     results_text: resultsText,
+    challenge_markers: challengeMarkers,
     capture_truncated: captureTruncated
   };
 }"""
@@ -1337,10 +2065,20 @@ BLOCK_TYPES = {"image", "media", "font"}  # never needed to read a page; CSS sta
 EXTERNAL_BLOCK_STATUSES = frozenset({401, 403, 429, 451})
 DOCUMENT_RESPONSE_LIMIT = 50
 _CHALLENGE_TITLE_RE = re.compile(
-    r"^\s*(just a moment|attention required!|security check|verify you are human|client challenge)\b", re.I)
-_CHALLENGE_TITLE_WORD_RE = re.compile(r"\b(?:cloudflare|captcha)\b", re.I)
+    r"^\s*(just a moment|attention required!|security check|verify you are human|client challenge|"
+    r"human verification|checking your browser|robot check|are you a robot)\b", re.I)
+_CHALLENGE_TITLE_WORD_RE = re.compile(r"\b(?:cloudflare|captcha|turnstile|recaptcha|hcaptcha|altcha)\b", re.I)
+_INFO_TITLE_RE = re.compile(
+    r"\b(?:faq|docs?|documentation|guide|help|about|blog|wiki|tutorial|overview|notes?|integration|how\s+to)\b",
+    re.I,
+)
 _CHALLENGE_TECHNICAL_RE = re.compile(
-    r"cf-(?:chl|challenge|ray|browser-verification)|challenge-platform|g-recaptcha|grecaptcha|hcaptcha", re.I)
+    r"cf-(?:chl|challenge|ray|browser-verification|turnstile)|challenge-platform|challenges\.cloudflare\.com|"
+    r"g-recaptcha|grecaptcha|h-captcha|altcha-widget", re.I)
+_CHALLENGE_TEXT_RE = re.compile(
+    r"verify you are human|verify your humanity|prove you are human|i(?:'|’)m not a robot|i am not a robot|"
+    r"are you a robot|human verification|checking your browser|complete the security check|security check to continue",
+    re.I)
 
 
 def _status_int(value):
@@ -1351,14 +2089,14 @@ def _status_int(value):
     return status if 100 <= status <= 599 else None
 
 
-def external_block_from_documents(documents, title="", text="", final_document=None):
+def external_block_from_documents(documents, title="", text="", final_document=None, dom_markers=None):
     """Deterministic external-block observation from the FINAL browser main-frame document response.
 
     ``documents`` remains the bounded diagnostic history, but an intermediate 403/503 that the script navigated
     past is not the run's final outcome.  Classification therefore inspects ``final_document`` (falling back to
-    the last history row for older callers).  Bot-challenge detection is deliberately narrower: a canonical
-    interstitial title, or Cloudflare/CAPTCHA technical markers paired with the document's status/title.
-    Arbitrary article prose merely mentioning those words never qualifies.
+    the last history row for older callers).  Bot-challenge detection requires interstitial evidence: a canonical
+    title, or a sparse human-verification page with a technical marker/challenge title. Arbitrary article prose
+    merely mentioning those words never qualifies.
     """
     rows = [row for row in (documents or []) if isinstance(row, dict)]
     last = final_document if isinstance(final_document, dict) else (rows[-1] if rows else None)
@@ -1366,21 +2104,33 @@ def external_block_from_documents(documents, title="", text="", final_document=N
         return None
     status = _status_int(last.get("status"))
     url = str(last.get("url") or "")
+    clean_title = " ".join(str(title or "").split())
+    clean_text = " ".join(str(text or "").split())[:20000]
+    canonical_title = bool(_CHALLENGE_TITLE_RE.search(clean_title))
+    dom_marker = bool(dom_markers)
+    technical_marker = dom_marker or bool(_CHALLENGE_TECHNICAL_RE.search(clean_text))
+    captcha_title = bool(_CHALLENGE_TITLE_WORD_RE.search(clean_title)) and not bool(_INFO_TITLE_RE.search(clean_title))
+    human_text = bool(_CHALLENGE_TEXT_RE.search(clean_text))
+    sparse = len(clean_text) <= 2500
+    empty_shell = len(clean_text) == 0
+    bot_challenge = (
+        (canonical_title and (sparse or technical_marker or human_text))
+        or (sparse and human_text and (technical_marker or status in EXTERNAL_BLOCK_STATUSES))
+        or (sparse and technical_marker and (
+            captcha_title or human_text or status in EXTERNAL_BLOCK_STATUSES
+            or (dom_marker and empty_shell)
+        ))
+    )
+    if status is not None and bot_challenge:
+        return {"source": "browser_main_frame", "kind": "bot_challenge", "status": status, "url": url,
+                "title": clean_title[:160],
+                "reason": "browser main-frame navigation ended on a canonical bot-challenge interstitial"}
     if status in EXTERNAL_BLOCK_STATUSES:
         return {"source": "browser_main_frame", "kind": "http_status", "status": status, "url": url,
                 "reason": f"browser main-frame navigation received HTTP {status}"}
     if status is not None and 500 <= status <= 599:
         return {"source": "browser_main_frame", "kind": "server_error", "status": status, "url": url,
                 "reason": f"browser main-frame navigation received HTTP {status}"}
-    clean_title = " ".join(str(title or "").split())
-    clean_text = " ".join(str(text or "").split())[:20000]
-    canonical_title = bool(_CHALLENGE_TITLE_RE.search(clean_title))
-    technical_marker = bool(_CHALLENGE_TECHNICAL_RE.search(clean_text))
-    captcha_title = bool(_CHALLENGE_TITLE_WORD_RE.search(clean_title))
-    if status is not None and ((canonical_title and (technical_marker or status < 500)) or (captcha_title and technical_marker)):
-        return {"source": "browser_main_frame", "kind": "bot_challenge", "status": status, "url": url,
-                "title": clean_title[:160],
-                "reason": "browser main-frame navigation ended on a canonical bot-challenge interstitial"}
     return None
 
 
@@ -1496,13 +2246,13 @@ def _host_key(value):
     return host, port
 
 
-def _allowed_host():
-    env = __import__("os").environ
-    host = str(env.get("ATLAS_ALLOWED_HOST") or "").strip()
+def _allowed_host(env=None):
+    source = __import__("os").environ if env is None else env
+    host = str(source.get("ATLAS_ALLOWED_HOST") or "").strip()
     if host:
         return host
     try:
-        params = json.loads(env.get("ATLAS_PARAMS") or "{}")
+        params = json.loads(source.get("ATLAS_PARAMS") or "{}")
     except Exception:
         return ""
     return str(params.get("__atlas_allowed_host") or "").strip() if isinstance(params, dict) else ""
@@ -1529,6 +2279,83 @@ def _dict_answer_context_values(answer, limit=8):
     return out
 
 
+def _fold_answer_text(value) -> str:
+    return " ".join(str(value or "").split()).casefold()
+
+
+def _answer_batch_values(answer, final_text, limit=600, max_total_chars=60000, max_needle_chars=1000):
+    """Unique scalar/dict/record answer values absent from the visible final_text head, capped for IPC cost."""
+    head = _fold_answer_text(final_text)
+    out, seen = [], set()
+    total_chars = 0
+
+    def add(value):
+        nonlocal total_chars
+        if len(out) >= limit or total_chars >= max_total_chars or isinstance(value, bool) or value is None:
+            return
+        if not isinstance(value, (str, int, float)):
+            return
+        text = str(value).strip()
+        if not text or len(text) > max_needle_chars:
+            return
+        marker = _fold_answer_text(text)
+        if not marker or marker in seen or marker in head:
+            return
+        if total_chars + len(text) > max_total_chars:
+            return
+        seen.add(marker)
+        out.append(text)
+        total_chars += len(text)
+
+    def walk(value):
+        if len(out) >= limit or total_chars >= max_total_chars:
+            return
+        if isinstance(value, dict):
+            for child in value.values():
+                walk(child)
+        elif isinstance(value, (list, tuple)):
+            for child in value:
+                walk(child)
+        else:
+            add(value)
+
+    walk(answer)
+    return out
+
+
+def _large_document_needs_answer_batch(data, body) -> bool:
+    def length(key):
+        try:
+            return int(data.get(key) or 0) if isinstance(data, dict) else 0
+        except (TypeError, ValueError):
+            return 0
+
+    return (length("text_length") > 200000 or length("all_text_length") > 200000
+            or len(body or "") >= 200000)
+
+
+def _batched_answer_around_text(page, answer, final_text, data, body) -> str:
+    """One bounded batch capture of long-page answer provenance; empty when the page is small or nothing is missing."""
+    if not _large_document_needs_answer_batch(data, body):
+        return ""
+    needles = _answer_batch_values(answer, final_text)
+    if not needles:
+        return ""
+    try:
+        result = page.evaluate(ANSWER_AROUND_BATCH_JS, needles)
+    except Exception:  # noqa: BLE001 - provenance capture is optional and must never break the run
+        return ""
+    rows = result.get("snippets") if isinstance(result, dict) else result
+    if not isinstance(rows, (list, tuple)):
+        return ""
+    snippets = []
+    for row in rows:
+        text = row.get("text") if isinstance(row, dict) else row
+        if isinstance(text, str) and text and text not in snippets:
+            snippets.append(text)
+    return "\n...\n".join(snippets)[:250000]
+
+
 def _external_write_allowance(env):
     try:
         params = json.loads(env.get("ATLAS_PARAMS") or "{}")
@@ -1543,11 +2370,11 @@ def _external_write_allowance(env):
     return max(0, value)
 
 
-def _url_on_allowed_host(url):
+def _url_on_allowed_host(url, env=None):
     p = urllib.parse.urlsplit(str(url or ""))
     if p.scheme not in ("http", "https") or not p.netloc:
         return False
-    allowed = _allowed_host()
+    allowed = _allowed_host(env)
     return bool(allowed) and _host_key(p.netloc) == _host_key(allowed)
 
 
@@ -1573,6 +2400,28 @@ _FORM_COMMIT_RX = re.compile(
     r"(?=$|[\s/?&._=+:-])")
 _READ_METHOD_NAMES = frozenset({"GET", "HEAD", "OPTIONS"})
 _ANALYTICS_PAYLOAD_MAX_CHARS = 2048
+_PASSIVE_INFRA_BEACON_PAYLOAD_MAX_CHARS = 65536
+_PASSIVE_INFRA_BEACON_RESOURCE_TYPES = frozenset({"fetch", "xhr", "beacon", "ping", "other"})
+_PASSIVE_INFRA_BEACON_PATH_RX = re.compile(
+    r"(?i)^(?:"
+    r"/cdn-cgi/(?:challenge-platform/|bm/cv/)"
+    r"|/cdn-cgi/rum(?:/|$)"
+    r"|/cdn-cgi/trace(?:/|$)"
+    r"|/_sec/cp_challenge/"
+    r"|/akam/"
+    r"|/_vercel/(?:insights|speed-insights)/"
+    r"|/csp-report(?:/|$)"
+    r"|/report-uri(?:/|$)"
+    r")"
+)
+# A positively matched infrastructure path is still not passive when its own route shape looks like an application
+# mutation. These words keep the exemption narrow; ordinary commit/session vocabulary is checked separately.
+_PASSIVE_INFRA_BEACON_DENY_RX = re.compile(
+    r"(?i)(?:^|[/?&._=-])(?:api|submit|login|sign[-_]?in|form|mutation|graphql)(?:[/?&._=-]|$)"
+)
+_PASSIVE_INFRA_COOKIE_NAMES = frozenset({
+    "__cf_bm", "cf_clearance", "_cfuvid", "_abck", "bm_sz", "ak_bmsc", "aws-waf-token",
+})
 _FORM_NAV_EVENT_MAX_AGE_S = 15.0
 
 
@@ -1664,6 +2513,119 @@ def _main_frame_document_navigation(request) -> bool:
     return navigation and main
 
 
+_PASSIVE_INFRA_BEACON_BODY_DENY_RX = re.compile(
+    r"(?i)\b(?:checkout|check[-_]?out|orders?|purchase|payments?|pay|confirm|confirmation)\b"
+)
+_PASSIVE_INFRA_BEACON_FORM_KEY_RX = re.compile(
+    r"(?i)(?:^|[&\s])(?:pass(?:word)?|passwd|credential|secret|cc(?:ard)?|card(?:number)?|cvv|cvc|"
+    r"sku|cart|basket|order|checkout|payment|comment|message|email|username|user(?:name)?|quantity|price)\s*="
+)
+_PASSIVE_INFRA_BEACON_CONTENT_TYPES = (
+    "",
+    "application/json",
+    "text/plain",
+    "application/csp-report",
+    "application/reports+json",
+    "application/octet-stream",
+)
+
+
+def _json_keys_clean_for_beacon(value, *, max_depth: int = 8, max_nodes: int = 2000) -> bool:
+    stack = [(value, 0)]
+    seen = 0
+    while stack:
+        cur, depth = stack.pop()
+        if depth > max_depth:
+            return False
+        seen += 1
+        if seen > max_nodes:
+            return False  # fail closed if payload exceeds bounded inspection budget
+        if isinstance(cur, dict):
+            for key, child in cur.items():
+                if _ANALYTICS_PAYLOAD_FORBIDDEN_RX.search(str(key)):
+                    return False
+                stack.append((child, depth + 1))
+        elif isinstance(cur, list):
+            for child in cur:
+                stack.append((child, depth + 1))
+    return True
+
+
+def _passive_infra_beacon_payload_ok(body: str, content_type: str) -> bool:
+    if body == "\0" or len(body or "") > _PASSIVE_INFRA_BEACON_PAYLOAD_MAX_CHARS:
+        return False
+    base_ctype = str(content_type or "").split(";", 1)[0].strip().casefold()
+    if base_ctype not in _PASSIVE_INFRA_BEACON_CONTENT_TYPES and not base_ctype.endswith("+json"):
+        return False
+    text = (body or "").strip()
+    if not text:
+        return True
+    if _PASSIVE_INFRA_BEACON_BODY_DENY_RX.search(text):
+        return False
+    if base_ctype in ("application/json", "application/csp-report", "application/reports+json") or base_ctype.endswith("+json"):
+        try:
+            parsed = json.loads(text)
+        except (TypeError, ValueError):
+            return False
+        return isinstance(parsed, (dict, list)) and _json_keys_clean_for_beacon(parsed)
+    if _PASSIVE_INFRA_BEACON_FORM_KEY_RX.search(text):
+        return False
+    return True
+
+
+def _passive_infra_beacon(request, env, method: str, url: str, path: str, body: str,
+                          carries_slot: bool, resource_type: str, content_type: str = "") -> bool:
+    """Whether a same-host POST is a positively identified passive CDN/WAF/RUM/CSP endpoint.
+
+    The exemption requires POST, a configured same-host origin, a matching passive infrastructure
+    endpoint, subresource transport, a bounded telemetry-shaped payload, no task slot values, and
+    no commit/session vocabulary.
+    """
+    if str(method or "").upper() != "POST":
+        return False
+    if not _allowed_host(env) or not _url_on_allowed_host(url, env):
+        return False
+    if carries_slot or not _PASSIVE_INFRA_BEACON_PATH_RX.search(path or ""):
+        return False
+    if not _passive_infra_beacon_payload_ok(body, content_type):
+        return False  # an unreadable/unknown, oversized, or non-telemetry body cannot be proven passive
+    if resource_type not in _PASSIVE_INFRA_BEACON_RESOURCE_TYPES:
+        return False
+    if _main_frame_document_navigation(request):
+        return False
+    if _SESSION_OPERATION_RX.search(path or "") or _PASSIVE_INFRA_BEACON_DENY_RX.search(path or ""):
+        return False
+    return True
+
+
+def _write_relevant_cookie_names(changed_entries, effect: str, slot_values=()):
+    """Cookie mutations relevant to effect auditing; passive bot-manager cookies are noise only on reads
+    when their value does not carry any task slot value."""
+    kept, _slot_hits = _write_relevant_cookie_audit(changed_entries, effect, slot_values)
+    return kept
+
+
+def _write_relevant_cookie_audit(changed_entries, effect: str, slot_values=()):
+    is_read_only = str(effect or "").strip().casefold() == "read_only"
+    slots = [str(v).casefold() for v in (slot_values or ()) if str(v).strip()]
+    kept = []
+    slot_hits = []
+    for item in changed_entries or ():
+        if isinstance(item, tuple) and len(item) >= 2:
+            name, new_val = str(item[0]), str(item[1] or "")
+        else:
+            name, new_val = str(item), ""
+        folded = urllib.parse.unquote_plus(new_val).casefold()
+        has_slot = bool(slots and any(slot in folded for slot in slots))
+        if is_read_only and name in _PASSIVE_INFRA_COOKIE_NAMES and not has_slot:
+            continue
+        if name not in kept:
+            kept.append(name)
+        if has_slot and name not in slot_hits:
+            slot_hits.append(name)
+    return kept, slot_hits
+
+
 def _form_nav_url_key(url: str) -> str:
     try:
         parts = urllib.parse.urlsplit(str(url or ""))
@@ -1711,6 +2673,18 @@ def _safe_form_navigation(request, env, form_events, require_search_label=False)
     return not _FORM_COMMIT_RX.search(label + " " + actionish)
 
 
+def _bot_sensor_payload(body):
+    """A JSON object whose only key is `sensor_data` (bot-manager fingerprint beacon), nothing else."""
+    text = str(body or "").strip()
+    if not text.startswith("{") or len(text) > 64 * 1024:
+        return False
+    try:
+        data = json.loads(text)
+    except (TypeError, ValueError):
+        return False
+    return isinstance(data, dict) and set(data) == {"sensor_data"} and isinstance(data["sensor_data"], str)
+
+
 def _write_request_class(request, env, form_events=None):
     """Classify one same-site non-read request for the approval guard.
 
@@ -1730,7 +2704,8 @@ def _write_request_class(request, env, form_events=None):
     except Exception:  # noqa: BLE001
         resource_type = ""
     target = urllib.parse.urlsplit(url)
-    pathish = (target.path or "") + (("?" + target.query) if target.query else "")
+    path = target.path or "/"
+    pathish = path + (("?" + target.query) if target.query else "")
     effect = str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold()
     if _STRONG_COMMIT_WRITE_RX.search(pathish):
         return "external_commit"  # commit vocabulary always wins over a telemetry-looking suffix
@@ -1750,7 +2725,13 @@ def _write_request_class(request, env, form_events=None):
         content_type = str((getattr(request, "headers", {}) or {}).get("content-type") or "").casefold()
     except Exception:  # noqa: BLE001
         content_type = ""
-    beacon_transport = resource_type in {"ping", "beacon"}
+    if _PASSIVE_INFRA_BEACON_PATH_RX.search(path or ""):
+        if _passive_infra_beacon(request, env, method, url, path, body, carries_slot, resource_type, content_type):
+            return "telemetry"
+        return "external_write"  # rejected infra-path requests never fall through to generic beacon rules
+    beacon_transport = method == "POST" and resource_type in {"ping", "beacon"}
+    if method == "POST" and resource_type in {"xhr", "fetch"} and _bot_sensor_payload(body):
+        return "telemetry"  # Akamai Bot Manager sensor beacon (openjdk.org, 8 Dec): page-driven, carries no task data
     analytics_endpoint = bool(_TELEMETRY_WRITE_RX.search(pathish))
     if beacon_transport or (analytics_endpoint and _small_analytics_payload(body, content_type)):
         return "telemetry"
@@ -1864,6 +2845,21 @@ def _evidence_json_copy(value):
 def network_json(page, url_contains=None, action=None, timeout_ms=10000):
     """Placeholder replaced by run_in_browser with the active run's closure-bound JSON capture lookup."""
     raise RuntimeError("NETWORK_JSON_RUNTIME_INACTIVE")
+
+
+def bind_record(page=None, selector=None, record_key=None, bindings=None):
+    """Record explicit leaf record identity with the active run's collector.
+
+    A caller may pass the live Playwright ``page`` for a fresh runtime-owned selector check.  Without it,
+    only a selector already proven by this run's trusted read_field/read_list/read_kv helpers is eligible;
+    script-declared values alone are never promoted into record identity.
+    """
+    if isinstance(page, str) and selector is None:  # backwards-compatible bind_record("#selector")
+        page, selector = None, page
+    recorder = getattr(_RECORD_OBS, "bind_record", None)
+    if not callable(recorder):
+        raise RuntimeError("RECORD_IDENTITY_RUNTIME_INACTIVE")
+    return recorder(page=page, selector=selector, record_key=record_key, bindings=bindings)
 
 
 def record_evidence(page, label: str, quote: str, value=None):
@@ -2193,11 +3189,24 @@ def _compute_operation(op, entries, *, unit="", precision=2):
     return default, computed
 
 
+def launch_chromium(pw, **kwargs):
+    """Headless Chromium on the full build (new headless) by default: some sites 403 the headless shell
+    (openjdk.org, 8 Dec). ATLAS_BROWSER_CHANNEL='' keeps the shell; a missing full build falls back to it."""
+    channel = __import__("os").environ.get("ATLAS_BROWSER_CHANNEL", "chromium").strip()
+    kwargs.setdefault("headless", True)
+    if channel and "channel" not in kwargs:
+        try:
+            return pw.chromium.launch(channel=channel, **kwargs)
+        except Exception:  # noqa: BLE001 - full build not installed: the headless shell still works
+            pass
+    return pw.chromium.launch(**kwargs)
+
+
 def main(run):
     from playwright.sync_api import sync_playwright
     t0 = time.perf_counter()
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
+        browser = launch_chromium(pw)
         out = run_in_browser(browser, run)
         browser.close()
     out["run_s"] = round(time.perf_counter() - t0, 2)
@@ -2417,6 +3426,9 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             ctx.expose_function("__atlasFormNavigation", _form_navigation)
             ctx.add_init_script(FORM_NAV_GUARD_JS)
             ctx._atlas_form_nav_guard_installed = True
+        if not getattr(ctx, "_atlas_dom_helpers_installed", False):
+            ctx.add_init_script(ATLAS_DOM_API_JS + ";")
+            ctx._atlas_dom_helpers_installed = True
         ctx._atlas_form_nav_sink = form_nav_events
         if env.get("ATLAS_COMMIT_GUARD", "1") == "1":
             if not getattr(ctx, "_atlas_commit_guard_installed", False):
@@ -2436,6 +3448,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         visit = {"value": 0}  # main-frame navigation count: occurrence budgets are per page visit
         visited_urls = []
         visited_seen = set()
+        visited_host_samples = {}
 
         def _nav_url(value):
             try:
@@ -2445,21 +3458,40 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 return ""
             return url if parts.scheme in ("http", "https") and parts.netloc else ""
 
+        def _remember_host_sample(url):
+            try:
+                parts = urllib.parse.urlsplit(url)
+                scheme = (parts.scheme or "").casefold()
+                host = (parts.hostname or "").casefold()
+                port = parts.port or (443 if scheme == "https" else 80 if scheme == "http" else None)
+                origin_key = (scheme, host, port) if (scheme and host) else None
+            except Exception:  # noqa: BLE001
+                origin_key = None
+            if origin_key and origin_key not in visited_host_samples:
+                visited_host_samples[origin_key] = url
+
         def _remember_url(value):
             url = _nav_url(value)
-            if not url or url in visited_seen or len(visited_urls) >= 50:
+            if not url:
+                return
+            _remember_host_sample(url)
+            if url in visited_seen or len(visited_urls) >= 50:
                 return
             visited_seen.add(url)
             visited_urls.append(url)
 
         def _finish_visited_urls():
             final = _nav_url(page.url)
+            if final:
+                _remember_host_sample(final)
             if final and final not in visited_seen:
                 if len(visited_urls) >= 50:
                     visited_seen.discard(visited_urls.pop())
                 visited_seen.add(final)
                 visited_urls.append(final)
             out["visited_urls"] = list(visited_urls)
+            if visited_host_samples:
+                out["visited_host_urls"] = list(visited_host_samples.values())
 
         _remember_url(page.url)
 
@@ -2475,6 +3507,33 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         document_response_ids = set()
         document_responses_truncated = {"value": False}
         final_document_response = {"value": None}
+
+        def _redirected_from_request(request):
+            try:
+                upstream = getattr(request, "redirected_from", None)
+                if callable(upstream):
+                    upstream = upstream()
+            except Exception:  # noqa: BLE001 - provenance capture must never break the run
+                return None
+            return upstream
+
+        def _response_redirect_chain(request, terminal_url):
+            """Ordered http(s) document redirect chain ending at this response URL, bounded against cycles."""
+            chain = []
+            seen = set()
+            upstream = _redirected_from_request(request)
+            while upstream is not None and len(chain) < 32:
+                url = _nav_url(getattr(upstream, "url", ""))
+                if not url or url in seen:
+                    break
+                seen.add(url)
+                chain.append(url)
+                upstream = _redirected_from_request(upstream)
+            chain.reverse()
+            terminal = _nav_url(terminal_url)
+            if terminal and (not chain or chain[-1] != terminal):
+                chain.append(terminal)
+            return chain
 
         def _record_document_response(response, force_navigation=False):
             """Bounded diagnostic log of main-frame document responses; separate from the request audit."""
@@ -2492,6 +3551,21 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 document_response_ids.add(key)
                 row = {"url": str(response.url or getattr(request, "url", "") or ""),
                        "status": _status_int(getattr(response, "status", None)) or 0}
+                chain = _response_redirect_chain(request, row["url"])
+                if len(chain) > 1:
+                    row["redirect_chain"] = chain
+                    row["redirect_from"] = chain[-2]
+                # Sample every observed document-response origin BEFORE the 50-row diagnostic cap.
+                _remember_host_sample(row["url"])
+                for hop in chain:
+                    _remember_host_sample(hop)
+                try:
+                    headers = getattr(response, "headers", None)
+                    loc = headers.get("location") if isinstance(headers, dict) else None
+                    if isinstance(loc, str) and loc.strip():
+                        _remember_host_sample(urllib.parse.urljoin(row["url"], loc.strip()))
+                except Exception:  # noqa: BLE001
+                    pass
                 final_document_response["value"] = dict(row)  # independent of the bounded diagnostic history
                 if len(document_responses) >= DOCUMENT_RESPONSE_LIMIT:
                     document_responses_truncated["value"] = True
@@ -2507,6 +3581,226 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         except Exception:  # noqa: BLE001
             pass
         evidence_record, evidence_compute, evidence_finish = _make_evidence_runtime(page, visit)
+        record_observations = []
+        trusted_dom_reads = {}
+
+        def _ws(value, cap=0):
+            text = " ".join(str(value or "").split())
+            return text[:cap] if cap else text
+
+        def _observe_selector(raw_selector, use_cache=True):
+            """Live Playwright proof that a selector matches, plus a bounded trusted excerpt."""
+            del use_cache  # always query the live DOM so reloads/in-place updates never reuse stale proofs
+            selector = _ws(raw_selector)
+            if not selector or len(selector) > 500:
+                return None
+            key = selector
+            js = """(sel) => { let e = null; try { e = document.querySelector(sel); } catch (x) { return null; }
+                if (!e) return null; const attrs = [];
+                for (const a of Array.from(e.attributes || [])) if (a.name === 'id' || a.name.startsWith('data-')) attrs.push(String(a.value));
+                const t = (((e.innerText || e.textContent || '') + ' ' + (e.value || '') + ' ' + attrs.join(' ')).replace(/\\s+/g, ' ')).trim();
+                return t.slice(0, 4000); }"""
+            try:
+                with _effect_suspended():
+                    text = page.evaluate(js, selector)
+                    url = str(page.url or "")
+            except Exception:  # noqa: BLE001
+                return None
+            if not isinstance(text, str):
+                return None
+            proof = {"url": url, "selector": key[:240], "matched_text_excerpt": _ws(text, 500), "_text": _ws(text, 4000)}
+            if len(trusted_dom_reads) < 100:
+                trusted_dom_reads[key] = proof
+            return proof
+
+        def _public_proof(proof):
+            return {"url": proof.get("url") or "", "selector": proof.get("selector") or "",
+                    "matched_text_excerpt": proof.get("matched_text_excerpt") or ""}
+
+        def _append_identity(selector=None, record_key=None, bindings=None, proofs=None):
+            obs = {}
+            if selector:
+                obs["selector"] = str(selector)[:240]
+            if record_key:
+                obs["record_key"] = _ws(record_key, 240)
+            rows = []
+            for row in bindings if isinstance(bindings, (list, tuple)) else []:
+                clean = _clean_record_binding(row)
+                if clean is not None and clean not in rows:
+                    rows.append(clean)
+            if rows:
+                obs["bindings"] = rows[:100]
+            if proofs:
+                obs["proofs"] = [_public_proof(x) for x in proofs if x]
+            if not obs:
+                return None
+            record_observations.append(obs)
+            return len(record_observations) - 1
+
+        def _finish_record_identity():
+            selector = record_key = ""
+            bindings, proofs, seen, seen_proofs = [], [], set(), set()
+            final = str(page.url or "")
+            final_canonical = _canonical_record_url(final)
+            final_live_proofs = {}
+
+            def _live_final_proof(sel: str):
+                if not sel:
+                    return None
+                if sel not in final_live_proofs:
+                    final_live_proofs[sel] = _observe_selector(sel, use_cache=False)
+                return final_live_proofs[sel]
+
+            for obs in record_observations:
+                raw_final_proofs = [proof for proof in (obs.get("proofs") or [])
+                                    if final_canonical and proof.get("url")
+                                    and _canonical_record_url(proof.get("url")) == final_canonical]
+                if not raw_final_proofs:
+                    continue
+                live_matches = []
+                for proof in raw_final_proofs:
+                    live = _live_final_proof(str(proof.get("selector") or ""))
+                    if (live is None or not live.get("url")
+                            or _canonical_record_url(live.get("url")) != final_canonical):
+                        continue
+                    if live.get("matched_text_excerpt") != proof.get("matched_text_excerpt"):
+                        continue
+                    live_matches.append((proof, live))
+                if not live_matches:
+                    continue
+                live_proof_objs = [live for _proof, live in live_matches]
+                if not selector and obs.get("selector"):
+                    selector = obs["selector"]
+                obs_key = obs.get("record_key")
+                if not record_key and obs_key and any(_value_in_proof(obs_key, live) for live in live_proof_objs):
+                    record_key = obs_key
+                for row in obs.get("bindings") or []:
+                    kind = str(row.get("kind") or "")
+                    if kind in {"url_path", "url_query", "hash_route"}:
+                        if not _url_binding_observed(row):
+                            continue
+                    elif not any(_value_in_proof(row.get("value"), live) for live in live_proof_objs):
+                        continue
+                    key = (row.get("param"), json.dumps(row.get("value"), sort_keys=True, ensure_ascii=False),
+                           row.get("kind"), row.get("locator"))
+                    if key not in seen:
+                        seen.add(key)
+                        bindings.append(row)
+                for proof, _live in live_matches:
+                    key = (proof.get("url"), proof.get("selector"), proof.get("matched_text_excerpt"))
+                    if key not in seen_proofs:
+                        seen_proofs.add(key)
+                        proofs.append(dict(proof))
+            if not (selector or record_key or bindings):
+                return None
+            out_identity = {"schema": "atlas.record_identity/v1", "source_url": final,
+                            "canonical_url": _canonical_record_url(final), "bindings": bindings[:100]}
+            if selector:
+                out_identity["selector"] = selector
+            if record_key:
+                out_identity["record_key"] = record_key
+            if proofs:
+                out_identity["observations"] = proofs[:100]
+            return json.loads(json.dumps(out_identity, ensure_ascii=False))
+
+        def _slot_values():
+            try:
+                values = json.loads(env.get("ATLAS_PARAMS") or "{}")
+            except (TypeError, ValueError):
+                return {}
+            return values if isinstance(values, dict) else {}
+
+        def _same_value(a, b):
+            return _ws(a).casefold() == _ws(b).casefold()
+
+        def _value_in_proof(value, proof):
+            needle = _ws(value).casefold()
+            return bool(needle and proof and needle in str(proof.get("_text") or "").casefold())
+
+        def _url_binding_observed(row):
+            try:
+                parts = urllib.parse.urlsplit(str(page.url or ""))
+            except (TypeError, ValueError):
+                return False
+            value, locator, kind = row.get("value"), str(row.get("locator") or ""), row.get("kind")
+            def exact(a, b):
+                return _ws(a) == _ws(b)
+
+            if kind == "url_path":
+                return any(exact(seg, value) and exact(seg, locator) for seg in
+                           [urllib.parse.unquote(x) for x in parts.path.split("/") if x])
+            if kind == "url_query":
+                return any(k == locator and exact(v, value) for k, v in
+                           urllib.parse.parse_qsl(parts.query, keep_blank_values=True))
+            if kind != "hash_route" or not parts.fragment.startswith(("/", "!/")):
+                return False
+            route = parts.fragment[1:] if parts.fragment.startswith("!") else parts.fragment
+            route_path, _, route_query = route.partition("?")
+            return (any(exact(seg, value) and exact(seg, locator) for seg in
+                        [urllib.parse.unquote(x) for x in route_path.split("/") if x])
+                    or any(k == locator and exact(v, value) for k, v in
+                           urllib.parse.parse_qsl(route_query, keep_blank_values=True)))
+
+        def _binding_verified(row, selector, proof):
+            param, value, kind = str(row.get("param") or ""), row.get("value"), str(row.get("kind") or "")
+            slots = _slot_values()
+            if param not in slots or not _same_value(slots.get(param), value):
+                return False
+            if kind in {"url_path", "url_query", "hash_route"}:
+                return _url_binding_observed(row)
+            if kind == "dom_selector":
+                return _value_in_proof(value, proof)
+            if kind in {"record_field", "heading"}:
+                return _value_in_proof(value, proof)
+            return False
+
+        runtime_page = page
+
+        def _bind_record_impl(page=None, selector=None, record_key=None, bindings=None):
+            if isinstance(page, str) and selector is None:
+                page, selector = None, page
+            if page is not None and page is not runtime_page:
+                return None
+            selector_text = _ws(selector)
+            if not selector_text:
+                return None
+            proof = _observe_selector(selector_text, use_cache=False)
+            if proof is None or not proof.get("url") or _canonical_record_url(proof.get("url")) != _canonical_record_url(runtime_page.url):
+                return None
+            rows = []
+            for row in bindings if isinstance(bindings, (list, tuple)) else []:
+                clean = _clean_record_binding(row)
+                if clean is not None and _binding_verified(clean, selector_text, proof) and clean not in rows:
+                    rows.append(clean)
+            key = _ws(record_key, 240) if record_key is not None and _value_in_proof(record_key, proof) else ""
+            return _append_identity(selector=_record_selector_locator(selector_text) or selector_text[:240],
+                                    record_key=key, bindings=rows, proofs=[proof])
+
+        def _record_dom_selector(raw_selector, locator):
+            raw_proof = _observe_selector(raw_selector)
+            locator_proof = raw_proof if locator == raw_selector else _observe_selector(locator)
+            proofs = []
+            for proof in (raw_proof, locator_proof):
+                if proof is not None and _ws(proof.get("_text")) and proof not in proofs:
+                    proofs.append(proof)
+            if not proofs:
+                return None
+            bindings = []
+            for key, value in _slot_values().items():
+                if str(key).startswith("__") or isinstance(value, (dict, list, tuple, set)):
+                    continue
+                if any(_value_in_proof(value, proof) for proof in proofs):
+                    row = _clean_record_binding({"param": key, "value": value, "kind": "dom_selector",
+                                                 "locator": locator})
+                    if row is not None:
+                        bindings.append(row)
+            return _append_identity(selector=locator, bindings=bindings, proofs=proofs)
+
+        missing_record_state = object()
+        old_bind_record = getattr(_RECORD_OBS, "bind_record", missing_record_state)
+        old_dom_selector = getattr(_RECORD_OBS, "dom_selector", missing_record_state)
+        _RECORD_OBS.bind_record = _bind_record_impl
+        _RECORD_OBS.dom_selector = _record_dom_selector
         # Model-written clicks/fills/waits default to Playwright's 30 s; a missing element then holds the whole
         # shot for 30 s before the repair can start. Navigation keeps 30 s (slow sites load, they don't vanish).
         act_ms = int(env.get("ATLAS_ACTION_TIMEOUT_MS", "10000") or 0)
@@ -2858,7 +4152,18 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 run_globals.pop("network_json", None)
             else:
                 run_globals["network_json"] = old_network_json
+            if old_bind_record is missing_record_state:
+                with __import__("contextlib").suppress(Exception):
+                    delattr(_RECORD_OBS, "bind_record")
+            else:
+                _RECORD_OBS.bind_record = old_bind_record
+            if old_dom_selector is missing_record_state:
+                with __import__("contextlib").suppress(Exception):
+                    delattr(_RECORD_OBS, "dom_selector")
+            else:
+                _RECORD_OBS.dom_selector = old_dom_selector
 
+            effect = str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold()
             mutations = []
             after_cookies = None
             try:
@@ -2866,10 +4171,19 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             except Exception:  # noqa: BLE001
                 pass
             if before_cookies is not None and after_cookies is not None:
-                changed_names = sorted({key[0] for key in set(before_cookies) | set(after_cookies)
-                                        if before_cookies.get(key) != after_cookies.get(key)})
+                changed_entries = sorted(
+                    ((key[0], after_cookies.get(key)) for key in set(before_cookies) | set(after_cookies)
+                     if before_cookies.get(key) != after_cookies.get(key)),
+                    key=lambda item: item[0],
+                )
+                changed_names, slot_cookie_names = _write_relevant_cookie_audit(
+                    changed_entries, effect, _write_slot_values(env))
                 if changed_names:
-                    mutations.append({"kind": "cookie_change", "names": changed_names})
+                    cookie_mut = {"kind": "cookie_change", "names": changed_names}
+                    if slot_cookie_names:
+                        cookie_mut["carries_slot"] = True
+                        cookie_mut["slot_names"] = slot_cookie_names
+                    mutations.append(cookie_mut)
 
             def _storage_map(entries):
                 try:
@@ -2906,7 +4220,6 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             except Exception:  # noqa: BLE001
                 pass
 
-            effect = str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold()
             if (effect in ("session_write", "external_commit") and before_url and after_url == before_url
                     and after_text is not None and (after_text != before_text or after_controls != before_controls)):
                 mutations.append({"kind": "dom_change", "url": page.url})
@@ -2930,13 +4243,32 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             out["page_snapshots"] = list(snapshots_by_url.values())
         if snapshot_total["truncated"]:
             out["page_snapshots_truncated"] = True
+        direct_download_urls = []
+        last_direct_url = ""
+        for row in (locals().get("dls") or []):
+            if not isinstance(row, dict) or not row.get("direct"):
+                continue
+            for value in (row.get("url"), row.get("final_url")):
+                url = _nav_url(value)
+                if url and url not in direct_download_urls:
+                    direct_download_urls.append(url)
+                    last_direct_url = url
+        for url in direct_download_urls:
+            _remember_url(url)
         _finish_visited_urls()
-        out["final_url"] = page.url
+        browser_final = _nav_url(page.url)
+        out["final_url"] = last_direct_url if last_direct_url and not browser_final else page.url
+        record_identity = _finish_record_identity()
+        if record_identity is not None:
+            out["record_identity"] = record_identity
+        challenge_markers = []
         try:
             # Same page read as the CU harness (headings first, then main||body innerText, 200,000 chars =
             # PAGE_TEXT_GRADE_CAP) so both arms are graded on identical text. Prompts cap it themselves
             # (scriptgen.observe_text).
             d = page.evaluate(PAGE_TEXT_JS)
+            if isinstance(d, dict) and isinstance(d.get("challenge_markers"), list):
+                challenge_markers = d["challenge_markers"]
             NL = chr(10)
             heading_list = [" ".join(str(h).split()) for h in d.get("headings") or [] if str(h).strip()]
             heads = NL.join(heading_list)
@@ -2960,32 +4292,18 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 out["final_attribute_details"] = d["attribute_details"]
             if d.get("links"):
                 out["final_links"] = d["links"]
-            # Long pages: the answer can sit past the 200,000-char read. Keep the body text around it for Atlas's own
-            # grounding (full_text). Graders keep using final_text, so grading is unchanged.
+            if d.get("forms"):
+                out["final_forms"] = d["forms"]
+            with __import__("contextlib").suppress(Exception):
+                structure = page.evaluate(ATLAS_DOM_CALL_JS, ["outline", []])
+                if isinstance(structure, dict):
+                    out["final_structure"] = structure
+            # Long pages: answer rows can sit past the 200,000-char read. Capture all missing scalar/dict/record
+            # values in one JS round trip for Atlas's own grounding (full_text); small pages pay no extra IPC cost.
             ans = out.get("answer")
-            if isinstance(ans, dict):
-                raw_vals = list(ans.values())
-            elif isinstance(ans, list):
-                raw_vals = []
-                for rec in ans:
-                    if isinstance(rec, dict):
-                        raw_vals.extend(v for v in rec.values() if isinstance(v, str))
-                    elif isinstance(rec, str):
-                        raw_vals.append(rec)
-            else:
-                raw_vals = [ans]
-            vals = [str(v).strip() for v in raw_vals if v is not None]
-
-            def fold(x):
-                return " ".join(x.split()).casefold()
-            arounds = []
-            for v in vals[:12]:
-                if v and len(body) >= 200000 and fold(v) not in fold(out["final_text"]):
-                    around = page.evaluate(ANSWER_AROUND_JS, v)
-                    if around:
-                        arounds.append(around)
-            if arounds:
-                out["full_text"] = "\n...\n".join(arounds)
+            around = _batched_answer_around_text(page, ans, out["final_text"], d, body)
+            if around:
+                out["full_text"] = around
             out["final_title"] = page.title()
         except Exception:
             out["final_text"] = ""
@@ -2997,7 +4315,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             out["final_document_response"] = dict(final_document_response["value"])
         external_block = external_block_from_documents(
             document_responses, title=out.get("final_title") or "", text=out.get("final_text") or "",
-            final_document=final_document_response["value"])
+            final_document=final_document_response["value"], dom_markers=challenge_markers)
         if external_block:
             out["external_block"] = external_block
         ans = out.get("answer")

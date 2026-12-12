@@ -60,6 +60,24 @@ EXPECTED_HELDOUT_MANIFEST_SHA256 = "ef39c76ebbfc8e951505002f5352cf6427d136443cd9
 # Held-out-only grading layer: wraps the locked grader's grade_run with stricter checks. The dev suite has no
 # overlay, so dev grading is the locked grade_run itself.
 EXPECTED_HELDOUT_GRADER_SHA256 = "98209cc3215ef32d73bb2ace67678b13367d0a62128aab8a8121ce550e1c8c33"
+EXPECTED_HELDOUT_V2_SUITE_SHA256 = "528d402f9fc3706e15047fb0e9f705b4035e0c748c58d160531615af41da1449"
+EXPECTED_HELDOUT_V2_MANIFEST_SHA256 = "2ccf5f3eab30306de8254adf02604db17beea1032a8dc5bcb8b1fa3837163ce6"
+EXPECTED_HELDOUT_V2_GRADER_SHA256 = "5d68017f4c326fbe17a83031cdc2a9f8d4552141d0a4fb1c1255c6bed3212060"
+EXPECTED_HELDOUT_V3_SUITE_SHA256 = "c346aaae758b1a016ddf887a534f6a7185f91765ec360c702d4321a13929ca54"
+EXPECTED_HELDOUT_V3_MANIFEST_SHA256 = "625cfe2eb0c4605d2d4144d2a7a02a285dbed34fa4f09aad7782064065e49138"
+EXPECTED_HELDOUT_V3_GRADER_SHA256 = "8fd58308f8d559837d28133a48cc634d063332a7a3959b6ffe8681193d3b4879"
+EXPECTED_HELDOUT_V4_SUITE_SHA256 = "dfa73af05ce3b159cf361de73bf4ce22977229c5360513107a1aed7a99be5f8e"
+EXPECTED_HELDOUT_V4_MANIFEST_SHA256 = "2329999ffed982d646d7bea700d70b947949a2cebf62ad81b23e6203885f1a60"
+EXPECTED_HELDOUT_V4_GRADER_SHA256 = "03c496373841e1a51a4486f1d053c6d86450157f9717076b8222018c58e6f187"
+EXPECTED_HELDOUT_V5_SUITE_SHA256 = "2e6c7c0564e82c856adf2389c8c46f9256cdb7d3fc79db154643ee2854bfc3ec"
+EXPECTED_HELDOUT_V5_MANIFEST_SHA256 = "264f9bcec3c52dc2eb6acff077caabd9dfa7d0ed31c59f5ba91f55228555c632"
+EXPECTED_HELDOUT_V5_GRADER_SHA256 = "643e8deb86d57d3aeb90ad2f31442e99dd8ef3309402ec60660e58cdb7057b6e"
+EXPECTED_HELDOUT_V6_SUITE_SHA256 = "094184be71e21987cb0871c880d7191aa5bff3183b37e75b43e27eb90eb0455b"
+EXPECTED_HELDOUT_V6_MANIFEST_SHA256 = "2740bc169622e92668288a59dba3a8fc57fbb446629cf85413bb817daaab51a0"
+EXPECTED_HELDOUT_V6_GRADER_SHA256 = "ea3fe7d3df1472dc7581efcc82e039c8514ebc7a842d72e600cbe94a7db15cd8"
+EXPECTED_HELDOUT_V7_SUITE_SHA256 = "53604b9b0e612376287aa13b250b7f0258ae204b46d8630500ccc053c3df8db2"
+EXPECTED_HELDOUT_V7_MANIFEST_SHA256 = "6e3dd83c7de58521d9c498136fe1cfb01eb414e68652d58748efe6213e5d20d0"
+EXPECTED_HELDOUT_V7_GRADER_SHA256 = "a28be016ffea4884c547907988375d47361d8105172fee37595f28569cce6445"
 TRUSTED_SUITES: dict[str, dict[str, Any]] = {
     "dev": {
         "directory": HERE,
@@ -89,6 +107,102 @@ TRUSTED_SUITES: dict[str, dict[str, Any]] = {
         "overlay_grader_file": "heldout_grader.py",
         "overlay_grader_sha256": EXPECTED_HELDOUT_GRADER_SHA256,
         "overlay_grader_sha256_pin": "EXPECTED_HELDOUT_GRADER_SHA256",
+    },
+    "heldout_v2": {
+        "directory": HERE.parent / "compass_heldout_v2",
+        "suite_file": "compass_heldout_v2.json",
+        "manifest_file": "compass_heldout_v2.sha256",
+        "grader_file": "triager_grader.py",
+        "grader_directory": HERE,
+        "suite_sha256": EXPECTED_HELDOUT_V2_SUITE_SHA256,
+        "manifest_sha256": EXPECTED_HELDOUT_V2_MANIFEST_SHA256,
+        "grader_sha256": EXPECTED_GRADER_SHA256,
+        "suite_sha256_pin": "EXPECTED_HELDOUT_V2_SUITE_SHA256",
+        "manifest_sha256_pin": "EXPECTED_HELDOUT_V2_MANIFEST_SHA256",
+        "grader_sha256_pin": "EXPECTED_GRADER_SHA256",
+        "overlay_grader_file": "heldout_grader.py",
+        "overlay_grader_sha256": EXPECTED_HELDOUT_V2_GRADER_SHA256,
+        "overlay_grader_sha256_pin": "EXPECTED_HELDOUT_V2_GRADER_SHA256",
+    },
+    "heldout_v3": {
+        "directory": HERE.parent / "compass_heldout_v3",
+        "suite_file": "compass_heldout_v3.json",
+        "manifest_file": "compass_heldout_v3.sha256",
+        "grader_file": "triager_grader.py",
+        "grader_directory": HERE,
+        "suite_sha256": EXPECTED_HELDOUT_V3_SUITE_SHA256,
+        "manifest_sha256": EXPECTED_HELDOUT_V3_MANIFEST_SHA256,
+        "grader_sha256": EXPECTED_GRADER_SHA256,
+        "suite_sha256_pin": "EXPECTED_HELDOUT_V3_SUITE_SHA256",
+        "manifest_sha256_pin": "EXPECTED_HELDOUT_V3_MANIFEST_SHA256",
+        "grader_sha256_pin": "EXPECTED_GRADER_SHA256",
+        "overlay_grader_file": "heldout_grader.py",
+        "overlay_grader_sha256": EXPECTED_HELDOUT_V3_GRADER_SHA256,
+        "overlay_grader_sha256_pin": "EXPECTED_HELDOUT_V3_GRADER_SHA256",
+    },
+    "heldout_v4": {
+        "directory": HERE.parent / "compass_heldout_v4",
+        "suite_file": "compass_heldout_v4.json",
+        "manifest_file": "compass_heldout_v4.sha256",
+        "grader_file": "triager_grader.py",
+        "grader_directory": HERE,
+        "suite_sha256": EXPECTED_HELDOUT_V4_SUITE_SHA256,
+        "manifest_sha256": EXPECTED_HELDOUT_V4_MANIFEST_SHA256,
+        "grader_sha256": EXPECTED_GRADER_SHA256,
+        "suite_sha256_pin": "EXPECTED_HELDOUT_V4_SUITE_SHA256",
+        "manifest_sha256_pin": "EXPECTED_HELDOUT_V4_MANIFEST_SHA256",
+        "grader_sha256_pin": "EXPECTED_GRADER_SHA256",
+        "overlay_grader_file": "heldout_grader.py",
+        "overlay_grader_sha256": EXPECTED_HELDOUT_V4_GRADER_SHA256,
+        "overlay_grader_sha256_pin": "EXPECTED_HELDOUT_V4_GRADER_SHA256",
+    },
+    "heldout_v5": {
+        "directory": HERE.parent / "compass_heldout_v5",
+        "suite_file": "compass_heldout_v5.json",
+        "manifest_file": "compass_heldout_v5.sha256",
+        "grader_file": "triager_grader.py",
+        "grader_directory": HERE,
+        "suite_sha256": EXPECTED_HELDOUT_V5_SUITE_SHA256,
+        "manifest_sha256": EXPECTED_HELDOUT_V5_MANIFEST_SHA256,
+        "grader_sha256": EXPECTED_GRADER_SHA256,
+        "suite_sha256_pin": "EXPECTED_HELDOUT_V5_SUITE_SHA256",
+        "manifest_sha256_pin": "EXPECTED_HELDOUT_V5_MANIFEST_SHA256",
+        "grader_sha256_pin": "EXPECTED_GRADER_SHA256",
+        "overlay_grader_file": "heldout_grader.py",
+        "overlay_grader_sha256": EXPECTED_HELDOUT_V5_GRADER_SHA256,
+        "overlay_grader_sha256_pin": "EXPECTED_HELDOUT_V5_GRADER_SHA256",
+    },
+    "heldout_v6": {
+        "directory": HERE.parent / "compass_heldout_v6",
+        "suite_file": "compass_heldout_v6.json",
+        "manifest_file": "compass_heldout_v6.sha256",
+        "grader_file": "triager_grader.py",
+        "grader_directory": HERE,
+        "suite_sha256": EXPECTED_HELDOUT_V6_SUITE_SHA256,
+        "manifest_sha256": EXPECTED_HELDOUT_V6_MANIFEST_SHA256,
+        "grader_sha256": EXPECTED_GRADER_SHA256,
+        "suite_sha256_pin": "EXPECTED_HELDOUT_V6_SUITE_SHA256",
+        "manifest_sha256_pin": "EXPECTED_HELDOUT_V6_MANIFEST_SHA256",
+        "grader_sha256_pin": "EXPECTED_GRADER_SHA256",
+        "overlay_grader_file": "heldout_grader.py",
+        "overlay_grader_sha256": EXPECTED_HELDOUT_V6_GRADER_SHA256,
+        "overlay_grader_sha256_pin": "EXPECTED_HELDOUT_V6_GRADER_SHA256",
+    },
+    "heldout_v7": {
+        "directory": HERE.parent / "compass_heldout_v7",
+        "suite_file": "compass_heldout_v7.json",
+        "manifest_file": "compass_heldout_v7.sha256",
+        "grader_file": "triager_grader.py",
+        "grader_directory": HERE,
+        "suite_sha256": EXPECTED_HELDOUT_V7_SUITE_SHA256,
+        "manifest_sha256": EXPECTED_HELDOUT_V7_MANIFEST_SHA256,
+        "grader_sha256": EXPECTED_GRADER_SHA256,
+        "suite_sha256_pin": "EXPECTED_HELDOUT_V7_SUITE_SHA256",
+        "manifest_sha256_pin": "EXPECTED_HELDOUT_V7_MANIFEST_SHA256",
+        "grader_sha256_pin": "EXPECTED_GRADER_SHA256",
+        "overlay_grader_file": "heldout_grader.py",
+        "overlay_grader_sha256": EXPECTED_HELDOUT_V7_GRADER_SHA256,
+        "overlay_grader_sha256_pin": "EXPECTED_HELDOUT_V7_GRADER_SHA256",
     },
 }
 BASELINE_COMMIT = "bf839669fe9ac260fb8c7677724fe4384c548711"
@@ -1142,6 +1256,28 @@ def _is_dependency_skip(trace: dict[str, Any]) -> bool:
     )
 
 
+_EXTERNAL_DEP_RX = re.compile(r"dependency unsuccessful: ([\w.-]+) \(external\)", re.I)
+
+
+def _external_dependency_skip_cause(traces: list[dict[str, Any]]) -> str | None:
+    """Typed cause when the engine skipped a compute/finish because a leaf it needs ended external, and that
+    same leaf never later succeeded (osgeo /proj/ HTTP 500 while /geos/ worked, hv3 L2, 8 Dec)."""
+    by_id: dict[str, list[dict[str, Any]]] = {}
+    for trace in traces:
+        by_id.setdefault(str(trace.get("action_id") or ""), []).append(trace)
+    for trace in traces:
+        if not _is_dependency_skip(trace):
+            continue
+        for leaf_id in _EXTERNAL_DEP_RX.findall(str(trace.get("error") or "")):
+            attempts = by_id.get(leaf_id) or []
+            if not attempts or any(str(t.get("status") or "").lower() == "ok" for t in attempts):
+                continue
+            cause = _trace_external_cause(attempts[-1])
+            if cause:
+                return cause
+    return None
+
+
 def final_external_disposition(run_output: dict[str, Any], *, passed: bool) -> tuple[bool, str | None]:
     """Whether a non-passing task's final unresolved blocker was external.
 
@@ -1172,6 +1308,9 @@ def final_external_disposition(run_output: dict[str, Any], *, passed: bool) -> t
         if action_type in {"finish", "abstain", "request_approval"} and status == "failed":
             if all_leaf_external_cause:
                 return True, all_leaf_external_cause
+            blocked_cause = _external_dependency_skip_cause(traces)
+            if blocked_cause:
+                return True, blocked_cause
             return False, None
         if status in UNRESOLVED_TRACE_STATUSES:
             return False, None

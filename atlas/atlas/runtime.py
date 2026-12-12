@@ -5,18 +5,21 @@ from __future__ import annotations
 import atexit
 import contextlib
 import hashlib
+import inspect
+import ipaddress
 import json
 import os
 import queue
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
-from . import auth, llm, lookup, store
+from . import auth, llm, lookup, sandbox, sandbox_proxy, store
 from .actions import catalog
 from .codegen import PlanError, generate
 
@@ -128,9 +131,653 @@ def _external_commit_blocked(effect_class: str | None, commit_approved: bool) ->
     return str(effect_class or "").strip().casefold() == "external_commit" and not approved
 
 
+def _egress_values(value) -> list:
+    if value is None:
+        return []
+    if isinstance(value, (str, bytes)):
+        return [value]
+    if (isinstance(value, tuple) and len(value) == 2 and not isinstance(value[0], (list, tuple))
+            and (value[1] is None or isinstance(value[1], int) or str(value[1]).isdigit())):
+        return [value]
+    try:
+        return list(value)
+    except TypeError:
+        return [value]
+
+
+def _coerce_egress_origins(value) -> list[tuple[str, int | None]]:
+    origins = []
+    for item in _egress_values(value):
+        host, port = sandbox_proxy.normalize_origin(item)
+        if host and (host, port) not in origins:
+            origins.append((host, port))
+    return origins
+
+
+def _coerce_host_list(value) -> list[str]:
+    hosts = []
+    for host, _port in _coerce_egress_origins(value):
+        if host not in hosts:
+            hosts.append(host)
+    return hosts
+
+
+def _key_allowed_hosts(key: str | None) -> list[tuple[str, int | None]]:
+    if not key:
+        return []
+    site = str(key).split(auth.SEP, 1)[0]
+    return _coerce_egress_origins(site)
+
+
+def _start_url_allowed_hosts(start_url: str | None) -> list[tuple[str, int | None]]:
+    return _coerce_egress_origins(start_url) if start_url else []
+
+
+def _host_is_loopback(host: str) -> bool:
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return False
+
+
+def _merge_origins(*values) -> list[tuple[str, int | None]]:
+    merged = []
+    for value in values:
+        for origin in value or []:
+            if origin not in merged:
+                merged.append(origin)
+    return merged
+
+
+def _egress_hosts_for_script(path: str, key: str | None, params: dict | None, allowed_hosts,
+                             start_url: str | None = None) -> list[tuple[str, int | None]]:
+    del path  # egress is caller-derived, never parsed from untrusted script source
+    del params
+    if allowed_hosts is not None:
+        # Explicit caller/operator cap stays exact; never widen it with an unlisted www./apex twin.
+        return _coerce_egress_origins(allowed_hosts)
+    origins = _merge_origins(_key_allowed_hosts(key), _start_url_allowed_hosts(start_url))
+    return sandbox_proxy.expand_origin_aliases(origins)
+
+
+def _egress_policy_for_script(path: str, key: str | None, params: dict | None, allowed_hosts,
+                              start_url: str | None = None) -> tuple[list[tuple[str, int | None]], set[tuple[str, int]]]:
+    origins = _egress_hosts_for_script(path, key, params, allowed_hosts, start_url=start_url)
+    # A port-less loopback SITE KEY ("localhost") names its default-port origin, never every local port; an explicit
+    # caller/operator allowlist entry without a port still grants no loopback origin.
+    loopback_origins: set[tuple[str, int]] = set()
+    for host, port in origins:
+        if not _host_is_loopback(host):
+            continue
+        if port is not None:
+            loopback_origins.add((host, int(port)))
+        elif allowed_hosts is None:
+            loopback_origins.update({(host, 80), (host, 443)})
+    return origins, loopback_origins
+
+
+def _egress_audit_hosts(origins) -> list[str]:
+    hosts = []
+    for item in origins or []:
+        host, _port = sandbox_proxy.normalize_origin(item)
+        if host and host not in hosts:
+            hosts.append(host)
+    return hosts
+
+
+def _egress_origin_env(origins) -> list[list]:
+    out = []
+    for item in origins or []:
+        host, port = sandbox_proxy.normalize_origin(item)
+        origin = [host, port]
+        if host and origin not in out:
+            out.append(origin)
+    return out
+
+
+def _navigation_url(value) -> str:
+    if not isinstance(value, str) or not value.strip():
+        return ""
+    try:
+        parts = urlparse(value.strip())
+    except ValueError:
+        return ""
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return ""
+    return parts._replace(fragment="").geturl()
+
+
+def _navigation_target(url: str) -> tuple[str, int] | None:
+    try:
+        parts = urlparse(url)
+        host = (parts.hostname or "").lower().rstrip(".")
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or not host:
+        return None
+    if port is None:
+        port = 443 if parts.scheme == "https" else 80
+    return host, port
+
+
+def _origin_allows_host(origin: tuple[str, int | None], host: str, port: int) -> bool:
+    pattern, origin_port = origin
+    if origin_port is not None and int(origin_port) != port:
+        return False
+    if pattern.startswith("*."):
+        return host.endswith("." + pattern[2:])
+    return host == pattern
+
+
+_REDIRECT_DOCUMENT_STATUSES = {301, 302, 303, 307, 308}
+_REDIRECT_CHAIN_LIMIT = 32
+
+
+def _document_response_status(value) -> int:
+    if isinstance(value, bool):
+        return 0
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _navigation_chain_url(value) -> str:
+    if isinstance(value, str):
+        return _navigation_url(value)
+    if isinstance(value, dict):
+        for key in ("url", "to", "final_url"):
+            url = _navigation_url(value.get(key))
+            if url:
+                return url
+    return ""
+
+
+def _navigation_chain_urls(value) -> list[str]:
+    if isinstance(value, str):
+        url = _navigation_url(value)
+        return [url] if url else []
+    if not isinstance(value, (list, tuple)):
+        return []
+    urls: list[str] = []
+    for item in value:
+        url = _navigation_chain_url(item)
+        if url and (not urls or urls[-1] != url):
+            urls.append(url)
+    return urls
+
+
+def _last_navigation_chain_url(value) -> str:
+    urls = _navigation_chain_urls(value)
+    return urls[-1] if urls else ""
+
+
+def _header_value(headers, wanted: str) -> str:
+    if isinstance(headers, dict):
+        items = list(headers.items())
+    elif isinstance(headers, (list, tuple)):
+        items = []
+        for entry in headers:
+            if isinstance(entry, dict):
+                items.append((entry.get("name"), entry.get("value")))
+            elif isinstance(entry, (list, tuple)) and len(entry) >= 2:
+                items.append((entry[0], entry[1]))
+    else:
+        return ""
+    wanted = wanted.casefold()
+    for name, value in items:
+        if str(name).casefold() == wanted:
+            return str(value or "")
+    return ""
+
+
+def _explicit_redirect_target(row, url: str) -> str:
+    if not isinstance(row, dict):
+        return ""
+    target = row.get("redirect_to") or row.get("location")
+    if not target:
+        target = _header_value(row.get("headers"), "location")
+    if not isinstance(target, str) or not target.strip():
+        return ""
+    return _navigation_url(urljoin(url, target.strip()))
+
+
+def _document_response_observed_urls(row, fallback_url: str = "") -> list[str]:
+    """Extract every raw/resolved navigation URL from a document_responses row across all redirect encodings."""
+    if not isinstance(row, dict):
+        return []
+    urls: list[str] = []
+    base_url = _navigation_url(row.get("url")) or _navigation_url(fallback_url)
+    if base_url:
+        urls.append(base_url)
+
+    def _add(raw_val) -> None:
+        if isinstance(raw_val, str) and raw_val.strip():
+            resolved = urljoin(base_url, raw_val.strip()) if base_url else raw_val.strip()
+            canon = _navigation_url(resolved)
+            if canon:
+                urls.append(canon)
+        elif isinstance(raw_val, dict):
+            for ek in ("url", "to", "final_url", "from", "location"):
+                ev = raw_val.get(ek)
+                if isinstance(ev, str) and ev.strip():
+                    _add(ev)
+        elif isinstance(raw_val, (list, tuple)):
+            for item in raw_val:
+                _add(item)
+
+    for key in ("redirect_to", "location"):
+        _add(row.get(key))
+    hdr_loc = _header_value(row.get("headers"), "location")
+    if hdr_loc:
+        _add(hdr_loc)
+    for key in ("redirect_from", "redirected_from", "redirect_chain", "redirected_from_chain", "redirects"):
+        _add(row.get(key))
+    return urls
+
+
+def _redirect_linkage_fields(row, url: str) -> dict:
+    fields = {}
+    if not isinstance(row, dict):
+        return fields
+    for key in ("redirect_chain", "redirected_from_chain", "redirects"):
+        chain = _navigation_chain_urls(row.get(key))
+        if chain:
+            fields["redirect_chain"] = chain
+            break
+    for key in ("redirect_from", "redirected_from"):
+        parent = _last_navigation_chain_url(row.get(key))
+        if parent:
+            fields["redirect_from"] = parent
+            break
+    target = _explicit_redirect_target(row, url)
+    if target:
+        fields["redirect_to"] = target
+    return fields
+
+
+def _document_response_row(row) -> dict | None:
+    """A top-level document response row, or None for subresources/downloads/malformed rows."""
+    if not isinstance(row, dict):
+        return None
+    url = _navigation_url(row.get("url"))
+    if not url:
+        return None
+    resource_type = str(row.get("resource_type") or row.get("type") or "").strip().casefold()
+    if resource_type and resource_type != "document":
+        return None
+    for key in ("navigation", "main_frame", "is_navigation", "nav"):
+        if row.get(key) is False:
+            return None
+    if (row.get("attachment") or row.get("download") or row.get("is_download")
+            or row.get("aborted") or row.get("failed") or row.get("error")):
+        return None
+    headers = row.get("headers")
+    if "attachment" in _header_value(headers, "content-disposition").casefold():
+        return None
+    result = {"url": url, "status": _document_response_status(row.get("status"))}
+    result.update(_redirect_linkage_fields(row, url))
+    return result
+
+
+def _document_response_rows(out: dict) -> list[dict]:
+    rows: list[dict] = []
+    raw_rows = out.get("document_responses")
+    for raw in raw_rows if isinstance(raw_rows, (list, tuple)) else ():
+        row = _document_response_row(raw)
+        if row is not None:
+            rows.append(row)
+    final_row = _document_response_row(out.get("final_document_response"))
+    if final_row is not None and (not rows or rows[-1] != final_row):
+        rows.append(final_row)
+    return rows
+
+
+def _committed_navigation_urls(out: dict, final_url: str) -> list[str]:
+    """Frame-commit proof already captured by rt's framenavigated listener and final page.url read."""
+    urls: list[str] = []
+
+    def add(value) -> None:
+        url = _navigation_url(value)
+        if url and url not in urls:
+            urls.append(url)
+
+    existing = out.get("visited_urls")
+    if isinstance(existing, str):
+        existing = [existing]
+    for value in existing if isinstance(existing, (list, tuple)) else ():
+        add(value)
+    add(final_url)
+    return urls
+
+
+def _append_unique_chain(chains: list[list[str]], chain: list[str]) -> None:
+    if chain and chain not in chains:
+        chains.append(chain)
+
+
+def _normalised_committed_chain(chain_values, landing_url: str, committed_urls: set[str], host_allowed) -> list[str]:
+    """Canonical ordered chain, accepted only when its explicit landing URL committed in scope."""
+    landing = _navigation_url(landing_url)
+    if not landing or landing not in committed_urls or not host_allowed(landing):
+        return []
+    urls = _navigation_chain_urls(chain_values)
+    if not urls:
+        return []
+    if urls[-1] != landing:
+        if landing in urls:
+            return []
+        urls.append(landing)
+    return urls if len(urls) > 1 else []
+
+
+def _committed_document_status(status: int) -> bool:
+    """Whether a document response status can represent a committing navigation."""
+    return 200 <= status < 300 and status not in {204, 205}
+
+
+def _terminal_row_committed(row: dict, committed_urls: set[str], host_allowed) -> bool:
+    """Whether THIS response row is both commit-shaped and backed by frame-commit evidence."""
+    url = row.get("url") or ""
+    return bool(url and url in committed_urls and host_allowed(url)
+                and _committed_document_status(row.get("status") or 0))
+
+
+def _nearest_previous_row_index(rows: list[dict], url: str, before: int) -> int:
+    for index in range(before - 1, -1, -1):
+        if rows[index].get("url") == url:
+            return index
+    return -1
+
+
+def _chain_leading_to_row(rows: list[dict], terminal_index: int) -> list[str]:
+    """Explicit redirect predecessors for one terminal row, resolved backwards in capture order.
+
+    A redirect row is linked only to the next response for its target URL. If an earlier response for that
+    same target intervenes (for example a non-committing 204), the redirect is never reused for a later
+    same-URL navigation.
+    """
+    terminal = rows[terminal_index]
+    terminal_url = terminal.get("url") or ""
+    if not terminal_url:
+        return []
+    chain = [terminal_url]
+    seen = {terminal_url}
+    current_index = terminal_index
+    current_url = terminal_url
+    while len(chain) < _REDIRECT_CHAIN_LIMIT:
+        row = rows[current_index]
+        parent = row.get("redirect_from") or ""
+        if parent == current_url:
+            parent = ""
+        parent_index = -1
+        if parent:
+            parent_index = _nearest_previous_row_index(rows, parent, current_index)
+        else:
+            for index in range(current_index - 1, -1, -1):
+                candidate = rows[index]
+                if candidate.get("url") == current_url:
+                    break
+                if (candidate.get("status") in _REDIRECT_DOCUMENT_STATUSES
+                        and candidate.get("redirect_to") == current_url):
+                    parent = candidate.get("url") or ""
+                    parent_index = index
+                    break
+        if not parent or parent in seen:
+            break
+        chain.append(parent)
+        seen.add(parent)
+        if parent_index < 0:
+            break
+        current_index = parent_index
+        current_url = parent
+    chain.reverse()
+    return chain if len(chain) > 1 else []
+
+
+def _explicit_chains_from_rows(rows: list[dict], committed_urls: set[str], host_allowed) -> list[list[str]]:
+    """Ordered redirect chains whose own terminal response committed, never response-array adjacency."""
+    chains: list[list[str]] = []
+    for index, row in enumerate(rows):
+        if not _terminal_row_committed(row, committed_urls, host_allowed):
+            continue
+        chain = _normalised_committed_chain(row.get("redirect_chain") or (), row["url"], committed_urls, host_allowed)
+        _append_unique_chain(chains, chain)
+        chain = _chain_leading_to_row(rows, index)
+        chain = _normalised_committed_chain(chain, row["url"], committed_urls, host_allowed)
+        _append_unique_chain(chains, chain)
+    return chains
+
+
+def _structured_redirect_rows(value) -> list[dict]:
+    rows: list[dict] = []
+    for item in value if isinstance(value, (list, tuple)) else ():
+        if not isinstance(item, dict):
+            continue
+        url = _navigation_url(item.get("url") or item.get("from") or item.get("source"))
+        if not url:
+            continue
+        row = {"url": url, "status": _document_response_status(item.get("status"))}
+        row.update(_redirect_linkage_fields(item, url))
+        rows.append(row)
+    return rows
+
+
+def _explicit_redirect_chain_value_chains(value, committed_urls: set[str], host_allowed) -> list[list[str]]:
+    chains: list[list[str]] = []
+    for chain in _explicit_chains_from_rows(_structured_redirect_rows(value), committed_urls, host_allowed):
+        _append_unique_chain(chains, chain)
+    return chains
+
+
+def _navigation_request_rows(raw_rows) -> list[dict]:
+    rows: list[dict] = []
+    for req in raw_rows if isinstance(raw_rows, (list, tuple)) else ():
+        if isinstance(req, dict):
+            navigation = bool(req.get("navigation") or req.get("main_frame") or req.get("is_navigation") or req.get("nav"))
+            url = _navigation_url(req.get("url"))
+            status = _document_response_status(req.get("status"))
+        elif isinstance(req, (list, tuple)) and len(req) >= 2:
+            navigation = bool(req[2]) if len(req) >= 3 else False
+            url = _navigation_url(req[1])
+            status = _document_response_status(req[5]) if len(req) >= 6 else 0
+        else:
+            continue
+        if not navigation or not url:
+            continue
+        row = {"url": url, "status": status}
+        if isinstance(req, dict):
+            row.update(_redirect_linkage_fields(req, url))
+        rows.append(row)
+    return rows
+
+
+def _response_backed_redirect_chains(out: dict, committed_urls: list[str], host_allowed) -> list[list[str]]:
+    """Explicitly linked redirect chains whose landing URLs have frame-commit proof.
+
+    Array adjacency is deliberately insufficient evidence: an unrelated redirect followed by a separate
+    navigation must not become part of the visit. Structured redirect chains, redirected_from parentage and
+    redirect_to/location links are the only accepted provenance.
+    """
+    committed = set(committed_urls)
+    chains: list[list[str]] = []
+    for chain in _explicit_chains_from_rows(_document_response_rows(out), committed, host_allowed):
+        _append_unique_chain(chains, chain)
+    for chain in _explicit_redirect_chain_value_chains(out.get("redirect_chain"), committed, host_allowed):
+        _append_unique_chain(chains, chain)
+    request_rows = _navigation_request_rows(out.get("requests"))
+    for chain in _explicit_chains_from_rows(request_rows, committed, host_allowed):
+        _append_unique_chain(chains, chain)
+    return chains
+
+
+def _observed_navigation_candidates(out: dict, host_allowed) -> list[list[str]]:
+    """Explicit redirect chains; committed frame URLs are already in visited_urls/page.url."""
+    final_url = _navigation_url(out.get("final_url"))
+    committed = _committed_navigation_urls(out, final_url)
+    return _response_backed_redirect_chains(out, committed, host_allowed)
+
+
+def _cap_navigation_urls(urls: list[str], final_url: str, limit: int = 50) -> list[str]:
+    if len(urls) <= limit:
+        return urls
+    if final_url and final_url in urls:
+        if urls.index(final_url) < limit:
+            return urls[:limit]
+        return urls[:limit - 1] + [final_url]
+    return urls[:limit]
+
+
+def _flatten_url_values(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _flatten_url_values(item)
+
+
+def _merge_navigation_candidates(existing, chains: list[list[str]], final_url: str, limit: int = 50) -> list[str]:
+    """Merge committed frame URLs with explicit redirect chains, predecessors immediately before landing."""
+    final_url = _navigation_url(final_url)
+    chain_rows: list[list[str]] = []
+    for chain in chains or ():
+        urls = _navigation_chain_urls(chain)
+        if len(urls) > 1:
+            chain_rows.append(urls)
+
+    predecessor_urls = {url for chain in chain_rows for url in chain[:-1]}
+    landing_urls = {chain[-1] for chain in chain_rows}
+    removable_predecessors = predecessor_urls - landing_urls
+    base: list[str] = []
+    for value in _flatten_url_values(existing):
+        url = _navigation_url(value)
+        if url and url not in base and url not in removable_predecessors:
+            base.append(url)
+
+    by_landing: dict[str, list[str]] = {}
+    for chain in chain_rows:
+        landing = chain[-1]
+        predecessors = by_landing.setdefault(landing, [])
+        for url in chain[:-1]:
+            if url != landing and url not in predecessors:
+                predecessors.append(url)
+
+    merged: list[str] = []
+    seen: set[str] = set()
+
+    def emit(url: str) -> None:
+        if url and url not in seen:
+            seen.add(url)
+            merged.append(url)
+
+    def emit_predecessors(landing: str) -> None:
+        for url in by_landing.get(landing, ()):
+            emit(url)
+
+    for url in base:
+        emit_predecessors(url)
+        emit(url)
+    for chain in chain_rows:
+        landing = chain[-1]
+        if landing in seen:
+            continue
+        for url in chain[:-1]:
+            emit(url)
+        emit(landing)
+    if final_url:
+        if final_url not in seen:
+            emit_predecessors(final_url)
+        emit(final_url)
+    return _cap_navigation_urls(merged, final_url, limit)
+
+
+def _enrich_navigation_provenance(out: dict, allowed_origins=None) -> None:
+    """Add same-host/operator-scoped redirect hops captured by navigation instrumentation to visited_urls.
+
+    The source rows are browser navigation requests/responses only. This never consults task text, never adds
+    subresources, and never widens egress authorization; provenance follows the already-enforced host scope.
+    """
+    if not isinstance(out, dict):
+        return
+    final_url = _navigation_url(out.get("final_url"))
+    origins = _coerce_egress_origins(allowed_origins)
+    fallback_host = ""
+    if not origins and final_url:
+        target = _navigation_target(final_url)
+        fallback_host = target[0] if target else ""
+
+    def host_allowed(url: str) -> bool:
+        target = _navigation_target(url)
+        if target is None:
+            return False
+        host, port = target
+        if origins:
+            return any(_origin_allows_host(origin, host, port) for origin in origins)
+        return bool(fallback_host) and host == fallback_host
+
+    candidates = _observed_navigation_candidates(out, host_allowed)
+    if not candidates and not final_url:
+        return
+    scoped: list[list[str]] = []
+    for chain in candidates:
+        scoped_chain: list[str] = []
+        for url in chain:
+            if host_allowed(url) and url not in scoped_chain:
+                scoped_chain.append(url)
+        if len(scoped_chain) > 1:
+            scoped.append(scoped_chain)
+    # Preserve one representative URL per distinct observed origin (scheme, host, effective port)
+    # BEFORE the 50-URL cap across visited_urls, document_responses, and redirect candidates so
+    # neither port/scheme changes nor high same-host volume can hide an off-envelope crossing.
+    host_samples: dict[tuple[str, str, int | None], str] = {}
+    raw_pre_cap: list[str] = []
+    for raw_list in (out.get("visited_host_urls"), out.get("visited_urls")):
+        if isinstance(raw_list, (list, tuple)):
+            raw_pre_cap.extend(u for u in raw_list if isinstance(u, str) and u)
+    for row in out.get("document_responses") if isinstance(out.get("document_responses"), (list, tuple)) else ():
+        if isinstance(row, dict):
+            raw_pre_cap.extend(_document_response_observed_urls(row, str(final_url or "")))
+    for chain in candidates:
+        raw_pre_cap.extend(u for u in chain if isinstance(u, str) and u)
+    if isinstance(final_url, str) and final_url:
+        raw_pre_cap.append(final_url)
+    for raw_u in raw_pre_cap:
+        canon_u = _navigation_url(raw_u)
+        if not canon_u:
+            continue
+        parsed = urlparse(canon_u)
+        scheme = (parsed.scheme or "").casefold()
+        host = (parsed.hostname or "").casefold()
+        try:
+            port = parsed.port or (443 if scheme == "https" else 80 if scheme == "http" else None)
+        except ValueError:
+            port = None
+        origin_key = (scheme, host, port) if (scheme and host) else None
+        if origin_key and origin_key not in host_samples:
+            host_samples[origin_key] = canon_u
+    if host_samples:
+        out["visited_host_urls"] = list(host_samples.values())
+    merged = _merge_navigation_candidates(out.get("visited_urls"), scoped, final_url)
+    if merged:
+        out["visited_urls"] = merged
+
+
+def _accepts_kw(fn, keyword: str) -> bool:
+    try:
+        signature = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return True
+    return (keyword in signature.parameters
+            or any(param.kind is inspect.Parameter.VAR_KEYWORD for param in signature.parameters.values()))
+
+
 def run_script(path: str, timeout=90, key: str | None = None, params: dict | None = None,
                session_id: str | None = None, effect_class: str | None = None,
-               commit_approved: bool = False, deadline: float | None = None) -> dict:
+               commit_approved: bool = False, deadline: float | None = None, allowed_hosts=None,
+               start_url: str | None = None) -> dict:
     """key = map key ("<site>" or "<site>#<state>"): a signed-in state's cookies are handed to the script via a
     temporary file named in ATLAS_STORAGE_STATE (never written into the script). params = slot values for a
     parameterised script, passed as JSON in ATLAS_PARAMS. Safe to call from several threads (atlas/batch.py):
@@ -143,10 +790,17 @@ def run_script(path: str, timeout=90, key: str | None = None, params: dict | Non
     if _external_commit_blocked(effect_class, commit_approved):
         return _commit_blocked()
     with auth.state_file(key) if key else contextlib.nullcontext(os.environ.get("ATLAS_STORAGE_STATE")) as ss:
+        extra = {"deadline": deadline} if deadline is not None else {}
+        if allowed_hosts is not None and _accepts_kw(_run_script, "allowed_hosts"):
+            extra["allowed_hosts"] = allowed_hosts
+        if key is not None and _accepts_kw(_run_script, "auth_key"):
+            extra["auth_key"] = key
+        if start_url is not None and _accepts_kw(_run_script, "start_url"):
+            extra["start_url"] = start_url
         if session_id is None and effect_class is None and not commit_approved:
-            return _run_script(path, timeout, params, ss, **({"deadline": deadline} if deadline is not None else {}))
+            return _run_script(path, timeout, params, ss, **extra)
         return _run_script(path, timeout, params, ss, session_id=session_id, effect_class=effect_class,
-                           commit_approved=commit_approved, auth_key=key, **({"deadline": deadline} if deadline is not None else {}))
+                           commit_approved=commit_approved, **extra)
 
 
 WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_COMMIT_GUARD",
@@ -265,11 +919,78 @@ class _Worker:
         self.lock = threading.Lock()
         self.dead = False
         self.generation = 0
+        self.proxy = None
+        self.job = None
+        self.scratch = None
+
+    def _close_job(self) -> None:
+        job, self.job = self.job, None
+        if job is not None:
+            with contextlib.suppress(Exception):
+                job.close()
+
+    def _cleanup_scratch(self) -> None:
+        scratch, self.scratch = self.scratch, None
+        if scratch is None:
+            return
+        for attempt in range(20):
+            try:
+                scratch.cleanup()
+                return
+            except Exception:  # noqa: BLE001 - Windows browser processes can release profile locks a little late
+                if attempt == 19:
+                    return
+                time.sleep(0.05)
 
     def _start(self, deadline: float | None = None):
-        self.p = subprocess.Popen([sys.executable, "-I", self.script],
-                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                  text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+        use_sandbox = sandbox.sandbox_enabled()
+        self._close_job()
+        self._cleanup_scratch()
+        job = scratch = None
+        preexec_fn = None
+        cwd = None
+        if use_sandbox:
+            if self.proxy is None or not self.proxy.running:
+                self.proxy = sandbox_proxy.EgressProxy().start()
+            scratch = tempfile.TemporaryDirectory(prefix="atlas-worker-", ignore_cleanup_errors=True)
+            cwd = scratch.name
+            env = sandbox.scrub_worker_env(scratch_dir=cwd, extra={
+                "PYTHONIOENCODING": "utf-8",
+                "ATLAS_WORKER_SCRATCH": cwd,
+                "ATLAS_SANDBOX_PROXY_URL": self.proxy.proxy_url,
+                "ATLAS_SANDBOX_PROXY_PORT": str(self.proxy.port),
+                "HTTP_PROXY": self.proxy.proxy_url,
+                "HTTPS_PROXY": self.proxy.proxy_url,
+                "http_proxy": self.proxy.proxy_url,
+                "https_proxy": self.proxy.proxy_url,
+            })
+            if sys.platform == "win32":
+                job = sandbox.create_windows_job()
+            elif os.name == "posix":
+                preexec_fn = sandbox.posix_resource_limits
+        else:
+            env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+        try:
+            popen_kwargs = {"preexec_fn": preexec_fn} if preexec_fn is not None else {}
+            self.p = subprocess.Popen([sys.executable, "-I", self.script],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                      text=True, encoding="utf-8", env=env, cwd=cwd, **popen_kwargs)
+            if job is not None:
+                job.assign_pid(self.p.pid)
+        except Exception:
+            with contextlib.suppress(Exception):
+                if self.p is not None:
+                    self.p.kill()
+            self.p = None
+            if job is not None:
+                with contextlib.suppress(Exception):
+                    job.close()
+            if scratch is not None:
+                with contextlib.suppress(Exception):
+                    scratch.cleanup()
+            raise
+        self.job = job
+        self.scratch = scratch
         self.q = queue.Queue()
         threading.Thread(target=lambda p=self.p, q=self.q: [q.put(line_out) for line_out in p.stdout] + [q.put(None)],
                          daemon=True).start()
@@ -281,29 +1002,64 @@ class _Worker:
 
     def kill(self):
         self.dead = True
-        if self.p:
+        p = self.p
+        if p:
             with contextlib.suppress(Exception):
-                self.p.kill()
+                p.kill()
+        self._close_job()
+        if p:
+            with contextlib.suppress(Exception):
+                p.wait(timeout=2)
+        self._cleanup_scratch()
+        if self.proxy is not None:
+            with contextlib.suppress(Exception):
+                self.proxy.stop()
+            self.proxy = None
         self.p = None
 
     def run(self, path: str, env: dict, timeout: float, session_id: str | None = None,
             session_identity: str | None = None, existing_session: bool = False,
-            deadline: float | None = None) -> dict | None:
+            deadline: float | None = None, allowed_hosts=None, allow_loopback_origins=None) -> dict | None:
         """Result dict, or None when a stateless script must use the cold path."""
+        blocked_since = 0
+
+        def finish(out):
+            if out is None:
+                return None
+            proxy = self.proxy
+            if proxy is not None:
+                blocked = [entry for entry in proxy.blocked_requests() if int(entry.get("seq") or 0) > blocked_since]
+                hosts = sorted({str(entry.get("host") or "") for entry in blocked if entry.get("host")})
+                if hosts:
+                    out["sandbox_blocked_hosts"] = hosts
+            _enrich_navigation_provenance(out, allowed_hosts)
+            return out
+
         with self.lock:
             if not self.p or self.p.poll() is not None:
                 if existing_session:
-                    return {"answer": None,
-                            "error": f"SESSION_LOST: worker holding session {session_id!r} exited",
-                            "session_alive": False}
+                    return finish({"answer": None,
+                                   "error": f"SESSION_LOST: worker holding session {session_id!r} exited",
+                                   "session_alive": False})
                 try:
                     self._start(deadline=deadline)
                 except Exception as e:  # noqa: BLE001 - no script request was written yet: provably zero dispatch
                     self.kill()
-                    return {"answer": None, "error": f"INFRA_WORKER_START_FAILED: {type(e).__name__}: {str(e)[:240]}",
-                            "requests": [], "not_dispatched": True,
-                            "infra_error": True, "infra_kind": "worker_start_failed"}
-            request = {"path": path, "env": env, "session_id": session_id}
+                    return finish({"answer": None, "error": f"INFRA_WORKER_START_FAILED: {type(e).__name__}: {str(e)[:240]}",
+                                   "requests": [], "not_dispatched": True,
+                                   "infra_error": True, "infra_kind": "worker_start_failed"})
+            if self.proxy is not None and self.proxy.running:
+                policy_hosts, policy_loopbacks = _egress_policy_for_script(path, None, {}, allowed_hosts)
+                allowed_hosts = policy_hosts
+                if allow_loopback_origins is None:
+                    allow_loopback_origins = policy_loopbacks
+                self.proxy.set_allowed_hosts(allowed_hosts or (), allow_loopback_origins=allow_loopback_origins)
+                blocked_since = max((int(entry.get("seq") or 0) for entry in self.proxy.blocked_requests()), default=0)
+            request_env = dict(env)
+            if self.proxy is not None and self.proxy.running:
+                request_env["ATLAS_SANDBOX_ALLOWED_HOSTS"] = json.dumps(_egress_audit_hosts(allowed_hosts or []))
+                request_env["ATLAS_SANDBOX_ALLOWED_ORIGINS"] = json.dumps(_egress_origin_env(allowed_hosts or []))
+            request = {"path": path, "env": request_env, "session_id": session_id}
             if session_id:
                 request["session_identity"] = session_identity or ""
             try:
@@ -313,25 +1069,25 @@ class _Worker:
             # requests_lost: the script may have navigated or written before it died, but its request log is gone
             except _WorkerWaitTimedOut:
                 self.kill()
-                return {"answer": None, "error": "TIMEOUT: leaf deadline exhausted", "requests_lost": True,
-                        "infra_error": True, "infra_kind": "worker_timeout"}
+                return finish({"answer": None, "error": "TIMEOUT: leaf deadline exhausted", "requests_lost": True,
+                               "infra_error": True, "infra_kind": "worker_timeout"})
             except queue.Empty:
                 self.kill()
-                return {"answer": None, "error": f"TIMEOUT after {timeout}s", "requests_lost": True}
+                return finish({"answer": None, "error": f"TIMEOUT after {timeout}s", "requests_lost": True})
             except (BrokenPipeError, OSError, ValueError):
                 self.kill()
-                return {"answer": None, "error": "worker crashed", "requests_lost": True,
-                        "infra_error": True, "infra_kind": "worker_crashed"}
+                return finish({"answer": None, "error": "worker crashed", "requests_lost": True,
+                               "infra_error": True, "infra_kind": "worker_crashed"})
             if line is None:
                 self.kill()
-                return {"answer": None, "error": "worker crashed", "requests_lost": True,
-                        "infra_error": True, "infra_kind": "worker_crashed"}
+                return finish({"answer": None, "error": "worker crashed", "requests_lost": True,
+                               "infra_error": True, "infra_kind": "worker_crashed"})
             try:
                 reply = json.loads(line)
             except json.JSONDecodeError:
                 self.kill()
-                return {"answer": None, "error": "malformed worker reply", "requests_lost": True,
-                        "infra_error": True, "infra_kind": "worker_protocol_error"}
+                return finish({"answer": None, "error": "malformed worker reply", "requests_lost": True,
+                               "infra_error": True, "infra_kind": "worker_protocol_error"})
             if reply.get("cold"):
                 return None
             out = reply["result"] if reply.get("ok") else {"answer": None, "error": reply.get("error")}
@@ -342,7 +1098,7 @@ class _Worker:
                 out.setdefault("requests", [])
                 out["infra_error"] = True
                 out.setdefault("infra_kind", "browser_disconnected_before_run")
-            return out
+            return finish(out)
 
     def close_session(self, session_id: str, timeout: float = 15.0) -> bool:
         with self.lock:
@@ -366,10 +1122,11 @@ class _Worker:
 
 
 class _Pool:
-    """ATLAS_WORKERS=N warm workers (default 1: one Chromium, as before). A run takes a free worker (started on
-    first need, up to N) and hands it back; each worker is still killed and respawned on its own timeout/crash.
-    Separate processes, not one browser with N contexts: worker.py sets the script's env vars process-wide while
-    it runs (ATLAS_PARAMS, cookies), and a timeout kills the whole process, which must not take other tasks down."""
+    """ATLAS_WORKERS=N warm workers (default min(6, max(2, cpu_count)): parallel leaves do not serialize behind
+    one Chromium). A run takes a free worker (started on first need, up to N) and hands it back; each worker is
+    still killed and respawned on its own timeout/crash. Separate processes, not one browser with N contexts:
+    worker.py sets the script's env vars process-wide while it runs (ATLAS_PARAMS, cookies), and a timeout kills
+    the whole process, which must not take other tasks down."""
 
     def __init__(self, factory=_Worker):
         self.factory = factory
@@ -383,10 +1140,14 @@ class _Pool:
         self.closed_sessions: set[str] = set()
 
     def _limit(self) -> int:
+        default = min(6, max(2, os.cpu_count() or 2))
+        explicit = os.environ.get("ATLAS_WORKERS")
+        if explicit is None or explicit == "":
+            return default
         try:
-            return max(1, int(os.environ.get("ATLAS_WORKERS") or 1))
+            return max(1, int(explicit))
         except (TypeError, ValueError):
-            return 1
+            return default
 
     def _free_locked(self):
         for w in self.workers:
@@ -508,7 +1269,7 @@ class _Pool:
 
     def run(self, path: str, env: dict, timeout: float, session_id: str | None = None,
             session_identity: str | None = None, report_restarts: bool = False,
-            deadline: float | None = None) -> dict | None:
+            deadline: float | None = None, allowed_hosts=None, allow_loopback_origins=None) -> dict | None:
         try:
             if session_id:
                 w, existing_session = self._take_session(session_id, with_state=True, **({"deadline": deadline} if deadline is not None else {}))
@@ -540,14 +1301,17 @@ class _Pool:
                             self.dead_sessions.add(session_id)
                         return self._session_lost(session_id)
                 result = w.run(path, env, timeout, session_id=session_id, session_identity=session_identity,
-                               existing_session=existing_session, deadline=deadline)
+                               existing_session=existing_session, deadline=deadline,
+                               allowed_hosts=allowed_hosts, allow_loopback_origins=allow_loopback_origins)
                 result = self._finish_run_result(w, result, generation, report_restarts)
                 if not existing_session and result is not None:
                     with self.cond:
                         if self.session_workers.get(session_id) is w and not self._dead(w):
                             self.session_generations[session_id] = getattr(w, "generation", 0)
                 return result
-            return self._finish_run_result(w, w.run(path, env, timeout, deadline=deadline), generation, report_restarts)
+            return self._finish_run_result(
+                w, w.run(path, env, timeout, deadline=deadline, allowed_hosts=allowed_hosts,
+                         allow_loopback_origins=allow_loopback_origins), generation, report_restarts)
         finally:
             cur_gen = getattr(w, "generation", generation)
             restarted = bool(generation) and generation != cur_gen
@@ -590,6 +1354,70 @@ class _Pool:
 
 WORKER = _Pool()
 atexit.register(WORKER.kill)
+_PREWARM_LOCK = threading.Lock()
+_PREWARM_THREAD = None
+
+
+def _prewarm_worker_once(pool) -> None:
+    global _PREWARM_THREAD
+    worker = None
+    try:
+        with pool.cond:
+            if pool.workers:
+                return
+            worker = pool.factory()
+            pool.workers.append(worker)
+        start = getattr(worker, "_start", None)
+        lock = getattr(worker, "lock", None)
+        if callable(start) and lock is not None:
+            with lock:
+                process = getattr(worker, "p", None)
+                try:
+                    stopped = process is None or process.poll() is not None
+                except Exception:  # noqa: BLE001
+                    stopped = True
+                if stopped:
+                    start()
+    except Exception:  # noqa: BLE001 - prewarm is an optimization; the first real run owns any surfaced error
+        if worker is not None:
+            with contextlib.suppress(Exception):
+                worker.kill()
+            with pool.cond:
+                with contextlib.suppress(ValueError):
+                    pool.workers.remove(worker)
+    finally:
+        with _PREWARM_LOCK:
+            if _PREWARM_THREAD is threading.current_thread():
+                _PREWARM_THREAD = None
+
+
+def prewarm_worker() -> None:
+    """Start one warm worker in the background so its Chromium launch overlaps the first model call."""
+    global _PREWARM_THREAD
+    if os.environ.get("ATLAS_WORKER", "1") == "0":
+        return
+    pool = WORKER
+    with _PREWARM_LOCK:
+        if _PREWARM_THREAD is not None and _PREWARM_THREAD.is_alive():
+            return
+        with pool.cond:
+            if pool.workers:
+                return
+        thread = threading.Thread(target=_prewarm_worker_once, args=(pool,), name="atlas-worker-prewarm", daemon=True)
+        _PREWARM_THREAD = thread
+        thread.start()
+
+
+def wait_prewarm(timeout: float = 2.0) -> bool:
+    """Join the active prewarm thread for up to ``timeout`` seconds, returning whether it finished."""
+    with _PREWARM_LOCK:
+        thread = _PREWARM_THREAD
+    if thread is None:
+        return True
+    if thread is threading.current_thread():
+        return False
+    thread.join(max(0.0, float(timeout)))
+    return not thread.is_alive()
 
 
 def close_session(session_id: str) -> bool:
@@ -614,10 +1442,33 @@ def open_session(session_id: str | None = None) -> SessionHandle:
     return SessionHandle(session_id)
 
 
+def _sandbox_no_runner_result(t0: float, infra_restarts: int = 0) -> dict:
+    return {"answer": None, "error": "SANDBOX_FAIL_CLOSED: script has no callable run()",
+            "wall_s": round(time.perf_counter() - t0, 2), "infra_restarts": infra_restarts}
+
+
+def _run_cold_script_sandboxed(path: str, env: dict, timeout: float, deadline: float,
+                               allowed_hosts, allow_loopback_origins, t0: float) -> dict:
+    worker = _Worker()
+    try:
+        try:
+            res = worker.run(path, env, timeout, deadline=deadline, allowed_hosts=allowed_hosts,
+                             allow_loopback_origins=allow_loopback_origins)
+        except Exception as e:  # noqa: BLE001
+            res = {"answer": None, "error": f"INFRA_WORKER_START_FAILED: {type(e).__name__}: {str(e)[:240]}",
+                   "requests": [], "not_dispatched": True, "infra_error": True,
+                   "infra_kind": "worker_start_failed"}
+    finally:
+        worker.kill()
+    if res is None:
+        return _sandbox_no_runner_result(t0)
+    return res
+
+
 def _run_script(path: str, timeout=90, params: dict | None = None, state: str | None = None,
                 session_id: str | None = None, effect_class: str | None = None,
                 commit_approved: bool = False, auth_key: str | None = None,
-                deadline: float | None = None) -> dict:
+                deadline: float | None = None, allowed_hosts=None, start_url: str | None = None) -> dict:
     if _external_commit_blocked(effect_class, commit_approved):
         return _commit_blocked()
     t0 = time.perf_counter()
@@ -630,7 +1481,8 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         effect_env["ATLAS_COMMIT_APPROVED"] = "1" if commit_approved is True else "0"
     elif commit_approved is True:
         effect_env["ATLAS_COMMIT_APPROVED"] = "1"
-    if os.environ.get("ATLAS_WORKER", "1") == "1":  # on: replay_bench 20 Nov, median 2.2 s -> 0.94 s, same answers
+    worker_mode = os.environ.get("ATLAS_WORKER", "1") == "1"
+    if worker_mode:  # on: replay_bench 20 Nov, median 2.2 s -> 0.94 s, same answers
         env = {k: os.environ.get(k) for k in WORKER_ENV} | effect_env | {"ATLAS_PARAMS": json.dumps(params or {}),
                                                                          "ATLAS_STORAGE_STATE": state or ""}
         session_identity = _session_identity(auth_key, state) if session_id else ""
@@ -639,9 +1491,13 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         infra_restarts = 0
         restart_credit = False
         attempt_audit = []
+        script_path = str(Path(path).resolve())
+        egress_hosts, egress_loopback_origins = _egress_policy_for_script(
+            script_path, auth_key, params, allowed_hosts, start_url=start_url)
         while True:
-            res = WORKER.run(str(Path(path).resolve()), env, timeout, session_id=session_id,
-                             session_identity=session_identity, report_restarts=True, deadline=deadline)
+            res = WORKER.run(script_path, env, timeout, session_id=session_id,
+                             session_identity=session_identity, report_restarts=True, deadline=deadline,
+                             allowed_hosts=egress_hosts, allow_loopback_origins=egress_loopback_origins)
             if res is None:
                 break
             if res.pop("_worker_restarted", False):
@@ -682,7 +1538,23 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         if session_id:
             return {"answer": None, "error": "persistent session_id cannot fall back to cold execution",
                     "wall_s": round(time.perf_counter() - t0, 2), "infra_restarts": infra_restarts}
+        if sandbox.sandbox_enabled():
+            return _sandbox_no_runner_result(t0, infra_restarts)
+    if sandbox.sandbox_enabled():
+        env = {k: os.environ.get(k) for k in WORKER_ENV} | effect_env | {"ATLAS_PARAMS": json.dumps(params or {}),
+                                                                         "ATLAS_STORAGE_STATE": state or ""}
+        script_path = str(Path(path).resolve())
+        egress_hosts, egress_loopback_origins = _egress_policy_for_script(
+            script_path, auth_key, params, allowed_hosts, start_url=start_url)
+        res = _run_cold_script_sandboxed(script_path, env, timeout, deadline, egress_hosts,
+                                         egress_loopback_origins, t0)
+        res.setdefault("infra_restarts", 0)
+        res["wall_s"] = round(time.perf_counter() - t0, 2)
+        return res
     try:
+        script_path = str(Path(path).resolve())
+        egress_hosts, _egress_loopbacks = _egress_policy_for_script(
+            script_path, auth_key, params, allowed_hosts, start_url=start_url)
         env = {**os.environ, **effect_env, "PYTHONIOENCODING": "utf-8", "ATLAS_PARAMS": json.dumps(params or {}),
                "ATLAS_STORAGE_STATE": state or ""}
         p = subprocess.run([sys.executable, "-I", path], capture_output=True, text=True, encoding="utf-8",
@@ -693,9 +1565,20 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         obs = next((line_out for line_out in p.stdout.splitlines() if line_out.startswith("ATLAS_OBS ")), None)
         if obs:  # model-written scripts also report the final page's links and buttons
             o = json.loads(obs[len("ATLAS_OBS "):])
-            res["final_links"], res["final_controls"] = o.get("links"), o.get("controls")
+            obs_links = o.get("links") or []
+            page_links = res.get("final_links") or []
+            if page_links:
+                seen = {tuple(x) for x in obs_links if isinstance(x, (list, tuple)) and len(x) == 2}
+                res["final_links"] = list(obs_links) + [
+                    x for x in page_links
+                    if not (isinstance(x, (list, tuple)) and len(x) == 2 and tuple(x) in seen)
+                ]
+            else:
+                res["final_links"] = obs_links
+            res["final_controls"] = o.get("controls")
     except subprocess.TimeoutExpired:
         res = {"answer": None, "error": f"TIMEOUT after {timeout}s", "requests_lost": True}
+    _enrich_navigation_provenance(res, egress_hosts)
     res.setdefault("infra_restarts", 0)
     res["wall_s"] = round(time.perf_counter() - t0, 2)
     return res
@@ -724,6 +1607,7 @@ def solve(task: dict, model: str, max_calls: int = 2) -> dict:
         f"\n\nTask: {task['task']}\nThe user is on: {task.get('start_url', m['base_url'])}" + \
         (f"\nAnswer format: {task['answer_format']}" if task.get("answer_format") else "")
     feedback = ""
+    prewarm_worker()
     while out["llm_calls"] < max_calls:
         r = llm.call(model, PLANNER, base + feedback, max_out=2500, tag=f"plan:{task.get('id', '')}")
         out["llm_calls"] += 1

@@ -338,7 +338,7 @@ def test_reworded_identical_reads_are_not_distinct_progress(isolated_store):
         return make_receipt(spec, "same answer")
 
     result = triage("get answer", complete=planner(responses), solve_step=solve,
-                    max_turns=4, no_progress_turns=2)
+                    max_turns=4, no_progress_turns=2, max_abstain_audits=0)
     assert result.reason == "no progress"
     assert result.planner_calls == 3
 

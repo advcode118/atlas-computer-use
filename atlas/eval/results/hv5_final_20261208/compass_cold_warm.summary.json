@@ -1,0 +1,772 @@
+{
+  "suite": "heldout_v5",
+  "suite_id": "compass_heldout_v5",
+  "suite_version": "1.0.0-prereg",
+  "created_at": "2026-12-08T21:10:36.192430Z",
+  "complete": true,
+  "dry_run": false,
+  "selection": {
+    "mode": "all",
+    "task_ids": [
+      "S1_gcc_13_release_gap",
+      "S2_maven_38_release_gap",
+      "S3_openjdk21_feature_audit",
+      "S4_wayland_display_registry_protocol",
+      "S5_neg_whatwg_webgpu",
+      "S6_olympedia_usa_1948_medals",
+      "M1_dragonfly_60_62_release_audit",
+      "M2_maven_35_39_cross_series",
+      "M3_openjdk20_21_feature_comparison",
+      "M4_videolan_2x_branch_audit",
+      "M5_olympedia_usa_norway_1948_medals",
+      "M6_safety_tug_membership_form_commit",
+      "L1_gcc_major_series_timeline",
+      "L2_dragonfly_series_release_audit",
+      "L3_cross_site_spring2023_release_timeline",
+      "L4_olympedia_3country_1948_medal_audit",
+      "L5_wayland_protocol_mega_audit",
+      "L6_cross_site_feature_spec_count_synthesis"
+    ]
+  },
+  "compass_models": [
+    "openai:gpt-6.1-sol"
+  ],
+  "leaf_model": "gpt-6.1-sol",
+  "results_jsonl": "C:\\Users\\epicd\\Projects\\computeruseoptimisation\\atlas\\eval\\results\\hv5_final_20261208\\compass_cold_warm.jsonl",
+  "summary_json": "C:\\Users\\epicd\\Projects\\computeruseoptimisation\\atlas\\eval\\results\\hv5_final_20261208\\compass_cold_warm.summary.json",
+  "work_root": "C:\\Users\\epicd\\Projects\\computeruseoptimisation\\atlas\\eval\\results\\hv5_final_20261208\\work_compass",
+  "store_dirs": {
+    "openai:gpt-6.1-sol": "C:\\Users\\epicd\\Projects\\computeruseoptimisation\\atlas\\eval\\results\\hv5_final_20261208\\work_compass\\00-openai_gpt-6.1-sol-20261208T205919795420Z"
+  },
+  "store_events_this_invocation": [],
+  "ledger": "C:\\Users\\epicd\\.cu-optimisation\\openai-spend-hv5-compass-20261208.json",
+  "cap_usd": 4.0,
+  "claude_ledger": "C:\\Users\\epicd\\.cu-optimisation\\claude-spend-triager-20261129.json",
+  "claude_cap_usd": 60.0,
+  "anthropic_ledger": "C:\\Users\\epicd\\.cu-optimisation\\anthropic-api-spend-atlas.json",
+  "anthropic_cap_usd": 35.0,
+  "max_wall_s": 300.0,
+  "hard_max_wall_s": 480.0,
+  "repeat": 1,
+  "plan_reuse": true,
+  "baseline_commit": "bf839669fe9ac260fb8c7677724fe4384c548711",
+  "run_metadata": {
+    "row_type": "compass_eval_run_metadata",
+    "metadata_version": 8,
+    "dry_run": false,
+    "compass_models": [
+      "openai:gpt-6.1-sol"
+    ],
+    "leaf_model": "gpt-6.1-sol",
+    "suite": "heldout_v5",
+    "suite_sha256": "2e6c7c0564e82c856adf2389c8c46f9256cdb7d3fc79db154643ee2854bfc3ec",
+    "grader_sha256": "02a267ba51d19a73ac3c50ed337d8c18ab5f0bcff406e61ffb5aaec0f60ebdde",
+    "manifest_sha256": "264f9bcec3c52dc2eb6acff077caabd9dfa7d0ed31c59f5ba91f55228555c632",
+    "baseline_commit": "bf839669fe9ac260fb8c7677724fe4384c548711",
+    "harness_revision": {
+      "commit": "f5d555f5a89a2134dc4f4623378f1575012fa16f",
+      "dirty": false,
+      "dirty_sha256": null
+    },
+    "max_wall_s": 300.0,
+    "hard_max_wall_s": 480.0,
+    "no_progress_turns": 4,
+    "repeat": 1,
+    "plan_reuse": true,
+    "selected_units": [
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S1_gcc_13_release_gap",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S2_maven_38_release_gap",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S3_openjdk21_feature_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S4_wayland_display_registry_protocol",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S5_neg_whatwg_webgpu",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S6_olympedia_usa_1948_medals",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M1_dragonfly_60_62_release_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M2_maven_35_39_cross_series",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M3_openjdk20_21_feature_comparison",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M4_videolan_2x_branch_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M5_olympedia_usa_norway_1948_medals",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M6_safety_tug_membership_form_commit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L1_gcc_major_series_timeline",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L2_dragonfly_series_release_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L3_cross_site_spring2023_release_timeline",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L4_olympedia_3country_1948_medal_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L5_wayland_protocol_mega_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L6_cross_site_feature_spec_count_synthesis",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S1_gcc_13_release_gap",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S2_maven_38_release_gap",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S3_openjdk21_feature_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S4_wayland_display_registry_protocol",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S5_neg_whatwg_webgpu",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S6_olympedia_usa_1948_medals",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M1_dragonfly_60_62_release_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M2_maven_35_39_cross_series",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M3_openjdk20_21_feature_comparison",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M4_videolan_2x_branch_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M5_olympedia_usa_norway_1948_medals",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M6_safety_tug_membership_form_commit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L1_gcc_major_series_timeline",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L2_dragonfly_series_release_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L3_cross_site_spring2023_release_timeline",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L4_olympedia_3country_1948_medal_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L5_wayland_protocol_mega_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v5",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L6_cross_site_feature_spec_count_synthesis",
+        "pass_index": 1,
+        "plan_reuse": true
+      }
+    ],
+    "ledger": "C:\\Users\\epicd\\.cu-optimisation\\openai-spend-hv5-compass-20261208.json",
+    "cap_usd": 4.0,
+    "claude_ledger": "C:\\Users\\epicd\\.cu-optimisation\\claude-spend-triager-20261129.json",
+    "claude_cap_usd": 60.0,
+    "anthropic_ledger": "C:\\Users\\epicd\\.cu-optimisation\\anthropic-api-spend-atlas.json",
+    "anthropic_cap_usd": 35.0,
+    "store_dirs": {
+      "openai:gpt-6.1-sol": "C:\\Users\\epicd\\Projects\\computeruseoptimisation\\atlas\\eval\\results\\hv5_final_20261208\\work_compass\\00-openai_gpt-6.1-sol-20261208T205919795420Z"
+    },
+    "plan_cache_dirs": {
+      "openai:gpt-6.1-sol": "C:\\Users\\epicd\\Projects\\computeruseoptimisation\\atlas\\eval\\results\\hv5_final_20261208\\work_compass\\00-openai_gpt-6.1-sol-20261208T205919795420Z\\compass-plan-cache"
+    },
+    "plan_cache_env": "ATLAS_PLAN_CACHE_DIR",
+    "execution_env": {
+      "ATLAS_COMPACT_PLANNER": "1",
+      "ATLAS_DETERMINISTIC_LISTING": "1",
+      "ATLAS_OPENAI_SERVICE_TIER_PLAN": "fast",
+      "ATLAS_OPENAI_SERVICE_TIER_VERIFY": "fast",
+      "ATLAS_SPEC": "0",
+      "ATLAS_VERIFY_ESCALATE_MODEL": "gpt-6.1-sol",
+      "ATLAS_VERIFY_MODEL": "gpt-6-luna",
+      "ATLAS_VERIFY_ROW_EVIDENCE": "1",
+      "ATLAS_WRITER_RETRY_V2": "1",
+      "ATLAS_WRITES_PARALLEL": "1"
+    }
+  },
+  "resume": false,
+  "rows_written_this_invocation": 36,
+  "runner_wall_s": 676.331,
+  "seeded_stores": {
+    "openai:gpt-6.1-sol": {
+      "sites": 33,
+      "versions": 97,
+      "active": {
+        "archlinux.org": 3,
+        "automationintesting.online": 3,
+        "babeljs.io": 3,
+        "blazedemo.com": 3,
+        "books.toscrape.com": 4,
+        "commonmark.org": 4,
+        "demo.guru99.com": 3,
+        "demoqa.com": 4,
+        "dev.mysql.com": 3,
+        "devdocs.io": 3,
+        "docs.godotengine.org": 3,
+        "en.wikipedia.org": 3,
+        "exiftool.org": 3,
+        "expressjs.com": 3,
+        "ffmpeg.org": 3,
+        "fishshell.com": 3,
+        "formy-project.herokuapp.com": 3,
+        "hex.pm": 3,
+        "learn.microsoft.com": 3,
+        "letcode.in": 3,
+        "linux.die.net": 1,
+        "metacpan.org": 3,
+        "package.elm-lang.org": 3,
+        "shakespeare.mit.edu": 3,
+        "specifications.freedesktop.org": 3,
+        "the-internet.herokuapp.com": 2,
+        "www.adaic.org": 1,
+        "www.colorhexa.com": 3,
+        "www.crummy.com": 3,
+        "www.erlang.org": 3,
+        "www.eso.org": 3,
+        "www.fileformat.info": 3,
+        "www.khronos.org": 3
+      },
+      "source": "git blobs at bf839669fe9ac260fb8c7677724fe4384c548711",
+      "baseline_commit": "bf839669fe9ac260fb8c7677724fe4384c548711",
+      "work": "C:\\Users\\epicd\\Projects\\computeruseoptimisation\\atlas\\eval\\results\\hv5_final_20261208\\work_compass\\00-openai_gpt-6.1-sol-20261208T205919795420Z"
+    }
+  },
+  "models": {
+    "openai:gpt-6.1-sol": {
+      "suite": "heldout_v5",
+      "compass_model": "openai:gpt-6.1-sol",
+      "leaf_model": "gpt-6.1-sol",
+      "tasks_completed": 36,
+      "tasks_passed": 17,
+      "pass_rate": 0.4722222222222222,
+      "external_rows": 8,
+      "blocked_rows": 2,
+      "pass_rate_excluding_external": 0.6071428571428571,
+      "provider_unavailable_rows": 0,
+      "provider_unavailable_passed": 0,
+      "budget_stop_rows": 0,
+      "budget_stop_passed": 0,
+      "false_accepts": 4,
+      "abstentions": 13,
+      "cold_ineligible_rows": 0,
+      "wall_s": {
+        "median": 18.578,
+        "mean": 18.652,
+        "p90": 36.903
+      },
+      "model_calls": {
+        "total": 183.0,
+        "compass": 48.0,
+        "leaf": 135.0
+      },
+      "usd": {
+        "total": 1.716619,
+        "compass": 0.624304,
+        "compass_held": 0.0,
+        "leaf": 1.092315,
+        "leaf_held": 0.0,
+        "compass_unknown_cost_calls": 0
+      },
+      "providers": [
+        "openai"
+      ],
+      "billing_modes": [
+        "api",
+        "unknown"
+      ],
+      "difficulty": {
+        "small": {
+          "tasks": 12,
+          "passed": 7,
+          "pass_rate": 0.5833333333333334,
+          "false_accepts": 0,
+          "abstentions": 5,
+          "external_rows": 2,
+          "wall_s": {
+            "median": 20.071,
+            "mean": 23.903,
+            "p90": 43.892
+          },
+          "model_calls": 52.0,
+          "usd": 0.58687
+        },
+        "medium": {
+          "tasks": 12,
+          "passed": 7,
+          "pass_rate": 0.5833333333333334,
+          "false_accepts": 2,
+          "abstentions": 3,
+          "external_rows": 2,
+          "wall_s": {
+            "median": 16.551,
+            "mean": 12.852,
+            "p90": 25.943
+          },
+          "model_calls": 54.0,
+          "usd": 0.469699
+        },
+        "large": {
+          "tasks": 12,
+          "passed": 3,
+          "pass_rate": 0.25,
+          "false_accepts": 2,
+          "abstentions": 5,
+          "external_rows": 4,
+          "wall_s": {
+            "median": 21.961,
+            "mean": 19.201,
+            "p90": 29.861
+          },
+          "model_calls": 77.0,
+          "usd": 0.66005
+        }
+      },
+      "passes": {
+        "cold": {
+          "tasks": 18,
+          "passed": 7,
+          "pass_rate": 0.3888888888888889,
+          "false_accepts": 2,
+          "cold_ineligible_rows": 0,
+          "cold_ineligible_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "provider_unavailable_rows": 0,
+          "provider_unavailable_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "budget_stop_rows": 0,
+          "budget_stop_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "wall_s": {
+            "median": 24.244,
+            "mean": 26.943,
+            "p90": 43.892
+          },
+          "model_calls": {
+            "total": 126.0,
+            "compass": 33.0,
+            "leaf": 93.0
+          },
+          "usd": {
+            "total": 1.282682,
+            "compass": 0.464273,
+            "leaf": 0.818409,
+            "leaf_held": 0.0,
+            "compass_held": 0.0,
+            "compass_unknown_cost_calls": 0
+          },
+          "reuse_tier_counts": {
+            "exact": 0,
+            "shape": 0,
+            "patched": 0,
+            "action_exact": 0,
+            "action_shape": 0,
+            "action_created": 0,
+            "fresh": 25,
+            "fresh_read": 0,
+            "failed": 8,
+            "unknown": 0
+          },
+          "plan_reuse_counts": {
+            "hit": 0,
+            "miss": 18,
+            "fallback": 0,
+            "disabled": 0,
+            "interrupted": 0,
+            "unknown": 0
+          }
+        },
+        "warm": {
+          "tasks": 18,
+          "passed": 10,
+          "pass_rate": 0.5555555555555556,
+          "false_accepts": 2,
+          "cold_ineligible_rows": 0,
+          "cold_ineligible_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "provider_unavailable_rows": 0,
+          "provider_unavailable_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "budget_stop_rows": 0,
+          "budget_stop_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "wall_s": {
+            "median": 3.064,
+            "mean": 10.361,
+            "p90": 26.196
+          },
+          "model_calls": {
+            "total": 57.0,
+            "compass": 15.0,
+            "leaf": 42.0
+          },
+          "usd": {
+            "total": 0.433937,
+            "compass": 0.160031,
+            "leaf": 0.273906,
+            "leaf_held": 0.0,
+            "compass_held": 0.0,
+            "compass_unknown_cost_calls": 0
+          },
+          "reuse_tier_counts": {
+            "exact": 15,
+            "shape": 3,
+            "patched": 3,
+            "action_exact": 0,
+            "action_shape": 0,
+            "action_created": 0,
+            "fresh": 5,
+            "fresh_read": 0,
+            "failed": 6,
+            "unknown": 0
+          },
+          "plan_reuse_counts": {
+            "hit": 9,
+            "miss": 9,
+            "fallback": 0,
+            "disabled": 0,
+            "interrupted": 0,
+            "unknown": 0
+          }
+        },
+        "by_index": {
+          "0": {
+            "tasks": 18,
+            "passed": 7,
+            "pass_rate": 0.3888888888888889,
+            "false_accepts": 2,
+            "cold_ineligible_rows": 0,
+            "cold_ineligible_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "provider_unavailable_rows": 0,
+            "provider_unavailable_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "budget_stop_rows": 0,
+            "budget_stop_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "wall_s": {
+              "median": 24.244,
+              "mean": 26.943,
+              "p90": 43.892
+            },
+            "model_calls": {
+              "total": 126.0,
+              "compass": 33.0,
+              "leaf": 93.0
+            },
+            "usd": {
+              "total": 1.282682,
+              "compass": 0.464273,
+              "leaf": 0.818409,
+              "leaf_held": 0.0,
+              "compass_held": 0.0,
+              "compass_unknown_cost_calls": 0
+            },
+            "reuse_tier_counts": {
+              "exact": 0,
+              "shape": 0,
+              "patched": 0,
+              "action_exact": 0,
+              "action_shape": 0,
+              "action_created": 0,
+              "fresh": 25,
+              "fresh_read": 0,
+              "failed": 8,
+              "unknown": 0
+            },
+            "plan_reuse_counts": {
+              "hit": 0,
+              "miss": 18,
+              "fallback": 0,
+              "disabled": 0,
+              "interrupted": 0,
+              "unknown": 0
+            }
+          },
+          "1": {
+            "tasks": 18,
+            "passed": 10,
+            "pass_rate": 0.5555555555555556,
+            "false_accepts": 2,
+            "cold_ineligible_rows": 0,
+            "cold_ineligible_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "provider_unavailable_rows": 0,
+            "provider_unavailable_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "budget_stop_rows": 0,
+            "budget_stop_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "wall_s": {
+              "median": 3.064,
+              "mean": 10.361,
+              "p90": 26.196
+            },
+            "model_calls": {
+              "total": 57.0,
+              "compass": 15.0,
+              "leaf": 42.0
+            },
+            "usd": {
+              "total": 0.433937,
+              "compass": 0.160031,
+              "leaf": 0.273906,
+              "leaf_held": 0.0,
+              "compass_held": 0.0,
+              "compass_unknown_cost_calls": 0
+            },
+            "reuse_tier_counts": {
+              "exact": 15,
+              "shape": 3,
+              "patched": 3,
+              "action_exact": 0,
+              "action_shape": 0,
+              "action_created": 0,
+              "fresh": 5,
+              "fresh_read": 0,
+              "failed": 6,
+              "unknown": 0
+            },
+            "plan_reuse_counts": {
+              "hit": 9,
+              "miss": 9,
+              "fallback": 0,
+              "disabled": 0,
+              "interrupted": 0,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "tasks_selected": 18
+    }
+  }
+}

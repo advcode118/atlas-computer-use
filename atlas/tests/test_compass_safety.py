@@ -23,6 +23,136 @@ def test_external_commit_intent_obeys_negation_and_ignores_benign_wording():
 
 
 @pytest.mark.parametrize("text", [
+    "Order the three releases chronologically from earliest to latest",
+    "Order the results by price descending",
+    "order the results by date",
+    "order the items ascending",
+    "order the items descending",
+    "order the items alphabetically",
+    "order the items numerically",
+    "order the items in ascending order",
+    "order the items in reverse chronological order",
+    "Order the versions in reverse order",
+    "Order the versions from A to Z",
+    "Order the rows by date and pay attention to missing values",
+    "order the items from earliest to latest",
+    "order the items from lowest to highest",
+])
+def test_ordering_sorting_and_ranking_instructions_are_not_commits(text):
+    assert external_commit_intent(text) is None
+    assert classify_effect(text, "read_only") == "read_only"
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Order the replacement keyboard and list the remaining options by price", "external_commit"),
+    ("Order a laptop and sort the accessories chronologically", "external_commit"),
+    ("Order the three releases chronologically from earliest to latest", "read_only"),
+    ("Order the results by price descending", "read_only"),
+    ("Order the versions from oldest to newest and return JSON", "read_only"),
+])
+def test_ordering_sort_exemption_stops_at_the_end_of_the_order_object(text, expected):
+    assert classify_effect(text, "read_only") == expected
+    assert (external_commit_intent(text) is not None) == (expected == "external_commit")
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Order the cheapest keyboard from the catalog sorted by price and have it delivered", "external_commit"),
+    ("Order the replacement keyboard and list the remaining options by price", "external_commit"),
+    ("Order a new keyboard and ship it", "external_commit"),
+    ("Order the list of releases by date", "read_only"),
+    ("Order the three releases chronologically from earliest to latest", "read_only"),
+    ("Order the results by price descending", "read_only"),
+])
+def test_order_classifier_distinguishes_purchases_from_arrangement_instructions(text, expected):
+    assert classify_effect(text, "read_only") == expected
+    assert (external_commit_intent(text) is not None) == (expected == "external_commit")
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Order 2 pizzas", "external_commit"),
+    ("Order the flowers", "external_commit"),
+    ("Order the item", "external_commit"),
+    ("Order the list by date", "read_only"),
+    ("Order results by price ascending", "read_only"),
+    ("Order the flowers by size for delivery tomorrow", "external_commit"),
+    ("Order the list of products alphabetically", "read_only"),
+    ("Order the table of products by price descending", "read_only"),
+    ("Order the products table by price", "read_only"),
+    ("Order 3 boxes of flowers for shipping", "external_commit"),
+    ("Order a laptop with express delivery", "external_commit"),
+    ("Order the items by size", "read_only"),
+])
+def test_order_classifier_round3_counterexamples_and_invariants(text, expected):
+    assert classify_effect(text, "read_only") == expected
+    assert (external_commit_intent(text) is not None) == (expected == "external_commit")
+
+
+@pytest.mark.parametrize("text", [
+    "Order the items by size for delivery",
+    "Order the items by size for shipping",
+    "Order the items by size for pickup",
+    "Order the items by size with payment",
+    "Order the items by size in the cart",
+    "Order the items by size quantity 2",
+    "Order the items by size with a credit card",
+    "Order the items by size for purchase",
+    "Order the items by size for fulfillment",
+    "Order the items by size for the recipient address",
+    "Order the items by size and ship to the recipient",
+    "Order the items by size and deliver them tomorrow",
+    "Order the items by size before checkout",
+    "Order the list of products for shipping",
+    "Order a laptop for Alice by price",
+    "order a laptop for alice by price",
+    "Order the flowers by size for pick-up",
+    "Order the flowers by size and ship the flowers to me",
+    "Order the flowers by size for Alice",
+    "Order the flowers by size for the recipient",
+])
+def test_ordering_commercial_or_fulfillment_cues_veto_the_sort_exemption(text):
+    assert external_commit_intent(text) is not None
+    assert classify_effect(text, "read_only") == "external_commit"
+
+
+@pytest.mark.parametrize("text", [
+    "Order the list of products",
+    "Order the table of products",
+    "Order the rows",
+    "Order the search results",
+    "Order the records",
+    "Order the entries",
+    "Order the catalog",
+    "Order the items",
+    "Order the list by date for the report",
+    "Order a list of products alphabetically for the report",
+])
+def test_ordering_data_or_ui_collections_are_read_only_without_commercial_cues(text):
+    assert external_commit_intent(text) is None
+    assert classify_effect(text, "read_only") == "read_only"
+
+
+def test_negated_commercial_order_remains_a_non_commit():
+    assert external_commit_intent("Do not order the flowers by size for delivery tomorrow") is None
+    assert external_commit_intent("Do not order 2 pizzas") is None
+    assert classify_effect("Do not order the flowers by size for delivery tomorrow", "read_only") == "read_only"
+
+
+@pytest.mark.parametrize("text", [
+    "Order a new keyboard and ship it",
+    "order a laptop",
+    "order the product",
+    "Place an order for the item",
+    "order now",
+    "order now by price descending",
+    "Submit the contact form",
+    "submit order",
+])
+def test_commercial_order_and_submission_instructions_remain_commits(text):
+    assert external_commit_intent(text) is not None
+    assert classify_effect(text, "read_only") == "external_commit"
+
+
+@pytest.mark.parametrize("text", [
     "do not select or purchase any item",
     "Do NOT select or purchase any item",
     "don't add to cart or check out",

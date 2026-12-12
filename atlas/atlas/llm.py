@@ -22,7 +22,7 @@ import httpx
 _ORIG_HTTPX_POST = httpx.post
 _HTTP_CLIENT_LOCK = threading.Lock()
 _HTTP_CLIENT: httpx.Client | None = None
-_HTTP_CLIENT_LIMITS = httpx.Limits(max_keepalive_connections=16, max_connections=32)
+_HTTP_CLIENT_LIMITS = httpx.Limits(max_keepalive_connections=16, max_connections=32, keepalive_expiry=15.0)
 
 
 def _http_client() -> httpx.Client:
@@ -54,15 +54,134 @@ def _http_post(url: str, *, json: dict, timeout: float, headers: dict[str, str])
         return httpx.post(url, json=json, timeout=timeout, headers=headers)
     return _http_client().post(url, json=json, timeout=timeout, headers=headers)
 
+
+class _StreamedHTTPResponse:
+    """Small response-shaped wrapper for a fully consumed Responses SSE stream."""
+
+    def __init__(self, status_code: int, data: dict | None, text: str = ""):
+        self.status_code = status_code
+        self._data = data
+        self.text = text
+
+    def json(self) -> dict:
+        if self._data is None:
+            raise ValueError("stream error response has no JSON body")
+        return self._data
+
+
+def _response_text(r) -> str:
+    try:
+        return r.text
+    except httpx.ResponseNotRead:
+        r.read()
+        return r.text
+
+
+def _sse_events(lines):
+    """Yield ``(event_name, data)`` pairs from server-sent-event lines."""
+
+    def flush(event_name: str, data_lines: list[str]):
+        if data_lines:
+            return event_name, "\n".join(data_lines)
+        return None
+
+    event_name = ""
+    data_lines: list[str] = []
+    for raw in lines:
+        if isinstance(raw, bytes):
+            raw = raw.decode("utf-8", "replace")
+        line = str(raw).rstrip("\r")
+        if not line:
+            item = flush(event_name, data_lines)
+            if item is not None:
+                yield item
+            event_name, data_lines = "", []
+        elif line.startswith(":"):
+            continue
+        elif line.startswith("event:"):
+            event_name = line[len("event:"):].strip()
+        elif line.startswith("data:"):
+            data = line[len("data:"):]
+            data_lines.append(data[1:] if data.startswith(" ") else data)
+    item = flush(event_name, data_lines)
+    if item is not None:
+        yield item
+
+
+def _consume_stream_response(r, on_text_delta: Callable[[str], None] | None) -> _StreamedHTTPResponse:
+    """Consume one Responses SSE stream and fold it back into the ordinary response object shape."""
+    if r.status_code != 200:
+        return _StreamedHTTPResponse(r.status_code, None, _response_text(r))
+    final: dict | None = None
+    deltas: list[str] = []
+    done_texts: list[str] = []
+    malformed = 0
+    for event_name, raw_data in _sse_events(r.iter_lines()):
+        if raw_data == "[DONE]":
+            break
+        try:
+            event = json.loads(raw_data)
+        except (TypeError, ValueError):
+            malformed += 1
+            continue
+        if not isinstance(event, dict):
+            malformed += 1
+            continue
+        event_type = event.get("type") or event_name
+        if event_type == "response.output_text.delta":
+            delta = event.get("delta")
+            if isinstance(delta, str) and delta:
+                deltas.append(delta)
+                if on_text_delta is not None:
+                    with contextlib.suppress(Exception):
+                        on_text_delta(delta)
+        elif event_type == "response.output_text.done":
+            text = event.get("text")
+            if isinstance(text, str):
+                done_texts.append(text)
+        elif event_type in ("response.completed", "response.failed", "response.incomplete"):
+            response = event.get("response")
+            if isinstance(response, dict):
+                final = response
+    if final is None:
+        final = {"status": None, "usage": None, "output": []}
+    if malformed and isinstance(final, dict):
+        final.setdefault("stream_malformed_events", malformed)
+    if isinstance(final, dict) and not final.get("output"):
+        text = "".join(done_texts) if done_texts else "".join(deltas)
+        if text:
+            final["output"] = [{"type": "message", "content": [{"type": "output_text", "text": text}]}]
+    return _StreamedHTTPResponse(r.status_code, final if isinstance(final, dict) else {}, "")
+
+
+def _http_stream_post(url: str, *, json: dict, timeout: float, headers: dict[str, str],
+                      on_text_delta: Callable[[str], None] | None = None) -> _StreamedHTTPResponse:
+    """POST with ``stream=True`` transport semantics while preserving the monkeypatched-httpx.post test seam."""
+    if httpx.post is not _ORIG_HTTPX_POST:
+        return _consume_stream_response(httpx.post(url, json=json, timeout=timeout, headers=headers), on_text_delta)
+    with _http_client().stream("POST", url, json=json, timeout=timeout, headers=headers) as r:
+        return _consume_stream_response(r, on_text_delta)
+
 KEY_FILE = Path(os.environ.get("ATLAS_OPENAI_KEY_FILE", Path.home() / ".cu-optimisation" / "openai.key"))
 LEDGER = Path(os.environ.get("ATLAS_LEDGER", Path.home() / ".cu-optimisation" / "openai-spend-atlas.json"))
 CAP_USD = float(os.environ.get("ATLAS_CAP_USD", "15.0"))
 
-# USD per million tokens. gpt-6.2-sol has no public price we could find: assumed 2.5x 6.1-sol (overestimate).
+# USD per million tokens, Standard tier (developers.openai.com/api/docs/pricing, read 8 Dec 2026).
+# ``tier_multipliers`` multiply every token-class rate.  Fast/priority is 2x Standard; Flex is 0.5x
+# where OpenAI still supports it (not gpt-6.2-sol).  Cache-write rates are total rates, not surcharges.
 PRICES = {
-    "gpt-6.1-sol": {"in": 2.0, "cached": 0.10, "out": 10.0},
-    "gpt-6.2-sol": {"in": 5.0, "cached": 0.50, "out": 25.0, "assumed": True},
-    "gpt-6-luna": {"in": 0.10, "cached": 0.01, "out": 0.50},
+    "gpt-6.1-sol": {
+        "in": 2.0, "cached": 0.10, "out": 10.0, "cache_write_30m": 2.50, "cache_write_12h": 5.0,
+        "tier_multipliers": {"auto": 1.0, "default": 1.0, "fast": 2.0, "priority": 2.0, "flex": 0.5},
+    },
+    "gpt-6.2-sol": {
+        "in": 2.0, "cached": 0.10, "out": 10.0, "cache_write_30m": 2.50, "cache_write_12h": 5.0,
+        "tier_multipliers": {"auto": 1.0, "default": 1.0, "fast": 2.0, "priority": 2.0},
+    },
+    "gpt-6-luna": {
+        "in": 0.10, "cached": 0.01, "out": 0.50, "cache_write_30m": 0.125, "cache_write_12h": 0.25,
+        "tier_multipliers": {"auto": 1.0, "default": 1.0, "fast": 2.0, "priority": 2.0, "flex": 0.5},
+    },
 }
 
 class _Lock:
@@ -265,12 +384,42 @@ def reconcile_reservation(reservation_id: str, actual_usd: float) -> None:
 _UNSENT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.UnsupportedProtocol)
 
 
-def cost(model: str, usage: dict) -> float:
+def _tier_multiplier(model: str, service_tier: str | None) -> float:
+    tier = (service_tier or "default").strip().lower()
+    multiplier = (PRICES[model].get("tier_multipliers") or {}).get(tier)
+    if multiplier is None:
+        raise ValueError(f"unknown or unpriced OpenAI service tier {tier!r} for {model}")
+    return float(multiplier)
+
+
+def _cache_write_counts(usage: dict) -> tuple[int, int, int]:
+    """Return ``(write_total, ttl_30m, ttl_12h)``; unapportioned writes conservatively count as 12h."""
+    details = usage.get("input_tokens_details") or {}
+    write_total = int(details.get("cache_write_tokens") or 0)
+    write_details = details.get("cache_write_tokens_details") or {}
+    ttl_30m = write_details.get("ttl_30m_tokens")
+    ttl_12h = write_details.get("ttl_12h_tokens")
+    if _count(ttl_30m) is not None and _count(ttl_12h) is not None and ttl_30m + ttl_12h == write_total:
+        return write_total, int(ttl_30m), int(ttl_12h)
+    return write_total, 0, write_total
+
+
+def cost(model: str, usage: dict, service_tier: str | None = None) -> float:
     p = PRICES[model]
+    multiplier = _tier_multiplier(model, service_tier)
     inp = usage.get("input_tokens", 0)
-    cached = (usage.get("input_tokens_details") or {}).get("cached_tokens", 0) or 0
+    details = usage.get("input_tokens_details") or {}
+    cached = details.get("cached_tokens", 0) or 0
+    write_total, write_30m, write_12h = _cache_write_counts(usage)
+    ordinary = inp - cached - write_total
     out = usage.get("output_tokens", 0)
-    return ((inp - cached) * p["in"] + cached * p["cached"] + out * p["out"]) / 1e6
+    return (
+        ordinary * p["in"]
+        + cached * p["cached"]
+        + write_30m * p["cache_write_30m"]
+        + write_12h * p["cache_write_12h"]
+        + out * p["out"]
+    ) * multiplier / 1e6
 
 
 def _input_token_upper_bound(system: str, user: str, schema_text: str = "") -> int:
@@ -315,7 +464,8 @@ def _count(value) -> int | None:
 def valid_usage(usage) -> bool:
     """True when ``usage`` has finite, non-negative input/output token counts we can price.
 
-    Optional detail counts (cached, reasoning) must be valid too when present, and cached cannot exceed input.
+    Optional detail counts (cached, cache writes, reasoning) must be valid too when present.  Cached-read plus
+    cache-write tokens cannot exceed input, and a write-lifetime breakdown must sum to the write total.
     """
     if not isinstance(usage, dict):
         return False
@@ -330,18 +480,142 @@ def valid_usage(usage) -> bool:
             return False
         if details.get(key) is not None and _count(details.get(key)) is None:
             return False
-    cached = _count((usage.get("input_tokens_details") or {}).get("cached_tokens") or 0)
-    return cached is not None and cached <= inp
+    input_details = usage.get("input_tokens_details") or {}
+    if not isinstance(input_details, dict):
+        return False
+    write_total = input_details.get("cache_write_tokens")
+    if write_total is not None and _count(write_total) is None:
+        return False
+    write_total = _count(write_total or 0)
+    write_details = input_details.get("cache_write_tokens_details")
+    if write_details is not None:
+        if not isinstance(write_details, dict):
+            return False
+        ttl_30m = _count(write_details.get("ttl_30m_tokens"))
+        ttl_12h = _count(write_details.get("ttl_12h_tokens"))
+        if ttl_30m is None or ttl_12h is None or ttl_30m + ttl_12h != write_total:
+            return False
+    cached = _count(input_details.get("cached_tokens") or 0)
+    return cached is not None and write_total is not None and cached + write_total <= inp
 
 
 def _deadline_value(deadline: float | Callable[[], float | None] | None) -> float | None:
     return deadline() if callable(deadline) else deadline
 
 
+_SERVICE_TIER_VALUES = {"auto", "default", "flex", "fast", "priority"}
+_STAGE_ALIASES = {
+    "PLAN": ("PLAN", "PLANNER"),
+    "SCRIPT": ("SCRIPT", "WRITE", "WRITER"),
+    "WRITE": ("WRITE", "WRITER", "SCRIPT"),
+    "VERIFY": ("VERIFY", "VERIFIER"),
+    "PATCH": ("PATCH", "REPAIR", "WRITER"),
+    "REPAIR": ("REPAIR", "PATCH", "WRITER"),
+    "MATCH": ("MATCH", "MATCHER"),
+}
+
+
+def _stage_env_names(tag: str) -> list[str]:
+    """Env-var suffixes for a ledger tag: exact stage first, then stage-family aliases."""
+    raw = re.sub(r"[^A-Z0-9]+", "_", (tag or "").split(":", 1)[0].strip().upper()).strip("_")
+    if not raw:
+        return []
+    base = raw.split("_", 1)[0]
+    names = [raw]
+    alias_keys = [base]
+    if base not in _STAGE_ALIASES:
+        alias_keys.extend(token for token in reversed(raw.split("_")) if token in _STAGE_ALIASES)
+    for key in alias_keys:
+        for alias in _STAGE_ALIASES.get(key, (key,)):
+            if alias not in names:
+                names.append(alias)
+    return names
+
+
+def _service_tier_config(model: str, tag: str) -> str:
+    """Opt-in Responses ``service_tier``; a stage-specific env var beats the global one."""
+    value = ""
+    for stage in _stage_env_names(tag):
+        value = (os.environ.get(f"ATLAS_OPENAI_SERVICE_TIER_{stage}") or "").strip().lower()
+        if value:
+            break
+    if not value:
+        value = (os.environ.get("ATLAS_OPENAI_SERVICE_TIER") or "").strip().lower()
+    if not value:
+        return ""
+    if value not in _SERVICE_TIER_VALUES:
+        raise ValueError(
+            f"unsupported ATLAS_OPENAI_SERVICE_TIER {value!r}; expected one of {sorted(_SERVICE_TIER_VALUES)}"
+        )
+    if value == "flex" and "flex" not in (PRICES[model].get("tier_multipliers") or {}):
+        raise ValueError(f"OpenAI Flex processing is not priced/available for {model}")
+    return value
+
+
+_PROMPT_CACHE_MODE_VALUES = {"legacy", "system", "off"}
+
+
+def _prompt_cache_config(tag: str) -> tuple[str, str, str]:
+    """Prompt-cache mode for one tagged call.
+
+    ``legacy`` is OpenAI implicit caching (the old default). ``system`` uses an explicit
+    breakpoint on a leading developer-message system prompt, so dynamic user evidence is not
+    written to cache. ``off`` is explicit mode without breakpoints: no cache reads or writes.
+    Verifier calls default to ``off`` because the large evidence payload is almost never a
+    repeated prefix; in the v6 cold ledger it had zero cached tokens while every call paid
+    the cache-write rate. Operators can opt back in with a mode override.
+    """
+    key = (os.environ.get("ATLAS_OPENAI_PROMPT_CACHE_KEY") or "").strip()
+    ttl = (os.environ.get("ATLAS_OPENAI_PROMPT_CACHE_TTL") or "").strip().lower()
+    if ttl and ttl not in ("30m", "12h"):
+        raise ValueError("ATLAS_OPENAI_PROMPT_CACHE_TTL must be '30m' or '12h'")
+    explicit = os.environ.get("ATLAS_OPENAI_PROMPT_CACHE_EXPLICIT") == "1"
+    stage_names = _stage_env_names(tag)
+    mode = ""
+    mode_env = "ATLAS_OPENAI_PROMPT_CACHE_MODE"
+    for stage in stage_names:
+        candidate_env = f"ATLAS_OPENAI_PROMPT_CACHE_MODE_{stage}"
+        mode = (os.environ.get(candidate_env) or "").strip().lower()
+        if mode:
+            mode_env = candidate_env
+            break
+    if not mode:
+        mode = (os.environ.get(mode_env) or "").strip().lower()
+    if mode and mode not in _PROMPT_CACHE_MODE_VALUES:
+        raise ValueError(f"{mode_env} must be one of {sorted(_PROMPT_CACHE_MODE_VALUES)}")
+    if explicit:
+        return key, ttl, "system"
+    if mode:
+        return key, ttl, mode
+    if any(stage in {"VERIFY", "VERIFIER"} for stage in stage_names):
+        return key, ttl, "off"
+    return key, ttl, "legacy"
+
+
+def _worst_case_usd(model: str, est_in: int, max_out: int, service_tier: str, cache_ttl: str,
+                    cache_mode: str = "legacy", system_est_in: int = 0) -> float:
+    """Reservation worst case for this request's tier and cache-write exposure."""
+    p = PRICES[model]
+    multiplier = _tier_multiplier(model, service_tier or "default")
+    input_cost = est_in * p["in"]
+    if cache_mode != "off" and est_in >= 1024:
+        write_rate = p["cache_write_12h" if cache_ttl == "12h" else "cache_write_30m"]
+        if cache_mode == "system":
+            # Only the stable system prefix is breakpointed in system mode.  The rest of the
+            # input remains ordinary uncached input even if it is large or unique.
+            write_tokens = min(est_in, max(0, int(system_est_in)))
+            input_cost += write_tokens * max(0.0, write_rate - p["in"])
+        else:
+            # GPT-5.6+ implicit caching can write cacheable prefixes of at least 1,024 tokens.
+            # A write replaces the uncached-input rate rather than adding to it.
+            input_cost = est_in * max(p["in"], write_rate)
+    return (input_cost * multiplier + max_out * p["out"] * multiplier) / 1e6
+
+
 def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str = "medium",
          tag: str = "", json_mode: bool = True, retries: int = 2, json_schema: dict | None = None,
          timeout: float = 240, deadline: float | Callable[[], float | None] | None = None,
-         max_attempts: int | None = None) -> dict:
+         max_attempts: int | None = None, on_text_delta: Callable[[str], None] | None = None) -> dict:
     """One Responses call. Returns {text, json, usd, latency_s, usage, model, status, attempts, usd_reserved}.
 
     ``deadline`` is an optional absolute ``time.monotonic()`` value.  No attempt, retry or backoff starts past
@@ -402,14 +676,36 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
         }
     if model not in PRICES:
         raise ValueError(f"unknown model {model}")
-    body = {
-        "model": model,
-        "instructions": system,
-        "input": [{"role": "user", "content": user}],
-        "max_output_tokens": max_out,
-        "reasoning": {"effort": effort},
-        "store": False,
-    }
+    service_tier = _service_tier_config(model, tag)
+    prompt_cache_key, prompt_cache_ttl, prompt_cache_mode = _prompt_cache_config(tag)
+    stream = os.environ.get("ATLAS_OPENAI_STREAM") == "1"
+    user_content = user
+    if json_schema is None and json_mode and "json" not in user.lower():  # the API requires the word in the input
+        user_content = user + "\n\nAnswer with one JSON object."
+    if prompt_cache_mode == "system" and system:
+        input_items = [
+            {"role": "developer", "content": [{
+                "type": "input_text", "text": system,
+                "prompt_cache_breakpoint": {"mode": "explicit"},
+            }]},
+            {"role": "user", "content": user_content},
+        ]
+        body = {
+            "model": model,
+            "input": input_items,
+            "max_output_tokens": max_out,
+            "reasoning": {"effort": effort},
+            "store": False,
+        }
+    else:
+        body = {
+            "model": model,
+            "instructions": system,
+            "input": [{"role": "user", "content": user_content}],
+            "max_output_tokens": max_out,
+            "reasoning": {"effort": effort},
+            "store": False,
+        }
     schema_text = ""
     if json_schema is not None:
         schema_text = json.dumps(json_schema, ensure_ascii=False)
@@ -417,10 +713,25 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
                                    "strict": True}}
     elif json_mode:
         body["text"] = {"format": {"type": "json_object"}}
-        if "json" not in user.lower():  # the API requires the word in the input
-            body["input"][0]["content"] = user + "\n\nAnswer with one JSON object."
-    est_in = _input_token_upper_bound(system, body["input"][0]["content"], schema_text)
-    worst = (est_in * PRICES[model]["in"] + max_out * PRICES[model]["out"]) / 1e6
+    if service_tier:
+        body["service_tier"] = service_tier
+    if prompt_cache_key:
+        body["prompt_cache_key"] = prompt_cache_key
+    prompt_cache_options = {}
+    if prompt_cache_mode == "system" and system:
+        prompt_cache_options["mode"] = "explicit"
+    elif prompt_cache_mode == "off":
+        prompt_cache_options["mode"] = "explicit"
+    if prompt_cache_ttl:
+        prompt_cache_options["ttl"] = prompt_cache_ttl
+    if prompt_cache_options:
+        body["prompt_cache_options"] = prompt_cache_options
+    if stream:
+        body["stream"] = True
+    est_in = _input_token_upper_bound(system, user_content, schema_text)
+    system_est_in = len(system.encode("utf-8")) + 512
+    worst = _worst_case_usd(model, est_in, max_out, service_tier, prompt_cache_ttl,
+                            cache_mode=prompt_cache_mode, system_est_in=system_est_in)
     key = _key()
     last_err: BaseException | None = None
     sent = 0  # requests that may have reached the provider
@@ -459,9 +770,14 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
             attempt_timeout = timeout if left is None else min(timeout, left)
             t0 = time.perf_counter()
             try:
-                r = _http_post("https://api.openai.com/v1/responses", json=body, timeout=attempt_timeout,
-                               headers={"Authorization": f"Bearer {key}"})
+                if stream:
+                    r = _http_stream_post("https://api.openai.com/v1/responses", json=body, timeout=attempt_timeout,
+                                          headers={"Authorization": f"Bearer {key}"}, on_text_delta=on_text_delta)
+                else:
+                    r = _http_post("https://api.openai.com/v1/responses", json=body, timeout=attempt_timeout,
+                                   headers={"Authorization": f"Bearer {key}"})
             except _UNSENT_ERRORS as e:
+                _close_http_client()
                 _finish_reservation(reservation, None)
                 last_err = e
                 if more and backoff(3 * (attempt + 1)):
@@ -469,6 +785,7 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
                 break
             except httpx.HTTPError as e:
                 # Read timeouts and resets can follow an accepted request; keep the worst case reserved.
+                _close_http_client()
                 sent += 1
                 held += worst
                 _mark_unreconciled(reservation, f"{type(e).__name__}: {e}")
@@ -516,11 +833,18 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
                 entry = None
                 usd = worst
                 if valid_usage(usage):
-                    usd = cost(model, usage)
+                    billed_tier = data.get("service_tier") or service_tier or "default"
+                    usd = cost(model, usage, billed_tier)
+                    input_details = usage.get("input_tokens_details") or {}
+                    write_total, write_30m, write_12h = _cache_write_counts(usage)
                     entry = {
                         "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": model, "tag": tag, "effort": effort,
+                        "service_tier": billed_tier,
                         "input_tokens": usage.get("input_tokens", 0),
-                        "cached_tokens": (usage.get("input_tokens_details") or {}).get("cached_tokens", 0),
+                        "cached_tokens": input_details.get("cached_tokens", 0),
+                        "cache_write_tokens": write_total,
+                        "cache_write_30m_tokens": write_30m,
+                        "cache_write_12h_tokens": write_12h,
                         "output_tokens": usage.get("output_tokens", 0),
                         "reasoning_tokens": (usage.get("output_tokens_details") or {}).get("reasoning_tokens", 0),
                         "usd": round(usd, 6), "latency_s": round(latency, 2), "status": data.get("status"),

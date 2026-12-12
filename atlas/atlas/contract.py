@@ -8,13 +8,13 @@ import re
 from dataclasses import asdict, dataclass, field, fields as dataclass_fields
 from decimal import Decimal, InvalidOperation
 from typing import Any
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import unquote, urldefrag, urljoin, urlsplit, urlunsplit
 
 SCHEMA_VERSION = 1
 TASK_KINDS = ("extract_value", "extract_records", "navigate", "mutate")
 EFFECT_CLASSES = ("read_only", "session_write", "external_commit")
 RECEIPT_STATUSES = ("ok", "failed", "abstained", "blocked_policy", "external", "needs_sign_in")
-MAX_RECORDS = 100
+MAX_RECORDS = 5000
 MAX_RECORD_FIELDS = 12
 
 _OUTPUT_TYPES = ("str", "dict", "records", "none")
@@ -127,6 +127,9 @@ class StepSpec:
     allow_mutation_retry: bool = False
     forced_params: dict | None = None
     max_external_operations: int | None = None
+    allowed_hosts: tuple[str, ...] | list[str] | str | None = None
+    operator_allowed_hosts: tuple[str, ...] | list[str] | str | None = None
+    original_goal: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.task, str):
@@ -176,6 +179,9 @@ class StepSpec:
             allow_mutation_retry=task.get("allow_mutation_retry", False),
             forced_params=forced_params_from(task),
             max_external_operations=max_external_operations_from(task),
+            allowed_hosts=task.get("allowed_hosts"),
+            operator_allowed_hosts=task.get("operator_allowed_hosts"),
+            original_goal=task.get("original_goal"),
         )
 
     def to_task_dict(self) -> dict:
@@ -201,6 +207,12 @@ class StepSpec:
         max_ops = max_external_operations_from(self)
         if max_ops is not None:
             out["max_external_operations"] = max_ops
+        if self.allowed_hosts is not None:
+            out["allowed_hosts"] = self.allowed_hosts
+        if self.operator_allowed_hosts is not None:
+            out["operator_allowed_hosts"] = self.operator_allowed_hosts
+        if self.original_goal is not None:
+            out["original_goal"] = self.original_goal
         return out
 
     def to_dict(self) -> dict:
@@ -232,6 +244,7 @@ class ExecutionReceipt:
     # evaluate-style calls (opaque page JS) kept apart: inconclusive, but auditable
     script_opaque_calls: list[str] = field(default_factory=list)
     evidence: dict = field(default_factory=dict)
+    record_identity: dict[str, Any] | None = None
     reuse_tier: str | None = None
     llm_calls: float = 0.0
     usd: float = 0.0
@@ -251,18 +264,61 @@ class ExecutionReceipt:
             raise ValueError(f"unknown receipt output_type {self.output_type!r}")
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        """Public serialized receipt form; internal untruncated captures are deliberately excluded."""
+        data = asdict(self)
+        if data.get("record_identity") is None:
+            data.pop("record_identity", None)
+        data.pop("_raw_final_text", None)
+        return data
+
+    def to_public_dict(self) -> dict:
+        """Explicit public-export spelling used by callers that serialize or write JSONL."""
+        return self.to_dict()
+
+    def to_internal_dict(self) -> dict:
+        """In-memory receipt shape, including the untruncated capture needed by engine provenance."""
+        data = self.to_dict()
+        raw = getattr(self, "_raw_final_text", None)
+        if isinstance(raw, str):
+            data["_raw_final_text"] = raw
+        return data
+
+    def __getitem__(self, key: str) -> Any:
+        if key == "_raw_final_text":
+            return getattr(self, key, None)
+        if any(f.name == key for f in dataclass_fields(self)):
+            return getattr(self, key)
+        raise KeyError(key)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        try:
+            return self[key]
+        except KeyError:
+            return default
 
     @classmethod
     def from_dict(cls, data: dict) -> "ExecutionReceipt":
         if not isinstance(data, dict):
             raise TypeError(f"receipt data must be a dict, got {type(data).__name__}")
         names = {f.name for f in dataclass_fields(cls)}
-        return cls(**{k: v for k, v in data.items() if k in names})
+        receipt = cls(**{k: v for k, v in data.items() if k in names})
+        raw = data.get("_raw_final_text")
+        if isinstance(raw, str):
+            receipt._raw_final_text = raw
+        return receipt
 
     @property
     def ok(self) -> bool:
         return self.status == "ok" and self.verified
+
+    @property
+    def page_excerpt(self) -> str | None:
+        """Bounded page-text provenance export, including matched answer windows when truncation required them."""
+        if isinstance(self.evidence, dict) and isinstance(self.evidence.get("page_excerpt"), str):
+            return self.evidence["page_excerpt"]
+        if isinstance(self.final_text, str):
+            return self.final_text[:FINAL_TEXT_EXPORT_CHARS]
+        return None
 
 
 def check_policy(spec: StepSpec) -> str | None:
@@ -272,7 +328,36 @@ def check_policy(spec: StepSpec) -> str | None:
     return None
 
 
-def observed_side_effects(res: dict | None) -> list[dict]:
+_PASSIVE_INFRA_COOKIE_NAMES = frozenset({
+    "__cf_bm", "cf_clearance", "_cfuvid", "_abck", "bm_sz", "ak_bmsc", "aws-waf-token",
+})
+
+
+def _mutation_without_passive_infra_cookies(mutation: dict, *, read_only: bool = True) -> dict | None:
+    """Drop passive CDN/WAF bot-manager cookie noise on read-only steps while preserving write-step
+    and slot-bearing cookie audits."""
+    if not read_only or str(mutation.get("kind") or "") != "cookie_change":
+        return mutation
+    if mutation.get("carries_slot"):
+        return mutation  # a cookie mutation carrying a task slot value is never passive noise
+    names = mutation.get("names")
+    if not isinstance(names, (list, tuple)):
+        return mutation  # malformed audit rows fail closed and remain visible
+    raw_slot_names = mutation.get("slot_names")
+    if raw_slot_names is not None and not isinstance(raw_slot_names, (list, tuple)):
+        return mutation
+    protected = {str(n) for n in (raw_slot_names or ())}
+    kept = [name for name in names if str(name) not in _PASSIVE_INFRA_COOKIE_NAMES or str(name) in protected]
+    if len(kept) == len(names):
+        return mutation
+    if not kept:
+        return None
+    out = dict(mutation)
+    out["names"] = kept
+    return out
+
+
+def observed_side_effects(res: dict | None, *, read_only: bool = True) -> list[dict]:
     """Normalize non-read HTTP requests and runtime-recorded mutations."""
     if not isinstance(res, dict):
         return []
@@ -299,7 +384,9 @@ def observed_side_effects(res: dict | None) -> list[dict]:
             out.append(effect)
     for mutation in res.get("mutations") or []:
         if isinstance(mutation, dict):
-            out.append(dict(mutation))
+            clean = _mutation_without_passive_infra_cookies(mutation, read_only=read_only)
+            if clean is not None:
+                out.append(dict(clean))
     return out
 
 
@@ -395,7 +482,7 @@ def check_postcondition(spec: StepSpec, res: dict) -> str | None:
         if isinstance(answer, list) and len(answer) > maximum:
             return f"postcondition max_items failed: {len(answer)} items is more than {maximum}"
 
-    if post.get("require_side_effect") and not observed_side_effects(res):
+    if post.get("require_side_effect") and not observed_side_effects(res, read_only=(spec.effect_class == "read_only")):
         return "postcondition require_side_effect failed: no side effect was observed"
     return None
 
@@ -658,6 +745,93 @@ def schema_field_types(schema: dict | None) -> dict[str, str]:
     return out
 
 
+def _schema_array_type(value: Any) -> bool:
+    """Whether one field type declaration means a JSON array/list."""
+    if isinstance(value, dict):
+        value = value.get("type")
+    return isinstance(value, str) and value.strip().casefold() in {"array", "list"}
+
+
+def schema_field_array_types(schema: dict | None) -> set[str]:
+    """Field names declared as arrays by compact ``field_types`` or JSON Schema ``properties``."""
+    if not isinstance(schema, dict):
+        return set()
+    out: set[str] = set()
+
+    def note(name: Any, value: Any) -> None:
+        if isinstance(name, str) and name.strip() and _schema_array_type(value):
+            out.add(name.strip())
+
+    for key in ("field_types", "types"):
+        raw = schema.get(key)
+        if isinstance(raw, dict):
+            for name, value in raw.items():
+                note(name, value)
+    known = {"field_types", "types", "properties", "items", "fields", "strict_fields", "min_items", "max_items",
+             "required", "additionalProperties", "type"}
+    if schema and not (set(schema) & known):
+        compact = {name: value for name, value in schema.items() if isinstance(name, str)}
+        if len(compact) == len(schema):
+            for name, value in compact.items():
+                note(name, value)
+    containers = [schema]
+    if isinstance(schema.get("items"), dict):
+        containers.append(schema["items"])
+    for container in containers:
+        properties = container.get("properties")
+        if isinstance(properties, dict):
+            for name, value in properties.items():
+                note(name, value)
+    return out
+
+
+def schema_array_item_schema(schema: dict | None, field: str) -> dict | None:
+    """The JSON-schema ``items`` object for one array-typed object field, when declared."""
+    if not isinstance(schema, dict) or not isinstance(field, str) or not field.strip():
+        return None
+    field = field.strip()
+    containers = [schema]
+    if isinstance(schema.get("items"), dict):
+        containers.append(schema["items"])
+    for container in containers:
+        properties = container.get("properties")
+        if not isinstance(properties, dict):
+            continue
+        prop = properties.get(field)
+        if not _schema_array_type(prop) or not isinstance(prop, dict):
+            continue
+        items = prop.get("items")
+        if isinstance(items, dict):
+            return items
+    return None
+
+
+def schema_array_records_schema(schema: dict | None, field: str) -> dict | None:
+    """Array wrapper around a declared object-item schema, suitable for record-list validation."""
+    if not isinstance(schema, dict) or not isinstance(field, str) or not field.strip():
+        return None
+    field = field.strip()
+    compact = schema.get(field)
+    if isinstance(compact, dict) and any(key in compact for key in ("fields", "field_types", "types", "properties", "items")):
+        out = dict(compact)
+        out["type"] = "array"
+        return out
+    item = schema_array_item_schema(schema, field)
+    if item is None:
+        return None
+    out = {"type": "array", "items": item}
+    prop = None
+    properties = schema.get("properties")
+    if isinstance(properties, dict):
+        prop = properties.get(field)
+    if isinstance(prop, dict):
+        if isinstance(prop.get("minItems"), int) and not isinstance(prop.get("minItems"), bool):
+            out["min_items"] = prop["minItems"]
+        if isinstance(prop.get("maxItems"), int) and not isinstance(prop.get("maxItems"), bool):
+            out["max_items"] = prop["maxItems"]
+    return out
+
+
 def normalized_output_schema(schema: dict | None) -> dict:
     """Canonical key/type view of the compact and JSON-schema output-schema shapes.
 
@@ -831,13 +1005,21 @@ def validate_schema_types(answer: Any, schema: dict | None) -> str | None:
             return None
         return _scalar_schema_expected_error(answer, schema)
     types = schema_field_types(schema)
-    if not types or not isinstance(answer, (dict, list)):
+    array_fields = schema_field_array_types(schema)
+    if (not types and not array_fields) or not isinstance(answer, (dict, list)):
         return None
     rows = [answer] if isinstance(answer, dict) else answer
     for index, row in enumerate(rows):
         if not isinstance(row, dict):
             continue
         where = "answer" if isinstance(answer, dict) else f"record {index}"
+        for name in sorted(array_fields):
+            if name not in row:
+                continue
+            value = row[name]
+            if not isinstance(value, list):
+                message = f"field {name!r} must be a list/array, got {type(value).__name__}"
+                return message if isinstance(answer, dict) else f"{where} {message}"
         for name, kind in types.items():
             if name not in row:
                 continue
@@ -858,10 +1040,9 @@ _CURRENCY_ISO = frozenset(
     "ZMW ZWL".split()
 )
 _CURRENCY_SYMBOLS = frozenset("$£€¥₹₽₩₪₺฿₫₦₴")
-_CURRENCY_PATTERN = (
-    "(?:" + "|".join(sorted((re.escape(c) for c in _CURRENCY_SYMBOLS), key=len, reverse=True))
-    + "|" + "|".join(sorted(_CURRENCY_ISO, reverse=True)) + ")"
-)
+_CURRENCY_SYMBOL_PATTERN = "(?:" + "|".join(sorted((re.escape(c) for c in _CURRENCY_SYMBOLS), key=len, reverse=True)) + ")"
+_CURRENCY_ISO_PATTERN = "(?:(?<![A-Za-z0-9_])(?:" + "|".join(sorted(_CURRENCY_ISO, reverse=True)) + "))"
+_CURRENCY_PATTERN = f"(?:{_CURRENCY_SYMBOL_PATTERN}|{_CURRENCY_ISO_PATTERN})"
 _NUMERIC_CORE = r"(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?"
 # A complete currency-aware numeric scalar. The numeric part includes sign context, exponents and leading
 # decimal points; a following letter always makes the whole thing one malformed token rather than a shorter number.
@@ -930,7 +1111,8 @@ def _currency_compatible(required: str | None, found: str | None) -> bool:
 
 def _leading_iso_before(match) -> str | None:
     """An ISO code immediately beside a symbol-led numeric token (``CAD $12``)."""
-    before = match.string[:match.start()]
+    start = match.start()
+    before = match.string[max(0, start - 16):start]
     lead = re.search(r"(?<![A-Za-z0-9_])([A-Za-z]{3})\s+$", before)
     if lead and lead.group(1).upper() in _CURRENCY_ISO:
         return lead.group(1)
@@ -1026,14 +1208,70 @@ def _iter_date_year_tokens(text: Any):
 
 
 def _numeric_in_text(value: _NumericValue, text: str) -> bool:
-    """True when a complete numeric token in text is the same quantity with a compatible currency.
-
-    A plain integer may also be a complete year component of a date token on the page (``2001`` in
-    ``05-Jul-2001``); digit boundaries still apply, so ``200`` or ``001`` never match inside it."""
+    """True when a complete numeric token in text is the same quantity with a compatible currency."""
     if any(got.value == value.value and _currency_compatible(value.currency, got.currency)
            for got, _start, _end in _iter_numeric_tokens(text)):
         return True
     return _year_value(value) and any(got.value == value.value for got, _s, _e in _iter_date_year_tokens(text))
+
+
+def _download_numeric_left_boundary_ok(match) -> bool:
+    """CSV/TSV commas are numeric boundaries unless digit-comma-digit makes thousands-grouping ambiguous."""
+    if _numeric_left_boundary_ok(match):
+        return True
+    start = match.start()
+    return (start > 0 and match.string[start - 1] == ","
+            and (start < 2 or not match.string[start - 2].isdigit()))
+
+
+def _iter_download_numeric_tokens(text: Any):
+    for match in _NUMBER_TOKEN_SCAN_RE.finditer(str(text or "")):
+        if not _download_numeric_left_boundary_ok(match):
+            continue
+        parsed = _numeric_from_match(match)
+        if parsed is not None:
+            yield parsed, match.start(), match.end()
+
+
+def _numeric_in_download_text(value: _NumericValue, text: str) -> bool:
+    return any(got.value == value.value and _currency_compatible(value.currency, got.currency)
+               for got, _start, _end in _iter_download_numeric_tokens(text))
+
+
+def _numeric_in_evidence_page(value: _NumericValue, evidence: dict) -> tuple[bool, str | None]:
+    """Indexed O(1) numeric lookup + excerpt on one evidence page, built lazily once per page."""
+    index = evidence.get("_numeric_index")
+    if index is None:
+        raw_text = str(evidence.get("text_raw") or evidence["text"])
+        folded_text = evidence["text"]
+        num_map: dict[Decimal, list[tuple[str | None, str]]] = {}
+        for got, start, end in _iter_numeric_tokens(folded_text):
+            bucket = num_map.setdefault(got.value, [])
+            if not any(cur == got.currency for cur, _ex in bucket):
+                bucket.append((got.currency, folded_text[start:end].strip()))
+        years: dict[Decimal, str] = {}
+        for got, start, end in _iter_date_year_tokens(folded_text):
+            years.setdefault(got.value, folded_text[start:end].strip())
+        # Keep raw-case excerpts for small pages where raw scan is cheap.
+        if len(raw_text) <= 20000:
+            raw_map: dict[tuple[Decimal, str | None], str] = {}
+            for got, start, end in _iter_numeric_tokens(raw_text):
+                raw_map.setdefault((got.value, got.currency), raw_text[start:end].strip())
+            for val_dec, entries in num_map.items():
+                for idx, (cur, ex) in enumerate(entries):
+                    if (val_dec, cur) in raw_map:
+                        entries[idx] = (cur, raw_map[(val_dec, cur)])
+        evidence["_numeric_index"] = num_map
+        evidence["_year_index"] = years
+        index = num_map
+    entries = index.get(value.value)
+    if entries:
+        for found_cur, excerpt in entries:
+            if _currency_compatible(value.currency, found_cur):
+                return True, excerpt
+    if _year_value(value) and value.value in evidence["_year_index"]:
+        return True, evidence["_year_index"][value.value]
+    return False, None
 
 
 def _year_value(value: _NumericValue) -> bool:
@@ -1547,6 +1785,48 @@ def _build_evidence_pages(page_text: Any, final_links: list | None, final_title:
     return pages
 
 
+_FILENAME_EXTENSION_RE = re.compile(
+    r"\.(?:tar\.(?:gz|bz2|xz|zst|lz4|lzma)|tgz|tbz2?|txz|zip|whl|deb|rpm|tar|gz|bz2|xz|zst|"
+    r"7z|rar|jar|war|ear|egg|apk|msi|dmg|iso|exe|pdf|txt|asc|sig|sign|sha(?:1|256|512)?|md5|csv|json|xml|yaml|yml|md)$",
+    re.I,
+)
+
+
+def _filename_scalar(value: Any) -> bool:
+    """Whether a scalar has the shape of one filename (not a path or URL)."""
+    if not isinstance(value, str):
+        return False
+    text = value.strip()
+    return bool(text and text == value and not any(ch in text for ch in "/\\?#")
+                and _FILENAME_EXTENSION_RE.search(text))
+
+
+def _decoded_link_basename(href: Any) -> str:
+    """URL-decoded terminal path segment of one captured href, or empty when it has no filename."""
+    if not isinstance(href, str) or not href.strip():
+        return ""
+    try:
+        path = urlsplit(href.strip()).path
+        basename = path.rsplit("/", 1)[-1] if path and not path.endswith("/") else ""
+        return unquote(basename, errors="strict") if basename else ""
+    except (ValueError, UnicodeDecodeError):
+        return ""
+
+
+def _url_origin_key(url: Any, base_url: str | None = None) -> tuple[str, str] | None:
+    """Normalized (scheme, netloc) origin for a URL (resolved against base_url when relative)."""
+    if not isinstance(url, str) or not url.strip():
+        return None
+    try:
+        resolved = urljoin(base_url, url.strip()) if base_url else url.strip()
+        parts = urlsplit(resolved)
+        if not parts.scheme or not parts.netloc:
+            return None
+        return parts.scheme.casefold(), parts.netloc.casefold()
+    except ValueError:
+        return None
+
+
 def _url_values_equal(claim: str, raw: Any, base_url: str | None) -> bool:
     """A URL claim equals one captured raw value: the same string, or the same resolved URL. Scheme and host
     fold case; path, query and fragment never do, so `/sku/AB` evidence cannot ground `/sku/ab`."""
@@ -1574,7 +1854,8 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
                               context: str, network_rows: list[dict] | None = None,
                               parsed_number: Any = _PARSE_UNSET, raw_downloads: Any = None,
                               raw_quotes: Any = None, matches_out: list[dict] | None = None,
-                              json_matches_out: list[dict] | None = None) -> tuple[bool, str | None]:
+                              json_matches_out: list[dict] | None = None,
+                              need_note: bool = True, download_texts: Any = None) -> tuple[bool, str | None]:
     """Ground one scalar and, when the verifier cannot see that source directly, explain it.
 
     A URL claim is compared case-preserving against EVERY source (visible text, hrefs, attributes, input values,
@@ -1606,13 +1887,22 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
         if any(_url_values_equal(text, raw, final_base)
                for raw in _raw_strings(raw_downloads) + _raw_strings(raw_quotes)):
             return True, None
-    elif folded in downloads or folded in quotes:
-        return True, None
+    else:
+        download_hit = folded in downloads
+        if not download_hit:
+            text_blobs = _raw_strings(download_texts)
+            if parsed_number is not None:
+                download_hit = any(_numeric_in_download_text(parsed_number, blob) for blob in text_blobs)
+            elif text_blobs:
+                download_hit = any(folded in fold_text(blob) for blob in text_blobs)
+        if download_hit or folded in quotes:
+            return True, None
 
     for evidence in evidence_pages:
         where = evidence["url"] or "the final page"
+        indexed_num_excerpt: str | None = None
         if parsed_number is not None:
-            text_hit = _numeric_in_text(parsed_number, evidence["text"])
+            text_hit, indexed_num_excerpt = _numeric_in_evidence_page(parsed_number, evidence)
         elif url_claim:
             text_hit = _visible_url_text_match(text, evidence["text_raw"], evidence["url"] or None)
         elif folded in ("true", "false", "yes", "no"):
@@ -1621,9 +1911,13 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
             text_hit = folded in evidence["text"]
         if text_hit:
             if parsed_number is not None:
-                excerpt = _numeric_excerpt(parsed_number, evidence["text_raw"]) or str(text)
+                if matches_out is None and not need_note:
+                    return True, None
+                excerpt = indexed_num_excerpt or _numeric_excerpt(parsed_number, evidence["text_raw"]) or str(text)
                 _append_page_match(matches_out, evidence, excerpt, "text")
                 return True, _grounding_note(context, f'numeric value {text!r} matched "{excerpt}" on page {where}')
+            if matches_out is None and (evidence["final"] or not need_note):
+                return True, None
             excerpt = _text_excerpt(evidence["text_raw"], text)
             _append_page_match(matches_out, evidence, excerpt, "text")
             if not evidence["final"]:
@@ -1658,17 +1952,49 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
             _append_page_match(matches_out, evidence, observed_attr, "attribute")
             return True, _grounding_note(context, f"{source} on page {where}")
 
+        if evidence["final"] and not url_claim and _filename_scalar(text):
+            page_origin = _url_origin_key(evidence["url"]) if evidence["url"] else None
+
+            def _same_origin_or_relative_href(href: Any) -> bool:
+                if not isinstance(href, str) or not href.strip():
+                    return False
+                if page_origin is not None:
+                    return _url_origin_key(href, evidence["url"]) == page_origin
+                # Without a page URL we cannot verify any scheme or netloc (including protocol-relative //host/...).
+                stripped = href.strip()
+                if stripped.startswith("//"):
+                    return False
+                parts = urlsplit(stripped)
+                return not parts.scheme and not parts.netloc
+
+            filename_link = next(
+                (row for row in evidence["link_rows"]
+                 if _decoded_link_basename(row.get("href")) == text
+                 and _same_origin_or_relative_href(row.get("href"))),
+                None,
+            )
+            if filename_link is not None:
+                link_text = filename_link["text"] or "(no visible link text)"
+                basename = _decoded_link_basename(filename_link.get("href"))
+                _append_page_match(matches_out, evidence, f'{link_text} {filename_link["href"]}', "link")
+                return True, _grounding_note(
+                    context,
+                    f'captured href "{filename_link["href"]}" has exact URL-decoded basename "{basename}" '
+                    f'for link text "{link_text}" on page {where}')
+
         claimed_url = _resolved_url_key(text, evidence["url"] or None)
-        link = next((row for row in evidence["link_rows"]
-                     if _resolved_url_keys_match(claimed_url, row.get("resolved"))), None)
+        link = (next((row for row in evidence["link_rows"]
+                      if _resolved_url_keys_match(claimed_url, row.get("resolved"))), None)
+                if claimed_url is not None else None)
         if link is None and claimed_url is None:
             # Direct contract callers often have the captured absolute href but no page URL. A root-relative
             # claim is still exactly evidenced by the same path/query on that captured link (case preserved).
             # With page provenance the resolved comparison above is authoritative, so a same-path link on another
             # host can never smuggle in through this fallback.
             claimed_path = _root_relative_url_key(text)
-            link = next((row for row in evidence["link_rows"]
-                         if _path_url_keys_match(claimed_path, _captured_path_url_key(row.get("href")))), None)
+            if claimed_path is not None:
+                link = next((row for row in evidence["link_rows"]
+                             if _path_url_keys_match(claimed_path, _captured_path_url_key(row.get("href")))), None)
         if link is not None:
             link_text = link["text"] or "(no visible link text)"
             _append_page_match(matches_out, evidence, f'{link_text} {link["href"]}', "link")
@@ -1709,7 +2035,8 @@ def validate_value_grounding(value: Any, page_text_folded: str, final_links: lis
                              page_snapshots_truncated: bool = False, network_json: Any = None,
                              allowed_host: str | None = None, raw_download_vals: Any = None,
                              raw_evidence_quotes: Any = None, context: str = "value",
-                             json_matches_out: list[dict] | None = None) -> tuple[bool, str | None]:
+                             json_matches_out: list[dict] | None = None,
+                             download_texts: Any = None) -> tuple[bool, str | None]:
     """Ground one scalar against the same captured evidence as record fields.
 
     Returns (grounded, verifier note). The note is present only for evidence the verifier does not see in the
@@ -1723,7 +2050,7 @@ def validate_value_grounding(value: Any, page_text_folded: str, final_links: lis
     rows = network_json_scalars(network_json, page_url)
     return _value_grounding_in_pages(str(value), pages, downloads, quotes, context, rows,
                                      raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes,
-                                     json_matches_out=json_matches_out)
+                                     json_matches_out=json_matches_out, download_texts=download_texts)
 
 
 _STRICT_INTEGER_TEXT_RE = re.compile(r"[+-]?\d+")
@@ -2027,7 +2354,9 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                                allowed_host: str | None = None, raw_download_vals: Any = None,
                                raw_evidence_quotes: Any = None, notes_out: list[str] | None = None,
                                control_states: Any = None,
-                               json_matches_out: list[dict] | None = None) -> str | None:
+                               json_matches_out: list[dict] | None = None,
+                               allow_null_fields: bool = False,
+                               download_texts: Any = None) -> str | None:
     """Validate structured records and require every scalar field value to be grounded in captured page data.
 
     Final-page text remains the baseline. Link titles/ARIA labels/alts/input values are exact-match evidence,
@@ -2076,8 +2405,35 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
     quotes = {fold_text(value) for value in (evidence_quotes or set()) if fold_text(value)}
     network_rows = network_json_scalars(network_json, final_url)
     field_types = schema_field_types(schema)
+    array_fields = schema_field_array_types(schema)
     grounding_notes: list[str] = []
+    # Memoize verified scalar strings across large tables (e.g. 1,800+ rows repeating 25 category/age tokens)
+    # so repeated values do not re-run full-document regex scans thousands of times.
+    scalar_ground_cache: dict[str, tuple[bool, str | None]] = {}
 
+    def check_scalar(val_text: str, ctx: str, num: Any) -> tuple[bool, str | None]:
+        want_note = (notes_out is not None and len(grounding_notes) < GROUNDING_NOTE_MAX_ITEMS)
+        cached = scalar_ground_cache.get(val_text)
+        if cached is not None and (not want_note or cached[1] is None or not cached[0]):
+            return cached[0], None
+        res_grounded, res_note = _value_grounding_in_pages(
+            val_text, evidence_pages, downloads, quotes, ctx, network_rows, num,
+            raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes,
+            json_matches_out=json_matches_out, need_note=want_note, download_texts=download_texts)
+        if val_text not in scalar_ground_cache and json_matches_out is None:
+            scalar_ground_cache[val_text] = (res_grounded, res_note)
+        elif val_text not in scalar_ground_cache and not (res_note and "json_exact_match:" in res_note):
+            scalar_ground_cache[val_text] = (res_grounded, res_note)
+        return res_grounded, res_note
+
+    # A declared list field may be [] on a record that legitimately has no items (no links, no obsoletes),
+    # provided some record in the same extraction has items there; an all-empty field is still refused.
+    nonempty_list_fields = {
+        name
+        for record in records if isinstance(record, dict)
+        for name, value in record.items()
+        if isinstance(value, list) and value
+    }
     first_keys: set[str] | None = None
     for index, record in enumerate(records):
         if not isinstance(record, dict):
@@ -2113,6 +2469,8 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
         first_empty = None
         for name, value in record.items():
             declared_type = field_types.get(name)
+            if value is None and allow_null_fields:
+                continue
             if isinstance(value, bool):
                 if declared_type == "boolean":
                     if _boolean_value_grounded(value, record, name, evidence_pages, control_states):
@@ -2122,6 +2480,27 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                             "value associated with the row")
                 return (f"record {index} field {name!r} must be a non-empty string or number, "
                         f"got {type(value).__name__}")
+            if isinstance(value, list) and (declared_type in {"list", "array"} or name in array_fields):
+                if (not value and name not in nonempty_list_fields) or len(value) > MAX_RECORDS:
+                    return (f"record {index} field {name!r} list must contain 1..{MAX_RECORDS} non-empty scalar items, "
+                            f"got {len(value)}")
+                if not value:
+                    continue
+                for item_idx, item in enumerate(value):
+                    if isinstance(item, bool) or not isinstance(item, (str, int, float)):
+                        return (f"record {index} field {name!r}[{item_idx}] must be a non-empty string or number, "
+                                f"got {type(item).__name__}")
+                    item_text = item if isinstance(item, str) else str(item)
+                    if not item_text.strip():
+                        return f"record {index} field {name!r}[{item_idx}] is empty"
+                    item_num = _parse_numeric_value(item_text)
+                    item_ctx = f"record {index} field {name!r}[{item_idx}]"
+                    grounded, note = check_scalar(item_text, item_ctx, item_num)
+                    if not grounded:
+                        return f"{item_ctx} value {item_text[:120]!r} is not grounded verbatim"
+                    _append_grounding_note(grounding_notes, note)
+                non_empty += 1
+                continue
             if isinstance(value, str):
                 text = value
             elif isinstance(value, (int, float)):
@@ -2145,14 +2524,26 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                         "it to the field's label, column or control")
             parsed_number = _parse_numeric_value(text)
             context = f"record {index} field {name!r}"
-            grounded, note = _value_grounding_in_pages(
-                text, evidence_pages, downloads, quotes, context, network_rows, parsed_number,
-                raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes,
-                json_matches_out=json_matches_out)
+            grounded, note = check_scalar(text, context, parsed_number)
+            if not grounded and "|" in text:
+                pipe_parts = [p.strip() for p in text.split("|") if p.strip()]
+                if len(pipe_parts) >= 2 and all(len(re.findall(r"\w", p)) >= 2 for p in pipe_parts):
+                    part_ok = True
+                    for part in pipe_parts:
+                        p_ground, p_note = check_scalar(part, context, _parse_numeric_value(part))
+                        if not p_ground:
+                            part_ok = False
+                            break
+                        _append_grounding_note(grounding_notes, p_note)
+                    if part_ok:
+                        grounded = True
+                        note = None
             if not grounded:
                 return f"record {index} field {name!r} value {text[:120]!r} is not grounded verbatim"
             _append_grounding_note(grounding_notes, note)
         if non_empty == 0:
+            if allow_null_fields and all(value is None for value in record.values()):
+                return f"record {index} has no non-null scalar fields"
             return f"record {index} field {first_empty!r} is empty"
     if notes_out is not None:
         notes_out.extend(grounding_notes[:GROUNDING_NOTE_MAX_ITEMS])
@@ -2162,6 +2553,7 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
 def _answer_scalar_texts(answer: Any) -> list[str]:
     """Scalar answer values in traversal order, deduplicated by their exact JSON-ish text."""
     out: list[str] = []
+    seen: set[str] = set()
 
     def add(value: Any) -> None:
         if isinstance(value, bool):
@@ -2174,7 +2566,8 @@ def _answer_scalar_texts(answer: Any) -> list[str]:
             text = value.strip()
         else:
             return
-        if text and text not in out:
+        if text and text not in seen:
+            seen.add(text)
             out.append(text)
 
     def walk(value: Any) -> None:
@@ -2223,43 +2616,79 @@ def answer_page_evidence_excerpts(answer: Any, run: dict, allowed_host: str | No
                     and fold_text(excerpt) not in visible_folded)
         return _snapshot_url_allowed(url, final_url, allowed_host)
 
-    def emitted_count() -> int:
-        """Rows that would actually be exported: duplicates never consume the cap."""
-        seen_keys: set[tuple[str, str]] = set()
-        count = 0
-        for row in rows:
-            if not exportable_row(row):
-                continue
-            key = (row.get("url") or "", str(row.get("excerpt") or ""))
-            if key in seen_keys:
-                continue
-            seen_keys.add(key)
-            count += 1
-        return count
-
+    out: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    seen_values: set[str] = set()
+    processed = 0
     for value in _answer_scalar_texts(answer):
+        if value in seen_values:
+            continue
+        seen_values.add(value)
         parsed = _parse_numeric_value(value)
         _value_grounding_in_pages(value, pages, set(), set(), "receipt evidence", network_rows=[],
                                   parsed_number=parsed if parsed is not None else _PARSE_UNSET,
-                                  raw_downloads=[], raw_quotes=[], matches_out=rows)
-        if emitted_count() >= limit:
-            break
+                                  raw_downloads=[], raw_quotes=[], matches_out=rows, need_note=False)
+        for row in rows[processed:]:
+            url = row.get("url") or ""
+            excerpt = str(row.get("excerpt") or "")
+            # Visible final-page text is already exported as final_text/page_excerpt. Attribute/link/title evidence
+            # is not, so it gets its own bounded same-host observed-attribute row when truncation hid it.
+            if not exportable_row(row):
+                continue
+            key = (url, excerpt)
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append({"url": url, "excerpt": excerpt, "source": row.get("source") or "page"})
+            if len(out) >= limit:
+                return out
+        processed = len(rows)
+    return out
+
+
+def answer_download_evidence_excerpts(answer: Any, run: dict, allowed_host: str | None = None,
+                                      limit: int = PAGE_EVIDENCE_EXCERPT_MAX_ITEMS) -> list[dict]:
+    """Bounded same-host excerpts from trusted direct-download bytes that ground final answer values."""
+    if not isinstance(run, dict) or answer in (None, "", []) or limit <= 0:
+        return []
+    final_url = str(run.get("final_url") or "")
     out: list[dict] = []
     seen: set[tuple[str, str]] = set()
-    for row in rows:
-        url = row.get("url") or ""
-        excerpt = str(row.get("excerpt") or "")
-        # Visible final-page text is already exported as final_text/page_excerpt. Attribute/link/title evidence
-        # is not, so it gets its own bounded same-host observed-attribute row when truncation hid it.
-        if not exportable_row(row):
+    for download in run.get("downloads") or []:
+        if not isinstance(download, dict) or not download.get("direct"):
             continue
-        key = (url, excerpt)
-        if key in seen:
+        url = str(download.get("final_url") or download.get("url") or "")
+        if not _snapshot_url_allowed(url, final_url, allowed_host):
             continue
-        seen.add(key)
-        out.append({"url": url, "excerpt": excerpt, "source": row.get("source") or "page"})
-        if len(out) >= limit:
-            break
+        lines = [str(line) for line in (download.get("content_lines") or [])
+                 if isinstance(line, str) and line.strip()]
+        content = str(download.get("content_text") or "")
+        for value in _answer_scalar_texts(answer):
+            parsed = _parse_numeric_value(value)
+            folded = fold_text(value)
+            excerpt = ""
+            for line in lines:
+                hit = (_numeric_in_download_text(parsed, line) if parsed is not None
+                       else bool(folded and folded in fold_text(line)))
+                if hit:
+                    excerpt = line
+                    break
+            if not excerpt and content:
+                if parsed is not None:
+                    if _numeric_in_download_text(parsed, content):
+                        excerpt = _numeric_excerpt(parsed, content)
+                elif folded and folded in fold_text(content):
+                    excerpt = _text_excerpt(content, value)
+            excerpt = " ".join(str(excerpt or "").split())
+            if len(excerpt) > PAGE_EVIDENCE_EXCERPT_MAX_CHARS:
+                excerpt = excerpt[:PAGE_EVIDENCE_EXCERPT_MAX_CHARS - 3].rstrip() + "..."
+            key = (url, excerpt)
+            if not excerpt or key in seen:
+                continue
+            seen.add(key)
+            out.append({"url": url, "excerpt": excerpt, "source": "download"})
+            if len(out) >= limit:
+                return out
     return out
 
 
@@ -2396,7 +2825,1015 @@ def _merge_visited_urls(*values: Any, limit: int = 50) -> list[str]:
     return merged
 
 
-FINAL_TEXT_EXPORT_CHARS = 20000
+def _canonical_navigation_url(value: Any) -> str:
+    """A real http(s) URL without its fragment, or empty for non-navigation values."""
+    if not isinstance(value, str) or not value.strip():
+        return ""
+    try:
+        url = urlunsplit(urlsplit(urldefrag(value.strip())[0])._replace(fragment=""))
+        parts = urlsplit(url)
+    except ValueError:
+        return ""
+    return url if parts.scheme in ("http", "https") and parts.netloc else ""
+
+
+def _flatten_url_values(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, (list, tuple)):
+        out: list[str] = []
+        for item in value:
+            out.extend(_flatten_url_values(item))
+        return out
+    if isinstance(value, (set, frozenset)):
+        out: list[str] = []
+        for item in sorted(value, key=str):
+            out.extend(_flatten_url_values(item))
+        return out
+    return []
+
+
+def _flatten_scope_values(value: Any) -> list[Any]:
+    """Flatten host collections while preserving (host, port) origin pairs as one entry."""
+    if isinstance(value, str):
+        return [value]
+    if (isinstance(value, (list, tuple)) and len(value) == 2 and isinstance(value[0], str)
+            and (value[1] is None or isinstance(value[1], int) or str(value[1]).isdigit())):
+        return [value]
+    if isinstance(value, (list, tuple)):
+        out: list[Any] = []
+        for item in value:
+            out.extend(_flatten_scope_values(item))
+        return out
+    if isinstance(value, (set, frozenset)):
+        out: list[Any] = []
+        for item in sorted(value, key=str):
+            out.extend(_flatten_scope_values(item))
+        return out
+    return []
+
+
+def _url_target_host_port(url: str, *, strip_www: bool = True) -> tuple[str, int] | None:
+    try:
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower().rstrip(".")
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or not host:
+        return None
+    if port is None:
+        port = 443 if parts.scheme == "https" else 80
+    if strip_www and host.startswith("www."):
+        host = host[4:]
+    return host, port
+
+
+def _scope_host_port(value: Any, *, strip_www: bool = True) -> tuple[str, int | None] | None:
+    """Canonical host scope entry; a bare host has no port restriction, matching the egress proxy."""
+    if isinstance(value, (list, tuple)) and len(value) == 2 and isinstance(value[0], str):
+        base = _scope_host_port(value[0], strip_www=strip_www)
+        if base is None:
+            return None
+        try:
+            pair_port = None if value[1] in (None, "") else int(value[1])
+        except (TypeError, ValueError):
+            return None
+        if pair_port is not None and not (0 < pair_port < 65536):
+            return None
+        return base[0], pair_port
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    wildcard = text.startswith("*.")
+    if wildcard:
+        text = text[2:]
+    explicit_scheme = "://" in text
+    try:
+        parts = urlsplit(text if explicit_scheme else "//" + text)
+        host = (parts.hostname or "").lower().rstrip(".")
+        port = parts.port
+    except ValueError:
+        return None
+    if not host:
+        return None
+    if strip_www and host.startswith("www."):
+        host = host[4:]
+    if explicit_scheme and port is None:
+        port = 443 if parts.scheme == "https" else 80 if parts.scheme == "http" else None
+    if wildcard:
+        host = "*." + host
+    return host, port
+
+
+def _navigation_host_in_scope(url: str, scope_values: list[Any], *, exact_hosts: bool = False) -> bool:
+    """Host-scope check for reconstructed navigation provenance.
+
+    Explicit operator envelopes are exact, matching runtime/siteprobe. The legacy www./apex twin alias applies
+    only when scope was derived from the task site/start URL rather than explicitly granted.
+    """
+    strip_www = not exact_hosts
+    target = _url_target_host_port(url, strip_www=strip_www)
+    if target is None:
+        return False
+    host, port = target
+    for value in scope_values:
+        scope = _scope_host_port(value, strip_www=strip_www)
+        if scope is None:
+            continue
+        pattern, scope_port = scope
+        if scope_port is not None and int(scope_port) != port:
+            continue
+        if pattern.startswith("*."):
+            if host.endswith("." + pattern[2:]):
+                return True
+        elif host == pattern:
+            return True
+    return False
+
+
+def _scoped_navigation_hosts(spec: StepSpec | dict, step: StepSpec, out: dict, view: dict,
+                             site: str | None) -> tuple[dict[str, Any], bool]:
+    """Operator/task host scope for navigation provenance; never task prose.
+
+    An explicit operator envelope is the strict upper bound. Task/runtime ``allowed_hosts`` can narrow it,
+    never widen it: when both are present a reconstructed host must match both sides. ``explicit`` means
+    matching must stay exact and must not widen example.com to www.example.com.
+    """
+    operator_groups: list[list[Any]] = []
+    allowed_values: list[Any] = []
+    operator_present = False
+    allowed_present = False
+
+    def collect(container: Any, *, step_attributes: bool = False) -> None:
+        nonlocal operator_present, allowed_present
+        if step_attributes:
+            pairs = (("operator_allowed_hosts", getattr(container, "operator_allowed_hosts", None)),
+                     ("allowed_hosts", getattr(container, "allowed_hosts", None)))
+        elif isinstance(container, dict):
+            pairs = (("operator_allowed_hosts", container.get("operator_allowed_hosts")),
+                     ("allowed_hosts", container.get("allowed_hosts")))
+        else:
+            return
+        for key, value in pairs:
+            if value is None:
+                continue
+            if key == "operator_allowed_hosts":
+                operator_present = True
+                operator_groups.append(_flatten_scope_values(value))
+            else:
+                allowed_present = True
+                allowed_values.extend(_flatten_scope_values(value))
+
+    collect(step, step_attributes=True)
+    containers = [spec if isinstance(spec, dict) else None, out, view,
+                  out.get("last_run") if isinstance(out.get("last_run"), dict) else None]
+    for container in containers:
+        collect(container)
+
+    if operator_present or allowed_present:
+        return {"operator_groups": operator_groups, "operator_present": operator_present,
+                "allowed": allowed_values, "allowed_present": allowed_present}, True
+    values: list[Any] = []
+    for value in (site, step.site, step.start_url, out.get("start_url"), view.get("start_url")):
+        if value and value not in values:
+            values.append(value)
+    if values:
+        return {"operator": [], "operator_present": False, "allowed": values, "allowed_present": True}, False
+    final_values = [view.get("final_url")] if view.get("final_url") else []
+    return {"operator": [], "operator_present": False, "allowed": final_values, "allowed_present": True}, False
+
+
+_REDIRECT_DOCUMENT_STATUSES = {301, 302, 303, 307, 308}
+_REDIRECT_CHAIN_LIMIT = 32
+
+
+def _document_response_status(value: Any) -> int:
+    if isinstance(value, bool):
+        return 0
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _navigation_chain_url(value: Any) -> str:
+    if isinstance(value, str):
+        return _canonical_navigation_url(value)
+    if isinstance(value, dict):
+        for key in ("url", "to", "final_url"):
+            url = _canonical_navigation_url(value.get(key))
+            if url:
+                return url
+    return ""
+
+
+def _navigation_chain_urls(value: Any) -> list[str]:
+    if isinstance(value, str):
+        url = _canonical_navigation_url(value)
+        return [url] if url else []
+    if not isinstance(value, (list, tuple)):
+        return []
+    urls: list[str] = []
+    for item in value:
+        url = _navigation_chain_url(item)
+        if url and (not urls or urls[-1] != url):
+            urls.append(url)
+    return urls
+
+
+def _last_navigation_chain_url(value: Any) -> str:
+    urls = _navigation_chain_urls(value)
+    return urls[-1] if urls else ""
+
+
+def _header_value(headers: Any, wanted: str) -> str:
+    if isinstance(headers, dict):
+        items = list(headers.items())
+    elif isinstance(headers, (list, tuple)):
+        items = []
+        for entry in headers:
+            if isinstance(entry, dict):
+                items.append((entry.get("name"), entry.get("value")))
+            elif isinstance(entry, (list, tuple)) and len(entry) >= 2:
+                items.append((entry[0], entry[1]))
+    else:
+        return ""
+    wanted = wanted.casefold()
+    for name, value in items:
+        if str(name).casefold() == wanted:
+            return str(value or "")
+    return ""
+
+
+def _explicit_redirect_target(row: Any, url: str) -> str:
+    if not isinstance(row, dict):
+        return ""
+    target = row.get("redirect_to") or row.get("location")
+    if not target:
+        target = _header_value(row.get("headers"), "location")
+    if not isinstance(target, str) or not target.strip():
+        return ""
+    return _canonical_navigation_url(urljoin(url, target.strip()))
+
+
+def _redirect_linkage_fields(row: Any, url: str) -> dict:
+    fields = {}
+    if not isinstance(row, dict):
+        return fields
+    for key in ("redirect_chain", "redirected_from_chain", "redirects"):
+        chain = _navigation_chain_urls(row.get(key))
+        if chain:
+            fields["redirect_chain"] = chain
+            break
+    for key in ("redirect_from", "redirected_from"):
+        parent = _last_navigation_chain_url(row.get(key))
+        if parent:
+            fields["redirect_from"] = parent
+            break
+    target = _explicit_redirect_target(row, url)
+    if target:
+        fields["redirect_to"] = target
+    return fields
+
+
+def _document_response_row(row: Any) -> dict | None:
+    """A top-level document response row, or None for subresources/downloads/malformed rows."""
+    if not isinstance(row, dict):
+        return None
+    url = _canonical_navigation_url(row.get("url"))
+    if not url:
+        return None
+    resource_type = str(row.get("resource_type") or row.get("type") or "").strip().casefold()
+    if resource_type and resource_type != "document":
+        return None
+    for key in ("navigation", "main_frame", "is_navigation", "nav"):
+        if row.get(key) is False:
+            return None
+    if (row.get("attachment") or row.get("download") or row.get("is_download")
+            or row.get("aborted") or row.get("failed") or row.get("error")):
+        return None
+    headers = row.get("headers")
+    if "attachment" in _header_value(headers, "content-disposition").casefold():
+        return None
+    result = {"url": url, "status": _document_response_status(row.get("status"))}
+    result.update(_redirect_linkage_fields(row, url))
+    return result
+
+
+def _document_response_rows(container: Any) -> list[dict]:
+    if not isinstance(container, dict):
+        return []
+    rows: list[dict] = []
+    raw_rows = container.get("document_responses")
+    for raw in raw_rows if isinstance(raw_rows, (list, tuple)) else ():
+        row = _document_response_row(raw)
+        if row is not None:
+            rows.append(row)
+    final_row = _document_response_row(container.get("final_document_response"))
+    if final_row is not None and (not rows or rows[-1] != final_row):
+        rows.append(final_row)
+    return rows
+
+
+def _accepted_navigation_containers(out: dict) -> list[dict]:
+    """The accepted solve run only: last_run plus legacy top-level run fields, never prior attempts."""
+    containers: list[dict] = []
+    last_run = out.get("last_run")
+    if isinstance(last_run, dict):
+        containers.append(last_run)
+    containers.append(out)
+    return containers
+
+
+def _committed_navigation_urls(containers: list[dict], existing_values: Any, final_url: Any) -> list[str]:
+    """Frame-commit proof carried by rt's visited_urls/framenavigated capture and final page.url."""
+    urls: list[str] = []
+
+    def add(value: Any) -> None:
+        url = _canonical_navigation_url(value)
+        if url and url not in urls:
+            urls.append(url)
+
+    for value in _flatten_url_values(existing_values):
+        add(value)
+    for container in containers:
+        add(container.get("final_url"))
+    add(final_url)
+    return urls
+
+
+def _append_unique_chain(chains: list[list[str]], chain: list[str]) -> None:
+    if chain and chain not in chains:
+        chains.append(chain)
+
+
+def _normalised_committed_chain(chain_values: Any, landing_url: Any, committed_urls: set[str], host_allowed) -> list[str]:
+    """Canonical ordered chain, accepted only when its explicit landing URL committed in scope."""
+    landing = _canonical_navigation_url(landing_url)
+    if not landing or landing not in committed_urls or not host_allowed(landing):
+        return []
+    urls = _navigation_chain_urls(chain_values)
+    if not urls:
+        return []
+    if urls[-1] != landing:
+        if landing in urls:
+            return []
+        urls.append(landing)
+    return urls if len(urls) > 1 else []
+
+
+def _committed_document_status(status: int) -> bool:
+    """Whether a document response status can represent a committing navigation."""
+    return 200 <= status < 300 and status not in {204, 205}
+
+
+def _terminal_row_committed(row: dict, committed_urls: set[str], host_allowed) -> bool:
+    """Whether THIS response row is both commit-shaped and backed by frame-commit evidence."""
+    url = row.get("url") or ""
+    return bool(url and url in committed_urls and host_allowed(url)
+                and _committed_document_status(row.get("status") or 0))
+
+
+def _nearest_previous_row_index(rows: list[dict], url: str, before: int) -> int:
+    for index in range(before - 1, -1, -1):
+        if rows[index].get("url") == url:
+            return index
+    return -1
+
+
+def _chain_leading_to_row(rows: list[dict], terminal_index: int) -> list[str]:
+    """Explicit redirect predecessors for one terminal row, resolved backwards in capture order.
+
+    A redirect row is linked only to the next response for its target URL. If an earlier response for that
+    same target intervenes (for example a non-committing 204), the redirect is never reused for a later
+    same-URL navigation.
+    """
+    terminal = rows[terminal_index]
+    terminal_url = terminal.get("url") or ""
+    if not terminal_url:
+        return []
+    chain = [terminal_url]
+    seen = {terminal_url}
+    current_index = terminal_index
+    current_url = terminal_url
+    while len(chain) < _REDIRECT_CHAIN_LIMIT:
+        row = rows[current_index]
+        parent = row.get("redirect_from") or ""
+        if parent == current_url:
+            parent = ""
+        parent_index = -1
+        if parent:
+            parent_index = _nearest_previous_row_index(rows, parent, current_index)
+        else:
+            for index in range(current_index - 1, -1, -1):
+                candidate = rows[index]
+                if candidate.get("url") == current_url:
+                    break
+                if (candidate.get("status") in _REDIRECT_DOCUMENT_STATUSES
+                        and candidate.get("redirect_to") == current_url):
+                    parent = candidate.get("url") or ""
+                    parent_index = index
+                    break
+        if not parent or parent in seen:
+            break
+        chain.append(parent)
+        seen.add(parent)
+        if parent_index < 0:
+            break
+        current_index = parent_index
+        current_url = parent
+    chain.reverse()
+    return chain if len(chain) > 1 else []
+
+
+def _explicit_chains_from_rows(rows: list[dict], committed_urls: set[str], host_allowed) -> list[list[str]]:
+    """Ordered redirect chains whose own terminal response committed, never response-array adjacency."""
+    chains: list[list[str]] = []
+    for index, row in enumerate(rows):
+        if not _terminal_row_committed(row, committed_urls, host_allowed):
+            continue
+        chain = _normalised_committed_chain(row.get("redirect_chain") or (), row["url"], committed_urls, host_allowed)
+        _append_unique_chain(chains, chain)
+        chain = _chain_leading_to_row(rows, index)
+        chain = _normalised_committed_chain(chain, row["url"], committed_urls, host_allowed)
+        _append_unique_chain(chains, chain)
+    return chains
+
+
+def _structured_redirect_rows(value: Any) -> list[dict]:
+    rows: list[dict] = []
+    for item in value if isinstance(value, (list, tuple)) else ():
+        if not isinstance(item, dict):
+            continue
+        url = _canonical_navigation_url(item.get("url") or item.get("from") or item.get("source"))
+        if not url:
+            continue
+        row = {"url": url, "status": _document_response_status(item.get("status"))}
+        row.update(_redirect_linkage_fields(item, url))
+        rows.append(row)
+    return rows
+
+
+def _explicit_redirect_chain_value_chains(value: Any, committed_urls: set[str], host_allowed) -> list[list[str]]:
+    chains: list[list[str]] = []
+    for chain in _explicit_chains_from_rows(_structured_redirect_rows(value), committed_urls, host_allowed):
+        _append_unique_chain(chains, chain)
+    return chains
+
+
+def _navigation_request_rows(raw_rows: Any) -> list[dict]:
+    rows: list[dict] = []
+    for req in raw_rows if isinstance(raw_rows, (list, tuple)) else ():
+        if isinstance(req, dict):
+            navigation = bool(req.get("navigation") or req.get("main_frame") or req.get("is_navigation") or req.get("nav"))
+            url = _canonical_navigation_url(req.get("url"))
+            status = _document_response_status(req.get("status"))
+        elif isinstance(req, (list, tuple)) and len(req) >= 2:
+            navigation = bool(req[2]) if len(req) >= 3 else False
+            url = _canonical_navigation_url(req[1])
+            status = _document_response_status(req[5]) if len(req) >= 6 else 0
+        else:
+            continue
+        if not navigation or not url:
+            continue
+        row = {"url": url, "status": status}
+        if isinstance(req, dict):
+            row.update(_redirect_linkage_fields(req, url))
+        rows.append(row)
+    return rows
+
+
+def _response_backed_redirect_chains(container: dict, committed_urls: list[str], host_allowed) -> list[list[str]]:
+    """Explicitly linked redirect chains whose landing URLs have frame-commit proof.
+
+    Array adjacency is deliberately insufficient evidence: an unrelated redirect followed by a separate
+    navigation must not become part of the visit. Structured redirect chains, redirected_from parentage and
+    redirect_to/location links are the only accepted provenance.
+    """
+    committed = set(committed_urls)
+    chains: list[list[str]] = []
+    for chain in _explicit_chains_from_rows(_document_response_rows(container), committed, host_allowed):
+        _append_unique_chain(chains, chain)
+    for chain in _explicit_redirect_chain_value_chains(container.get("redirect_chain"), committed, host_allowed):
+        _append_unique_chain(chains, chain)
+    request_rows = _navigation_request_rows(container.get("requests"))
+    for chain in _explicit_chains_from_rows(request_rows, committed, host_allowed):
+        _append_unique_chain(chains, chain)
+    return chains
+
+
+def _observed_navigation_urls(out: dict, existing_values: Any, final_url: Any,
+                              scope_values: dict[str, Any], exact_hosts: bool) -> list[list[str]]:
+    """Accepted-run explicitly linked redirect chains, excluding every prior attempt."""
+    containers = _accepted_navigation_containers(out)
+    committed = _committed_navigation_urls(containers, existing_values, final_url)
+
+    def host_allowed(url: str) -> bool:
+        if scope_values.get("operator_present"):
+            groups = scope_values.get("operator_groups")
+            if groups is None:
+                groups = [scope_values.get("operator") or []]
+            if not groups or any(not _navigation_host_in_scope(url, group, exact_hosts=exact_hosts) for group in groups):
+                return False
+            if scope_values.get("allowed_present"):
+                return _navigation_host_in_scope(url, scope_values.get("allowed") or [], exact_hosts=exact_hosts)
+            return True
+        return _navigation_host_in_scope(url, scope_values.get("allowed") or [], exact_hosts=exact_hosts)
+
+    chains: list[list[str]] = []
+    for container in containers:
+        for chain in _response_backed_redirect_chains(container, committed, host_allowed):
+            scoped: list[str] = []
+            for url in chain:
+                if host_allowed(url) and url not in scoped:
+                    scoped.append(url)
+            if len(scoped) > 1:
+                _append_unique_chain(chains, scoped)
+    return chains
+
+
+def _cap_navigation_urls(urls: list[str], final_url: Any, limit: int = 50) -> list[str]:
+    if len(urls) <= limit:
+        return urls
+    final = _canonical_navigation_url(final_url)
+    if final and final in urls:
+        if urls.index(final) < limit:
+            return urls[:limit]
+        return urls[:limit - 1] + [final]
+    return urls[:limit]
+
+
+def _merge_navigation_provenance_urls(existing_values: Any, candidate_values: Any, final_url: Any,
+                                      limit: int | None = 50) -> list[str]:
+    """Merge committed frame URLs with explicit chains, predecessors immediately before their landing."""
+    final = _canonical_navigation_url(final_url)
+    chain_rows: list[list[str]] = []
+    for chain in candidate_values or ():
+        urls = _navigation_chain_urls(chain)
+        if len(urls) > 1:
+            chain_rows.append(urls)
+
+    predecessor_urls = {url for chain in chain_rows for url in chain[:-1]}
+    landing_urls = {chain[-1] for chain in chain_rows}
+    removable_predecessors = predecessor_urls - landing_urls
+    base: list[str] = []
+    for value in _flatten_url_values(existing_values):
+        url = _canonical_navigation_url(value)
+        if url and url not in base and url not in removable_predecessors:
+            base.append(url)
+
+    by_landing: dict[str, list[str]] = {}
+    for chain in chain_rows:
+        landing = chain[-1]
+        predecessors = by_landing.setdefault(landing, [])
+        for url in chain[:-1]:
+            if url != landing and url not in predecessors:
+                predecessors.append(url)
+
+    merged: list[str] = []
+    seen: set[str] = set()
+
+    def emit(url: str) -> None:
+        if url and url not in seen:
+            seen.add(url)
+            merged.append(url)
+
+    def emit_predecessors(landing: str) -> None:
+        for url in by_landing.get(landing, ()):
+            emit(url)
+
+    for url in base:
+        emit_predecessors(url)
+        emit(url)
+    for chain in chain_rows:
+        landing = chain[-1]
+        if landing in seen:
+            continue
+        for url in chain[:-1]:
+            emit(url)
+        emit(landing)
+    if final:
+        if final not in seen:
+            emit_predecessors(final)
+        emit(final)
+    if limit is None:
+        return merged
+    return _cap_navigation_urls(merged, final, limit)
+
+
+FINAL_TEXT_EXPORT_CHARS = 48000
+PAGE_EXCERPT_ANSWER_WINDOW_CHARS = 180
+MAX_CLASSIFIED_PROVENANCE_VALUES = 512
+MAX_MISSING_PROVENANCE_SEARCHES = 128
+MAX_MISSING_PROVENANCE_SCAN_CHARS = 8_000_000
+
+
+def _stratified_provenance_values(values: list[str], limit: int) -> list[str]:
+    """Bounded head/middle/tail sample, preserving source order inside each stratum."""
+    if len(values) <= limit:
+        return list(values)
+    if limit <= 0:
+        return []
+    base_count, remainder = divmod(limit, 3)
+    counts = [base_count + (1 if remainder else 0),
+              base_count + (1 if remainder > 1 else 0),
+              base_count]
+    count = len(values)
+    spans = [
+        (0, counts[0]),
+        (max(0, (count - counts[1]) // 2), min(count, max(0, (count - counts[1]) // 2) + counts[1])),
+        (max(0, count - counts[2]), count),
+    ]
+    out: list[str] = []
+    seen: set[str] = set()
+    for start, end in spans:
+        for value in values[start:end]:
+            if value not in seen:
+                seen.add(value)
+                out.append(value)
+    for value in values:
+        if len(out) >= limit:
+            break
+        if value not in seen:
+            seen.add(value)
+            out.append(value)
+    return out[:limit]
+
+
+def _folded_literal_pattern(value: Any) -> str:
+    tokens = [part for part in re.split(r"\s+", str(value or "").strip()) if part]
+    return r"\s+".join(re.escape(part) for part in tokens)
+
+
+def _folded_answer_rx(value: Any):
+    pattern = _folded_literal_pattern(value)
+    return re.compile(pattern, re.I) if pattern else None
+
+
+_ISO_DATE_VALUE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+_VERSION_FRAGMENT_RE = re.compile(r"\d+(?:\.\d+)+")
+_MONTH_NAMES = (
+    ("Jan", "January"), ("Feb", "February"), ("Mar", "March"), ("Apr", "April"),
+    ("May", "May"), ("Jun", "June"), ("Jul", "July"), ("Aug", "August"),
+    ("Sep", "September"), ("Oct", "October"), ("Nov", "November"), ("Dec", "December"),
+)
+
+
+def _date_boundary_pattern(term: str) -> str:
+    # Human changelog dates must not match inside another date (`19 Mar 2003` for `9 Mar 2003`).
+    return rf"(?<![A-Za-z0-9]){_folded_literal_pattern(term)}(?![A-Za-z0-9])"
+
+
+def _answer_provenance_rx(value: Any):
+    """Case/folded whitespace matcher plus verbatim renderings of ISO dates and embedded versions."""
+    base_pattern = _folded_literal_pattern(value)
+    if not base_pattern:
+        return None
+    patterns = [base_pattern]
+    text = str(value or "").strip()
+    iso = _ISO_DATE_VALUE_RE.fullmatch(text)
+    if iso is not None:
+        year, month, day = int(iso.group(1)), int(iso.group(2)), int(iso.group(3))
+        if 1 <= month <= 12 and 1 <= day <= 31:
+            abbrev, full = _MONTH_NAMES[month - 1]
+            for month_name in (abbrev, full):
+                for day_text in (str(day), f"{day:02d}"):
+                    pattern = _date_boundary_pattern(f"{day_text} {month_name} {year}")
+                    if pattern not in patterns:
+                        patterns.append(pattern)
+    # Compound answers such as `1.2.0_to_1.2.5` identify changelog rows by each embedded release token.
+    for match in _VERSION_FRAGMENT_RE.finditer(text):
+        token = match.group(0)
+        if token == text:
+            continue
+        before = text[match.start() - 1] if match.start() else ""
+        after = text[match.end()] if match.end() < len(text) else ""
+        # Compound identifiers (`1.2.0_to_1.2.5`, `version_1.2.0`) expose release tokens; dense filenames
+        # such as `perl-5.28.0.tar.gz` do not, and treating their embedded version as a synonym is both noisy
+        # and prohibitively expensive on archive tables.
+        if (before and (before.isalnum() or before in ".-")) or (after and (after.isalnum() or after in ".-")):
+            continue
+        pattern = rf"(?<!\d){re.escape(token)}(?![\d.])"
+        if pattern not in patterns:
+            patterns.append(pattern)
+    if len(patterns) == 1:
+        return re.compile(patterns[0], re.I)
+    return re.compile("(?:" + "|".join(patterns) + ")", re.I)
+
+
+def _folded_answer_in_text(text: Any, value: Any) -> bool:
+    rx = _folded_answer_rx(value)
+    return bool(rx is not None and rx.search(str(text or "")))
+
+
+def _verbatim_answer_window(text: Any, value: Any, radius: int = PAGE_EXCERPT_ANSWER_WINDOW_CHARS) -> str:
+    """Compact verbatim line/window around one folded answer match in *text*, or empty when absent."""
+    source = str(text or "")
+    rx = _folded_answer_rx(value)
+    if not source or rx is None:
+        return ""
+    match = rx.search(source)
+    if match is None:
+        return ""
+    start, end = match.span()
+    line_start = source.rfind("\n", 0, start) + 1
+    line_end = source.find("\n", end)
+    if line_end < 0:
+        line_end = len(source)
+    # A table row/prose line is the most useful provenance unit, but a minified or very long line is bounded to
+    # the requested ±radius character window around the verbatim hit.
+    if 0 < line_end - line_start <= (end - start) + (2 * radius):
+        snippet = source[line_start:line_end]
+    else:
+        snippet = source[max(0, start - radius):min(len(source), end + radius)]
+    return snippet.strip(" \t\r\n")
+
+
+def _final_text_with_answer_provenance(answer: Any, final_text: Any, full_text: Any,
+                                       budget: int = FINAL_TEXT_EXPORT_CHARS,
+                                       deferred_out: list[dict] | None = None) -> str | None:
+    """Bounded receipt page text whose tail carries verbatim windows for answers outside the head slice.
+
+    The export is byte-for-byte the existing head slice whenever every scalar answer value is already visible
+    there. Only missing values are searched, case-insensitively with whitespace folded, first in the full final
+    page capture and then in the long-page full_text snippets.
+    """
+    if not isinstance(final_text, str):
+        return None
+    base = final_text[:budget]
+    if len(final_text) <= budget and not str(full_text or ""):
+        return base  # short pages keep the existing export untouched and do no provenance search
+    values = list(dict.fromkeys(_answer_scalar_texts(answer)))
+    if not values:
+        return base
+
+    separator = "\n...\n"
+    full_source = str(full_text or "")
+    stable_source_ids = {id(base), id(final_text), id(full_source)}
+    scan_cache: dict[int, tuple[str, str | None]] = {}
+    casefold_cache: dict[int, tuple[str, str]] = {}
+    matcher_cache: dict[str, dict[str, Any]] = {}
+
+    def _casefolded(text: str) -> str:
+        if id(text) not in stable_source_ids:
+            return text.casefold()
+        key = id(text)
+        row = casefold_cache.get(key)
+        if row is None or row[0] is not text:
+            row = (text, text.casefold())
+            casefold_cache[key] = row
+        return row[1]
+
+    def _literal_tokens_missing(text: str, row: dict[str, Any]) -> bool:
+        """Cheap negative exact-literal prefilter; positive matches still use the regex span."""
+        folded = _casefolded(text)
+        tokens = sorted(row["casefold_tokens"], key=len, reverse=True)
+        return any(token and token not in folded for token in tokens[:2])
+
+    def _ascii_folded(text: str) -> str | None:
+        if not text.isascii():
+            return None
+        if id(text) not in stable_source_ids:
+            return text.lower()
+        key = id(text)
+        row = scan_cache.get(key)
+        if row is None or row[0] is not text:
+            row = (text, text.lower())
+            scan_cache[key] = row
+        return row[1]
+
+    def _get_matcher(val: str) -> dict[str, Any]:
+        row = matcher_cache.get(val)
+        if row is None:
+            simple = val.lower() if val.isascii() and not any(ch.isspace() for ch in val) else None
+            synonyms = _ISO_DATE_VALUE_RE.fullmatch(val) is not None
+            if not synonyms:
+                for match in _VERSION_FRAGMENT_RE.finditer(val):
+                    if match.group(0) == val:
+                        continue
+                    before = val[match.start() - 1] if match.start() else ""
+                    after = val[match.end()] if match.end() < len(val) else ""
+                    if not ((before and (before.isalnum() or before in ".-")) or (after and (after.isalnum() or after in ".-"))):
+                        synonyms = True
+                        break
+            semantic = simple is None or synonyms
+            ascii_tokens = [part.lower() for part in val.split()] if val.isascii() else []
+            casefold_tokens = [part.casefold() for part in val.split()]
+            row = {"simple": simple, "semantic": semantic, "synonyms": synonyms, "rx": None, "compiled": False,
+                   "exact_rx": None, "exact_compiled": False, "ascii_tokens": ascii_tokens,
+                   "casefold_tokens": casefold_tokens}
+            matcher_cache[val] = row
+        return row
+
+    def _search_value(text: str, val: str) -> tuple[int, int] | None:
+        """First exact/semantic match span, using a fast ASCII literal scan before regex compilation."""
+        row = _get_matcher(val)
+        simple = row["simple"]
+        if simple is not None:
+            folded = _ascii_folded(text)
+            if folded is not None:
+                pos = folded.find(simple)
+                if pos >= 0:
+                    return pos, pos + len(simple)
+                if not row["semantic"]:
+                    return None
+        elif not row["synonyms"] and val.isascii():
+            folded = _ascii_folded(text)
+            if folded is not None:
+                tokens = sorted(row["ascii_tokens"], key=len, reverse=True)
+                if any(token and folded.find(token) < 0 for token in tokens[:2]):
+                    return None
+        if not row["synonyms"] and _literal_tokens_missing(text, row):
+            return None
+        if not row["compiled"]:
+            row["rx"] = _answer_provenance_rx(val)
+            row["compiled"] = True
+        rx = row["rx"]
+        match = rx.search(text) if rx is not None else None
+        return match.span() if match is not None else None
+
+    def _search_exact_value(text: str, val: str) -> tuple[int, int] | None:
+        """First folded-whitespace/case match for the answer literal itself, never a provenance synonym."""
+        row = _get_matcher(val)
+        simple = row["simple"]
+        if simple is not None:
+            folded = _ascii_folded(text)
+            if folded is not None:
+                pos = folded.find(simple)
+                return (pos, pos + len(simple)) if pos >= 0 else None
+        elif val.isascii():
+            folded = _ascii_folded(text)
+            if folded is not None:
+                tokens = sorted(row["ascii_tokens"], key=len, reverse=True)
+                if any(token and folded.find(token) < 0 for token in tokens[:2]):
+                    return None
+        if _literal_tokens_missing(text, row):
+            return None
+        if not row["exact_compiled"]:
+            row["exact_rx"] = _folded_answer_rx(val)
+            row["exact_compiled"] = True
+        rx = row["exact_rx"]
+        match = rx.search(text) if rx is not None else None
+        return match.span() if match is not None else None
+
+    def _in_text(text: str, val: str) -> bool:
+        return _search_value(text, val) is not None
+
+    # Record the earliest match end offset in `base` for every initially-visible value:
+    # any value with end <= head_keep is guaranteed to remain in `base[:head_keep]` without rescanning.
+    initially_visible: list[tuple[str, int]] = []
+    missing: list[str] = []
+    classified_values = _stratified_provenance_values(values, MAX_CLASSIFIED_PROVENANCE_VALUES)
+    for value in classified_values:
+        span = _search_exact_value(base, value)
+        if span is not None:
+            initially_visible.append((value, span[1]))
+        else:
+            missing.append(value)
+    if not missing:
+        return base
+    if len(missing) > MAX_MISSING_PROVENANCE_SEARCHES:
+        missing = _stratified_provenance_values(missing, MAX_MISSING_PROVENANCE_SEARCHES)
+
+    # Sort descending by end offset so checking evicted values only inspects the tail that crosses `head_keep`.
+    initially_visible.sort(key=lambda pair: pair[1], reverse=True)
+    snippet_cache: dict[tuple[str, bool], str] = {}
+    scan_chars_used = 0
+
+    def _bounded_source_search(src: str, value: str, *, exact: bool) -> tuple[int, int] | None:
+        """Search at most the remaining provenance scan budget of *src* for one scalar."""
+        nonlocal scan_chars_used
+        remaining = MAX_MISSING_PROVENANCE_SCAN_CHARS - scan_chars_used
+        if remaining <= 0:
+            return None
+        limit = min(len(src), remaining)
+        scan_text = src if limit == len(src) else src[:limit]
+        span = (_search_exact_value(scan_text, value) if exact else _search_value(scan_text, value))
+        scan_chars_used += span[1] if span is not None else limit
+        return span
+
+    def _find_snippet(value: str, *, exact: bool = False) -> str:
+        key = (value, exact)
+        if key in snippet_cache:
+            return snippet_cache[key]
+        res = ""
+        for src in (final_text, full_source):
+            if not src:
+                continue
+            span = _bounded_source_search(src, value, exact=exact)
+            if span is None:
+                continue
+            start, end = span
+            radius = PAGE_EXCERPT_ANSWER_WINDOW_CHARS
+            max_line_len = (end - start) + (2 * radius)
+            earliest_start = max(0, end - max_line_len)
+            before = src.rfind("\n", max(0, earliest_start - 1), start)
+            line_start = before + 1 if before >= 0 else 0 if end <= max_line_len else -1
+            after = src.find("\n", end, min(len(src), start + max_line_len + 1))
+            line_end = after if after >= 0 else len(src)
+            if line_start >= 0 and 0 < line_end - line_start <= max_line_len:
+                res = src[line_start:line_end].strip(" \t\r\n")
+            else:
+                res = src[max(0, start - radius):min(len(src), end + radius)].strip(" \t\r\n")
+            if res:
+                break
+        snippet_cache[key] = res
+        return res
+    if len(values) > MAX_CLASSIFIED_PROVENANCE_VALUES:
+        # Beyond the classification cap some initially-visible scalars are necessarily unsampled. Trimming the
+        # head could evict one of those unchecked scalars, so the bounded public text keeps the head byte-for-byte
+        # intact. Missing-value windows found in the bounded sample are returned as separate evidence slots.
+        if deferred_out is not None:
+            deferred_seen: set[str] = set()
+            for value in missing:
+                snippet = _find_snippet(value)
+                if not snippet or snippet in deferred_seen:
+                    continue
+                deferred_seen.add(snippet)
+                row = {"value": value, "excerpt": snippet}
+                if row not in deferred_out:
+                    deferred_out.append(row)
+                if len(deferred_out) >= PAGE_EVIDENCE_EXCERPT_MAX_ITEMS:
+                    break
+        return base
+
+    chosen: list[str] = []
+    seen: set[str] = set()
+    chosen_suffix_len = 0
+    failed_min_len: int | None = None
+
+    def _render(snippets: list[str]) -> str:
+        if not snippets:
+            return base
+        suffix = separator + separator.join(snippets)
+        head_keep = max(0, budget - len(suffix))
+        return base[:head_keep] + suffix
+
+    eviction_index = 0
+    protected_visible: set[str] = set()
+    repair_cap = 64
+
+    def _fit_with_visible_values(snippets: list[str], snippet_seen: set[str], suffix_len: int,
+                                 evict_index: int, protected: set[str]):
+        """Monotonic bounded anti-eviction repair; each committed visible value is examined once."""
+        repairs = 0
+        head_keep = max(0, budget - suffix_len)
+        while evict_index < len(initially_visible) and initially_visible[evict_index][1] > head_keep:
+            vis = initially_visible[evict_index][0]
+            evict_index += 1
+            if vis in protected:
+                continue
+            suffix_text = separator + separator.join(snippets)
+            if _search_exact_value(suffix_text, vis) is not None:
+                protected.add(vis)
+                continue
+            vis_snip = _find_snippet(vis, exact=True)
+            if (not vis_snip or vis_snip in snippet_seen
+                    or _search_exact_value(vis_snip, vis) is None):
+                return None
+            snippets.append(vis_snip)
+            snippet_seen.add(vis_snip)
+            suffix_len += len(separator) + len(vis_snip)
+            repairs += 1
+            # Dense archive rows cannot all be moved from head to suffix: doing so exposes the previous row
+            # and cascades. Bound that pathological repair chain; the candidate is skipped instead, preserving
+            # both the never-evict invariant and linear large-table behavior.
+            if repairs > repair_cap or suffix_len > budget:
+                return None
+            protected.add(vis)
+            head_keep = max(0, budget - suffix_len)
+        if suffix_len > budget:
+            return None
+        return snippets, snippet_seen, suffix_len, evict_index, protected
+
+    # Never evict a value that was already visible in `base`. eviction_index moves only forward because
+    # head_keep is monotone as accepted snippets are appended; failed trials copy rather than mutate it.
+    for value in missing:
+        if chosen_suffix_len + len(separator) >= budget:
+            break
+        snippet = _find_snippet(value)
+        if not snippet or snippet in seen:
+            continue
+        if failed_min_len is not None and len(snippet) >= failed_min_len:
+            continue
+        trial = list(chosen) + [snippet]
+        trial_seen = set(seen) | {snippet}
+        trial_suffix_len = ((len(separator) + len(snippet)) if not chosen
+                            else chosen_suffix_len + len(separator) + len(snippet))
+        if trial_suffix_len > budget:
+            failed_min_len = len(snippet) if failed_min_len is None else min(failed_min_len, len(snippet))
+            continue
+        fitted = _fit_with_visible_values(trial, trial_seen, trial_suffix_len,
+                                          eviction_index, set(protected_visible))
+        if fitted is not None:
+            chosen, seen, chosen_suffix_len, eviction_index, protected_visible = fitted
+            failed_min_len = None
+        else:
+            failed_min_len = len(snippet) if failed_min_len is None else min(failed_min_len, len(snippet))
+    return _render(chosen)
+
+
 MAX_REQUEST_EVIDENCE = 200
 _MAX_REQUEST_EVIDENCE = MAX_REQUEST_EVIDENCE
 REQUEST_AUDIT_TRUNCATED = ("request audit truncated: more requests or redirects than the evidence cap were "
@@ -2745,6 +4182,14 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
     output = out.get("answer") if status == "ok" else None
     view = _merged_run_view(out)
     evidence = {}
+    final_text_export = None
+    deferred_text_rows: list[dict] = []
+    if isinstance(view.get("final_text"), str):
+        final_text_base = str(view["final_text"])[:FINAL_TEXT_EXPORT_CHARS]
+        final_text_export = _final_text_with_answer_provenance(
+            output, view.get("final_text"), view.get("full_text"), deferred_out=deferred_text_rows)
+        if final_text_export != final_text_base:
+            evidence["page_excerpt"] = final_text_export
     for key in ("downloads", "evidence", "computation", "final_inputs"):
         if view.get(key):
             evidence[key] = view[key]
@@ -2766,8 +4211,44 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         evidence["usd_held"] = round(usd_held, 6)
     last_run = out.get("last_run") if isinstance(out.get("last_run"), dict) else {}
     existing_evidence = view.get("evidence") if isinstance(view.get("evidence"), dict) else {}
-    visited_urls = _merge_visited_urls(existing_evidence.get("visited_urls"), last_run.get("visited_urls"),
-                                       out.get("visited_urls"))
+    navigation_scope, exact_navigation_scope = _scoped_navigation_hosts(spec, step, out, view, site)
+    existing_visited_values = (existing_evidence.get("visited_urls"), last_run.get("visited_urls"),
+                               out.get("visited_urls"))
+    observed_navigation = _observed_navigation_urls(out, existing_visited_values, view.get("final_url"),
+                                                    navigation_scope, exact_navigation_scope)
+    visited_urls = _merge_navigation_provenance_urls(
+        existing_visited_values,
+        observed_navigation,
+        view.get("final_url"),
+        limit=None,
+    )
+    host_sample_urls: list[str] = []
+    for raw_hosts in (existing_evidence.get("visited_host_urls"), last_run.get("visited_host_urls"),
+                      out.get("visited_host_urls")):
+        if isinstance(raw_hosts, (list, tuple)):
+            for u in raw_hosts:
+                canon_u = _canonical_navigation_url(u)
+                if canon_u and canon_u not in host_sample_urls:
+                    host_sample_urls.append(canon_u)
+    operator_scope_violation_msg: str | None = None
+    if (visited_urls or host_sample_urls) and navigation_scope.get("operator_present"):
+        op_groups = navigation_scope.get("operator_groups") or []
+        all_checked = list(dict.fromkeys(visited_urls + host_sample_urls))
+        off_envelope_urls = [
+            url for url in all_checked
+            if not (op_groups and all(_navigation_host_in_scope(url, group, exact_hosts=exact_navigation_scope)
+                                      for group in op_groups))
+        ]
+        if off_envelope_urls:
+            evidence["operator_scope_violation_urls"] = off_envelope_urls
+            status = "failed"
+            output = None
+            operator_scope_violation_msg = (
+                f"observed navigation crossed operator_allowed_hosts: {', '.join(off_envelope_urls[:3])}"
+            )
+        off_set = set(off_envelope_urls)
+        visited_urls = [url for url in visited_urls if url not in off_set]
+    visited_urls = _cap_navigation_urls(visited_urls, view.get("final_url"), 50)
     if visited_urls:
         evidence["visited_urls"] = visited_urls
     if output is not None:
@@ -2789,17 +4270,37 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
                 if count >= PAGE_EVIDENCE_EXCERPT_MAX_ITEMS:
                     break
             evidence["evidence"] = entries
-        page_rows = answer_page_evidence_excerpts(output, view, allowed_host=site or step.site or view.get("final_url"))
-        if page_rows:
+        evidence_host = site or step.site or view.get("final_url")
+        page_rows = answer_page_evidence_excerpts(output, view, allowed_host=evidence_host)
+        download_rows = answer_download_evidence_excerpts(
+            output, view, allowed_host=evidence_host,
+            limit=max(0, PAGE_EVIDENCE_EXCERPT_MAX_ITEMS - len(page_rows)))
+        evidence_rows = page_rows + download_rows
+        if evidence_rows:
             entries = list(evidence.get("evidence") or [])
             seen_quotes = {(str(e.get("url") or ""), str(e.get("quote") or ""))
                            for e in entries if isinstance(e, dict)}
-            for row in page_rows:
+            for row in evidence_rows:
                 key = (row["url"], row["excerpt"])
                 if key in seen_quotes:
                     continue
                 seen_quotes.add(key)
-                entries.append({"label": "page excerpt", "quote": row["excerpt"], "value": None, "url": row["url"]})
+                label = "download excerpt" if row.get("source") == "download" else "page excerpt"
+                entries.append({"label": label, "quote": row["excerpt"], "value": None, "url": row["url"]})
+            evidence["evidence"] = entries
+        if deferred_text_rows:
+            entries = list(evidence.get("evidence") or [])
+            seen_quotes = {(str(e.get("url") or ""), str(e.get("quote") or ""))
+                           for e in entries if isinstance(e, dict)}
+            final_url = str(view.get("final_url") or "")
+            for row in deferred_text_rows:
+                key = (final_url, str(row.get("excerpt") or ""))
+                if not key[1] or key in seen_quotes:
+                    continue
+                seen_quotes.add(key)
+                entries.append({"label": "page excerpt", "quote": row["excerpt"], "value": None, "url": final_url})
+                if sum(1 for e in entries if isinstance(e, dict) and e.get("label") == "page excerpt") >= PAGE_EVIDENCE_EXCERPT_MAX_ITEMS:
+                    break
             evidence["evidence"] = entries
     requests, requests_overflow = _request_evidence(out)
     if requests:
@@ -2816,6 +4317,8 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
     if redirect_chain:
         evidence["redirect_chain"] = redirect_chain
     errors = _error_list(out.get("errors"))
+    if operator_scope_violation_msg and operator_scope_violation_msg not in errors:
+        errors.insert(0, operator_scope_violation_msg)
     if out.get("infra_error") and not any("infrastructure failure" in e or "INFRA_" in e for e in errors):
         detail = str(view.get("error") or "browser/worker infrastructure failure")
         errors.insert(0, f"infrastructure failure ({evidence['infra_kind']}): {detail}")
@@ -2828,7 +4331,9 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         overrun_error = "approval overrun: max_external_operations reached; further external writes were aborted"
         if overrun_error not in errors:
             errors.insert(0, overrun_error)
-    if bool(view.get("write_observed") or any(e.get("kind") == "http_write" for e in observed_side_effects(view))):
+    is_read_only_step = step.effect_class == "read_only"
+    side_effects = observed_side_effects(view, read_only=is_read_only_step)
+    if bool(view.get("write_observed") or any(e.get("kind") == "http_write" for e in side_effects)):
         evidence["write_observed"] = True
     identity = view.get("identity_evidence")
     if out.get("verified") and out.get("ok_run") and isinstance(identity, dict) and identity.get("bound"):
@@ -2864,26 +4369,28 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
     timing = out.get("timing_s")
     external = out.get("external")
 
-    return ExecutionReceipt(
+    receipt = ExecutionReceipt(
         task_id=step.id,
         site=site or step.site or "",
         task_kind=step.task_kind,
         effect_class=step.effect_class,
         status=status,
-        verified=bool(out.get("verified")),
+        verified=bool(out.get("verified")) and operator_scope_violation_msg is None,
         output=output,
         output_type=infer_output_type(output),
         final_url=view.get("final_url"),
         final_title=view.get("final_title"),
-        final_text=(str(view["final_text"])[:FINAL_TEXT_EXPORT_CHARS] if isinstance(view.get("final_text"), str) else None),
+        final_text=final_text_export,
         final_template=view.get("final_template") or view.get("shape_template"),
         mapped=bool((out.get("automap") or {}).get("mapped") or out.get("mapped")),
         session_id=view.get("session_id") or step.session_id,
         session_alive=bool(view.get("session_alive")),
-        side_effects=observed_side_effects(view),
+        side_effects=side_effects,
         script_actions=definite_script_actions(view),
         script_opaque_calls=opaque_script_calls(view),
         evidence=evidence,
+        record_identity=(dict(out["record_identity"]) if isinstance(out.get("record_identity"), dict)
+                         else dict(view["record_identity"]) if isinstance(view.get("record_identity"), dict) else None),
         reuse_tier=out.get("reuse") or out.get("reuse_tier"),
         llm_calls=float(out.get("llm_calls") or 0.0),
         usd=float(out.get("usd") or 0.0),
@@ -2892,3 +4399,6 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         errors=errors,
         external=external if isinstance(external, str) else None,
     )
+    if isinstance(view.get("final_text"), str):
+        receipt._raw_final_text = str(view["final_text"])
+    return receipt
