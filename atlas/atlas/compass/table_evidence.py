@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import unicodedata
 from dataclasses import dataclass
+from html import unescape
 
 from .pagedoc import Page, _concealed, squash
 from .pageweb import _placeholder_line
@@ -60,6 +61,9 @@ def _static_document(root) -> bool:
             continue
         if node.tag in {"script", "style", "iframe", "object", "embed"}:
             return False
+        # A shadow root can replace a sibling table without any script or CSS.
+        if node.tag == "template" and ("shadowrootmode" in node.attrib or "shadowroot" in node.attrib):
+            return False
         if node.tag == "link" and "stylesheet" in node.get("rel", "").lower().split():
             return False
         if node.tag == "meta" and node.get("http-equiv", "").strip().lower() == "refresh":
@@ -73,6 +77,7 @@ def _locally_concealed(node) -> bool:
     return (_concealed(node) or not _PRESENTATION_ATTRIBUTES.isdisjoint(node.attrib)
             or node.get("aria-hidden", "").strip().lower() == "true"
             or node.get("aria-busy", "").strip().lower() == "true"
+            or (node.tag == "details" and "name" in node.attrib)
             or (node.tag in {"details", "dialog"} and node.get("open") is None))
 
 
@@ -145,6 +150,9 @@ def _cell_text(cell) -> str | None:
     """
     value = squash(cell.text_content())
     if len(value) > _MAX_CELL_CHARS or not value.isprintable():
+        return None
+    # lxml leaves some HTML5 entities literal. Never infer what a second decoding would display.
+    if unescape(value) != value:
         return None
     # Reject invisible marks rather than stripping them and changing a key or disguising a placeholder.
     if any(unicodedata.category(ch).startswith("M") or ch in "\u115f\u1160\u2800\u3164\uffa0" for ch in value):

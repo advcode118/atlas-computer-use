@@ -216,12 +216,18 @@ def test_unverified_table_neither_answers_nor_teaches_a_plan(tmp_path, monkeypat
     '<body text="white" bgcolor="white">' + TABLE_HTML + "</body>",
     TABLE_HTML.replace("$14", "&#8203;"),
     TABLE_HTML.replace("$14", "Loading...&#8203;"),
+    TABLE_HTML.replace("$14", "&ZeroWidthSpace;"),
+    TABLE_HTML.replace("$14", "Loading...&ZeroWidthSpace;"),
+    TABLE_HTML.replace("$14", "$1&InvisibleTimes;4"),
     TABLE_HTML.replace("$14", "Loading...&#xfe0f;"),
     TABLE_HTML.replace("$14", "&#x2800;"),
     "<video controls>" + TABLE_HTML + "</video>",
     "<audio>" + TABLE_HTML + "</audio>",
     "<datalist>" + TABLE_HTML + "</datalist>",
     "<canvas>" + TABLE_HTML + "</canvas>",
+    '<div><template shadowrootmode="open">Green Widget: $15</template>' + TABLE_HTML + "</div>",
+    '<div><template shadowrootmode="closed"></template>' + TABLE_HTML + "</div>",
+    '<details name="g" open>Current</details><details name="g" open><summary>Old</summary>' + TABLE_HTML + "</details>",
 ])
 @pytest.mark.parametrize("warm", [False, True], ids=["direct", "implicit-replay"])
 def test_unseen_cell_content_falls_back_even_with_a_matching_layout(tmp_path, monkeypatch, body, warm):
