@@ -38,6 +38,14 @@ For future design work, require positive evidence of one unambiguous value,
 not just equal flattened strings or an expanding list of forbidden markup.
 The deadline guard rejects late answers but does not interrupt validation.
 
+Local test-only commit `6642b287` ran against unchanged `a19d5fc3` with Chromium
+and loopback HTTP: **39 passed, 5 failed**. The two false accepts above failed
+both without a layout and with a previously observed schema (four failures).
+The fifth was a safe abstention on a synchronously script-built table. Fixtures
+use exact displayed header case to exercise the intended validation, plus two
+separate label mismatch controls. These are development checks, not v12 tasks.
+All five failures remain ordinary assertions, not skips or expected failures.
+
 ## Decision log
 
 - Check weekly usage before Devin delegations; stop at 20% remaining or unknown.
