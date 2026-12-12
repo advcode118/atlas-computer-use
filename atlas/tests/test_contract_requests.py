@@ -29,7 +29,6 @@ class TwoAttemptWorld:
         monkeypatch.setattr(sg, "_code_of", lambda p: "CODE")
         for key in ("ATLAS_MATCH_BATCH", "ATLAS_SPEC", "ATLAS_SPEC_WRITE", "ATLAS_WRITES_PARALLEL", "ATLAS_LOOK"):
             monkeypatch.delenv(key, raising=False)
-        sg.PREMATCHED.clear()
         sg.BACKGROUND.clear()
         self.runs = list(runs)
         self.executed = 0
