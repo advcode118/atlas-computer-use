@@ -1,6 +1,6 @@
 # Compass v12: replay evaluation protocol
 
-Protocol only. No tasks have been authored, no run is authorized, and there is no result.
+Protocol only. No run is authorized, and there is no result.
 The question is whether reusing a column layout reduces calls on new wording and new
 targets **without accepting a wrong answer**. Exact repeats alone cannot meet this goal.
 
@@ -21,10 +21,14 @@ targets **without accepting a wrong answer**. Exact repeats alone cannot meet th
 
 ## Paired comparison
 
+The primary baseline is the same normal browsing agent with no Compass. For each
+Compass arm, count the full elapsed time, calls and cost from the original request
+through that same agent's fallback on unsure. Grade the final answer and log the
+Compass decision separately. Never compare a fast abstention to a completed task.
 Run the same frozen pilot with `ATLAS_PILOT_TABLE_REPLAY` set to `0` (disabled),
 `direct` (explicit lookups without schema reads or writes) and `1` (full replay).
-Keep ordinary program reuse enabled in all three arms. Also run Browser Use and
-Playwright MCP. Use `gpt-6.1-sol`, medium effort, no model fallback,
+Keep ordinary program reuse identical in all three arms. Also run Browser Use and
+Playwright MCP if budget permits. Use `gpt-6.1-sol`, medium effort, no model fallback,
 300 seconds per task. Rotate arm order by family; run sequentially. Isolate stores
 between arms and families. Within a family retain each pilot's store across **cold,
 exact, reworded, sibling**, in that order. Start each visit with fresh page data.
@@ -43,3 +47,15 @@ of reworded and sibling, require at least one useful table hit, no fewer passes 
 more wrong answers, and lower total model calls, cost and mean wall time versus
 **both** pilot controls. Report competitor comparisons separately under the v11 win criteria.
 Results describe this stratified sample, not arbitrary browser tasks.
+
+## Second-visit release gate
+
+For every tier, require no newly wrong tasks relative to baseline (a correction
+elsewhere cannot cancel a regression), and no loss of passes. For exact second
+visits require **both** baseline mean / full mean and baseline median / full
+median to be at least **3.0**, targeting **5.0**. Compare across the entire
+paired set, not just hits. Separately report the same ratios for full cold vs
+full exact; startup savings alone are not an improvement over normal browsing.
+Report the same metrics on the public families alone; local fixtures cannot
+substitute for a public-site win. Any wrong fixture answer vetoes promotion.
+Missing arms, unverified keys, missing proof or incomplete costs mean no promotion.
