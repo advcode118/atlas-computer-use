@@ -11,6 +11,7 @@ import pytest
 import uvicorn
 from render_fixture import render_fixture
 
+from atlas.compass.layout_store import LayoutStore
 from atlas.compass.memory_store import MemoryStore
 from atlas.compass.private_traces import PrivateTraces
 from atlas.compass.verified_e2e import _verified_visit, exercise
@@ -65,8 +66,11 @@ def catalog():
             thread.join(timeout=3)
 
 
-def tenant(tmp_path, token, url, **options):
-    return VerifiedTools(Layouts(), PrivateTraces(tenant_id(token), local=MemoryStore(tmp_path / "test.db")),
+def tenant(tmp_path, token, url, *, layouts=None, public_layouts=None, **options):
+    owner = tenant_id(token)
+    if layouts is None:
+        layouts = LayoutStore(str(tmp_path / "layouts.sqlite"), owner, public_layouts=public_layouts)
+    return VerifiedTools(layouts, PrivateTraces(owner, local=MemoryStore(tmp_path / "test.db")),
                          urls=frozenset({url}), allow_local=True, **options)
 
 
@@ -119,9 +123,41 @@ def test_disabled_replay_and_private_sessions(tmp_path, catalog):
         bob.close()
 
 
+def test_anonymous_layout_crosses_tenants_but_prices_and_receipts_do_not(tmp_path, monkeypatch):
+    url = "https://example.org/catalog"
+    catalog = {url: ("Name", "Price")}
+    alice = tenant(tmp_path, "first", url, replay=True, public_layouts=catalog)
+    bob = tenant(tmp_path, "second", url, replay=True, public_layouts=catalog)
+    prices = iter(("$11", "$12", "$13"))
+
+    def open_fixture(address, **kwargs):
+        assert address == url
+        return render_fixture(url, "<table><tr><th>Name</th><th>Price</th></tr>"
+                              f"<tr><td>Blue Widget</td><td>{next(prices)}</td></tr></table>")
+
+    monkeypatch.setattr("atlas.compass.verified_mcp.open_table_page", open_fixture)
+    goal = f"On {url}, what is the Price for Name = Blue Widget?"
+    try:
+        saved = alice.save_skill(goal)
+        assert saved["status"] == "saved"
+        assert bob.find_skill(url, "Price")["status"] == "unsure"
+        assert alice.run_skill(goal)["answer"] == "$12"
+        assert bob.find_skill(url, "Price")["key"] == "Name"
+        assert bob.get_trace(saved["trace_id"])["status"] == "unsure"
+        assert bob.run_skill(f"On {url}, find the Price for Blue Widget.")["answer"] == "$13"
+        shared = bob.get_site_map(url)["fields"]["Price"]
+        assert not shared["private"]
+        assert shared["serving"]["scope"] == "public"
+        for value in ("Blue Widget", "$11", "$12", "$13", tenant_id("first")):
+            assert value not in str(shared)
+    finally:
+        alice.close()
+        bob.close()
+
+
 def test_units_and_missing_rows_do_not_penalize_a_valid_layout(tmp_path, monkeypatch):
     url = "https://example.org/items"
-    tools = tenant(tmp_path, "first", url, replay=True)
+    tools = tenant(tmp_path, "first", url, layouts=Layouts(), replay=True)
     html = "<table><tr><th>Name</th><th>MW</th></tr><tr><td>Generator</td><td>2</td></tr></table>"
     page = render_fixture(url, html)
     monkeypatch.setattr("atlas.compass.verified_mcp.open_table_page", lambda *a, **kw: page)
