@@ -273,6 +273,44 @@ def test_check_scope_ports_are_significant_and_case_insensitive():
     assert check_scope({"start_url": "https://EVILupper-service.test:8080/x"}, scoped_port) is not None
 
 
+def test_validate_start_url_rejects_dangerous_schemes_and_credentials():
+    for url in (
+        "javascript:alert(1)",
+        "JavaScript:alert(1)",
+        "javascript://example.com/%0Aalert(1)",
+        "file:///tmp/x",
+        "FILE:///etc/passwd",
+        "file://localhost/etc/passwd",
+        "data:text/html,hello",
+        "DATA:text/plain,hi",
+        "data:text/html;base64,PGh0bWw+",
+    ):
+        assert "http or https" in (validate_start_url(url) or ""), url
+
+    for url in (
+        "https://user:secret@example.com/path",
+        "https://user@example.com/path",
+        "https://:secret@example.com/path",
+        "https://user:@example.com/path",
+        "https://@example.com/path",
+        "https://:@example.com/path",
+    ):
+        assert "credentials" in (validate_start_url(url) or ""), url
+
+    for url in (
+        "https://example.com/path",
+        "https://example.com/search?q=javascript:alert(1)",
+        "https://example.com/file/data.txt",
+        "https://example.com/path?email=a@b.com",
+        "HTTPS://Example.COM/Path",
+        "https://example.com:443/path",
+        "https://example.com/javascript:alert(1)",
+        "https://example.com?next=file:///etc/passwd",
+        "https://example.com?next=data:text/html,hello",
+    ):
+        assert validate_start_url(url) is None, url
+
+
 def test_host_normalization_matching_and_url_guard():
     assert normalize_host("HTTPS://WWW.ExampleService.TEST:443/path?q=1") == "www.exampleservice.test"
     assert normalize_host("exampleservice.test:8080") == "exampleservice.test:8080"
@@ -544,3 +582,68 @@ def test_mutate_actions_have_session_write_minimum_even_when_misdeclared_or_omit
 def test_click_on_the_ui_control_commit_labels_are_external_commits(text):
     assert external_commit_intent(text) is not None
     assert effective_effect_class(text, "read_only", "extract_value") == "external_commit"
+
+
+def test_a_novels_book_headings_are_not_a_booking():
+    assert not external_commit_intent("Use the headings Book the First, Book the Second, and Book the Third for the counts.")
+    assert external_commit_intent("Open the site and book the first available flight.")
+    assert external_commit_intent("Book the First class seat now.")
+    assert external_commit_intent("Book the first, whatever it costs.")
+
+
+# "Buy now" was already a purchase. "Book now" and "Pay now" are the same kind of button label
+# and must pause for approval. The match stays on the imperative; ordinary words and descriptions do not.
+@pytest.mark.parametrize("text", [
+    "Buy now",
+    "buy now",
+    "Book now",
+    "book now",
+    "Pay now",
+    "pay now",
+    "Please book now",
+    "Please pay now",
+    "Book now for Friday",
+    "Pay now for the tickets",
+    "Open the page and book now",
+    "Find the price and pay now",
+    "then book now",
+    "then pay now",
+    "Could you book now?",
+    "Could you pay now?",
+    "If the seat is free, book now",
+    "If the total is correct, pay now",
+    "Reserve now",
+])
+def test_short_buy_book_and_pay_now_labels_are_external_commits(text):
+    assert external_commit_intent(text) is not None, text
+    assert classify_effect(text, "read_only") == "external_commit"
+
+
+@pytest.mark.parametrize("text", [
+    "search",
+    "continue",
+    "click Continue",
+    "click Search",
+    "Search now",
+    "Continue now",
+    "continue reading",
+    "You can pay now",
+    "You can book now",
+    "pay attention to the due column",
+    "Read the book now",
+    "Open the book now",
+    "Select the book now and read the first page",
+    "Do not buy now",
+    "Do not book now",
+    "Do not pay now",
+    "don't pay now",
+    "never book now",
+    "Please do not pay now",
+    "Should I pay now?",
+    "Book now?",
+    "the pay now button is grey",
+    "Google Pay now supports cards",
+])
+def test_now_labels_do_not_block_ordinary_negated_or_non_imperative_wording(text):
+    assert external_commit_intent(text) is None, text
+    assert classify_effect(text, "read_only") == "read_only"
