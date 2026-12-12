@@ -18,8 +18,9 @@ from starlette.routing import Mount, Route
 from .connector import _blocked_url
 from .connector_server import RateLimiter, _http
 from .private_traces import PrivateTraces
-from .rendered_table import open_table_page, read_table
+from .rendered_table import open_table_page
 from .safety import external_commit_intent
+from .table_evidence import lookup_table, verified_headers
 from .table_query import parse_table_query
 
 
@@ -63,26 +64,36 @@ class VerifiedTools:
         if not headers and (mode == "skill" or query.key is None):
             return unsure("No current layout; specify the key explicitly.")
         key = query.key or headers[0]
-        if headers and headers[0].casefold() != key.casefold():
-            return unsure("Saved layout uses a different key.")
-        hit = read_table(query.url, key=key, value=query.value, field=query.field,
-                         expected_headers=headers, implicit_key=query.key is None, allow_local=self.allow_local)
-        verified = hit is not None and hit.headers[0].casefold() == key.casefold()
-        if headers:
-            self.layouts.record_check(query.url, query.field, headers, verified)
-        trace = self.traces.record(verified=verified, reused=bool(headers),
+        if headers and (headers[0] != key or query.field not in headers):
+            return unsure("Saved layout uses a different key or field.")
+        page = open_table_page(query.url, timeout_s=12, allow_local=self.allow_local)
+        hit = lookup_table(page, key=key, value=query.value, field=query.field, expected_headers=headers,
+                           implicit_key=query.key is None, exact_labels=True) if page else None
+        verified = hit is not None and hit.headers[0] == key
+        if headers and page:
+            # Missing rows and unreadable pages are not evidence against a shared layout.
+            observed = hit.headers if hit else verified_headers(page)
+            if verified or (observed is not None and observed != headers):
+                self.layouts.record_check(query.url, query.field, headers, verified)
+        status = "unsure"
+        if verified:
+            if mode == "save":
+                self.layouts.learn(query.url, query.field, hit.headers)
+                status = "saved"
+            else:
+                status = "answer"
+        trace = self.traces.record(status=status, reused=bool(headers),
                                    elapsed_ms=round((time.monotonic() - start) * 1000))
         if not verified:
             return {**unsure("Could not prove one visible row and field."), "trace_id": trace}
         if mode == "save":
-            self.layouts.learn(query.url, query.field, hit.headers)
             return {"status": "saved", "trace_id": trace, "replay_enabled": self.replay}
         self.answers += 1
         return {"status": "answer", "answer": hit.answer, "trace_id": trace,
                 "reused": bool(headers), "implicit_key": query.key is None,
                 "evidence": {"url": query.url, "source": "chromium-visible+accessibility",
                              "row_index": hit.row_index, "key": hit.headers[0], "value": query.value,
-                             "field": query.field, "displayed": hit.answer}}
+                             "field": hit.headers[hit.headers.index(query.field)], "displayed": hit.answer}}
 
     def run_task(self, goal: str) -> dict[str, Any]:
         """Read one live table: On URL, what is the FIELD for KEY = VALUE? Browse normally on unsure."""
@@ -95,7 +106,7 @@ class VerifiedTools:
     def find_skill(self, url: str, field: str) -> dict[str, Any]:
         """Find the first-column key for a saved URL and field. A hint, not evidence."""
         headers = self.layouts.lookup(url, field) if self._allowed(url) and self.replay else None
-        return {"status": "hint", "key": headers[0]} if headers else unsure("No enabled skill.")
+        return {"status": "hint", "key": headers[0]} if headers and field in headers else unsure("No enabled skill.")
 
     def run_skill(self, goal: str) -> dict[str, Any]:
         """Reopen a learned table: On URL, find the FIELD for VALUE. Never returns a cached price."""
@@ -166,8 +177,10 @@ class VerifiedTools:
 
     def close(self):
         self.sessions.clear()
-        self.layouts.close()
-        self.traces.close()
+        try:
+            self.layouts.close()
+        finally:
+            self.traces.close()
 
 
 def tenant_id(token: str) -> str:

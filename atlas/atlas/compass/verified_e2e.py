@@ -10,6 +10,17 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
 
+def _verified_visit(data: dict, tier: str, url: str, truth: str) -> bool:
+    proof = data.get("evidence") or {}
+    sibling = tier == "sibling"
+    return (data.get("status") == "answer" and data.get("answer") == truth
+            and proof.get("url") == url and proof.get("displayed") == truth
+            and proof.get("source") == "chromium-visible+accessibility"
+            and proof.get("key") == "Name" and proof.get("field") == "Price"
+            and proof.get("value") == ("Green Widget" if sibling else "Blue Widget")
+            and data.get("implicit_key") is sibling and data.get("reused") is (tier != "cold"))
+
+
 async def exercise(endpoint: str, token: str, url: str, expected: list[str]) -> list[dict]:
     host = urlsplit(endpoint)
     if host.scheme != "https" and not (host.scheme == "http" and host.hostname in {"127.0.0.1", "localhost"}):
@@ -36,12 +47,7 @@ async def exercise(endpoint: str, token: str, url: str, expected: list[str]) -> 
                 if tier == "save":
                     good = data.get("status") == "saved"
                 else:
-                    truth = next(truths)
-                    proof = data.get("evidence", {})
-                    good = (data.get("status") == "answer" and data.get("answer") == truth
-                            and proof.get("url") == url and proof.get("displayed") == truth
-                            and proof.get("source") == "chromium-visible+accessibility"
-                            and data.get("reused") is (tier != "cold"))
+                    good = _verified_visit(data, tier, url, next(truths))
                 results.append({"tier": tier, "seconds": round(seconds, 4), "passed": good and not response.is_error})
     return results
 

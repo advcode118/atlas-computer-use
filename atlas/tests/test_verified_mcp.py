@@ -9,10 +9,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import httpx
 import pytest
 import uvicorn
+from render_fixture import render_fixture
 
 from atlas.compass.memory_store import MemoryStore
 from atlas.compass.private_traces import PrivateTraces
-from atlas.compass.verified_e2e import exercise
+from atlas.compass.verified_e2e import _verified_visit, exercise
 from atlas.compass.verified_mcp import VerifiedTools, build_verified_app, tenant_id
 from atlas.compass.verified_server import configured_app
 
@@ -20,6 +21,7 @@ from atlas.compass.verified_server import configured_app
 class Layouts:
     def __init__(self):
         self.entries = {}
+        self.checks = []
 
     def learn(self, url, field, headers):
         self.entries[url, field] = headers
@@ -29,6 +31,7 @@ class Layouts:
 
     def record_check(self, url, field, headers, ok):
         assert self.lookup(url, field) == headers
+        self.checks.append(ok)
 
     def close(self):
         pass
@@ -99,6 +102,8 @@ def test_disabled_replay_and_private_sessions(tmp_path, catalog):
         goal = f"On {url}, what is the Price for Name = Blue Widget?"
         saved = alice.save_skill(goal)
         assert saved["status"] == "saved"
+        assert alice.get_trace(saved["trace_id"])["status"] == "saved"
+        assert alice.answers == 0
         assert alice.run_skill(goal)["status"] == "unsure"
         assert bob.run_skill(goal)["status"] == "unsure"
         assert bob.get_trace(saved["trace_id"])["status"] == "unsure"
@@ -112,6 +117,51 @@ def test_disabled_replay_and_private_sessions(tmp_path, catalog):
     finally:
         alice.close()
         bob.close()
+
+
+def test_units_and_missing_rows_do_not_penalize_a_valid_layout(tmp_path, monkeypatch):
+    url = "https://example.org/items"
+    tools = tenant(tmp_path, "first", url, replay=True)
+    html = "<table><tr><th>Name</th><th>MW</th></tr><tr><td>Generator</td><td>2</td></tr></table>"
+    page = render_fixture(url, html)
+    monkeypatch.setattr("atlas.compass.verified_mcp.open_table_page", lambda *a, **kw: page)
+    goal = f"On {url}, what is the MW for Name = Generator?"
+    try:
+        assert tools.run_task(goal.replace("MW", "mW"))["status"] == "unsure"
+        assert tools.save_skill(goal)["status"] == "saved"
+        assert tools.run_skill(goal)["evidence"]["field"] == "MW"
+        assert tools.run_skill(goal.replace("Generator", "Other"))["status"] == "unsure"
+        assert tools.layouts.checks == [True]
+        page = render_fixture(url, html.replace("MW", "mW"))
+        assert tools.run_skill(goal)["status"] == "unsure"
+        assert tools.layouts.checks == [True, False]
+    finally:
+        tools.close()
+
+
+def test_e2e_rejects_matching_price_from_the_wrong_row():
+    url = "https://example.org/items"
+    data = {"status": "answer", "answer": "$10", "reused": True, "implicit_key": True,
+            "evidence": {"source": "chromium-visible+accessibility", "field": "Price", "url": url,
+                         "key": "Name", "value": "Blue Widget", "displayed": "$10"}}
+    assert not _verified_visit(data, "sibling", url, "$10")
+    data["evidence"]["value"] = "Green Widget"
+    assert _verified_visit(data, "sibling", url, "$10")
+
+
+def test_receipt_cleanup_even_if_layout_close_fails(tmp_path, monkeypatch):
+    tools = tenant(tmp_path, "first", "https://example.org/")
+    closed = []
+    close = tools.traces.close
+
+    def fail():
+        raise RuntimeError("layout shutdown")
+
+    monkeypatch.setattr(tools.layouts, "close", fail)
+    monkeypatch.setattr(tools.traces, "close", lambda: (close(), closed.append(True)))
+    with pytest.raises(RuntimeError, match="layout shutdown"):
+        tools.close()
+    assert closed == [True]
 
 
 def test_auth_usage_and_independent_limits(tmp_path):

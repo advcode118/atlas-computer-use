@@ -30,14 +30,14 @@ def test_private_receipts_are_scoped_and_have_no_content_fields(tmp_path, hosted
 
     alice, bob = store("a" * 64), store("b" * 64)
     try:
-        key = alice.record(verified=True, reused=False, elapsed_ms=300)
+        key = alice.record(status="answer", reused=False, elapsed_ms=300)
         record = alice.get(key)
         assert record["status"] == "answer"
         assert set(record) == {"version", "source", "time", "status", "reused", "elapsed_ms", "model_calls", "usd"}
         assert bob.get(key) is None
         assert bob.get("../" + alice.prefix + key) is None
         with pytest.raises(TypeError):
-            alice.record(verified=False, reused=True, elapsed_ms=0, answer="private")
+            alice.record(status="unsure", reused=True, elapsed_ms=0, answer="private")
     finally:
         alice.close()
         bob.close()

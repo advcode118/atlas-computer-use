@@ -6,6 +6,7 @@ import re
 import secrets
 import time
 from contextlib import closing
+from typing import Literal
 
 from .memory_store import MemoryStore
 
@@ -23,11 +24,13 @@ class PrivateTraces:
         self.s3 = s3
         self.bucket = bucket
 
-    def record(self, *, verified: bool, reused: bool, elapsed_ms: int) -> str:
+    def record(self, *, status: Literal["answer", "saved", "unsure"], reused: bool, elapsed_ms: int) -> str:
+        if status not in ("answer", "saved", "unsure"):
+            raise ValueError("Unsupported receipt status")
         trace_id = secrets.token_hex(16)
         key = self.prefix + trace_id
         body = {"version": 1, "source": "chromium-table", "time": int(time.time()),
-                "status": "answer" if verified else "unsure", "reused": bool(reused),
+                "status": status, "reused": bool(reused),
                 "elapsed_ms": int(elapsed_ms), "model_calls": 0, "usd": 0}
         if self.local is not None:
             self.local.add_trace("rendered_read", body, trace_id=key)
