@@ -11,12 +11,15 @@ from mcp.client.streamable_http import streamable_http_client
 
 
 def _verified_visit(data: dict, tier: str, url: str, truth: str) -> bool:
-    proof = data.get("evidence") or {}
+    proof = data.get("evidence")
+    if not isinstance(proof, dict) or type(proof.get("row_index")) is not int:
+        return False
     sibling = tier == "sibling"
     return (data.get("status") == "answer" and data.get("answer") == truth
             and proof.get("url") == url and proof.get("displayed") == truth
             and proof.get("source") == "chromium-visible+accessibility"
             and proof.get("key") == "Name" and proof.get("field") == "Price"
+            and proof["row_index"] == (1 if sibling else 0)
             and proof.get("value") == ("Green Widget" if sibling else "Blue Widget")
             and data.get("implicit_key") is sibling and data.get("reused") is (tier != "cold"))
 
@@ -25,7 +28,7 @@ async def exercise(endpoint: str, token: str, url: str, expected: list[str]) -> 
     host = urlsplit(endpoint)
     if host.scheme != "https" and not (host.scheme == "http" and host.hostname in {"127.0.0.1", "localhost"}):
         raise ValueError("Use HTTPS outside loopback")
-    if len(expected) != 4 or not all(isinstance(x, str) and x for x in expected):
+    if not isinstance(expected, list) or len(expected) != 4 or not all(isinstance(x, str) and x.strip() for x in expected):
         raise ValueError("Supply independent expected prices for all four visits")
     base = f"On {url}, what is the Price for Name = Blue Widget?"
     visits = [

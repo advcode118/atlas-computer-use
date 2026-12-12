@@ -17,6 +17,8 @@ from .verified_mcp import VerifiedTools, build_verified_app, tenant_id
 
 
 def _accounts(env):
+    if "COMPASS_TOKEN_DIGESTS" in env and "COMPASS_MCP_TOKEN" in env:
+        raise ValueError("Configure only one bearer credential source")
     owners = set(env.get("COMPASS_TOKEN_DIGESTS", "").split())
     token = env.get("COMPASS_MCP_TOKEN")
     if token:

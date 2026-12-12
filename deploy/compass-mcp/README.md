@@ -13,6 +13,8 @@ manager. For multiple users, issue one random 32-byte token per user and instead
 set `COMPASS_TOKEN_DIGESTS` to space-separated SHA-256 hex digests of the exact
 UTF-8 tokens without `Bearer ` or a trailing newline. Removing a digest and
 restarting revokes access; rotating a token creates a new private namespace.
+Unset `COMPASS_MCP_TOKEN` on the server when using digests. Startup refuses
+both settings together, even if one is empty.
 
 Set `COMPASS_CATALOG` to JSON keyed by operator-approved, exact HTTPS URLs:
 
@@ -51,8 +53,9 @@ Only an `answer` with matching evidence is a verified result. Any other result
 or error requires normal browsing. No authenticated sites or form submissions.
 
 Replay defaults off. For isolated testing set `ATLAS_PILOT_TABLE_REPLAY=1` and
-use a controlled table with Name and Price columns, Blue Widget and Green Widget
-rows. Set `COMPASS_ENDPOINT` to the MCP URL, `COMPASS_FIXTURE_URL` to that page,
+use a controlled table with Name and Price columns. Its two data rows must be
+Blue Widget (index 0) then Green Widget (index 1), even when their prices match.
+Set `COMPASS_ENDPOINT` to the MCP URL, `COMPASS_FIXTURE_URL` to that page,
 `COMPASS_MCP_TOKEN` in the client's secret environment and `COMPASS_PRICES` to
 an independently known JSON array of four price strings for cold, exact, reworded
 and sibling visits. Run `python -m atlas.compass.verified_e2e` with a fresh layout

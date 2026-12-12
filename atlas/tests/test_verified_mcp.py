@@ -143,10 +143,28 @@ def test_e2e_rejects_matching_price_from_the_wrong_row():
     url = "https://example.org/items"
     data = {"status": "answer", "answer": "$10", "reused": True, "implicit_key": True,
             "evidence": {"source": "chromium-visible+accessibility", "field": "Price", "url": url,
-                         "key": "Name", "value": "Blue Widget", "displayed": "$10"}}
+                         "key": "Name", "value": "Blue Widget", "displayed": "$10", "row_index": 1}}
     assert not _verified_visit(data, "sibling", url, "$10")
     data["evidence"]["value"] = "Green Widget"
     assert _verified_visit(data, "sibling", url, "$10")
+    for invalid in (0, -1, None, True, 1.0, "1"):
+        data["evidence"]["row_index"] = invalid
+        assert not _verified_visit(data, "sibling", url, "$10")
+    data["evidence"].pop("row_index")
+    assert not _verified_visit(data, "sibling", url, "$10")
+
+
+@pytest.mark.parametrize("bad_prices", ["1234", dict.fromkeys("abcd", "$10"), None, ["$1", "$2", "$3", " "]])
+def test_expected_prices_must_be_a_four_price_array(bad_prices):
+    with pytest.raises(ValueError, match="independent expected prices"):
+        asyncio.run(exercise("http://127.0.0.1:1/mcp", "unused", "https://example.org/items", bad_prices))
+
+
+@pytest.mark.parametrize("digests", ["", tenant_id("another account")])
+def test_revoking_a_digest_cannot_leave_an_old_token_active(digests):
+    env = {"COMPASS_MCP_TOKEN": secrets.token_urlsafe(32), "COMPASS_TOKEN_DIGESTS": digests}
+    with pytest.raises(ValueError, match="only one bearer credential source"):
+        configured_app(env, layout_factory=Layouts)
 
 
 def test_receipt_cleanup_even_if_layout_close_fails(tmp_path, monkeypatch):

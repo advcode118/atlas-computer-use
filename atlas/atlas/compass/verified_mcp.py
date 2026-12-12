@@ -92,7 +92,8 @@ class VerifiedTools:
         return {"status": "answer", "answer": hit.answer, "trace_id": trace,
                 "reused": bool(headers), "implicit_key": query.key is None,
                 "evidence": {"url": query.url, "source": "chromium-visible+accessibility",
-                             "row_index": hit.row_index, "key": hit.headers[0], "value": query.value,
+                             "row_index": hit.row_index, "key": hit.headers[0],
+                             "value": page.rendered_rows[hit.row_index + 1][0],
                              "field": hit.headers[hit.headers.index(query.field)], "displayed": hit.answer}}
 
     def run_task(self, goal: str) -> dict[str, Any]:
