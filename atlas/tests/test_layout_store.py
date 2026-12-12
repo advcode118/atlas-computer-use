@@ -3,6 +3,7 @@ import json
 import sqlite3
 import sys
 import types
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -11,7 +12,7 @@ from atlas.compass.layout_store import LAYOUT_TTL_SECONDS, LayoutStore
 
 URL = "https://data.example.com/catalog/table"
 HEADERS = ("id", "name", "price")
-NEW_HEADERS = ("id", "name", "sale_price")
+NEW_HEADERS = ("id", "name", "sale_price", "price")
 
 
 @pytest.fixture
@@ -21,17 +22,56 @@ def clock(monkeypatch):
     return value
 
 
-def test_lookup_keys_exact_url_and_casefolded_field(tmp_path):
+def test_lookup_keys_exact_url_and_field(tmp_path):
     store = LayoutStore(str(tmp_path / "layouts.db"), "tenant-a")
-    store.learn(URL, "Price", HEADERS)
+    store.learn(URL, "price", HEADERS)
 
     assert store.lookup(URL, "price") == HEADERS
-    assert store.lookup(URL, "PRICE") == HEADERS
+    assert store.lookup(URL, "PRICE") is None
     assert store.lookup(URL + "/", "price") is None
     assert store.lookup(URL + "?page=1", "price") is None
     assert store.lookup(URL, "other") is None
     assert store.site_map(URL)["fields"]["price"]["serving"]["key_header"] == "id"
     store.close()
+
+
+def test_exact_units_do_not_share_layouts_or_trust(tmp_path):
+    path = str(tmp_path / "layouts.db")
+    headers = ("Name", "MW")
+    first = LayoutStore(path, "tenant-a", public_layouts={URL: headers})
+    second = LayoutStore(path, "tenant-b", public_layouts={URL: headers})
+    try:
+        first.learn(URL, "MW", headers)
+        assert second.lookup(URL, "MW") is None
+        first.record_check(URL, "MW", headers, True)
+        assert second.lookup(URL, "MW") == headers
+        assert second.lookup(URL, "mW") is None
+        with pytest.raises(ValueError, match="exactly match"):
+            second.record_check(URL, "mW", headers, False)
+        second.learn(URL, "mW", ("Name", "mW"))
+        assert second.lookup(URL, "mW") == ("Name", "mW")
+        assert first.lookup(URL, "mW") is None
+        assert second.site_map(URL)["fields"]["MW"]["serving"]["failures"] == 0
+    finally:
+        first.close()
+        second.close()
+
+
+def test_concurrent_checks_retire_the_shared_layout(tmp_path):
+    path = str(tmp_path / "layouts.db")
+    stores = [LayoutStore(path, f"tenant-{i}", public_layouts={URL: HEADERS}) for i in range(4)]
+    try:
+        stores[0].learn(URL, "price", HEADERS)
+        stores[0].record_check(URL, "price", HEADERS, True)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            checks = [pool.submit(store.record_check, URL, "price", HEADERS, False) for store in stores[1:]]
+            for check in checks:
+                check.result()
+        assert stores[1].lookup(URL, "price") is None
+        assert stores[1].site_map(URL)["fields"]["price"]["public"][0]["failures"] == 3
+    finally:
+        for store in stores:
+            store.close()
 
 
 def test_tenant_namespaces_are_isolated(tmp_path):
@@ -246,13 +286,13 @@ def test_unapproved_exact_url_or_schema_defaults_to_tenant_only(tmp_path):
     first.record_check(URL, "price", NEW_HEADERS, True)
     first.learn(URL + "?page=2", "price", HEADERS)
     first.record_check(URL + "?page=2", "price", HEADERS, True)
-    first.learn(URL, "other", HEADERS)
-    first.record_check(URL, "other", HEADERS, True)
+    first.learn(URL, "name", HEADERS)
+    first.record_check(URL, "name", HEADERS, True)
 
     second = LayoutStore(path, "tenant-b", public_layouts=allowlist)
     assert second.lookup(URL, "price") is None
     assert second.lookup(URL + "?page=2", "price") is None
-    assert second.lookup(URL, "other") is None
+    assert second.lookup(URL, "name") is None
     first.close()
     second.close()
 
@@ -263,6 +303,7 @@ def test_unapproved_exact_url_or_schema_defaults_to_tenant_only(tmp_path):
         {(URL, "price", HEADERS)},
         [{"url": URL, "field": "price", "headers": HEADERS}],
         {URL: {"price": HEADERS}},
+        {URL: HEADERS},
         {(URL, "price"): HEADERS},
         {URL: [{"field": "price", "headers": HEADERS}]},
     ],
@@ -301,6 +342,7 @@ def test_unsafe_or_personal_urls_are_never_publicly_shared(tmp_path, shared_url)
 
     assert first.lookup(shared_url, "price") == HEADERS  # private memory still works
     assert second.lookup(shared_url, "price") is None
+    assert shared_url.encode() not in (tmp_path / "layouts.db").read_bytes()
     first.close()
     second.close()
 
@@ -345,7 +387,7 @@ def test_public_failures_are_independent_of_private_rows_and_retire_shared_hint(
 
 def test_site_map_is_metadata_only_and_reports_provenance(tmp_path):
     store = LayoutStore(str(tmp_path / "layouts.db"), "tenant-a")
-    store.learn(URL, "Price", HEADERS)
+    store.learn(URL, "price", HEADERS)
     store.record_check(URL, "price", HEADERS, True)
     result = store.site_map(URL)
 
@@ -446,6 +488,7 @@ def test_postgres_url_uses_psycopg_and_parameterized_queries(tmp_path, monkeypat
 
     store = LayoutStore("postgresql://layouts.example.invalid/db", "tenant-a")
     assert store.lookup(URL, "price") is None
+    store.learn(URL, "price", HEADERS)
     store.close()
 
     assert connect_args[0][0] == "postgresql://layouts.example.invalid/db"
@@ -456,3 +499,4 @@ def test_postgres_url_uses_psycopg_and_parameterized_queries(tmp_path, monkeypat
     assert all("%s" in sql for sql, params in select_calls if params)
     assert all("tenant-a" not in sql for sql, _params in select_calls)
     assert any("tenant-a" in params for _sql, params in select_calls)
+    assert any("pg_advisory_xact_lock" in sql for sql, _ in select_calls)

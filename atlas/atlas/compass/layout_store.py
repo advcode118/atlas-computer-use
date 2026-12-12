@@ -8,7 +8,7 @@ SQLite path (``":memory:"`` and ``sqlite:///...`` are also accepted) or a ``post
 
 A layout is only an ordered tuple of column headers.  The first header is the key column.  The
 store never accepts or stores page HTML/text, row values, row key values, answers, cookies, or
-credentials.  Layouts are keyed by the exact URL string (no canonicalization) and the casefolded
+credentials.  Layouts are keyed by a digest of the exact URL and the case-sensitive
 field name.  ``owner`` is the tenant namespace and must be a stable pseudonymous identifier chosen
 by the server.  It must never be a raw user token, session token, or API key; obvious token forms
 are rejected, but the server remains responsible for supplying a pseudonymous id.
@@ -19,7 +19,7 @@ Tenant privacy and public hints
 ``learn`` locally, independently execute/verify, then report the outcome.  ``record_check(...,
 ok=True)`` has a stronger contract: the caller asserts that it independently re-verified those
 exact headers on that exact URL.  Only that positive independent check can create or refresh a
-public layout, and only when the administrator allowlist contains that exact URL, casefolded field,
+public layout, and only when the administrator allowlist contains that exact URL, field,
 and exact header tuple.  The public row has an empty owner and carries no tenant identifier.  If
 either test fails, the memory remains tenant-only by default.
 
@@ -32,12 +32,12 @@ canonical forms are::
     [{"url": url, "field": field, "headers": headers}, ...]
     {url: {field: headers}}
     {(url, field): headers}
+    {url: headers}  # every non-key field in the approved ordered schema
 
 Entries outside these forms are configuration errors and raise ``ValueError``.  Even an exact
 allowlist match is not shared when the URL is not suitable for anonymous shared storage: public
-HTTP(S) host only, no userinfo, no private/localhost IP literal, no email-like path or parameter,
-and no query or fragment parameter that looks like a token, secret, session, signature, credential,
-or personal identifier.  That screen is deliberately conservative but cannot prove that a URL is
+HTTPS host only, no userinfo, no private/localhost IP literal, no email-like path,
+query or fragment. That screen is deliberately conservative but cannot prove that a URL is
 impersonal; administrators must only approve stable generic pages, never account, user, or
 row-instance URLs.
 
@@ -62,7 +62,7 @@ check.
         "generated_at": epoch_seconds,
         "ttl_seconds": LAYOUT_TTL_SECONDS,
         "fields": {
-            casefolded_field: {
+            exact_field: {
                 "serving": metadata_or_none,
                 "private": [newest_version_metadata, ...],
                 "public": [newest_version_metadata, ...],
@@ -87,7 +87,7 @@ from collections.abc import Iterable, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qsl, unquote, urlsplit
+from urllib.parse import unquote, urlsplit
 
 LAYOUT_TTL_SECONDS = 30 * 24 * 60 * 60
 MAX_CONSECUTIVE_FAILURES = 3
@@ -119,34 +119,6 @@ _SECRET_OWNER_PREFIXES = (
     "ghp_",
     "github_pat_",
     "pat_",
-)
-_SENSITIVE_EXACT_NAMES = {
-    "auth",
-    "authorization",
-    "account",
-    "accountid",
-    "code",
-    "credential",
-    "credentials",
-    "email",
-    "key",
-    "state",
-    "uid",
-    "user",
-    "userid",
-    "username",
-}
-_SENSITIVE_NAME_PARTS = (
-    "apikey",
-    "auth",
-    "credential",
-    "jwt",
-    "passwd",
-    "password",
-    "secret",
-    "session",
-    "signature",
-    "token",
 )
 _PRIVATE_HOST_SUFFIXES = (
     ".arpa",
@@ -187,7 +159,7 @@ def _now() -> float:
     return time.time()
 
 
-def _validate_url(url: str) -> str:
+def _url_key(url: str) -> str:
     if not isinstance(url, str):
         raise TypeError("url must be a string")
     if not url or len(url) > _MAX_URL_CHARS or _WHITESPACE.search(url) or _CONTROL.search(url):
@@ -198,7 +170,8 @@ def _validate_url(url: str) -> str:
         raise ValueError("url is not parseable") from exc
     if not parts.scheme:
         raise ValueError("url must be absolute")
-    return url
+    # Even private URLs can contain credentials. Never persist their raw bytes.
+    return hashlib.sha256(url.encode("utf-8")).hexdigest()
 
 
 def _validate_field(field: str) -> str:
@@ -206,10 +179,9 @@ def _validate_field(field: str) -> str:
         raise TypeError("field must be a string")
     if field != field.strip():
         raise ValueError("field must be trimmed")
-    normalized = field.casefold()
-    if not normalized or len(normalized) > _MAX_FIELD_CHARS or _CONTROL.search(normalized):
+    if not field or len(field) > _MAX_FIELD_CHARS or _CONTROL.search(field):
         raise ValueError("field must be a non-empty string of at most 200 characters")
-    return normalized
+    return field
 
 
 def _validate_headers(headers: tuple[str, ...]) -> tuple[str, ...]:
@@ -219,8 +191,8 @@ def _validate_headers(headers: tuple[str, ...]) -> tuple[str, ...]:
         values = tuple(headers)
     except TypeError as exc:
         raise TypeError("headers must be a tuple of header strings") from exc
-    if not values or len(values) > _MAX_HEADERS:
-        raise ValueError("headers must contain between 1 and 100 entries")
+    if not 2 <= len(values) <= _MAX_HEADERS:
+        raise ValueError("headers must contain between 2 and 100 entries")
     for header in values:
         if not isinstance(header, str):
             raise TypeError("every header must be a string")
@@ -230,6 +202,8 @@ def _validate_headers(headers: tuple[str, ...]) -> tuple[str, ...]:
             raise ValueError("headers must be at most 120 characters without control characters")
         if _URL_HEADER.search(header) or _HTML_TAG.search(header):
             raise ValueError("headers are schema labels, not URLs or raw page data")
+    if len({label.casefold() for label in values}) != len(values):
+        raise ValueError("ambiguous column labels")
     return values
 
 
@@ -264,18 +238,13 @@ def _score(successes: int, failures: int) -> float:
     return (successes + 1) / (successes + failures + 2)
 
 
-def _sensitive_parameter(name: str) -> bool:
-    normalized = re.sub(r"[^a-z0-9]", "", name.casefold())
-    return normalized in _SENSITIVE_EXACT_NAMES or any(part in normalized for part in _SENSITIVE_NAME_PARTS)
-
-
 def _share_safe_url(url: str) -> bool:
     """Conservative host/parameter screen for rows that can cross tenant boundaries."""
     try:
         parts = urlsplit(url)
     except ValueError:
         return False
-    if parts.scheme.casefold() not in {"http", "https"} or not parts.netloc or not parts.hostname:
+    if parts.scheme != "https" or not parts.hostname or parts.query or parts.fragment:
         return False
     if parts.username is not None or parts.password is not None:
         return False
@@ -290,20 +259,7 @@ def _share_safe_url(url: str) -> bool:
         is_ip = False
     if not is_ip and "." not in host:
         return False
-    decoded = unquote(url)
-    if _EMAIL.search(decoded):
-        return False
-    parameter_texts = [parts.query]
-    if "=" in parts.fragment:
-        parameter_texts.append(parts.fragment)
-    for text in parameter_texts:
-        try:
-            parameters = parse_qsl(text, keep_blank_values=True)
-        except ValueError:
-            return False
-        if any(_sensitive_parameter(name) for name, _value in parameters):
-            return False
-    return True
+    return not _EMAIL.search(unquote(url))
 
 
 class _SQLiteBackend:
@@ -318,6 +274,9 @@ class _SQLiteBackend:
             target.parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(target, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
+
+    def lock_layout(self, url: str, field: str) -> None:
+        self.conn.execute("BEGIN IMMEDIATE")
 
     def execute(self, sql: str, params: tuple[Any, ...] = ()):
         return self.conn.execute(sql, params)
@@ -340,6 +299,11 @@ class _PostgresBackend:
         except ImportError as exc:
             raise RuntimeError("postgres layout storage requires psycopg 3") from exc
         self.conn = psycopg.connect(database, row_factory=dict_row)
+
+    def lock_layout(self, url: str, field: str) -> None:
+        # Serialize across owners because their checks can update the same public
+        # version. Row-level locks alone cannot protect the first version insert.
+        self.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (url + ":" + field,))
 
     @staticmethod
     def _sql(sql: str) -> str:
@@ -392,12 +356,12 @@ class LayoutStore:
             raise
 
     def lookup(self, url: str, field: str) -> tuple[str, ...] | None:
-        """Return fresh active headers for an exact URL and casefolded field, or ``None``.
+        """Return fresh active headers for an exact URL and field, or ``None``.
 
         A fresh private version is preferred because it is tenant-specific.  A fresh anonymous
         public version is the fallback.  Stale, superseded, and retired versions never serve.
         """
-        url = _validate_url(url)
+        url = _url_key(url)
         field = _validate_field(field)
         now = _now()
         with self._lock, self._transaction():
@@ -424,6 +388,7 @@ class LayoutStore:
         now = _now()
         fresh_until = now + LAYOUT_TTL_SECONDS
         with self._lock, self._transaction():
+            self._backend.lock_layout(url, field)
             current = self._active_row(_PRIVATE, self._owner, url, field)
             if current is not None and current["schema_hash"] == _schema_hash(headers):
                 self._execute(
@@ -463,6 +428,7 @@ class LayoutStore:
         now = _now()
         schema_hash = _schema_hash(headers)
         with self._lock, self._transaction():
+            self._backend.lock_layout(url, field)
             private = self._active_row(_PRIVATE, self._owner, url, field)
             private_matches = private is not None and private["schema_hash"] == schema_hash
             public = self._active_row(_PUBLIC, _PUBLIC_OWNER, url, field)
@@ -490,14 +456,14 @@ class LayoutStore:
         tenants are not read.  The public rows have no owner.  See the module docstring for the
         exact shape.
         """
-        url = _validate_url(url)
+        url_key = _url_key(url)
         now = _now()
         with self._lock, self._transaction():
             rows = self._execute(
                 """SELECT * FROM compass_layout_versions
                    WHERE url = ? AND ((scope = ? AND owner = ?) OR scope = ?)
                    ORDER BY field ASC, version DESC""",
-                (url, _PRIVATE, self._owner, _PUBLIC),
+                (url_key, _PRIVATE, self._owner, _PUBLIC),
             ).fetchall()
         rows = [row for row in rows if row["scope"] == _PRIVATE or self._public_row_visible(row)]
         fields: dict[str, Any] = {}
@@ -536,10 +502,14 @@ class LayoutStore:
 
     @staticmethod
     def _clean_key(url: str, field: str, headers: tuple[str, ...]) -> tuple[str, str, tuple[str, ...]]:
-        return _validate_url(url), _validate_field(field), _validate_headers(headers)
+        field = _validate_field(field)
+        headers = _validate_headers(headers)
+        if field not in headers[1:]:
+            raise ValueError("field must exactly match a non-key column")
+        return _url_key(url), field, headers
 
     def _is_publicly_allowed(self, url: str, field: str, headers: tuple[str, ...]) -> bool:
-        return (url, field, headers) in self._public_layouts and _share_safe_url(url)
+        return (url, field, headers) in self._public_layouts
 
     def _public_row_visible(self, row: Any) -> bool:
         return self._is_publicly_allowed(str(row["url"]), str(row["field"]), _row_headers(row))
@@ -772,7 +742,9 @@ def _normalise_allowlist(public_layouts: object) -> frozenset[tuple[str, str, tu
 
     def add(url: object, field: object, headers: object) -> None:
         try:
-            entries.add((_validate_url(url), _validate_field(field), _validate_headers(headers)))
+            entry = LayoutStore._clean_key(url, field, headers)
+            if _share_safe_url(url) and not any(_EMAIL.search(label) for label in entry[2]):
+                entries.add(entry)
         except (TypeError, ValueError) as exc:
             raise ValueError("invalid public layout approval") from exc
 
@@ -817,6 +789,10 @@ def _normalise_allowlist(public_layouts: object) -> frozenset[tuple[str, str, tu
                         add(key, field, headers["headers"])
                     else:
                         add(key, field, headers)
+                continue
+            if isinstance(value, (tuple, list)) and all(isinstance(label, str) for label in value):
+                for field in _validate_headers(value)[1:]:
+                    add(key, field, value)
                 continue
             if isinstance(value, Iterable) and not isinstance(value, (str, bytes)):
                 for item in value:
