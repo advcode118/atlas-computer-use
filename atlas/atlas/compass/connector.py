@@ -1,7 +1,7 @@
 """Browser sessions and skill replay for the Compass connector.
 
-The client's model decides what to do. This module never calls a model. A skill run
-returns an answer only when the live page still satisfies the skill's check.
+The client's model decides what to do. A skill can navigate to a fresh page,
+but only a separate live verifier may answer. This module never calls a model.
 """
 from __future__ import annotations
 
@@ -25,7 +25,6 @@ TEXT_CAP = 20000
 NAME_CAP = 80
 MAX_NODES = 40
 _SLOT = re.compile(r"\{\{([A-Za-z][A-Za-z0-9_]*)\}\}")
-_SELECTOR = re.compile(r"^[A-Za-z0-9_#.\[\]=\"'\-\s,>*:+()]+$")
 # A group that itself contains a quantifier, then is quantified again: (a+)+ and the like.
 _NESTED_QUANTIFIER = re.compile(r"\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)(?:[+*?]|\{)")
 _SIDE = re.compile(
@@ -75,7 +74,8 @@ def _landmarks(snap: dict) -> list[str]:
 
 
 def _check_route(snap: dict, route: str, expected: list[str]) -> None:
-    if snap.get("url") != route or volatility(route, snap.get("text", "")) == "high":
+    context = (snap.get("title") or "") + "\n" + (snap.get("text") or "")
+    if snap.get("url") != route or volatility(route, context) == "high":
         raise ValueError("changed or volatile route; browse normally")
     current = _landmarks(snap)
     if not expected or current != expected:
@@ -438,29 +438,32 @@ class Connector:
         site = _host(snap["url"])
         if not site or not name or not steps:
             return {"ok": False, "error": "name, steps, and an open page are required"}
-        if volatility(snap["url"], snap.get("text", "")) == "high":
+        if volatility(snap["url"], (snap.get("title") or "") + "\n" + (snap.get("text") or "")) == "high":
             return {"ok": False, "error": "volatile pages require normal browsing"}
         fields = {
             "goto": ("url",), "click": ("role", "name"), "type": ("role", "name", "text"),
-            "select": ("role", "name", "option"), "wait": ("text",), "count": ("selector",),
-            "read_text": ("role", "name"), "read_match": ("pattern",),
+            "select": ("role", "name", "option"), "wait": ("text",),
         }
         prepared = []
-        for step in steps:
-            if not isinstance(step, dict) or step.get("op") not in fields:
+        for index, step in enumerate(steps):
+            if not isinstance(step, dict) or not isinstance(step.get("op"), str):
                 return {"ok": False, "error": "a step op is not allowed"}
             op = step["op"]
+            # Older clients send a final extractor. Keep only its navigation
+            # prefix; neither the selector nor a literal pattern is a skill.
+            if index == len(steps) - 1 and op in {"read_match", "read_text", "count"}:
+                break
+            if op not in fields or any(not isinstance(step[k], str) for k in fields[op] if k in step):
+                return {"ok": False, "error": "expected navigation steps only"}
             if op == "goto" and (prepared or _host(step.get("url", "")) != site
                                  or volatility(step.get("url", "")) == "high"):
                 return {"ok": False, "error": "a skill needs one stable same-site route"}
             if op in {"type", "select", "wait"} and not _SLOT.fullmatch(str(step.get("option" if op == "select" else "text", ""))):
                 return {"ok": False, "error": "provide live values through named inputs"}
-            if step.get("nth") or any(not isinstance(step[k], str) for k in fields[op] if k in step):
+            if step.get("nth"):
                 return {"ok": False, "error": "use unique role and label landmarks"}
-            if op == "read_match" and re.search(r"\d|[$\u00a3\u20ac]", step.get("pattern", "")):
-                return {"ok": False, "error": "literal prices and numbers are not skill steps"}
             prepared.append({"op": op, **{k: step[k] for k in fields[op] if k in step}})
-        if prepared[0]["op"] != "goto":
+        if not prepared or prepared[0]["op"] != "goto":
             return {"ok": False, "error": "the first step must name a route"}
         marks = _landmarks(snap)
         saved = self.store.save_skill(
@@ -474,13 +477,14 @@ class Connector:
             content_hash=content_hash(repr(prepared)),
             skill_id=skill_id or None,
         )
-        return {"ok": True, "skill_id": saved["skill_id"], "version": saved["version"], "site": site}
+        return {"ok": True, "skill_id": saved["skill_id"], "version": saved["version"], "site": site,
+                "navigation_only": True}
 
     def find_skill(self, site: str, intent: str) -> dict[str, Any]:
         return {"ok": True, "skills": self.store.find_skills(_site_key(site), intent)}
 
     def run_skill(self, skill_id: str, inputs: dict[str, str]) -> dict[str, Any]:
-        """Replay steps on a fresh page. Unsure beats a remembered answer."""
+        """Hand off a live session, never a verified answer, after navigation."""
         record = self.store.skill(skill_id)
         if record is None:
             return {"ok": False, "error": "unknown skill"}
@@ -490,48 +494,28 @@ class Connector:
                 return {"ok": False, "error": f"missing input {item.get('name')}"}
         session_id = ""
         try:
-            first = ""
-            for step in record["steps"]:
-                if step.get("op") == "goto":
-                    first = render_template(str(step.get("url") or ""), values)
-                    break
-            if not first:
-                return self._unsure(record, "the skill has no page to open", "")
+            steps = record["steps"]
+            if (not steps or steps[0].get("op") != "goto"
+                    or any(step.get("op") not in {"click", "type", "select", "wait"} for step in steps[1:])):
+                return self._unsure(record, "re-learn as a navigation-only skill", "")
+            first = render_template(steps[0]["url"], values)
             blocked = _blocked_url(first)
             if blocked:
                 return self._unsure(record, blocked, "")
             marks = record["check"].get("landmarks")
             if not marks or _host(first) != record["site"] or volatility(first) == "high":
                 return self._unsure(record, "need a stable route and fresh navigation landmarks", "")
+            self._sweep()
             session_id = self.pages.open(first)
-            answer, kind = self._replay(session_id, record["steps"], values, first, marks)
+            self._replay(session_id, steps[1:], values, first, marks)
             snap = self.pages.snapshot(session_id)
             _check_route(snap, first, marks)
-            landed = _blocked_url(snap.get("url") or "")
-            if landed:
-                return self._unsure(record, landed, snap.get("url") or "")
-            page_text = snap.get("text") or ""
-            page_hash = content_hash(page_text)
-            if kind != "count" and answer is not None and _equals_input(answer, values):
-                answer = None
-            if answer is None or not _grounded(answer, page_text, kind):
-                self.store.note_skill_check(skill_id, "unsure", page_hash)
-                self.store.save_map(
-                    site=record["site"], url=snap["url"], body={"title": snap.get("title") or "", "names": []},
-                    content_hash=page_hash, provenance=provenance(),
-                )
-                return self._unsure(record, "the live page did not contain the checked answer", snap["url"], page_text)
-            self.store.note_skill_check(skill_id, "pass", page_hash)
-            trace_id = self.store.add_trace("skill_run", {
-                "skill_id": skill_id, "version": record["version"], "url": snap["url"], "answer": answer,
-            })
-            excerpt = _excerpt(page_text, answer)
-            return {
-                "ok": True, "status": "answer", "answer": answer, "skill_id": skill_id,
-                "version": record["version"], "trace_id": trace_id,
-                "evidence": {"url": snap["url"], "excerpt": excerpt},
-                "stale": False,
-            }
+            self.store.note_skill_check(skill_id, "pass", "")
+            trace_id = self.store.add_trace("navigation", {"skill_id": skill_id, "version": record["version"]})
+            handoff, session_id = session_id, ""
+            return {"ok": True, "status": "unsure", "skill_id": skill_id, "version": record["version"],
+                    "session_id": handoff, "trace_id": trace_id,
+                    "reason": "Navigation only. Verify the answer by browsing the live session."}
         except Exception as exc:  # noqa: BLE001
             return self._unsure(record, _short(exc), "")
         finally:
@@ -559,9 +543,7 @@ class Connector:
         return found
 
     def _replay(self, session_id: str, steps: list[dict[str, Any]], values: dict[str, str],
-                route: str, landmarks: list[str]) -> tuple[str | None, str]:
-        answer: str | None = None
-        kind = ""
+                route: str, landmarks: list[str]) -> None:
         for step in steps:
             op = step.get("op")
             snap = self.pages.snapshot(session_id)
@@ -571,13 +553,7 @@ class Connector:
                 label = render_template(step.get("name", ""), values)
                 if landmarks.count(content_hash(f"{role}\0{label}")) != 1:
                     raise ValueError("ambiguous navigation landmark")
-            if op == "goto":
-                url = render_template(str(step.get("url") or ""), values)
-                blocked = _blocked_url(url)
-                if blocked:
-                    raise PermissionError(blocked)
-                self.pages.goto(session_id, url)
-            elif op == "click":
+            if op == "click":
                 name = render_template(str(step.get("name") or ""), values)
                 blocked = _blocked_control(name)
                 if blocked:
@@ -597,29 +573,8 @@ class Connector:
                 )
             elif op == "wait":
                 self.pages.wait_text(session_id, render_template(str(step.get("text") or ""), values))
-            elif op == "count":
-                selector = str(step.get("selector") or "")
-                if not _SELECTOR.fullmatch(selector):
-                    raise ValueError("selector is not a plain CSS selector")
-                answer = str(self.pages.count(session_id, selector))
-                kind = "count"
-            elif op == "read_text":
-                kind = "text"
-                answer = self.pages.read_role(
-                    session_id, str(step.get("role") or "heading"),
-                    render_template(str(step.get("name") or ""), values),
-                )
-            elif op == "read_match":
-                kind = "text"
-                pattern = render_template(str(step.get("pattern") or ""), {k: re.escape(v) for k, v in values.items()})
-                compiled = compile_step_pattern(pattern)
-                text = self.pages.snapshot(session_id).get("text") or ""
-                matches = compiled.finditer(text)
-                found = next(matches, None)
-                answer = None if found is None or next(matches, None) else _match_value(found, values)
             else:
                 raise ValueError("step op is not allowed")
-        return answer, kind
 
     def _unsure(self, record: dict[str, Any], reason: str, url: str, page_text: str = "") -> dict[str, Any]:
         self.store.note_skill_check(record["skill_id"], "unsure", content_hash(page_text) if page_text else "")
@@ -656,42 +611,6 @@ class Connector:
     def _ref(self, session_id: str, ref: str) -> dict[str, Any] | None:
         with self._lock:
             return dict(self._refs.get(session_id, {}).get(ref) or {}) or None
-
-
-def _equals_input(answer: str, values: dict[str, str]) -> bool:
-    """True when the text is just a slot value, including one wrapped in regex punctuation."""
-    folded = " ".join(answer.split()).casefold()
-    if not folded:
-        return False
-    for raw in values.values():
-        candidate = " ".join(str(raw).split()).casefold()
-        plain = " ".join(re.sub(r"[^\w]+", " ", candidate).split())
-        if folded == candidate or (plain and folded == plain):
-            return True
-    return False
-
-
-def _match_value(found: re.Match[str], values: dict[str, str]) -> str | None:
-    """Use the last capture that is not a slot. A match of the slot itself is not an answer."""
-    groups = [" ".join(group.split()) for group in found.groups() if group and group.strip()]
-    if not groups:
-        whole = " ".join(found.group(0).split())
-        return None if _equals_input(whole, values) else whole
-    for group in reversed(groups):
-        if not _equals_input(group, values):
-            return group
-    return None
-
-
-def _grounded(answer: str, page_text: str, kind: str) -> bool:
-    """A counted answer is the live count. Any other answer must be written on the page."""
-    folded = " ".join(answer.split())
-    if not folded or not page_text.strip():
-        return False
-    if kind == "count":
-        return folded.isdigit()
-    hay = " ".join(page_text.split())
-    return folded in hay
 
 
 def _excerpt(page_text: str, answer: str) -> str:

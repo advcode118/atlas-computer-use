@@ -1,6 +1,7 @@
 """One read-only Chromium visit. Cache the browser process, never the document or answer."""
 from __future__ import annotations
 
+import re
 import time
 from urllib.parse import urlsplit
 
@@ -14,7 +15,9 @@ from .volatility import volatility
 _READ = r"""() => {
   if (!document.body || document.readyState !== 'complete' ||
       document.querySelectorAll('table').length !== 1 ||
-      document.querySelector('dialog[open],[aria-modal=true],[role=dialog],[aria-busy=true],iframe,[style],style') ||
+      document.querySelector('dialog[open],[aria-modal=true],[role=dialog],[aria-busy=true],iframe,[style],style,' +
+                             'script,noscript,svg,math,template,canvas,img,input,button,textarea,select,object,embed,video,audio') ||
+      document.adoptedStyleSheets.length || document.styleSheets.length ||
       document.getAnimations().length) return null;
   const table = document.querySelector('table');
   // The table contract is native HTML with ordinary inline formatting only.
@@ -30,7 +33,8 @@ _READ = r"""() => {
   if (table.rows.length > 5001 || table.querySelectorAll('td,th').length > 30000) return null;
   const visible = document.body.innerText;
   if (visible.length > 300000) return null;
-  if ([...document.querySelectorAll('*')].some(el => el.shadowRoot)) return null;
+  if ([...document.querySelectorAll('*')].some(el => el.shadowRoot ||
+      el.getAttributeNames().some(n => n.startsWith('on')))) return null;
   const rows = [];
   for (const row of table.rows) {
     const cells = [];
@@ -57,7 +61,7 @@ _READ = r"""() => {
     }
     rows.push(cells);
   }
-  return {rows, visible, url: location.href};
+  return {rows, visible, title: document.title, url: location.href};
 }"""
 
 
@@ -120,11 +124,13 @@ def capture_table(tab, response, url: str) -> Page | None:
     if mime != "text/html":
         return None
     source = response.text()
-    if len(source) > 2_000_000:
+    # Check original markup before any noscript stripping or DOM serialization.
+    # Foreign content can change parser modes; a script can also remove itself.
+    if len(source) > 2_000_000 or re.search(r"<(?:script|noscript|svg|math|template)\b", source, re.I):
         return None
     sample = tab.evaluate(_READ)
     if (not sample or sample["url"] != url or len(sample["rows"]) < 2
-            or volatility(url, sample["visible"]) == "high"):
+            or volatility(url, sample["title"] + "\n" + sample["visible"]) == "high"):
         return None
     rows = tuple(tuple(squash(cell) for cell in row) for row in sample["rows"])
     if _accessible_rows(tab) != rows or tab.evaluate(_READ) != sample:

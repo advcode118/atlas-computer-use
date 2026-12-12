@@ -196,6 +196,25 @@ def test_partial_layout_change_relearns_without_returning_or_sharing_a_price(tmp
         tools.close()
 
 
+@pytest.mark.parametrize("extra", ["Current Price", "Currency", "Unit", "PriceUSD"])
+def test_semantic_drift_never_relearns_a_superseded_value(tmp_path, monkeypatch, extra):
+    url = "https://example.org/catalog"
+    tools = tenant(tmp_path, "drift", url, replay=True)
+    goal = f"On {url}, what is the Price for Name = Blue Widget?"
+    html = "<table><tr><th>Name</th><th>Price</th></tr><tr><td>Blue Widget</td><td>$12</td></tr></table>"
+    monkeypatch.setattr("atlas.compass.verified_mcp.open_table_page", lambda *a, **kw: render_fixture(url, html))
+    try:
+        assert tools.save_skill(goal)["status"] == "saved"
+        assert tools.run_skill(goal)["answer"] == "$12"
+        html = html.replace("Price</th>", f"Price</th><th>{extra}</th>").replace("$12</td>", "$12</td><td>$29</td>")
+        for _ in range(2):
+            assert tools.run_skill(goal)["status"] == "unsure"
+        assert tools.layouts.lookup(url, "Price") == ("Name", "Price")
+        assert tools.save_skill(goal)["status"] == "unsure"
+    finally:
+        tools.close()
+
+
 def test_e2e_rejects_matching_price_from_the_wrong_row():
     url = "https://example.org/items"
     data = {"status": "answer", "answer": "$10", "reused": True, "implicit_key": True,

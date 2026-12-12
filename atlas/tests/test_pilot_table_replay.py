@@ -350,6 +350,20 @@ def test_personalisation_disables_both_layout_and_legacy_program_paths(tmp_path,
     assert result.metadata["volatility"] == "high"
 
 
+def test_unparsed_goal_never_uses_legacy_positional_answer(tmp_path, monkeypatch):
+    install_live_table(monkeypatch, TABLE_HTML.replace("Blue Widget", "Red Widget").replace(
+        "Green Widget", "Blue Widget").replace("$14", "$99"))
+    complete, state = fake_cold_complete()
+    pilot = enabled_pilot(tmp_path, complete, solvers=1)
+    goal = f"Check {URL} and give the Price of Blue Widget"
+    pilot.programs.save(pilot.programs.key(goal, False), {
+        "program": "def solve(web):\n    return {'answer': web.get(url).tables[0].rows[0][1]}",
+        "answer": {"answer": "$12"},
+    })
+    monkeypatch.setattr(pilot, "_replay", lambda *a: pytest.fail("ran positional answer program"))
+    assert_cold_fallback(pilot.run(goal), state)
+
+
 def test_a_stale_ordered_schema_does_not_hit(tmp_path, monkeypatch):
     live = install_live_table(monkeypatch)
     complete, state = fake_cold_complete()

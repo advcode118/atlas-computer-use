@@ -24,7 +24,9 @@ _MAX_DATA_ROWS = 5_000
 _MAX_TOTAL_CELLS = 30_000
 _MAX_TABLE_TEXT_CHARS = 200_000
 _PRICE = re.compile(r"(?:[$\u00a3\u20ac]|[A-Z]{3} )?[0-9]+(?:[.,][0-9]{2})?")
-_STALE = re.compile(r"\b(?:obsolete|stale|expired|superseded|outdated|previous|old price|was|discontinued)\b", re.I)
+_STALE = re.compile(r"\b(?:obsolete|stale|expired|superseded|outdated|previous|old|was|discontinued|"
+                    r"archived?|historical|replaced|withdrawn|former|corrected)\b", re.I)
+_DESCRIPTORS = {"brand", "color", "colour", "model", "stock"}
 
 # Phrasing markup whose text preserves the cell's inline reading order. Anything
 # richer is outside the plain-table contract and is treated as uncertain.
@@ -246,7 +248,7 @@ def verified_headers(page: Page) -> tuple[str, ...] | None:
         return None
     if page.asked != page.url or page.hops or not page.rendered or not page.rendered_rows:
         return None
-    if volatility(page.url, page.text) == "high":
+    if volatility(page.url, page.title + "\n" + page.text) == "high":
         return None
     if len(page.html) > _MAX_HTML_CHARS:
         return None
@@ -282,6 +284,35 @@ def verified_headers(page: Page) -> tuple[str, ...] | None:
     return headers
 
 
+def _plain_binding(page: Page, key: int, field: int, index: int, implicit: bool) -> bool:
+    """Require a self-contained table, not a value whose meaning depends on other content."""
+    headers, *rows = page.rendered_rows
+    row = rows[index]
+    if page.title or _STALE.search(page.text):
+        return False
+    if squash(page.text) != squash(" ".join(" ".join(r) for r in page.rendered_rows)):
+        return False
+    # Only descriptive extra columns may coexist with this binding. An unknown
+    # column can change the units or supersede the requested field.
+    for column, label in enumerate(headers):
+        if column not in (key, field) and label.casefold() not in _DESCRIPTORS:
+            return False
+    target = unicodedata.normalize("NFKC", row[key]).casefold()
+    for other_index, other in enumerate(rows):
+        if other_index != index and any(unicodedata.normalize("NFKC", v).casefold() == target
+                                        for v in (other if implicit else (other[key],))):
+            return False
+    table = next(page._root.iter("table"))
+    cells = _direct_cells(list(table.iter("tr"))[index + 1])
+    if any(len(cells[i]) for i in (key, field)):
+        return False
+    answer = row[field]
+    if (any(unicodedata.category(c) == "Sc" or c.isdigit() for c in answer)
+            or re.search(r"price|pricing|cost|amount|fee|fare|msrp|\brate\b", headers[field], re.I)):
+        return bool(_PRICE.fullmatch(answer))
+    return True
+
+
 def lookup_table(page: Page, *, key: str, value: str, field: str,
                  expected_headers: tuple[str, ...] | None = None, implicit_key: bool = False,
                  exact_labels: bool = False) -> TableHit | None:
@@ -315,19 +346,8 @@ def lookup_table(page: Page, *, key: str, value: str, field: str,
     answer = row[field_column]
     if not answer or _placeholder_line(answer):
         return None
-    if exact_labels:
-        if _STALE.search(page.title + "\n" + page.text):
-            return None
-        if re.search(r"\b(?:price|cost|amount)\b", field_text, re.I):
-            # One money literal, not a flattened correction, range or promotion.
-            if not _PRICE.fullmatch(answer):
-                return None
-            table = next(page._root.iter("table"))
-            cell = _direct_cells(list(table.iter("tr"))[row_index + 1])[field_column]
-            if sum(any(c.isdigit() for c in text) for text in cell.itertext()) != 1:
-                return None
-            if squash(page.text) != squash(" ".join(" ".join(r) for r in page.rendered_rows)):
-                return None
+    if exact_labels and not _plain_binding(page, key_column, field_column, row_index, implicit_key):
+        return None
     return TableHit(headers=headers, row_index=row_index, answer=answer)
 
 

@@ -1,12 +1,12 @@
-"""The code pilot: solve a web task by writing one small program, then repeat visits just run it again.
+"""The code pilot: solve a web task by writing one small program.
 
 First visit: the pages named in the goal are opened at once. Two solvers work at the same time without seeing each
 other; each reads what was opened, opens more with code, and ends with ``solve(web)``, a program that opens the pages
 and computes the answer from them. The answer is given only when both agree; a disagreement is settled by re-reading
 the goal and the pages, and if it cannot be settled there is no answer.
 
-Repeat visit: the saved program opens the live pages again and computes the answer again, with no model call. If it
-fails or its answer changed, the task is solved afresh with the old program as a hint.
+Repeat visit: solve afresh unless a navigation-only table layout can bind the live answer.
+Legacy exact programs cannot prove which item a positional read returned.
 
 Opt in with ``Pilot(table_replay=True)`` or ``ATLAS_PILOT_TABLE_REPLAY=1`` to read simple tables directly.
 For example, "On https://example.org/items, what is the Price for Name = Blue Widget?" can teach the
@@ -36,7 +36,7 @@ from urllib.parse import urlsplit
 from .. import llm
 from . import progrun
 from .models import CompassResult
-from .pageweb import BrowserThread, Page, Web, registrable, squash
+from .pageweb import BrowserThread, Page, Web, squash
 from .progworker import plain
 from .rendered_table import open_table_page
 from .safety import external_commit_intent
@@ -405,87 +405,45 @@ class Pilot:
         suspicious = "" if commit_approved else external_commit_intent(goal) or ""
         key = self.programs.key(goal, commit_approved)
         saved = self.programs.load(key) if plan_reuse else None
-        if saved and saved.get("stop"):
+        if isinstance(saved, dict) and saved.get("stop"):
             notes["plan_reuse"] = "hit"
             notes["replay_outcome"] = "no_program"
             return self._result("approval_required", None, saved["stop"], [], meter, started, notes)
         urls = goal_urls(goal)
         risk = max((volatility(url) for url in urls), key=("low", "medium", "high").index, default="high")
         notes["volatility"] = risk
-        # An old exact program runs before the first look and carries an answer.
-        # Never let it preempt a navigation-only visit or a volatile route.
-        navigation_only = risk == "high" or parse_table_query(goal) is not None
-        if navigation_only:
-            saved = None
-        hint = ""
-        seed: Solver | None = None
-        if saved:
-            replay = self._replay(goal, saved, commit_approved, deadline, bool(suspicious))
-            notes["replay"] = {"seconds": round(replay.seconds, 3), "error": replay.error[:300]}
-            # A note only: the same checks as before still decide the status and the answer.
-            if any(volatility(p.url, p.text) == "high" for p in replay.pages):
-                replay.has_value = False
-                replay.error = "volatile page requires normal browsing"
-                navigation_only = True
-            if replay.has_value and not replay.error and not differing(plain(replay.value), saved["answer"]):
-                notes["plan_reuse"] = "hit"
-                notes["replay_outcome"] = "hit"
-                return self._result("completed", plain(replay.value), None, replay.pages, meter, started, notes)
-            notes["plan_reuse"] = "stale"
-            hint = ("\n\nA program that answered this before no longer gives the same result:\n"
-                    f"```python\n{saved['program']}\n```")
-            if replay.has_value and not replay.error:
-                notes["replay_outcome"] = "answer_changed"
-                seed = Solver("replay", program=saved["program"], answer=plain(replay.value), pages=replay.pages)
-            else:
-                notes["replay_outcome"] = "replay_failed"
-        else:
-            notes["plan_reuse"] = "miss" if plan_reuse else "disabled"
-            notes["replay_outcome"] = "no_program"
+        # Even an unchanged answer can come from a different row. Do not run
+        # legacy programs or include them in the fresh solvers' prompts.
+        notes["plan_reuse"] = "miss" if plan_reuse else "disabled"
+        notes["replay_outcome"] = "no_program"
 
         cache: dict = {}
         first = self._first_look(goal, commit_approved, deadline, cache)
         notes["first_look_s"] = round(time.monotonic() - started, 2)
-        if any(volatility(p.url, p.text) == "high" for p in first):
+        if any(volatility(p.url, p.title + "\n" + p.text) == "high" for p in first):
             notes["volatility"] = "high"
-            navigation_only = True
         if (self.table_lookup and notes["volatility"] != "high"
-                and not (saved or suspicious or commit_approved) and len(first) == 1):
+                and not (suspicious or commit_approved) and len(first) == 1):
             answer = self._table_answer(goal, first[0], deadline, notes, reuse=plan_reuse and self.table_replay)
             if answer is not None:
                 return self._result("completed", {"answer": answer}, None, first, meter, started, notes)
-        sites = {registrable(urlsplit(p.url).hostname or "") for p in first}
-        for record in self.programs.for_sites(sites, key) if plan_reuse and not navigation_only else ():
-            hint += (f"\n\nA program that worked on this site for another question ({record['goal'][:300]!r}):\n"
-                     f"```python\n{record['program'][:3500]}\n```")
         room = max(5000, 36000 // max(1, len(first)))
         opening = (f"Question:\n{goal}\n\nPages already opened (opening them again costs nothing):\n"
-                   + ("\n\n".join(digest(p, goal, room) for p in first) or "(none could be opened)") + hint)
+                   + ("\n\n".join(digest(p, goal, room) for p in first) or "(none could be opened)"))
         if suspicious:
             meter.read_only = True
             opening += MAY_NEED_APPROVAL.format(why=suspicious)
 
-        team = [Solver(chr(65 + i)) for i in range(self.solvers - (1 if seed else 0))]
+        team = [Solver(chr(65 + i)) for i in range(self.solvers)]
         self._together([(self._solve, s, goal, opening, commit_approved, deadline, cache, meter) for s in team], HEAD_START_S)
-        if seed:
-            team.append(seed)
         notes["solvers"] = [_summary(s) for s in team]
         winner, why = self._agree(team, goal, opening, commit_approved, deadline, cache, meter, notes)
         pages = _unique([*first, *(p for s in team for p in s.pages)])
         if winner is None:
             status = "approval_required" if why.startswith("APPROVAL_REQUIRED") else "abstained"
             if plan_reuse and status == "approval_required":  # stopping is always safe to repeat
-                self.programs.save(key, {"version": VERSION, "goal": goal, "stop": why, "saved_at": time.time()})
+                self.programs.save(key, {"version": VERSION, "stop": why, "saved_at": time.time()})
             return self._result(status, None, why, pages, meter, started, notes)
-        if plan_reuse and not navigation_only and not any(volatility(p.url, p.text) == "high" for p in pages):
-            self.programs.save(key, {
-                "version": VERSION, "goal": goal, "program": winner.program, "answer": winner.answer,
-                "urls": list(dict.fromkeys(p.asked for p in _unique([*first, *winner.pages]))),
-                "wait_for": {p.asked: p.wait_for for p in _unique([*first, *winner.pages]) if p.wait_for},
-                "needs_browser": sorted({p.asked for p in _unique([*first, *winner.pages]) if p.rendered}),
-                "sites": sorted(sites | {registrable(urlsplit(p.url).hostname or "") for p in winner.pages}),
-                "saved_at": time.time()})
-            notes["plan_save"] = "saved"
         return self._result("completed", winner.answer, None, pages, meter, started, notes)
 
     def _table_answer(self, goal: str, page: Page, deadline: float, notes: dict, *, reuse: bool) -> str | None:

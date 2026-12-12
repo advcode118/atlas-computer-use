@@ -264,7 +264,8 @@ def test_two_agreeing_solvers_complete(pilot_server, tmp_path):
     assert result.result == {"answer": "Alpha"}
     assert state["calls"] == 2
     assert result.leaf_llm_calls == 2
-    assert result.metadata["plan_save"] == "saved"
+    assert "plan_save" not in result.metadata
+    assert not list(Programs(tmp_path).root.glob("*.json"))
 
 
 def test_no_reuse_solves_without_writing_a_program(pilot_server, tmp_path):
@@ -460,7 +461,7 @@ def test_suspicious_wording_turns_every_page_action_off():
 # ---------------------------------------------------------------------- repeat visits
 
 
-def test_second_run_reuses_the_program_with_zero_model_calls_and_reopens_live(pilot_server, tmp_path):
+def test_second_run_reopens_live_and_solves_afresh_without_landmarks(pilot_server, tmp_path):
     correct = reader_program(pilot_server.url)
     complete, state = fake_complete(lambda _messages, _n: fenced(correct))
     pilot = pilot_for(tmp_path, complete)
@@ -473,9 +474,9 @@ def test_second_run_reuses_the_program_with_zero_model_calls_and_reopens_live(pi
     second = pilot.run(goal, max_time_s=40)
     assert second.status == "completed"
     assert second.result == {"answer": "Alpha"}
-    assert second.metadata["plan_reuse"] == "hit"
-    assert state["calls"] == 2
-    assert second.leaf_llm_calls == 0
+    assert second.metadata["plan_reuse"] == "miss"
+    assert state["calls"] == 4
+    assert second.leaf_llm_calls == 2
     assert get_hits(pilot_server.server) == hits_after_first + 1
 
 
@@ -671,64 +672,18 @@ def _idle_get(self, url, render=False, wait_for=""):
     return None
 
 
-def _replay_run(monkeypatch, fake_run):
+@pytest.mark.parametrize("path", ["docs", "warm", "feed"])
+def test_legacy_program_never_runs_or_seeds_a_solver(monkeypatch, tmp_path, path):
     monkeypatch.setattr(Web, "get", _idle_get)
-    monkeypatch.setattr(progrun, "run", fake_run)
-
-
-def test_replay_error_records_replay_failed(monkeypatch, tmp_path):
-    def fake_run(*_args, **_kwargs):
-        out = progrun.Run()
-        out.error = "NameError: missing at line 2"
-        out.seconds = 0.01
-        return out
-
-    _replay_run(monkeypatch, fake_run)
-    goal = "Open http://127.0.0.1:9/warm and return the answer shown"
+    monkeypatch.setattr(progrun, "run", lambda *a, **kw: pytest.fail("ran old program"))
+    monkeypatch.setattr(Programs, "for_sites", lambda *a: pytest.fail("exposed old solver hints"))
+    goal = f"Open http://127.0.0.1:9/{path} and return the answer shown"
     pilot = Pilot(programs=_remember(tmp_path, goal, {"answer": "Alpha"}), complete=_refuse_model)
     result = pilot.run(goal, max_time_s=5)
-    assert result.metadata["replay_outcome"] == "replay_failed"
-    assert result.metadata["plan_reuse"] == "stale"
+    assert result.metadata["replay_outcome"] == "no_program"
+    assert result.metadata["plan_reuse"] == "miss"
     assert result.status == "abstained"
     assert result.result is None
-    assert result.leaf_llm_calls == 0
-
-
-def test_changed_replay_answer_records_answer_changed(monkeypatch, tmp_path):
-    def fake_run(*_args, **_kwargs):
-        out = progrun.Run()
-        out.has_value = True
-        out.value = {"answer": "Beta"}
-        out.seconds = 0.01
-        return out
-
-    _replay_run(monkeypatch, fake_run)
-    goal = "Open http://127.0.0.1:9/warm and return the answer shown"
-    pilot = Pilot(programs=_remember(tmp_path, goal, {"answer": "Alpha"}), complete=_refuse_model)
-    result = pilot.run(goal, max_time_s=5)
-    assert result.metadata["replay_outcome"] == "answer_changed"
-    assert result.metadata["plan_reuse"] == "stale"
-    assert result.status == "abstained"
-    assert result.result is None
-    assert result.leaf_llm_calls == 0
-
-
-def test_matching_replay_records_hit(monkeypatch, tmp_path):
-    def fake_run(*_args, **_kwargs):
-        out = progrun.Run()
-        out.has_value = True
-        out.value = {"answer": "Alpha"}
-        out.seconds = 0.01
-        return out
-
-    _replay_run(monkeypatch, fake_run)
-    goal = "Open http://127.0.0.1:9/warm and return the answer shown"
-    pilot = Pilot(programs=_remember(tmp_path, goal, {"answer": "Alpha"}), complete=_refuse_model)
-    result = pilot.run(goal, max_time_s=30)
-    assert result.metadata["replay_outcome"] == "hit"
-    assert result.metadata["plan_reuse"] == "hit"
-    assert result.status == "completed"
-    assert result.result == {"answer": "Alpha"}
     assert result.leaf_llm_calls == 0
 
 
@@ -757,7 +712,7 @@ def test_changed_page_that_breaks_the_program_is_solved_afresh(pilot_server, tmp
     assert second.status == "completed"
     assert second.result == {"answer": "Beta"}
     assert second.result["answer"] != "Alpha"
-    assert second.metadata["plan_reuse"] == "stale"
+    assert second.metadata["plan_reuse"] == "miss"
     assert fresh_state["calls"] == 2
 
 
@@ -791,7 +746,7 @@ def test_changed_answer_is_never_the_old_answer_and_is_solved_afresh(pilot_serve
     assert second.status == "completed"
     assert second.result == {"answer": "Beta"}
     assert second.result != first.result
-    assert second.metadata["plan_reuse"] == "stale"
+    assert second.metadata["plan_reuse"] == "miss"
     assert fresh_state["calls"] >= 1
 
 

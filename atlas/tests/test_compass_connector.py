@@ -124,7 +124,7 @@ def test_a_skill_keeps_history_and_a_reworded_question_finds_it(tmp_path):
     store.close()
 
 
-def test_run_skill_answers_a_sibling_and_says_unsure_when_the_page_is_empty(tmp_path):
+def test_sibling_navigation_hands_off_a_live_session_without_an_answer(tmp_path):
     connector, _pages, store = _connector(tmp_path)
     opened = connector.session_open("https://quotes.toscrape.com/tag/friendship/")
     assert opened["ok"] is True
@@ -140,15 +140,17 @@ def test_run_skill_answers_a_sibling_and_says_unsure_when_the_page_is_empty(tmp_
         ],
     )
     sibling = connector.run_skill(saved["skill_id"], {"tag": "simile"})
-    assert sibling["status"] == "answer"
-    assert sibling["answer"] == "3"
-    assert "simile" in sibling["evidence"]["excerpt"]
+    assert sibling["status"] == "unsure" and "answer" not in sibling
+    assert saved["navigation_only"]
+    sid = sibling["session_id"]
+    assert connector.page_read(sid)["url"] == "https://quotes.toscrape.com/tag/simile/"
+    assert connector.page_act(sid, "close")["closed"]
     missed = connector.run_skill(saved["skill_id"], {"tag": "empty"})
     assert missed["status"] == "unsure"
     assert "answer" not in missed
-    assert store.skill(saved["skill_id"])["stale"] is True
+    assert store.skill(saved["skill_id"])["steps"] == [{"op": "goto", "url": "https://quotes.toscrape.com/tag/{{tag}}/"}]
     trace = connector.trace_get(sibling["trace_id"])
-    assert trace["ok"] is True and trace["body"]["answer"] == "3"
+    assert trace["ok"] is True and "answer" not in trace["body"]
 
 
 def test_replay_checks_landmarks_and_live_personalisation_before_read(tmp_path):
@@ -163,7 +165,7 @@ def test_replay_checks_landmarks_and_live_personalisation_before_read(tmp_path):
     assert "$99" not in json.dumps(store.skill(saved["skill_id"]))
     original = pages.snapshot
     original_count = pages.count
-    assert connector.run_skill(saved["skill_id"], {})["answer"] == "5"
+    assert connector.run_skill(saved["skill_id"], {})["session_id"]
 
     def forbidden_count(*args):
         raise AssertionError("must not read a drifted page")
@@ -179,6 +181,26 @@ def test_replay_checks_landmarks_and_live_personalisation_before_read(tmp_path):
         assert result["status"] == "unsure" and reason in result["reason"]
         assert "answer" not in result
     pages.count = original_count
+
+
+@pytest.mark.parametrize("decoy", ["Blue Widget $10 $25", "Blue Widget 500 $25", "Blue Widget $10",
+                                   "Blue Widget $1 Red Widget $25"])
+def test_unchanged_controls_cannot_prove_an_extracted_value(tmp_path, decoy):
+    connector, pages, store = _connector(tmp_path)
+    url = "https://example.org/catalog"
+    opened = connector.session_open(url)
+    steps = [{"op": "goto", "url": url}, {"op": "read_match", "pattern": r"{{item}}\s+(\S+)"}]
+    saved = connector.save_skill(session_id=opened["session_id"], name="lookup", intent="find item",
+                                 inputs=[{"name": "item"}], steps=steps)
+    snapshot = pages.snapshot
+    pages.snapshot = lambda session_id: {**snapshot(session_id), "text": decoy}
+    result = connector.run_skill(saved["skill_id"], {"item": "Blue Widget"})
+    assert result["status"] == "unsure" and "answer" not in result
+    record = store.skill(saved["skill_id"])
+    assert record["steps"] == steps[:1]
+    legacy = store.save_skill(site=record["site"], name="legacy", intent="find item", inputs=record["inputs"],
+                              steps=steps, check=record["check"], provenance={}, content_hash="old")
+    assert connector.run_skill(legacy["skill_id"], {"item": "Blue Widget"})["status"] == "unsure"
 
 
 def test_a_purchase_control_is_not_clicked(tmp_path):
@@ -354,7 +376,7 @@ def test_run_skill_does_not_echo_an_input_missing_from_the_page(tmp_path):
     assert secret not in json.dumps(match_result)
 
 
-def test_a_live_count_is_an_answer_when_the_page_has_text(tmp_path):
+def test_a_selector_count_is_not_a_verified_answer(tmp_path):
     connector, _pages, _store = _connector(tmp_path)
     opened = connector.session_open("https://quotes.toscrape.com/")
     saved = connector.save_skill(
@@ -366,11 +388,9 @@ def test_a_live_count_is_an_answer_when_the_page_has_text(tmp_path):
         ],
     )
     counted = connector.run_skill(saved["skill_id"], {"tag": "other"})
-    assert counted["status"] == "answer"
-    assert counted["answer"] == "0"
+    assert counted["status"] == "unsure" and "answer" not in counted
     same_digits = connector.run_skill(saved["skill_id"], {"tag": "0"})
-    assert same_digits["status"] == "answer"
-    assert same_digits["answer"] == "0"
+    assert same_digits["status"] == "unsure" and "answer" not in same_digits
 
 
 def test_a_nested_quantifier_is_refused_and_a_page_pattern_is_kept():
@@ -514,7 +534,7 @@ def test_a_slot_is_not_the_answer_and_a_zero_count_is_unsure(tmp_path):
         ],
     )
     counted = connector.run_skill(saved["skill_id"], {"tag": "simile"})
-    assert counted["status"] == "answer" and counted["answer"] == "3"
+    assert counted["status"] == "unsure" and "answer" not in counted
     echo = connector.save_skill(
         session_id=opened["session_id"], name="echo", intent="repeat the tag",
         inputs=[{"name": "tag"}],

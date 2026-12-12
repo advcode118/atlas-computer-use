@@ -93,7 +93,7 @@ def create_server(connector: Connector) -> Any:
         name: Annotated[str, Field(description="Short skill name.")],
         intent: Annotated[str, Field(description="What questions this skill can answer, in words.")],
         inputs: Annotated[list[dict[str, Any]], Field(description="Slots: [{name}]. Steps use {{name}}.")],
-        steps: Annotated[list[dict[str, Any]], Field(description="goto, click, type, select, wait, count, or read_text.")],
+        steps: Annotated[list[dict[str, Any]], Field(description="One goto, then click, type, select or wait. Navigation only.")],
         skill_id: Annotated[str, Field(description="Set to append a new version of an existing skill.")] = "",
     ) -> dict[str, Any]:
         return connector.save_skill(session_id=session_id, name=name, intent=intent, inputs=inputs, steps=steps, skill_id=skill_id)
@@ -129,7 +129,7 @@ def create_server(connector: Connector) -> Any:
         (page_act, "page_act", "Click, type, select, navigate, wait, or close. Close ends the session. Refuses purchases and bookings."),
         (save_skill, "save_skill", "Save the steps for this site as a versioned skill. Inputs are {{slots}}. Does not store an answer."),
         (find_skill, "find_skill", "Find saved skills for a site and a question. Does not run them and does not guess an answer."),
-        (run_skill, "run_skill", "Run a skill on the live page with new inputs. Returns the answer plus evidence, or unsure."),
+        (run_skill, "run_skill", "Navigate with new inputs. On unsure, verify in the returned live session or browse normally."),
         (get_site_map, "get_site_map", "Latest remembered pages, skill names, and up to five recent failures for a site."),
         (report_failure, "report_failure", "Record a known failure or an unsure case for a site."),
         (trace_get, "trace_get", "Fetch one run trace by id. The body is capped."),

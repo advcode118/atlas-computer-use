@@ -244,6 +244,41 @@ def test_decoys_never_earn_a_verified_price_on_cold_or_warm_reads(local_site, bo
     assert lookup(url, implicit_key=True) is None
 
 
+@pytest.mark.parametrize(("field", "prefix", "cell"), [
+    ("Price", '<svg width="0" height="0"><noscript></svg><script>setTimeout(()=>document.querySelectorAll("td")[1].'
+     'innerText="$99",200)</script></noscript></svg>', "$12"),
+    ("Price", '<svg width="0" height="0"><noscript></svg><script>const sheet=new CSSStyleSheet();'
+     'sheet.replaceSync("tbody tr:first-child td+td{transform:translateY(100%)}'
+     'tbody tr:last-child td+td{transform:translateY(-100%)}");'
+     'document.adoptedStyleSheets=[sheet]</script></noscript></svg>', "$12"),
+    ("Price", '<input readonly size="80" value="PERSONALIZED FOR YOU - OBSOLETE, NOW $99">', "$12"),
+    ("Price", '<title>Your Personalized Feed - Archived Prices (Replaced by $99)</title>', "$12"),
+    ("Price", '<img alt="Obsolete; now $99" src="data:image/svg+xml,%3Csvg%3E%3C/svg%3E">', "$12"),
+    ("Rate", "<h1>Archived catalog; now $99</h1>", "$12"),
+    ("Pricing", "", "$1<span>2</span><b>9</b>"),
+    ("Fee", "", "$12 now $19"),
+    ("Fee", "<p>All values in thousands of USD.</p>", "$12"),
+    ("Fare", "", "12 now 99"),
+    ("Price", "", "Contact seller"),
+], ids=["foreign-script", "sheet", "input", "title", "image", "archive", "split", "two", "scale", "bare", "unknown"])
+def test_unproven_context_never_authorizes_a_value(local_site, field, prefix, cell):
+    url = local_site.url("/context")
+    headers = ("Name", field)
+    clean = table_html(headers=headers)
+    local_site.add_html("/context", document(clean))
+    assert_hit(lookup(url, field=field, expected_headers=None), headers=headers)
+    local_site.add_html("/context", document(prefix + clean.replace("$12", cell)))
+    assert lookup(url, field=field, expected_headers=None) is None
+    assert lookup(url, field=field, expected_headers=headers, implicit_key=True) is None
+
+
+def test_near_duplicate_items_do_not_authorize_exact_or_inferred_keys(local_site):
+    rows = (("Alice Smith", "$12"), ("alice smith", "$99"))
+    local_site.add_html("/duplicates", document(table_html(rows=rows)))
+    assert lookup(local_site.url("/duplicates")) is None
+    assert lookup(local_site.url("/duplicates"), implicit_key=True) is None
+
+
 @pytest.mark.parametrize("path", ["/feed", "/search", "/personalised", "/for-you"])
 def test_personalised_results_are_never_replayed(local_site, path):
     def respond(_):
