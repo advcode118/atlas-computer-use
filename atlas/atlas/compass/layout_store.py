@@ -1,0 +1,838 @@
+"""Versioned layout memory for Compass phase 4.
+
+This module is intentionally independent of the existing Atlas stores and connector.  It is a
+small synchronous service with one public interface, :class:`LayoutStore`, over either a local
+SQLite database or a hosted Postgres database reached through psycopg 3.  ``database`` is a
+SQLite path (``":memory:"`` and ``sqlite:///...`` are also accepted) or a ``postgresql://`` /
+``postgres://`` URL.  Every variable in every query is passed as a database parameter.
+
+A layout is only an ordered tuple of column headers.  The first header is the key column.  The
+store never accepts or stores page HTML/text, row values, row key values, answers, cookies, or
+credentials.  Layouts are keyed by the exact URL string (no canonicalization) and the casefolded
+field name.  ``owner`` is the tenant namespace and must be a stable pseudonymous identifier chosen
+by the server.  It must never be a raw user token, session token, or API key; obvious token forms
+are rejected, but the server remains responsible for supplying a pseudonymous id.
+
+Tenant privacy and public hints
+-------------------------------
+``learn`` is a tenant-local hint.  It never writes a shared row.  The promotion flow is therefore
+``learn`` locally, independently execute/verify, then report the outcome.  ``record_check(...,
+ok=True)`` has a stronger contract: the caller asserts that it independently re-verified those
+exact headers on that exact URL.  Only that positive independent check can create or refresh a
+public layout, and only when the administrator allowlist contains that exact URL, casefolded field,
+and exact header tuple.  The public row has an empty owner and carries no tenant identifier.  If
+either test fails, the memory remains tenant-only by default.
+
+``public_layouts`` is an immutable snapshot of administrator-approved entries.  It gates both
+writing and reading: with no exact current approval a shared row is not served or shown, so the
+default remains tenant-only and removing an approval revokes access through this interface.  The
+canonical forms are::
+
+    {(url, field, headers), ...}
+    [{"url": url, "field": field, "headers": headers}, ...]
+    {url: {field: headers}}
+    {(url, field): headers}
+
+Entries outside these forms are configuration errors and raise ``ValueError``.  Even an exact
+allowlist match is not shared when the URL is not suitable for anonymous shared storage: public
+HTTP(S) host only, no userinfo, no private/localhost IP literal, no email-like path or parameter,
+and no query or fragment parameter that looks like a token, secret, session, signature, credential,
+or personal identifier.  That screen is deliberately conservative but cannot prove that a URL is
+impersonal; administrators must only approve stable generic pages, never account, user, or
+row-instance URLs.
+
+Freshness, scoring, and versions
+--------------------------------
+A layout is fresh for ``LAYOUT_TTL_SECONDS`` (30 days) after it is learned or after a successful
+independent check.  Failed checks do not extend freshness.  Stale rows remain for audit, are marked
+in ``site_map``, and are not returned by ``lookup``.  Three consecutive failed checks retire the
+current version.  A successful check resets that version's consecutive-failure count.  ``score`` is
+the Laplace-smoothed verification ratio ``(successes + 1) / (successes + failures + 2)``.
+
+Learning different headers creates a new active version and supersedes the current one.  Only the
+current active version serves; older versions are history, not implicit fallbacks.  This fail-closed
+rule prevents a superseded schema from silently reappearing after a site layout change.  Retired or
+superseded schemas can return only through an explicit fresh ``learn``, not as a side effect of a
+check.
+
+``site_map(url)`` returns a JSON-compatible dictionary::
+
+    {
+        "url": exact_url,
+        "generated_at": epoch_seconds,
+        "ttl_seconds": LAYOUT_TTL_SECONDS,
+        "fields": {
+            casefolded_field: {
+                "serving": metadata_or_none,
+                "private": [newest_version_metadata, ...],
+                "public": [newest_version_metadata, ...],
+            }
+        },
+    }
+
+``serving`` is the same private-first public-fallback choice made by ``lookup``.  Metadata contains
+only headers, the key header, version/status, timestamps, freshness, verification counts, score,
+schema hash, and provenance.  It never contains the owner or any page/row/answer data.
+"""
+from __future__ import annotations
+
+import hashlib
+import ipaddress
+import json
+import re
+import sqlite3
+import threading
+import time
+from collections.abc import Iterable, Mapping
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qsl, unquote, urlsplit
+
+LAYOUT_TTL_SECONDS = 30 * 24 * 60 * 60
+MAX_CONSECUTIVE_FAILURES = 3
+_LAYOUT_FORMAT = "compass.layout/v1"
+_PRIVATE = "private"
+_PUBLIC = "public"
+_ACTIVE = "active"
+_SUPERSEDED = "superseded"
+_RETIRED = "retired"
+_PUBLIC_OWNER = ""
+
+_MAX_URL_CHARS = 4096
+_MAX_FIELD_CHARS = 200
+_MAX_OWNER_CHARS = 200
+_MAX_HEADERS = 100
+_MAX_HEADER_CHARS = 120
+
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+_WHITESPACE = re.compile(r"\s")
+_HTML_TAG = re.compile(r"<\s*/?\s*[a-zA-Z][^>]*>")
+_URL_HEADER = re.compile(r"^https?://", re.IGNORECASE)
+_EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_JWT_PART = re.compile(r"[A-Za-z0-9_-]+")
+
+_SECRET_OWNER_PREFIXES = (
+    "sk-",
+    "sk_live",
+    "xox",
+    "ghp_",
+    "github_pat_",
+    "pat_",
+)
+_SENSITIVE_EXACT_NAMES = {
+    "auth",
+    "authorization",
+    "account",
+    "accountid",
+    "code",
+    "credential",
+    "credentials",
+    "email",
+    "key",
+    "state",
+    "uid",
+    "user",
+    "userid",
+    "username",
+}
+_SENSITIVE_NAME_PARTS = (
+    "apikey",
+    "auth",
+    "credential",
+    "jwt",
+    "passwd",
+    "password",
+    "secret",
+    "session",
+    "signature",
+    "token",
+)
+_PRIVATE_HOST_SUFFIXES = (
+    ".arpa",
+    ".internal",
+    ".local",
+    ".localhost",
+)
+
+_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS compass_layout_versions (
+  scope TEXT NOT NULL,
+  owner TEXT NOT NULL,
+  url TEXT NOT NULL,
+  field TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  headers_json TEXT NOT NULL,
+  schema_hash TEXT NOT NULL,
+  status TEXT NOT NULL,
+  created_at DOUBLE PRECISION NOT NULL,
+  updated_at DOUBLE PRECISION NOT NULL,
+  verified_at DOUBLE PRECISION,
+  fresh_until DOUBLE PRECISION NOT NULL,
+  successes INTEGER NOT NULL,
+  failures INTEGER NOT NULL,
+  consecutive_failures INTEGER NOT NULL,
+  score DOUBLE PRECISION NOT NULL,
+  provenance_json TEXT NOT NULL,
+  PRIMARY KEY (scope, owner, url, field, version)
+);
+CREATE INDEX IF NOT EXISTS compass_layout_versions_lookup
+  ON compass_layout_versions (url, field, scope, owner, status);
+CREATE UNIQUE INDEX IF NOT EXISTS compass_layout_versions_one_active
+  ON compass_layout_versions (scope, owner, url, field) WHERE status = 'active';
+"""
+
+
+def _now() -> float:
+    return time.time()
+
+
+def _validate_url(url: str) -> str:
+    if not isinstance(url, str):
+        raise TypeError("url must be a string")
+    if not url or len(url) > _MAX_URL_CHARS or _WHITESPACE.search(url) or _CONTROL.search(url):
+        raise ValueError("url must be a non-empty exact URL without whitespace or control characters")
+    try:
+        parts = urlsplit(url)
+    except ValueError as exc:
+        raise ValueError("url is not parseable") from exc
+    if not parts.scheme:
+        raise ValueError("url must be absolute")
+    return url
+
+
+def _validate_field(field: str) -> str:
+    if not isinstance(field, str):
+        raise TypeError("field must be a string")
+    if field != field.strip():
+        raise ValueError("field must be trimmed")
+    normalized = field.casefold()
+    if not normalized or len(normalized) > _MAX_FIELD_CHARS or _CONTROL.search(normalized):
+        raise ValueError("field must be a non-empty string of at most 200 characters")
+    return normalized
+
+
+def _validate_headers(headers: tuple[str, ...]) -> tuple[str, ...]:
+    if isinstance(headers, (str, bytes, Mapping)):
+        raise TypeError("headers must be a tuple of header strings")
+    try:
+        values = tuple(headers)
+    except TypeError as exc:
+        raise TypeError("headers must be a tuple of header strings") from exc
+    if not values or len(values) > _MAX_HEADERS:
+        raise ValueError("headers must contain between 1 and 100 entries")
+    for header in values:
+        if not isinstance(header, str):
+            raise TypeError("every header must be a string")
+        if not header or header != header.strip():
+            raise ValueError("headers must be non-empty and trimmed")
+        if len(header) > _MAX_HEADER_CHARS or _CONTROL.search(header):
+            raise ValueError("headers must be at most 120 characters without control characters")
+        if _URL_HEADER.search(header) or _HTML_TAG.search(header):
+            raise ValueError("headers are schema labels, not URLs or raw page data")
+    return values
+
+
+def _validate_owner(owner: str) -> str:
+    if not isinstance(owner, str):
+        raise TypeError("owner must be a string")
+    cleaned = owner
+    if not cleaned or len(cleaned) > _MAX_OWNER_CHARS or _WHITESPACE.search(cleaned) or _CONTROL.search(cleaned):
+        raise ValueError("owner must be a non-empty pseudonymous id without whitespace")
+    lowered = cleaned.casefold()
+    if lowered.startswith(_SECRET_OWNER_PREFIXES):
+        raise ValueError("owner must be a pseudonymous tenant id, not a token")
+    parts = cleaned.split(".")
+    if (
+        len(parts) == 3
+        and len(cleaned) > 30
+        and all(len(part) >= 10 and _JWT_PART.fullmatch(part) for part in parts)
+    ):
+        raise ValueError("owner must be a pseudonymous tenant id, not a JWT or raw token")
+    return cleaned
+
+
+def _headers_json(headers: tuple[str, ...]) -> str:
+    return json.dumps(list(headers), ensure_ascii=False, separators=(",", ":"))
+
+
+def _schema_hash(headers: tuple[str, ...]) -> str:
+    return hashlib.sha256(_headers_json(headers).encode("utf-8")).hexdigest()
+
+
+def _score(successes: int, failures: int) -> float:
+    return (successes + 1) / (successes + failures + 2)
+
+
+def _sensitive_parameter(name: str) -> bool:
+    normalized = re.sub(r"[^a-z0-9]", "", name.casefold())
+    return normalized in _SENSITIVE_EXACT_NAMES or any(part in normalized for part in _SENSITIVE_NAME_PARTS)
+
+
+def _share_safe_url(url: str) -> bool:
+    """Conservative host/parameter screen for rows that can cross tenant boundaries."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    if parts.scheme.casefold() not in {"http", "https"} or not parts.netloc or not parts.hostname:
+        return False
+    if parts.username is not None or parts.password is not None:
+        return False
+    host = parts.hostname.casefold().rstrip(".")
+    if host == "localhost" or host.endswith(_PRIVATE_HOST_SUFFIXES):
+        return False
+    is_ip = True
+    try:
+        if not ipaddress.ip_address(host).is_global:
+            return False
+    except ValueError:
+        is_ip = False
+    if not is_ip and "." not in host:
+        return False
+    decoded = unquote(url)
+    if _EMAIL.search(decoded):
+        return False
+    parameter_texts = [parts.query]
+    if "=" in parts.fragment:
+        parameter_texts.append(parts.fragment)
+    for text in parameter_texts:
+        try:
+            parameters = parse_qsl(text, keep_blank_values=True)
+        except ValueError:
+            return False
+        if any(_sensitive_parameter(name) for name, _value in parameters):
+            return False
+    return True
+
+
+class _SQLiteBackend:
+    def __init__(self, database: str):
+        path_text = database
+        if path_text.startswith("sqlite:///"):
+            path_text = path_text[len("sqlite:///"):]
+        if path_text == ":memory:":
+            target: str | Path = ":memory:"
+        else:
+            target = Path(path_text)
+            target.parent.mkdir(parents=True, exist_ok=True)
+        self.conn = sqlite3.connect(target, check_same_thread=False)
+        self.conn.row_factory = sqlite3.Row
+
+    def execute(self, sql: str, params: tuple[Any, ...] = ()):
+        return self.conn.execute(sql, params)
+
+    def commit(self) -> None:
+        self.conn.commit()
+
+    def rollback(self) -> None:
+        self.conn.rollback()
+
+    def close(self) -> None:
+        self.conn.close()
+
+
+class _PostgresBackend:
+    def __init__(self, database: str):
+        try:
+            import psycopg
+            from psycopg.rows import dict_row
+        except ImportError as exc:
+            raise RuntimeError("postgres layout storage requires psycopg 3") from exc
+        self.conn = psycopg.connect(database, row_factory=dict_row)
+
+    @staticmethod
+    def _sql(sql: str) -> str:
+        return sql.replace("%", "%%").replace("?", "%s")
+
+    def execute(self, sql: str, params: tuple[Any, ...] = ()):
+        translated = self._sql(sql)
+        return self.conn.execute(translated, params) if params else self.conn.execute(translated)
+
+    def commit(self) -> None:
+        self.conn.commit()
+
+    def rollback(self) -> None:
+        self.conn.rollback()
+
+    def close(self) -> None:
+        self.conn.close()
+
+
+class LayoutStore:
+    """Synchronous versioned layout memory.
+
+    ``database`` is a SQLite path/URL or a Postgres URL.  ``owner`` is a server-supplied
+    pseudonymous tenant id.  ``public_layouts`` is the administrator allowlist documented in the
+    module docstring.  Instances are safe to share across threads in one process; SQLite file
+    locking or Postgres transaction isolation applies across processes, but the service does not
+    coordinate simultaneous writers beyond its database constraints.
+    """
+
+    def __init__(self, database: str, owner: str, *, public_layouts: object = None):
+        if not isinstance(database, str):
+            raise TypeError("database must be a string")
+        if not database:
+            raise ValueError("database must not be empty")
+        self._owner = _validate_owner(owner)
+        self._public_layouts = _normalise_allowlist(public_layouts)
+        if database.casefold().startswith(("postgresql://", "postgres://")):
+            self._backend = _PostgresBackend(database)
+        else:
+            self._backend = _SQLiteBackend(database)
+        self._lock = threading.RLock()
+        self._closed = False
+        try:
+            with self._transaction():
+                for statement in _SCHEMA_SQL.split(";"):
+                    if statement.strip():
+                        self._execute(statement)
+        except Exception:
+            self._backend.close()
+            raise
+
+    def lookup(self, url: str, field: str) -> tuple[str, ...] | None:
+        """Return fresh active headers for an exact URL and casefolded field, or ``None``.
+
+        A fresh private version is preferred because it is tenant-specific.  A fresh anonymous
+        public version is the fallback.  Stale, superseded, and retired versions never serve.
+        """
+        url = _validate_url(url)
+        field = _validate_field(field)
+        now = _now()
+        with self._lock, self._transaction():
+            rows = self._execute(
+                """SELECT * FROM compass_layout_versions
+                   WHERE url = ? AND field = ? AND status = ?
+                     AND ((scope = ? AND owner = ?) OR scope = ?)
+                   ORDER BY version DESC""",
+                (url, field, _ACTIVE, _PRIVATE, self._owner, _PUBLIC),
+            ).fetchall()
+        visible = [row for row in rows if row["scope"] == _PRIVATE or self._public_row_visible(row)]
+        row = self._serving_row(visible, now)
+        headers = _row_headers(row) if row is not None else ()
+        return headers or None
+
+    def learn(self, url: str, field: str, headers: tuple[str, ...]) -> None:
+        """Record or refresh a tenant-local layout hint.
+
+        This method never publishes to the shared/public namespace.  A changed schema starts a new
+        active version and supersedes the prior active version.  Re-learning the current schema only
+        refreshes its tenant-local freshness timestamp; verification counts are unchanged.
+        """
+        url, field, headers = self._clean_key(url, field, headers)
+        now = _now()
+        fresh_until = now + LAYOUT_TTL_SECONDS
+        with self._lock, self._transaction():
+            current = self._active_row(_PRIVATE, self._owner, url, field)
+            if current is not None and current["schema_hash"] == _schema_hash(headers):
+                self._execute(
+                    """UPDATE compass_layout_versions
+                       SET updated_at = ?, fresh_until = ?
+                       WHERE scope = ? AND owner = ? AND url = ? AND field = ? AND version = ?""",
+                    (now, fresh_until, _PRIVATE, self._owner, url, field, current["version"]),
+                )
+                return
+            self._insert_version(
+                scope=_PRIVATE,
+                owner=self._owner,
+                url=url,
+                field=field,
+                headers=headers,
+                now=now,
+                origin="tenant_hint",
+                successes=0,
+                failures=0,
+                consecutive_failures=0,
+                verified_at=None,
+            )
+
+    def record_check(self, url: str, field: str, headers: tuple[str, ...], ok: bool) -> None:
+        """Record an independent check of exact headers.
+
+        Checks attach only to the current active schema they name.  ``ok=True`` is verification
+        evidence, not a user hint: it refreshes the matching private version and is the only
+        operation that may write the anonymous public copy.  It does not create a private layout
+        from nothing or revive a retired/superseded one; use ``learn`` for that explicit schema
+        assertion.  ``ok=False`` lowers the active matching version's score, does not extend its
+        TTL, and retires it on the third consecutive failure.
+        """
+        if not isinstance(ok, bool):
+            raise TypeError("ok must be a bool")
+        url, field, headers = self._clean_key(url, field, headers)
+        now = _now()
+        schema_hash = _schema_hash(headers)
+        with self._lock, self._transaction():
+            private = self._active_row(_PRIVATE, self._owner, url, field)
+            private_matches = private is not None and private["schema_hash"] == schema_hash
+            public = self._active_row(_PUBLIC, _PUBLIC_OWNER, url, field)
+            public_allowed = self._is_publicly_allowed(url, field, headers)
+            public_matches = public is not None and public["schema_hash"] == schema_hash and public_allowed
+            if ok:
+                if private_matches:
+                    self._record_success(private, now)
+                    if public_allowed:
+                        self._activate_verified(
+                            _PUBLIC, _PUBLIC_OWNER, url, field, headers, now, "anonymous_independent_check"
+                        )
+                elif public_matches:
+                    self._record_success(public, now)
+                return
+            if private_matches:
+                self._record_failure(private, now)
+            if public_matches:
+                self._record_failure(public, now)
+
+    def site_map(self, url: str) -> dict[str, Any]:
+        """Return this tenant's private history plus public hints for one exact URL.
+
+        The result is JSON-compatible and deliberately metadata-only.  Private rows from other
+        tenants are not read.  The public rows have no owner.  See the module docstring for the
+        exact shape.
+        """
+        url = _validate_url(url)
+        now = _now()
+        with self._lock, self._transaction():
+            rows = self._execute(
+                """SELECT * FROM compass_layout_versions
+                   WHERE url = ? AND ((scope = ? AND owner = ?) OR scope = ?)
+                   ORDER BY field ASC, version DESC""",
+                (url, _PRIVATE, self._owner, _PUBLIC),
+            ).fetchall()
+        rows = [row for row in rows if row["scope"] == _PRIVATE or self._public_row_visible(row)]
+        fields: dict[str, Any] = {}
+        for field in sorted({str(row["field"]) for row in rows}):
+            field_rows = [row for row in rows if row["field"] == field]
+            private = sorted(
+                (row for row in field_rows if row["scope"] == _PRIVATE),
+                key=lambda row: int(row["version"]),
+                reverse=True,
+            )
+            public = sorted(
+                (row for row in field_rows if row["scope"] == _PUBLIC),
+                key=lambda row: int(row["version"]),
+                reverse=True,
+            )
+            serving = self._serving_row([row for row in field_rows if row["status"] == _ACTIVE], now)
+            fields[field] = {
+                "serving": self._metadata(serving, now) if serving is not None else None,
+                "private": [self._metadata(row, now) for row in private],
+                "public": [self._metadata(row, now) for row in public],
+            }
+        return {
+            "url": url,
+            "generated_at": now,
+            "ttl_seconds": LAYOUT_TTL_SECONDS,
+            "fields": fields,
+        }
+
+    def close(self) -> None:
+        """Close the underlying database connection.  Closing twice is harmless."""
+        with self._lock:
+            if self._closed:
+                return
+            self._backend.close()
+            self._closed = True
+
+    @staticmethod
+    def _clean_key(url: str, field: str, headers: tuple[str, ...]) -> tuple[str, str, tuple[str, ...]]:
+        return _validate_url(url), _validate_field(field), _validate_headers(headers)
+
+    def _is_publicly_allowed(self, url: str, field: str, headers: tuple[str, ...]) -> bool:
+        return (url, field, headers) in self._public_layouts and _share_safe_url(url)
+
+    def _public_row_visible(self, row: Any) -> bool:
+        return self._is_publicly_allowed(str(row["url"]), str(row["field"]), _row_headers(row))
+
+    def _ensure_open(self) -> None:
+        if self._closed:
+            raise ValueError("layout store is closed")
+
+    @contextmanager
+    def _transaction(self):
+        self._ensure_open()
+        try:
+            yield
+        except Exception:
+            self._backend.rollback()
+            raise
+        else:
+            self._backend.commit()
+
+    def _execute(self, sql: str, params: tuple[Any, ...] = ()):
+        return self._backend.execute(sql, params)
+
+    def _latest_row(self, scope: str, owner: str, url: str, field: str):
+        return self._execute(
+            """SELECT * FROM compass_layout_versions
+               WHERE scope = ? AND owner = ? AND url = ? AND field = ?
+               ORDER BY version DESC LIMIT 1""",
+            (scope, owner, url, field),
+        ).fetchone()
+
+    def _active_row(self, scope: str, owner: str, url: str, field: str):
+        return self._execute(
+            """SELECT * FROM compass_layout_versions
+               WHERE scope = ? AND owner = ? AND url = ? AND field = ? AND status = ?
+               ORDER BY version DESC LIMIT 1""",
+            (scope, owner, url, field, _ACTIVE),
+        ).fetchone()
+
+    def _supersede_active(self, scope: str, owner: str, url: str, field: str, now: float) -> None:
+        self._execute(
+            """UPDATE compass_layout_versions
+               SET status = ?, updated_at = ?
+               WHERE scope = ? AND owner = ? AND url = ? AND field = ? AND status = ?""",
+            (_SUPERSEDED, now, scope, owner, url, field, _ACTIVE),
+        )
+
+    def _insert_version(
+        self,
+        *,
+        scope: str,
+        owner: str,
+        url: str,
+        field: str,
+        headers: tuple[str, ...],
+        now: float,
+        origin: str,
+        successes: int,
+        failures: int,
+        consecutive_failures: int,
+        verified_at: float | None,
+    ) -> None:
+        latest = self._latest_row(scope, owner, url, field)
+        version = int(latest["version"]) + 1 if latest is not None else 1
+        self._supersede_active(scope, owner, url, field, now)
+        provenance = {
+            "format": _LAYOUT_FORMAT,
+            "origin": origin,
+        }
+        if verified_at is not None:
+            provenance["verification"] = origin
+        self._execute(
+            """INSERT INTO compass_layout_versions (
+                 scope, owner, url, field, version, headers_json, schema_hash, status,
+                 created_at, updated_at, verified_at, fresh_until, successes, failures,
+                 consecutive_failures, score, provenance_json
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                scope,
+                owner,
+                url,
+                field,
+                version,
+                _headers_json(headers),
+                _schema_hash(headers),
+                _ACTIVE,
+                now,
+                now,
+                verified_at,
+                now + LAYOUT_TTL_SECONDS,
+                successes,
+                failures,
+                consecutive_failures,
+                _score(successes, failures),
+                json.dumps(provenance, sort_keys=True),
+            ),
+        )
+
+    def _activate_verified(
+        self,
+        scope: str,
+        owner: str,
+        url: str,
+        field: str,
+        headers: tuple[str, ...],
+        now: float,
+        origin: str,
+    ) -> None:
+        schema_hash = _schema_hash(headers)
+        current = self._active_row(scope, owner, url, field)
+        if current is not None and current["schema_hash"] == schema_hash:
+            self._record_success(current, now)
+            return
+        self._insert_version(
+            scope=scope,
+            owner=owner,
+            url=url,
+            field=field,
+            headers=headers,
+            now=now,
+            origin=origin,
+            successes=1,
+            failures=0,
+            consecutive_failures=0,
+            verified_at=now,
+        )
+
+    def _record_success(self, row: Any, now: float) -> None:
+        successes = int(row["successes"]) + 1
+        failures = int(row["failures"])
+        try:
+            provenance = json.loads(row["provenance_json"] or "{}")
+        except (TypeError, json.JSONDecodeError):
+            provenance = {"format": _LAYOUT_FORMAT}
+        provenance["verification"] = (
+            "anonymous_independent_check" if row["scope"] == _PUBLIC else "independent_check"
+        )
+        self._execute(
+            """UPDATE compass_layout_versions
+               SET successes = ?, consecutive_failures = 0, score = ?, verified_at = ?,
+                   updated_at = ?, fresh_until = ?, provenance_json = ?
+               WHERE scope = ? AND owner = ? AND url = ? AND field = ? AND version = ?""",
+            (
+                successes,
+                _score(successes, failures),
+                now,
+                now,
+                now + LAYOUT_TTL_SECONDS,
+                json.dumps(provenance, sort_keys=True),
+                row["scope"],
+                row["owner"],
+                row["url"],
+                row["field"],
+                row["version"],
+            ),
+        )
+
+    def _record_failure(self, row: Any, now: float) -> None:
+        successes = int(row["successes"])
+        failures = int(row["failures"]) + 1
+        consecutive = int(row["consecutive_failures"]) + 1
+        status = _RETIRED if consecutive >= MAX_CONSECUTIVE_FAILURES else _ACTIVE
+        self._execute(
+            """UPDATE compass_layout_versions
+               SET failures = ?, consecutive_failures = ?, score = ?, status = ?, updated_at = ?
+               WHERE scope = ? AND owner = ? AND url = ? AND field = ? AND version = ?""",
+            (
+                failures,
+                consecutive,
+                _score(successes, failures),
+                status,
+                now,
+                row["scope"],
+                row["owner"],
+                row["url"],
+                row["field"],
+                row["version"],
+            ),
+        )
+
+    @staticmethod
+    def _serving_row(rows: Iterable[Any], now: float):
+        fresh = [row for row in rows if float(row["fresh_until"]) > now]
+        private = [row for row in fresh if row["scope"] == _PRIVATE]
+        candidates = private or [row for row in fresh if row["scope"] == _PUBLIC]
+        if not candidates:
+            return None
+        return max(candidates, key=lambda row: (int(row["version"]), float(row["score"])))
+
+    @staticmethod
+    def _metadata(row: Any, now: float) -> dict[str, Any]:
+        headers = list(_row_headers(row))
+        try:
+            provenance = json.loads(row["provenance_json"] or "{}")
+        except (TypeError, json.JSONDecodeError):
+            provenance = {}
+        return {
+            "scope": row["scope"],
+            "headers": headers,
+            "key_header": headers[0],
+            "version": int(row["version"]),
+            "status": row["status"],
+            "created_at": float(row["created_at"]),
+            "updated_at": float(row["updated_at"]),
+            "verified_at": float(row["verified_at"]) if row["verified_at"] is not None else None,
+            "fresh_until": float(row["fresh_until"]),
+            "stale": float(row["fresh_until"]) <= now,
+            "successes": int(row["successes"]),
+            "failures": int(row["failures"]),
+            "consecutive_failures": int(row["consecutive_failures"]),
+            "score": float(row["score"]),
+            "schema_hash": row["schema_hash"],
+            "provenance": provenance,
+        }
+
+
+def _row_headers(row: Any) -> tuple[str, ...]:
+    try:
+        values = json.loads(row["headers_json"])
+    except (TypeError, json.JSONDecodeError):
+        return ()
+    if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
+        return ()
+    return tuple(values)
+
+
+def _normalise_allowlist(public_layouts: object) -> frozenset[tuple[str, str, tuple[str, ...]]]:
+    if public_layouts is None:
+        return frozenset()
+    entries: set[tuple[str, str, tuple[str, ...]]] = set()
+
+    def add(url: object, field: object, headers: object) -> None:
+        try:
+            entries.add((_validate_url(url), _validate_field(field), _validate_headers(headers)))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("invalid public layout approval") from exc
+
+    def add_item(item: object, inherited_url: str | None = None) -> None:
+        if isinstance(item, Mapping):
+            missing = {"url", "field", "headers"} - set(item)
+            if inherited_url is not None and "url" not in item:
+                if {"field", "headers"} - set(item):
+                    raise ValueError("public layout entries need field and headers")
+                add(inherited_url, item["field"], item["headers"])
+                return
+            if missing:
+                raise ValueError("public layout entries need url, field, and headers")
+            if inherited_url is not None and item["url"] != inherited_url:
+                raise ValueError("nested public layout URL does not match its mapping key")
+            add(item["url"], item["field"], item["headers"])
+            return
+        if isinstance(item, (tuple, list)):
+            if len(item) == 3:
+                if inherited_url is not None and item[0] != inherited_url:
+                    raise ValueError("nested public layout URL does not match its mapping key")
+                add(item[0], item[1], item[2])
+                return
+            if len(item) == 2 and inherited_url is not None:
+                add(inherited_url, item[0], item[1])
+                return
+        raise ValueError("public layout entries must be mappings or (url, field, headers) tuples")
+
+    if isinstance(public_layouts, Mapping):
+        for key, value in public_layouts.items():
+            if isinstance(key, (tuple, list)) and len(key) == 2:
+                add(key[0], key[1], value)
+                continue
+            if not isinstance(key, str):
+                raise ValueError("public layout mapping keys must be URLs or (url, field) tuples")
+            if isinstance(value, Mapping):
+                if "field" in value and "headers" in value:
+                    add(key, value["field"], value["headers"])
+                    continue
+                for field, headers in value.items():
+                    if isinstance(headers, Mapping) and "headers" in headers:
+                        add(key, field, headers["headers"])
+                    else:
+                        add(key, field, headers)
+                continue
+            if isinstance(value, Iterable) and not isinstance(value, (str, bytes)):
+                for item in value:
+                    add_item(item, key)
+                continue
+            raise ValueError("public layout mapping values must name field and headers")
+        return frozenset(entries)
+    if isinstance(public_layouts, (str, bytes)) or not isinstance(public_layouts, Iterable):
+        raise ValueError("public_layouts must be an iterable of exact layout approvals")
+    for item in public_layouts:
+        add_item(item)
+    return frozenset(entries)
+
+
+__all__ = [
+    "LAYOUT_TTL_SECONDS",
+    "MAX_CONSECUTIVE_FAILURES",
+    "LayoutStore",
+]

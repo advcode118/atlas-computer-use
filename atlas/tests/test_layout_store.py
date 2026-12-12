@@ -1,0 +1,458 @@
+"""Offline contract tests for the independent Compass layout memory store."""
+import json
+import sqlite3
+import sys
+import types
+
+import pytest
+
+from atlas.compass import layout_store
+from atlas.compass.layout_store import LAYOUT_TTL_SECONDS, LayoutStore
+
+URL = "https://data.example.com/catalog/table"
+HEADERS = ("id", "name", "price")
+NEW_HEADERS = ("id", "name", "sale_price")
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    value = [1_800_000_000.0]
+    monkeypatch.setattr(layout_store, "_now", lambda: value[0])
+    return value
+
+
+def test_lookup_keys_exact_url_and_casefolded_field(tmp_path):
+    store = LayoutStore(str(tmp_path / "layouts.db"), "tenant-a")
+    store.learn(URL, "Price", HEADERS)
+
+    assert store.lookup(URL, "price") == HEADERS
+    assert store.lookup(URL, "PRICE") == HEADERS
+    assert store.lookup(URL + "/", "price") is None
+    assert store.lookup(URL + "?page=1", "price") is None
+    assert store.lookup(URL, "other") is None
+    assert store.site_map(URL)["fields"]["price"]["serving"]["key_header"] == "id"
+    store.close()
+
+
+def test_tenant_namespaces_are_isolated(tmp_path):
+    path = str(tmp_path / "layouts.db")
+    first = LayoutStore(path, "tenant-a")
+    second = LayoutStore(path, "tenant-b")
+    first.learn(URL, "price", HEADERS)
+
+    assert first.lookup(URL, "price") == HEADERS
+    assert second.lookup(URL, "price") is None
+    assert second.site_map(URL)["fields"] == {}
+    first.close()
+    second.close()
+
+
+def test_sqlite_persists_across_close_and_reopen(tmp_path):
+    path = str(tmp_path / "layouts.db")
+    store = LayoutStore(path, "tenant-a")
+    store.learn(URL, "price", HEADERS)
+    store.record_check(URL, "price", HEADERS, True)
+    store.close()
+
+    reopened = LayoutStore(path, "tenant-a")
+    assert reopened.lookup(URL, "price") == HEADERS
+    serving = reopened.site_map(URL)["fields"]["price"]["serving"]
+    assert serving["successes"] == 1
+    assert serving["version"] == 1
+    reopened.close()
+
+
+def test_ttl_expiry_marks_stale_and_stops_lookup(tmp_path, clock):
+    store = LayoutStore(str(tmp_path / "layouts.db"), "tenant-a")
+    store.learn(URL, "price", HEADERS)
+    assert store.lookup(URL, "price") == HEADERS
+
+    clock[0] += LAYOUT_TTL_SECONDS - 1
+    assert store.lookup(URL, "price") == HEADERS
+    clock[0] += 2
+    assert store.lookup(URL, "price") is None
+    entry = store.site_map(URL)["fields"]["price"]
+    assert entry["serving"] is None
+    assert entry["private"][0]["stale"] is True
+    store.close()
+
+
+def test_successful_check_refreshes_ttl_and_score(tmp_path, clock):
+    store = LayoutStore(str(tmp_path / "layouts.db"), "tenant-a")
+    store.learn(URL, "price", HEADERS)
+    clock[0] += LAYOUT_TTL_SECONDS - 10
+    store.record_check(URL, "price", HEADERS, True)
+    clock[0] += LAYOUT_TTL_SECONDS - 1
+
+    assert store.lookup(URL, "price") == HEADERS
+    serving = store.site_map(URL)["fields"]["price"]["serving"]
+    assert serving["successes"] == 1
+    assert serving["score"] == pytest.approx(2 / 3)
+    assert serving["verified_at"] is not None
+    store.close()
+
+
+def test_three_consecutive_failures_retire_and_success_resets_the_count(tmp_path):
+    store = LayoutStore(str(tmp_path / "layouts.db"), "tenant-a")
+    store.learn(URL, "price", HEADERS)
+
+    for _ in range(2):
+        store.record_check(URL, "price", HEADERS, False)
+    assert store.lookup(URL, "price") == HEADERS
+    store.record_check(URL, "price", HEADERS, True)
+    for _ in range(3):
+        store.record_check(URL, "price", HEADERS, False)
+
+    assert store.lookup(URL, "price") is None
+    latest = store.site_map(URL)["fields"]["price"]["private"][0]
+    assert latest["status"] == "retired"
+    assert latest["failures"] == 5
+    assert latest["consecutive_failures"] == 3
+    assert latest["score"] == pytest.approx((1 + 1) / (1 + 5 + 2))
+    store.close()
+
+
+def test_retired_schema_returns_only_through_explicit_relearn(tmp_path):
+    store = LayoutStore(str(tmp_path / "layouts.db"), "tenant-a")
+    store.learn(URL, "price", HEADERS)
+    for _ in range(3):
+        store.record_check(URL, "price", HEADERS, False)
+    assert store.lookup(URL, "price") is None
+
+    store.record_check(URL, "price", HEADERS, True)
+    assert store.lookup(URL, "price") is None
+    store.learn(URL, "price", HEADERS)
+    assert store.lookup(URL, "price") == HEADERS
+    versions = store.site_map(URL)["fields"]["price"]["private"]
+    assert [row["version"] for row in versions] == [2, 1]
+    assert [row["status"] for row in versions] == ["active", "retired"]
+    store.close()
+
+
+def test_schema_change_is_versioned_and_history_is_preserved(tmp_path):
+    store = LayoutStore(str(tmp_path / "layouts.db"), "tenant-a")
+    store.learn(URL, "price", HEADERS)
+    store.record_check(URL, "price", HEADERS, True)
+    store.learn(URL, "price", NEW_HEADERS)
+
+    assert store.lookup(URL, "price") == NEW_HEADERS
+    versions = store.site_map(URL)["fields"]["price"]["private"]
+    assert [row["version"] for row in versions] == [2, 1]
+    assert [row["status"] for row in versions] == ["active", "superseded"]
+    assert versions[0]["headers"] == list(NEW_HEADERS)
+    assert versions[1]["headers"] == list(HEADERS)
+    assert versions[1]["successes"] == 1
+
+    # Checking a non-current schema is a no-op; an explicit fresh learn is what rolls back.
+    store.record_check(URL, "price", HEADERS, True)
+    assert store.lookup(URL, "price") == NEW_HEADERS
+    store.learn(URL, "price", HEADERS)
+    assert store.lookup(URL, "price") == HEADERS
+    versions = store.site_map(URL)["fields"]["price"]["private"]
+    assert [row["version"] for row in versions] == [3, 2, 1]
+    assert versions[0]["headers"] == list(HEADERS)
+    store.close()
+
+
+def test_learning_alone_never_shares_even_when_allowlisted(tmp_path):
+    path = str(tmp_path / "layouts.db")
+    allowlist = {(URL, "price", HEADERS)}
+    first = LayoutStore(path, "tenant-a", public_layouts=allowlist)
+    second = LayoutStore(path, "tenant-b", public_layouts=allowlist)
+    first.learn(URL, "price", HEADERS)
+
+    assert second.lookup(URL, "price") is None
+    assert second.site_map(URL)["fields"] == {}
+    first.close()
+    second.close()
+
+
+def test_check_without_a_matching_active_layout_is_a_no_op(tmp_path):
+    store = LayoutStore(str(tmp_path / "layouts.db"), "tenant-a")
+    store.record_check(URL, "price", HEADERS, True)
+    store.record_check(URL, "price", HEADERS, False)
+    assert store.lookup(URL, "price") is None
+    assert store.site_map(URL)["fields"] == {}
+    store.close()
+
+
+def test_positive_independent_check_publishes_exact_allowlisted_schema_anonymously(tmp_path):
+    path = str(tmp_path / "layouts.db")
+    allowlist = {(URL, "price", HEADERS)}
+    first = LayoutStore(path, "tenant-a", public_layouts=allowlist)
+    first.learn(URL, "price", HEADERS)
+    first.record_check(URL, "price", HEADERS, True)
+
+    second = LayoutStore(path, "tenant-b", public_layouts=allowlist)
+    assert second.lookup(URL, "price") == HEADERS
+    public = second.site_map(URL)["fields"]["price"]["public"][0]
+    assert public["scope"] == "public"
+    assert public["status"] == "active"
+    assert public["successes"] == 1
+    assert public["provenance"]["origin"] == "anonymous_independent_check"
+    assert "owner" not in public and "tenant" not in json.dumps(public).casefold()
+
+    second.record_check(URL, "price", HEADERS, True)
+    assert second.site_map(URL)["fields"]["price"]["public"][0]["successes"] == 2
+    raw = sqlite3.connect(path)
+    rows = raw.execute(
+        "SELECT scope, owner, headers_json FROM compass_layout_versions WHERE scope = 'public'"
+    ).fetchall()
+    raw.close()
+    assert rows == [("public", "", json.dumps(list(HEADERS), separators=(",", ":")))]
+    first.close()
+    second.close()
+
+
+def test_fresh_private_layout_is_preferred_over_public_fallback(tmp_path):
+    path = str(tmp_path / "layouts.db")
+    allowlist = {(URL, "price", HEADERS), (URL, "price", NEW_HEADERS)}
+    writer = LayoutStore(path, "tenant-a", public_layouts=allowlist)
+    writer.learn(URL, "price", HEADERS)
+    writer.record_check(URL, "price", HEADERS, True)
+
+    reader = LayoutStore(path, "tenant-b", public_layouts=allowlist)
+    reader.learn(URL, "price", NEW_HEADERS)
+    assert reader.lookup(URL, "price") == NEW_HEADERS
+    serving = reader.site_map(URL)["fields"]["price"]["serving"]
+    assert serving["scope"] == "private"
+    writer.close()
+    reader.close()
+
+
+def test_public_rows_require_a_current_exact_allowlist_on_read(tmp_path):
+    path = str(tmp_path / "layouts.db")
+    allowlist = {(URL, "price", HEADERS)}
+    writer = LayoutStore(path, "tenant-a", public_layouts=allowlist)
+    writer.learn(URL, "price", HEADERS)
+    writer.record_check(URL, "price", HEADERS, True)
+
+    unapproved_reader = LayoutStore(path, "tenant-b")
+    assert unapproved_reader.lookup(URL, "price") is None
+    assert unapproved_reader.site_map(URL)["fields"] == {}
+    approved_reader = LayoutStore(path, "tenant-b", public_layouts=allowlist)
+    assert approved_reader.lookup(URL, "price") == HEADERS
+
+    writer.close()
+    unapproved_reader.close()
+    approved_reader.close()
+
+
+def test_unapproved_exact_url_or_schema_defaults_to_tenant_only(tmp_path):
+    path = str(tmp_path / "layouts.db")
+    allowlist = {(URL, "price", HEADERS)}
+    first = LayoutStore(path, "tenant-a", public_layouts=allowlist)
+    first.learn(URL, "price", NEW_HEADERS)
+    first.record_check(URL, "price", NEW_HEADERS, True)
+    first.learn(URL + "?page=2", "price", HEADERS)
+    first.record_check(URL + "?page=2", "price", HEADERS, True)
+    first.learn(URL, "other", HEADERS)
+    first.record_check(URL, "other", HEADERS, True)
+
+    second = LayoutStore(path, "tenant-b", public_layouts=allowlist)
+    assert second.lookup(URL, "price") is None
+    assert second.lookup(URL + "?page=2", "price") is None
+    assert second.lookup(URL, "other") is None
+    first.close()
+    second.close()
+
+
+@pytest.mark.parametrize(
+    "allowlist",
+    [
+        {(URL, "price", HEADERS)},
+        [{"url": URL, "field": "price", "headers": HEADERS}],
+        {URL: {"price": HEADERS}},
+        {(URL, "price"): HEADERS},
+        {URL: [{"field": "price", "headers": HEADERS}]},
+    ],
+)
+def test_documented_allowlist_forms(tmp_path, allowlist):
+    path = str(tmp_path / "layouts.db")
+    first = LayoutStore(path, "tenant-a", public_layouts=allowlist)
+    first.learn(URL, "price", HEADERS)
+    first.record_check(URL, "price", HEADERS, True)
+    second = LayoutStore(path, "tenant-b", public_layouts=allowlist)
+    assert second.lookup(URL, "price") == HEADERS
+    first.close()
+    second.close()
+
+
+@pytest.mark.parametrize(
+    "shared_url",
+    [
+        "https://example.com/table?token=abc123",
+        "https://example.com/table?session_id=abc123",
+        "https://example.com/table?user_id=abc123",
+        "http://intranet/table",
+        "https://user:pw@example.com/table",
+        "https://example.com/users/alice@example.com",
+        "http://127.0.0.1/table",
+        "file:///tmp/table",
+    ],
+)
+def test_unsafe_or_personal_urls_are_never_publicly_shared(tmp_path, shared_url):
+    path = str(tmp_path / "layouts.db")
+    allowlist = {(shared_url, "price", HEADERS)}
+    first = LayoutStore(path, "tenant-a", public_layouts=allowlist)
+    first.learn(shared_url, "price", HEADERS)
+    first.record_check(shared_url, "price", HEADERS, True)
+    second = LayoutStore(path, "tenant-b", public_layouts=allowlist)
+
+    assert first.lookup(shared_url, "price") == HEADERS  # private memory still works
+    assert second.lookup(shared_url, "price") is None
+    first.close()
+    second.close()
+
+
+def test_public_schema_changes_are_versioned_for_other_tenants(tmp_path):
+    path = str(tmp_path / "layouts.db")
+    allowlist = {(URL, "price", HEADERS), (URL, "price", NEW_HEADERS)}
+    writer = LayoutStore(path, "tenant-a", public_layouts=allowlist)
+    writer.learn(URL, "price", HEADERS)
+    writer.record_check(URL, "price", HEADERS, True)
+    writer.learn(URL, "price", NEW_HEADERS)
+    writer.record_check(URL, "price", NEW_HEADERS, True)
+
+    reader = LayoutStore(path, "tenant-b", public_layouts=allowlist)
+    assert reader.lookup(URL, "price") == NEW_HEADERS
+    versions = reader.site_map(URL)["fields"]["price"]["public"]
+    assert [row["version"] for row in versions] == [2, 1]
+    assert [row["status"] for row in versions] == ["active", "superseded"]
+    writer.close()
+    reader.close()
+
+
+def test_public_failures_are_independent_of_private_rows_and_retire_shared_hint(tmp_path):
+    path = str(tmp_path / "layouts.db")
+    allowlist = {(URL, "price", HEADERS)}
+    first = LayoutStore(path, "tenant-a", public_layouts=allowlist)
+    first.learn(URL, "price", HEADERS)
+    first.record_check(URL, "price", HEADERS, True)
+    checker = LayoutStore(path, "tenant-b", public_layouts=allowlist)
+
+    for _ in range(3):
+        checker.record_check(URL, "price", HEADERS, False)
+    third = LayoutStore(path, "tenant-c", public_layouts=allowlist)
+    assert third.lookup(URL, "price") is None
+    public = third.site_map(URL)["fields"]["price"]["public"][0]
+    assert public["status"] == "retired"
+    assert public["consecutive_failures"] == 3
+    first.close()
+    checker.close()
+    third.close()
+
+
+def test_site_map_is_metadata_only_and_reports_provenance(tmp_path):
+    store = LayoutStore(str(tmp_path / "layouts.db"), "tenant-a")
+    store.learn(URL, "Price", HEADERS)
+    store.record_check(URL, "price", HEADERS, True)
+    result = store.site_map(URL)
+
+    assert result["url"] == URL
+    assert result["ttl_seconds"] == LAYOUT_TTL_SECONDS
+    assert list(result["fields"]) == ["price"]
+    serving = result["fields"]["price"]["serving"]
+    assert serving["headers"] == list(HEADERS)
+    assert serving["key_header"] == "id"
+    assert serving["version"] == 1
+    assert serving["status"] == "active"
+    assert serving["created_at"] <= serving["updated_at"]
+    assert serving["verified_at"] is not None
+    assert serving["provenance"]["format"] == "compass.layout/v1"
+    assert serving["provenance"]["verification"] == "independent_check"
+    metadata_keys = set(serving) | set(serving["provenance"])
+    assert {"page", "html", "row", "answer", "owner", "tenant"}.isdisjoint(metadata_keys)
+    encoded = json.dumps(result).casefold()
+    assert "tenant-a" not in encoded
+    store.close()
+
+
+def test_input_validation_rejects_tokens_raw_data_and_bad_types(tmp_path):
+    path = str(tmp_path / "layouts.db")
+    jwt_like = ".".join(("a" * 12, "b" * 12, "c" * 12))
+    for owner in ("", "sk-test-secret", jwt_like, "tenant with spaces"):
+        with pytest.raises(ValueError):
+            LayoutStore(path, owner)
+
+    store = LayoutStore(path, "tenant-a")
+    with pytest.raises(ValueError):
+        store.learn("https://example.com/has space", "price", HEADERS)
+    with pytest.raises(ValueError):
+        store.learn("not-an-absolute-url", "price", HEADERS)
+    with pytest.raises(ValueError):
+        store.learn(URL, "price", ("id", "https://example.com/raw-value"))
+    with pytest.raises(ValueError):
+        store.learn(URL, "price", ("id", "<th>raw page html</th>"))
+    with pytest.raises(ValueError):
+        store.learn(URL, "price", ("id", "x" * 121))
+    with pytest.raises(TypeError):
+        store.record_check(URL, "price", HEADERS, 1)
+    store.close()
+    store.close()
+    with pytest.raises(ValueError):
+        store.lookup(URL, "price")
+
+
+def test_malformed_allowlist_is_a_configuration_error(tmp_path):
+    with pytest.raises(ValueError):
+        LayoutStore(str(tmp_path / "layouts.db"), "tenant-a", public_layouts={URL})
+    with pytest.raises(ValueError):
+        LayoutStore(str(tmp_path / "layouts.db"), "tenant-a", public_layouts=[{"url": URL, "headers": HEADERS}])
+
+
+def test_postgres_url_uses_psycopg_and_parameterized_queries(tmp_path, monkeypatch):
+    calls = []
+
+    class Cursor:
+        def fetchone(self):
+            return None
+
+        def fetchall(self):
+            return []
+
+    class Connection:
+        def __init__(self):
+            self.closed = False
+            self.commits = 0
+
+        def execute(self, sql, params=()):
+            calls.append((sql, params))
+            return Cursor()
+
+        def commit(self):
+            self.commits += 1
+
+        def rollback(self):
+            pass
+
+        def close(self):
+            self.closed = True
+
+    connection = Connection()
+    connect_args = []
+    fake_psycopg = types.ModuleType("psycopg")
+    fake_rows = types.ModuleType("psycopg.rows")
+    fake_rows.dict_row = object()
+
+    def connect(database, **kwargs):
+        connect_args.append((database, kwargs))
+        return connection
+
+    fake_psycopg.connect = connect
+    fake_psycopg.rows = fake_rows
+    monkeypatch.setitem(sys.modules, "psycopg", fake_psycopg)
+    monkeypatch.setitem(sys.modules, "psycopg.rows", fake_rows)
+
+    store = LayoutStore("postgresql://layouts.example.invalid/db", "tenant-a")
+    assert store.lookup(URL, "price") is None
+    store.close()
+
+    assert connect_args[0][0] == "postgresql://layouts.example.invalid/db"
+    assert connection.closed is True
+    select_calls = [(sql, params) for sql, params in calls if sql.lstrip().upper().startswith("SELECT")]
+    assert select_calls
+    assert all("?" not in sql for sql, _params in select_calls)
+    assert all("%s" in sql for sql, params in select_calls if params)
+    assert all("tenant-a" not in sql for sql, _params in select_calls)
+    assert any("tenant-a" in params for _sql, params in select_calls)
