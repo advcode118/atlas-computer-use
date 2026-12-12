@@ -1,0 +1,53 @@
+"""Exercise an opt-in Compass deployment against a controlled two-row public test page."""
+import asyncio
+import json
+import os
+import time
+from urllib.parse import urlsplit
+
+import httpx2
+from mcp import Client
+from mcp.client.streamable_http import streamable_http_client
+
+
+async def exercise(endpoint: str, token: str, url: str, expected: list[str]) -> list[dict]:
+    host = urlsplit(endpoint)
+    if host.scheme != "https" and not (host.scheme == "http" and host.hostname in {"127.0.0.1", "localhost"}):
+        raise ValueError("Use HTTPS outside loopback")
+    if len(expected) != 4 or not all(isinstance(x, str) and x for x in expected):
+        raise ValueError("Supply independent expected prices for all four visits")
+    base = f"On {url}, what is the Price for Name = Blue Widget?"
+    visits = [
+        ("cold", "run_task", base),
+        ("save", "save_skill", base),
+        ("exact", "run_skill", base),
+        ("reworded", "run_skill", f"From {url}, return the Price where Name is Blue Widget."),
+        ("sibling", "run_skill", f"On {url}, find the Price for Green Widget."),
+    ]
+    truths = iter(expected)
+    results = []
+    async with httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}, timeout=30) as http:
+        async with Client(streamable_http_client(endpoint, http_client=http), cache=None) as client:
+            for tier, tool, goal in visits:
+                start = time.monotonic()
+                response = await client.call_tool(tool, {"goal": goal})
+                seconds = time.monotonic() - start
+                data = response.structured_content or {}
+                if tier == "save":
+                    good = data.get("status") == "saved"
+                else:
+                    truth = next(truths)
+                    proof = data.get("evidence", {})
+                    good = (data.get("status") == "answer" and data.get("answer") == truth
+                            and proof.get("url") == url and proof.get("displayed") == truth
+                            and proof.get("source") == "chromium-visible+accessibility"
+                            and data.get("reused") is (tier != "cold"))
+                results.append({"tier": tier, "seconds": round(seconds, 4), "passed": good and not response.is_error})
+    return results
+
+
+if __name__ == "__main__":
+    rows = asyncio.run(exercise(os.environ["COMPASS_ENDPOINT"], os.environ["COMPASS_MCP_TOKEN"],
+                                os.environ["COMPASS_FIXTURE_URL"], json.loads(os.environ["COMPASS_PRICES"])))
+    print(json.dumps(rows))
+    raise SystemExit(0 if all(row["passed"] for row in rows) else 1)

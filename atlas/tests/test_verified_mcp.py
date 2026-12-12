@@ -1,0 +1,131 @@
+"""Exercise real streamable HTTP, fresh Chromium contexts and tenant-scoped receipts on loopback."""
+import asyncio
+import secrets
+import socket
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import httpx
+import pytest
+import uvicorn
+
+from atlas.compass.memory_store import MemoryStore
+from atlas.compass.private_traces import PrivateTraces
+from atlas.compass.verified_e2e import exercise
+from atlas.compass.verified_mcp import VerifiedTools, build_verified_app, tenant_id
+
+
+class Layouts:
+    def __init__(self):
+        self.entries = {}
+
+    def learn(self, url, field, headers):
+        self.entries[url, field] = headers
+
+    def lookup(self, url, field):
+        return self.entries.get((url, field))
+
+    def record_check(self, url, field, headers, ok):
+        assert self.lookup(url, field) == headers
+
+    def close(self):
+        pass
+
+
+@pytest.fixture
+def catalog():
+    visits = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path != "/items":
+                self.send_error(404)
+                return
+            visits.append(self.path)
+            price = 10 + len(visits)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(("<table><tr><th>Name</th><th>Price</th></tr>"
+                              f"<tr><td>Blue Widget</td><td>${price}</td></tr>"
+                              f"<tr><td>Green Widget</td><td>${price + 10}</td></tr></table>").encode())
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}/items", visits
+        finally:
+            server.shutdown()
+            thread.join(timeout=3)
+
+
+def tenant(tmp_path, token, url, **options):
+    return VerifiedTools(Layouts(), PrivateTraces(tenant_id(token), local=MemoryStore(tmp_path / "test.db")),
+                         urls=frozenset({url}), allow_local=True, **options)
+
+
+def test_full_journey_over_http(tmp_path, catalog):
+    token = secrets.token_urlsafe(32)
+    url, visits = catalog
+    app = build_verified_app({tenant_id(token): tenant(tmp_path, token, url, replay=True)})
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + 10
+            while not server.started and thread.is_alive() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert server.started
+            results = asyncio.run(exercise(f"http://127.0.0.1:{port}/mcp", token, url,
+                                           ["$11", "$13", "$14", "$25"]))
+            assert len(visits) == 5
+            assert all(row["passed"] for row in results), results
+        finally:
+            server.should_exit = True
+            thread.join(timeout=5)
+
+
+def test_disabled_replay_and_private_sessions(tmp_path, catalog):
+    url, visits = catalog
+    alice = tenant(tmp_path, "first", url)
+    bob = tenant(tmp_path, "second", url, replay=True)
+    try:
+        goal = f"On {url}, what is the Price for Name = Blue Widget?"
+        saved = alice.save_skill(goal)
+        assert saved["status"] == "saved"
+        assert alice.run_skill(goal)["status"] == "unsure"
+        assert bob.run_skill(goal)["status"] == "unsure"
+        assert bob.get_trace(saved["trace_id"])["status"] == "unsure"
+        assert alice.run_task(goal.replace("/items", "/private"))["status"] == "unsure"
+        assert len(visits) == 1
+        sid = alice.open_page(url)["session_id"]
+        assert bob.read_page(sid)["status"] == "unsure"
+        alice.sessions[sid] = (url, time.monotonic() - 1)
+        assert alice.read_page(sid)["status"] == "unsure"
+        assert len(visits) == 2
+    finally:
+        alice.close()
+        bob.close()
+
+
+def test_auth_usage_and_independent_limits(tmp_path):
+    owners = {tenant_id(t): tenant(tmp_path, t, "https://example.org/") for t in ("first", "second")}
+    app = build_verified_app(owners, per_minute=1)
+
+    async def probe():
+        async with app.router.lifespan_context(app):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as c:
+                assert (await c.get("/health")).status_code == 200
+                assert (await c.get("/usage")).status_code == 401
+                assert (await c.post("/mcp")).status_code == 401
+                for token in ("first", "second"):
+                    headers = {"Authorization": "Bearer " + token}
+                    assert (await c.get("/usage", headers=headers)).json()["usd"] == 0
+                    assert (await c.get("/usage", headers=headers)).status_code == 429
+
+    asyncio.run(probe())
