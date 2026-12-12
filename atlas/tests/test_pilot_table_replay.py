@@ -146,6 +146,27 @@ def test_table_replay_is_off_by_default(tmp_path, monkeypatch):
     assert_cold_fallback(result, state)
 
 
+@pytest.mark.parametrize("body", [
+    '<style>.old{display:none}</style>' + TABLE_HTML.replace("$12", '<span class="old">$19</span>$12'),
+    '<link rel="alternate StyleSheet" href="/prices.css">' + TABLE_HTML,
+    TABLE_HTML.replace("$12", '<span style="opacity:0%">$19</span>$12'),
+    '<div style="visibility:collapse">' + TABLE_HTML + "</div>",
+    TABLE_HTML.replace("$12", "Loading..."),
+    TABLE_HTML.replace("$12", "Please wait"),
+    TABLE_HTML.replace("$12", "N/A"),
+    TABLE_HTML.replace("<tbody>", '<tbody aria-busy="true">'),
+    "<body onload='update()'>" + TABLE_HTML + "</body>",
+    '<meta http-equiv="refresh" content="1">' + TABLE_HTML,
+    "x" * 610 + TABLE_HTML.replace("$12", "$19") + "<script>document.querySelector('td + td').textContent='$12'</script>",
+])
+def test_unverified_table_neither_answers_nor_teaches_a_plan(tmp_path, monkeypatch, body):
+    install_live_table(monkeypatch, body)
+    complete, state = fake_cold_complete()
+    pilot = enabled_pilot(tmp_path, complete, solvers=1)
+    assert_cold_fallback(pilot.run(EXPLICIT_GOAL), state)
+    assert not list(pilot.programs.root.glob("*.json"))
+
+
 def test_ambiguous_key_rows_are_uncertain_and_use_the_cold_solver(tmp_path, monkeypatch):
     install_live_table(monkeypatch, AMBIGUOUS_TABLE_HTML)
     complete, state = fake_cold_complete()

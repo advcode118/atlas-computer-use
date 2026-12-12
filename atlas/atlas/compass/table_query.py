@@ -27,7 +27,7 @@ _MAX_URL_CHARS = 200
 _MAX_SLOT_CHARS = 120
 _MAX_TOKENS = 80
 
-_PREFIX_RE = re.compile(r"\s*(on|from)\s+([^\s,]+)\s*,\s*(.*)", re.IGNORECASE | re.DOTALL)
+_PREFIX_RE = re.compile(r"\s*(on|from)\s+([^\s,]+)\s*,\s+(.*)", re.IGNORECASE | re.DOTALL)
 _HOST_LABEL_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\Z")
 
 # These words are grammar punctuation in unquoted text; quotes can hold them as exact literals.

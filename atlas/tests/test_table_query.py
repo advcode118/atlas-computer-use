@@ -87,6 +87,7 @@ def test_parser_is_repeatable_for_the_same_input():
     "",
     "   ",
     f"At {URL}, what is the Price for Name = Blue Widget?",
+    f"On {URL},what is the Price for Name = Blue Widget?",
     f"On {URL}, lookup the Price for Name = Blue Widget?",
     f"On {URL}, what is Price for Name = Blue Widget?",
     f"On {URL}, what was the Price for Name = Blue Widget?",

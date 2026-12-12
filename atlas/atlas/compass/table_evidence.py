@@ -6,10 +6,10 @@ schema, row, or visibility evidence is not exact.
 """
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 
 from .pagedoc import Page, _concealed, squash
+from .pageweb import _placeholder_line
 
 _MAX_INPUT_CHARS = 2_048
 _MAX_HEADER_CHARS = 512
@@ -43,27 +43,27 @@ def _bounded_input(text: object) -> str | None:
     return folded if folded else None
 
 
+def _static_document(root) -> bool:
+    # Page.text is derived from this same DOM. It cannot confirm CSS visibility or a later script update.
+    for node in root.iter():
+        if not isinstance(node.tag, str):
+            continue
+        if node.tag in {"script", "style", "iframe", "object", "embed"}:
+            return False
+        if node.tag == "link" and "stylesheet" in node.get("rel", "").lower().split():
+            return False
+        if node.tag == "meta" and node.get("http-equiv", "").strip().lower() == "refresh":
+            return False
+        if any(name.startswith("on") for name in node.attrib):
+            return False
+    return True
+
+
 def _locally_concealed(node) -> bool:
-    """Visibility as far as the static DOM can establish it, slightly stricter than Page.text."""
-    if _concealed(node):
-        return True
-    if (node.get("aria-hidden") or "").strip().lower() == "true":
-        return True
-    style = re.sub(r"\s+", "", node.get("style") or "").lower()
-    if ("display:none" in style or "visibility:hidden" in style or "visibility:collapse" in style
-            or "content-visibility:hidden" in style):
-        return True
-    opacity = None
-    for declaration in style.split(";"):
-        if declaration.startswith("opacity:"):
-            opacity = declaration.removeprefix("opacity:").removesuffix("!important")
-    if opacity:
-        try:
-            if float(opacity) == 0.0:
-                return True
-        except ValueError:
-            pass
-    return node.tag in {"details", "dialog"} and node.get("open") is None
+    return (_concealed(node) or node.get("style") is not None or node.get("popover") is not None
+            or node.get("aria-hidden", "").strip().lower() == "true"
+            or node.get("aria-busy", "").strip().lower() == "true"
+            or (node.tag in {"details", "dialog"} and node.get("open") is None))
 
 
 def _concealed_in_page(node) -> bool:
@@ -243,7 +243,10 @@ def lookup_table(page: Page, *, key: str, value: str, field: str,
     if len(page.html) > _MAX_HTML_CHARS:
         return None
     try:
-        tables = list(page._root.iter("table"))
+        root = page._root
+        if not _static_document(root):
+            return None
+        tables = list(root.iter("table"))
     except Exception:
         return None
     if len(tables) != 1:
@@ -278,7 +281,7 @@ def lookup_table(page: Page, *, key: str, value: str, field: str,
         return None
     row_index, row = matches[0]
     answer = row[field_column]
-    if not answer or not _table_fingerprint_visible(page, headers, rows):
+    if not answer or _placeholder_line(answer) or not _table_fingerprint_visible(page, headers, rows):
         return None
     return TableHit(headers=headers, row_index=row_index, answer=answer)
 
