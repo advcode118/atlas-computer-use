@@ -11,7 +11,10 @@ Under the rules fixed in `atlas/eval/compass_heldout_v9/README.md`: **warm, Comp
 | Playwright MCP | warm | 24/24 | 0 | 0 | 19.5 | 21.3 | 40.5 | 0.4284 | 0.018 |
 | Browser Use (secondary) | warm | 24/24 | 0 | 0 | 22.0 | 31.2 | 46.0 | 0.6042 | 0.025 |
 
-Playwright MCP's one cold miss (CL1) gave the right answer without opening a page the task requires.
+**Correction, 10 December, 07:10.** This page first said Playwright MCP's one cold miss (CL1) gave the right answer without opening a
+page the task requires. That was wrong. It opened all six pages from inside one script, and our benchmark runner records only the last
+page a script opens. The score above is what the fixed rules gave and is not changed, but a fair reading is 24/24 for Playwright MCP
+cold. No verdict changes.
 
 **Frozen.** Compass is the code pilot engine at `d28f288f` (tag `v9-freeze`), frozen before the 24 tasks were picked. Suite sha256
 `cea27445d44a75cbf316c58e18cbeafc0ad1aa1c134fdc83ed343d043cfbbe8f`, committed in `a686f583` before any paid run.
