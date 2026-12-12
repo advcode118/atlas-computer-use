@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "domain": "scrapethissite.com",
+  "action": "read_2015_film_nominations",
+  "description": "Read the 2015 film list and nomination counts to identify which film received the most nominations",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://www.scrapethissite.com/pages/ajax-javascript/"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "2015",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "goto",
+      "url": "https://www.scrapethissite.com/pages/ajax-javascript/#2015"
+    }
+  ],
+  "results_selector": "div.col-md-12 td.film-title"
+}

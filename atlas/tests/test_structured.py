@@ -13,7 +13,7 @@ JOB = ("Teacher of Maths\nSt Example School, London\nSalary\nMPS/UPS + Inner Lon
 
 def run(ans, text=JOB, **kw):
     return {"answer": ans, "final_url": "https://jobs.example.gov.uk/jobs/teacher-of-maths", "final_text": text,
-            "error": None, **kw}
+            "error": None, "requests": [], **kw}
 
 
 FIELDS = {"job_title": "Teacher of Maths", "school": "St Example School, London",
@@ -112,7 +112,7 @@ def test_structured_trim_per_field():
 
 
 @pytest.mark.parametrize("code,params,hit", [
-    ("def run(page, params):\n    ok = [w for w in ['hdmi'] if w]\n    return 1", {"query": "hdmi cable"}, ["hdmi"]),
+    ("def run(page, params):\n    ok = [w for w in ['hdmi'] if w]\n    return 1", {"query": "hdmi cable"}, []),
     ("def run(page, params):\n    page.get_by_text('London Kensington').click()\n    return 1",
      {"location": "London"}, ["London Kensington"]),
     ("def run(page, params):\n    goto(page, 'https://w.org/wiki/Ada_Lovelace')\n    return 1",

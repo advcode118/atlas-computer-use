@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "domain": "tricentis.com",
+  "action": "read_cart_subtotal",
+  "description": "Read the current shopping cart contents, quantities and the displayed Sub-Total without modifying the cart or checking out.",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://demowebshop.tricentis.com"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Shopping cart (0)",
+            "exact": true
+          }
+        }
+      ]
+    }
+  ],
+  "results_selector": "div.page.shopping-cart-page div.order-summary-content"
+}

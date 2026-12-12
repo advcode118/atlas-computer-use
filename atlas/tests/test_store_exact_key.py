@@ -1,0 +1,104 @@
+"""Exact reuse keys on the original task text (outer whitespace stripped only). Offline, SQLite."""
+import pytest
+
+from atlas import store
+
+SITE = "s.org"
+TASK = "Price of the book 'Sharp Objects'?"
+
+
+@pytest.fixture
+def db(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    monkeypatch.setattr(store, "SCRIPT_CACHE", tmp_path / "cache")
+    c = store.conn()
+    c.execute("INSERT INTO active VALUES (?, 3, 'now', 'test')", (SITE,))
+    c.commit()
+    script = tmp_path / "shape.py"
+    script.write_text("def run(page, params):\n    return params['title']\n", encoding="utf-8")
+    return script
+
+
+def _index(script, text=TASK, params=None):
+    key = store.save_shape(SITE, "price of the book {title}", "book", {"title": "Sharp Objects"}, str(script), {},
+                           text)
+    assert store.index_task(SITE, text, key, params or {"title": "Sharp Objects"}, {}) is True
+    return key
+
+
+def test_key_keeps_case_and_inner_whitespace():
+    assert store._task_key("  Price of  A?\n") == "Price of  A?"
+    assert store._task_key("price of a?") != store._task_key("Price of A?")
+
+
+def test_only_the_exact_text_is_an_exact_hit(db):
+    _index(db)
+    assert store.indexed_task(SITE, TASK)["params"] == {"title": "Sharp Objects"}
+    assert store.indexed_task(SITE, f"  {TASK}\n")["params"] == {"title": "Sharp Objects"}  # outer space only
+    for variant in (TASK.lower(), TASK.upper(), TASK.replace(" ", "  "), "price of the book 'sharp objects'?"):
+        assert store.indexed_task(SITE, variant) is None  # falls through to verified shape reuse
+
+
+def test_case_variants_do_not_share_or_overwrite_an_exact_binding(db):
+    key = _index(db, TASK, {"title": "Sharp Objects"})
+    other = "price of the book 'sharp objects'?"
+    assert store.index_task(SITE, other, key, {"title": "sharp objects"}, {}) is True
+    assert store.indexed_task(SITE, TASK)["params"] == {"title": "Sharp Objects"}
+    assert store.indexed_task(SITE, other)["params"] == {"title": "sharp objects"}
+
+
+def test_compiled_replay_is_exact_text_only(db):
+    _index(db)
+    assert store.save_compiled(SITE, TASK, {"url": "https://s.org/book/sharp-objects"}) is True
+    assert store.compiled_for(SITE, TASK)["url"] == "https://s.org/book/sharp-objects"
+    assert store.compiled_for(SITE, TASK.lower()) is None
+    assert store.save_compiled(SITE, TASK.lower(), {"url": "https://s.org/x"}) is False
+
+
+def test_verified_script_is_exact_text_only(db):
+    store.save_verified_script(SITE, "Open the Docs", str(db))
+    assert store.verified_script(SITE, "Open the Docs")
+    assert store.verified_script(SITE, "open the docs") is None
+
+
+def test_legacy_normalized_rows_are_never_exact(db):
+    """Rows written under the old lowercased, space-collapsed key carry no task_text and are not exact hits,
+    even when the lookup text happens to equal that key."""
+    key = store.save_shape(SITE, "price of the book {title}", "book", {"title": "A"}, str(db), {}, "x")
+    sha = store._code_sha(db.read_text(encoding="utf-8"))
+    legacy = "price of the book 'sharp objects'?"
+    c = store.conn()
+    c.execute("INSERT INTO task_index(site, task_key, shape_key, params_json, map_version, answer_sig_json, code_sha) "
+              "VALUES (?, ?, ?, '{\"title\": \"A\"}', 3, '{}', ?)", (SITE, legacy, key, sha))
+    c.execute("INSERT INTO compiled(site, task_key, entry_json, map_version, code_sha, shape_key, params_json, "
+              "binding_sha) VALUES (?, ?, '{}', 3, ?, ?, '{\"title\":\"A\"}', ?)",
+              (SITE, legacy, sha, key, store.binding_sha(key, {"title": "A"}, sha, 3, "{}")))
+    c.execute("INSERT INTO scripts(site, task_key, path, map_version, verified_at, code) VALUES (?, ?, ?, 3, 'now', ?)",
+              (SITE, legacy, str(db), db.read_text(encoding="utf-8")))
+    c.commit()
+    assert store.indexed_task(SITE, legacy) is None
+    assert store.compiled_for(SITE, legacy) is None
+    assert store.verified_script(SITE, legacy) is None
+    assert store.all_indexed() == []
+    # a fresh verified index of the same text replaces the legacy row and is exact from then on
+    assert store.index_task(SITE, legacy, key, {"title": "A"}, {}) is True
+    assert store.indexed_task(SITE, legacy)["params"] == {"title": "A"}
+    assert [r["task_key"] for r in store.all_indexed()] == [legacy]
+
+
+def test_null_contract_key_is_rejected_by_not_null_schema(db):
+    import sqlite3
+    key = _index(db)
+    sha = store._code_sha(db.read_text(encoding="utf-8"))
+    text = "null contract exact task"
+    c = store.conn()
+    with pytest.raises(sqlite3.IntegrityError):
+        c.execute(
+            "INSERT INTO task_index(site, task_key, task_text, shape_key, params_json, map_version, answer_sig_json, "
+            "code_sha, contract_key) VALUES (?, ?, ?, ?, '{\"title\": \"A\"}', 3, '{}', ?, NULL)",
+            (SITE, text, text, key, sha),
+        )
+    c.rollback()
+    assert store.indexed_task(SITE, text) is None
+    assert store.indexed_task(SITE, text, contract_key="") is None

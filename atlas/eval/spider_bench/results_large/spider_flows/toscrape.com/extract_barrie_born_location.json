@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "extract_barrie_born_location",
+  "description": "Extract the text of span.author-born-location, the birthplace in the Born line, not the author name",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com/author/J-M-Barrie/"
+    }
+  ],
+  "results_selector": "div.author-details span.author-born-location"
+}

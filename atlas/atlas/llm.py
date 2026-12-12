@@ -5,14 +5,54 @@ allowance) would take total spend past the cap. Spend is written after every cal
 """
 from __future__ import annotations
 
+import atexit
+import contextlib
 import json
+import math
 import os
 import re
 import threading
 import time
+import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
+
+_ORIG_HTTPX_POST = httpx.post
+_HTTP_CLIENT_LOCK = threading.Lock()
+_HTTP_CLIENT: httpx.Client | None = None
+_HTTP_CLIENT_LIMITS = httpx.Limits(max_keepalive_connections=16, max_connections=32)
+
+
+def _http_client() -> httpx.Client:
+    """Thread-safe lazily initialized keep-alive HTTP client for sequential Responses calls."""
+    global _HTTP_CLIENT
+    client = _HTTP_CLIENT
+    if client is not None and not client.is_closed:
+        return client
+    with _HTTP_CLIENT_LOCK:
+        if _HTTP_CLIENT is None or _HTTP_CLIENT.is_closed:
+            _HTTP_CLIENT = httpx.Client(limits=_HTTP_CLIENT_LIMITS)
+        return _HTTP_CLIENT
+
+
+def _close_http_client() -> None:
+    global _HTTP_CLIENT
+    with _HTTP_CLIENT_LOCK:
+        client, _HTTP_CLIENT = _HTTP_CLIENT, None
+    if client is not None:
+        with contextlib.suppress(Exception):
+            client.close()
+
+
+atexit.register(_close_http_client)
+
+
+def _http_post(url: str, *, json: dict, timeout: float, headers: dict[str, str]) -> httpx.Response:
+    if httpx.post is not _ORIG_HTTPX_POST:
+        return httpx.post(url, json=json, timeout=timeout, headers=headers)
+    return _http_client().post(url, json=json, timeout=timeout, headers=headers)
 
 KEY_FILE = Path(os.environ.get("ATLAS_OPENAI_KEY_FILE", Path.home() / ".cu-optimisation" / "openai.key"))
 LEDGER = Path(os.environ.get("ATLAS_LEDGER", Path.home() / ".cu-optimisation" / "openai-spend-atlas.json"))
@@ -26,16 +66,28 @@ PRICES = {
 }
 
 class _Lock:
-    """Cross-process + cross-thread lock (lock file created with O_EXCL), so parallel runs can't lose ledger
-    entries or both pass the cap check."""
-    _t = threading.RLock()
+    """Cross-process + cross-thread lock for one ledger file (lock file created with O_EXCL).
+
+    The ledger path is resolved when the lock is taken, so tests/embedders can patch the module path and each
+    ledger family (OpenAI vs Claude) serializes on its own lock file rather than whichever OpenAI ledger a
+    process happens to use.
+    """
+
+    _t = threading.RLock()  # in-process serialization is tiny compared with the cross-process lock file
+
+    def __init__(self, ledger_name: str = "LEDGER"):
+        self.ledger_name = ledger_name
+
+    def _ledger(self) -> Path:
+        return Path(globals()[self.ledger_name])
 
     def __enter__(self):
         self._t.acquire()
         try:
+            ledger = self._ledger()
             # A fresh machine (or CI runner) has no ledger folder yet; os.open below would raise FileNotFoundError.
-            LEDGER.parent.mkdir(parents=True, exist_ok=True)
-            path = str(LEDGER) + ".lock"
+            ledger.parent.mkdir(parents=True, exist_ok=True)
+            path = str(ledger) + ".lock"
             t0 = time.time()
             while True:
                 try:
@@ -57,15 +109,44 @@ class _Lock:
 
     def __exit__(self, *a):
         os.close(self.fd)
-        os.remove(str(LEDGER) + ".lock")
+        os.remove(str(self._ledger()) + ".lock")
         self._t.release()
 
 
-_lock = _Lock()
+_lock = _Lock("LEDGER")
+
+
+class ProviderUnavailable(Exception):
+    """The model provider could not be reached or its local CLI never initialized."""
 
 
 class BudgetExceeded(RuntimeError):
     pass
+
+
+WINDOWS_PROCESS_INIT_FAILURES = frozenset({
+    0xC000007B,  # STATUS_INVALID_IMAGE_FORMAT
+    0xC0000135,  # STATUS_DLL_NOT_FOUND
+    0xC0000139,  # STATUS_ENTRYPOINT_NOT_FOUND
+    0xC0000142,  # STATUS_DLL_INIT_FAILED
+    0xC0000143,  # STATUS_MISSING_SYSTEMFILE
+    0xC0000145,  # STATUS_APP_INIT_FAILURE
+})
+CLAUDE_PROCESS_INIT_RETRY_DELAY_S = 3.0
+
+
+def windows_process_init_failure(returncode, stdout: str = "", stderr: str = "", duration_s: float = 0.0) -> bool:
+    """The narrow empty-output fast-fail signature of a Windows process that never reached user code."""
+    try:
+        rc = int(returncode)
+    except (TypeError, ValueError):
+        return False
+    unsigned = rc & 0xFFFFFFFF
+    return (unsigned == 0xC0000142 and not str(stdout or "").strip()
+            and not str(stderr or "").strip() and float(duration_s or 0.0) < 2.0)
+
+
+_QUOTA_CODES = ("project_spend_limit_exceeded", "insufficient_quota", "billing_hard_limit_reached")
 
 
 def _key() -> str:
@@ -75,11 +156,113 @@ def _key() -> str:
 def _load() -> dict:
     if LEDGER.exists():
         return json.loads(LEDGER.read_text())
-    return {"cap_usd": CAP_USD, "prices": PRICES, "calls": []}
+    return {"cap_usd": CAP_USD, "prices": PRICES, "calls": [], "reservations": {}}
+
+
+def _write_ledger(led: dict) -> None:
+    LEDGER.parent.mkdir(parents=True, exist_ok=True)
+    tmp = LEDGER.with_name(f"{LEDGER.name}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex}.tmp")
+    tmp.write_text(json.dumps(led, indent=1), encoding="utf-8")
+    tmp.replace(LEDGER)
+
+
+def _reservation_map(led: dict) -> dict:
+    reservations = led.setdefault("reservations", {})
+    if not isinstance(reservations, dict):
+        raise RuntimeError(f"OpenAI spend ledger {LEDGER} has a malformed reservations object")
+    return reservations
+
+
+def _ledger_totals(led: dict) -> tuple[float, float]:
+    calls = led.setdefault("calls", [])
+    if not isinstance(calls, list):
+        raise RuntimeError(f"OpenAI spend ledger {LEDGER} has a malformed calls object")
+    spent_total = sum(float(c.get("usd") or 0.0) for c in calls if isinstance(c, dict))
+    reserved_total = sum(float(r.get("usd") or 0.0) for r in _reservation_map(led).values() if isinstance(r, dict))
+    return spent_total, reserved_total
 
 
 def spent() -> float:
-    return round(sum(c["usd"] for c in _load()["calls"]), 6)
+    with _lock:
+        spent_total, _ = _ledger_totals(_load())
+        return round(spent_total, 6)
+
+
+def reserved() -> float:
+    with _lock:
+        _, reserved_total = _ledger_totals(_load())
+        return round(reserved_total, 6)
+
+
+def _reserve(model: str, worst: float, tag: str, effort: str) -> str:
+    reservation_id = uuid.uuid4().hex
+    with _lock:
+        led = _load()
+        spent_total, reserved_total = _ledger_totals(led)
+        total = spent_total + reserved_total
+        if total + worst > CAP_USD:
+            raise BudgetExceeded(
+                f"spent/reserved ${total:.4f}; worst case ${worst:.4f} would pass cap ${CAP_USD}"
+            )
+        _reservation_map(led)[reservation_id] = {
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "created_epoch": time.time(), "model": model,
+            "tag": tag, "effort": effort, "usd": worst, "status": "reserved",
+        }
+        _write_ledger(led)
+    return reservation_id
+
+
+def _finish_reservation(reservation_id: str, entry: dict | None) -> None:
+    """Settle a reservation: record the actual call, or release it after a known-unbilled failure."""
+    with _lock:
+        led = _load()
+        _reservation_map(led).pop(reservation_id, None)
+        if entry is not None:
+            led.setdefault("calls", []).append(entry)
+        _write_ledger(led)
+
+
+def _mark_unreconciled(reservation_id: str, reason: str) -> None:
+    """Keep an ambiguous charge reserved at its worst case.
+
+    A read timeout, a reset after the request was sent, a 5xx or a malformed 200 can all follow a request the
+    provider accepted and billed.  The worst-case reservation therefore stays on the ledger and keeps counting
+    against the cap until someone reconciles it by hand with ``reconcile_reservation``.  There is no age-based
+    release, and a crash between reserve and settle leaves the reservation in place for the same reason.
+    """
+    with _lock:
+        led = _load()
+        reservation = _reservation_map(led).get(reservation_id)
+        if isinstance(reservation, dict):
+            reservation["status"] = "unreconciled"
+            reservation["reason"] = reason[:300]
+            reservation["unreconciled_ts"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+            _write_ledger(led)
+
+
+def reconcile_reservation(reservation_id: str, actual_usd: float) -> None:
+    """Manual reconciliation: replace a held reservation with the actual charge from the provider's billing."""
+    try:
+        actual = float(actual_usd)
+    except (TypeError, ValueError) as e:
+        raise ValueError("actual_usd must be a finite, non-negative number") from e
+    if isinstance(actual_usd, bool) or not math.isfinite(actual) or actual < 0:
+        raise ValueError("actual_usd must be a finite, non-negative number")
+    with _lock:
+        led = _load()
+        reservation = _reservation_map(led).pop(reservation_id, None)
+        if not isinstance(reservation, dict):
+            raise KeyError(reservation_id)
+        led.setdefault("calls", []).append({
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": reservation.get("model"), "tag": reservation.get("tag"),
+            "effort": reservation.get("effort"), "usd": round(actual, 6), "status": "reconciled",
+            "reconciled_from": reservation_id, "reserved_usd": reservation.get("usd"),
+        })
+        _write_ledger(led)
+
+
+# Failures raised before any request bytes reach the provider: nothing can have been billed.
+_UNSENT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.UnsupportedProtocol)
 
 
 def cost(model: str, usage: dict) -> float:
@@ -90,18 +273,135 @@ def cost(model: str, usage: dict) -> float:
     return ((inp - cached) * p["in"] + cached * p["cached"] + out * p["out"]) / 1e6
 
 
+def _input_token_upper_bound(system: str, user: str, schema_text: str = "") -> int:
+    return max(1, len(system.encode("utf-8")) + len(user.encode("utf-8")) + len(schema_text.encode("utf-8")) + 512)
+
+
+class CallFailed(RuntimeError):
+    """An OpenAI call that produced no usable reply after every allowed attempt.
+
+    Fields, so a caller can count what this call may have spent even though it raised:
+
+    - ``attempts``: requests that may have reached the provider, including ones that later timed out, were reset,
+      or got a 5xx.  Requests refused before any bytes were sent (connect errors) are not counted.
+    - ``usd_settled``: dollars settled on the ledger as known charges for those attempts.
+    - ``usd_reserved``: worst-case dollars still held on the ledger as ``unreconciled`` reservations for attempts
+      whose charge is unknown (timeouts, resets, 5xx, malformed or usage-less 200s).  Treat it as possible spend.
+    """
+
+    def __init__(self, message: str, *, attempts: int = 0, usd_settled: float = 0.0, usd_reserved: float = 0.0):
+        super().__init__(message)
+        self.attempts = attempts
+        self.usd_settled = usd_settled
+        self.usd_reserved = usd_reserved
+
+
+class CallTimedOut(CallFailed):
+    """The call ran out of time (its own ``deadline``, or an HTTP timeout after a request was sent).
+
+    It carries the same ``attempts`` / ``usd_settled`` / ``usd_reserved`` fields as ``CallFailed``.
+    """
+
+
+def _count(value) -> int | None:
+    """A token count: a finite, non-negative integer (a float with an integral value is accepted)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if not math.isfinite(value) or value < 0 or value != int(value):
+        return None
+    return int(value)
+
+
+def valid_usage(usage) -> bool:
+    """True when ``usage`` has finite, non-negative input/output token counts we can price.
+
+    Optional detail counts (cached, reasoning) must be valid too when present, and cached cannot exceed input.
+    """
+    if not isinstance(usage, dict):
+        return False
+    inp, out = _count(usage.get("input_tokens")), _count(usage.get("output_tokens"))
+    if inp is None or out is None:
+        return False
+    for details_key, key in (("input_tokens_details", "cached_tokens"), ("output_tokens_details", "reasoning_tokens")):
+        details = usage.get(details_key)
+        if details is None:
+            continue
+        if not isinstance(details, dict):
+            return False
+        if details.get(key) is not None and _count(details.get(key)) is None:
+            return False
+    cached = _count((usage.get("input_tokens_details") or {}).get("cached_tokens") or 0)
+    return cached is not None and cached <= inp
+
+
+def _deadline_value(deadline: float | Callable[[], float | None] | None) -> float | None:
+    return deadline() if callable(deadline) else deadline
+
+
 def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str = "medium",
-         tag: str = "", json_mode: bool = True, retries: int = 2) -> dict:
-    """One Responses call. Returns {text, json, usd, latency_s, usage, model}."""
+         tag: str = "", json_mode: bool = True, retries: int = 2, json_schema: dict | None = None,
+         timeout: float = 240, deadline: float | Callable[[], float | None] | None = None,
+         max_attempts: int | None = None) -> dict:
+    """One Responses call. Returns {text, json, usd, latency_s, usage, model, status, attempts, usd_reserved}.
+
+    ``deadline`` is an optional absolute ``time.monotonic()`` value.  No attempt, retry or backoff starts past
+    it, and each attempt's HTTP timeout is capped at the time left.  ``attempts`` counts every request that may
+    have reached the provider; ``usd_reserved`` is the worst case still held unreconciled for this call's
+    attempts.  A failure raises ``CallFailed`` (``CallTimedOut`` for a timeout) carrying the same counts.
+
+    A 200 without valid usage cannot be priced: its worst case stays reserved as ``unreconciled``, the reply is
+    returned with ``usd`` set to that worst case and ``usage_unverified`` true, and it is never settled at $0.
+    """
+    if max_attempts is not None:
+        if isinstance(max_attempts, bool) or not isinstance(max_attempts, int):
+            raise TypeError("max_attempts must be an integer")
+        if max_attempts < 1:
+            raise ValueError("max_attempts must be at least 1")
+        retries = min(retries, max_attempts - 1)
     if model.startswith("claude-"):
-        return claude_call(model, system, user, tag=tag, json_mode=json_mode)
+        return claude_call(model, system, user, tag=tag, json_mode=json_mode, timeout=timeout,
+                           json_schema=json_schema, deadline=deadline)
+    if model.startswith("anthropic:"):
+        from . import providers  # noqa: PLC0415
+        left = _deadline_value(deadline)
+        rem_timeout = timeout if left is None else max(1.0, min(timeout, left - time.monotonic()))
+        if left is not None and left - time.monotonic() <= 0:
+            raise CallTimedOut("Anthropic call deadline reached before attempt 1", attempts=0, usd_settled=0.0, usd_reserved=0.0)
+        prompt_text = user
+        if json_mode and json_schema is None and "json" not in prompt_text.lower():
+            prompt_text = prompt_text + "\n\nAnswer with one JSON object."
+        provider_model = (
+            f"{model}@{effort}"
+            if (effort and "@" not in model and effort in providers._ANTHROPIC_API_EFFORTS)
+            else model
+        )
+        t0 = time.perf_counter()
+        try:
+            resp = providers.complete(
+                provider_model, system, prompt_text, json_schema=json_schema, timeout_s=rem_timeout,
+                max_output_tokens=max_out, max_attempts=max_attempts,
+            )
+        except TimeoutError as e:
+            raise CallTimedOut(str(e), attempts=1, usd_settled=0.0, usd_reserved=0.0) from e
+        except Exception as e:
+            if "budget" in str(e).lower() or "cap" in str(e).lower():
+                raise BudgetExceeded(str(e)) from e
+            raise CallFailed(str(e), attempts=1, usd_settled=0.0, usd_reserved=0.0) from e
+        text = resp.text or ""
+        parsed = resp.json if isinstance(resp.json, dict) else parse_json(text)
+        return {
+            "text": text,
+            "json": parsed,
+            "usd": round(float(resp.usd or 0.0), 6),
+            "latency_s": round(float(resp.latency_s or (time.perf_counter() - t0)), 3),
+            "usage": dict(resp.tokens or {}),
+            "model": model,
+            "status": "completed",
+            "attempts": int(resp.attempts or 1),
+            "usd_reserved": round(float(resp.usd_held or 0.0), 6),
+        }
     if model not in PRICES:
         raise ValueError(f"unknown model {model}")
-    est_in = (len(system) + len(user)) / 3.2  # chars per token, deliberately low (overestimates tokens)
-    worst = (est_in * PRICES[model]["in"] + max_out * PRICES[model]["out"]) / 1e6
-    with _lock:
-        if spent() + worst > CAP_USD:
-            raise BudgetExceeded(f"spent ${spent():.4f}; worst case ${worst:.4f} would pass cap ${CAP_USD}")
     body = {
         "model": model,
         "instructions": system,
@@ -110,55 +410,152 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
         "reasoning": {"effort": effort},
         "store": False,
     }
-    if json_mode:
+    schema_text = ""
+    if json_schema is not None:
+        schema_text = json.dumps(json_schema, ensure_ascii=False)
+        body["text"] = {"format": {"type": "json_schema", "name": "atlas_response", "schema": json_schema,
+                                   "strict": True}}
+    elif json_mode:
         body["text"] = {"format": {"type": "json_object"}}
         if "json" not in user.lower():  # the API requires the word in the input
             body["input"][0]["content"] = user + "\n\nAnswer with one JSON object."
-    last_err = None
-    for attempt in range(retries + 1):
-        t0 = time.perf_counter()
-        try:
-            r = httpx.post("https://api.openai.com/v1/responses", json=body, timeout=240,
-                           headers={"Authorization": f"Bearer {_key()}"})
-        except httpx.HTTPError as e:
-            last_err = e
-            time.sleep(3 * (attempt + 1))
-            continue
-        latency = time.perf_counter() - t0
-        if r.status_code in (429, 500, 502, 503, 504):
-            last_err = RuntimeError(f"HTTP {r.status_code}: {r.text[:300]}")
-            time.sleep(5 * (attempt + 1))
-            continue
-        if r.status_code != 200:
-            raise RuntimeError(f"HTTP {r.status_code}: {r.text[:500]}")
-        data = r.json()
-        usage = data.get("usage") or {}
-        usd = cost(model, usage)
-        text = "".join(
-            part.get("text", "")
-            for item in data.get("output", []) if item.get("type") == "message"
-            for part in item.get("content", []) if part.get("type") in ("output_text", "text")
-        )
-        with _lock:
-            led = _load()
-            led["calls"].append({
-                "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": model, "tag": tag, "effort": effort,
-                "input_tokens": usage.get("input_tokens", 0),
-                "cached_tokens": (usage.get("input_tokens_details") or {}).get("cached_tokens", 0),
-                "output_tokens": usage.get("output_tokens", 0),
-                "reasoning_tokens": (usage.get("output_tokens_details") or {}).get("reasoning_tokens", 0),
-                "usd": round(usd, 6), "latency_s": round(latency, 2), "status": data.get("status"),
-            })
-            LEDGER.parent.mkdir(parents=True, exist_ok=True)
-            tmp = LEDGER.with_suffix(".tmp")
-            tmp.write_text(json.dumps(led, indent=1))
-            tmp.replace(LEDGER)
-        parsed = None
-        if json_mode or text.strip().startswith("{"):
-            parsed = parse_json(text)
-        return {"text": text, "json": parsed, "usd": usd, "latency_s": latency, "usage": usage,
-                "model": model, "status": data.get("status")}
-    raise RuntimeError(f"OpenAI call failed after retries: {last_err}")
+    est_in = _input_token_upper_bound(system, body["input"][0]["content"], schema_text)
+    worst = (est_in * PRICES[model]["in"] + max_out * PRICES[model]["out"]) / 1e6
+    key = _key()
+    last_err: BaseException | None = None
+    sent = 0  # requests that may have reached the provider
+    held = 0.0  # worst case kept unreconciled for attempts whose charge is unknown
+
+    def failure(message: str, timed_out: bool) -> CallFailed:
+        cls = CallTimedOut if timed_out else CallFailed
+        return cls(message, attempts=sent, usd_settled=0.0, usd_reserved=round(held, 6))
+
+    def remaining() -> float | None:
+        current = _deadline_value(deadline)
+        return None if current is None else current - time.monotonic()
+
+    def backoff(seconds: float) -> bool:
+        """Sleep before a retry; False when the retry could not start before the deadline."""
+        left = remaining()
+        if left is not None and left <= seconds:
+            return False
+        time.sleep(seconds)
+        return True
+
+    try:
+        for attempt in range(retries + 1):
+            left = remaining()
+            if left is not None and left <= 0:
+                raise failure(f"OpenAI call deadline reached before attempt {attempt + 1}"
+                              + (f"; last error: {last_err}" if last_err else ""), True)
+            more = attempt < retries
+            reservation = _reserve(model, worst, tag, effort)
+            # Waiting on the ledger lock can use up the deadline: recheck before sending anything.
+            left = remaining()
+            if left is not None and left <= 0:
+                _finish_reservation(reservation, None)  # nothing was sent for this reservation
+                raise failure(f"OpenAI call deadline reached while reserving attempt {attempt + 1}"
+                              + (f"; last error: {last_err}" if last_err else ""), True)
+            attempt_timeout = timeout if left is None else min(timeout, left)
+            t0 = time.perf_counter()
+            try:
+                r = _http_post("https://api.openai.com/v1/responses", json=body, timeout=attempt_timeout,
+                               headers={"Authorization": f"Bearer {key}"})
+            except _UNSENT_ERRORS as e:
+                _finish_reservation(reservation, None)
+                last_err = e
+                if more and backoff(3 * (attempt + 1)):
+                    continue
+                break
+            except httpx.HTTPError as e:
+                # Read timeouts and resets can follow an accepted request; keep the worst case reserved.
+                sent += 1
+                held += worst
+                _mark_unreconciled(reservation, f"{type(e).__name__}: {e}")
+                last_err = e
+                if more and backoff(3 * (attempt + 1)):
+                    continue
+                break
+            sent += 1
+            latency = time.perf_counter() - t0
+            if r.status_code == 429 and any(code in r.text for code in _QUOTA_CODES):
+                # a provider-side spend or quota limit never clears on retry; stop the run instead of burning reservations
+                _finish_reservation(reservation, None)
+                raise BudgetExceeded(f"OpenAI provider limit: HTTP 429: {r.text[:300]}")
+            if r.status_code == 429:
+                # an explicit rate limit is refused before generation
+                _finish_reservation(reservation, None)
+                last_err = RuntimeError(f"HTTP {r.status_code}: {r.text[:300]}")
+                if more and backoff(5 * (attempt + 1)):
+                    continue
+                break
+            if r.status_code in (500, 502, 503, 504):
+                # a server error can arrive after generation started, so the charge is unknown
+                held += worst
+                _mark_unreconciled(reservation, f"HTTP {r.status_code}")
+                last_err = RuntimeError(f"HTTP {r.status_code}: {r.text[:300]}")
+                if more and backoff(5 * (attempt + 1)):
+                    continue
+                break
+            if r.status_code != 200:
+                if 400 <= r.status_code < 500:
+                    # auth and validation errors are rejected before generation
+                    _finish_reservation(reservation, None)
+                else:
+                    held += worst
+                    _mark_unreconciled(reservation, f"HTTP {r.status_code}")
+                raise failure(f"HTTP {r.status_code}: {r.text[:500]}", False)
+            try:
+                data = r.json()
+                usage = data.get("usage")
+                text = "".join(
+                    part.get("text", "")
+                    for item in data.get("output", []) if item.get("type") == "message"
+                    for part in item.get("content", []) if part.get("type") in ("output_text", "text")
+                )
+                entry = None
+                usd = worst
+                if valid_usage(usage):
+                    usd = cost(model, usage)
+                    entry = {
+                        "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": model, "tag": tag, "effort": effort,
+                        "input_tokens": usage.get("input_tokens", 0),
+                        "cached_tokens": (usage.get("input_tokens_details") or {}).get("cached_tokens", 0),
+                        "output_tokens": usage.get("output_tokens", 0),
+                        "reasoning_tokens": (usage.get("output_tokens_details") or {}).get("reasoning_tokens", 0),
+                        "usd": round(usd, 6), "latency_s": round(latency, 2), "status": data.get("status"),
+                    }
+            except (AttributeError, TypeError, ValueError, KeyError) as e:
+                # a malformed 200 still followed a completed, billable request
+                held += worst
+                _mark_unreconciled(reservation, f"malformed success: {type(e).__name__}: {e}")
+                last_err = e
+                if more and backoff(3 * (attempt + 1)):
+                    continue
+                break
+            if entry is None:
+                # A billable reply without priceable usage is never settled at $0: the worst case stays held.
+                held += worst
+                _mark_unreconciled(reservation, f"success without valid usage: {str(usage)[:200]}")
+                usage = usage if isinstance(usage, dict) else {}
+            else:
+                _finish_reservation(reservation, entry)
+            parsed = None
+            if json_mode or text.strip().startswith("{"):
+                parsed = parse_json(text)
+            out = {"text": text, "json": parsed, "usd": usd, "latency_s": latency, "usage": usage,
+                   "model": model, "status": data.get("status"), "attempts": sent, "usd_reserved": round(held, 6)}
+            if entry is None:
+                out["usage_unverified"] = True
+            return out
+    except BudgetExceeded as e:
+        # earlier attempts of this call may already hold reservations; let the caller count them
+        e.attempts, e.usd_settled, e.usd_reserved = sent, 0.0, round(held, 6)
+        raise
+    left = remaining()
+    timed_out = (isinstance(last_err, httpx.TimeoutException) and not isinstance(last_err, _UNSENT_ERRORS)) or (
+        left is not None and left <= 0)
+    raise failure(f"OpenAI call failed after retries: {last_err}", timed_out)
 
 
 def parse_json(text: str):
@@ -195,7 +592,11 @@ def summary() -> dict:
         b = by.setdefault(c["model"], {"calls": 0, "usd": 0.0})
         b["calls"] += 1
         b["usd"] = round(b["usd"] + c["usd"], 5)
-    return {"spent_usd": spent(), "cap_usd": CAP_USD, "by_model": by}
+    unreconciled = [r for r in led.get("reservations", {}).values()
+                    if isinstance(r, dict) and r.get("status") == "unreconciled"]
+    return {"spent_usd": spent(), "reserved_usd": reserved(), "cap_usd": CAP_USD, "by_model": by,
+            "unreconciled": len(unreconciled),
+            "unreconciled_usd": round(sum(float(r.get("usd") or 0.0) for r in unreconciled), 6)}
 
 
 # --- Claude backend (stand-in while the OpenAI org limit blocks calls) -------------------------------------------
@@ -210,13 +611,18 @@ CLAUDE_MAX_CALLS = int(os.environ.get("ATLAS_CLAUDE_MAX_CALLS", "0"))
 # Stop before the subscription window runs out: the CLI reports utilization (0-1) per window.
 CLAUDE_MAX_UTILIZATION = float(os.environ.get("ATLAS_CLAUDE_MAX_UTILIZATION", "0.9"))
 # Pinned ids: an alias such as "sonnet" moves to a newer model without telling us.
-CLAUDE_MODELS = {"claude-opus": "opus", "claude-sonnet": "claude-sonnet-5-5", "claude-sonnet-5-5": "claude-sonnet-5-5"}
+CLAUDE_MODELS = {"claude-opus": "claude-opus-5-5", "claude-opus-5-5": "claude-opus-5-5",
+                 "claude-sonnet": "claude-sonnet-5-5", "claude-sonnet-5-5": "claude-sonnet-5-5"}
+_claude_lock = _Lock("CLAUDE_LEDGER")
 # Credentials that make `claude -p` bill the API instead of the subscription. In -p mode an ANTHROPIC_API_KEY in the
 # environment is always used when present, ahead of the subscription login.
 API_BILLED_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 SUBSCRIPTION_AUTH = ("oauth_token", "claude.ai", "claudeai", "oauth")
 _overhead = {"s": 0.0}
 _auth_ok: list = []
+# A cached `claude auth status` result is re-checked after this many seconds; the per-response apiKeySource check
+# still runs on every call.
+AUTH_RECHECK_S = 600.0
 
 
 class NotSubscription(RuntimeError):
@@ -229,7 +635,7 @@ def claude_env() -> dict:
 
 
 def _read_claude_ledger() -> dict:
-    """Read the Claude ledger (caller holds _lock, which is not reentrant across its lock file).
+    """Read the Claude ledger (caller holds _claude_lock, which is not reentrant across its lock file).
     Missing means nothing spent yet; unreadable fails closed."""
     try:
         return json.loads(CLAUDE_LEDGER.read_text())
@@ -239,8 +645,81 @@ def _read_claude_ledger() -> dict:
         raise BudgetExceeded(f"Claude ledger {CLAUDE_LEDGER} unreadable ({type(e).__name__}); refusing to run")
 
 
+def _write_claude_ledger(led: dict) -> None:
+    CLAUDE_LEDGER.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CLAUDE_LEDGER.with_name(f"{CLAUDE_LEDGER.name}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex}.tmp")
+    tmp.write_text(json.dumps(led), encoding="utf-8")
+    tmp.replace(CLAUDE_LEDGER)
+
+
+def _claude_call_allowance() -> float:
+    raw = os.environ.get("ATLAS_CLAUDE_CALL_ALLOWANCE_USD", "0.50")
+    try:
+        allowance = float(raw)
+    except (TypeError, ValueError) as e:
+        raise BudgetExceeded(f"ATLAS_CLAUDE_CALL_ALLOWANCE_USD {raw!r} is not a number") from e
+    if not math.isfinite(allowance) or allowance <= 0:
+        raise BudgetExceeded("ATLAS_CLAUDE_CALL_ALLOWANCE_USD must be a finite positive number")
+    return allowance
+
+
+def _claude_reservations(led: dict) -> dict:
+    reservations = led.setdefault("reservations", {})
+    if not isinstance(reservations, dict):
+        raise BudgetExceeded(f"Claude ledger {CLAUDE_LEDGER} has a malformed reservations object")
+    return reservations
+
+
+def _claude_reserved_total(led: dict) -> float:
+    return sum(float(r.get("usd") or 0.0) for r in _claude_reservations(led).values() if isinstance(r, dict))
+
+
+def _reserve_claude_call(model: str, tag: str) -> tuple[str, float]:
+    """Atomically admit one Claude CLI call and persist its allowance before the prompt is sent."""
+    allowance = _claude_call_allowance()
+    reservation_id = uuid.uuid4().hex
+    with _claude_lock:
+        led = _read_claude_ledger()
+        spent_total = float(led.get("usd") or 0.0)
+        total = spent_total + _claude_reserved_total(led)
+        if total + allowance > CLAUDE_CAP_USD:
+            raise BudgetExceeded(
+                f"Claude ledger spent/reserved ${total:.4f}; call allowance ${allowance:.4f} would pass "
+                f"cap ${CLAUDE_CAP_USD}"
+            )
+        if _overhead.get("stop"):
+            raise BudgetExceeded(_overhead["stop"])
+        calls = int(led.get("calls") or 0)
+        if CLAUDE_MAX_CALLS and calls >= CLAUDE_MAX_CALLS:
+            raise BudgetExceeded(f"Claude ledger reached {calls} calls (cap {CLAUDE_MAX_CALLS})")
+        _claude_reservations(led)[reservation_id] = {
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "created_epoch": time.time(), "model": model,
+            "tag": tag, "usd": allowance, "status": "reserved",
+        }
+        _write_claude_ledger(led)
+    return reservation_id, allowance
+
+
+def _release_claude_reservation(reservation_id: str) -> None:
+    with _claude_lock:
+        led = _read_claude_ledger()
+        _claude_reservations(led).pop(reservation_id, None)
+        _write_claude_ledger(led)
+
+
+def _mark_claude_unreconciled(reservation_id: str, reason: str) -> None:
+    with _claude_lock:
+        led = _read_claude_ledger()
+        reservation = _claude_reservations(led).get(reservation_id)
+        if isinstance(reservation, dict):
+            reservation["status"] = "unreconciled"
+            reservation["reason"] = reason[:300]
+            reservation["unreconciled_ts"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+            _write_claude_ledger(led)
+
+
 def _claude_ledger() -> dict:
-    with _lock:
+    with _claude_lock:
         return _read_claude_ledger()
 
 
@@ -257,12 +736,34 @@ def claude_overhead_s() -> float:
     return _overhead["s"]
 
 
+def cached_claude_auth() -> dict | None:
+    """The last subscription auth check if it is younger than AUTH_RECHECK_S; otherwise None (re-check).
+
+    An entry without a check timestamp was not produced by our checker and is treated as stale.
+    """
+    if _auth_ok:
+        status = _auth_ok[-1]
+        checked = status.get("_checked_epoch") if isinstance(status, dict) else None
+        if (isinstance(checked, (int, float)) and not isinstance(checked, bool)
+                and 0 <= time.time() - checked < AUTH_RECHECK_S):
+            return status
+        _auth_ok.clear()
+    return None
+
+
+def remember_claude_auth(status: dict) -> dict:
+    stamped = {**status, "_checked_epoch": time.time()}
+    _auth_ok[:] = [stamped]
+    return stamped
+
+
 def require_claude_subscription(exe: str | None = None) -> dict:
     """Refuse to run unless `claude auth status`, under claude_env(), reports a subscription login."""
     import shutil
     import subprocess
-    if _auth_ok:
-        return _auth_ok[0]
+    cached = cached_claude_auth()
+    if cached is not None:
+        return cached
     exe = exe or shutil.which("claude")
     if not exe:
         raise RuntimeError("claude CLI not found")
@@ -275,8 +776,7 @@ def require_claude_subscription(exe: str | None = None) -> dict:
     if not st.get("loggedIn") or st.get("authMethod") not in SUBSCRIPTION_AUTH or st.get("apiProvider") != "firstParty":
         raise NotSubscription(f"claude CLI is not on a subscription login (authMethod={st.get('authMethod')!r}, "
                               f"apiProvider={st.get('apiProvider')!r}); refusing to bill the API")
-    _auth_ok.append(st)
-    return st
+    return remember_claude_auth(st)
 
 
 def parse_stream(stdout: str) -> dict:
@@ -302,74 +802,193 @@ def parse_stream(stdout: str) -> dict:
     return env
 
 
-def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode: bool = True, timeout: int = 300) -> dict:
+def claude_cost_usd(envelope: dict) -> float:
+    """The Claude result's explicit API-equivalent cost; missing or invalid cost is never a $0 success."""
+    raw = envelope.get("total_cost_usd")
+    if raw is None or isinstance(raw, bool):
+        raise RuntimeError("claude CLI result is missing a valid total_cost_usd")
+    try:
+        usd = float(raw)
+    except (TypeError, ValueError):
+        raise RuntimeError("claude CLI result is missing a valid total_cost_usd") from None
+    if not math.isfinite(usd) or usd < 0:
+        raise RuntimeError("claude CLI result is missing a valid total_cost_usd")
+    return usd
+
+
+def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode: bool = True, timeout: float = 300,
+                json_schema: dict | None = None,
+                deadline: float | Callable[[], float | None] | None = None) -> dict:
     import shutil
     import subprocess
     if model not in CLAUDE_MODELS:
         raise ValueError(f"unknown model {model}")
-    if claude_spent() >= CLAUDE_CAP_USD:
-        raise BudgetExceeded(f"Claude ledger ${claude_spent():.4f} reached cap ${CLAUDE_CAP_USD}")
-    if _overhead.get("stop"):
-        raise BudgetExceeded(_overhead["stop"])
-    if CLAUDE_MAX_CALLS and claude_calls() >= CLAUDE_MAX_CALLS:
-        raise BudgetExceeded(f"Claude ledger reached {claude_calls()} calls (cap {CLAUDE_MAX_CALLS})")
-    exe = shutil.which("claude")
-    if not exe:
-        raise RuntimeError("claude CLI not found")
-    require_claude_subscription(exe)
-    prompt = user + (chr(10) * 2 + "Answer with one JSON object only, no prose, no code fences." if json_mode else "")
-    t0 = time.perf_counter()
-    p = subprocess.run([exe, "-p", "--model", CLAUDE_MODELS[model], "--tools", "", "--output-format", "stream-json",
-                        "--verbose", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
-                        "--system-prompt", system], input=prompt, capture_output=True, text=True, encoding="utf-8",
-                       timeout=timeout, cwd=str(Path.home()), env=claude_env())
-    dt = time.perf_counter() - t0
+    reservation_id = None
+    allowance = 0.0
+    sent = False
     try:
-        env = parse_stream(p.stdout)
-    except Exception:
-        raise RuntimeError(f"claude CLI failed: {(p.stderr or p.stdout)[-300:]}")
-    text = env.get("result") or ""
-    usd = float(env.get("total_cost_usd") or 0.0)
-    if env.get("is_error"):
-        # The CLI reports API errors (usage limit, 429, auth) as a normal JSON envelope whose "result" is the error
-        # text. Never hand that to callers as model output: a writer would "write" it and the run would record
-        # dozens of fake abstains. A usage limit stops the run like the spend cap does.
-        msg = f"claude CLI error ({env.get('api_error_status') or env.get('terminal_reason')}): {text[:200]}"
-        if env.get("api_error_status") == 429 or "limit" in text.lower():
-            raise BudgetExceeded(msg)
-        raise RuntimeError(msg)
-    key_source = env["_init"].get("apiKeySource")
-    if key_source != "none":
-        # Fail closed: a subscription login reports apiKeySource "none". A missing init event or field means we
-        # can't prove the call stayed off the API, so stop rather than risk billing it.
-        raise NotSubscription(f"claude CLI did not confirm a subscription login (apiKeySource={key_source!r}); stopping")
-    used = sorted((env.get("modelUsage") or {}).keys()) or [env["_init"].get("model")]
-    api_s = (env.get("duration_api_ms") or 0) / 1000
-    overhead = max(0.0, dt - api_s)
-    windows = (env["_limits"].get("unifiedWindows") or {})
-    util = {k: w.get("utilization") for k, w in windows.items() if isinstance(w, dict)}
-    with _lock:
-        _overhead["s"] += overhead
-        led = _read_claude_ledger()
-        led.setdefault("usd", 0.0)
-        led.setdefault("calls", 0)
-        led["usd"] = round(led["usd"] + usd, 6)
-        led["calls"] += 1
-        led.setdefault("log", []).append({
-            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "tag": tag, "model": model, "model_used": used,
-            "api_key_source": key_source, "wall_s": round(dt, 3), "duration_ms": env.get("duration_ms"),
-            "duration_api_ms": env.get("duration_api_ms"), "cli_overhead_s": round(overhead, 3),
-            "usd_api_equiv": round(usd, 6), "utilization": util})
-        CLAUDE_LEDGER.parent.mkdir(parents=True, exist_ok=True)
-        tmp = CLAUDE_LEDGER.with_suffix(".tmp")  # atomic, like the OpenAI ledger: readers never see half a file
-        tmp.write_text(json.dumps(led))
-        tmp.replace(CLAUDE_LEDGER)
-    hot = {k: v for k, v in util.items() if isinstance(v, (int, float)) and v >= CLAUDE_MAX_UTILIZATION}
-    js = parse_json(text) if json_mode or (text or "").strip().startswith("{") else None
-    out = {"text": text, "json": js, "usd": usd, "latency_s": round(dt, 3), "usage": env.get("usage"), "model": model,
-           "billing": "claude-cli-subscription", "model_used": used, "duration_ms": env.get("duration_ms"),
-           "duration_api_ms": env.get("duration_api_ms"), "cli_overhead_s": round(overhead, 3)}
-    if hot:
-        # This reply is good and recorded; the next call would eat the last of the plan's window.
-        _overhead.setdefault("stop", f"subscription utilization {hot} >= {CLAUDE_MAX_UTILIZATION}")
-    return out
+        reservation_id, allowance = _reserve_claude_call(model, tag)
+        exe = shutil.which("claude")
+        if not exe:
+            raise RuntimeError("claude CLI not found")
+        require_claude_subscription(exe)
+        prompt = user + (chr(10) * 2 + "Answer with one JSON object only, no prose, no code fences." if json_mode else "")
+        allowance_text = f"{allowance:.6f}".rstrip("0").rstrip(".")
+        argv = [exe, "-p", "--model", CLAUDE_MODELS[model], "--tools", "", "--output-format", "stream-json",
+                "--verbose", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
+                "--max-budget-usd", allowance_text, "--system-prompt", system]
+        if json_schema is not None:
+            argv.extend(["--json-schema", json.dumps(json_schema, separators=(",", ":"))])
+        send_timeout = timeout
+        current_deadline = _deadline_value(deadline)
+        if current_deadline is not None:
+            left = current_deadline - time.monotonic()
+            if left <= 0:
+                raise CallTimedOut("claude call deadline reached before the prompt was sent",
+                                   attempts=0, usd_settled=0.0, usd_reserved=0.0)
+            send_timeout = max(0.001, min(timeout, left))
+        t0 = time.perf_counter()
+        sent = False  # true only once an OS process exists and the prompt may have reached the provider
+        process_init_error = None
+        p = None
+        dt = 0.0
+        for process_attempt in range(2):
+            attempt_t0 = time.perf_counter()
+            current_deadline = _deadline_value(deadline)
+            attempt_timeout = send_timeout
+            if current_deadline is not None:
+                left_now = current_deadline - time.monotonic()
+                if left_now <= 0:
+                    err = CallTimedOut("claude call deadline reached before the prompt was sent",
+                                       attempts=0, usd_settled=0.0, usd_reserved=0.0)
+                    err._atlas_pre_send = True
+                    raise err
+                attempt_timeout = max(0.001, min(send_timeout, left_now))
+            proc = None
+            try:
+                proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                                        cwd=str(Path.home()), env=claude_env())
+            except OSError as e:
+                # Popen itself raised: the child never existed, so this is a proven creation failure.
+                process_init_error = e
+            else:
+                sent = True  # after launch, I/O or CLI failure can still mean subscription usage was consumed
+                try:
+                    stdout, stderr = proc.communicate(input=prompt, timeout=attempt_timeout)
+                except subprocess.TimeoutExpired as e:
+                    with contextlib.suppress(Exception):
+                        proc.kill()
+                        proc.communicate(timeout=2)
+                    raise ProviderUnavailable(f"claude CLI timed out after {attempt_timeout:g}s") from e
+                except OSError as e:
+                    # This is post-launch I/O (for example a broken pipe), not a process-creation failure. Never
+                    # retry it as pre-send: part or all of the prompt may already have been consumed.
+                    with contextlib.suppress(Exception):
+                        proc.kill()
+                    raise ProviderUnavailable(f"claude CLI I/O failed after launch: {e}") from e
+                p = subprocess.CompletedProcess(argv, proc.returncode, stdout, stderr)
+                dt = time.perf_counter() - t0
+                process_init_error = None
+                attempt_dt = time.perf_counter() - attempt_t0
+                if not windows_process_init_failure(p.returncode, p.stdout, p.stderr, attempt_dt):
+                    break
+                process_init_error = RuntimeError(
+                    f"claude CLI process initialization failed with exit code {p.returncode}")
+            current_deadline = _deadline_value(deadline)
+            left = (current_deadline - time.monotonic()) if current_deadline is not None else timeout
+            if process_attempt or left <= CLAUDE_PROCESS_INIT_RETRY_DELAY_S + 0.05:
+                break
+            time.sleep(min(CLAUDE_PROCESS_INIT_RETRY_DELAY_S, max(0.0, left - 0.05)))
+            current_deadline = _deadline_value(deadline)
+            if current_deadline is not None and time.monotonic() >= current_deadline:
+                err = CallTimedOut("claude call deadline reached before the prompt was sent",
+                                   attempts=0, usd_settled=0.0, usd_reserved=0.0)
+                err._atlas_pre_send = True
+                raise err
+        if process_init_error is not None:
+            err = ProviderUnavailable(
+                f"claude CLI process initialization failed before the prompt was sent: {process_init_error}")
+            err._atlas_pre_send = True
+            err.attempts = 0
+            err.usd_settled = 0.0
+            err.usd_reserved = 0.0
+            raise err
+        dt = time.perf_counter() - t0
+        try:
+            env = parse_stream(p.stdout)
+        except Exception:
+            raise RuntimeError(f"claude CLI failed: {(p.stderr or p.stdout)[-300:]}")
+        text = env.get("result") or ""
+        if env.get("is_error"):
+            # The CLI reports API errors (usage limit, 429, auth) as a normal JSON envelope whose "result" is the
+            # error text. Never hand that to callers as model output.
+            msg = f"claude CLI error ({env.get('api_error_status') or env.get('terminal_reason')}): {text[:200]}"
+            if env.get("api_error_status") == 429 or "limit" in text.lower():
+                raise BudgetExceeded(msg)
+            raise RuntimeError(msg)
+        key_source = env["_init"].get("apiKeySource")
+        if key_source != "none":
+            raise NotSubscription(
+                f"claude CLI did not confirm a subscription login (apiKeySource={key_source!r}); stopping")
+        cost_error = None
+        try:
+            usd = claude_cost_usd(env)
+        except RuntimeError as e:
+            cost_error = e
+            usd = 0.0
+        used = sorted((env.get("modelUsage") or {}).keys()) or [env["_init"].get("model")]
+        api_s = (env.get("duration_api_ms") or 0) / 1000
+        overhead = max(0.0, dt - api_s)
+        windows = (env["_limits"].get("unifiedWindows") or {})
+        util = {k: w.get("utilization") for k, w in windows.items() if isinstance(w, dict)}
+        if cost_error is not None:
+            _mark_claude_unreconciled(reservation_id, f"{type(cost_error).__name__}: {str(cost_error)[:240]}")
+        else:
+            with _claude_lock:
+                _overhead["s"] += overhead
+                led = _read_claude_ledger()
+                _claude_reservations(led).pop(reservation_id, None)  # settle allowance and actual use atomically
+                led.setdefault("usd", 0.0)
+                led.setdefault("calls", 0)
+                led["usd"] = round(led["usd"] + usd, 6)
+                led["calls"] += 1
+                led.setdefault("log", []).append({
+                    "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "tag": tag, "model": model, "model_used": used,
+                    "api_key_source": key_source, "wall_s": round(dt, 3), "duration_ms": env.get("duration_ms"),
+                    "duration_api_ms": env.get("duration_api_ms"), "cli_overhead_s": round(overhead, 3),
+                    "usd_api_equiv": round(usd, 6), "utilization": util, "reservation_id": reservation_id,
+                    "reserved_usd": allowance})
+                _write_claude_ledger(led)
+        reservation_id = None
+        hot = {k: v for k, v in util.items() if isinstance(v, (int, float)) and v >= CLAUDE_MAX_UTILIZATION}
+        js = parse_json(text) if json_mode or (text or "").strip().startswith("{") else None
+        out = {"text": text, "json": js, "usd": usd, "latency_s": round(dt, 3), "usage": env.get("usage"),
+               "model": model, "billing": "claude-cli-subscription", "model_used": used,
+               "duration_ms": env.get("duration_ms"), "duration_api_ms": env.get("duration_api_ms"),
+               "cli_overhead_s": round(overhead, 3), "attempts": 1,
+               "usd_reserved": allowance if cost_error is not None else 0.0}
+        if cost_error is not None:
+            out["cost_unverified"] = True
+        if hot:
+            # This reply is good and recorded; the next call would eat the last of the plan's window.
+            _overhead.setdefault("stop", f"subscription utilization {hot} >= {CLAUDE_MAX_UTILIZATION}")
+        return out
+    except BaseException as e:
+        if reservation_id is not None:
+            if sent and not getattr(e, "_atlas_pre_send", False):
+                _mark_claude_unreconciled(reservation_id, f"{type(e).__name__}: {str(e)[:240]}")
+                try:
+                    e.attempts = max(1, int(getattr(e, "attempts", 0) or 0))
+                except (TypeError, ValueError):
+                    e.attempts = 1
+                try:
+                    held = float(getattr(e, "usd_reserved", 0.0) or 0.0)
+                except (TypeError, ValueError):
+                    held = 0.0
+                e.usd_reserved = round(max(held, allowance), 6)
+                if not hasattr(e, "usd_settled"):
+                    e.usd_settled = 0.0
+            else:
+                _release_claude_reservation(reservation_id)
+        raise

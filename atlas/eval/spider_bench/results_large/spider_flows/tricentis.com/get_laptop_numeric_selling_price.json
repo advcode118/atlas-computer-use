@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "domain": "tricentis.com",
+  "action": "get_laptop_numeric_selling_price",
+  "description": "Extract the numeric selling price from the product-price element (not the product title) on the 14.1-inch Laptop page.",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://demowebshop.tricentis.com/141-inch-laptop"
+    }
+  ],
+  "results_selector": "div.product-essential span.price-value-31"
+}

@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "domain": "automationexercise.com",
+  "action": "get_product_details_brand",
+  "description": "Open the product details for Cotton Mull Embroidered Dress and return its brand",
+  "inputs": {
+    "product_name": {
+      "marker": true,
+      "examples": [
+        "Cotton Mull Embroidered Dress"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://automationexercise.com"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "\uf0fe View Product",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            16
+          ]
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "heading"
+          ],
+          "kwargs": {
+            "name": "Cotton Mull Embroidered Dress",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "\ue8f8 Products",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "goto",
+      "url": "https://automationexercise.com/products"
+    },
+    {
+      "op": "fill",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "textbox"
+          ],
+          "kwargs": {
+            "name": "Search Product",
+            "exact": true
+          }
+        }
+      ],
+      "value": "{{product_name}}"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "button"
+          ],
+          "kwargs": {
+            "name": "\uf002",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "\uf0fe View Product",
+            "exact": true
+          }
+        }
+      ]
+    }
+  ],
+  "results_selector": "div.col-sm-9.padding-right h2"
+}

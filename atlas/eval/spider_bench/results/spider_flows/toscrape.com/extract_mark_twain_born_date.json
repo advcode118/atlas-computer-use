@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "extract_mark_twain_born_date",
+  "description": "Find Mark Twain's author biography and extract his birth date",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Next",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "(about)",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            8
+          ]
+        }
+      ]
+    }
+  ],
+  "results_selector": "div.author-details h3.author-title"
+}

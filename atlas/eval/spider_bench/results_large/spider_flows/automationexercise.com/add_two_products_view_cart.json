@@ -1,0 +1,275 @@
+{
+  "version": 1,
+  "domain": "automationexercise.com",
+  "action": "add_two_products_view_cart",
+  "description": "Starting with an empty cart (remove any existing items), add one Blue Top and one Sleeveless Dress, then view the cart and return both line totals and their sum in Rs. Do not check out.",
+  "kind": "write",
+  "inputs": {
+    "first_product": {
+      "marker": true,
+      "examples": [
+        "Blue Top"
+      ]
+    },
+    "second_product": {
+      "marker": true,
+      "examples": [
+        "Sleeveless Dress"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://automationexercise.com/products"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "\uf07a Cart",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "goto",
+      "url": "https://automationexercise.com/products"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "\uf07a Cart",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "goto",
+      "url": "https://automationexercise.com/product_details/1"
+    },
+    {
+      "op": "goto",
+      "url": "https://automationexercise.com/product_details/1"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "\uf07a Cart",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "goto",
+      "url": "https://automationexercise.com/product_details/1"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "button"
+          ],
+          "kwargs": {
+            "name": "\uf07a Add to cart",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "View Cart",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "goto",
+      "url": "https://automationexercise.com/product_details/3"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "button"
+          ],
+          "kwargs": {
+            "name": "\uf07a Add to cart",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "View Cart",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Blue Top",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "\uf07a Cart",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Sleeveless Dress",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "\uf07a Cart",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "\ue8f8 Products",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "fill",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "textbox"
+          ],
+          "kwargs": {
+            "name": "Search Product",
+            "exact": true
+          }
+        }
+      ],
+      "value": "{{first_product}}"
+    },
+    {
+      "op": "fill",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "textbox"
+          ],
+          "kwargs": {
+            "name": "Search Product",
+            "exact": true
+          }
+        }
+      ],
+      "value": "{{second_product}}"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "\uf07a Cart",
+            "exact": true
+          }
+        }
+      ]
+    }
+  ],
+  "results_selector": "td.cart_description a"
+}

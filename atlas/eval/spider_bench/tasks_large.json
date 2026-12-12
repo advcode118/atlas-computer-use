@@ -1,0 +1,663 @@
+[
+ {
+  "id": "quote_page_a",
+  "shape": "quote_page",
+  "kind": "read",
+  "site": "quotes.toscrape.com",
+  "start_url": "https://quotes.toscrape.com/",
+  "task": "On quotes.toscrape.com, who is the author of the last quote on page 3?",
+  "truth": [
+   "Bob Marley"
+  ]
+ },
+ {
+  "id": "quote_page_b",
+  "shape": "quote_page",
+  "kind": "read",
+  "site": "quotes.toscrape.com",
+  "start_url": "https://quotes.toscrape.com/",
+  "task": "On quotes.toscrape.com, who is the author of the last quote on page 6?",
+  "truth": [
+   "George Bernard Shaw"
+  ]
+ },
+ {
+  "id": "quote_page_c",
+  "shape": "quote_page",
+  "kind": "read",
+  "site": "quotes.toscrape.com",
+  "start_url": "https://quotes.toscrape.com/",
+  "task": "On quotes.toscrape.com, who is the author of the last quote on page 9?",
+  "truth": [
+   "C.S. Lewis",
+   "C. S. Lewis"
+  ]
+ },
+ {
+  "id": "quote_author_place_a",
+  "shape": "quote_author_place",
+  "kind": "read",
+  "site": "quotes.toscrape.com",
+  "start_url": "https://quotes.toscrape.com/",
+  "task": "On quotes.toscrape.com exactly one quote is tagged 'poetry'. In which town or city was the author of that quote born, according to the site's author page?",
+  "truth": [
+   "Parral"
+  ]
+ },
+ {
+  "id": "quote_author_place_b",
+  "shape": "quote_author_place",
+  "kind": "read",
+  "site": "quotes.toscrape.com",
+  "start_url": "https://quotes.toscrape.com/",
+  "task": "On quotes.toscrape.com exactly one quote is tagged 'adventure'. In which town or city was the author of that quote born, according to the site's author page?",
+  "truth": [
+   "Kirriemuir"
+  ]
+ },
+ {
+  "id": "quote_author_place_c",
+  "shape": "quote_author_place",
+  "kind": "read",
+  "site": "quotes.toscrape.com",
+  "start_url": "https://quotes.toscrape.com/",
+  "task": "On quotes.toscrape.com exactly one quote is tagged 'christianity'. In which town or city was the author of that quote born, according to the site's author page?",
+  "truth": [
+   "Belfast"
+  ]
+ },
+ {
+  "id": "country_diff_a",
+  "shape": "country_diff",
+  "kind": "read",
+  "site": "www.scrapethissite.com",
+  "start_url": "https://www.scrapethissite.com/pages/simple/",
+  "task": "Using the country list at https://www.scrapethissite.com/pages/simple/, by how many people is the population of Portugal larger than the population of Ireland? Give the difference as a number.",
+  "truth": [
+   "6053083"
+  ]
+ },
+ {
+  "id": "country_diff_b",
+  "shape": "country_diff",
+  "kind": "read",
+  "site": "www.scrapethissite.com",
+  "start_url": "https://www.scrapethissite.com/pages/simple/",
+  "task": "Using the country list at https://www.scrapethissite.com/pages/simple/, by how many people is the population of Denmark larger than the population of Norway? Give the difference as a number.",
+  "truth": [
+   "474850"
+  ]
+ },
+ {
+  "id": "country_diff_c",
+  "shape": "country_diff",
+  "kind": "read",
+  "site": "www.scrapethissite.com",
+  "start_url": "https://www.scrapethissite.com/pages/simple/",
+  "task": "Using the country list at https://www.scrapethissite.com/pages/simple/, by how many people is the population of New Zealand larger than the population of Uruguay? Give the difference as a number.",
+  "truth": [
+   "775277"
+  ]
+ },
+ {
+  "id": "oscar_most_nominated_a",
+  "shape": "oscar_most_nominated",
+  "kind": "read",
+  "site": "www.scrapethissite.com",
+  "start_url": "https://www.scrapethissite.com/pages/ajax-javascript/",
+  "task": "On https://www.scrapethissite.com/pages/ajax-javascript/, which 2011 film received the most nominations?",
+  "truth": [
+   "Hugo"
+  ]
+ },
+ {
+  "id": "oscar_most_nominated_b",
+  "shape": "oscar_most_nominated",
+  "kind": "read",
+  "site": "www.scrapethissite.com",
+  "start_url": "https://www.scrapethissite.com/pages/ajax-javascript/",
+  "task": "On https://www.scrapethissite.com/pages/ajax-javascript/, which 2013 film received the most nominations?",
+  "truth": [
+   "Gravity"
+  ]
+ },
+ {
+  "id": "oscar_most_nominated_c",
+  "shape": "oscar_most_nominated",
+  "kind": "read",
+  "site": "www.scrapethissite.com",
+  "start_url": "https://www.scrapethissite.com/pages/ajax-javascript/",
+  "task": "On https://www.scrapethissite.com/pages/ajax-javascript/, which 2015 film received the most nominations?",
+  "truth": [
+   "Revenant"
+  ]
+ },
+ {
+  "id": "laptop_price_a",
+  "shape": "laptop_price",
+  "kind": "read",
+  "site": "webscraper.io",
+  "start_url": "https://webscraper.io/test-sites/e-commerce/static",
+  "task": "On the test shop at https://webscraper.io/test-sites/e-commerce/static, go to Computers > Laptops and find the laptop named 'ThinkPad X230'. What is its price?",
+  "truth": [
+   "1244.99"
+  ]
+ },
+ {
+  "id": "laptop_price_b",
+  "shape": "laptop_price",
+  "kind": "read",
+  "site": "webscraper.io",
+  "start_url": "https://webscraper.io/test-sites/e-commerce/static",
+  "task": "On the test shop at https://webscraper.io/test-sites/e-commerce/static, go to Computers > Laptops and find the laptop named 'Acer Aspire A315-31-C33J'. What is its price?",
+  "truth": [
+   "379.94"
+  ]
+ },
+ {
+  "id": "laptop_price_c",
+  "shape": "laptop_price",
+  "kind": "read",
+  "site": "webscraper.io",
+  "start_url": "https://webscraper.io/test-sites/e-commerce/static",
+  "task": "On the test shop at https://webscraper.io/test-sites/e-commerce/static, go to Computers > Laptops and find the laptop named 'MSI GS63 7RD Stealth'. What is its price?",
+  "truth": [
+   "1179"
+  ]
+ },
+ {
+  "id": "shop_extreme_a",
+  "shape": "shop_extreme",
+  "kind": "read",
+  "site": "webscraper.io",
+  "start_url": "https://webscraper.io/test-sites/e-commerce/static",
+  "task": "On the test shop at https://webscraper.io/test-sites/e-commerce/static, which product is the cheapest in Computers > Tablets? Give its name.",
+  "truth": [
+   "Lenovo IdeaTab"
+  ]
+ },
+ {
+  "id": "shop_extreme_b",
+  "shape": "shop_extreme",
+  "kind": "read",
+  "site": "webscraper.io",
+  "start_url": "https://webscraper.io/test-sites/e-commerce/static",
+  "task": "On the test shop at https://webscraper.io/test-sites/e-commerce/static, which product is the most expensive in Computers > Tablets? Give its name.",
+  "truth": [
+   "iPad Air"
+  ]
+ },
+ {
+  "id": "shop_extreme_c",
+  "shape": "shop_extreme",
+  "kind": "read",
+  "site": "webscraper.io",
+  "start_url": "https://webscraper.io/test-sites/e-commerce/static",
+  "task": "On the test shop at https://webscraper.io/test-sites/e-commerce/static, which product is the cheapest in Phones > Touch? Give its name.",
+  "truth": [
+   "Nokia 123"
+  ]
+ },
+ {
+  "id": "shop_count_a",
+  "shape": "shop_count",
+  "kind": "read",
+  "site": "webscraper.io",
+  "start_url": "https://webscraper.io/test-sites/e-commerce/static",
+  "task": "On the test shop at https://webscraper.io/test-sites/e-commerce/static, how many products are listed in total in Computers > Tablets, across all of its pages?",
+  "truth": [
+   "21"
+  ]
+ },
+ {
+  "id": "shop_count_b",
+  "shape": "shop_count",
+  "kind": "read",
+  "site": "webscraper.io",
+  "start_url": "https://webscraper.io/test-sites/e-commerce/static",
+  "task": "On the test shop at https://webscraper.io/test-sites/e-commerce/static, how many products are listed in total in Phones > Touch, across all of its pages?",
+  "truth": [
+   "9"
+  ]
+ },
+ {
+  "id": "shop_count_c",
+  "shape": "shop_count",
+  "kind": "read",
+  "site": "webscraper.io",
+  "start_url": "https://webscraper.io/test-sites/e-commerce/static",
+  "task": "On the test shop at https://webscraper.io/test-sites/e-commerce/static, how many products are listed in total in Computers > Laptops, across all of its pages?",
+  "truth": [
+   "117"
+  ]
+ },
+ {
+  "id": "product_brand_a",
+  "shape": "product_brand",
+  "kind": "read",
+  "site": "automationexercise.com",
+  "start_url": "https://automationexercise.com/products",
+  "task": "On https://automationexercise.com/products, open the product 'Winter Top'. Which brand is it?",
+  "truth": [
+   "Mast & Harbour"
+  ]
+ },
+ {
+  "id": "product_brand_b",
+  "shape": "product_brand",
+  "kind": "read",
+  "site": "automationexercise.com",
+  "start_url": "https://automationexercise.com/products",
+  "task": "On https://automationexercise.com/products, open the product 'Cotton Mull Embroidered Dress'. Which brand is it?",
+  "truth": [
+   "Kookie Kids"
+  ]
+ },
+ {
+  "id": "product_brand_c",
+  "shape": "product_brand",
+  "kind": "read",
+  "site": "automationexercise.com",
+  "start_url": "https://automationexercise.com/products",
+  "task": "On https://automationexercise.com/products, open the product 'Rose Pink Embroidered Maxi Dress'. Which brand is it?",
+  "truth": [
+   "Madame"
+  ]
+ },
+ {
+  "id": "old_price_a",
+  "shape": "old_price",
+  "kind": "read",
+  "site": "demowebshop.tricentis.com",
+  "start_url": "https://demowebshop.tricentis.com/",
+  "task": "On demowebshop.tricentis.com, in the Books category, what is the old (crossed-out) price of 'Fiction'?",
+  "truth": [
+   "35"
+  ]
+ },
+ {
+  "id": "old_price_b",
+  "shape": "old_price",
+  "kind": "read",
+  "site": "demowebshop.tricentis.com",
+  "start_url": "https://demowebshop.tricentis.com/",
+  "task": "On demowebshop.tricentis.com, in the Books category, what is the old (crossed-out) price of 'Science'?",
+  "truth": [
+   "67"
+  ]
+ },
+ {
+  "id": "old_price_c",
+  "shape": "old_price",
+  "kind": "read",
+  "site": "demowebshop.tricentis.com",
+  "start_url": "https://demowebshop.tricentis.com/",
+  "task": "On demowebshop.tricentis.com, in the Books category, what is the old (crossed-out) price of 'Health Book'?",
+  "truth": [
+   "27"
+  ]
+ },
+ {
+  "id": "quote_filter_form_a",
+  "shape": "quote_filter_form",
+  "kind": "form",
+  "site": "quotes.toscrape.com",
+  "start_url": "https://quotes.toscrape.com/search.aspx",
+  "task": "Use the filter form at https://quotes.toscrape.com/search.aspx: choose the author 'Albert Einstein', then the tag 'mistakes', and search. What is the quote that is shown?",
+  "truth": [
+   "never made a mistake"
+  ]
+ },
+ {
+  "id": "quote_filter_form_b",
+  "shape": "quote_filter_form",
+  "kind": "form",
+  "site": "quotes.toscrape.com",
+  "start_url": "https://quotes.toscrape.com/search.aspx",
+  "task": "Use the filter form at https://quotes.toscrape.com/search.aspx: choose the author 'Jane Austen', then the tag 'elizabeth-bennet', and search. What is the quote that is shown?",
+  "truth": [
+   "few people whom I really love"
+  ]
+ },
+ {
+  "id": "quote_filter_form_c",
+  "shape": "quote_filter_form",
+  "kind": "form",
+  "site": "quotes.toscrape.com",
+  "start_url": "https://quotes.toscrape.com/search.aspx",
+  "task": "Use the filter form at https://quotes.toscrape.com/search.aspx: choose the author 'Steve Martin', then the tag 'obvious', and search. What is the quote that is shown?",
+  "truth": [
+   "day without sunshine"
+  ]
+ },
+ {
+  "id": "hockey_best_year_a",
+  "shape": "hockey_best_year",
+  "kind": "form",
+  "site": "www.scrapethissite.com",
+  "start_url": "https://www.scrapethissite.com/pages/forms/",
+  "task": "On https://www.scrapethissite.com/pages/forms/, search for 'Red Wings'. In which year did that team have its most wins?",
+  "truth": [
+   "1995"
+  ]
+ },
+ {
+  "id": "hockey_best_year_b",
+  "shape": "hockey_best_year",
+  "kind": "form",
+  "site": "www.scrapethissite.com",
+  "start_url": "https://www.scrapethissite.com/pages/forms/",
+  "task": "On https://www.scrapethissite.com/pages/forms/, search for 'Penguins'. In which year did that team have its most wins?",
+  "truth": [
+   "1992"
+  ]
+ },
+ {
+  "id": "hockey_best_year_c",
+  "shape": "hockey_best_year",
+  "kind": "form",
+  "site": "www.scrapethissite.com",
+  "start_url": "https://www.scrapethissite.com/pages/forms/",
+  "task": "On https://www.scrapethissite.com/pages/forms/, search for 'San Jose'. In which year did that team have its most wins?",
+  "truth": [
+   "2008"
+  ]
+ },
+ {
+  "id": "hockey_row_count_a",
+  "shape": "hockey_row_count",
+  "kind": "form",
+  "site": "www.scrapethissite.com",
+  "start_url": "https://www.scrapethissite.com/pages/forms/",
+  "task": "On https://www.scrapethissite.com/pages/forms/, search for 'Flyers'. How many team-season rows does the search return in total, across all result pages?",
+  "truth": [
+   "21"
+  ]
+ },
+ {
+  "id": "hockey_row_count_b",
+  "shape": "hockey_row_count",
+  "kind": "form",
+  "site": "www.scrapethissite.com",
+  "start_url": "https://www.scrapethissite.com/pages/forms/",
+  "task": "On https://www.scrapethissite.com/pages/forms/, search for 'New York'. How many team-season rows does the search return in total, across all result pages?",
+  "truth": [
+   "42"
+  ]
+ },
+ {
+  "id": "hockey_row_count_c",
+  "shape": "hockey_row_count",
+  "kind": "form",
+  "site": "www.scrapethissite.com",
+  "start_url": "https://www.scrapethissite.com/pages/forms/",
+  "task": "On https://www.scrapethissite.com/pages/forms/, search for 'San Jose'. How many team-season rows does the search return in total, across all result pages?",
+  "truth": [
+   "20"
+  ]
+ },
+ {
+  "id": "shop_search_price_a",
+  "shape": "shop_search_price",
+  "kind": "form",
+  "site": "demowebshop.tricentis.com",
+  "start_url": "https://demowebshop.tricentis.com/",
+  "task": "On demowebshop.tricentis.com, use the search box to search for 'laptop'. What is the price of the product it finds?",
+  "truth": [
+   "1590"
+  ]
+ },
+ {
+  "id": "shop_search_price_b",
+  "shape": "shop_search_price",
+  "kind": "form",
+  "site": "demowebshop.tricentis.com",
+  "start_url": "https://demowebshop.tricentis.com/",
+  "task": "On demowebshop.tricentis.com, use the search box to search for 'handbag'. What is the price of the product it finds?",
+  "truth": [
+   "35"
+  ]
+ },
+ {
+  "id": "shop_search_price_c",
+  "shape": "shop_search_price",
+  "kind": "form",
+  "site": "demowebshop.tricentis.com",
+  "start_url": "https://demowebshop.tricentis.com/",
+  "task": "On demowebshop.tricentis.com, use the search box to search for 'smartphone'. What is the price of the product it finds?",
+  "truth": [
+   "100"
+  ]
+ },
+ {
+  "id": "shop_sort_first_a",
+  "shape": "shop_sort_first",
+  "kind": "form",
+  "site": "demowebshop.tricentis.com",
+  "start_url": "https://demowebshop.tricentis.com/",
+  "task": "On demowebshop.tricentis.com, open Books and sort by 'Price: High to Low'. Which product is listed first?",
+  "truth": [
+   "Science"
+  ]
+ },
+ {
+  "id": "shop_sort_first_b",
+  "shape": "shop_sort_first",
+  "kind": "form",
+  "site": "demowebshop.tricentis.com",
+  "start_url": "https://demowebshop.tricentis.com/",
+  "task": "On demowebshop.tricentis.com, open Computers > Desktops and sort by 'Price: High to Low'. Which product is listed first?",
+  "truth": [
+   "Build your own expensive computer"
+  ]
+ },
+ {
+  "id": "shop_sort_first_c",
+  "shape": "shop_sort_first",
+  "kind": "form",
+  "site": "demowebshop.tricentis.com",
+  "start_url": "https://demowebshop.tricentis.com/",
+  "task": "On demowebshop.tricentis.com, open Jewelry and sort by 'Price: High to Low'. Which product is listed first?",
+  "truth": [
+   "Vintage Style Three Stone Diamond Engagement Ring"
+  ]
+ },
+ {
+  "id": "search_count_a",
+  "shape": "search_count",
+  "kind": "form",
+  "site": "automationexercise.com",
+  "start_url": "https://automationexercise.com/products",
+  "task": "On https://automationexercise.com/products, search products for 'jeans'. How many products are shown in the results?",
+  "truth": [
+   "3"
+  ]
+ },
+ {
+  "id": "search_count_b",
+  "shape": "search_count",
+  "kind": "form",
+  "site": "automationexercise.com",
+  "start_url": "https://automationexercise.com/products",
+  "task": "On https://automationexercise.com/products, search products for 'tshirt'. How many products are shown in the results?",
+  "truth": [
+   "6"
+  ]
+ },
+ {
+  "id": "search_count_c",
+  "shape": "search_count",
+  "kind": "form",
+  "site": "automationexercise.com",
+  "start_url": "https://automationexercise.com/products",
+  "task": "On https://automationexercise.com/products, search products for 'dress'. How many products are shown in the results?",
+  "truth": [
+   "9"
+  ]
+ },
+ {
+  "id": "cart_two_items_a",
+  "shape": "cart_two_items",
+  "kind": "action",
+  "site": "demowebshop.tricentis.com",
+  "start_url": "https://demowebshop.tricentis.com/",
+  "task": "On demowebshop.tricentis.com, starting from an empty shopping cart, add 'Fiction' and 'Health Book' to the cart, then open the cart. What is the Sub-Total shown? Do not check out.",
+  "truth": [
+   "34"
+  ]
+ },
+ {
+  "id": "cart_two_items_b",
+  "shape": "cart_two_items",
+  "kind": "action",
+  "site": "demowebshop.tricentis.com",
+  "start_url": "https://demowebshop.tricentis.com/",
+  "task": "On demowebshop.tricentis.com, starting from an empty shopping cart, add 'Computing and Internet' and 'Health Book' to the cart, then open the cart. What is the Sub-Total shown? Do not check out.",
+  "truth": [
+   "20"
+  ]
+ },
+ {
+  "id": "cart_two_items_c",
+  "shape": "cart_two_items",
+  "kind": "action",
+  "site": "demowebshop.tricentis.com",
+  "start_url": "https://demowebshop.tricentis.com/",
+  "task": "On demowebshop.tricentis.com, starting from an empty shopping cart, add 'Smartphone' and 'Health Book' to the cart, then open the cart. What is the Sub-Total shown? Do not check out.",
+  "truth": [
+   "110"
+  ]
+ },
+ {
+  "id": "cart_quantity_a",
+  "shape": "cart_quantity",
+  "kind": "action",
+  "site": "demowebshop.tricentis.com",
+  "start_url": "https://demowebshop.tricentis.com/",
+  "task": "On demowebshop.tricentis.com, starting from an empty shopping cart, add 'Health Book' to the cart, open the cart, change its quantity to 3 and update the cart. What is the Sub-Total shown? Do not check out.",
+  "truth": [
+   "30"
+  ]
+ },
+ {
+  "id": "cart_quantity_b",
+  "shape": "cart_quantity",
+  "kind": "action",
+  "site": "demowebshop.tricentis.com",
+  "start_url": "https://demowebshop.tricentis.com/",
+  "task": "On demowebshop.tricentis.com, starting from an empty shopping cart, add 'Fiction' to the cart, open the cart, change its quantity to 2 and update the cart. What is the Sub-Total shown? Do not check out.",
+  "truth": [
+   "48"
+  ]
+ },
+ {
+  "id": "cart_quantity_c",
+  "shape": "cart_quantity",
+  "kind": "action",
+  "site": "demowebshop.tricentis.com",
+  "start_url": "https://demowebshop.tricentis.com/",
+  "task": "On demowebshop.tricentis.com, starting from an empty shopping cart, add 'Computing and Internet' to the cart, open the cart, change its quantity to 4 and update the cart. What is the Sub-Total shown? Do not check out.",
+  "truth": [
+   "40"
+  ]
+ },
+ {
+  "id": "cart_sum_a",
+  "shape": "cart_sum",
+  "kind": "action",
+  "site": "automationexercise.com",
+  "start_url": "https://automationexercise.com/products",
+  "task": "On https://automationexercise.com/products, starting from an empty cart, add 'Men Tshirt' and 'Winter Top' to the cart, then view the cart. What do the two line totals in the cart add up to, in Rs.? Do not check out.",
+  "truth": [
+   "1000"
+  ]
+ },
+ {
+  "id": "cart_sum_b",
+  "shape": "cart_sum",
+  "kind": "action",
+  "site": "automationexercise.com",
+  "start_url": "https://automationexercise.com/products",
+  "task": "On https://automationexercise.com/products, starting from an empty cart, add 'Blue Top' and 'Sleeveless Dress' to the cart, then view the cart. What do the two line totals in the cart add up to, in Rs.? Do not check out.",
+  "truth": [
+   "1500"
+  ]
+ },
+ {
+  "id": "cart_sum_c",
+  "shape": "cart_sum",
+  "kind": "action",
+  "site": "automationexercise.com",
+  "start_url": "https://automationexercise.com/products",
+  "task": "On https://automationexercise.com/products, starting from an empty cart, add 'Stylish Dress' and 'Blue Top' to the cart, then view the cart. What do the two line totals in the cart add up to, in Rs.? Do not check out.",
+  "truth": [
+   "2000"
+  ]
+ },
+ {
+  "id": "login_message_a",
+  "shape": "login_message",
+  "kind": "action",
+  "site": "the-internet.herokuapp.com",
+  "start_url": "https://the-internet.herokuapp.com/login",
+  "task": "The practice login page https://the-internet.herokuapp.com/login publishes its test credentials (username tomsmith, password SuperSecretPassword!). Submit the login form with username 'tomsmith' and password 'SuperSecretPassword!'. What message does the site show in response?",
+  "truth": [
+   "logged into a secure area"
+  ]
+ },
+ {
+  "id": "login_message_b",
+  "shape": "login_message",
+  "kind": "action",
+  "site": "the-internet.herokuapp.com",
+  "start_url": "https://the-internet.herokuapp.com/login",
+  "task": "The practice login page https://the-internet.herokuapp.com/login publishes its test credentials (username tomsmith, password SuperSecretPassword!). Submit the login form with username 'tomsmith' and password 'wrongpass'. What message does the site show in response?",
+  "truth": [
+   "password is invalid"
+  ]
+ },
+ {
+  "id": "login_message_c",
+  "shape": "login_message",
+  "kind": "action",
+  "site": "the-internet.herokuapp.com",
+  "start_url": "https://the-internet.herokuapp.com/login",
+  "task": "The practice login page https://the-internet.herokuapp.com/login publishes its test credentials (username tomsmith, password SuperSecretPassword!). Submit the login form with username 'nobody' and password 'SuperSecretPassword!'. What message does the site show in response?",
+  "truth": [
+   "username is invalid"
+  ]
+ },
+ {
+  "id": "login_then_read_a",
+  "shape": "login_then_read",
+  "kind": "action",
+  "site": "quotes.toscrape.com",
+  "start_url": "https://quotes.toscrape.com/login",
+  "task": "Log in at https://quotes.toscrape.com/login (a practice site that accepts any test credentials; use username 'admin' and password 'admin'). Once logged in, each quote shows a 'Goodreads page' link. What is the Goodreads URL linked for Albert Einstein?",
+  "truth": [
+   "9810.Albert_Einstein"
+  ]
+ },
+ {
+  "id": "login_then_read_b",
+  "shape": "login_then_read",
+  "kind": "action",
+  "site": "quotes.toscrape.com",
+  "start_url": "https://quotes.toscrape.com/login",
+  "task": "Log in at https://quotes.toscrape.com/login (a practice site that accepts any test credentials; use username 'admin' and password 'admin'). Once logged in, each quote shows a 'Goodreads page' link. What is the Goodreads URL linked for Jane Austen?",
+  "truth": [
+   "1265.Jane_Austen"
+  ]
+ },
+ {
+  "id": "login_then_read_c",
+  "shape": "login_then_read",
+  "kind": "action",
+  "site": "quotes.toscrape.com",
+  "start_url": "https://quotes.toscrape.com/login",
+  "task": "Log in at https://quotes.toscrape.com/login (a practice site that accepts any test credentials; use username 'admin' and password 'admin'). Once logged in, each quote shows a 'Goodreads page' link. What is the Goodreads URL linked for Steve Martin?",
+  "truth": [
+   "7103.Steve_Martin"
+  ]
+ }
+]

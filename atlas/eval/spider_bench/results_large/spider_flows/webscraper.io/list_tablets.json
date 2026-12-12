@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "domain": "webscraper.io",
+  "action": "list_tablets",
+  "description": "Get all products in Computers > Tablets across all pages, with names and prices, to identify the most expensive",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://webscraper.io/test-sites/e-commerce/static"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Navigation category",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Navigation subcategory",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            1
+          ]
+        }
+      ]
+    }
+  ],
+  "results_selector": "div.product-wrapper.card-body a.title",
+  "next_page": [
+    {
+      "method": "get_by_role",
+      "args": [
+        "link"
+      ],
+      "kwargs": {
+        "name": "Next \u00bb",
+        "exact": true
+      }
+    }
+  ]
+}

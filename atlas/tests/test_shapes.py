@@ -108,12 +108,17 @@ def test_shape_store_cycle_is_tied_to_active_version(tmp_path, monkeypatch):
     c = store.conn()
     c.execute("INSERT INTO active VALUES ('s.org', 3, 'now', 'test')")
     c.commit()
-    k = store.save_shape("s.org", "price of the book {title}", "book", {"title": "Sharp Objects"}, "/x.py",
+    script = tmp_path / "x.py"
+    script.write_text("def run(page, params):\n    return 'x'\n", encoding="utf-8")
+    k = store.save_shape("s.org", "price of the book {title}", "book", {"title": "Sharp Objects"}, str(script),
                          answer_sig("£47.82"), TASK)
     assert [s["key"] for s in store.shapes_for("s.org")] == [k]
     store.index_task("s.org", TASK, k, {"title": "Sharp Objects"}, answer_sig("£47.82"))
-    ix = store.indexed_task("s.org", "what does the book 'sharp objects'  cost?")
-    assert ix["params"] == {"title": "Sharp Objects"} and ix["path"] == "/x.py"
+    # exact reuse keys on the original text; a case/space variant is not an exact hit (it goes through shape reuse)
+    assert store.indexed_task("s.org", "what does the book 'sharp objects'  cost?") is None
+    ix = store.indexed_task("s.org", TASK)
+    assert ix["params"] == {"title": "Sharp Objects"}
+    assert open(ix["path"], encoding="utf-8").read() == script.read_text(encoding="utf-8")
     store.shape_used("s.org", k, True)
     assert store.shapes_for("s.org")[0]["uses"] == 1
     c.execute("UPDATE active SET version=4 WHERE site='s.org'")  # re-map -> shapes and index are not reused
@@ -143,11 +148,12 @@ class Fake:
         title = (params or {}).get("title")
         ans, text = self.pages[title]
         return {"answer": ans, "final_url": "https://books.toscrape.com/catalogue/x/index.html", "final_text": text,
-                "error": None, "run_s": 0.5}
+                "error": None, "run_s": 0.5, "requests": []}
 
 
 def test_solve_script_exact_then_shape(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    monkeypatch.setattr(store, "SCRIPT_CACHE", tmp_path / "cache")
     monkeypatch.setattr(sg, "OUT", tmp_path / "gen")
     m = {"site": "books.toscrape.com", "base_url": "https://books.toscrape.com/", "version": 1, "templates": [],
          "connectors": [], "site_actions": [], "pages": [], "links": []}
@@ -177,7 +183,7 @@ def test_solve_script_exact_then_shape(tmp_path, monkeypatch):
     # same wording as the verified task, other title: slots filled by pattern, no match call; verifier still runs
     assert got["reuse"] == "shape" and fake.calls == ["verify"] and got["answer"] == "£53.74"
     assert got["match"]["by"] == "template"
-    assert Path(got["scripts"][0]) == Path(first["scripts"][0])  # the same script file, new slot value
+    assert Path(got["scripts"][0]).read_bytes() == Path(first["scripts"][0]).read_bytes()  # same script, new slot value
 
     fake.calls.clear()  # the new task is now an exact repeat too
     assert sg.solve_script(other, "fake", reuse=True)["reuse"] == "exact" and fake.calls == []

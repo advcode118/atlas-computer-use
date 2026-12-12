@@ -17,6 +17,7 @@ export function Hero({ hero, replay }: HeroProps) {
     { href: "#replay", label: "Zero-call replay" },
     { href: "#how-it-works", label: "How it works" },
     { href: "#method", label: "Method" },
+    { href: "/benchmarks", label: "Live Benchmarks" },
   ];
 
   return (
@@ -53,7 +54,8 @@ export function Hero({ hero, replay }: HeroProps) {
           </h1>
           <p className="mt-5 text-base leading-relaxed text-stone">
             Atlas builds a site map without an AI model, writes and checks a script when needed,
-            and can replay a saved script without another model call.
+            and can replay a saved script without another model call. The headline time is for an
+            exact repeat after that first write on a pre-mapped site.
           </p>
           <div className="mt-6 inline-flex items-center gap-2.5 rounded-full border border-stage-border bg-surface px-3.5 py-2 text-[13px] text-warm-ink/90">
             <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-sage" />

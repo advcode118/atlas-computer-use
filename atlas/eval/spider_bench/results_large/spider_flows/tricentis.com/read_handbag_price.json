@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "domain": "tricentis.com",
+  "action": "read_handbag_price",
+  "description": "Read the current selling price of Genuine Leather Handbag with Cell Phone Holder & Many Pockets at /genuine-leather-handbag-with-cell-phone-holder-many-pockets",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://demowebshop.tricentis.com"
+    },
+    {
+      "op": "goto",
+      "url": "https://demowebshop.tricentis.com/genuine-leather-handbag-with-cell-phone-holder-many-pockets"
+    }
+  ],
+  "results_selector": "div.product-essential h1"
+}

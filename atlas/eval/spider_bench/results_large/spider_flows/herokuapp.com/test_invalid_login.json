@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "domain": "herokuapp.com",
+  "action": "test_invalid_login",
+  "description": "Enter nobody in Username and SuperSecretPassword! in Password, click Login, and return the displayed error message.",
+  "inputs": {
+    "username": {
+      "marker": true,
+      "examples": [
+        "nobody"
+      ]
+    },
+    "password": {
+      "marker": true,
+      "examples": [
+        "SuperSecretPassword!"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://the-internet.herokuapp.com/login"
+    },
+    {
+      "op": "fill",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "textbox"
+          ],
+          "kwargs": {
+            "name": "Username",
+            "exact": true
+          }
+        }
+      ],
+      "value": "{{username}}"
+    },
+    {
+      "op": "fill",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "textbox"
+          ],
+          "kwargs": {
+            "name": "Password",
+            "exact": true
+          }
+        }
+      ],
+      "value": "{{password}}"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "button"
+          ],
+          "kwargs": {
+            "name": "\uf090 Login",
+            "exact": true
+          }
+        }
+      ]
+    }
+  ],
+  "results_selector": "div.row div.large-12.columns"
+}

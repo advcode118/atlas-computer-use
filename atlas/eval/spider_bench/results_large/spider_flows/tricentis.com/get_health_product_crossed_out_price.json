@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "domain": "tricentis.com",
+  "action": "get_health_product_crossed_out_price",
+  "description": "Read the numeric old crossed-out price for Health Book on its product detail page, not the list of book links.",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "http://demowebshop.tricentis.com/health"
+    }
+  ],
+  "results_selector": "div.old-product-price span"
+}

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "get_quotes_by_tag",
+  "description": "Get all quotes with a specified tag and their total count",
+  "inputs": {
+    "tag": {
+      "marker": true,
+      "examples": [
+        "friendship"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com/tag/{{tag}}/"
+    }
+  ],
+  "results_selector": "div.container div.quote"
+}

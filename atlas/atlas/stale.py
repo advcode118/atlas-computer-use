@@ -6,8 +6,11 @@ only if it verifies; the old version stays for rollback."""
 from __future__ import annotations
 
 import json
+import os
 import time
+import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 from playwright.sync_api import sync_playwright
 
@@ -15,9 +18,12 @@ from . import auth, simulate, store
 from .auth import ctx_kwargs
 from .codegen import classify
 from .crawl import DIGEST_JS, UA, json_shape, visit, Recorder
-from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS, http_json
+from .nollm_map import read_only_eligible
+from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS
+from .sites import safe_site_filename, same_host
+from .verify import Settle
 
-DATA = Path(__file__).resolve().parent.parent / "data"
+DATA = Path(os.environ.get("ATLAS_DATA") or str(Path(__file__).resolve().parent.parent / "data"))
 
 
 def _fresh_urls(m, t, page, n=2):
@@ -31,16 +37,22 @@ def _fresh_urls(m, t, page, n=2):
             continue
         try:
             page.goto(src["examples"][-1], wait_until="domcontentloaded", timeout=30000)
-            for a in page.evaluate(LINKS_JS, [c["link_sel"]])[:40]:
+            links = page.evaluate(LINKS_JS, [c["link_sel"]])
+            required = c.get("presence", 1.0) >= 1.0 and c.get("verified_presence", 1) >= REQUIRED
+            if not links and required and Settle()(page):  # links a JS app draws after load
+                links = page.evaluate(LINKS_JS, [c["link_sel"]])
+            for a in links[:40]:
                 ct = classify(m, a["href"])
                 if ct and ct["id"] == t["id"] and a["href"] not in urls and a["href"] not in t["examples"]:
-                    urls.append(a["href"]); break
+                    urls.append(a["href"])
+                    break
         except Exception:
             pass
     return urls[: n + 1]
 
 
 REQUIRED = 0.95  # only elements seen on >=95% of instances can make a template "broken" (others are optional)
+DRIFT = 0.85     # DOM fingerprint similarity below this is drift
 
 
 def _req(x):
@@ -55,32 +67,65 @@ def check_template(m, t, page) -> dict:
         try:
             page.goto(u, wait_until="domcontentloaded", timeout=30000)
         except Exception as e:
-            problems.append(f"load failed {u}: {str(e)[:60]}"); continue
+            problems.append(f"load failed {u}: {str(e)[:60]}")
+            continue
         r = {"url": u, "missing": [], "missing_optional": []}
+        settle = Settle()  # this loaded page: at most one network-idle wait, only when a required element misses
+
+        checks = []
         for f in t["fields"]:
-            v = page.evaluate(READ_JS, [f["selector"], f["attr"], None])
-            if v in (None, ""):
-                (r["missing"] if _req(f) else r["missing_optional"]).append(f"field {f['name']} ({f['selector']})")
-        for l in t["lists"]:
-            items = page.evaluate(LIST_JS, [l["item_selector"], [{"name": x["name"], "rel": x["rel"], "attr": x["attr"]} for x in l["fields"]], 3])
-            if not items:
-                (r["missing"] if _req(l) else r["missing_optional"]).append(f"list {l['name']} ({l['item_selector']})")
+            checks.append({"kind": "field", "obj": f, "required": _req(f),
+                           "read": lambda f=f: page.evaluate(READ_JS, [f["selector"], f["attr"], None]) not in (None, "")})
+        for lst in t["lists"]:
+            checks.append({"kind": "list", "obj": lst, "required": _req(lst),
+                           "read": lambda lst=lst: page.evaluate(LIST_JS, [lst["item_selector"], [
+                               {"name": x["name"], "rel": x["rel"], "attr": x["attr"]} for x in lst["fields"]], 3])})
         for k in t["kv"]:
-            if not page.evaluate(KV_JS, [k["selector"]]):
-                (r["missing"] if _req(k) else r["missing_optional"]).append(f"kv {k['name']} ({k['selector']})")
+            checks.append({"kind": "kv", "obj": k, "required": _req(k),
+                           "read": lambda k=k: page.evaluate(KV_JS, [k["selector"]])})
         for c in m["connectors"]:
-            if c["from"] == t["id"] and c.get("labelled") and c.get("verified_presence", 1) >= REQUIRED and c.get("role") != "next_page":
-                if not page.evaluate(LINKS_JS, [c["link_sel"]]):
-                    r["missing"].append(f"connector {c['id']} {c.get('name')} ({c['link_sel']})")
-        d = page.evaluate(DIGEST_JS)
-        sk = set(d["skeleton"])
-        r["fingerprint"] = round(len(sk & stable) / max(1, len(stable)), 3)
+            required_connector = c.get("presence", 1.0) >= 1.0
+            if (c["from"] == t["id"] and c.get("labelled") and required_connector
+                    and c.get("verified_presence", 1) >= REQUIRED and c.get("role") != "next_page"):
+                checks.append({"kind": "connector", "obj": c, "required": True,
+                               "read": lambda c=c: page.evaluate(LINKS_JS, [c["link_sel"]])})
+
+        first = []
+        for chk in checks:
+            try:
+                got = bool(chk["read"]())
+            except Exception:
+                got = False
+            first.append(got)
+        settled = any(not got and chk["required"] for got, chk in zip(first, checks)) and settle(page)
+        for got0, chk in zip(first, checks):
+            got = chk["read"]() if settled else got0
+            if got:
+                continue
+            obj, kind = chk["obj"], chk["kind"]
+            if kind == "field":
+                where = r["missing"] if chk["required"] else r["missing_optional"]
+                where.append(f"field {obj['name']} ({obj['selector']})")
+            elif kind == "list":
+                where = r["missing"] if chk["required"] else r["missing_optional"]
+                where.append(f"list {obj['name']} ({obj['item_selector']})")
+            elif kind == "kv":
+                where = r["missing"] if chk["required"] else r["missing_optional"]
+                where.append(f"kv {obj['name']} ({obj['selector']})")
+            else:
+                r["missing"].append(f"connector {obj['id']} {obj.get('name')} ({obj['link_sel']})")
+
+        def similarity():
+            return round(len(set(page.evaluate(DIGEST_JS)["skeleton"]) & stable) / max(1, len(stable)), 3)
+        r["fingerprint"] = similarity()
+        if r["fingerprint"] < DRIFT and settle(page):  # the app shell, not yet the rendered page
+            r["fingerprint"] = similarity()
         pages.append(r)
     if not pages:
         return {"template": t["id"], "status": "unknown", "confidence": 0.0, "problems": problems}
     broken = [p for p in pages if p["missing"]]
     fp = min(p["fingerprint"] for p in pages)
-    status = "broken" if broken else ("drift" if fp < 0.85 else "fresh")
+    status = "broken" if broken else ("drift" if fp < DRIFT else "fresh")
     # confidence: how many instances back the verdict, and how decisive the fingerprint is
     conf = round(min(1.0, len(pages) / 3) * (1.0 if status != "drift" else 0.6), 2)
     return {"template": t["id"], "status": status, "confidence": conf, "fingerprint_min": fp,
@@ -98,18 +143,84 @@ def _outage_status(e: Exception) -> str:
     return "broken"  # answered but unparsable, etc: the endpoint itself drifted
 
 
+def _shape_matches(want, got) -> bool:
+    """Whether a current canonical ``json_shape`` still satisfies the stored endpoint shape.
+
+    Older maps used scalar placeholders (commonly ``1``) only to record key presence, so a
+    non-string scalar in the stored shape is a wildcard. Canonical type-name strings, dict key
+    sets and list item structure must match. An empty list establishes the array type but no
+    item shape, so it cannot contradict the stored item shape by itself.
+    """
+    if isinstance(want, dict):
+        return (isinstance(got, dict) and set(want) == set(got)
+                and all(_shape_matches(want[key], got[key]) for key in want))
+    if isinstance(want, list):
+        if not isinstance(got, list):
+            return False
+        if not want or not got:
+            return True
+        return len(want) == len(got) and all(_shape_matches(want_item, got_item) for want_item, got_item in zip(want, got))
+    if isinstance(want, str):
+        return want == got
+    return True  # legacy presence-only scalar in pre-canonical maps
+
+
+def _redacted_url(url: str) -> str:
+    """Redirect target safe to put in a report: no query, fragment or userinfo parameters."""
+    try:
+        p = urlsplit(url)
+    except ValueError:
+        return "<unparseable URL>"
+    return urlunsplit((p.scheme, p.netloc.rsplit("@", 1)[-1], p.path, "", ""))
+
+
+class DisallowedRedirect(Exception):
+    """An endpoint redirect target failed the read-only or same-site check."""
+
+
+class CheckedRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Validate every redirect target before urllib follows it."""
+
+    def __init__(self, root_url: str):
+        super().__init__()
+        self.root_url = root_url
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not read_only_eligible("GET", newurl) or not same_host(newurl, self.root_url):
+            raise DisallowedRedirect(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def check_endpoints(m) -> list[dict]:
+    from urllib.parse import quote
     out = []
     for a in m.get("site_actions", []):
         if a["kind"] != "http_json":
             continue
         url = a["url_template"].replace("{query}", "test").replace("{limit}", "3")
+        for p in a.get("params") or []:  # other slots (e.g. a path {id}) take the value seen while mapping
+            if p.get("default") is not None:
+                url = url.replace("{" + p["name"] + "}", quote(str(p["default"]), safe=""))
+        root_url = m.get("base_url") or m.get("site") or url
+        if not same_host(url, root_url):
+            out.append({"action": a["name"], "status": "blocked",
+                        "error": "endpoint is off the configured site; not replayed"})
+            continue
+        if not read_only_eligible("GET", url):
+            out.append({"action": a["name"], "status": "blocked",
+                        "error": "endpoint is not read-only and credential-free; not replayed"})
+            continue
         try:
-            import urllib.request
+            opener = urllib.request.build_opener(CheckedRedirectHandler(root_url))
             req = urllib.request.Request(url, headers={"User-Agent": UA})
-            body = json.loads(urllib.request.urlopen(req, timeout=15).read())
-            same = json_shape(body).keys() == (a.get("endpoint_shape") or {}).keys() if isinstance(body, dict) else False
+            body = json.loads(opener.open(req, timeout=15).read())
+            want = a.get("endpoint_shape") or {}
+            same = (isinstance(body, (dict, list)) and isinstance(want, (dict, list))
+                    and _shape_matches(want, json_shape(body)))
             out.append({"action": a["name"], "status": "fresh" if same else "broken", "keys": list(body)[:8] if isinstance(body, dict) else None})
+        except DisallowedRedirect as e:
+            out.append({"action": a["name"], "status": "blocked",
+                        "error": f"redirect target is not read-only and same-site; not followed: {_redacted_url(str(e))}"[:160]})
         except Exception as e:
             out.append({"action": a["name"], "status": _outage_status(e), "error": str(e)[:120]})
     return out
@@ -169,7 +280,7 @@ def _heal(site: str, report: dict, model: str = "gpt-6.1-sol", log=print) -> dic
     if not broken:
         log("nothing broken: no re-map")
         return None
-    cached = json.loads((DATA / f"crawl_{site}.json").read_text(encoding="utf-8"))
+    cached = json.loads((DATA / f"crawl_{safe_site_filename(site)}.json").read_text(encoding="utf-8"))
     bt = [t for t in m["templates"] if t["id"] in broken]
     redo = {u for t in bt for u in t["examples"]}
     log(f"re-visiting {len(redo)} pages of {broken}")

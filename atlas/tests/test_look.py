@@ -242,7 +242,7 @@ def test_navigator_ranks_active_and_pending_map_targets(task, base, script_env, 
 
 
 def run_at(url, answer=None, error=None, text=""):
-    return {"answer": answer, "error": error, "final_url": url, "final_text": text, "run_s": 0.0}
+    return {"answer": answer, "error": error, "final_url": url, "final_text": text, "requests": [], "run_s": 0.0}
 
 
 def write():
@@ -325,7 +325,7 @@ def test_rung_two_writes_one_script_saves_shape_and_discovers_pages(task, base, 
                                    "h1": "Lighting pipeline manual", "headings": ["Lighting pipeline manual"],
                                    "template": None}
     assert draft["stale_heal_pending"] == [base + "/manual.html"]
-    assert (store.EXPORT / site / "v2.json").exists()
+    assert (store.export_dir(site) / "v2.json").exists()
     record, = records
     assert record.task_id == task["id"] and record.task == QUESTION and record.site == site
     assert (record.rung, record.outcome, record.reason) == (2, "script_fixed", "http_error")
@@ -450,7 +450,7 @@ def test_map_reuses_pending_version_without_changing_active_map(task, base, scri
         assert p["title"] == ("Guide " + "x" * 130)[:120]
         assert p["headings"] == [("Chapter " + "y" * 130)[:120]]
         assert p["h1"] == p["headings"][0]
-    assert json.loads((store.EXPORT / site / f"v{pending['version']}.json").read_text()) == draft
+    assert json.loads((store.export_dir(site) / f"v{pending['version']}.json").read_text(encoding="utf-8")) == draft
 
 
 def test_spa_same_document_navigation_uses_loaded_content(task, monkeypatch):
@@ -492,7 +492,9 @@ def test_flag_off_preserves_result_and_model_sequence(task, script_env, monkeypa
         "ok_run": False, "verified": False, "scripts": ["original.py", "original.py"],
         "errors": ["shot 1: script error: broken", "shot 2: script error: broken"], "map_version": 1, "reuse": None,
         "timing_s": {"map_context": 0.0, "write_llm": 0.0, "exec": 0.0, "browser_run": 0.0, "total": 0.0, "other": 0.0},
-        "last_run": {**run, "unverified_answer": None, "error": "UNVERIFIED: shot 2: script error: broken"},
+        "browser_dispatch_started": True, "requests_all": [],
+        "last_run": {**run, "script_calls_all": [], "_raw_answer": None,
+                     "unverified_answer": None, "error": "UNVERIFIED: shot 2: script error: broken"},
         "latency_s": 0.0,
     }
     assert [system for system, *_ in calls] == [scriptgen.WRITER, scriptgen.WRITER]

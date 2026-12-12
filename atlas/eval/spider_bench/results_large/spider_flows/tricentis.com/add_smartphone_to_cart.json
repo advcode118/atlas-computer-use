@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "domain": "tricentis.com",
+  "action": "add_smartphone_to_cart",
+  "description": "Add one Smartphone to the shopping cart.",
+  "kind": "write",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://demowebshop.tricentis.com"
+    },
+    {
+      "op": "fill",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "textbox"
+          ]
+        },
+        {
+          "method": "nth",
+          "args": [
+            0
+          ]
+        }
+      ],
+      "value": "Smartphone"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "button"
+          ],
+          "kwargs": {
+            "name": "Search",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "button"
+          ],
+          "kwargs": {
+            "name": "Add to cart",
+            "exact": true
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "domain": "automationexercise.com",
+  "action": "add_dress_and_top_view_cart",
+  "description": "Starting from an empty cart, add one Stylish Dress and one Blue Top, then view the cart and return the two line totals; do not check out.",
+  "kind": "write",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://automationexercise.com/products"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "\uf0fe View Product",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "button"
+          ],
+          "kwargs": {
+            "name": "\uf07a Add to cart",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "goto",
+      "url": "https://automationexercise.com/product_details/1"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "button"
+          ],
+          "kwargs": {
+            "name": "\uf07a Add to cart",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "View Cart",
+            "exact": true
+          }
+        }
+      ]
+    }
+  ],
+  "results_selector": "td.cart_description a"
+}

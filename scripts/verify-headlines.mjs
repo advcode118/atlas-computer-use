@@ -1,66 +1,67 @@
 #!/usr/bin/env node
+/**
+ * verify-headlines.mjs: checks that the Bench 60 homepage's headline claims
+ * match data/bench60.json. Each expected string is recomputed from the raw
+ * per-task results here, independently of the page code.
+ */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const stats = JSON.parse(readFileSync(new URL("../data/stats.json", import.meta.url)));
-const head = stats.head_to_head;
+const data = JSON.parse(readFileSync(new URL("../data/bench60.json", import.meta.url)));
 const homeUrl = process.argv[2] || "http://localhost:3123/";
-async function readPage(url) {
-  const response = await fetch(url);
-  assert.ok(response.ok, `GET ${url} returned ${response.status}`);
-  return (await response.text()).replace(/<script[\s\S]*?<\/script>/gi, "");
-}
-const html = await readPage(homeUrl);
-const text = (markup) => markup
+
+const response = await fetch(homeUrl);
+assert.ok(response.ok, `GET ${homeUrl} returned ${response.status}`);
+const page = (await response.text())
+  .replace(/<script[\s\S]*?<\/script>/gi, "")
   .replace(/<!--.*?-->/g, "")
   .replace(/<[^>]*>/g, " ")
-  .replace(/\s+/g, " ")
-  .trim();
-const armIds = ["browser_use", "atlas_first", "atlas_reworded", "atlas_new_value", "atlas_repeat"];
-const seconds = (n, places = 1) => `${n.toFixed(places)} s`;
+  .replace(/&#x27;|&#39;/g, "'")
+  .replace(/&amp;/g, "&")
+  .replace(/\s+/g, " ");
 
-for (const [i, arm] of head.denominator_40.arms.entries()) {
-  const row = html.match(new RegExp(`<tr[^>]*data-benchmark-arm="${armIds[i]}"[^>]*>(.*?)</tr>`, "s"));
-  assert.ok(row, `Missing table row for ${arm.arm}`);
-  const cells = [...row[1].matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((cell) => text(cell[1]));
-  assert.deepEqual(cells.slice(1), [
-    `${arm.pass}/${arm.n}`, String(arm.wrong), seconds(arm.median_s), seconds(arm.mean_s),
-    seconds(arm.p90_s), `$${arm.usd_per_task.toFixed(4)}`, arm.calls_per_task?.toFixed(2) ?? "—",
-  ], arm.arm);
-}
+const tasks = data.categories.flatMap((c) => c.tasks);
+const median = (xs) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+const fmtS = (s) => (s < 10 ? `${s.toFixed(2)}s` : `${s.toFixed(1)}s`);
+const med = (ts, arm) => median(ts.map((t) => t.results[arm].wall_s));
+const solved = (ts, arm) => ts.filter((t) => t.results[arm].passed).length;
 
-for (const config of head.replay_bench.configs) {
-  const card = html.match(new RegExp(`<li[^>]*data-replay-config="${config.id}"[^>]*>(.*?)</li>`, "s"));
-  assert.ok(card, `Missing replay card for ${config.config}`);
-  for (const claim of [
-    config.config,
-    seconds(config.median_s, 2),
-    `Mean ${seconds(config.mean_s, 2)} · p90 ${seconds(config.p90_s, 2)}`,
-    `${config.pass} completed replays passed · ${config.needs_model} needed a model`,
-  ]) assert.ok(text(card[1]).includes(claim), `${config.id}: ${claim}`);
-}
+const claims = [];
 
-const page = text(html);
-for (const claim of [
-  `${head.derived.repeat_vs_browser_use_median_speedup} faster`,
-  `${head.derived.repeat_vs_browser_use_cost_ratio} cheaper`,
-  "tuned benchmark with pre-built maps",
-  "no claim here about accuracy on unseen sites",
-]) assert.ok(page.includes(claim), `Missing claim or qualifier: ${claim}`);
-assert.doesNotMatch(page, /Grok Bot|heldout[56]|wrong answer texts/);
-for (const href of [...html.matchAll(/href="#([^"]+)"/g)]) {
-  assert.ok(html.includes(`id="${href[1]}"`), `Missing anchor: ${href[1]}`);
-}
-for (const source of [...Object.values(head.sources), head.replay_bench.source]) {
-  assert.ok(html.includes(`/blob/${stats.evidence_commit}/${source}`), `Missing evidence link: ${source}`);
-}
-
-const [clock, runs, desktop] = await Promise.all(
-  ["/clock", "/runs", "/desktop"].map((path) => readPage(new URL(path, homeUrl))),
+// Atlas (track 1): repeat speed-up and solve counts.
+const atlas = tasks.filter((t) => t.track === 1);
+// Whole-track medians come from the published scope summary (unrounded run times);
+// they must agree with the rounded per-task times to within rounding.
+const aw = data.scopes.atlas_t1.atlas_warm.med_s;
+const ab = data.scopes.atlas_t1.browser_use.med_s;
+assert.ok(Math.abs(aw - med(atlas, "atlas_warm")) < 0.01 && Math.abs(ab - med(atlas, "browser_use")) < 0.01, "scope medians disagree with per-task results");
+claims.push(`${(ab / aw).toFixed(1)}× faster than Browser-Use when a task is repeated (median ${fmtS(aw)} vs ${fmtS(ab)})`);
+claims.push(
+  `Solved ${solved(atlas, "atlas_warm")} of ${atlas.length} on repeat (Browser-Use ${solved(atlas, "browser_use")}, Playwright MCP ${solved(atlas, "playwright_mcp")})`,
 );
-assert.match(clock, /id="clock"/, "/clock must render the interactive clock");
-for (const [path, markup] of [["/", html], ["/runs", runs], ["/desktop", desktop]]) {
-  assert.match(markup, /<a[^>]*href="\/clock"[^>]*>\s*Clock\s*<\/a>/, `${path} must link to the clock`);
+
+// Compass (track 2): saved-plan and re-checked-live cases against Browser-Use.
+const compass = tasks.filter((t) => t.track === 2);
+const saved = compass.filter((t) => t.results.atlas_warm.usd === 0);
+const live = compass.filter((t) => t.results.atlas_warm.usd > 0);
+const [ss, sb] = [med(saved, "atlas_warm"), med(saved, "browser_use")];
+const [ls, lb] = [med(live, "atlas_warm"), med(live, "browser_use")];
+assert.ok(ss < sb && ls > lb, "Compass saved-plan should be faster and re-checked-live slower; update the page copy");
+claims.push(`Saved plan · ${saved.length} tasks ${fmtS(ss)} ${(sb / ss).toFixed(0)}× faster than Browser-Use (${fmtS(sb)})`);
+claims.push(`${solved(saved, "atlas_warm")}/${saved.length} solved`);
+claims.push(`Re-checked live · ${live.length} tasks ${fmtS(ls)} ▼ ${(ls / lb).toFixed(1)}× slower than Browser-Use (${fmtS(lb)})`);
+claims.push(`${solved(live, "atlas_warm")}/${live.length} solved`);
+
+// "No wrong answer claimed as finished" is only allowed if no arm has a false accept.
+const falseAccepts = tasks.flatMap((t) => Object.values(t.results)).filter((r) => r.fa).length;
+if (page.includes("ever claimed a wrong answer as finished")) {
+  assert.equal(falseAccepts, 0, "Page says no wrong answers were claimed, but bench60.json has false accepts");
 }
-assert.match(html, /<a[^>]*href="\/runs"[^>]*>\s*Measured Runs\s*<\/a>/, "/ must link to Measured Runs");
-console.log("Published benchmarks, evidence links and legacy navigation verified.");
+claims.push(`${data.total_jobs} runs in total`);
+
+for (const claim of claims) assert.ok(page.includes(claim), `Homepage is missing headline claim: "${claim}"`);
+console.log(`PASS: ${claims.length} Bench 60 headline claims match data/bench60.json (${falseAccepts} false accepts)`);

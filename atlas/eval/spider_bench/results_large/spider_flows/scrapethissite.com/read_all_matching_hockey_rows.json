@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "domain": "scrapethissite.com",
+  "action": "read_all_matching_hockey_rows",
+  "description": "Read ALL matching team-season table rows for query New York with per_page=100 (https://www.scrapethissite.com/pages/forms/?q=New+York&per_page=100), returning every table row so total can be counted. Existing count action only returns '17 items' which may be last page count, not total.",
+  "inputs": {
+    "query": {
+      "marker": true,
+      "examples": [
+        "New York"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://www.scrapethissite.com/pages/forms/?q={{query}}&per_page=100"
+    }
+  ],
+  "results_selector": "div.container table.table"
+}

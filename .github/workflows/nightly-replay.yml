@@ -52,7 +52,8 @@ jobs:
 
       - name: Import the replay library
         working-directory: atlas
-        run: python -m eval.replay_lib import --into "$RUNNER_TEMP/atlas_ci/replay.db"
+        # The committed library is a pre-#131 export without per-task hashes; CI explicitly trusts that reviewed artifact.
+        run: python -m eval.replay_lib import --trust-legacy-tasks --into "$RUNNER_TEMP/atlas_ci/replay.db"
 
       - name: Zero-call replay sweep
         working-directory: atlas

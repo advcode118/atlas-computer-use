@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import sqlite3
@@ -26,8 +27,12 @@ def bench(tmp_path, monkeypatch):
         c.execute("INSERT INTO active(site, version) VALUES (?, 1)", (task["site"],))
         c.execute("INSERT INTO shapes(site, shape_key, shape, slots_json, path, code) VALUES (?, 's', 's', '{}', ?, ?)",
                   (task["site"], str(script), original.replace("on disk", "in store")))
-        c.execute("INSERT INTO task_index(site, task_key, shape_key, params_json) VALUES (?, ?, 's', '{}')",
-                  (task["site"], store._task_key(task["task"])))
+        stored = original.replace("on disk", "in store")
+        # Current-format exact rows carry the default empty output-contract fingerprint.
+        c.execute("INSERT INTO task_index(site, task_key, task_text, shape_key, params_json, code_sha, contract_key) "
+                  "VALUES (?, ?, ?, 's', '{}', ?, '')",
+                  (task["site"], store._task_key(task["task"]), store._task_key(task["task"]),
+                   hashlib.sha256(stored.encode("utf-8")).hexdigest()))
 
     probe = tmp_path / "probe.py"
     probe.write_text("# fixture probe\n", encoding="utf-8")
@@ -68,7 +73,7 @@ def bench(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("missing", [True, False], ids=["stored-source", "stale-stored-source"])
-def test_prepare_reemits_path_and_source(bench, tmp_path, missing):
+def test_prepare_reemits_the_validated_db_source_not_the_mutable_path(bench, tmp_path, missing):
     if missing:
         bench.script.unlink()
     db, scripts = tmp_path / "custom.db", tmp_path / "custom_scripts"
@@ -79,7 +84,7 @@ def test_prepare_reemits_path_and_source(bench, tmp_path, missing):
     emitted = Path(path)
     assert emitted.is_relative_to(scripts)
     assert emitted.read_text(encoding="utf-8") == code
-    assert sg._code_of(path) == (bench.body if missing else bench.body.replace("in store", "on disk"))
+    assert sg._code_of(path) == bench.body
     assert "def run_in_browser" in code
     emitted.unlink()
     materialized = store.indexed_task(bench.task["site"], bench.task["task"])["path"]
@@ -95,13 +100,14 @@ def test_arms_isolate_paths_and_compile_writes(bench, monkeypatch):
     site, task_text = bench.task["site"], bench.task["task"]
 
     def execute(path, **kwargs):
-        assert path.is_relative_to(sg.OUT)
+        assert path.is_relative_to(store.SCRIPT_CACHE)
         precompiled.append((store.DB.stem, os.environ["ATLAS_HTTP"], os.environ["ATLAS_HTTP_WIDE"]))
-        return {"answer": "fixture"}
+        return {"answer": "fixture", "final_url": bench.task["start_url"],
+                "requests": [["GET", bench.task["start_url"], True, False]]}
 
     def build(*args, wide=None, **kwargs):
         wide = os.environ["ATLAS_HTTP_WIDE"] == "1" if wide is None else wide
-        return {"wide": wide}, "ok"
+        return {"wide": wide, "url": bench.task["start_url"]}, "ok"
 
     class PendingCompile:
         def join(self):
@@ -114,7 +120,7 @@ def test_arms_isolate_paths_and_compile_writes(bench, monkeypatch):
         assert store.DB == bench.run_dir / f"{cfg}.db"
         assert sg.OUT == bench.run_dir / f"{cfg}_scripts"
         ix = store.indexed_task(site, task_text)
-        assert Path(ix["path"]).is_relative_to(sg.OUT)
+        assert Path(ix["path"]).is_relative_to(store.SCRIPT_CACHE)
         assert ix["uses"] == 0
         assert store.compiled_for(site, task_text)["wide"] == (cfg == cfgs[1])
         solved.append(cfg)
@@ -194,3 +200,17 @@ def test_resume_without_selected_tasks(bench):
     assert not bench.out.exists()
     bench.run("--tasks", "unknown", "--resume")
     assert not bench.out.exists()
+
+
+@pytest.mark.parametrize("stale", ["unhashed", "wrong-hash"])
+def test_prepare_does_not_promote_a_stale_task_binding(bench, tmp_path, stale):
+    replacement = None if stale == "unhashed" else "not-the-stored-source"
+    with closing(sqlite3.connect(bench.source)) as c:
+        c.execute("UPDATE task_index SET code_sha=?", (replacement,))
+        c.commit()
+    db, scripts = tmp_path / "stale.db", tmp_path / "stale_scripts"
+    assert rb.prepare(db, scripts) == [bench.task]
+    with closing(sqlite3.connect(db)) as c:
+        row = c.execute("SELECT code_sha FROM task_index").fetchone()
+    assert row == (replacement,)  # not stamped with the re-emitted script's fresh hash
+    assert store.indexed_task(bench.task["site"], bench.task["task"]) is None

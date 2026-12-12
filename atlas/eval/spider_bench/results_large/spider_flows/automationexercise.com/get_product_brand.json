@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "domain": "automationexercise.com",
+  "action": "get_product_brand",
+  "description": "Search for a product by name and read its brand from its product details",
+  "inputs": {
+    "product_name": {
+      "marker": true,
+      "examples": [
+        "Winter Top"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://automationexercise.com/products"
+    },
+    {
+      "op": "fill",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "textbox"
+          ],
+          "kwargs": {
+            "name": "Search Product",
+            "exact": true
+          }
+        }
+      ],
+      "value": "{{product_name}}"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "button"
+          ],
+          "kwargs": {
+            "name": "\uf002",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "\uf0fe View Product",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "press",
+      "key": "Escape"
+    },
+    {
+      "op": "goto",
+      "url": "https://automationexercise.com/product_details/5"
+    }
+  ],
+  "results_selector": "div.col-sm-9.padding-right h2"
+}

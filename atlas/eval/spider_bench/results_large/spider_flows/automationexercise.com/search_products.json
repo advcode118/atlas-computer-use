@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "domain": "automationexercise.com",
+  "action": "search_products",
+  "description": "Search products for jeans and return the count of products shown in the results",
+  "inputs": {
+    "query": {
+      "marker": true,
+      "examples": [
+        "jeans"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://automationexercise.com/products?search={{query}}"
+    }
+  ],
+  "results_selector": "div.choose a"
+}

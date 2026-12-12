@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "domain": "tricentis.com",
+  "action": "search_products",
+  "description": "Use the search box to search for a query and return matching product names and prices",
+  "inputs": {
+    "query": {
+      "marker": true,
+      "examples": [
+        "laptop"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://demowebshop.tricentis.com/search?q={{query}}"
+    }
+  ],
+  "results_selector": "h2.product-title a"
+}

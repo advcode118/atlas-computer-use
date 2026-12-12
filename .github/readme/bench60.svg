@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 756" width="1200" height="756" role="img" aria-labelledby="t d">
+  <title id="t">Bench 60: Atlas and Compass against Browser-Use and Playwright MCP</title>
+  <desc id="d">13.1× faster than Browser-Use on a repeat (median 0.47s vs 6.13s). Compass: 20× faster than Browser-Use with a saved plan (0.36s vs 7.11s on the same 9 tasks); when it re-checks live sites it is slower (16.5s).</desc>
+  <style>
+    .sans { font-family: -apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; }
+    .mono { font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, Menlo, monospace; }
+  </style>
+  <rect width="1200" height="756" rx="16" fill="#100d0b"/>
+  <rect x="0.5" y="0.5" width="1199" height="755" rx="16" fill="none" stroke="#2a2420"/>
+  <text x="48" y="60" class="mono" font-size="14" font-weight="700" fill="#e87a48" letter-spacing="1">ATLAS · ONE WEBSITE PER TASK · 40 TASKS</text>
+  <text x="48" y="98" class="sans" font-size="30" font-weight="700" fill="#f4efe8">13.1× faster than Browser-Use on a repeat</text>
+  <text x="48" y="126" class="sans" font-size="15" fill="#a8a29e">The first visit is slower while Atlas learns the site; every repeat after that replays the saved script.</text>
+  <line x1="338" y1="146" x2="338" y2="304" stroke="#2a2420" stroke-width="1"/>
+  <line x1="504" y1="146" x2="504" y2="304" stroke="#2a2420" stroke-width="1"/>
+  <line x1="670" y1="146" x2="670" y2="304" stroke="#2a2420" stroke-width="1"/>
+  <line x1="836" y1="146" x2="836" y2="304" stroke="#2a2420" stroke-width="1"/>
+  <line x1="1002" y1="146" x2="1002" y2="304" stroke="#2a2420" stroke-width="1"/>
+  <text x="48" y="176" class="sans" font-size="16" fill="#f4efe8" font-weight="700">Atlas, repeat</text>
+  <rect x="338" y="160" width="15.6" height="22" rx="3" fill="#e87a48" opacity="1"/>
+  <text x="363.5708" y="176" class="mono" font-size="15" font-weight="700" fill="#f4efe8">0.47s</text>
+  <text x="1152" y="176" text-anchor="end" class="mono" font-size="14" fill="#a8a29e">39/40 solved</text>
+  <text x="48" y="214" class="sans" font-size="16" fill="#a8a29e" font-weight="400">Browser-Use</text>
+  <rect x="338" y="198" width="203.6" height="22" rx="3" fill="#a89f95" opacity="1"/>
+  <text x="551.6156" y="214" class="mono" font-size="15" font-weight="700" fill="#f4efe8">6.13s</text>
+  <text x="1152" y="214" text-anchor="end" class="mono" font-size="14" fill="#a8a29e">40/40 solved</text>
+  <text x="48" y="252" class="sans" font-size="16" fill="#a8a29e" font-weight="400">Playwright MCP</text>
+  <rect x="338" y="236" width="221.5" height="22" rx="3" fill="#7c9ea6" opacity="1"/>
+  <text x="569.5104" y="252" class="mono" font-size="15" font-weight="700" fill="#f4efe8">6.67s</text>
+  <text x="1152" y="252" text-anchor="end" class="mono" font-size="14" fill="#a8a29e">40/40 solved</text>
+  <text x="48" y="290" class="sans" font-size="16" fill="#a8a29e" font-weight="400">Atlas, first visit</text>
+  <rect x="338" y="274" width="323.0" height="22" rx="3" fill="#e87a48" opacity="0.45"/>
+  <text x="671.0028" y="290" class="mono" font-size="15" font-weight="700" fill="#f4efe8">9.73s</text>
+  <text x="1152" y="290" text-anchor="end" class="mono" font-size="14" fill="#a8a29e">39/40 solved</text>
+  <text x="338" y="322" text-anchor="middle" class="mono" font-size="12" fill="#a8a29e">0s</text>
+  <text x="504" y="322" text-anchor="middle" class="mono" font-size="12" fill="#a8a29e">5s</text>
+  <text x="670" y="322" text-anchor="middle" class="mono" font-size="12" fill="#a8a29e">10s</text>
+  <text x="836" y="322" text-anchor="middle" class="mono" font-size="12" fill="#a8a29e">15s</text>
+  <text x="1002" y="322" text-anchor="middle" class="mono" font-size="12" fill="#a8a29e">20s</text>
+  <text x="48" y="388" class="mono" font-size="14" font-weight="700" fill="#6ee7b7" letter-spacing="1">COMPASS · 2–3 WEBSITES PER TASK · 20 TASKS</text>
+  <text x="48" y="426" class="sans" font-size="30" font-weight="700" fill="#f4efe8">20× faster than Browser-Use with a saved plan</text>
+  <text x="48" y="454" class="sans" font-size="15" fill="#a8a29e">On the same 9 tasks: 0.36s vs 7.11s. When it must re-check live sites it is slower: 16.5s vs 7.69s.</text>
+  <line x1="338" y1="474" x2="338" y2="670" stroke="#2a2420" stroke-width="1"/>
+  <line x1="504" y1="474" x2="504" y2="670" stroke="#2a2420" stroke-width="1"/>
+  <line x1="670" y1="474" x2="670" y2="670" stroke="#2a2420" stroke-width="1"/>
+  <line x1="836" y1="474" x2="836" y2="670" stroke="#2a2420" stroke-width="1"/>
+  <line x1="1002" y1="474" x2="1002" y2="670" stroke="#2a2420" stroke-width="1"/>
+  <text x="48" y="504" class="sans" font-size="16" fill="#f4efe8" font-weight="700">Compass, saved plan (9 tasks)</text>
+  <rect x="338" y="488" width="12.0" height="22" rx="3" fill="#6ee7b7" opacity="1"/>
+  <text x="359.952" y="504" class="mono" font-size="15" font-weight="700" fill="#f4efe8">0.36s</text>
+  <text x="1152" y="504" text-anchor="end" class="mono" font-size="14" fill="#a8a29e">9/9 solved</text>
+  <text x="48" y="542" class="sans" font-size="16" fill="#a8a29e" font-weight="400">Compass, re-checked live (11)</text>
+  <rect x="338" y="526" width="547.1" height="22" rx="3" fill="#6ee7b7" opacity="0.45"/>
+  <text x="895.1360000000001" y="542" class="mono" font-size="15" font-weight="700" fill="#f4efe8">16.5s</text>
+  <text x="1152" y="542" text-anchor="end" class="mono" font-size="14" fill="#a8a29e">10/11 solved</text>
+  <text x="48" y="580" class="sans" font-size="16" fill="#a8a29e" font-weight="400">Browser-Use</text>
+  <rect x="338" y="564" width="251.9" height="22" rx="3" fill="#a89f95" opacity="1"/>
+  <text x="599.9216" y="580" class="mono" font-size="15" font-weight="700" fill="#f4efe8">7.59s</text>
+  <text x="1152" y="580" text-anchor="end" class="mono" font-size="14" fill="#a8a29e">18/20 solved</text>
+  <text x="48" y="618" class="sans" font-size="16" fill="#a8a29e" font-weight="400">Playwright MCP</text>
+  <rect x="338" y="602" width="386.4" height="22" rx="3" fill="#7c9ea6" opacity="1"/>
+  <text x="734.4148" y="618" class="mono" font-size="15" font-weight="700" fill="#f4efe8">11.6s</text>
+  <text x="1152" y="618" text-anchor="end" class="mono" font-size="14" fill="#a8a29e">18/20 solved</text>
+  <text x="48" y="656" class="sans" font-size="16" fill="#a8a29e" font-weight="400">Compass, first visit</text>
+  <rect x="338" y="640" width="615.7" height="22" rx="3" fill="#6ee7b7" opacity="0.45"/>
+  <text x="963.7272" y="656" class="mono" font-size="15" font-weight="700" fill="#f4efe8">18.5s</text>
+  <text x="1152" y="656" text-anchor="end" class="mono" font-size="14" fill="#a8a29e">16/20 solved</text>
+  <text x="338" y="688" text-anchor="middle" class="mono" font-size="12" fill="#a8a29e">0s</text>
+  <text x="504" y="688" text-anchor="middle" class="mono" font-size="12" fill="#a8a29e">5s</text>
+  <text x="670" y="688" text-anchor="middle" class="mono" font-size="12" fill="#a8a29e">10s</text>
+  <text x="836" y="688" text-anchor="middle" class="mono" font-size="12" fill="#a8a29e">15s</text>
+  <text x="1002" y="688" text-anchor="middle" class="mono" font-size="12" fill="#a8a29e">20s</text>
+  <text x="48" y="732" class="sans" font-size="13" fill="#a8a29e">Median seconds per task, lower is better. 240 live runs on real public websites; the same Claude 5.5 model family for every agent. No agent claimed a wrong answer as finished.</text>
+</svg>

@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "search_jane_austen_elizabeth_bennet_quote",
+  "description": "Select author Jane Austen, then tag elizabeth-bennet in the filter form, search, and return the displayed quote. Existing search action does not support these author and tag values.",
+  "inputs": {
+    "author": {
+      "marker": false,
+      "examples": [
+        "Jane Austen",
+        "----------"
+      ]
+    },
+    "tag": {
+      "marker": false,
+      "examples": [
+        "elizabeth-bennet",
+        "----------"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com/search.aspx"
+    },
+    {
+      "op": "select",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "combobox"
+          ],
+          "kwargs": {
+            "name": "Author",
+            "exact": true
+          }
+        }
+      ],
+      "value": "{{author}}"
+    },
+    {
+      "op": "select",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "combobox"
+          ],
+          "kwargs": {
+            "name": "Tag",
+            "exact": true
+          }
+        }
+      ],
+      "value": "{{tag}}"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "button"
+          ],
+          "kwargs": {
+            "name": "Search",
+            "exact": true
+          }
+        }
+      ]
+    }
+  ],
+  "results_selector": "div.container div.quote"
+}

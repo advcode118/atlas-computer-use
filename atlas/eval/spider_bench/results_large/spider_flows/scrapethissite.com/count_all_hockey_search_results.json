@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "domain": "scrapethissite.com",
+  "action": "count_all_hockey_search_results",
+  "description": "Search for New York and count total matching team-season rows across all result pages, following pagination or reading total result count.",
+  "inputs": {
+    "query": {
+      "marker": true,
+      "examples": [
+        "New York"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://www.scrapethissite.com/pages/forms/?page_num=2&q={{query}}"
+    }
+  ],
+  "results_selector": "div.col-md-12 h1"
+}

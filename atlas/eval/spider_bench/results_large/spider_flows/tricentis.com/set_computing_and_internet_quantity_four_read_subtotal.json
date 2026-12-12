@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "domain": "tricentis.com",
+  "action": "set_computing_and_internet_quantity_four_read_subtotal",
+  "description": "Starting with an empty shopping cart (remove any existing items), add Computing and Internet, open the shopping cart, change its quantity to 4 and click Update shopping cart, then read the displayed Sub-Total. Do not check out.",
+  "kind": "write",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://demowebshop.tricentis.com"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Books",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "button"
+          ],
+          "kwargs": {
+            "name": "Add to cart",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Shopping cart (0)",
+            "exact": true
+          }
+        }
+      ]
+    }
+  ]
+}

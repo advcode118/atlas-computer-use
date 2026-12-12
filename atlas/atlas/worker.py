@@ -1,21 +1,89 @@
-"""Warm script worker: one long-lived process holds one Chromium; each script runs in a fresh browser context.
+"""Warm script worker: one long-lived process holds one Chromium; stateless scripts run in fresh contexts.
 
 Why: a cold run starts Python, imports Playwright and launches Chromium for every script (about 1.5-2.5 s of a
 2.7 s replay on dev3, 20 Nov). Isolation kept: model code still runs in a separate process from the harness
-(this one), each task gets a new context (cookies, storage, cache), and the harness kills and respawns this
-process on a timeout or crash. Scripts saved before run_in_browser existed fall back to the cold subprocess path.
+(this one), each stateless task gets a new context (cookies, storage, cache), and the harness kills and respawns
+this process on a timeout or crash. A request with a session_id instead reuses one context/page so cookies,
+storage and DOM state persist.
 
-Protocol (one JSON object per line): request {"path", "env": {...}}  ->  reply {"ok": true, "result": {...}}.
-Anything the script prints is captured; ATLAS_OBS lines are parsed as in the cold path.
+A session_id is a workflow-continuity handle within one trusted caller. It is not a multi-tenant OS isolation
+boundary, and it must never be reused to cross authenticated identities: the runtime binds each session_id to a
+session_identity derived from the caller's auth key and storage-state fingerprint. A mismatch fails closed without
+running the script, leaving the existing session intact and never exposing its cookies or page state.
+
+Protocol (one JSON object per line): request {"path", "env": {...}, "session_id": null|str,
+"session_identity": str} -> reply {"ok": true, "result": {...}}; {"op": "close_session", "session_id": str} ->
+{"ok": true, "closed": bool}; {"op": "list_sessions"} -> {"ok": true, "sessions": [...]}. Anything the script
+prints is captured; ATLAS_OBS lines are parsed as in the cold path.
 """
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import io
 import json
 import os
 import sys
 import time
+from collections import deque
+from pathlib import Path
+from typing import Any
+
+MAX_SESSIONS = 16
+CLOSED_SESSION_IDS_LIMIT = 1024
+
+
+def _load_trusted_rt():
+    path = Path(__file__).with_name("rt.py")
+    spec = importlib.util.spec_from_file_location("atlas_trusted_rt", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load trusted runtime helpers from {path}")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+TRUSTED_RT = _load_trusted_rt()
+
+
+def _page_closed(page) -> bool:
+    try:
+        return page.is_closed()
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def _close_context(ctx) -> None:
+    with contextlib.suppress(Exception):
+        ctx.close()
+
+
+def _remember_closed(closed_sessions: set[str], closed_order: deque[str], session_id: str) -> None:
+    if not session_id or session_id in closed_sessions:
+        return
+    closed_sessions.add(session_id)
+    closed_order.append(session_id)
+    while len(closed_order) > CLOSED_SESSION_IDS_LIMIT:
+        closed_sessions.discard(closed_order.popleft())
+
+
+def _drop_session(sessions: dict[str, tuple[Any, Any, str]], closed_sessions: set[str],
+                  closed_order: deque[str], session_id: str) -> bool:
+    entry = sessions.pop(session_id, None)
+    if entry:
+        _close_context(entry[0])
+    _remember_closed(closed_sessions, closed_order, session_id)
+    return bool(entry)
+
+
+def _new_session(browser) -> tuple[Any, Any]:
+    ss = os.environ.get("ATLAS_STORAGE_STATE")
+    ctx = browser.new_context(user_agent=TRUSTED_RT.UA, **({"storage_state": ss} if ss else {}))
+    try:
+        return ctx, ctx.new_page()
+    except Exception:
+        _close_context(ctx)
+        raise
 
 
 def _serve() -> None:
@@ -24,48 +92,133 @@ def _serve() -> None:
     sys.stdout = sys.stderr  # nothing but replies goes to the protocol stream
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
+        sessions: dict[str, tuple[Any, Any, str]] = {}
+        closed_sessions: set[str] = set()
+        closed_order: deque[str] = deque()
         proto.write(json.dumps({"ready": True}) + "\n")
         proto.flush()
-        for line in sys.stdin:
-            req = json.loads(line)
-            t0 = time.perf_counter()
-            reply = {"ok": False}
-            saved = {k: os.environ.get(k) for k in req.get("env", {})}
-            try:
-                for k, v in req.get("env", {}).items():  # None: unset for this run (no value left from an earlier one)
-                    if v is None:
-                        os.environ.pop(k, None)
-                    else:
-                        os.environ[k] = v
-                src = open(req["path"], encoding="utf-8").read()
-                ns = {"__name__": "atlas_script", "__file__": req["path"]}
-                buf = io.StringIO()
-                with contextlib.redirect_stdout(buf):
-                    exec(compile(src, req["path"], "exec"), ns)  # noqa: S102 - guarded model code, see scriptgen.guard
-                    if "run_in_browser" not in ns:
-                        reply = {"ok": False, "cold": True}
-                    else:
-                        runner = ns.get("_run_obs") or ns["run"]
-                        res = ns["run_in_browser"](browser, runner)
-                        reply = {"ok": True, "result": res}
-                obs = next((l for l in buf.getvalue().splitlines() if l.startswith("ATLAS_OBS ")), None)
-                if obs and reply.get("ok"):
-                    o = json.loads(obs[len("ATLAS_OBS "):])
-                    reply["result"]["final_links"], reply["result"]["final_controls"] = o.get("links"), o.get("controls")
-            except Exception as e:  # noqa: BLE001
-                reply = {"ok": False, "error": f"{type(e).__name__}: {str(e)[:300]}"}
-            finally:
-                for k, v in saved.items():
-                    if v is None:
-                        os.environ.pop(k, None)
-                    else:
-                        os.environ[k] = v
-            if reply.get("ok"):
-                reply["result"]["run_s"] = round(time.perf_counter() - t0, 2)
-            proto.write(json.dumps(reply) + "\n")
-            proto.flush()
-            if not browser.is_connected():
-                break
+        try:
+            for line in sys.stdin:
+                req = json.loads(line)
+                if req.get("op") == "close_session":
+                    session_id = str(req.get("session_id") or "")
+                    closed = _drop_session(sessions, closed_sessions, closed_order, session_id)
+                    proto.write(json.dumps({"ok": True, "closed": closed}) + "\n")
+                    proto.flush()
+                    continue
+                if req.get("op") == "list_sessions":
+                    proto.write(json.dumps({"ok": True, "sessions": list(sessions.keys())}) + "\n")
+                    proto.flush()
+                    continue
+
+                try:
+                    browser_connected = browser.is_connected()
+                except Exception:  # noqa: BLE001
+                    browser_connected = False
+                if not browser_connected:
+                    proto.write(json.dumps({"ok": False,
+                                            "error": "INFRA_BROWSER_DISCONNECTED: browser disconnected before run",
+                                            "browser_connected": False, "not_dispatched": True,
+                                            "requests": []}) + "\n")
+                    proto.flush()
+                    break
+
+                t0 = time.perf_counter()
+                reply = {"ok": False}
+                saved = {}
+                session_id = str(req.get("session_id") or "") or None
+                session_identity = req.get("session_identity", "")
+                entry = None
+                try:
+                    if session_id:
+                        if session_id in closed_sessions:
+                            reply = {"ok": False,
+                                     "error": f"SESSION_LOST: session {session_id!r} was closed or lost"}
+                        elif session_id in sessions:
+                            entry = sessions[session_id]
+                            if session_identity != entry[2]:
+                                reply = {"ok": False,
+                                         "error": "SESSION_IDENTITY_MISMATCH: session_id is bound to a different auth identity"}
+                            elif _page_closed(entry[1]):
+                                _drop_session(sessions, closed_sessions, closed_order, session_id)
+                                reply = {"ok": False,
+                                         "error": f"SESSION_LOST: session {session_id!r} page closed"}
+                        elif len(sessions) >= MAX_SESSIONS:
+                            reply = {"ok": False,
+                                     "error": f"SESSION_CAPACITY_EXCEEDED: max {MAX_SESSIONS} active sessions reached; "
+                                              "close an existing session first"}
+
+                    if not reply.get("error"):
+                        saved = {k: os.environ.get(k) for k in req.get("env", {})}
+                        for k, v in req.get("env", {}).items():  # None: unset for this run (no value left from an earlier one)
+                            if v is None:
+                                os.environ.pop(k, None)
+                            else:
+                                os.environ[k] = v
+                        src = open(req["path"], encoding="utf-8").read()
+                        ns = {"__name__": "atlas_script", "__file__": req["path"]}
+                        buf = io.StringIO()
+                        with contextlib.redirect_stdout(buf):
+                            exec(compile(src, req["path"], "exec"), ns)  # noqa: S102 - guarded model code, see scriptgen.guard
+                            trusted_names = {"download_file", "_dl_finish", "_DL_STATE", "record_evidence", "computed_answer"}
+                            for helper_name, helper in vars(TRUSTED_RT).items():
+                                if helper_name in trusted_names or (callable(helper) and
+                                                                    getattr(helper, "__module__", None) == TRUSTED_RT.__name__):
+                                    ns[helper_name] = helper
+                            runner = ns.get("_run_obs") or ns.get("run")
+                            if not callable(runner):
+                                if session_id:
+                                    reply = {"ok": False,
+                                             "error": "SESSION_UNSUPPORTED_SCRIPT: saved script has no callable run()"}
+                                else:
+                                    reply = {"ok": False, "cold": True}
+                            elif session_id:
+                                if entry is None:
+                                    ctx, page = _new_session(browser)
+                                    sessions[session_id] = (ctx, page, session_identity)
+                                else:
+                                    ctx, page, _bound_identity = entry
+                                res = TRUSTED_RT.run_in_browser(browser, runner, session_ctx=ctx, session_page=page,
+                                                                keep_open=True)
+                                res["session_id"] = session_id
+                                if _page_closed(page):
+                                    _drop_session(sessions, closed_sessions, closed_order, session_id)
+                                    res["session_alive"] = False
+                                reply = {"ok": True, "result": res}
+                            else:
+                                res = TRUSTED_RT.run_in_browser(browser, runner)
+                                reply = {"ok": True, "result": res}
+                        obs = next((line_out for line_out in buf.getvalue().splitlines()
+                                    if line_out.startswith("ATLAS_OBS ")), None)
+                        if obs and reply.get("ok"):
+                            o = json.loads(obs[len("ATLAS_OBS "):])
+                            reply["result"]["final_links"], reply["result"]["final_controls"] = o.get("links"), o.get("controls")
+                except Exception as e:  # noqa: BLE001
+                    reply = {"ok": False, "error": f"{type(e).__name__}: {str(e)[:300]}"}
+                finally:
+                    for k, v in saved.items():
+                        if v is None:
+                            os.environ.pop(k, None)
+                        else:
+                            os.environ[k] = v
+                if reply.get("ok"):
+                    reply["result"]["run_s"] = round(time.perf_counter() - t0, 2)
+                try:
+                    browser_connected = browser.is_connected()
+                except Exception:  # noqa: BLE001
+                    browser_connected = False
+                if not browser_connected:
+                    reply["browser_connected"] = False
+                proto.write(json.dumps(reply) + "\n")
+                proto.flush()
+                if not browser_connected:
+                    break
+        finally:
+            for ctx, _page, _identity in sessions.values():
+                _close_context(ctx)
+            sessions.clear()
+            with contextlib.suppress(Exception):
+                browser.close()
 
 
 if __name__ == "__main__":

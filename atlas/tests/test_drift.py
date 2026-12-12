@@ -9,6 +9,7 @@ Fake model, fake browser, fake HTTP: no spend, no network. Fixture HTML lives in
    gates the replay, and the verifier still checks the answer.
 3. A refused replay gets ONE patch call that may replace, insert or prepend steps.
 """
+import hashlib
 import threading
 import time
 from pathlib import Path
@@ -104,20 +105,22 @@ class World:
         time.sleep(0.01)
         if n <= self.fail_runs:
             return {"answer": None, "final_url": f"https://{key or self.site}/",
-                    "final_text": "We use cookies", "error": "TimeoutError: locator.click: overlay intercepts"}
+                    "final_text": "We use cookies", "error": "TimeoutError: locator.click: overlay intercepts",
+                    "requests": []}
         ans = self.pages.get(title, "")
         host = key or self.site
         return {"answer": ans or None, "final_url": f"https://{host}/catalogue/x/index.html",
                 "final_text": f"{title} costs {ans}. In stock.", "error": None if ans else "not found",
-                "run_s": 0.01}
+                "run_s": 0.01, "requests": []}
 
     def seed(self, shape=SHAPE, slots=None, site=SITE, task=EX, fingerprint=None, code=None):
         self._seed_n = getattr(self, "_seed_n", 0) + 1
         path = self.tmp / f"{self._seed_n}_{site.replace('.', '_')}.py"
         path.write_text("# --- end helpers ---\n" + (code or CODE) + "\n_OBS_JS = 'x'", encoding="utf-8")
+        sig = {**sg.answer_sig("£47.82"), "_start_url": f"https://{site}/"}
         key = store.save_shape(site, shape, "book", slots or {"title": "Sharp Objects"}, str(path),
-                               sg.answer_sig("£47.82"), task, fingerprint=fingerprint)
-        store.index_task(site, task, key, slots or {"title": "Sharp Objects"}, sg.answer_sig("£47.82"))
+                               sig, task, fingerprint=fingerprint)
+        store.index_task(site, task, key, slots or {"title": "Sharp Objects"}, sig)
         return key
 
     def task(self, text, site=None):
@@ -309,6 +312,17 @@ def test_moved_domain_finds_and_retargets_the_script(world, tmp_path):
     assert sh and new_site in Path(sh[0]["path"]).read_text()
 
 
+def test_moved_domain_does_not_borrow_a_stale_task_index(world, monkeypatch):
+    old_key = world.seed()
+    with store.tx() as c:
+        c.execute("UPDATE active SET version=2 WHERE site=?", (SITE,))
+    monkeypatch.setattr(store, "active_version", lambda site: 2 if site == SITE else None)
+    assert world.seed(slots={"title": "Another Book"}, task="What does the book 'Another Book' cost?") == old_key
+
+    new_site = "books-new.test"
+    assert drift.intent_candidate(world.task(EX, site=new_site), new_site, []) == (None, {}, "", "")
+
+
 def test_moved_domain_wrong_match_falls_through(world):
     """A similar task on an unrelated site must not borrow the script: preflight sees a different
     page and the task falls through to automap + write, never returning the wrong answer."""
@@ -353,10 +367,10 @@ def test_globe_sweep_counts(world, monkeypatch):
     def run(path, params, site):
         src = Path(path).read_text()
         if "a.crumb" in src:
-            return {"answer": None, "final_url": f"https://{site}/x", "final_text": "oops", "error": "TimeoutError"}
+            return {"answer": None, "final_url": f"https://{site}/x", "final_text": "oops", "error": "TimeoutError", "requests": []}
         if "td.upc" in src:
-            return {"answer": "£53.74", "final_url": f"https://{site}/v2/p", "final_text": "now £53.74", "error": None}
-        return {"answer": "£47.82", "final_url": f"https://{site}/p", "final_text": "it costs £47.82", "error": None}
+            return {"answer": "£53.74", "final_url": f"https://{site}/v2/p", "final_text": "now £53.74", "error": None, "requests": []}
+        return {"answer": "£47.82", "final_url": f"https://{site}/p", "final_text": "it costs £47.82", "error": None, "requests": []}
 
     def check(res, entry, site):
         return sg.reuse_check(res, site, world.maps.get(site), entry, exact=True)
@@ -383,3 +397,75 @@ def test_skeleton_tokens_tolerate_an_inserted_banner():
     a = drift.skeleton_tokens((FIX / "book_v1.html").read_text())
     b = drift.skeleton_tokens((FIX / "book_banner.html").read_text())
     assert drift.overlap(b, a) >= 0.7       # one inserted div does not break the fingerprint
+
+
+def test_scriptgen_indexes_with_the_verified_shape_identity(world, monkeypatch):
+    """A shape reuse passes the script hash/map version it actually ran into index_task."""
+    world.seed()
+    real_index_task = store.index_task
+    calls = []
+
+    def spy(*args, **kwargs):
+        calls.append(kwargs)
+        return real_index_task(*args, **kwargs)
+
+    monkeypatch.setattr(store, "index_task", spy)
+    got = sg.solve_script(world.task("What does the book 'Tipping the Velvet' cost?"), "fake", reuse=True)
+    assert got["verified"] and got["reuse"] == "shape"
+    row = store.conn().execute("SELECT code, map_version FROM shapes WHERE site=? AND shape_key=?",
+                               (SITE, got["shape_key"])).fetchone()
+    assert calls
+    assert calls[-1]["expected_code_sha"] == hashlib.sha256(row[0].encode("utf-8")).hexdigest()
+    assert calls[-1]["expected_map_version"] == row[1] == 1
+
+
+def test_exact_repeat_end_to_end_is_zero_call_and_case_sensitive(world):
+    """Solve once (fake writer + verifier), then the identical text again: an exact hit with no model call.
+    A case-changed wording is never an exact hit (it may only go through shape reuse and its verifier)."""
+    first = sg.solve_script(world.task(EX), "fake", reuse=True)
+    assert first["verified"] and first["reuse"] is None and first["llm_calls"] >= 2
+    assert store.indexed_task(SITE, EX) is not None
+
+    calls_before = len(world.calls)
+    again = sg.solve_script(world.task(EX), "fake", reuse=True)
+    assert again["verified"] and again["reuse"] == "exact" and again["answer"] == "£47.82"
+    assert again["llm_calls"] == 0 and len(world.calls) == calls_before
+
+    assert store.indexed_task(SITE, EX.upper()) is None
+    variant = sg.solve_script(world.task(EX.upper()), "fake", reuse=True)
+    assert variant["reuse"] != "exact"
+
+
+# --- Leaf deadline: no new model call or script run starts after the caller's deadline ---------------------------
+
+def test_expired_deadline_starts_nothing_and_abstains(world):
+    receipt = sg.solve_step(world.task(EX), "fake", deadline=time.monotonic() - 1)
+    assert receipt.status == "abstained" and not receipt.verified and receipt.output is None
+    assert world.calls == [] and world.runs == []
+    assert any("deadline passed" in e for e in receipt.errors)
+
+
+def test_deadline_passing_during_the_write_stops_the_run_and_verify(world, monkeypatch):
+    seen = []
+    real_call = world.call
+
+    def slow_write(model, system, user, **kw):
+        seen.append(kw.get("deadline"))
+        got = real_call(model, system, user, **kw)
+        time.sleep(0.15)  # the write returns after the leaf deadline
+        return got
+    monkeypatch.setattr(sg.llm, "call", slow_write)
+    deadline = time.monotonic() + 0.1
+    out = sg.solve_script(world.task(EX), "fake", reuse=True, deadline=deadline)
+    assert world.calls == ["write"] and world.runs == []  # no script run, no verifier, no repair write
+    assert seen == [deadline]  # the in-flight call got the same deadline for its own retries
+    assert out["deadline_expired"] and not out["verified"] and out["answer"] is None
+    assert "leaf deadline passed before a script run; abstaining" in out["errors"]
+
+
+def test_no_deadline_keeps_llm_call_kwargs_unchanged(world, monkeypatch):
+    seen = []
+    real_call = world.call
+    monkeypatch.setattr(sg.llm, "call", lambda m, s, u, **kw: seen.append("deadline" in kw) or real_call(m, s, u, **kw))
+    out = sg.solve_script(world.task(EX), "fake", reuse=True)
+    assert out["verified"] and seen and not any(seen)
