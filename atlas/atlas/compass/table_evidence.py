@@ -66,12 +66,10 @@ def _locally_concealed(node) -> bool:
             or (node.tag in {"details", "dialog"} and node.get("open") is None))
 
 
-def _concealed_in_page(node) -> bool:
-    return _locally_concealed(node) or any(_locally_concealed(ancestor) for ancestor in node.iterancestors())
-
-
-def _has_concealed_content(row) -> bool:
-    return any(isinstance(node.tag, str) and _locally_concealed(node) for node in row.iter())
+def _has_concealed_content(table) -> bool:
+    # Column declarations can hide cells without being ancestors of the affected rows.
+    return (any(_locally_concealed(node) for node in table.iterancestors())
+            or any(isinstance(node.tag, str) and _locally_concealed(node) for node in table.iter()))
 
 
 def _loose_text(node) -> bool:
@@ -158,8 +156,6 @@ def _read_plain_table(table):
         if parent is None or parent.tag not in {"table", "thead", "tbody"}:
             return None
         if position > 0 and parent.tag == "thead":
-            return None
-        if _concealed_in_page(row) or _has_concealed_content(row):
             return None
         cells = _direct_cells(row)
         if cells is None or len(cells) > _MAX_COLUMNS:
@@ -252,7 +248,7 @@ def lookup_table(page: Page, *, key: str, value: str, field: str,
     if len(tables) != 1:
         return None
     table = tables[0]
-    if _concealed_in_page(table):
+    if _has_concealed_content(table):
         return None
     try:
         parsed = _read_plain_table(table)

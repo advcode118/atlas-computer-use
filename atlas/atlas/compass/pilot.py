@@ -12,6 +12,8 @@ Opt in with ``Pilot(table_replay=True)`` or ``ATLAS_PILOT_TABLE_REPLAY=1`` to re
 For example, "On https://example.org/items, what is the Price for Name = Blue Widget?" can teach the
 first-column key for "On https://example.org/items, find the Price for Green Widget." Only the column
 layout is saved. Each answer comes from the current page, not a previously returned cell.
+``ATLAS_PILOT_TABLE_REPLAY=direct`` allows explicit lookups without reading or saving layouts.
+``run(..., plan_reuse=False)`` bypasses all saved programs, hints and layouts for that invocation.
 
 ``python -m atlas.compass.pilot --cache-check`` only looks up whether this exact question is already saved.
 ``--commit-approved`` right after it looks up the commit-approved key; anywhere later it is part of the question.
@@ -382,10 +384,13 @@ class Pilot:
         self.effort = effort or os.environ.get("ATLAS_PILOT_EFFORT") or "medium"
         self.programs = programs or Programs()
         self._complete = complete or llm.call
-        self.table_replay = os.environ.get("ATLAS_PILOT_TABLE_REPLAY") == "1" if table_replay is None else table_replay
+        mode = os.environ.get("ATLAS_PILOT_TABLE_REPLAY")
+        self.table_replay = mode == "1" if table_replay is None else table_replay
+        self.table_lookup = self.table_replay or (table_replay is None and mode == "direct")
 
     # ---- one question -------------------------------------------------------------------------------------------
-    def run(self, goal: str, *, commit_approved: bool = False, max_time_s: float = 300.0) -> CompassResult:
+    def run(self, goal: str, *, commit_approved: bool = False, max_time_s: float = 300.0,
+            plan_reuse: bool = True) -> CompassResult:
         started = time.monotonic()
         meter, notes = Meter(), {"engine": "pilot", "effort": self.effort}
         if not isinstance(goal, str) or not str.strip(goal):
@@ -395,7 +400,7 @@ class Pilot:
         # Whether the question really asks for an action is then read from its meaning, not from the word.
         suspicious = "" if commit_approved else external_commit_intent(goal) or ""
         key = self.programs.key(goal, commit_approved)
-        saved = self.programs.load(key)
+        saved = self.programs.load(key) if plan_reuse else None
         if saved and saved.get("stop"):
             notes["plan_reuse"] = "hit"
             notes["replay_outcome"] = "no_program"
@@ -419,18 +424,18 @@ class Pilot:
             else:
                 notes["replay_outcome"] = "replay_failed"
         else:
-            notes["plan_reuse"] = "miss"
+            notes["plan_reuse"] = "miss" if plan_reuse else "disabled"
             notes["replay_outcome"] = "no_program"
 
         cache: dict = {}
         first = self._first_look(goal, commit_approved, deadline, cache)
         notes["first_look_s"] = round(time.monotonic() - started, 2)
-        if self.table_replay and not (saved or suspicious or commit_approved) and len(first) == 1:
-            answer = self._table_answer(goal, first[0], deadline, notes)
+        if self.table_lookup and not (saved or suspicious or commit_approved) and len(first) == 1:
+            answer = self._table_answer(goal, first[0], deadline, notes, reuse=plan_reuse and self.table_replay)
             if answer is not None:
                 return self._result("completed", {"answer": answer}, None, first, meter, started, notes)
         sites = {registrable(urlsplit(p.url).hostname or "") for p in first}
-        for record in self.programs.for_sites(sites, key):
+        for record in self.programs.for_sites(sites, key) if plan_reuse else ():
             hint += (f"\n\nA program that worked on this site for another question ({record['goal'][:300]!r}):\n"
                      f"```python\n{record['program'][:3500]}\n```")
         room = max(5000, 36000 // max(1, len(first)))
@@ -449,27 +454,28 @@ class Pilot:
         pages = _unique([*first, *(p for s in team for p in s.pages)])
         if winner is None:
             status = "approval_required" if why.startswith("APPROVAL_REQUIRED") else "abstained"
-            if status == "approval_required":  # stopping is always safe to repeat
+            if plan_reuse and status == "approval_required":  # stopping is always safe to repeat
                 self.programs.save(key, {"version": VERSION, "goal": goal, "stop": why, "saved_at": time.time()})
             return self._result(status, None, why, pages, meter, started, notes)
-        self.programs.save(key, {
-            "version": VERSION, "goal": goal, "program": winner.program, "answer": winner.answer,
-            "urls": list(dict.fromkeys(p.asked for p in _unique([*first, *winner.pages]))),
-            "wait_for": {p.asked: p.wait_for for p in _unique([*first, *winner.pages]) if p.wait_for},
-            "needs_browser": sorted({p.asked for p in _unique([*first, *winner.pages]) if p.rendered}),
-            "sites": sorted(sites | {registrable(urlsplit(p.url).hostname or "") for p in winner.pages}),
-            "saved_at": time.time()})
-        notes["plan_save"] = "saved"
+        if plan_reuse:
+            self.programs.save(key, {
+                "version": VERSION, "goal": goal, "program": winner.program, "answer": winner.answer,
+                "urls": list(dict.fromkeys(p.asked for p in _unique([*first, *winner.pages]))),
+                "wait_for": {p.asked: p.wait_for for p in _unique([*first, *winner.pages]) if p.wait_for},
+                "needs_browser": sorted({p.asked for p in _unique([*first, *winner.pages]) if p.rendered}),
+                "sites": sorted(sites | {registrable(urlsplit(p.url).hostname or "") for p in winner.pages}),
+                "saved_at": time.time()})
+            notes["plan_save"] = "saved"
         return self._result("completed", winner.answer, None, pages, meter, started, notes)
 
-    def _table_answer(self, goal: str, page: Page, deadline: float, notes: dict) -> str | None:
+    def _table_answer(self, goal: str, page: Page, deadline: float, notes: dict, *, reuse: bool) -> str | None:
         """Bind a single read to the live page. A learned key never authorizes a different column or URL."""
         query = parse_table_query(goal)
         if not query or query.url != page.asked or time.monotonic() >= deadline:
             return None
         identity = json.dumps([VERSION, query.url, query.field.casefold()])
         key = "table-" + hashlib.sha256(identity.encode()).hexdigest()
-        plan = self.programs.load(key)
+        plan = self.programs.load(key) if reuse else None
         expected = None
         if plan is not None:
             headers = plan.get("headers") if isinstance(plan, dict) else None
@@ -484,7 +490,9 @@ class Pilot:
                            implicit_key=query.key is None)
         if not hit or hit.headers[0].casefold() != column.casefold() or time.monotonic() >= deadline:
             return None
-        if expected is None:
+        if not reuse:
+            notes["table_replay"] = "direct"
+        elif expected is None:
             try:
                 self.programs.save(key, {"headers": list(hit.headers)})
             except OSError:
@@ -494,7 +502,7 @@ class Pilot:
         else:
             notes.update(table_replay="hit", plan_reuse="hit", replay_outcome="table_hit")
         notes["table_evidence"] = {"key": hit.headers[0], "value": query.value, "field": query.field,
-                                   "row_index": hit.row_index}
+                                   "row_index": hit.row_index, "implicit_key": query.key is None}
         return hit.answer
 
     @staticmethod

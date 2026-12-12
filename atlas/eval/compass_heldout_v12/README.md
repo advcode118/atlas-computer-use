@@ -21,8 +21,10 @@ targets **without accepting a wrong answer**. Exact repeats alone cannot meet th
 
 ## Paired comparison
 
-Run the same frozen pilot with `ATLAS_PILOT_TABLE_REPLAY` set to `0` and `1`, plus
-Browser Use and Playwright MCP. Use `gpt-6.1-sol`, medium effort, no model fallback,
+Run the same frozen pilot with `ATLAS_PILOT_TABLE_REPLAY` set to `0` (disabled),
+`direct` (explicit lookups without schema reads or writes) and `1` (full replay).
+Keep ordinary program reuse enabled in all three arms. Also run Browser Use and
+Playwright MCP. Use `gpt-6.1-sol`, medium effort, no model fallback,
 300 seconds per task. Rotate arm order by family; run sequentially. Isolate stores
 between arms and families. Within a family retain each pilot's store across **cold,
 exact, reworded, sibling**, in that order. Start each visit with fresh page data.
@@ -30,12 +32,14 @@ Keep the v11 page-proof and grading rules. Treat incomplete tiers as inconclusiv
 
 Report all tasks, not just hits: passes, wrong completions, abstentions, unproven
 answers, calls, cost, wall time (mean, median and p90), and paired differences by
-tier and family type. Separate `table_replay=learned`, `hit`, `uncached`, exact
-program replay and fallback. Count a useful table hit only with current-page proof,
-the correct answer and zero model calls.
+tier and family type. Separate `table_replay=direct`, `learned`, `hit`, `uncached`,
+exact program replay and fallback. Split hits by `table_evidence.implicit_key`.
+Explicit lookups can succeed without a saved schema, so never count them as replay
+benefits. A useful hit requires an implicit key, current-page proof, the correct answer,
+zero calls and at least one model call on the paired direct-only task.
 
 Promotion requires zero wrong or unproven table completions in any tier. In **each**
 of reworded and sibling, require at least one useful table hit, no fewer passes or
-more wrong answers than the disabled pilot, and lower total model calls, cost and
-mean wall time. Report competitor comparisons separately under the v11 win criteria.
+more wrong answers, and lower total model calls, cost and mean wall time versus
+**both** pilot controls. Report competitor comparisons separately under the v11 win criteria.
 Results describe this stratified sample, not arbitrary browser tasks.

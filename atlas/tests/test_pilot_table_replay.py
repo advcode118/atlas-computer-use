@@ -4,6 +4,8 @@ from concurrent.futures import Future
 
 import pytest
 
+from atlas.compass.engine import triage
+from atlas.compass.models import GoalSpec
 from atlas.compass.pageweb import Page
 from atlas.compass.pilot import Pilot, Programs
 
@@ -124,6 +126,7 @@ def test_reworded_and_implicit_queries_hit_the_plan_with_live_values(tmp_path, m
     assert reworded.status == "completed"
     assert reworded.result == {"answer": "$13"}
     assert reworded.metadata["table_replay"] == "hit"
+    assert not reworded.metadata["table_evidence"]["implicit_key"]
     assert reworded.leaf_llm_calls == 0
     assert_verified_receipt(reworded)
 
@@ -131,9 +134,49 @@ def test_reworded_and_implicit_queries_hit_the_plan_with_live_values(tmp_path, m
     assert implicit.status == "completed"
     assert implicit.result == {"answer": "$15"}
     assert implicit.metadata["table_replay"] == "hit"
+    assert implicit.metadata["table_evidence"]["implicit_key"]
     assert implicit.leaf_llm_calls == 0
     assert_verified_receipt(implicit)
     assert state["calls"] == 0
+
+
+def test_triage_no_reuse_bypasses_saved_plans_and_honors_keyword_override(tmp_path, monkeypatch):
+    install_live_table(monkeypatch)
+    complete, state = fake_cold_complete()
+    monkeypatch.setenv("ATLAS_COMPASS_ENGINE", "pilot")
+    monkeypatch.setenv("ATLAS_PILOT_TABLE_REPLAY", "1")
+    monkeypatch.setenv("ATLAS_PLAN_CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr("atlas.compass.pilot.llm.call", complete)
+    programs = Programs(tmp_path)
+    programs.save(programs.key(EXPLICIT_GOAL, False), {"stop": "old exact plan"})
+    result = triage(EXPLICIT_GOAL, plan_reuse=False)
+    assert result.result == {"answer": "$12"}
+    assert result.metadata["table_replay"] == "direct"
+    assert result.metadata["plan_reuse"] == "disabled"
+    assert not list(programs.root.glob("table-*.json"))
+
+    assert triage(GoalSpec(REWORDED_GOAL, plan_reuse=False), plan_reuse=True).metadata["table_replay"] == "learned"
+    assert triage(IMPLICIT_GREEN_GOAL).metadata["table_replay"] == "hit"
+    assert state["calls"] == 0
+    for result in (triage(GoalSpec(IMPLICIT_GREEN_GOAL, plan_reuse=False)),
+                   triage(GoalSpec(IMPLICIT_GREEN_GOAL), plan_reuse=False)):
+        assert result.status == "abstained" and result.leaf_llm_calls > 0
+        assert result.metadata["plan_reuse"] == "disabled"
+
+
+def test_direct_control_keeps_exact_reuse_but_neither_learns_nor_uses_layouts(tmp_path, monkeypatch):
+    monkeypatch.setenv("ATLAS_PILOT_TABLE_REPLAY", "direct")
+    install_live_table(monkeypatch)
+    complete, state = fake_cold_complete()
+    programs = Programs(tmp_path)
+    pilot = Pilot(programs=programs, complete=complete, solvers=1)
+    result = pilot.run(EXPLICIT_GOAL)
+    assert result.result == {"answer": "$12"} and result.metadata["table_replay"] == "direct"
+    assert not list(programs.root.glob("*.json"))
+    learn_plan(tmp_path, complete)
+    assert_cold_fallback(pilot.run(IMPLICIT_GREEN_GOAL), state)
+    programs.save(programs.key(EXPLICIT_GOAL, False), {"stop": "existing stop"})
+    assert pilot.run(EXPLICIT_GOAL).status == "approval_required"
 
 
 def test_table_replay_is_off_by_default(tmp_path, monkeypatch):
@@ -151,6 +194,7 @@ def test_table_replay_is_off_by_default(tmp_path, monkeypatch):
     '<link rel="alternate StyleSheet" href="/prices.css">' + TABLE_HTML,
     TABLE_HTML.replace("$12", '<span style="opacity:0%">$19</span>$12'),
     '<div style="visibility:collapse">' + TABLE_HTML + "</div>",
+    TABLE_HTML.replace("<thead>", '<colgroup><col><col style="visibility:collapse"></colgroup><thead>'),
     TABLE_HTML.replace("$12", "Loading..."),
     TABLE_HTML.replace("$12", "Please wait"),
     TABLE_HTML.replace("$12", "N/A"),

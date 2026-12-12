@@ -267,6 +267,16 @@ def test_two_agreeing_solvers_complete(pilot_server, tmp_path):
     assert result.metadata["plan_save"] == "saved"
 
 
+def test_no_reuse_solves_without_writing_a_program(pilot_server, tmp_path):
+    correct = reader_program(pilot_server.url)
+    complete, _ = fake_complete(lambda _messages, _n: fenced(correct))
+    pilot = pilot_for(tmp_path, complete)
+    result = pilot.run(goal_for(pilot_server.url), plan_reuse=False, max_time_s=40)
+    assert result.result == {"answer": "Alpha"}
+    assert result.metadata["plan_reuse"] == "disabled"
+    assert not list(pilot.programs.root.glob("*.json"))
+
+
 def test_opened_404_and_500_pages_are_not_successful_evidence_receipts(pilot_server, tmp_path):
     """A page the server answers with 404 or 500 is not a verified evidence receipt."""
     missing = pilot_server.url.replace("/answer", "/no-such-entry")

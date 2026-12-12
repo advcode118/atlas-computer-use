@@ -10402,8 +10402,10 @@ def triage(goal: str | GoalSpec, *, compass_model: Any = None, triager_model: An
 
         given = goal if isinstance(goal, GoalSpec) else None
         model = str(leaf_model).removeprefix("openai:").split("@")[0]
+        reuse = given.plan_reuse if given else True
         return Pilot(model=model).run(
             given.goal if given else str(goal), max_time_s=given.max_time_s if given else max_time_s,
+            plan_reuse=reuse if plan_reuse is None else bool(plan_reuse),
             commit_approved=commit_approved or bool(given and given.commit_approved))
     if isinstance(goal, GoalSpec):
         spec = goal
