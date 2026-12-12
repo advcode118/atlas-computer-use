@@ -179,6 +179,7 @@ def test_accessibility_semantics_override_flattened_prices(local_site, price_cel
         learned = lookup(url, expected_headers=None)
         assert_hit(learned)
         headers = learned.headers
+        assert_hit(lookup(url, expected_headers=headers, implicit_key=True))
     local_site.add_html("/semantics", document(BASE_TABLE.replace("<td>$12</td>", price_cell)))
     assert lookup(url, expected_headers=headers, implicit_key=warm) is None
 
