@@ -19,3 +19,8 @@ atlas/eval/compass_heldout_v10/compass_heldout_v10.json -text
 atlas/eval/compass_heldout_v10/heldout_grader.py -text
 atlas/eval/compass_heldout_v10/compass_heldout_v10.sha256 -text
 atlas/eval/compass_heldout_v10/authoring/* -text
+# The protocol is hashed as LF; author-supplied artifacts must retain their exact bytes.
+atlas/eval/compass_heldout_v12/README.md text eol=lf
+atlas/eval/compass_heldout_v12/**/tasks.jsonl -text
+atlas/eval/compass_heldout_v12/**/keys.jsonl -text
+atlas/eval/compass_heldout_v12/**/manifest.json -text

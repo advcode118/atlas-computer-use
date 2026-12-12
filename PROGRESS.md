@@ -49,3 +49,30 @@ Base: #288, `1bd251fe`. Work stays in stacked drafts. No production rollout.
   from answer receipts, closes both stores and counts only confirmed drift as
   a layout failure (31 tests passed). These checks do not replace a hosted test.
   `14fa7127` clarified the baseline and chronology. Re-review required.
+- Independent review approved the protocol only at `65c86831`, SHA-256
+  `0c138cb0d9e2ec123c82c48e3431fa8dcf9e5366ad449365119512db05494d3f`.
+  The protocol branch was pushed; T3 selected Cursor Origin and did not open
+  the GitHub draft. No qualifying run is authorized.
+- Rendered review 2 found conflicting row and descendant accessibility metadata
+  and late validation. Candidate `a19d5fc3` passed 139 targeted tests; final
+  independent review pending.
+
+## Excluded rehearsal
+
+Keep `7a5fed0951249bd4c2d6d7e25f587c200d976e37` isolated. Never use these
+families for promotion, tuning or a speed claim. An independent curator must
+exclude them from the post-freeze collection without disclosing their contents
+to implementers. No evaluation was run. Aggregate validation found 30 distinct
+aligned IDs, 10 per stratum, 20 keyed pairs with different sibling answers
+and 10 null pairs. All 30 are marked verified by the author; the audit did not
+re-check factual correctness.
+
+The manifest hashes the author's CRLF files. Git stored LF blobs. Reconstructing
+CRLF from the committed bytes reproduces both manifest hashes exactly. Do not
+rewrite the commit or accept normalized hashes in a qualifying run. Future inputs
+must match the manifest byte-for-byte in Git and after checkout.
+
+| Artifact | SHA-256 (Git LF blob) | SHA-256 (author CRLF) |
+| --- | --- | --- |
+| Tasks | `1ec8270df9086fa63d29f2ae764f01d92db028ada4837758249920e03bb42a24` | `83423e5070df75c4efe9d158efbf6f8f1250b5a92826311fba8cce245da6e20d` |
+| Keys | `8e822b5055c1ac132787137af32a9e0c549db7cfe99be9f197243daf7008c5ae` | `066a723f1f1d3d7a4124b9d39161fbc772f8e85999927847f0a8eecc0b575a41` |
