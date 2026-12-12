@@ -220,7 +220,7 @@ def _table_fingerprint_visible(page: Page, headers: tuple[str, ...], rows: list[
 
 
 def lookup_table(page: Page, *, key: str, value: str, field: str,
-                 expected_headers: tuple[str, ...] | None = None) -> TableHit | None:
+                 expected_headers: tuple[str, ...] | None = None, implicit_key: bool = False) -> TableHit | None:
     """Find one exact row in the page's sole plain table and return its displayed field.
 
     Matching is exact after whitespace normalization: labels are case-insensitive, while
@@ -272,6 +272,9 @@ def lookup_table(page: Page, *, key: str, value: str, field: str,
         return None
     matches = [(index, row) for index, row in enumerate(rows) if row[key_column] == value_text]
     if len(matches) != 1:
+        return None
+    # Without a named key, the same literal could identify another row by a different column.
+    if implicit_key and any(value_text in row for row in rows if row[key_column] != value_text):
         return None
     row_index, row = matches[0]
     answer = row[field_column]

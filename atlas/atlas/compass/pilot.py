@@ -8,6 +8,11 @@ the goal and the pages, and if it cannot be settled there is no answer.
 Repeat visit: the saved program opens the live pages again and computes the answer again, with no model call. If it
 fails or its answer changed, the task is solved afresh with the old program as a hint.
 
+Opt in with ``Pilot(table_replay=True)`` or ``ATLAS_PILOT_TABLE_REPLAY=1`` to read simple tables directly.
+For example, "On https://example.org/items, what is the Price for Name = Blue Widget?" can teach the
+first-column key for "On https://example.org/items, find the Price for Green Widget." Only the column
+layout is saved. Each answer comes from the current page, not a previously returned cell.
+
 ``python -m atlas.compass.pilot --cache-check`` only looks up whether this exact question is already saved.
 ``--commit-approved`` right after it looks up the commit-approved key; anywhere later it is part of the question.
 """
@@ -32,6 +37,8 @@ from .models import CompassResult
 from .pageweb import BrowserThread, Page, Web, registrable, squash
 from .progworker import plain
 from .safety import external_commit_intent
+from .table_evidence import lookup_table
+from .table_query import parse_table_query
 
 VERSION = 1
 # The second solver starts this much later, so it reads the shared opening from the prompt cache at 1/25 of the price.
@@ -360,6 +367,8 @@ class Programs:
         """Programs that worked before on any of these sites, newest first."""
         found = []
         for path in self.root.glob("*.json") if self.root.exists() else []:
+            if path.stem.startswith("table-"):
+                continue
             record = self.load(path.stem)
             if record and path.stem != skip and sites & set(record.get("sites") or []):
                 found.append(record)
@@ -368,11 +377,12 @@ class Programs:
 
 class Pilot:
     def __init__(self, *, model: str = "gpt-6.1-sol", effort: str | None = None, solvers: int = 2, turns: int = 8,
-                 programs: Programs | None = None, complete=None):
+                 programs: Programs | None = None, complete=None, table_replay: bool | None = None):
         self.model, self.solvers, self.turns = model, solvers, turns
         self.effort = effort or os.environ.get("ATLAS_PILOT_EFFORT") or "medium"
         self.programs = programs or Programs()
         self._complete = complete or llm.call
+        self.table_replay = os.environ.get("ATLAS_PILOT_TABLE_REPLAY") == "1" if table_replay is None else table_replay
 
     # ---- one question -------------------------------------------------------------------------------------------
     def run(self, goal: str, *, commit_approved: bool = False, max_time_s: float = 300.0) -> CompassResult:
@@ -415,6 +425,10 @@ class Pilot:
         cache: dict = {}
         first = self._first_look(goal, commit_approved, deadline, cache)
         notes["first_look_s"] = round(time.monotonic() - started, 2)
+        if self.table_replay and not (saved or suspicious or commit_approved) and len(first) == 1:
+            answer = self._table_answer(goal, first[0], deadline, notes)
+            if answer is not None:
+                return self._result("completed", {"answer": answer}, None, first, meter, started, notes)
         sites = {registrable(urlsplit(p.url).hostname or "") for p in first}
         for record in self.programs.for_sites(sites, key):
             hint += (f"\n\nA program that worked on this site for another question ({record['goal'][:300]!r}):\n"
@@ -447,6 +461,41 @@ class Pilot:
             "saved_at": time.time()})
         notes["plan_save"] = "saved"
         return self._result("completed", winner.answer, None, pages, meter, started, notes)
+
+    def _table_answer(self, goal: str, page: Page, deadline: float, notes: dict) -> str | None:
+        """Bind a single read to the live page. A learned key never authorizes a different column or URL."""
+        query = parse_table_query(goal)
+        if not query or query.url != page.asked or time.monotonic() >= deadline:
+            return None
+        identity = json.dumps([VERSION, query.url, query.field.casefold()])
+        key = "table-" + hashlib.sha256(identity.encode()).hexdigest()
+        plan = self.programs.load(key)
+        expected = None
+        if plan is not None:
+            headers = plan.get("headers") if isinstance(plan, dict) else None
+            if not isinstance(headers, list) or not headers or not all(isinstance(h, str) and h for h in headers):
+                return None
+            expected = tuple(headers)
+        # Never guess a key from the contents of the requested row.
+        column = query.key or (expected[0] if expected else None)
+        if not column:
+            return None
+        hit = lookup_table(page, key=column, value=query.value, field=query.field, expected_headers=expected,
+                           implicit_key=query.key is None)
+        if not hit or hit.headers[0].casefold() != column.casefold() or time.monotonic() >= deadline:
+            return None
+        if expected is None:
+            try:
+                self.programs.save(key, {"headers": list(hit.headers)})
+            except OSError:
+                notes["table_replay"] = "uncached"
+            else:
+                notes["table_replay"] = "learned"
+        else:
+            notes.update(table_replay="hit", plan_reuse="hit", replay_outcome="table_hit")
+        notes["table_evidence"] = {"key": hit.headers[0], "value": query.value, "field": query.field,
+                                   "row_index": hit.row_index}
+        return hit.answer
 
     @staticmethod
     def _together(calls: list[tuple], apart: float = 0.0) -> None:

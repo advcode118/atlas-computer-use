@@ -171,6 +171,10 @@ class AnswerHandler(http.server.BaseHTTPRequestHandler):
                     f'<div id="other">Omega</div></body></html>')
         elif variant == 2:
             body = f'<html><body><h1>Answers changed</h1><section id="fresh-answer">{answer}</section></body></html>'
+        elif variant == 4:
+            body = ('<html><body><table><tr><th>Name</th><th>Price</th></tr>'
+                    f'<tr><td>Blue Widget</td><td>{answer}</td></tr>'
+                    '<tr><td>Green Widget</td><td>$14</td></tr></table></body></html>')
         else:
             body = (f'<html><body><h1>Answers changed</h1><div id="answer">Shadow</div>'
                     f'<section id="fresh-answer">{answer}</section></body></html>')
@@ -467,6 +471,25 @@ def test_second_run_reuses_the_program_with_zero_model_calls_and_reopens_live(pi
 
 def _refuse_model(*_args, **_kwargs):
     raise AssertionError("warm replay must not call a model")
+
+
+def test_table_plan_reads_every_visit_and_never_stores_a_cell(pilot_server, tmp_path, monkeypatch):
+    monkeypatch.setenv("ATLAS_PILOT_TABLE_REPLAY", "1")
+    programs = Programs(tmp_path)
+    goal = f"On {pilot_server.url}, what is the Price for Name = Blue Widget?"
+    for price, outcome in [("$12", "learned"), ("$19", "hit")]:
+        set_answer(pilot_server.server, price, 4)
+        result = Pilot(programs=programs, complete=_refuse_model).run(goal)
+        assert result.result == {"answer": price}
+        assert result.metadata["table_replay"] == outcome
+        assert result.model_calls == 0 and result.usd == 0
+        assert price in result.receipts[0]["page_text_excerpt"]
+    assert get_hits(pilot_server.server) == 2
+    assert not programs.has_saved(goal, False)  # not an exact program
+    records = list(programs.root.rglob("*.json"))
+    assert len(records) == 1
+    saved = records[0].read_text(encoding="utf-8")
+    assert not any(cell in saved for cell in ("Blue Widget", "Green Widget", "$12", "$19", "$14"))
 
 
 def test_replay_runs_the_program_only_after_saved_pages_are_open(monkeypatch):

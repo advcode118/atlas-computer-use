@@ -1,0 +1,219 @@
+"""Integration contract for Pilot's opt-in zero-LLM table replay."""
+import socket
+from concurrent.futures import Future
+
+import pytest
+
+from atlas.compass.pageweb import Page
+from atlas.compass.pilot import Pilot, Programs
+
+URL = "https://example.org/items"
+OTHER_URL = "https://example.org/other-items"
+EXPLICIT_GOAL = f"On {URL}, what is the Price for Name = Blue Widget?"
+REWORDED_GOAL = f"From {URL}, return the Price where Name is Blue Widget."
+IMPLICIT_GREEN_GOAL = f"On {URL}, find the Price for Green Widget."
+
+TABLE_HTML = (
+    "<table><thead><tr><th>Name</th><th>Price</th></tr></thead><tbody>"
+    "<tr><td>Blue Widget</td><td>$12</td></tr>"
+    "<tr><td>Green Widget</td><td>$14</td></tr>"
+    "</tbody></table>"
+)
+CHANGED_TABLE_HTML = TABLE_HTML.replace("$12", "$13").replace("$14", "$15")
+AMBIGUOUS_TABLE_HTML = (
+    "<table><thead><tr><th>Name</th><th>Price</th></tr></thead><tbody>"
+    "<tr><td>Blue Widget</td><td>$12</td></tr>"
+    "<tr><td>Blue Widget</td><td>$13</td></tr>"
+    "</tbody></table>"
+)
+REORDERED_TABLE_HTML = (
+    "<table><thead><tr><th>Price</th><th>Name</th></tr></thead><tbody>"
+    "<tr><td>$12</td><td>Blue Widget</td></tr>"
+    "<tr><td>$14</td><td>Green Widget</td></tr>"
+    "</tbody></table>"
+)
+
+
+@pytest.fixture(autouse=True)
+def _no_network(monkeypatch):
+    def closed(*_args, **_kwargs):
+        raise OSError("network is closed for table replay tests")
+
+    monkeypatch.setattr(socket, "create_connection", closed)
+    monkeypatch.setattr(socket, "getaddrinfo", closed)
+    monkeypatch.setattr(socket.socket, "connect", closed)
+
+
+def install_live_table(monkeypatch, body=TABLE_HTML):
+    """Serve one mutable non-rendered table page through Pilot's first-look seam."""
+    live = {"url": URL, "body": body}
+
+    def first_look(self, goal, approved, deadline, cache):
+        page = Page(live["url"], live["url"], 200, "text/html", live["body"])
+        future = Future()
+        future.set_result(page)
+        cache[live["url"]] = future
+        return [page]
+
+    monkeypatch.setattr(Pilot, "_first_look", first_look)
+    return live
+
+
+def fake_cold_complete():
+    """A fast local cold solver whose sentinel abstention proves it was invoked."""
+    state = {"calls": 0}
+
+    def complete(model, system, messages, **kwargs):
+        state["calls"] += 1
+        return {"text": "CANNOT_ANSWER: cold fallback sentinel", "attempts": 1, "usd": 0.0}
+
+    return complete, state
+
+
+def enabled_pilot(tmp_path, complete, *, solvers=None):
+    options = {"programs": Programs(tmp_path), "complete": complete, "table_replay": True}
+    if solvers is not None:
+        options["solvers"] = solvers
+    return Pilot(**options)
+
+
+def assert_verified_receipt(result, url=URL):
+    assert any(
+        receipt.get("final_url") == url and receipt.get("verified") is True and receipt.get("http_status") == 200
+        for receipt in result.receipts
+    )
+
+
+def assert_cold_fallback(result, state):
+    assert result.status == "abstained"
+    assert result.result is None
+    assert "cold fallback sentinel" in (result.reason or "")
+    assert state["calls"] == 1
+    assert result.leaf_llm_calls == 1
+    assert result.metadata.get("table_replay") not in {"learned", "hit"}
+
+
+def learn_plan(tmp_path, complete):
+    result = enabled_pilot(tmp_path, complete, solvers=1).run(EXPLICIT_GOAL, max_time_s=20)
+    assert result.status == "completed"
+    assert result.metadata["table_replay"] == "learned"
+    return result
+
+
+def test_explicit_table_lookup_learns_without_llm_calls(tmp_path, monkeypatch):
+    install_live_table(monkeypatch)
+    complete, state = fake_cold_complete()
+
+    result = Pilot(programs=Programs(tmp_path), complete=complete, table_replay=True).run(EXPLICIT_GOAL, max_time_s=20)
+
+    assert result.status == "completed"
+    assert result.result == {"answer": "$12"}
+    assert result.metadata["table_replay"] == "learned"
+    assert result.leaf_llm_calls == 0
+    assert state["calls"] == 0
+    assert_verified_receipt(result)
+
+
+def test_reworded_and_implicit_queries_hit_the_plan_with_live_values(tmp_path, monkeypatch):
+    live = install_live_table(monkeypatch)
+    complete, state = fake_cold_complete()
+    assert learn_plan(tmp_path, complete).result == {"answer": "$12"}
+
+    live["body"] = CHANGED_TABLE_HTML
+    reworded = enabled_pilot(tmp_path, complete).run(REWORDED_GOAL, max_time_s=20)
+    assert reworded.status == "completed"
+    assert reworded.result == {"answer": "$13"}
+    assert reworded.metadata["table_replay"] == "hit"
+    assert reworded.leaf_llm_calls == 0
+    assert_verified_receipt(reworded)
+
+    implicit = enabled_pilot(tmp_path, complete).run(IMPLICIT_GREEN_GOAL, max_time_s=20)
+    assert implicit.status == "completed"
+    assert implicit.result == {"answer": "$15"}
+    assert implicit.metadata["table_replay"] == "hit"
+    assert implicit.leaf_llm_calls == 0
+    assert_verified_receipt(implicit)
+    assert state["calls"] == 0
+
+
+def test_table_replay_is_off_by_default(tmp_path, monkeypatch):
+    monkeypatch.delenv("ATLAS_PILOT_TABLE_REPLAY", raising=False)
+    install_live_table(monkeypatch)
+    complete, state = fake_cold_complete()
+
+    result = Pilot(programs=Programs(tmp_path), complete=complete, solvers=1).run(EXPLICIT_GOAL, max_time_s=20)
+
+    assert_cold_fallback(result, state)
+
+
+def test_ambiguous_key_rows_are_uncertain_and_use_the_cold_solver(tmp_path, monkeypatch):
+    install_live_table(monkeypatch, AMBIGUOUS_TABLE_HTML)
+    complete, state = fake_cold_complete()
+
+    result = enabled_pilot(tmp_path, complete, solvers=1).run(EXPLICIT_GOAL, max_time_s=20)
+
+    assert_cold_fallback(result, state)
+
+
+def test_implicit_key_form_without_a_saved_explicit_plan_uses_the_cold_solver(tmp_path, monkeypatch):
+    install_live_table(monkeypatch)
+    complete, state = fake_cold_complete()
+
+    result = enabled_pilot(tmp_path, complete, solvers=1).run(IMPLICIT_GREEN_GOAL, max_time_s=20)
+
+    assert_cold_fallback(result, state)
+
+
+def test_a_stale_ordered_schema_does_not_hit(tmp_path, monkeypatch):
+    live = install_live_table(monkeypatch)
+    complete, state = fake_cold_complete()
+    learn_plan(tmp_path, complete)
+    assert state["calls"] == 0
+
+    live["body"] = REORDERED_TABLE_HTML
+    result = enabled_pilot(tmp_path, complete, solvers=1).run(IMPLICIT_GREEN_GOAL, max_time_s=20)
+
+    assert_cold_fallback(result, state)
+
+
+def test_a_plan_for_another_url_does_not_hit(tmp_path, monkeypatch):
+    live = install_live_table(monkeypatch)
+    complete, state = fake_cold_complete()
+    learn_plan(tmp_path, complete)
+    assert state["calls"] == 0
+
+    live["url"] = OTHER_URL
+    goal = IMPLICIT_GREEN_GOAL.replace(URL, OTHER_URL)
+    result = enabled_pilot(tmp_path, complete, solvers=1).run(goal, max_time_s=20)
+
+    assert_cold_fallback(result, state)
+
+
+def test_implicit_lookup_cannot_select_between_different_rows_by_name_and_model(tmp_path, monkeypatch):
+    body = TABLE_HTML.replace("<th>Price</th>", "<th>Price</th><th>Model</th>")
+    body = body.replace("$12</td>", "$12</td><td>Green Widget</td>").replace("$14</td>", "$14</td><td>G2</td>")
+    install_live_table(monkeypatch, body)
+    complete, state = fake_cold_complete()
+    learn_plan(tmp_path, complete)
+    result = enabled_pilot(tmp_path, complete, solvers=1).run(IMPLICIT_GREEN_GOAL)
+    assert_cold_fallback(result, state)
+
+
+def test_implicit_lookup_cannot_change_the_requested_column(tmp_path, monkeypatch):
+    body = TABLE_HTML.replace("<th>Price</th>", "<th>Price</th><th>Stock</th>")
+    install_live_table(monkeypatch, body.replace("</td></tr>", "</td><td>In stock</td></tr>"))
+    complete, state = fake_cold_complete()
+    learn_plan(tmp_path, complete)
+    result = enabled_pilot(tmp_path, complete, solvers=1).run(IMPLICIT_GREEN_GOAL.replace("Price", "Stock"))
+    assert_cold_fallback(result, state)
+
+
+def test_an_unapproved_plan_is_not_replayed_when_commits_are_approved(tmp_path, monkeypatch):
+    install_live_table(monkeypatch)
+    complete, state = fake_cold_complete()
+    learn_plan(tmp_path, complete)
+    assert state["calls"] == 0
+
+    result = enabled_pilot(tmp_path, complete, solvers=1).run(IMPLICIT_GREEN_GOAL, commit_approved=True, max_time_s=20)
+
+    assert_cold_fallback(result, state)

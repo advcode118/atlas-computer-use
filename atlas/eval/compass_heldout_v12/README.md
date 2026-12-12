@@ -1,0 +1,41 @@
+# Compass v12: replay evaluation protocol
+
+Protocol only. No tasks have been authored, no run is authorized, and there is no result.
+The question is whether reusing a column layout reduces calls on new wording and new
+targets **without accepting a wrong answer**. Exact repeats alone cannot meet this goal.
+
+## Before collection
+
+1. Publish the reviewed engine commit and a hash of this protocol before task authors
+   start. Freeze the engine, runner and grading rules. Do not reuse the v11 freeze tag.
+2. Independent authors who have not seen the implementation select 30 new public-site
+   families: 10 single-table reads, 10 difficult reads (e.g. several tables, filters or
+   late data), 10 controls with ambiguous or missing targets. No account or write tasks.
+   Do not show authors the accepted grammar. Exclude development sites and previous
+   evaluation families. Record exclusions and reasons before attempting any solution.
+3. For each family lock a base question, a natural rewording with the same answer, and
+   a sibling asking about another target with a different answer. Independently verify
+   the keys and evidence URLs. Publish hashes of tasks, keys and grading code before
+   running any arm. Never drop a task based on a solver's performance.
+4. Reconcile outstanding spend and get explicit approval for the run and its budget.
+
+## Paired comparison
+
+Run the same frozen pilot with `ATLAS_PILOT_TABLE_REPLAY` set to `0` and `1`, plus
+Browser Use and Playwright MCP. Use `gpt-6.1-sol`, medium effort, no model fallback,
+300 seconds per task. Rotate arm order by family; run sequentially. Isolate stores
+between arms and families. Within a family retain each pilot's store across **cold,
+exact, reworded, sibling**, in that order. Start each visit with fresh page data.
+Keep the v11 page-proof and grading rules. Treat incomplete tiers as inconclusive.
+
+Report all tasks, not just hits: passes, wrong completions, abstentions, unproven
+answers, calls, cost, wall time (mean, median and p90), and paired differences by
+tier and family type. Separate `table_replay=learned`, `hit`, `uncached`, exact
+program replay and fallback. Count a useful table hit only with current-page proof,
+the correct answer and zero model calls.
+
+Promotion requires zero wrong or unproven table completions in any tier. In **each**
+of reworded and sibling, require at least one useful table hit, no fewer passes or
+more wrong answers than the disabled pilot, and lower total model calls, cost and
+mean wall time. Report competitor comparisons separately under the v11 win criteria.
+Results describe this stratified sample, not arbitrary browser tasks.
