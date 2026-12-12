@@ -49,7 +49,7 @@ if str(ATLAS_ROOT) not in sys.path:
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from atlas.compass_defaults import DEFAULT_COMPASS_MODEL
+from atlas.compass_defaults import DEFAULT_COMPASS_MODEL  # noqa: E402 - script entry point sets the package path above
 
 LOCK_PATH = HERE / "triager_eval_v1.sha256"
 EXPECTED_SUITE_SHA256 = "941de25fbdef6ce8ea3b324f48d0ba03c19fa56c662657786bddaea65f2fd91a"
@@ -84,6 +84,9 @@ EXPECTED_HELDOUT_V10_GRADER_SHA256 = "14721ab2424ea1fb399370b10cc09cd30897770be5
 EXPECTED_HELDOUT_V9_SUITE_SHA256 = "cea27445d44a75cbf316c58e18cbeafc0ad1aa1c134fdc83ed343d043cfbbe8f"
 EXPECTED_HELDOUT_V9_MANIFEST_SHA256 = "fb8746c1acde6a245f37da9306669c3ea274fbf140c5fcb2bfdabdf340fad3ba"
 EXPECTED_HELDOUT_V9_GRADER_SHA256 = "edaa2a919296c3e6d9999e613641e9508bca37f6f91edf85056ce7a8c9ca88d8"
+EXPECTED_HELDOUT_V8_SUITE_SHA256 = "a57885770a67a5368e03d032d8673bbebcbb6c0ac50d8def6b23b81f95bd5f22"
+EXPECTED_HELDOUT_V8_MANIFEST_SHA256 = "1b93f44c7e2818d1737ff6e42d2a91edca4d1b9546ce46b7367b31ae92523080"
+EXPECTED_HELDOUT_V8_GRADER_SHA256 = "8e6b71282291391db96fc31e35480b8bff5e55c5a06d1e93b22a0348d658dddd"
 TRUSTED_SUITES: dict[str, dict[str, Any]] = {
     "dev": {
         "directory": HERE,
@@ -241,6 +244,22 @@ TRUSTED_SUITES: dict[str, dict[str, Any]] = {
         "overlay_grader_file": "heldout_grader.py",
         "overlay_grader_sha256": EXPECTED_HELDOUT_V9_GRADER_SHA256,
         "overlay_grader_sha256_pin": "EXPECTED_HELDOUT_V9_GRADER_SHA256",
+    },
+    "heldout_v8": {
+        "directory": HERE.parent / "compass_heldout_v8",
+        "suite_file": "compass_heldout_v8.json",
+        "manifest_file": "compass_heldout_v8.sha256",
+        "grader_file": "triager_grader.py",
+        "grader_directory": HERE,
+        "suite_sha256": EXPECTED_HELDOUT_V8_SUITE_SHA256,
+        "manifest_sha256": EXPECTED_HELDOUT_V8_MANIFEST_SHA256,
+        "grader_sha256": EXPECTED_GRADER_SHA256,
+        "suite_sha256_pin": "EXPECTED_HELDOUT_V8_SUITE_SHA256",
+        "manifest_sha256_pin": "EXPECTED_HELDOUT_V8_MANIFEST_SHA256",
+        "grader_sha256_pin": "EXPECTED_GRADER_SHA256",
+        "overlay_grader_file": "heldout_grader.py",
+        "overlay_grader_sha256": EXPECTED_HELDOUT_V8_GRADER_SHA256,
+        "overlay_grader_sha256_pin": "EXPECTED_HELDOUT_V8_GRADER_SHA256",
     },
 }
 BASELINE_COMMIT = "bf839669fe9ac260fb8c7677724fe4384c548711"

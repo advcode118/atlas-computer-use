@@ -1,0 +1,55 @@
+{
+  "cold": {
+    "compass": {
+      "tasks": 24,
+      "passed": 23,
+      "wrong": 0,
+      "abstained": 1,
+      "right_but_required_page_not_proven": 0,
+      "median_s": 10.5,
+      "mean_s": 11.5,
+      "p90_s": 20.9,
+      "usd": 0.9842
+    },
+    "playwright_mcp": {
+      "tasks": 24,
+      "passed": 24,
+      "wrong": 0,
+      "abstained": 0,
+      "right_but_required_page_not_proven": 0,
+      "median_s": 21.2,
+      "mean_s": 27.2,
+      "p90_s": 52.2,
+      "usd": 0.3622
+    },
+    "only_compass_passed": 0,
+    "only_pmcp_passed": 1,
+    "p": 1.0,
+    "compass_wins": false
+  },
+  "warm": {
+    "compass": {
+      "tasks": 24,
+      "passed": 23,
+      "wrong": 0,
+      "abstained": 1,
+      "right_but_required_page_not_proven": 0,
+      "median_s": 0.2,
+      "mean_s": 0.7,
+      "p90_s": 1.8,
+      "usd": 0.0017
+    },
+    "playwright_mcp": {
+      "tasks": 24,
+      "passed": 24,
+      "wrong": 0,
+      "abstained": 0,
+      "right_but_required_page_not_proven": 0,
+      "median_s": 18.8,
+      "mean_s": 27.1,
+      "p90_s": 57.6,
+      "usd": 0.3387
+    },
+    "compass_wins": true
+  }
+}
