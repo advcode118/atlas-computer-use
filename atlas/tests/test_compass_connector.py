@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sqlite3
 import time
 
 import httpx
@@ -220,6 +221,22 @@ def test_close_ends_the_session_and_a_later_read_is_an_error(tmp_path):
     assert later["error"]
 
 
+def test_closing_the_same_session_twice_does_not_raise(tmp_path):
+    connector, pages, _store = _connector(tmp_path)
+    opened = connector.session_open("https://quotes.toscrape.com/")
+    session_id = opened["session_id"]
+    first = connector.page_act(session_id, "close")
+    assert first["ok"] is True
+    assert first["closed"] is True
+    second = connector.page_act(session_id, "close")
+    assert isinstance(second, dict)
+    if second.get("ok"):
+        assert "error" not in second or not second["error"]
+    else:
+        assert isinstance(second.get("error"), str) and second["error"]
+    assert session_id not in pages.pages
+
+
 def test_site_map_includes_five_recent_failures_without_bodies(tmp_path):
     connector, _pages, store = _connector(tmp_path)
     blob = "BODYDATA" * 800
@@ -237,6 +254,38 @@ def test_site_map_includes_five_recent_failures_without_bodies(tmp_path):
     assert "other-site" not in encoded
     assert all(set(item) == {"id", "reason"} for item in failures)
     assert len(store.recent_failures("quotes.toscrape.com", limit=100)) == 5
+
+
+def test_stored_failure_reasons_stay_short_and_recent_failures_return_at_most_five(tmp_path):
+    store = MemoryStore(tmp_path / "memory.sqlite")
+    huge = "R" * 8000
+    try:
+        for index in range(8):
+            store.report_failure(
+                site="quotes.toscrape.com",
+                intent="count the quotes",
+                reason=f"{index}-" + huge,
+                body={"blob": "B" * 8000},
+            )
+        failures = store.get_site_map("quotes.toscrape.com")["failures"]
+        listed = store.recent_failures("quotes.toscrape.com", limit=100)
+    finally:
+        store.close()
+
+    assert len(failures) <= 5
+    assert len(listed) <= 5
+    assert [item["reason"][:2] for item in failures] == [f"{index}-" for index in range(7, 2, -1)]
+    for item in failures:
+        assert set(item) == {"id", "reason"}
+        assert len(item["reason"]) <= 500
+        assert huge not in item["reason"]
+    db = sqlite3.connect(tmp_path / "memory.sqlite")
+    try:
+        stored = [row[0] for row in db.execute("SELECT reason FROM failures")]
+    finally:
+        db.close()
+    assert len(stored) == 8
+    assert all(len(reason) <= 500 and huge not in reason for reason in stored)
 
 
 def test_run_skill_does_not_echo_an_input_missing_from_the_page(tmp_path):
@@ -473,3 +522,22 @@ def test_session_ids_differ_and_are_at_least_16_characters():
     assert first != second
     assert len(first) >= 16
     assert len(second) >= 16
+
+
+def test_an_empty_steps_list_is_not_saved(tmp_path):
+    connector, _pages, store = _connector(tmp_path)
+    opened = connector.session_open("https://quotes.toscrape.com/tag/friendship/")
+    saved = connector.save_skill(
+        session_id=opened["session_id"],
+        name="tag-count",
+        intent="how many quotes are tagged with a tag",
+        inputs=[{"name": "tag"}],
+        steps=[],
+    )
+    assert saved["ok"] is False
+    assert "skill_id" not in saved
+    assert connector.find_skill("quotes.toscrape.com", "how many quotes are tagged with a tag")["skills"] == []
+    guessed = connector.run_skill(str(saved.get("skill_id") or ""), {"tag": "friendship"})
+    assert guessed.get("status") != "answer"
+    assert "answer" not in guessed
+    assert store.find_skills("quotes.toscrape.com", "how many quotes are tagged with a tag") == []
