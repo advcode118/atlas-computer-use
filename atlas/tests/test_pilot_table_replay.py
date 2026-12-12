@@ -3,10 +3,11 @@ import socket
 from concurrent.futures import Future
 
 import pytest
+from render_fixture import render_fixture
 
 from atlas.compass.engine import triage
 from atlas.compass.models import GoalSpec
-from atlas.compass.pageweb import Page
+from atlas.compass.pageweb import BrowserThread
 from atlas.compass.pilot import Pilot, Programs
 
 URL = "https://example.org/items"
@@ -38,6 +39,13 @@ REORDERED_TABLE_HTML = (
 
 @pytest.fixture(autouse=True)
 def _no_network(monkeypatch):
+    # Windows asyncio sets up a local socket pair when the Playwright event loop starts.
+    thread = BrowserThread.shared()
+    try:
+        thread.run(lambda _browser: None)
+    finally:
+        thread.done()
+
     def closed(*_args, **_kwargs):
         raise OSError("network is closed for table replay tests")
 
@@ -47,11 +55,11 @@ def _no_network(monkeypatch):
 
 
 def install_live_table(monkeypatch, body=TABLE_HTML):
-    """Serve one mutable non-rendered table page through Pilot's first-look seam."""
+    """Serve changing Chromium responses through Pilot's first-look seam."""
     live = {"url": URL, "body": body}
 
     def first_look(self, goal, approved, deadline, cache):
-        page = Page(live["url"], live["url"], 200, "text/html", live["body"])
+        page = render_fixture(live["url"], live["body"])
         future = Future()
         future.set_result(page)
         cache[live["url"]] = future

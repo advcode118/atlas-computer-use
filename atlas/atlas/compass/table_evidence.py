@@ -1,8 +1,7 @@
 """Fail-closed single-row evidence lookup in one plain HTML table.
 
-The helper is deliberately narrow: it reads only the static DOM already carried by a
-:class:`~atlas.compass.pagedoc.Page`, and it returns ``None`` whenever the page, table,
-schema, row, or visibility evidence is not exact.
+Only Chromium's visible cells corroborated by its accessibility tree can supply an
+answer. The original document is a conservative veto, never an answer source.
 """
 from __future__ import annotations
 
@@ -230,7 +229,7 @@ def _table_fingerprint_visible(page: Page, headers: tuple[str, ...], rows: list[
     if not isinstance(visible, str) or len(page.title) + 1 + len(visible) > _MAX_VISIBLE_TEXT_CHARS:
         return False
     # Compare complete lines: a final cell of "9" is not evidence for "90" or vice versa.
-    lines = [squash(" | ".join(row)) for row in (headers, *rows)]
+    lines = [squash("\t".join(row)) for row in (headers, *rows)]
     fingerprint = "\n".join(lines)
     shown = "\n".join(squash(line) for line in visible.splitlines())
     return f"\n{fingerprint}\n" in f"\n{shown}\n"
@@ -241,8 +240,8 @@ def lookup_table(page: Page, *, key: str, value: str, field: str,
     """Find one exact row in the page's sole plain table and return its displayed field.
 
     Matching is exact after whitespace normalization: labels are case-insensitive, while
-    the row key is case-sensitive. Every uncertainty, including redirects, rendered
-    snapshots, malformed tables, duplicate targets and stale schemas, is a miss.
+    the row key is case-sensitive. Redirects, uncorroborated snapshots, malformed
+    tables, duplicate targets and stale schemas are misses.
     """
     key_text = _bounded_input(key)
     value_text = _bounded_input(value)
@@ -255,7 +254,7 @@ def lookup_table(page: Page, *, key: str, value: str, field: str,
         return None
     if not isinstance(page, Page) or page.status != 200 or not page.is_html:
         return None
-    if page.asked != page.url or page.hops or page.rendered or page._visible is not None:
+    if page.asked != page.url or page.hops or not page.rendered or not page.rendered_rows:
         return None
     if len(page.html) > _MAX_HTML_CHARS:
         return None
@@ -277,7 +276,9 @@ def lookup_table(page: Page, *, key: str, value: str, field: str,
         return None
     if parsed is None:
         return None
-    headers, rows = parsed
+    headers, *rows = page.rendered_rows
+    if parsed[0] != headers or parsed[1] != rows or any(row[-1].endswith(" |") for row in rows):
+        return None
     if len(headers) > _MAX_COLUMNS or not _expected_headers_exact(expected_headers, headers):
         return None
     labels = [header.casefold() for header in headers]

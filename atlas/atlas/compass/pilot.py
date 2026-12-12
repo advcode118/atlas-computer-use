@@ -38,6 +38,7 @@ from . import progrun
 from .models import CompassResult
 from .pageweb import BrowserThread, Page, Web, registrable, squash
 from .progworker import plain
+from .rendered_table import open_table_page
 from .safety import external_commit_intent
 from .table_evidence import lookup_table
 from .table_query import parse_table_query
@@ -379,7 +380,8 @@ class Programs:
 
 class Pilot:
     def __init__(self, *, model: str = "gpt-6.1-sol", effort: str | None = None, solvers: int = 2, turns: int = 8,
-                 programs: Programs | None = None, complete=None, table_replay: bool | None = None):
+                 programs: Programs | None = None, complete=None, table_replay: bool | None = None,
+                 allow_local_tables: bool = False):
         self.model, self.solvers, self.turns = model, solvers, turns
         self.effort = effort or os.environ.get("ATLAS_PILOT_EFFORT") or "medium"
         self.programs = programs or Programs()
@@ -387,6 +389,7 @@ class Pilot:
         mode = os.environ.get("ATLAS_PILOT_TABLE_REPLAY")
         self.table_replay = mode == "1" if table_replay is None else table_replay
         self.table_lookup = self.table_replay or (table_replay is None and mode == "direct")
+        self.allow_local_tables = allow_local_tables
 
     # ---- one question -------------------------------------------------------------------------------------------
     def run(self, goal: str, *, commit_approved: bool = False, max_time_s: float = 300.0,
@@ -545,6 +548,16 @@ class Pilot:
     def _first_look(self, goal: str, approved: bool, deadline: float, cache: dict) -> list[Page]:
         web = Web(goal, commit_approved=approved, deadline=deadline, cache=cache, read_only=True)
         urls = goal_urls(goal)[:12]
+        if self.table_lookup and not approved and len(urls) == 1:
+            query = parse_table_query(goal)
+            if query and query.url == urls[0] and not external_commit_intent(goal):
+                page = open_table_page(query.url, timeout_s=min(12.0, deadline - time.monotonic()),
+                                       allow_local=self.allow_local_tables)
+                if page is not None:
+                    ready = concurrent.futures.Future()
+                    ready.set_result(page)
+                    cache["r:" + query.url] = ready
+                    return [page]
         threads = [threading.Thread(target=_quiet, args=(web.get, u), daemon=True) for u in urls]
         for t in threads:
             t.start()

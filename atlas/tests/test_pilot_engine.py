@@ -489,11 +489,12 @@ def test_table_plan_reads_every_visit_and_never_stores_a_cell(pilot_server, tmp_
     goal = f"On {pilot_server.url}, what is the Price for Name = Blue Widget?"
     for price, outcome in [("$12", "learned"), ("$19", "hit")]:
         set_answer(pilot_server.server, price, 4)
-        result = Pilot(programs=programs, complete=_refuse_model).run(goal)
+        result = Pilot(programs=programs, complete=_refuse_model, allow_local_tables=True).run(goal)
         assert result.result == {"answer": price}
         assert result.metadata["table_replay"] == outcome
         assert result.model_calls == 0 and result.usd == 0
         assert price in result.receipts[0]["page_text_excerpt"]
+        assert result.receipts[0]["opened_with"] == "browser"
     assert get_hits(pilot_server.server) == 2
     assert not programs.has_saved(goal, False)  # not an exact program
     records = list(programs.root.rglob("*.json"))

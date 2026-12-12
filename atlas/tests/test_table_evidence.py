@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import FrozenInstanceError
 
 import pytest
+from render_fixture import render_fixture
 
 from atlas.compass.pagedoc import Page
 from atlas.compass.table_evidence import TableHit, lookup_table
@@ -27,6 +28,8 @@ def make_page(body: str, *, status: int = 200, content_type: str = "text/html", 
               url: str | None = None, rendered: bool = False, visible_text: str | None = None,
               hops: list[str] | None = None) -> Page:
     html = body if "<html" in body[:200].lower() else f"<html><body>{body}</body></html>"
+    if status == 200 and content_type == "text/html" and url in (None, asked) and not (rendered or hops or visible_text):
+        return render_fixture(asked, html)
     return Page(asked, asked if url is None else url, status, content_type, html,
                 rendered=rendered, visible_text=visible_text, hops=hops)
 
@@ -35,6 +38,12 @@ def lookup_valid(page: Page, **kwargs) -> TableHit | None:
     arguments = {"key": "name", "value": "Alice Smith", "field": "price"}
     arguments.update(kwargs)
     return lookup_table(page, **arguments)
+
+
+def test_static_or_visible_only_snapshots_cannot_authorize_an_answer():
+    assert lookup_valid(Page(URL, URL, 200, "text/html", VALID_TABLE)) is None
+    assert lookup_valid(Page(URL, URL, 200, "text/html", VALID_TABLE, rendered=True,
+                             visible_text="Name\tPrice\nAlice Smith\t£12\nBob\t£9")) is None
 
 
 def test_exact_single_row_lookup_with_inline_text_and_frozen_hit():

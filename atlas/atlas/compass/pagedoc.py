@@ -280,6 +280,7 @@ class Page:
         self.asked, self.url, self.status, self.content_type = asked, url, status, content_type.lower()
         self.html, self.rendered, self.hops = body, rendered, hops or []
         self._visible = visible_text
+        self.rendered_rows: tuple[tuple[str, ...], ...] | None = None
         self._cache: dict[str, object] = {}
         self._lock = threading.RLock()
 
