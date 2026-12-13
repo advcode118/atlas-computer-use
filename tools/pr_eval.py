@@ -148,9 +148,13 @@ class Budget:
         self.task_id = ""
         self.held = False
 
+    @staticmethod
+    def ledger_path() -> Path:
+        return canonical_ledger()
+
     @contextmanager
     def hold(self):
-        if self.path.resolve() != canonical_ledger() or not self.path.is_file():
+        if self.path.resolve() != self.ledger_path() or not self.path.is_file():
             raise Refused("Existing canonical ledger required; no zero seed")
         with exclusive_writer(self.path):
             original = self.path.read_bytes()

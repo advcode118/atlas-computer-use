@@ -17,7 +17,7 @@ import httpx
 import pytest
 
 from tools import pr_eval as runner
-from tools.live_agent_sol import SolRun
+from tools.live_agent_sol import IndependentSolRun, SolRun, responses_body
 from bench.openai_client import OpenAIClient, responses_payload
 from bench.openai_spend import price_usd
 
@@ -88,22 +88,34 @@ def sol_budget(path, opening=9):
     return SolRun(path, "offline-sol", evaluation_cap=runner.RUN_CAP)
 
 
-def test_sol_settles_chat_usage_once_and_enforces_the_shared_project_cap(ledger, monkeypatch):
+def test_sol_settles_responses_usage_once_and_enforces_the_shared_project_cap(ledger, monkeypatch):
     monkeypatch.setenv("CU_OPENAI_RUN_BUDGET_USD", "15")
     guard = sol_budget(ledger, opening=14.7)
 
     def send(request):
         assert load(ledger)["pr_eval_calls"][-1]["status"] == "reserved"
         body = json.loads(request.content)
-        assert body["model"] == "gpt-6.1-sol" and body["reasoning_effort"] == "medium"
+        assert request.url.path == "/v1/responses"
+        assert body["model"] == "gpt-6.1-sol" and body["reasoning"] == {"effort": "medium"}
         assert body["store"] is False and "temperature" not in body
-        return httpx.Response(200, json={"model": body["model"], "usage": {
-            "prompt_tokens": 120, "prompt_tokens_details": {"cached_tokens": 10},
-            "completion_tokens": 45, "completion_tokens_details": {"reasoning_tokens": 22}, "total_tokens": 165}})
+        assert body["tools"][0]["name"] == "python"
+        return httpx.Response(200, json={"model": body["model"], "id": "resp_test", "created_at": 1,
+                                         "status": "completed", "output": [{
+                                             "type": "function_call", "call_id": "call_test",
+                                             "name": "python", "arguments": '{"code":"print(1)"}'}],
+                                         "usage": {"input_tokens": 120, "input_tokens_details": {"cached_tokens": 10},
+                                                   "output_tokens": 45, "output_tokens_details": {"reasoning_tokens": 22},
+                                                   "total_tokens": 165}})
 
     with guard.hold(), httpx.Client(transport=httpx.MockTransport(send)) as guard.client:
         guard.task_id = "synthetic:1:browser_use"
-        _, cost = guard.complete(MESSAGES, {"temperature": 1})
+        answer, cost = guard.complete(MESSAGES, {"temperature": 1, "tools": [
+            {"type": "function", "function": {"name": "python", "parameters": {"type": "object"}}}]})
+        assistant = answer.json()["choices"][0]["message"]
+        history = responses_body([*MESSAGES, assistant, {"role": "tool", "content": "1", "tool_call_id": "call_test"}], {})
+        assert history["input"][1:] == [
+            {"type": "function_call", "call_id": "call_test", "name": "python", "arguments": '{"code":"print(1)"}'},
+            {"type": "function_call_output", "call_id": "call_test", "output": "1"}]
         assert cost == price_usd(runner.MODEL, 120, 45, 10)
         assert load(ledger)["tasks"][-1]["task_id"].startswith("live_agent:synthetic:1:browser_use:")
         guard.task_id = "synthetic:1:compass"
@@ -139,6 +151,26 @@ def test_sol_rejects_reset_ledger_and_nontext_requests(ledger):
     with guard.hold(), pytest.raises(runner.Refused, match="Only text"):
         guard.complete(MESSAGES, {"tools": [{"type": "web_search"}]})
     assert "pr_eval_calls" not in load(ledger)
+
+
+def test_independent_sol_is_single_use_and_cannot_replace_historical_spend(tmp_path, monkeypatch):
+    old = tmp_path / "openai-spend-20261117.json"
+    old.write_bytes(b"closed historical record")
+    monkeypatch.setattr(runner, "canonical_ledger", lambda: old)
+    monkeypatch.setenv("CU_OPENAI_RUN_BUDGET_USD", "15")
+    IndependentSolRun.initialize()
+    path = IndependentSolRun.ledger_path()
+    with IndependentSolRun(path, "independent", evaluation_cap=5).hold() as guard:
+        assert guard.opening == 0 and guard.ceiling == 5 and guard.data["project_budget_usd"] == 15
+        guard.reserve({"usd": 0.25}, runner.MODEL)
+    before = path.read_bytes()
+    with pytest.raises(FileExistsError):
+        IndependentSolRun.initialize()
+    with pytest.raises(runner.Refused, match="unresolved"), IndependentSolRun(path, "retry").hold():
+        pytest.fail("must not forget the interrupted call")
+    with pytest.raises(runner.Refused, match="canonical"), SolRun(path, "wrong").hold():
+        pytest.fail("cannot substitute the independent ledger for the project one")
+    assert path.read_bytes() == before and old.read_bytes() == b"closed historical record"
 
 
 def budget(path, **kwargs):

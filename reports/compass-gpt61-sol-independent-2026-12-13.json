@@ -1,0 +1,32 @@
+{
+  "development_only": true,
+  "model": "gpt-6.1-sol",
+  "sites": [
+    "cairo_docs",
+    "python_stdlib_docs",
+    "httpx",
+    "uv"
+  ],
+  "rows": [],
+  "agent_mode": "ultrafast",
+  "planner": true,
+  "model_profile": "compatible_profile, single system message",
+  "workload_sha256": "fb7c4a68dc2af4c6c0f6cb9e00cb2d05193939075ab21975de6daa1787777464",
+  "steps": 10,
+  "max_tokens": 4096,
+  "vision": false,
+  "mode": "Browser Use Agent, initial AX text, same-tab anonymous public HTML, OpenAI",
+  "effort": "medium",
+  "run_id": "live-sol-1f12362f0f8c455e966ac7eb7e76611a",
+  "browser_use_version": "1.0.12",
+  "billing": {
+    "opening_usd": 0.0,
+    "ceiling_usd": 5.0,
+    "settled_usd": 0,
+    "reserved_usd": 0.2423,
+    "requests": 1,
+    "stop_reason": "provider_http_400"
+  },
+  "complete": false,
+  "summary": {}
+}
