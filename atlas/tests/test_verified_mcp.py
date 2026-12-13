@@ -200,6 +200,7 @@ def test_partial_layout_change_relearns_without_returning_or_sharing_a_price(tmp
     ("Current Price", "$29"), ("Currency", "$29"), ("Unit", "$29"), ("PriceUSD", "$29"),
     ("Stock", "Per 100 units"), ("Model", "Per 100 units"), ("Color", "USD thousands"),
     ("Brand", "Widget price is now $25"),
+    ("Model", "In cents"), ("Model", "Case of 12"), ("Model", "Box of 100"), ("Model", "New price 25 USD"),
 ])
 def test_semantic_drift_never_relearns_a_superseded_value(tmp_path, monkeypatch, extra, qualifier):
     url = "https://example.org/catalog"

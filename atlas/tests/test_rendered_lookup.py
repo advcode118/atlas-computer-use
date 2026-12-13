@@ -285,7 +285,41 @@ def test_browser_title_is_authoritative_even_if_source_parser_sees_empty_title(l
     assert lookup(url, implicit_key=True) is None
 
 
+@pytest.mark.parametrize("changed", [
+    document(BASE_TABLE) + '<meta http-equiv="refresh" content="1; url=/new">',
+    document('<body text="#ffffff">' + BASE_TABLE),
+    document('<body bgcolor="#000000">' + BASE_TABLE),
+    document('<body text="white" background="data:image/svg+xml,%3Csvg%3E%3Ctext%3E%2499%3C/text%3E%3C/svg%3E">'
+             + BASE_TABLE),
+], ids=["after-html-refresh", "merged-text", "merged-bgcolor", "merged-background"])
+def test_chromium_document_context_can_veto_source_table(local_site, changed):
+    url = local_site.url("/catalog")
+    local_site.add_html("/new", document(price_table("$99")))
+    local_site.add_html("/catalog", document(BASE_TABLE))
+    assert_hit(lookup(url, implicit_key=True))
+    local_site.add_html("/catalog", changed)
+    assert lookup(url, expected_headers=None) is None
+    assert lookup(url, implicit_key=True) is None
+
+
+@pytest.mark.parametrize(("field", "rows"), [
+    ("Price", (("Blue Widget", "$12"), ("New price for Blue Widget", "$25"))),
+    ("Price", (("Blue Widget", "1200"), ("All prices in cents", "100"))),
+    ("Price", (("Blue Widget", "1200"), ("Green Widget", "1400"))),
+    ("Tariff", (("Blue Widget", "TBD"), ("Green Widget", "Pending"))),
+    ("Availability", (("Blue Widget", "Pending"), ("Green Widget", "TBD"))),
+])
+def test_matching_column_format_cannot_prove_units_or_freshness(local_site, field, rows):
+    headers = ("Name", field)
+    url = local_site.url("/values")
+    local_site.add_html("/values", document(table_html(headers=headers, rows=rows)))
+    assert lookup(url, value="Blue Widget", field=field, expected_headers=None) is None
+    assert lookup(url, value="Blue Widget", field=field, expected_headers=headers, implicit_key=True) is None
+
+
 @pytest.mark.parametrize(("item", "other"), [
+    ("Item 01", ("Item 1", "$25")),
+    ("Pro-rn", ("Pro-m", "$25")),
     ("Widget", ("Unit", "USD thousands")),
     ("Widget", ("Notice", "Widget price is now $25")),
     ("Widget", ("Prices per 100 units", "$25")),

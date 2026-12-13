@@ -19,6 +19,10 @@ _READ = r"""() => {
                              'script,noscript,svg,math,template,canvas,img,input,button,textarea,select,object,embed,video,audio') ||
       document.adoptedStyleSheets.length || document.styleSheets.length ||
       document.getAnimations().length) return null;
+  // Chromium can reparent trailing metadata and merge duplicate body tags.
+  // Inspect the effective document, not just the source parser's ancestors.
+  if (document.querySelector('meta[http-equiv],[text],[bgcolor],[background],[color],[link],[alink],[vlink],[dir]'))
+    return null;
   const table = document.querySelector('table');
   // The table contract is native HTML with ordinary inline formatting only.
   // Flattening an author-defined semantic subtree can invent a third value.

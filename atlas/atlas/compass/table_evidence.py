@@ -24,11 +24,12 @@ _MAX_DATA_ROWS = 5_000
 _MAX_TOTAL_CELLS = 30_000
 _MAX_TABLE_TEXT_CHARS = 200_000
 _PRICE = re.compile(r"([$\u00a3\u20ac]|(?:USD|EUR|GBP|CAD|AUD|JPY) )?[0-9]+(?:[.,][0-9]{2})?")
-_MONEY_FIELD = re.compile(r"price|pricing|cost|amount|fee|fare|msrp|\brate\b", re.I)
-_IDENTIFIER = re.compile(r"[A-Za-z0-9]+(?:[ -][A-Za-z0-9]+){0,5}")
+_MONEY_FIELD = re.compile(r"price|pricing|cost|amount|fee|fare|msrp|tariff|\brate\b", re.I)
+_IDENTIFIER = re.compile(r"[A-Za-z0-9]+(?:[ -][A-Za-z0-9]+)?")
 _QUALIFIER = re.compile(
     r"\b(?:units?|per|packs?|qty|quantity|scale|multiplier|hundreds?|thousands?|millions?|billions?|"
-    r"notice|note|warning|now|revised|updated|effective|current|instead|correction|each|bulk)\b", re.I)
+    r"notice|note|warning|now|revised|updated|effective|current|instead|correction|each|bulk|"
+    r"cents?|pence|tbd|pending|unknown|unavailable)\b", re.I)
 _LOOKALIKE = str.maketrans({"0": "o", "1": "l", "i": "l", " ": "", "-": ""})
 _STALE = re.compile(r"\b(?:obsolete|stale|expired|superseded|outdated|previous|old|was|discontinued|"
                     r"archived?|historical|replaced|withdrawn|former|corrected)\b", re.I)
@@ -294,12 +295,20 @@ def _identifier(value: str) -> bool:
     return bool(_IDENTIFIER.fullmatch(value) and not _QUALIFIER.search(value))
 
 
-def _descriptor(label: str, value: str) -> bool:
+def _collision_key(value: str) -> str:
+    # Use the lossy form only to veto ambiguity, never to select a row.
+    folded = re.sub(r"(?<![0-9])0+(?=[0-9])", "", value.casefold())
+    return folded.translate(_LOOKALIKE).replace("rn", "m")
+
+
+def _descriptor(label: str, value: str, keys: set[str]) -> bool:
     if label == "stock":
         return value.casefold() in {"in stock", "out of stock"}
     if label in {"brand", "color", "colour"}:
         return _identifier(value) and value.isalpha()
-    return label == "model" and _identifier(value)
+    # A model is a code or an exact cross-reference, not free-form prose.
+    # Cross-references are still ambiguous for implicit key lookups.
+    return label == "model" and _identifier(value) and (" " not in value or value in keys)
 
 
 def _plain_binding(page: Page, key: int, field: int, index: int, implicit: bool) -> bool:
@@ -314,13 +323,14 @@ def _plain_binding(page: Page, key: int, field: int, index: int, implicit: bool)
         return False
     # A column must be homogeneous across the entire table. A second row may
     # be a unit legend or a correction, even when the target looks ordinary.
-    target = rows[index][key].casefold().translate(_LOOKALIKE)
+    target = _collision_key(rows[index][key])
     number = _PRICE.fullmatch(rows[index][field])
-    if not number and _MONEY_FIELD.search(headers[field]):
+    if _MONEY_FIELD.search(headers[field]) and (not number or not number[1]):
         return False
     extras = [(i, label.casefold()) for i, label in enumerate(headers) if i not in (key, field)]
+    keys = {row[key] for row in rows}
     for pos, row in enumerate(rows):
-        if not _identifier(row[key]) or any(not _descriptor(label, row[i]) for i, label in extras):
+        if not _identifier(row[key]) or any(not _descriptor(label, row[i], keys) for i, label in extras):
             return False
         if number:
             other = _PRICE.fullmatch(row[field])
@@ -328,8 +338,7 @@ def _plain_binding(page: Page, key: int, field: int, index: int, implicit: bool)
                 return False
         elif not _identifier(row[field]) or any(c.isdigit() for c in row[field]):
             return False
-        if pos != index and any(v.casefold().translate(_LOOKALIKE) == target
-                                for v in (row if implicit else (row[key],))):
+        if pos != index and any(_collision_key(v) == target for v in (row if implicit else (row[key],))):
             return False
     return True
 
