@@ -125,7 +125,8 @@ def measure(arm, browser, read, tools, site, start, task, port):
         nonlocal returned
         metrics["fallback"] = True
         metrics["handoff_ms"] = elapsed()
-        result = read(visit.page, task, start, choose, metrics)
+        metrics["no_applicable_link"] = visit.no_applicable_link
+        result = read(visit.page, task, start, choose, metrics, no_applicable_link=visit.no_applicable_link)
         returned = elapsed(), site.documents
         return result
 
@@ -146,6 +147,9 @@ def measure(arm, browser, read, tools, site, start, task, port):
         print(f"{arm}: {type(exc).__name__}: {exc}", file=sys.stderr)
         result = {"error": type(exc).__name__}
     metrics.update(ms=elapsed(), documents=site.documents, navigation=result.get("navigation", "browser"))
+    if "verification_ms" in result:
+        metrics["verification_ms"] = result["verification_ms"]
+        metrics["verification_documents"] = site.documents - result["steps"]
     if returned and site.documents > returned[1]:
         metrics["verification_ms"] = round(metrics["ms"] - returned[0], 2)
         metrics["verification_documents"] = site.documents - returned[1]
@@ -172,6 +176,8 @@ def summary(rows):
     base, opt = (data[a] for a in ARMS)
     hits = sum(r["positive"] and r["compass"]["navigation"] == "matched"
                and r["compass"]["outcome"] == "fresh" for r in rows)
+    data["repaired_fresh"] = sum(r["compass"]["navigation"] in ("renamed", "shortened")
+                                 and r["compass"]["outcome"] == "fresh" for r in rows)
     pairs = [(r["compass"]["handoff_ms"], r["browser_use"]["handoff_ms"]) for r in rows
              if r["compass"]["fallback"] and r["browser_use"]["handoff_ms"] is not None]
     data.update(native_fresh=hits, positives=sum(r["positive"] for r in rows),
@@ -217,7 +223,8 @@ def run(port):
                 if any(row[a]["outcome"] == "error" for a in ARMS):
                     raise RuntimeError("Agent or fixture error; refusing to score a partial run")
     return {"development_only": True, "browser_use_version": BROWSER_USE_VERSION,
-            "workload_sha256": digest.hexdigest(), "summary": summary(rows), "rows": rows}
+            "workload_sha256": digest.hexdigest(), "summary": summary(rows),
+            "warm": summary([r for r in rows if r["turn"] != 0]), "rows": rows}
 
 
 if __name__ == "__main__":

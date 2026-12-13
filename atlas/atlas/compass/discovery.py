@@ -5,7 +5,7 @@ import re
 import time
 from urllib.parse import urlsplit
 
-from .capabilities import Capability, resolve_task
+from .capabilities import Capability, _bind, resolve_task, task_intent
 from .connector import _blocked_url
 from .journeys import (
     Link, PublicVisit, RouteGoal, Visit, _digest, _display, _fetch, _links, _snapshot, _target_heading,
@@ -32,7 +32,7 @@ def public_link(root: str, url: str) -> bool:
 
 def _public_document(tab, web, url, source):
     doc = source and _display(tab, web, url, source)
-    if doc and not tab.locator('input[type=password], [autocomplete=current-password]').count():
+    if doc and not doc.password:
         return doc
     return None
 
@@ -49,19 +49,73 @@ class DiscoveryVisit(PublicVisit):
         self.target: Capability | None = None
         self.valid = True
         self.prefix_drift = False
+        self.change = None
+        self.no_applicable_link = False
         self._menu = self._tab
         self._source = None
         self._document = None
+        self._cdp = None
+
+    def _native_names(self) -> bool:
+        """Prove the entire native link/heading set agrees with the rendered DOM."""
+        doc = self._document
+        if doc.simple_title is None or len(doc.text) > 32000 or self._tab.url != self.current:
+            return False
+        try:
+            if self._cdp is None:
+                self._cdp = self._tab.context.new_cdp_session(self._tab)
+            links, titles = [], []
+            for node in self._cdp.send("Accessibility.getFullAXTree")["nodes"]:
+                role = node["role"]["value"]
+                if role not in ("link", "heading") or node.get("ignored"):
+                    continue
+                props = {p["name"]: p["value"]["value"] for p in node["properties"]}
+                name = " ".join(node["name"]["value"].split())
+                if role == "link":
+                    links.append((props["url"], name))
+                elif props["level"] == 1:
+                    titles.append(name)
+            visible = [(url, " ".join(label.split())) for url, label in doc.anchors]
+            title = " ".join(doc.simple_title.split())
+            return sorted(links) == sorted(visible) and titles == ([title] if title else [])
+        except Exception:
+            # Non-Chromium browsers and unsupported AX representations use the
+            # original exact Playwright role checks, never DOM-only acceptance.
+            return False
 
     def _live(self, tab):
         if not self.valid or tab is None or tab.url != self.current:
             return None
-        if tab.locator('input[type=password], [autocomplete=current-password]').count():
-            return None
-        return _snapshot(tab, self.current)
+        doc = _snapshot(tab, self.current)
+        return doc if doc and not doc.password else None
+
+    def _other_subjects(self, mark: str) -> bool:
+        """A hint for link-only agents, not proof of absence from a site."""
+        doc = self._document
+        intent = task_intent(self.task, self.start)
+        if (not intent or intent[0] == "page" or not 1 <= len(doc.anchors) <= 23
+                or not self._native_names()):
+            return False
+        kind, subject = intent
+        goal = Capability(kind, subject, "", "")
+        if doc.simple_title and goal.matches_heading(doc.simple_title):
+            return False
+        labels = set()
+        for url, label in doc.anchors:
+            if not isinstance(url, str) or not isinstance(label, str) or not public_link(self.start, url):
+                return False
+            label = " ".join(label.split())
+            if (not label or label in labels or goal.label_template(label)
+                    or goal.matches_heading(label) or goal.directory_label(label)):
+                return False
+            labels.add(label)
+            cap = _bind(self.start, frozenset({url}), kind, label)
+            if not isinstance(cap, Capability) or Link(url, label, (cap.template, "{subject}")).mark != mark:
+                return False
+        return True
 
     def _edge(self, *, url: str | None = None, mark: str | None = None,
-              final: bool = False) -> tuple[Link, Capability | None] | None:
+              final: bool = False, repair: bool = False) -> tuple[Link, Capability | None] | None:
         # The script-disabled menu is private to the walker. Use the snapshot
         # already taken at render time; _links still rebinds each live control.
         doc = self._document
@@ -76,12 +130,22 @@ class DiscoveryVisit(PublicVisit):
                 return None
             candidates = frozenset({cap.target})
         elif final:
+            if mark and cap is None and not repair and self.change is None:
+                self.no_applicable_link = self._other_subjects(mark)
             return None
         else:
             cap = None
             # Never use the saved URL digest as an address. Rebind it to a live anchor.
             candidates = frozenset(href for href in urls if href == url or (mark and _digest(href) == mark[:64]))
-        links = _links(self._menu, doc, candidates, self.seen, mark, cap)
+        native = bool(mark and candidates and self._native_names())
+        links = _links(self._menu, doc, candidates, self.seen, mark, cap, native_names=native)
+        if len(links) == 1 and native and links[0].mark != mark and repair and not final:
+            # One live rename, never a repointed link or a swap of two labels.
+            if (links[0].mark[:64] == mark[:64] and not any(
+                    isinstance(text, str) and Link("", " ".join(text.split())).mark[64:] == mark[64:]
+                    for _, text in doc.anchors)):
+                self.change = "renamed"
+                return links[0], None
         if len(links) != 1 or (mark and links[0].mark != mark):
             self.prefix_drift = bool(mark and not final)
             return None
@@ -132,11 +196,19 @@ class DiscoveryVisit(PublicVisit):
             self.page.goto(url, wait_until="load", timeout=12000)
         return self.page if self._live(self.page) else None
 
-    def destination(self) -> tuple[RouteGoal, Visit] | None:
+    def destination(self, *, fresh_render: bool = False) -> tuple[RouteGoal, Visit] | None:
         cap = self.target
-        if not cap or cap.target != self.current or not (doc := self._live(self.page)):
+        if not cap or cap.target != self.current or self.page.url != self.current:
             return None
-        title = _target_heading(self.page, cap)
+        doc = self._document if fresh_render else self._live(self.page)
+        if not doc:
+            return None
+        if fresh_render and doc.simple_title and self._native_names():
+            title = " ".join(doc.simple_title.split())
+            if not cap.matches_heading(title):
+                return None
+        else:
+            title = _target_heading(self.page, cap)
         if not title:
             return None
         text = title if cap.kind == "release" else doc.text
@@ -144,7 +216,7 @@ class DiscoveryVisit(PublicVisit):
             return None
         return RouteGoal(self.start, cap.subject, cap), Visit(cap.target, text, heading=title)
 
-    def replay(self, marks: tuple[str, ...]) -> tuple[RouteGoal, Visit] | None:
+    def replay(self, marks: tuple[str, ...], *, repair: bool = False) -> tuple[RouteGoal, Visit] | None:
         web = Web(self._local, read_only=True, deadline=time.monotonic() + 12)
         self._source = _fetch(self._tab, web, self.start, {"text/html"})
         self._document = _public_document(self._tab, web, self.start, self._source)
@@ -153,7 +225,16 @@ class DiscoveryVisit(PublicVisit):
             return None
         self.page = self._tab
         for i, mark in enumerate(marks):
-            edge = self._edge(mark=mark, final=i == len(marks) - 1)
+            final = i == len(marks) - 1
+            edge = None
+            if repair and not final and not self.change:
+                # Only a currently linked, exact final slot may skip a detour.
+                # Never construct a URL from an untrusted subject.
+                edge = self._edge(mark=marks[-1], final=True, repair=True)
+                if edge:
+                    self.change = "shortened"
+            if not edge:
+                edge = self._edge(mark=mark, final=final, repair=repair and not final and not self.change)
             if not edge:
                 return None
             source = _fetch(self._tab, web, edge[0].url, {"text/html"})
@@ -166,4 +247,9 @@ class DiscoveryVisit(PublicVisit):
                 return None
             self._source = source
             self._record(*edge)
-        return self.destination()
+            if self.target:
+                break
+        match = self.destination(fresh_render=True)
+        if not match and self.target and not self._document.anchors and not self._document.too_many:
+            self.no_applicable_link = True
+        return match

@@ -114,7 +114,8 @@ def local_journey():
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
             self.end_headers()
-            self.wfile.write(pages[self.path].encode())
+            body = pages[self.path]
+            self.wfile.write((body() if callable(body) else body).encode())
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -1530,6 +1531,104 @@ def test_discovery_warm_drift_yields_the_live_menu_without_guessing(workflow_dat
                 assert tools.run_in_browser(browser, f"Get latest version of {subject}", start,
                                             browse=lambda t, u, v: v.page.url) == start
             assert requests == ["/"] * 3 and not tools.layouts.familiar_links(())
+        browser.close()
+
+
+def test_discovery_rechecks_one_rename_and_a_live_shortcut_without_guessing_urls():
+    with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
+        start = min(catalog, key=len)
+        pages.update({"/list": '<a href="/items/alpha">Alpha</a>', "/items/alpha": "<h1>Alpha</h1>Old"})
+        browser = pw.chromium.launch()
+        with discovery_tools(start) as tools:
+            task = "Open product Alpha"
+
+            def learn(task, url, visit):
+                for label in ("Store", "Catalog", "Alpha"):
+                    visit.page.get_by_text(label, exact=True).click()
+                return {"status": "observation", "url": visit.page.url, "truncated": False}
+
+            def run():
+                return tools.run_in_browser(browser, task, start, browse=lambda t, u, v: v.page.url)
+
+            tools.run_in_browser(browser, task, start, browse=learn)
+            pages["/"] = '<a href="/shop">Browse</a><a href="/other">Store</a>'
+            requests.clear()
+            assert run() == start and requests == ["/"]
+            pages["/"] = '<a href="/shop">Browse</a>'
+            pages["/shop"] = '<a href="/list">Products</a>'
+            # Use another subject so two failed attempts don't cool down Alpha.
+            assert tools.run_in_browser(browser, "Open product Beta", start,
+                                        browse=lambda t, u, v: v.page.url) == start + "shop"
+            pages["/shop"] = '<a href="/list">Catalog</a>'
+            requests.clear()
+            assert run()["navigation"] == "renamed"
+            assert requests == ["/", "/shop", "/list", "/items/alpha"] * 2
+            assert run()["navigation"] == "matched"
+            pages["/"] += '<a href="/items/alpha">Alpha</a>'
+            requests.clear()
+            assert run()["navigation"] == "shortened"
+            assert requests == ["/", "/items/alpha"] * 2
+            pages["/items/alpha"] = "<h1>Alpha</h1>Fresh"
+            requests.clear()
+            assert "Fresh" in run()["untrusted_text"]
+            assert requests == ["/", "/items/alpha"]
+            pages["/"] = '<a href="/shop">Browse</a>'
+            requests.clear()
+            assert run() == start and requests == ["/"]
+        browser.close()
+
+
+def test_discovery_repair_must_survive_an_independent_strict_walk():
+    with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
+        start = min(catalog, key=len)
+        pages["/shop"] = '<a href="/items/alpha">Alpha</a>'
+        pages["/items/alpha"] = "<h1>Alpha</h1>"
+        browser = pw.chromium.launch()
+        with discovery_tools(start) as tools:
+            task = "Open product Alpha"
+
+            def learn(task, url, visit):
+                visit.open(start + "shop")
+                page = visit.open(start + "items/alpha")
+                return {"status": "observation", "url": page.url, "truncated": False}
+
+            tools.run_in_browser(browser, task, start, browse=learn)
+            original = tools.layouts.familiar_links(())
+            requests.clear()
+            pages["/"] = lambda: ('<a href="/shop">Browse</a>' if requests.count("/") == 1
+                                  else '<a href="/shop">Explore</a>')
+            result = tools.run_in_browser(browser, task, start, browse=lambda *_: pytest.fail("not a new demo"))
+            assert result["status"] == "unsure"
+            assert requests == ["/", "/shop", "/items/alpha", "/"]
+            assert original and tools.layouts.familiar_links(()) == original
+            pages["/"] = '<a href="/shop">Store</a>'
+            pages["/items/alpha"] = '<h1 aria-label="Beta">Alpha</h1>'
+            assert tools.run_in_browser(browser, task, start, browse=lambda *_: "caller") == "caller"
+        browser.close()
+
+
+def test_discovery_link_exhaustion_is_advisory_and_rejects_other_routes():
+    with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
+        start = min(catalog, key=len)
+        pages.update({"/": '<a href="/docs/alpha">Alpha</a>', "/docs/alpha": "<h1>Alpha</h1>"})
+        browser = pw.chromium.launch()
+        with discovery_tools(start) as tools:
+            def learn(task, url, visit):
+                visit.page.get_by_text("Alpha").click()
+                return {"status": "observation", "url": visit.page.url, "truncated": False}
+
+            def handoff(task, url, visit):
+                assert visit.page.url == start
+                return visit.no_applicable_link
+
+            tools.run_in_browser(browser, "Read Alpha docs", start, browse=learn)
+            requests.clear()
+            assert tools.run_in_browser(browser, "Read Beta docs", start, browse=handoff) is True
+            for name, extra in (("Gamma", '<a href="/next">More</a>'), ("Delta", '<a href="/docs/delta">Other</a>'),
+                                ("Omega", '<a href="/other">Omega</a>')):
+                pages["/"] = '<a href="/docs/alpha">Alpha</a>' + extra
+                assert tools.run_in_browser(browser, f"Read {name} docs", start, browse=handoff) is False
+            assert requests == ["/"] * 4
         browser.close()
 
 

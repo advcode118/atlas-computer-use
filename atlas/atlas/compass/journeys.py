@@ -155,6 +155,8 @@ class _Document:
     anchors: list[tuple[str, str]]
     possible_heading: bool
     too_many: bool
+    password: bool = False
+    simple_title: str | None = None
 
 
 def _document(tab, web: Web, url: str, dynamic: DynamicPage | None = None) -> _Document | None:
@@ -220,7 +222,24 @@ def _snapshot(tab, url: str) -> _Document | None:
                 el.checkVisibility({opacityProperty: true, visibilityProperty: true}))
             .map(el => [el.href, el.innerText]);
         const possibleHeading = !!document.querySelector('h1,h2,h3,h4,h5,h6,[role]');
-        return [[document.title, document.body.innerText, parts.join(' ')], anchors, possibleHeading, tooMany];
+        const password = !!document.querySelector('input[type=password], [autocomplete=current-password]');
+        // Only plain native controls can be cross-checked in one Chromium AX read.
+        // null means use the full per-control checks; '' means no primary heading.
+        let simpleTitle = null;
+        if (document.body.childElementCount <= 100 && document.getElementsByTagName('*').length <= 250 &&
+            !document.querySelector('[role], [aria-label], [aria-labelledby], [aria-hidden], [aria-level], ' +
+                '[inert], [hidden], template, svg, iframe, a[download]') &&
+            anchors.length === allAnchors.length && [...allAnchors].every(a => !a.childElementCount)) {
+            const titles = document.querySelectorAll('h1');
+            if (!titles.length) simpleTitle = '';
+            else if (titles.length === 1) {
+                const h = titles[0], box = h.getBoundingClientRect();
+                if (!h.childElementCount && !h.closest('aside,nav') && box.width > 0 && box.height > 0 &&
+                    h.checkVisibility({opacityProperty: true, visibilityProperty: true})) simpleTitle = h.innerText;
+            }
+        }
+        return [[document.title, document.body.innerText, parts.join(' ')], anchors, possibleHeading, tooMany,
+            password, simpleTitle];
     }""")
     if not sample or volatility(url, "\n".join(sample[0])) == "high":
         return None
@@ -383,7 +402,7 @@ class Link:
 
 
 def _links(tab, doc: _Document, urls: frozenset[str], seen: set[str], expected: str | None,
-           capability: Capability | None = None) -> list[Link]:
+           capability: Capability | None = None, *, native_names: bool = False) -> list[Link]:
     # The document snapshot only shortlists candidates. Rebind each exact
     # name against the complete accessibility role, including off-catalog links.
     links = []
@@ -407,6 +426,11 @@ def _links(tab, doc: _Document, urls: frozenset[str], seen: set[str], expected: 
             continue
         if (urlsplit(url)[:2] != urlsplit(tab.url)[:2]
                 or volatility(url) == "high" or _blocked_url(url) or _blocked_control(label)):
+            continue
+        if native_names:
+            matches = [href for href, text in doc.anchors if " ".join(text.split()) == label]
+            if matches == [url] or (capability and set(matches) == {url}):
+                links.append(link)
             continue
         named = tab.get_by_role("link", name=label, exact=True)
         # For typed capabilities (whose destination URL and live heading are

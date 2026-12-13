@@ -135,8 +135,17 @@ persist. No callback text, task, page snapshot or shared workflow is saved.
 For uncatalogued destinations, one path per start and task family can bind a
 new subject from a unique current link with the same URL and label pattern.
 Every hit rechecks the visible primary heading and reads fresh evidence.
-Missing or ambiguous links hand back the current menu; they never trigger a
-guessed URL. The feature does not record arbitrary browser history, forms,
+One changed directory label at the same URL, or an earlier live link matching
+the exact final slot, can propose a repair. Compass confirms the new path in
+a second anonymous context with repair disabled before using or saving it.
+It never constructs a destination from the requested subject.
+
+The callback still owns fallback. `visit.no_applicable_link` is an advisory
+signal for link-only readers: the learned menu contains only other subjects
+or the unverified terminal page has no further links. The reader may abstain;
+this is **not** evidence of absence or a successful observation. The offline
+Browser Use diagnostic counts those invocations as fallbacks and includes
+confirmation walks in timing. The feature does not record arbitrary browser history, forms,
 redirects, script-driven navigation, or signed-in sessions. Omit
 `discovery_roots` to keep the exact-URL-only behavior.
 

@@ -56,12 +56,16 @@ def _tool(name, **args):
     return ModelResponse(parts=[ToolCallPart(name, args)])
 
 
-async def _run(browser, target, task, goal, choose, metrics):
+async def _run(browser, target, task, goal, choose, metrics, no_applicable_link):
     _attach_target(browser, target)
     seen = set()
 
     async def decide(messages, info):
         if len(messages) == 1:
+            if no_applicable_link:
+                # The link-only controller can decline before opening a REPL.
+                # Never turn this hint into an observation or a negative answer.
+                return _tool("finish", result="No supported next link", success=False)
             return _tool("python", code=_READ)
         returned = next(p for p in messages[-1].parts if isinstance(p, ToolReturnPart))
         state = json.loads(returned.content[0])
@@ -105,7 +109,7 @@ def attached_reader(port: int):
     with ThreadPoolExecutor(max_workers=1) as worker:
         loop = asyncio.Runner()
 
-        def read(page, task, start, choose, metrics):
+        def read(page, task, start, choose, metrics, *, no_applicable_link=False):
             intent = task_intent(task, start)
             if not intent:
                 return {"status": "unsure"}
@@ -115,7 +119,7 @@ def attached_reader(port: int):
                 target = session.send("Target.getTargetInfo")["targetInfo"]["targetId"]
             finally:
                 session.detach()
-            future = worker.submit(loop.run, _run(browser, target, task, goal, choose, metrics))
+            future = worker.submit(loop.run, _run(browser, target, task, goal, choose, metrics, no_applicable_link))
             # Sync Playwright must dispatch intercepted requests during CDP clicks.
             while not future.done():
                 page.wait_for_timeout(10)

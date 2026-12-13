@@ -246,7 +246,20 @@ class VerifiedTools:
                 prior = None
             try:
                 attempt = prior if prior and not self._local_router.bypass(key) else ()
-                match = tab.replay(attempt)
+                match = tab.replay(attempt, repair=True)
+                verification_ms = 0
+                if match and tab.change:
+                    # A changed path is a candidate, not a hit. Confirm it in
+                    # isolation with both shortcuts and repair disabled.
+                    check_started = time.monotonic()
+                    with closing(DiscoveryVisit(browser, start, task, self.allow_local)) as clean:
+                        confirmed = clean.replay(tab.marks)
+                    verification_ms = round((time.monotonic() - check_started) * 1000, 2)
+                    if not confirmed or confirmed[1].url != tab.current:
+                        return unsure("Changed route could not be confirmed.")
+                    if not self.layouts.remember_path(family, prior, tab.marks):
+                        return unsure("Route changed during confirmation.")
+                    match = confirmed
                 if not match:
                     if tab.page is None:
                         return unsure("Public start or document unavailable.")
@@ -254,7 +267,7 @@ class VerifiedTools:
             except Exception:
                 return unsure("Public navigation unavailable.")
             switch = time.monotonic()
-            if attempt and (match or tab.prefix_drift):
+            if attempt and not tab.change and (match or tab.prefix_drift):
                 try:
                     if self.layouts.record_path_check(family, attempt, bool(match)):
                         prior = None
@@ -262,7 +275,10 @@ class VerifiedTools:
                     pass
             if match:
                 self._local_router.record(key, switch - began, None)
-                return _observation(*match, len(attempt) + 1, "matched")
+                result = _observation(*match, len(tab.marks) + 1, tab.change or "matched")
+                if tab.change:
+                    result["verification_ms"] = verification_ms
+                return result
             result = browse(task, start, tab)
             if attempt:
                 self._local_router.record(key, switch - began, time.monotonic() - switch)
