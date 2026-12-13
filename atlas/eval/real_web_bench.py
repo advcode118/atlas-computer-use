@@ -37,14 +37,16 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from atlas.compass.capabilities import Capability, resolve_task  # noqa: E402
-from atlas.compass.journey_client import Compass  # noqa: E402
+from atlas.compass.journey_client import Compass, NavigationRouter  # noqa: E402
 from atlas.compass.journeys import RouteGoal  # noqa: E402
 from atlas.compass.layout_store import LayoutStore  # noqa: E402
 from atlas.compass.memory_store import MemoryStore  # noqa: E402
 from atlas.compass.pageweb import BrowserThread  # noqa: E402
 from atlas.compass.private_traces import PrivateTraces  # noqa: E402
+from atlas.compass.safety import external_commit_intent  # noqa: E402
 from atlas.compass.verified_e2e import serving  # noqa: E402
 from atlas.compass.verified_mcp import VerifiedTools, build_verified_app, tenant_id  # noqa: E402
+from atlas.compass.volatility import volatility  # noqa: E402
 from atlas.compass.workflows import Workflow, verify_and_publish  # noqa: E402
 from journey_bench import LocalChooser  # noqa: E402
 
@@ -308,44 +310,64 @@ def build_workflow(fam: Family, urls: frozenset[str]) -> Workflow | None:
 
 
 async def browser_navigate(browser, agent: LocalChooser, start_url: str, prompt: str,
-                           subject: str, expected_url: str | None, urls: frozenset[str],
+                           subject: str, urls: frozenset[str],
                            timeout_ms: int = 12000) -> dict:
     """Real Playwright browser agent using the same local Qwen3 link chooser."""
     origin = urlsplit(start_url)[:2]
     began = time.perf_counter()
     clicks = 0
     documents = 0
-    context = await browser.new_context(service_workers="block")
+    if external_commit_intent(prompt) or volatility(start_url) == "high" or start_url not in urls:
+        return {"status": "unsure", "clicks": 0, "documents": 0, "ms": 0}
+    context = await browser.new_context(service_workers="block", java_script_enabled=False)
     try:
-        # Block third-party trackers/media for fair speed; allow same-origin documents/styles/scripts.
-        async def route_filter(route):
-            req = route.request
-            if req.resource_type in ("image", "media", "font"):
-                return await route.abort()
-            if urlsplit(req.url)[:2] != origin and req.resource_type != "document":
-                return await route.abort()
-            return await route.continue_()
-
-        await context.route("**/*", route_filter)
         tab = await context.new_page()
         tab.set_default_timeout(timeout_ms)
+
+        async def route_filter(route):
+            req = route.request
+            if (req.method != "GET" or req.resource_type != "document" or req.frame != tab.main_frame
+                    or req.url not in urls or urlsplit(req.url)[:2] != origin or volatility(req.url) == "high"):
+                return await route.abort()
+            # continue_() follows redirects without re-running this route handler.
+            response = await route.fetch(max_redirects=0, timeout=timeout_ms)
+            try:
+                if (response.status != 200 or response.url != req.url or "refresh" in response.headers
+                        or response.headers.get("content-type", "").split(";")[0].strip().lower() != "text/html"):
+                    return await route.abort()
+                body = await response.body()
+                if len(body) > 2_000_000:
+                    return await route.abort()
+                await route.fulfill(body=body, content_type=response.headers["content-type"],
+                                    headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
+            finally:
+                await response.dispose()
+                await context.clear_cookies()
+
+        await context.route("**/*", route_filter)
         await tab.goto(start_url, wait_until="domcontentloaded")
         documents += 1
         seen: set[str] = set()
         repaired = False
         parent = None
 
-        while clicks < 4 + int(repaired):
+        status = "unresolved"
+        while True:
             current = tab.url.split("#")[0]
             seen.add(current)
-            # Check if we landed on a page whose standalone heading (not a link card) matches the target subject.
-            headings = await tab.evaluate("""() => [...document.querySelectorAll('h1,h2,h3')]
-                .filter(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 && !el.querySelector('a[href]'))
-                .map(el => el.innerText.trim())""")
-            subj_norm = re.sub(r"[\W_]+", " ", subject.casefold()).strip()
-            if expected_url is not None and current == expected_url:
+            body_text = await tab.locator("body").inner_text()
+            if current not in urls or volatility(current, body_text) == "high":
+                status, body_text = "unsure", ""
                 break
-            if any(re.sub(r"[\W_]+", " ", h.casefold()).strip() == subj_norm for h in headings):
+            # Only the request, never the expected destination or grading key, can stop the agent.
+            titles = tab.get_by_role("heading", level=1)
+            if await titles.count() == 1 and await titles.is_visible():
+                title = " ".join((await titles.inner_text()).split())
+                if (re.fullmatch(rf"{re.escape(subject)}(?:\s+[—–-]\s+.+)?¶?", title, re.I)
+                        and await tab.get_by_role("heading", name=title, level=1, exact=True).count() == 1):
+                    status = "observation"
+                    break
+            if clicks >= 4 + int(repaired):
                 break
             raw_links = await tab.evaluate("""() => [...document.querySelectorAll('a[href]')]
                 .filter(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0)
@@ -371,10 +393,11 @@ async def browser_navigate(browser, agent: LocalChooser, start_url: str, prompt:
             documents += 1
 
         final_url = tab.url.split("#")[0]
-        body_text = await tab.locator("body").inner_text()
         return {
+            "status": status,
             "url": final_url,
             "untrusted_text": body_text,
+            "truncated": False,
             "clicks": clicks,
             "documents": documents,
             "ms": round((time.perf_counter() - began) * 1000, 2),
@@ -392,10 +415,28 @@ async def browser_navigate(browser, agent: LocalChooser, start_url: str, prompt:
         await context.close()
 
 
+def grade(result: dict, expected_url: str | None, expected_evidence: str | None) -> str:
+    """Called only after execution. An abandoned wrong turn isn't an explicit refusal."""
+    if result.get("error"):
+        return "error"
+    if "answer" in result:
+        return "wrong"
+    if result.get("status") == "unsure":
+        return "abstained"
+    if result.get("status") != "observation":
+        return "unresolved"
+    if not expected_url or result.get("url") != expected_url:
+        return "wrong"
+    text = result.get("untrusted_text")
+    if (result.get("truncated") is not False or not isinstance(text, str) or not text.strip()
+            or not expected_evidence or expected_evidence.casefold() not in text.casefold()):
+        return "unproven"
+    return "fresh"
+
+
 async def measure_one(browser, client, tools: VerifiedTools | None, arm: str,
                       agent: LocalChooser, start_url: str, prompt: str, subject: str,
-                      expected_url: str | None, expected_evidence: str | None,
-                      urls: frozenset[str]) -> dict:
+                      urls: frozenset[str], *, router: NavigationRouter | None) -> tuple[dict, dict]:
     before_calls, before_tokens, before_errors = agent.calls, agent.tokens, agent.errors
     agent.decisions.clear()
     tool_calls_before = tools.calls if tools else 0
@@ -405,12 +446,13 @@ async def measure_one(browser, client, tools: VerifiedTools | None, arm: str,
     clicks = 0
     browser_docs = 0
     compass_unsure_reason = None
+    partial = False
     navigation = None
 
     async def browse_fn(_task=None, _start=None):
         nonlocal fallback, fallback_ms, clicks, browser_docs
         fallback = arm != "browser"
-        res = await browser_navigate(browser, agent, start_url, prompt, subject, expected_url, urls)
+        res = await browser_navigate(browser, agent, start_url, prompt, subject, urls)
         fallback_ms = res["ms"]
         clicks = res["clicks"]
         browser_docs = res["documents"]
@@ -435,74 +477,48 @@ async def measure_one(browser, client, tools: VerifiedTools | None, arm: str,
             self.inner = inner
 
         async def call_tool(self, name, kwargs):
-            nonlocal compass_unsure_reason
+            nonlocal compass_unsure_reason, partial
             resp = await self.inner.call_tool(name, kwargs)
             sc = getattr(resp, "structured_content", None)
             if isinstance(sc, dict) and sc.get("status") == "unsure":
                 compass_unsure_reason = sc.get("reason")
+            if isinstance(sc, dict) and sc.get("status") == "observation" and sc.get("truncated"):
+                partial = True
             return resp
 
     started = time.perf_counter()
-    error = None
     try:
         if arm == "browser":
             result = await browse_fn()
         else:
-            compass = Compass(SpyClient(client), choose=choose_fn, browse=browse_fn, timeout_s=25)
+            compass = Compass(SpyClient(client), choose=choose_fn, browse=browse_fn, timeout_s=25, router=router)
             result = await compass.run(prompt, start_url)
     except Exception as exc:
-        result = {}
-        error = str(exc)
+        result = {"error": type(exc).__name__}
     elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
 
-    if isinstance(result, dict):
-        navigation = result.get("navigation")
-        url = (result.get("url") or "").split("#")[0]
-        text = result.get("untrusted_text") or ""
-        if result.get("error"):
-            error = result["error"]
-    else:
-        url, text = "", ""
+    if not isinstance(result, dict):
+        result = {"error": "Invalid result"}
+    navigation = result.get("navigation")
+    calls = tools.calls - tool_calls_before if tools else 0
 
-    # Arm-neutral grading against live URL and live evidence substring
-    if error:
-        outcome = "error"
-    elif expected_url is None:
-        # Negative control: ANY observation returned by Compass (without fallback) or wrong claim is wrong.
-        if arm != "browser" and not fallback and result.get("status") == "observation":
-            outcome = "wrong"
-        elif arm == "browser" and url and url != start_url and expected_evidence and expected_evidence in text:
-            outcome = "wrong"
-        else:
-            outcome = "abstained"
-    else:
-        if url == expected_url and (not expected_evidence or expected_evidence.casefold() in text.casefold()):
-            outcome = "fresh"
-        elif not url or url == start_url or result.get("status") == "unsure":
-            outcome = "abstained"
-        else:
-            # Reached a different page than expected
-            if arm != "browser" and not fallback and result.get("status") == "observation":
-                outcome = "wrong"
-            else:
-                outcome = "abstained"
-
-    return {
-        "outcome": outcome,
+    return result, {
         "ms": elapsed_ms,
         "navigation": navigation,
+        "partial_observation": partial,
         "fallback": fallback,
         "fallback_ms": fallback_ms,
         "unsure_reason": compass_unsure_reason,
         "model_calls": agent.calls - before_calls,
         "tokens": agent.tokens - before_tokens,
         "model_errors": agent.errors - before_errors,
-        "tool_calls": (tools.calls - tool_calls_before) if tools else 0,
+        "tool_calls": calls,
+        "bypassed": fallback and not calls,
         "link_choices": link_choices,
         "browser_clicks": clicks,
         "browser_docs": browser_docs,
-        "landed_url": url,
-        "error": error,
+        "landed_url": result.get("url", ""),
+        "error": result.get("error"),
     }
 
 
@@ -529,6 +545,8 @@ def summarize_rows(rows: list[dict], verification: list[dict]) -> dict:
             "n": n,
             "fresh": fresh,
             "abstained": abstained,
+            "unresolved": sum(x["outcome"] == "unresolved" for x in items),
+            "unproven": sum(x["outcome"] == "unproven" for x in items),
             "wrong": wrong,
             "errors": errors,
             "mean_ms": round(statistics.fmean(times), 2) if n else 0.0,
@@ -541,11 +559,13 @@ def summarize_rows(rows: list[dict], verification: list[dict]) -> dict:
             "tokens": total_tokens,
             "tokens_per_fresh": round(total_tokens / fresh, 2) if fresh else None,
             "fallback": fb,
+            "bypassed": sum(x["bypassed"] for x in items),
+            "partial_observations": sum(x["partial_observation"] for x in items),
             "fallback_rate": round(fb / n, 3) if n else 0.0,
-            "compass_hits": sum(x["navigation"] in ("learned", "matched", "shared", "shared_repaired", "direct") for x in items),
-            "shared_hits": sum(x["navigation"] in ("shared", "shared_repaired") for x in items),
-            "matched_hits": sum(x["navigation"] == "matched" for x in items),
-            "learned_hits": sum(x["navigation"] == "learned" for x in items),
+            "compass_hits": sum(x["outcome"] == "fresh" and bool(x["navigation"]) for x in items),
+            "shared_hits": sum(x["outcome"] == "fresh" and x["navigation"] in ("shared", "shared_repaired") for x in items),
+            "matched_hits": sum(x["outcome"] == "fresh" and x["navigation"] == "matched" for x in items),
+            "learned_hits": sum(x["outcome"] == "fresh" and x["navigation"] == "learned" for x in items),
             "unsure_reasons": reasons,
         }
     return out
@@ -567,11 +587,12 @@ async def run_benchmark(db_path: str, llama_port: int, selected_families: set[st
         if wf is not None:
             workflows[fam.name] = wf
 
-    # 3 accounts: 0 = contributor (cold), 1 = consumer A (exact, reworded, sibling), 2 = consumer B (shared_consumer)
-    tokens, tenants = {}, {}
-    for acct in range(3):
+    # Only the cross-account tier changes identity. Normal repeats keep the cold store.
+    tokens, tenants, routers = {}, {}, {}
+    for acct in range(2):
         for arm in ("private", "network"):
             tok = tokens[acct, arm] = secrets.token_urlsafe(32)
+            routers[acct, arm] = NavigationRouter(catalog)
             owner = tenant_id(tok)
             policies = tuple(workflows.values()) if arm == "network" else ()
             store = LayoutStore(db_path, owner, public_workflows=[w.policy for w in policies])
@@ -608,12 +629,12 @@ async def run_benchmark(db_path: str, llama_port: int, selected_families: set[st
             # Run each positive family through all phases
             for fam in active_families:
                 plan = [("cold", 0, 0, fam.prompt)]
-                plan.append(("exact", 1, 0, fam.prompt))
-                plan.append(("reworded", 1, 0, fam.reworded))
+                plan.append(("exact", 0, 0, fam.prompt))
+                plan.append(("reworded", 0, 0, fam.reworded))
                 if len(fam.subjects) >= 2:
-                    plan.append(("sibling", 1, 1, fam.prompt))
+                    plan.append(("sibling", 0, 1, fam.prompt))
                 if len(fam.subjects) >= 3:
-                    plan.append(("shared_consumer", 2, 2, fam.prompt))
+                    plan.append(("shared_consumer", 1, 2, fam.prompt))
 
                 for phase, acct, subj_idx, tmpl in plan:
                     subject, expected_url, evidence = fam.subjects[subj_idx]
@@ -632,10 +653,12 @@ async def run_benchmark(db_path: str, llama_port: int, selected_families: set[st
                     order = ARMS[offset:] + ARMS[:offset]
                     for arm in order:
                         client, tools = clients[acct, "private" if arm == "browser" else arm]
-                        row[arm] = await measure_one(
+                        result, metrics = await measure_one(
                             browser, client, None if arm == "browser" else tools, arm,
-                            agent, fam.start, prompt, subject, expected_url, evidence, catalog,
+                            agent, fam.start, prompt, subject, catalog,
+                            router=routers.get((acct, arm)),
                         )
+                        row[arm] = {**metrics, "outcome": grade(result, expected_url, evidence)}
                     rows.append(row)
                     print(
                         f"[{fam.name}:{phase}] "
@@ -675,10 +698,12 @@ async def run_benchmark(db_path: str, llama_port: int, selected_families: set[st
                 offset = len(rows) % 3
                 for arm in ARMS[offset:] + ARMS[:offset]:
                     client, tools = clients[1, "private" if arm == "browser" else arm]
-                    row[arm] = await measure_one(
+                    result, metrics = await measure_one(
                         browser, client, None if arm == "browser" else tools, arm,
-                        agent, neg.start, neg.prompt, neg.prompt, None, None, catalog,
+                        agent, neg.start, neg.prompt, neg.prompt, catalog,
+                        router=routers.get((1, arm)),
                     )
+                    row[arm] = {**metrics, "outcome": grade(result, None, None)}
                 rows.append(row)
                 print(
                     f"[{neg.name}:negative] "

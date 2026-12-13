@@ -157,8 +157,7 @@ class _Document:
     too_many: bool
 
 
-def _document(tab, web: Web, url: str, dynamic: DynamicPage | None = None,
-              urls: frozenset[str] | None = None) -> _Document | None:
+def _document(tab, web: Web, url: str, dynamic: DynamicPage | None = None) -> _Document | None:
     source = _fetch(tab, web, url, {"text/html"})
     if source is None:
         return None
@@ -185,9 +184,10 @@ def _document(tab, web: Web, url: str, dynamic: DynamicPage | None = None,
     # Adjacent inline controls can turn "Your feed" into "Your feedBrowse"
     # in innerText. Use rendered text-node boundaries for the veto, skipping
     # script/style/noscript/template elements that never render as page text.
-    allowed_list = list(urls) if urls is not None else None
-    sample = tab.evaluate("""allowed => {
+    sample = tab.evaluate("""() => {
         if (!document.body || document.querySelector('meta[http-equiv=refresh i], [role=feed]')) return null;
+        if ([...document.querySelectorAll('iframe')].some(el =>
+            el.hasAttribute('srcdoc') || (el.src && el.src !== 'about:blank'))) return null;
         const skip = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         const parts = [];
@@ -201,15 +201,14 @@ def _document(tab, web: Web, url: str, dynamic: DynamicPage | None = None,
         }
         const allAnchors = document.querySelectorAll('a[href]:not([download])');
         const tooMany = allAnchors.length > 5000;
-        const allowedSet = allowed ? new Set(allowed) : null;
+        // Off-catalog labels still matter for ambiguity checks; never follow them.
         const anchors = tooMany ? [] : [...allAnchors]
-            .filter(el => (!allowedSet || allowedSet.has(el.href)) &&
-                el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 &&
+            .filter(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 &&
                 el.checkVisibility({opacityProperty: true, visibilityProperty: true}))
             .map(el => [el.href, el.innerText]);
         const possibleHeading = !!document.querySelector('h1,h2,h3,h4,h5,h6,[role]');
         return [[document.title, document.body.innerText, parts.join(' ')], anchors, possibleHeading, tooMany];
-    }""", allowed_list)
+    }""")
     if not sample or volatility(url, "\n".join(sample[0])) == "high":
         return None
     text = sample[0][1]
@@ -251,6 +250,44 @@ def _blank_page(browser):
     except Exception:
         context.close()
         raise
+
+
+class PublicVisit:
+    """One anonymous, disposable tab on a caller's synchronous Playwright browser."""
+
+    def __init__(self, browser, start: str, urls: frozenset[str], allow_local: bool):
+        self._tab = _blank_page(browser)
+        self._origin = urlsplit(start)[:2]
+        self._urls = urls
+        self._local = start if allow_local and urlsplit(start).hostname in {"localhost", "127.0.0.1"} else ""
+        self.page = None
+
+    def walk(self, inspect):
+        self.page = None
+        try:
+            result = inspect(self._tab, Web(self._local, read_only=True, deadline=time.monotonic() + 12))
+            if result and self._tab.url == result.url:
+                self.page = self._tab
+            return result
+        except Exception:
+            return None
+
+    def open(self, url: str):
+        """Continue in the same tab. Direct browser requests remain blocked."""
+        if (url not in self._urls or urlsplit(url)[:2] != self._origin
+                or volatility(url) == "high" or _blocked_url(url)):
+            raise ValueError("Expected a stable approved same-origin URL")
+        if self.page is not None and self.page.url == url:
+            return self.page
+        self.page = None
+        web = Web(self._local, read_only=True, deadline=time.monotonic() + 12)
+        if _document(self._tab, web, url) is None:
+            return None
+        self.page = self._tab
+        return self.page
+
+    def close(self):
+        self._tab.context.close()
 
 
 def _prepare(browser):
@@ -426,36 +463,26 @@ def _target_heading(tab, capability: Capability) -> str | None:
     # Match both the visible heading and its accessible name. A product in
     # a sidebar or a changing version string alone cannot establish identity.
     titles = tab.get_by_role("heading", level=1).evaluate_all(
-        """els => els.filter(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 &&
-            el.checkVisibility({opacityProperty:true, visibilityProperty:true})).map(el => {
-            const clone = el.cloneNode(true);
-            for (const btn of clone.querySelectorAll('button')) btn.remove();
-            return (clone.textContent || '').trim().replace(/\\s+/g, ' ');
+        """els => els.map(el => {
+            const visible = node => node.checkVisibility({opacityProperty:true, visibilityProperty:true}) &&
+                node.getBoundingClientRect().width > 0 && node.getBoundingClientRect().height > 0;
+            if (!visible(el) || el.closest('aside,nav,[role=complementary],[role=navigation]')) return '';
+            if ([...el.querySelectorAll('*')].some(n => n.textContent.trim() && !visible(n))) return '';
+            return el.innerText;
         })"""
     )
-    if titles:
-        if len(titles) != 1:
-            return None
-        title = titles[0]
-        if not capability.matches_heading(title):
-            return None
-        return title
-    # When a page has no visible <h1> (e.g. uses <h2> or <h3> for its title),
-    # require a unique visible non-card heading that matches the capability.
-    lower = tab.get_by_role("heading").evaluate_all(
-        """els => els.filter(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 &&
-            el.checkVisibility({opacityProperty:true, visibilityProperty:true}) && !el.querySelector('a[href]'))
-            .map(el => el.innerText.trim().replace(/\\s+/g, ' '))"""
-    )
-    matched = [t for t in lower if t and capability.matches_heading(t)]
-    if len(matched) != 1 or tab.get_by_role("heading", name=matched[0], exact=True).count() != 1:
+    if len(titles) != 1:
         return None
-    return matched[0]
+    title = " ".join(titles[0].split())
+    if (not title or not capability.matches_heading(title)
+            or tab.get_by_role("heading", name=title, exact=True, level=1).count() != 1):
+        return None
+    return title
 
 
 def trace_route(route: RouteGoal, marks: tuple[str, ...], urls: frozenset[str], *, allow_local: bool,
                 dynamic: dict[str, DynamicPage] | None = None, discover: bool = False,
-                siblings: bool = False, backup: str | None = None) -> Visit | None:
+                siblings: bool = False, backup: str | None = None, local: PublicVisit | None = None) -> Visit | None:
     """Reopen the whole prefix, including the link just chosen, before going any further."""
     def inspect(tab, web):
         url = route.start
@@ -468,7 +495,7 @@ def trace_route(route: RouteGoal, marks: tuple[str, ...], urls: frozenset[str], 
         path = list(marks)
         while i <= 4:
             seen.add(url)
-            doc = _document(tab, web, url, (dynamic or {}).get(url), urls=urls)
+            doc = _document(tab, web, url, (dynamic or {}).get(url))
             if doc is None:
                 return None
             cap = route.capability
@@ -508,7 +535,14 @@ def trace_route(route: RouteGoal, marks: tuple[str, ...], urls: frozenset[str], 
                 chosen = _next_link(links, route.heading) if discover else None
                 if discover and not chosen and cap and not any(link.slot for link in links):
                     directories = [link for link in links if cap.directory_label(link.label)]
-                    if len(directories) == 1:
+                    # A unique live index of the approved document's directory
+                    # is a stronger hint than two equally plausible "reference" labels.
+                    parent_url_hint = cap.target.rpartition("/")[0] + "/"
+                    indexes = [link for link in links if cap.kind == "docs" and link.url in
+                               (parent_url_hint, parent_url_hint + "index.html", parent_url_hint + "index.htm")]
+                    if len(indexes) == 1:
+                        chosen = indexes[0]
+                    elif not indexes and len(directories) == 1:
                         chosen = directories[0]
                 if not chosen:
                     if backup and not replaced and not links and not extra and i == len(marks):
@@ -543,4 +577,4 @@ def trace_route(route: RouteGoal, marks: tuple[str, ...], urls: frozenset[str], 
             i += 1
         return None
 
-    return _browse(route.start, allow_local, inspect)
+    return local.walk(inspect) if local else _browse(route.start, allow_local, inspect)

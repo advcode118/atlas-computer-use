@@ -5,10 +5,10 @@ import hashlib
 import secrets
 import threading
 import time
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager, closing
 from dataclasses import dataclass
 from functools import wraps
-from typing import Any, Literal, Protocol
+from typing import Any, Callable, Literal, Protocol
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
@@ -20,7 +20,8 @@ from . import table_evidence
 from .capabilities import resolve_task
 from .connector import _blocked_url
 from .connector_server import RateLimiter, _http
-from .journeys import DynamicPage, Journey, RouteGoal, Visit, trace_route, walk
+from .journey_client import NavigationRouter
+from .journeys import DynamicPage, Journey, PublicVisit, RouteGoal, Visit, trace_route, walk
 from .layout_store import SharedPath
 from .private_traces import PrivateTraces
 from .rendered_table import open_table_page
@@ -89,6 +90,7 @@ class VerifiedTools:
         self.allow_local = allow_local
         self.journeys = journeys or {}
         self.learn_journeys = learn_journeys
+        self._local_router = NavigationRouter(urls)
         self.dynamic_pages = dynamic_pages or {}
         self.workflows = {w.goals[0].key: w for w in workflows}
         self.guides: dict[str, Guide] = {}
@@ -197,13 +199,41 @@ class VerifiedTools:
         """Find an approved package release, documentation, product or explicit page heading.
         Returns fresh untrusted observations, not answers. On choose use follow_link; on unsure browse normally.
         """
+        return self._run(task, start_url)
+
+    def run_in_browser(self, browser, task: str, start_url: str, *,
+                       browse: Callable[[str, str, PublicVisit], Any]) -> Any:
+        """Local only. On uncertainty, continue on the same anonymous tab before it closes."""
+        if (not task.strip() or len(task) > 500 or external_commit_intent(task)
+                or not self._allowed(start_url) or volatility(start_url) == "high"):
+            return unsure("Expected an approved read-only request.")
+        key = self._local_router.key(task, start_url)
+        with closing(PublicVisit(browser, start_url, self.urls, self.allow_local)) as tab:
+            if self._local_router.bypass(key):
+                return browse(task, start_url, tab)
+            began = time.monotonic()
+            try:
+                result = self._run(task, start_url, local=tab)
+            except Exception:
+                result = unsure("Live verification or storage unavailable.")
+            switch = time.monotonic()
+            if result.get("status") == "observation" and result.get("truncated") is False:
+                self._local_router.record(key, switch - began, None)
+                return result
+            result = browse(task, start_url, tab)
+            self._local_router.record(key, switch - began, time.monotonic() - switch)
+            return result
+
+    def _run(self, task: str, start_url: str, *, local: PublicVisit | None = None) -> dict:
         if not self.learn_journeys or not self._allowed(start_url) or volatility(start_url) == "high":
             return unsure("Need an approved, stable start page.")
         bound = resolve_task(task, start_url, self.urls)
         if bound is None:
             return unsure("No unique approved destination for this read-only task.")
         if isinstance(bound, str):
-            return self.navigate_to(start_url, bound, script_first=True)
+            route = RouteGoal(start_url, bound)
+            prior = self.layouts.learned_path(route.key)
+            return self._guide(route, prior, prior or (), script_first=prior is None, local=local)
         # PyPI's home page is a search form, not a list of projects. An exact
         # approved project page needs no fabricated click or learned path.
         if start_url == "https://pypi.org/" and bound.kind == "release" and bound.template == "/project/{subject}/":
@@ -215,8 +245,8 @@ class VerifiedTools:
             if pages and pages <= self.urls and pages.isdisjoint(self.dynamic_pages):
                 shared = self.layouts.shared_path(workflow.policy)
                 if shared:
-                    return self._guide(route, shared.marks, shared.marks, shared=shared)
-        return self._guide(route, prior, prior or (), script_first=prior is None)
+                    return self._guide(route, shared.marks, shared.marks, shared=shared, local=local)
+        return self._guide(route, prior, prior or (), script_first=prior is None, local=local)
 
     def navigate_to(self, start_url: str, heading: str, script_first: bool = False) -> dict[str, Any]:
         """Reach an exact public heading. If choosing, call follow_link with one returned ref.
@@ -244,14 +274,14 @@ class VerifiedTools:
 
     def _guide(self, route: RouteGoal, prior: tuple[str, ...] | None, marks: tuple[str, ...],
                *, previous: Guide | None = None, script_first: bool = False, backup: str | None = None,
-               shared: SharedPath | None = None) -> dict:
+               shared: SharedPath | None = None, local: PublicVisit | None = None) -> dict:
         repaired = previous is not None and previous.repaired
         siblings = bool(previous and not repaired and not prior and len(previous.options) > 1)
         pages = self.workflows[route.key].pages(route) if shared else self.urls
         if shared and previous and self.layouts.shared_path(shared.policy) != shared:
             return unsure("Public workflow no longer active.")
         visit = trace_route(route, marks, pages, allow_local=self.allow_local, dynamic=None if shared else self.dynamic_pages,
-                            discover=script_first, siblings=siblings, backup=backup)
+                            discover=script_first, siblings=siblings, backup=backup, local=local)
         if shared:
             # Count the original walk once. A confirmed rename is valid for this
             # request only; it cannot erase drift or update either route store.
@@ -290,7 +320,14 @@ class VerifiedTools:
                         del anc[j:hit]
                     else:
                         j += 1
-                marks = tuple(pruned)
+                if len(pruned) < len(marks):
+                    # Earlier menu choices may have drifted. Never persist a path
+                    # that was inferred from two different visits without walking it.
+                    checked = trace_route(route, tuple(pruned), self.urls, allow_local=self.allow_local,
+                                          dynamic=self.dynamic_pages)
+                    if checked is None or not checked.text or checked.url != visit.url:
+                        return unsure("Shorter route could not be confirmed.")
+                    visit, marks = checked, tuple(pruned)
             if marks and marks != prior:
                 workflow = self.workflows.get(route.key) if previous and not prior else None
                 candidate = workflow.policy if workflow and workflow.pages(route) else None
@@ -301,6 +338,8 @@ class VerifiedTools:
             if route.capability and prior:
                 self.layouts.record_path_check(route.key, prior, True)
             return _observation(route, visit, len(marks) + 1, "matched" if prior else "learned" if marks else "direct")
+        if local:
+            return unsure("Continue from the live menu in the caller's browser.")
         navigation = "confirm_change" if prior else "learning"
         choices = visit.links
         menu_url = visit.url

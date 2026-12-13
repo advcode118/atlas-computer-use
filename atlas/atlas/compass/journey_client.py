@@ -2,35 +2,117 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import time
+from collections import OrderedDict
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import Any
 
+from .capabilities import Capability, resolve_task
 from .safety import external_commit_intent
 from .volatility import volatility
 
 Chooser = Callable[[list[dict], bool], Awaitable[str | tuple[str, str] | None]]
 
 
+@dataclass
+class _Cost:
+    attempts: int = 0
+    hits: int = 0
+    misses: int = 0
+    attempt_s: float = 0
+    fallback_s: float = 0
+    until: float = 0
+
+
+class NavigationRouter:
+    """Short-lived, single-caller cost history. Never cache an observation or an answer."""
+
+    def __init__(self, urls: frozenset[str] = frozenset()):
+        self.urls = urls
+        self._costs: OrderedDict[bytes, _Cost] = OrderedDict()
+
+    def key(self, task: str, start: str) -> bytes | None:
+        # If the caller knows the approved catalog, group paraphrases but never
+        # let an unavailable sibling suppress a healthy destination.
+        bound = resolve_task(task, start, self.urls) if self.urls else None
+        if self.urls and (start not in self.urls or bound is None):
+            return None
+        if isinstance(bound, Capability):
+            identity = (bound.kind, bound.target)
+        elif isinstance(bound, str):
+            identity = ("heading", bound)
+        else:
+            identity = ("task", " ".join(task.split()))
+        return hashlib.sha256(repr((start, identity)).encode()).digest()
+
+    def bypass(self, key: bytes | None) -> bool:
+        if key is None:
+            return True
+        cost = self._costs.get(key)
+        if cost and cost.until <= time.monotonic():
+            self._costs.pop(key)
+            return False
+        return bool(cost and self._over_budget(cost))
+
+    @staticmethod
+    def _over_budget(cost: _Cost) -> bool:
+        if cost.misses >= 2:
+            return True
+        # Compare all Compass effort with the estimated browser time saved by
+        # hits. Require multiple real fallback samples before using that estimate.
+        failures = cost.attempts - cost.hits
+        return (cost.attempts >= 4 and failures >= 2 and cost.fallback_s > 0
+                and cost.attempt_s > cost.hits * cost.fallback_s / failures)
+
+    def record(self, key: bytes, attempt_s: float, fallback_s: float | None) -> None:
+        cost = self._costs.setdefault(key, _Cost())
+        self._costs.move_to_end(key)
+        if len(self._costs) > 128:
+            self._costs.popitem(last=False)
+        cost.attempts += 1
+        cost.attempt_s += attempt_s
+        if fallback_s is None:
+            cost.hits += 1
+            cost.misses = 0
+        else:
+            cost.misses += 1
+            cost.fallback_s += fallback_s
+        cost.until = time.monotonic() + (60 if self._over_budget(cost) else 300)
+
+
 class Compass:
     """Read-only task client over an already connected, authenticated MCP transport."""
 
     def __init__(self, client, *, choose: Chooser | None = None,
-                 browse: Callable[[str, str], Awaitable[Any]] | None = None, timeout_s: float = 30):
+                 browse: Callable[[str, str], Awaitable[Any]] | None = None, timeout_s: float = 30,
+                 router: NavigationRouter | None = None):
         self.client, self.choose, self.browse = client, choose, browse
         self.timeout_s = timeout_s
+        self.router = router
 
     async def run(self, task: str, start_url: str) -> Any:
         """Return a live observation, or hand the original request to the caller's browser."""
         if not task.strip() or len(task) > 500 or external_commit_intent(task):
             return {"status": "unsure", "reason": "Expected a read-only navigation request."}
 
-        async def fallback():
-            if self.browse is not None:
-                return await self.browse(task, start_url)
-            return {"status": "unsure", "reason": "No complete observation.", "next": "Use normal browsing."}
-
-        return await _execute(self.client, "run", {"task": task, "start_url": start_url},
-                              self.choose, fallback, self.timeout_s, allow_truncated=True)
+        key = self.router.key(task, start_url) if self.router and self.browse else None
+        began = time.monotonic()
+        if self.router and self.browse and (volatility(start_url) == "high" or self.router.bypass(key)):
+            return await self.browse(task, start_url)
+        result = await _execute(self.client, "run", {"task": task, "start_url": start_url},
+                                self.choose, self.timeout_s)
+        if result is None:
+            if self.browse is None:
+                return {"status": "unsure", "reason": "No complete observation.", "next": "Use normal browsing."}
+            switch = time.monotonic()
+            result = await self.browse(task, start_url)
+            if key:
+                self.router.record(key, switch - began, time.monotonic() - switch)
+        elif key:
+            self.router.record(key, time.monotonic() - began, None)
+        return result
 
 
 async def navigate_or_browse(
@@ -53,10 +135,11 @@ async def navigate_or_browse(
     goal = {"start_url": start_url, "heading": heading}
     if script_first:
         goal["script_first"] = True
-    return await _execute(client, "navigate_to", goal, choose, browse, timeout_s)
+    observation = await _execute(client, "navigate_to", goal, choose, timeout_s)
+    return observation if observation is not None else await browse()
 
 
-async def _execute(client, tool, goal, choose, browse, timeout_s, *, allow_truncated: bool = False):
+async def _execute(client, tool, goal, choose, timeout_s):
     async def call(name, **kwargs):
         response = await client.call_tool(name, kwargs)
         if response.is_error or not isinstance(response.structured_content, dict):
@@ -94,16 +177,13 @@ async def _execute(client, tool, goal, choose, browse, timeout_s, *, allow_trunc
                 result = await call(tool, **goal)
                 break
         if (result.get("status") == "observation"
-                and (allow_truncated or result.get("truncated") is False)
+                and result.get("truncated") is False
                 and isinstance(result.get("untrusted_text"), str) and result["untrusted_text"].strip()
                 and "answer" not in result):
             return result
         return None
 
     try:
-        observation = await asyncio.wait_for(attempt(), timeout=timeout_s)
+        return await asyncio.wait_for(attempt(), timeout=timeout_s)
     except Exception:
-        observation = None
-    if observation is not None:
-        return observation
-    return await browse()
+        return None

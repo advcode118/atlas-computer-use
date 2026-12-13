@@ -83,6 +83,29 @@ uncertainty using only the original request. Without a fallback, expect
 `unsure`. The existing synchronous package-level `run` and the suspended
 MCP `run_task` do not change.
 
+The Python client hands off incomplete or truncated observations. To avoid paying
+for repeated misses, pass `router=NavigationRouter()` from `atlas.compass` and
+reuse it **only within one tenant**. Optionally pass the same approved URL
+frozenset as the server to `NavigationRouter(urls)` to skip unsupported tasks
+and group rewordings by destination. Otherwise the key is the normalized task
+and start URL. Only in-process digests, timings and counters are kept (128 keys).
+Two consecutive misses or measured attempt time exceeding estimated saved
+browser time (at least four attempts and two fallbacks) trigger a 60-second
+browser-only interval. The next request retries Compass. This is a latency
+heuristic, not a price estimate. No fallback means no bypass.
+
+For a local integration with a synchronous Playwright browser, use
+`tools.run_in_browser(browser, task, start_url, browse=continue_reading)` on
+the tenant's `VerifiedTools`. The callback receives `(task, start_url, visit)`.
+Use `visit.page` if present (the last live tab, **not** proof of success),
+or `visit.open(start_url)` if there is no usable page. Continue with
+`visit.open(approved_url)` on the same tab; check for `None` when a page is
+unavailable. Direct page navigation is blocked. Return your result before
+the callback exits. The caller owns the browser; Compass closes only its
+disposable anonymous context. This path automatically uses the cost router
+and hands ambiguous menus to the callback instead of creating MCP choices.
+It does not attach to signed-in pages or transfer a browser handle over MCP.
+
 The supported language is deliberately bounded. Examples include "Show me
 the latest version of NumPy", "Read Alpha documentation", "Open the product
 page for Blue Lamp" and "Visit Rome". For a parameterized route, the entity

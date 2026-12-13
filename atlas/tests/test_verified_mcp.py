@@ -9,15 +9,18 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 
 import httpx
 import httpx2
 import pytest
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
+from playwright.async_api import async_playwright
+from playwright.sync_api import sync_playwright
 from render_fixture import render_fixture
 
-from atlas.compass import Compass
+from atlas.compass import Compass, NavigationRouter
 from atlas.compass.capabilities import resolve_task
 from atlas.compass.journey_client import navigate_or_browse
 from atlas.compass.journeys import RouteGoal, Visit, parse_dynamic_pages, parse_journeys
@@ -28,6 +31,7 @@ from atlas.compass.verified_e2e import _verified_visit, exercise, serving
 from atlas.compass.verified_mcp import VerifiedTools, build_verified_app, tenant_id
 from atlas.compass.verified_server import _navigation, configured_app, curate
 from atlas.compass.workflows import Workflow, verify_and_publish
+from eval.real_web_bench import browser_navigate, grade
 
 
 class Layouts:
@@ -1286,8 +1290,18 @@ def test_real_web_dom_hygiene_and_cold_sidebar_detour_pruning(tmp_path):
             s2 = alice.follow_link(s1["journey_id"], travel_ref)
             assert s2["status"] == "choose"
             mystery_ref = next(link["ref"] for link in s2["links"] if link["label"] == "Mystery")
+            # The detour still works, but a stale direct link must not become a route.
+            home = pages["/"]
+            pages["/"] = home.replace('<a href="/cat/mystery">Mystery</a>', "")
+            assert alice.follow_link(s2["journey_id"], mystery_ref)["status"] == "unsure"
+            assert alice.layouts.learned_path(goals[0].key) is None
+            pages["/"] = home
+            s1 = alice.run("Open the product page for Novel One", start)
+            s2 = alice.follow_link(s1["journey_id"], next(link["ref"] for link in s1["links"] if link["label"] == "Travel"))
+            mystery_ref = next(link["ref"] for link in s2["links"] if link["label"] == "Mystery")
             done = alice.follow_link(s2["journey_id"], mystery_ref)
             assert done["status"] == "observation" and done["navigation"] == "learned"
+            assert requests[-3:] == ["/", "/cat/mystery", "/catalogue/novel-one_11/index.html"]
             # Detour through /cat/travel was pruned before saving!
             assert len(alice.layouts.learned_path(goals[0].key)) == 2
             requests.clear()
@@ -1303,3 +1317,146 @@ def test_real_web_dom_hygiene_and_cold_sidebar_detour_pruning(tmp_path):
         finally:
             alice.close()
             bob.close()
+
+
+def test_release_identity_requires_one_visible_accessible_primary_heading():
+    with local_journey() as (catalog, _, pages, requests):
+        start = min(catalog, key=len)
+        pages["/"] = '<a href="/project/widget/">Widget</a>'
+        task = "Find the latest release of widget"
+        urls = frozenset({start, start + "project/widget/"})
+        owner = tenant_id("reader")
+        with closing(VerifiedTools(LayoutStore(":memory:", owner), PrivateTraces(owner, local=MemoryStore(":memory:")),
+                                   urls=urls, allow_local=True, learn_journeys=True)) as tools:
+            for invalid in (
+                '<h1>Widget <span hidden>9.8.7</span></h1>',
+                '<h1>Widget <span style="opacity:0">9.8.7</span></h1>',
+                '<h1 aria-label="Other 1.2.3">Widget 9.8.7</h1>',
+                '<main>Other package</main><aside><h3>Widget 9.8.7</h3></aside>',
+                '<aside><h1>Widget 9.8.7</h1></aside>',
+                '<iframe src="/elsewhere"></iframe><h1>Widget 9.8.7</h1>',
+            ):
+                pages["/project/widget/"] = invalid
+                assert tools.run(task, start)["status"] == "unsure"
+            assert not tools.layouts.learned_path(RouteGoal(start, "widget", resolve_task(task, start, urls)).key)
+            pages["/project/widget/"] = "<h1>Widget 9.8.7</h1>"
+            pages["/"] += '<a href="/elsewhere">Widget package</a>'
+            assert tools.run(task, start)["status"] == "unsure"
+            assert "/elsewhere" not in requests
+
+
+def test_truncated_handoff_and_router_cooldown_are_scoped_to_target(monkeypatch):
+    start = "https://example.org/"
+    urls = frozenset({start, start + "docs/alpha", start + "docs/beta"})
+    calls, handoffs = [], []
+    clock = [100.]
+    monkeypatch.setattr("atlas.compass.journey_client.time", SimpleNamespace(monotonic=lambda: clock[0]))
+
+    class Transport:
+        async def call_tool(self, tool, goal):
+            calls.append(goal["task"])
+            clock[0] += 0.8
+            return SimpleNamespace(is_error=False, structured_content={
+                "status": "observation", "untrusted_text": "prefix", "truncated": len(calls) < 3})
+
+    async def browse(task, url):
+        handoffs.append((task, url))
+        clock[0] += 1
+        return "browser"
+
+    async def exercise_router():
+        router = NavigationRouter(urls)
+        compass = Compass(Transport(), browse=browse, router=router)
+        for task in ("Open Alpha docs", "Read documentation for alpha", "Read the Alpha manual"):
+            assert await compass.run(task, start) == "browser"
+        assert len(calls) == 2 and len(handoffs) == 3
+        assert (await compass.run("Open Beta docs", start))["status"] == "observation"
+        assert (await compass.run("Buy Alpha", start))["status"] == "unsure"
+        assert len(handoffs) == 3
+        clock[0] += 61
+        assert (await compass.run("Open Alpha docs", start))["status"] == "observation"
+        assert len(calls) == 4
+        assert await compass.run("Open Gamma docs", start) == "browser"
+        assert len(calls) == 4
+        for delay, bypass in ((0.02, False), (1.2, True)):
+            router = NavigationRouter()
+            key = router.key("Open Beta docs", start)
+            for fallback in (1., None, 1., None):
+                router.record(key, delay, fallback)
+            assert router.bypass(key) is bypass
+
+    asyncio.run(exercise_router())
+
+
+def test_same_tab_handoff_keeps_the_last_live_menu_and_blocks_unapproved_requests():
+    with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        start = min(catalog, key=len)
+        pages.update({"/": '<a href="/shop">Explore</a>',
+                      "/shop": '<a href="/list">First</a><a href="/other">Second</a>',
+                      "/other": "<h1>Destination</h1>"})
+        owner = tenant_id("local")
+        urls = frozenset(start + path[1:] for path in pages)
+        with closing(VerifiedTools(LayoutStore(":memory:", owner), PrivateTraces(owner, local=MemoryStore(":memory:")),
+                                   urls=urls, allow_local=True, learn_journeys=True)) as tools:
+            def browse(task, url, visit):
+                assert (task, url) == ("Open Destination", start)
+                assert visit.page.url == start + "shop"
+                assert visit.open(start + "shop") is visit.page
+                with pytest.raises(ValueError):
+                    visit.open(start + "private")
+                return visit.open(start + "other").locator("h1").inner_text()
+
+            assert tools.run_in_browser(browser, "Open Destination", start, browse=browse) == "Destination"
+            assert requests == ["/", "/shop", "/other"]
+            assert not browser.contexts and not tools.guides
+            pages["/shop"] = '<a href="/other">Destination</a>'
+            assert tools.run_in_browser(browser, "Open Destination", start, browse=browse)["navigation"] == "learned"
+            assert tools.run_in_browser(browser, "Open Destination", start, browse=browse)["navigation"] == "matched"
+            assert not browser.contexts
+            assert tools.run_in_browser(browser, "Buy Destination", start, browse=browse)["status"] == "unsure"
+        browser.close()
+
+
+def test_document_index_is_a_hint_not_destination_proof():
+    with local_journey() as (catalog, _, pages, requests):
+        start = min(catalog, key=len)
+        pages.update({"/": '<a href="/guide/index.html">Other reference</a>'
+                           '<a href="/library/index.html">Library reference</a>',
+                      "/guide/index.html": "<h1>Other</h1>",
+                      "/library/index.html": '<a href="/library/alpha.html">Alpha</a>',
+                      "/library/alpha.html": "<h1>Wrong page</h1>"})
+        urls = frozenset(start + path[1:] for path in pages)
+        owner = tenant_id("docs")
+        with closing(VerifiedTools(LayoutStore(":memory:", owner), PrivateTraces(owner, local=MemoryStore(":memory:")),
+                                   urls=urls, allow_local=True, learn_journeys=True)) as tools:
+            assert tools.run("Read Alpha docs", start)["status"] == "unsure"
+            assert requests == ["/", "/library/index.html", "/library/alpha.html"]
+            pages["/library/alpha.html"] = "<h1>Alpha documentation</h1>"
+            assert tools.run("Read Alpha docs", start)["navigation"] == "learned"
+
+
+def test_real_web_agent_has_no_grading_key_and_never_follows_redirects():
+    with local_journey() as (catalog, _, pages, requests):
+        start = min(catalog, key=len)
+        pages.update({"/": '<a href="/shop">Explore</a>', "/shop": "redirect", "/other": "<h1>Example</h1>"})
+
+        class First:
+            async def select(self, task, choices):
+                return choices[0]
+
+        async def exercise_browser():
+            async with async_playwright() as pw:
+                browser = await pw.chromium.launch()
+                result = await browser_navigate(browser, First(), start, "Open Example", "Example", catalog)
+                assert result.get("error") and requests == ["/", "/shop"]
+                pages["/shop"] = "<h1>Example</h1>Fresh proof"
+                result = await browser_navigate(browser, First(), start, "Open Example", "Example", catalog)
+                assert grade(result, start + "shop", "Fresh proof") == "fresh"
+                assert grade(result, start + "other", "Fresh proof") == "wrong"
+                assert grade(result, None, None) == "wrong"
+                assert grade(result, start + "shop", "Missing proof") == "unproven"
+                assert grade({"status": "unresolved"}, None, None) == "unresolved"
+                await browser.close()
+
+        asyncio.run(exercise_browser())
