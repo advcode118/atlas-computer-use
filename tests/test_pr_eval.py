@@ -13,9 +13,11 @@ import threading
 import types
 from decimal import Decimal
 
+import httpx
 import pytest
 
 from tools import pr_eval as runner
+from tools.live_agent_sol import SolRun
 from bench.openai_client import OpenAIClient, responses_payload
 from bench.openai_spend import price_usd
 
@@ -77,6 +79,66 @@ def ledger(tmp_path, monkeypatch):
 
 def load(path):
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def sol_budget(path, opening=9):
+    data = load(path)
+    data.update(recorded_extra_usd=round(opening - 0.09, 6), running_total_usd=opening)
+    path.write_text(json.dumps(data), encoding="utf8")
+    return SolRun(path, "offline-sol", evaluation_cap=runner.RUN_CAP)
+
+
+def test_sol_settles_chat_usage_once_and_enforces_the_shared_project_cap(ledger, monkeypatch):
+    monkeypatch.setenv("CU_OPENAI_RUN_BUDGET_USD", "15")
+    guard = sol_budget(ledger, opening=14.7)
+
+    def send(request):
+        assert load(ledger)["pr_eval_calls"][-1]["status"] == "reserved"
+        body = json.loads(request.content)
+        assert body["model"] == "gpt-6.1-sol" and body["reasoning_effort"] == "medium"
+        assert body["store"] is False and "temperature" not in body
+        return httpx.Response(200, json={"model": body["model"], "usage": {
+            "prompt_tokens": 120, "prompt_tokens_details": {"cached_tokens": 10},
+            "completion_tokens": 45, "completion_tokens_details": {"reasoning_tokens": 22}, "total_tokens": 165}})
+
+    with guard.hold(), httpx.Client(transport=httpx.MockTransport(send)) as guard.client:
+        guard.task_id = "synthetic:1:browser_use"
+        _, cost = guard.complete(MESSAGES, {"temperature": 1})
+        assert cost == price_usd(runner.MODEL, 120, 45, 10)
+        assert load(ledger)["tasks"][-1]["task_id"].startswith("live_agent:synthetic:1:browser_use:")
+        guard.task_id = "synthetic:1:compass"
+        with pytest.raises(runner.Refused, match="remaining cap"):
+            guard.complete([{"role": "user", "content": "a" * 40000}], {})
+        assert guard.summary()["requests"] == 1 and guard.total == Decimal("14.7") + Decimal(str(cost))
+
+
+@pytest.mark.parametrize("failure", ["timeout", "wrong_model", "unknown_usage"])
+def test_sol_uncertain_billing_blocks_retries_and_reopening(ledger, failure):
+    guard = sol_budget(ledger)
+
+    def send(request):
+        if failure == "timeout":
+            raise httpx.ReadTimeout("private provider detail")
+        return httpx.Response(200, json={"model": "other" if failure == "wrong_model" else runner.MODEL,
+                                        "usage": {"unknown": True}})
+
+    with guard.hold(), httpx.Client(transport=httpx.MockTransport(send)) as guard.client:
+        with pytest.raises(runner.Refused, match="review ledger"):
+            guard.complete(MESSAGES, {})
+        with pytest.raises(runner.Refused, match="Inactive"):
+            guard.complete(MESSAGES, {})
+        assert guard.summary()["requests"] == 1 and guard.summary()["reserved_usd"] > 0
+    with pytest.raises(runner.Refused, match="unresolved"), SolRun(ledger, "retry").hold():
+        pytest.fail("unresolved usage must survive restart")
+
+
+def test_sol_rejects_reset_ledger_and_nontext_requests(ledger):
+    with pytest.raises(runner.Refused, match="below the documented"), SolRun(ledger, "reset").hold():
+        pytest.fail("prior spending may not be discarded")
+    guard = sol_budget(ledger)
+    with guard.hold(), pytest.raises(runner.Refused, match="Only text"):
+        guard.complete(MESSAGES, {"tools": [{"type": "web_search"}]})
+    assert "pr_eval_calls" not in load(ledger)
 
 
 def budget(path, **kwargs):

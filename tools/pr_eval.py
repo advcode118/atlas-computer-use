@@ -134,6 +134,8 @@ def atomic_json(path: Path, data: dict) -> bytes:
 class Budget:
     """One ledger owner for a whole run. Historical records/prices are retained."""
 
+    task_prefix = "script_first"
+
     def __init__(self, path: Path, run_id: str, evaluation_cap=DEFAULT_EVALUATION_CAP):
         self.path = path
         self.run_id = run_id
@@ -173,11 +175,9 @@ class Budget:
             )
             self.ledger.recompute()
             self.opening = total
-            # Fixed evaluation origin prevents resetting the $1.50 with a new
-            # invocation/model/checkout/flag. Other new spend consumes it too.
             self.ceiling = min(
                 PROJECT_CAP, money(data["project_budget_usd"]),
-                RECONCILED_TOTAL + self.cap, self.opening + RUN_CAP,
+                self.evaluation_ceiling(), self.opening + RUN_CAP,
                 self.opening + money(data["per_run_budget_usd"]),
             )
             if total >= self.ceiling:
@@ -187,6 +187,10 @@ class Budget:
                 yield self
             finally:
                 self.held = False
+
+    def evaluation_ceiling(self):
+        # Fixed origin prevents resetting the PR allowance on a new invocation.
+        return RECONCILED_TOTAL + self.cap
 
     @property
     def total(self) -> Decimal:
@@ -248,7 +252,7 @@ class Budget:
         )
         self.ledger.record_task(
             run_id=self.run_id,
-            task_id=f"script_first:{self.task_id}:{call['call_id']}",
+            task_id=f"{self.task_prefix}:{self.task_id}:{call['call_id']}",
             model=call["model"], effort="medium", **usage,
         )
         self.ledger.tasks[-1].update(call_id=call["call_id"], eval_task_id=self.task_id)
@@ -319,13 +323,16 @@ def request_bound(payload: dict) -> dict:
             or not isinstance(tool["parameters"], dict)
         ):
             raise Refused("Only plain JSON function schemas are supported")
+    return text_request_bound(payload, len(payload["input"]) + len(payload["tools"]), maximum)
+
+
+def text_request_bound(payload: dict, items: int, maximum: int) -> dict:
+    """Reserve for validated text-only requests, including function schemas."""
     try:
         serialized = json.dumps(payload, allow_nan=False).encode("utf-8")
     except (TypeError, ValueError):
         raise Refused("Request is not plain finite JSON") from None
-    incoming = len(serialized) + FRAMING_BASE + FRAMING_PER_ITEM * (
-        len(payload["input"]) + len(payload["tools"])
-    )
+    incoming = len(serialized) + FRAMING_BASE + FRAMING_PER_ITEM * items
     rates = published_rates(payload["model"])
     # Worst published input class (including 12h writes), long-context factors
     # regardless of actual length; round UP to the ledger's micro-dollar unit.

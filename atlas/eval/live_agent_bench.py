@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import re
 import signal
 import socketserver
@@ -178,11 +179,20 @@ class Gateway(BaseHTTPRequestHandler):
                     counts["image_inputs"] += 1
                 if all(p["type"] == "text" for p in message["content"]):
                     message["content"] = "\n".join(p["text"] for p in message["content"])
-        with httpx.Client(trust_env=False, timeout=85) as client:
-            response = client.post(LOCAL + "/v1/chat/completions",
-                                   json=dict(model=self.server.model, messages=messages, temperature=0,
-                                             cache_prompt=True, max_tokens=payload["max_tokens"] if planning
-                                             else self.server.max_tokens, **params))
+        if self.server.paid is not None:
+            try:
+                response, usd = self.server.paid.complete(messages, params)
+            except Exception:
+                # Never forward provider exceptions or authentication headers.
+                self.server.paid.halted = True
+                return self.send_error(403, "Paid run stopped")
+            counts["usd"] = round(counts["usd"] + usd, 6)
+        else:
+            with httpx.Client(trust_env=False, timeout=85) as client:
+                response = client.post(LOCAL + "/v1/chat/completions",
+                                       json=dict(model=self.server.model, messages=messages, temperature=0,
+                                                 cache_prompt=True, max_tokens=payload["max_tokens"] if planning
+                                                 else self.server.max_tokens, **params))
         if response.status_code == 200:
             if response.json().get("model") != self.server.model:
                 counts["model_mismatch"] += 1
@@ -223,18 +233,19 @@ def command(gate, start, model, vision, steps):
 
 
 @contextmanager
-def isolated(start, model, vision, steps, max_tokens):
+def isolated(start, model, vision, steps, max_tokens, paid=None):
     with tempfile.TemporaryDirectory() as directory:
         gate = directory + "/agent.sock"
         with socketserver.UnixStreamServer(gate, Gateway) as server:
             server.root = start
             server.model = model
+            server.paid = paid
             server.vision, server.steps, server.max_tokens = vision, steps, max_tokens
             server.counts = Counter()
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
                 with subprocess.Popen(command(gate, start, model, vision, steps), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                      text=True, encoding="utf8") as proc:
+                                      env={"PATH": os.defpath}, text=True, encoding="utf8") as proc:
                     try:
                         yield proc, server
                     finally:
@@ -299,8 +310,11 @@ def main():
     args = parser.parse_args()
     if args.output.exists() or sys.prefix == sys.base_prefix:
         parser.error("Use a venv and a new output file")
+    run(args, local_model(args.vision))
+
+
+def run(args, model, *, paid=None):
     rows = []
-    model = local_model(args.vision)
     cases = list(workload(args.expanded))
     steps, max_tokens = (10, 512) if args.expanded else (6, 256)
     report = {"development_only": True, "model": model, "sites": [s[0] for s in cases], "rows": rows,
@@ -309,14 +323,33 @@ def main():
               "workload_sha256": hashlib.sha256(json.dumps(cases).encode()).hexdigest(),
               "steps": steps, "max_tokens": max_tokens, "vision": args.vision,
               "mode": "Browser Use Agent, initial AX text, same-tab anonymous public HTML, shared llama.cpp KV"}
+    if paid is not None:
+        report.update(mode="Browser Use Agent, initial AX text, same-tab anonymous public HTML, OpenAI",
+                      effort="medium", max_tokens=paid.max_tokens, run_id=paid.run_id)
+    try:
+        run_pairs(args, report, cases, paid)
+    finally:
+        if paid is not None:
+            report["billing"] = paid.summary()
+            report["complete"] = not paid.halted and len(rows) == sum(len(c[3]) for c in cases)
+        if rows or paid is not None:
+            report["summary"] = summarize(rows) if rows else {}
+            with args.output.open("x", encoding="utf8") as output:
+                json.dump(report, output, indent=2)
+                output.write("\n")
+
+
+def run_pairs(args, report, cases, paid):
     for index, (name, start, prompt, subjects) in enumerate(cases):
-        with isolated(start, model, args.vision, steps, max_tokens) as (proc, server):
+        with isolated(start, report["model"], args.vision, report["steps"], report["max_tokens"], paid) as (proc, server):
             report["browser_use_version"] = receive(proc, "READY ")
             for i, (subject, expected, evidence) in enumerate(subjects):
                 task = prompt.format(subject)
                 row = {"site": name, "visit": i + 1}
                 arms = ("browser_use", "compass")
                 for arm in arms if (i + index) % 2 == 0 else reversed(arms):
+                    if paid is not None:
+                        paid.task_id = f"{name}:{i + 1}:{arm}"
                     server.counts = Counter()
                     server.planning = args.planner and arm == "compass"
                     server.task = task
@@ -330,6 +363,8 @@ def main():
                         gate.get("http://local/idle").raise_for_status()
                     stats["total_elapsed_ms"] = round((time.monotonic() - began) * 1000, 2)
                     stats.update(server.counts)
+                    if paid is not None and paid.halted:
+                        raise RuntimeError("Paid run stopped; inspect the billing summary before continuing")
                     if any(k.startswith("model_http_") or k in ("model_mismatch", "unsupported_tool_choice")
                            for k in server.counts):
                         raise RuntimeError(f"Invalid model transport; run not scored: {server.counts}")
@@ -339,11 +374,7 @@ def main():
                     row[arm] = stats
                     print(name, i, arm, stats["outcome"], stats["ms"], stats.get("agent_status") or stats.get("navigation"),
                           stats.get("documents", 0), stats.get("verified", 0), flush=True)
-                rows.append(row)
-    report["summary"] = summarize(rows)
-    with args.output.open("x", encoding="utf8") as output:
-        json.dump(report, output, indent=2)
-        output.write("\n")
+                report["rows"].append(row)
 
 
 if __name__ == "__main__":
