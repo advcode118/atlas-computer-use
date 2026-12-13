@@ -277,10 +277,8 @@ class VerifiedTools:
                 planned = None
                 if not match and not prior and tab.page is not None and choose_link is not None:
                     planned = tab.plan(choose_link)
-                if not match and not planned:
-                    if tab.page is None:
-                        return unsure("Public start or document unavailable.")
-                    tab.handoff(fallback_route)
+                if not match and not planned and not tab.handoff(fallback_route):
+                    return unsure("Public start or document unavailable.")
             except Exception:
                 return unsure("Public navigation unavailable.")
             switch = time.monotonic()

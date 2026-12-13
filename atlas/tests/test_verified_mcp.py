@@ -1931,6 +1931,35 @@ def test_discovery_link_exhaustion_is_advisory_and_rejects_other_routes():
         browser.close()
 
 
+def test_rejected_render_can_only_hand_off_to_an_explicit_untracked_caller():
+    with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
+        start = min(catalog, key=len)
+        pages["/"] = '<div role="feed">News</div><a href="/docs/alpha">Alpha</a>'
+        browser = pw.chromium.launch()
+        served = []
+
+        def serve(route):
+            served.append(route.request.url)
+            route.fulfill(content_type="text/html", body="<h1>Alpha</h1>")
+
+        def browse(task, url, visit):
+            assert not visit.valid and visit.page.url == start
+            visit.page.get_by_text("Alpha", exact=True).click()
+            assert not visit.destination()
+            return {"status": "observation", "url": visit.page.url, "truncated": False}
+
+        with discovery_tools(start, background=True) as tools:
+            task = "Open documentation for Alpha"
+            assert tools.run_in_browser(browser, task, start, browse=browse)["status"] == "unsure"
+            requests.clear()
+            result = tools.run_in_browser(browser, task, start, browse=browse, fallback_route=serve)
+            assert result["url"] == start + "docs/alpha" and requests == ["/"]
+            assert served == [start + "docs/alpha"] and tools.learning_stats["submitted"] == 0
+            pages["/"] = '<input type="password">'
+            assert tools.run_in_browser(browser, task, start, browse=browse, fallback_route=serve)["status"] == "unsure"
+        browser.close()
+
+
 def test_caller_can_continue_public_navigation_without_learning_unbound_edges():
     with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
         start = min(catalog, key=len)

@@ -249,6 +249,21 @@ class DiscoveryVisit(PublicVisit):
         return route.abort()
 
     def handoff(self, fallback_route=None):
+        if self.page is None:
+            # Only an explicitly supplied caller policy can take over a failed
+            # render. Never treat this tab as evidence or resume learning.
+            if fallback_route is None or not self._start_source:
+                return False
+            self.valid = False
+            if self._tab.url != self.start:
+                web = Web(self._local, read_only=True, deadline=time.monotonic() + 12)
+                if not self._public_document(self._tab, web, self.start, self._start_source):
+                    return False
+            if self._tab.locator("input[type=password], [autocomplete=current-password], meta[http-equiv=refresh i]").count():
+                return False
+            self.page = self._tab
+            self.current, self.marks = self.start, ()
+            self._document = self.target = self.alias = None
         if fallback_route is not None:
             self._fallback_route = fallback_route
             if self.marks:
@@ -264,6 +279,7 @@ class DiscoveryVisit(PublicVisit):
                 self.no_applicable_link = False
         if fallback_route is not None or (not self.target and self._document and self._document.anchors):
             self._tab.route("**/*", self._navigate)
+        return True
 
     def open(self, url: str):
         if self.page is None or not public_link(self.start, url):
