@@ -30,7 +30,7 @@ class Compass:
             return {"status": "unsure", "reason": "No complete observation.", "next": "Use normal browsing."}
 
         return await _execute(self.client, "run", {"task": task, "start_url": start_url},
-                              self.choose, fallback, self.timeout_s)
+                              self.choose, fallback, self.timeout_s, allow_truncated=True)
 
 
 async def navigate_or_browse(
@@ -56,7 +56,7 @@ async def navigate_or_browse(
     return await _execute(client, "navigate_to", goal, choose, browse, timeout_s)
 
 
-async def _execute(client, tool, goal, choose, browse, timeout_s):
+async def _execute(client, tool, goal, choose, browse, timeout_s, *, allow_truncated: bool = False):
     async def call(name, **kwargs):
         response = await client.call_tool(name, kwargs)
         if response.is_error or not isinstance(response.structured_content, dict):
@@ -93,7 +93,8 @@ async def _execute(client, tool, goal, choose, browse, timeout_s):
                     return None
                 result = await call(tool, **goal)
                 break
-        if (result.get("status") == "observation" and result.get("truncated") is False
+        if (result.get("status") == "observation"
+                and (allow_truncated or result.get("truncated") is False)
                 and isinstance(result.get("untrusted_text"), str) and result["untrusted_text"].strip()
                 and "answer" not in result):
             return result

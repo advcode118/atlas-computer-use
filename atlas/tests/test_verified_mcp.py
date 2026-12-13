@@ -1213,3 +1213,93 @@ def test_hosted_startup_requires_explicit_cloud_backends_and_only_shares_authori
     assert not created
     configured_app(env, layout_factory=factory, object_client=object())
     assert created == {owner: {"https://public.example.org/prices": ("Name", "Price")} for owner in accounts}
+
+
+def test_real_web_url_templates_and_docs_heading_matching():
+    py_start = "https://docs.python.org/3/"
+    py_urls = frozenset({
+        py_start,
+        "https://docs.python.org/3/library/index.html",
+        "https://docs.python.org/3/library/json.html",
+        "https://docs.python.org/3/library/pathlib.html",
+    })
+    py_cap = resolve_task("Open documentation for json", py_start, py_urls)
+    assert py_cap is not None and py_cap.template == "/3/library/{subject}.html"
+    assert py_cap.is_sibling("https://docs.python.org/3/library/pathlib.html")
+    assert not py_cap.is_sibling("https://docs.python.org/3/library/index.html")
+    assert py_cap.matches_heading("json — JSON encoder and decoder¶")
+    assert not py_cap.matches_heading("json5 — JSON5 encoder")
+    assert py_cap.label_template("json — JSON encoder and decoder") == "{subject} — *"
+    assert py_cap.label_template("json5 — JSON5 encoder") is None
+
+    book_start = "https://books.example.org/"
+    book_urls = frozenset({
+        book_start,
+        "https://books.example.org/catalogue/sharp-objects_997/index.html",
+        "https://books.example.org/catalogue/the-widow_609/index.html",
+    })
+    book_cap = resolve_task("Open the product page for Sharp Objects", book_start, book_urls)
+    assert book_cap is not None and book_cap.template == "/catalogue/{subject}_{id}/index.html"
+    assert book_cap.is_sibling("https://books.example.org/catalogue/the-widow_609/index.html")
+    assert not book_cap.is_sibling("https://books.example.org/catalogue/sharp-objects-extra/index.html")
+
+
+def test_real_web_dom_hygiene_and_cold_sidebar_detour_pruning(tmp_path):
+    db = str(tmp_path / "detour.sqlite")
+    with local_journey() as (catalog, _, pages, requests):
+        start = min(catalog, key=len)
+        pages.update({
+            "/": (
+                '<search><input type="search"></search>'
+                '<script>const msg = "search results for your account";</script>'
+                '<iframe src="about:blank" width="300" height="200"></iframe>'
+                '<a href="/cat/travel">Travel</a><a href="/cat/mystery">Mystery</a><a href="/cat/poetry">Poetry</a>'
+            ),
+            "/cat/travel": '<a href="/cat/mystery">Mystery</a><a href="/cat/poetry">Poetry</a><p>Travel</p>',
+            "/cat/poetry": "<p>Poetry</p>",
+            "/cat/mystery": (
+                '<a href="/catalogue/novel-one_11/index.html"><img alt="Novel One" width="10" height="10"></a>'
+                '<a href="/catalogue/novel-one_11/index.html">Novel One</a>'
+                '<a href="/catalogue/novel-two_22/index.html">Novel Two</a>'
+                '<a href="/catalogue/novel-three_33/index.html">Novel Three</a>'
+            ),
+            "/catalogue/novel-one_11/index.html": "<h1>Novel One</h1>" + "Long description. " * 250,
+            "/catalogue/novel-two_22/index.html": "<h1>Novel Two</h1>Fresh novel two",
+            "/catalogue/novel-three_33/index.html": "<h1>Novel Three</h1>Fresh novel three",
+        })
+        urls = frozenset(start + path[1:] for path in pages)
+        subjects = ("Novel One", "Novel Two", "Novel Three")
+        goals = tuple(RouteGoal(start, s, resolve_task("Open the product page for " + s, start, urls)) for s in subjects)
+        workflow = Workflow(goals, frozenset({start + "cat/mystery"}))
+        alice_id, bob_id = tenant_id("alice"), tenant_id("bob")
+        alice = VerifiedTools(LayoutStore(db, alice_id, public_workflows=[workflow.policy]),
+                              PrivateTraces(alice_id, local=MemoryStore(":memory:")),
+                              urls=urls, allow_local=True, learn_journeys=True, workflows=(workflow,))
+        bob = VerifiedTools(LayoutStore(db, bob_id, public_workflows=[workflow.policy]),
+                            PrivateTraces(bob_id, local=MemoryStore(":memory:")),
+                            urls=urls, allow_local=True, learn_journeys=True, workflows=(workflow,))
+        try:
+            # Cold agent makes a wrong turn into Travel, then recovers via sidebar Mystery.
+            s1 = alice.run("Open the product page for Novel One", start)
+            assert s1["status"] == "choose"
+            travel_ref = next(link["ref"] for link in s1["links"] if link["label"] == "Travel")
+            s2 = alice.follow_link(s1["journey_id"], travel_ref)
+            assert s2["status"] == "choose"
+            mystery_ref = next(link["ref"] for link in s2["links"] if link["label"] == "Mystery")
+            done = alice.follow_link(s2["journey_id"], mystery_ref)
+            assert done["status"] == "observation" and done["navigation"] == "learned"
+            # Detour through /cat/travel was pruned before saving!
+            assert len(alice.layouts.learned_path(goals[0].key)) == 2
+            requests.clear()
+            sibling = alice.run("Show me the Novel Two item page", start)
+            assert sibling["navigation"] == "matched"
+            assert requests == ["/", "/cat/mystery", "/catalogue/novel-two_22/index.html"]
+            # Pruned workflow passes two-sibling curation and serves bob with 0 choices!
+            assert verify_and_publish(alice.layouts, workflow, allow_local=True)
+            requests.clear()
+            shared = bob.run("Open the product page for Novel Three", start)
+            assert shared["navigation"] == "shared" and "Fresh novel three" in shared["untrusted_text"]
+            assert requests == ["/", "/cat/mystery", "/catalogue/novel-three_33/index.html"]
+        finally:
+            alice.close()
+            bob.close()

@@ -157,7 +157,8 @@ class _Document:
     too_many: bool
 
 
-def _document(tab, web: Web, url: str, dynamic: DynamicPage | None = None) -> _Document | None:
+def _document(tab, web: Web, url: str, dynamic: DynamicPage | None = None,
+              urls: frozenset[str] | None = None) -> _Document | None:
     source = _fetch(tab, web, url, {"text/html"})
     if source is None:
         return None
@@ -182,21 +183,33 @@ def _document(tab, web: Web, url: str, dynamic: DynamicPage | None = None) -> _D
     if tab.url != url:
         return None
     # Adjacent inline controls can turn "Your feed" into "Your feedBrowse"
-    # in innerText. Use node boundaries for the veto, not for the observation.
-    sample = tab.evaluate("""() => {
-        if (!document.body || document.querySelector(
-            'meta[http-equiv=refresh i], [role=feed], [role=search], search, iframe')) return null;
+    # in innerText. Use rendered text-node boundaries for the veto, skipping
+    # script/style/noscript/template elements that never render as page text.
+    allowed_list = list(urls) if urls is not None else None
+    sample = tab.evaluate("""allowed => {
+        if (!document.body || document.querySelector('meta[http-equiv=refresh i], [role=feed]')) return null;
+        const skip = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         const parts = [];
-        while (walker.nextNode()) parts.push(walker.currentNode.data);
-        const tooMany = document.querySelectorAll('a').length > 100;
-        const anchors = tooMany ? [] : [...document.querySelectorAll('a[href]:not([download])')]
-            .filter(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 &&
+        while (walker.nextNode()) {
+            let p = walker.currentNode.parentElement, ignored = false;
+            while (p) {
+                if (skip.has(p.tagName)) { ignored = true; break; }
+                p = p.parentElement;
+            }
+            if (!ignored) parts.push(walker.currentNode.data);
+        }
+        const allAnchors = document.querySelectorAll('a[href]:not([download])');
+        const tooMany = allAnchors.length > 5000;
+        const allowedSet = allowed ? new Set(allowed) : null;
+        const anchors = tooMany ? [] : [...allAnchors]
+            .filter(el => (!allowedSet || allowedSet.has(el.href)) &&
+                el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 &&
                 el.checkVisibility({opacityProperty: true, visibilityProperty: true}))
             .map(el => [el.href, el.innerText]);
         const possibleHeading = !!document.querySelector('h1,h2,h3,h4,h5,h6,[role]');
         return [[document.title, document.body.innerText, parts.join(' ')], anchors, possibleHeading, tooMany];
-    }""")
+    }""", allowed_list)
     if not sample or volatility(url, "\n".join(sample[0])) == "high":
         return None
     text = sample[0][1]
@@ -329,12 +342,14 @@ def _links(tab, doc: _Document, urls: frozenset[str], seen: set[str], expected: 
     # The document snapshot only shortlists candidates. Rebind each exact
     # name against the complete accessibility role, including off-catalog links.
     links = []
+    dedup: set[tuple[str, str]] = set()
     for url, text in doc.anchors:
         if not isinstance(url, str) or not isinstance(text, str):
             continue
         label = " ".join(text.split())
-        if not label or len(label) > 100 or url not in urls or url in seen:
+        if not label or len(label) > 100 or url not in urls or url in seen or (url, label) in dedup:
             continue
+        dedup.add((url, label))
         link = Link(url, label)
         if capability and url == capability.target:
             template = capability.label_template(label)
@@ -349,13 +364,28 @@ def _links(tab, doc: _Document, urls: frozenset[str], seen: set[str], expected: 
                 or volatility(url) == "high" or _blocked_url(url) or _blocked_control(label)):
             continue
         named = tab.get_by_role("link", name=label, exact=True)
-        binding = named.evaluate_all("""els => {
-            if (els.length !== 1) return null;
-            const el = els[0], box = el.getBoundingClientRect();
-            return el.matches('a[href]:not([download])') && box.width && box.height &&
-                el.checkVisibility({opacityProperty: true, visibilityProperty: true}) ? [el.href, el.innerText] : null;
-        }""")
-        if binding == [url, text]:
+        # For typed capabilities (whose destination URL and live heading are
+        # independently verified), allow repeated visible links (e.g. sidebar +
+        # main list) only when every visible match points to the exact same URL.
+        binding = named.evaluate_all("""(els, {allowSameUrl, wantLabel}) => {
+            const visible = els.filter(el => {
+                const box = el.getBoundingClientRect();
+                return box.width > 0 && box.height > 0 &&
+                    el.checkVisibility({opacityProperty: true, visibilityProperty: true});
+            });
+            if (!visible.length || (!allowSameUrl && visible.length !== 1)) return null;
+            const hrefs = new Set();
+            let matchedLabel = null;
+            for (const el of visible) {
+                if (!el.matches('a[href]:not([download])')) return null;
+                hrefs.add(el.href);
+                const text = el.innerText.trim().replace(/\\s+/g, ' ');
+                if (text === wantLabel) matchedLabel = text;
+            }
+            if (hrefs.size !== 1 || matchedLabel === null) return null;
+            return [visible[0].href, matchedLabel];
+        }""", {"allowSameUrl": capability is not None, "wantLabel": label})
+        if binding == [url, label]:
             links.append(link)
     return links
 
@@ -396,16 +426,31 @@ def _target_heading(tab, capability: Capability) -> str | None:
     # Match both the visible heading and its accessible name. A product in
     # a sidebar or a changing version string alone cannot establish identity.
     titles = tab.get_by_role("heading", level=1).evaluate_all(
-        """els => els.map(el => el.getBoundingClientRect().width && el.getBoundingClientRect().height &&
-            el.checkVisibility({opacityProperty:true, visibilityProperty:true}) ? el.innerText : '')"""
+        """els => els.filter(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 &&
+            el.checkVisibility({opacityProperty:true, visibilityProperty:true})).map(el => {
+            const clone = el.cloneNode(true);
+            for (const btn of clone.querySelectorAll('button')) btn.remove();
+            return (clone.textContent || '').trim().replace(/\\s+/g, ' ');
+        })"""
     )
-    if len(titles) != 1:
+    if titles:
+        if len(titles) != 1:
+            return None
+        title = titles[0]
+        if not capability.matches_heading(title):
+            return None
+        return title
+    # When a page has no visible <h1> (e.g. uses <h2> or <h3> for its title),
+    # require a unique visible non-card heading that matches the capability.
+    lower = tab.get_by_role("heading").evaluate_all(
+        """els => els.filter(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 &&
+            el.checkVisibility({opacityProperty:true, visibilityProperty:true}) && !el.querySelector('a[href]'))
+            .map(el => el.innerText.trim().replace(/\\s+/g, ' '))"""
+    )
+    matched = [t for t in lower if t and capability.matches_heading(t)]
+    if len(matched) != 1 or tab.get_by_role("heading", name=matched[0], exact=True).count() != 1:
         return None
-    title = " ".join(titles[0].split())
-    if (not capability.matches_heading(title)
-            or tab.get_by_role("heading", name=title, exact=True, level=1).count() != 1):
-        return None
-    return title
+    return matched[0]
 
 
 def trace_route(route: RouteGoal, marks: tuple[str, ...], urls: frozenset[str], *, allow_local: bool,
@@ -423,7 +468,7 @@ def trace_route(route: RouteGoal, marks: tuple[str, ...], urls: frozenset[str], 
         path = list(marks)
         while i <= 4:
             seen.add(url)
-            doc = _document(tab, web, url, (dynamic or {}).get(url))
+            doc = _document(tab, web, url, (dynamic or {}).get(url), urls=urls)
             if doc is None:
                 return None
             cap = route.capability
@@ -434,7 +479,7 @@ def trace_route(route: RouteGoal, marks: tuple[str, ...], urls: frozenset[str], 
                 # The requested release evidence is the complete live project
                 # heading, not a truncated README or a verified version answer.
                 evidence = title if cap.kind == "release" else doc.text
-                if not evidence.strip() or len(evidence) > 3000:
+                if not evidence.strip():
                     return None
                 return Visit(url, evidence, extra=tuple(extra), replaced=replaced, heading=title)
             headings = tab.get_by_role("heading", name=route.heading, exact=True).evaluate_all(

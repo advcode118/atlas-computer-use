@@ -54,11 +54,13 @@ def unsure(reason: str) -> dict:
 
 def _observation(route: RouteGoal, visit: Visit, steps: int, navigation: str) -> dict:
     evidence = {}
+    limit = 3000
     if route.capability:
+        limit = 8000
         evidence = {"capability": route.capability.kind, "untrusted_heading": visit.heading,
                     "scope": "heading" if route.capability.kind == "release" else "page"}
     return {**evidence, "status": "observation", "url": visit.url, "steps": steps,
-            "navigation": navigation, "untrusted_text": visit.text[:3000], "truncated": len(visit.text) > 3000}
+            "navigation": navigation, "untrusted_text": visit.text[:limit], "truncated": len(visit.text) > limit}
 
 
 @dataclass(frozen=True)
@@ -70,6 +72,7 @@ class Guide:
     repaired: bool = False
     script_first: bool = False
     shared: SharedPath | None = None
+    ancestors: tuple[frozenset[str], ...] = ()
 
 
 class VerifiedTools:
@@ -274,6 +277,20 @@ class VerifiedTools:
             repaired = True
         marks += visit.extra
         if visit.text is not None:
+            if not prior and previous and previous.ancestors and len(marks) > 1:
+                # Prune sidebar detours taken during cold exploration when a later
+                # chosen landmark was already offered on an earlier visited page.
+                pruned = list(marks)
+                anc = list(previous.ancestors)
+                j = 0
+                while j < len(anc) and j < len(pruned) - 1:
+                    hit = next((k for k in range(len(pruned) - 1, j, -1) if pruned[k] in anc[j]), None)
+                    if hit is not None:
+                        del pruned[j:hit]
+                        del anc[j:hit]
+                    else:
+                        j += 1
+                marks = tuple(pruned)
             if marks and marks != prior:
                 workflow = self.workflows.get(route.key) if previous and not prior else None
                 candidate = workflow.policy if workflow and workflow.pages(route) else None
@@ -313,7 +330,18 @@ class VerifiedTools:
             links.append({"ref": ref, "role": "link", "label": link.label, "url": link.url,
                           "familiar": link.mark in familiar})
         sid = secrets.token_urlsafe(24)
-        self.guides[sid] = Guide(route, prior, options, time.monotonic() + self.ttl_s, repaired, script_first, shared)
+        step_index = visit.changed if visit.changed is not None else len(marks)
+        prev_anc = previous.ancestors if previous else ()
+        next_anc = ()
+        if not prior and visit.changed is None:
+            # Pad skipped script-first steps with empty sets so index j aligns with marks[j].
+            padded = list(prev_anc[:step_index])
+            while len(padded) < step_index:
+                padded.append(frozenset())
+            padded.append(frozenset(link.mark for link in choices))
+            next_anc = tuple(padded)
+        self.guides[sid] = Guide(route, prior, options, time.monotonic() + self.ttl_s,
+                                 repaired, script_first, shared, next_anc)
         return {"status": "choose", "journey_id": sid, "url": menu_url, "links": links,
                 "navigation": navigation}
 
