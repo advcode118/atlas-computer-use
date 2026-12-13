@@ -129,6 +129,7 @@ class MemoryStore:
         provenance: dict[str, Any],
         content_hash: str,
         skill_id: str | None = None,
+        expected_version: int | None = None,
     ) -> dict[str, Any]:
         """Append a version. Passing a skill_id keeps history for that skill."""
         skill_id = skill_id or uuid.uuid4().hex
@@ -137,6 +138,8 @@ class MemoryStore:
                 "SELECT COALESCE(MAX(version), 0) AS v FROM skills WHERE skill_id = ?",
                 (skill_id,),
             ).fetchone()
+            if expected_version is not None and int(row["v"]) != expected_version:
+                raise ValueError("navigation changed during re-learning; browse normally")
             version = int(row["v"]) + 1
             created = time.time()
             self._db.execute(

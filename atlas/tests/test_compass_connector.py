@@ -8,9 +8,10 @@ import time
 
 import httpx
 import pytest
-from atlas.compass.connector import Connector, compile_step_pattern, content_hash, new_session_id
+from atlas.compass.connector import _SNAPSHOT_JS, Connector, compile_step_pattern, content_hash, format_view, new_session_id
 from atlas.compass.connector_server import BearerGate, RateLimiter, build_app
 from atlas.compass.memory_store import MemoryStore, tokens
+from atlas.compass.pageweb import BrowserThread
 
 
 class FakePages:
@@ -153,6 +154,56 @@ def test_sibling_navigation_hands_off_a_live_session_without_an_answer(tmp_path)
     assert trace["ok"] is True and "answer" not in trace["body"]
 
 
+def test_partial_navigation_relearns_once_before_a_fresh_handoff(tmp_path):
+    connector, pages, store = _connector(tmp_path)
+    url = "https://example.org/catalog"
+    opened = connector.session_open(url)
+    saved = connector.save_skill(
+        session_id=opened["session_id"], name="catalog $99", intent="open catalog price $99", inputs=[],
+        steps=[{"op": "goto", "url": url}, {"op": "click", "role": "link", "name": "friendship"}],
+    )
+    skill = saved["skill_id"]
+    assert connector.find_skill("example.org", "catalog lookup")["skills"][0]["skill_id"] == skill
+    assert "friendship" not in json.dumps(store.skill(skill))
+    original = pages.snapshot
+    extra = {"role": "button", "name": "Filters"}
+
+    def changed(sid):
+        snap = original(sid)
+        return {**snap, "nodes": [extra, *reversed(snap["nodes"])], "text": "Blue Widget $99"}
+
+    pages.snapshot = changed
+    partial = connector.run_skill(skill, {})
+    assert partial["status"] == "unsure" and "session_id" not in partial
+    assert not pages.clicks and len(pages.pages) == 1
+    assert store.skill(skill)["version"] == 2
+    assert "$99" not in json.dumps(store.skill(skill))
+    current = connector.run_skill(skill, {})
+    assert current["session_id"] and current["version"] == 2 and "answer" not in current
+    assert pages.clicks == ["friendship"]
+    extra.update(role="link", name="friendship")
+    assert "session_id" not in connector.run_skill(skill, {})
+    extra.update(role="link", name="Other")
+    pages.snapshot = lambda sid: {**changed(sid), "nodes": changed(sid)["nodes"][:2]}
+    assert "session_id" not in connector.run_skill(skill, {})
+    assert store.skill(skill)["version"] == 2 and pages.clicks == ["friendship"]
+
+
+def test_site_map_never_retains_dynamic_page_contents(tmp_path):
+    connector, pages, store = _connector(tmp_path)
+    opened = connector.session_open("https://example.org/feed")
+    assert opened["ok"] and not store.get_site_map("example.org")["pages"]
+    sid = connector.session_open("https://example.org/catalog")["session_id"]
+    pages.pages[sid].update(title="Blue Widget $99", text="Blue Widget $99",
+                            nodes=[{"role": "link", "name": "Price $99", "nth": 0}])
+    assert "$99" in connector.page_read(sid)["view"]
+    site = store.get_site_map("example.org")
+    assert "$99" not in json.dumps(site) and site["pages"][0]["body"]["landmarks"]
+    pages.pages[sid].update(text="Recommended for you")
+    connector.page_read(sid)
+    assert store.get_site_map("example.org")["pages"] == site["pages"]
+
+
 def test_replay_checks_landmarks_and_live_personalisation_before_read(tmp_path):
     connector, pages, store = _connector(tmp_path)
     url = "https://quotes.toscrape.com/tag/friendship/"
@@ -232,12 +283,24 @@ def test_the_view_is_capped(tmp_path):
 
 
 def test_a_password_value_stays_out_of_the_compact_view(tmp_path):
-    from atlas.compass.connector import _SNAPSHOT_JS, format_view
-
     secret = "p@ss-value-should-not-leak"
-    compact = " ".join(_SNAPSHOT_JS.split())
-    assert "password ? ''" in compact
-    assert "el.getAttribute('placeholder') || el.value" not in compact
+
+    def snapshot(browser):
+        page = browser.new_page()
+        try:
+            page.set_content(f'<input type="password" value="{secret}"><input value="private-search">'
+                             '<input aria-label="Search" value="another-input">')
+            return page.evaluate(_SNAPSHOT_JS)
+        finally:
+            page.close()
+
+    thread = BrowserThread.shared()
+    try:
+        compact = json.dumps(thread.run(snapshot))
+    finally:
+        thread.done()
+    assert "Search" in compact
+    assert all(value not in compact for value in (secret, "private-search", "another-input"))
     view, _refs = format_view("https://quotes.toscrape.com/login", "Login", [
         {"role": "textbox", "name": "Username", "nth": 0, "type": "text"},
         {"role": "textbox", "name": secret, "nth": 0, "type": "password"},

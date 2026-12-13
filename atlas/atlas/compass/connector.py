@@ -16,7 +16,7 @@ from concurrent.futures import Future
 from typing import Any, Protocol
 from urllib.parse import unquote, urlsplit
 
-from .memory_store import MemoryStore
+from .memory_store import MemoryStore, tokens
 from .safety import external_commit_intent, validate_start_url
 from .volatility import volatility
 
@@ -55,6 +55,11 @@ def content_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:32]
 
 
+def _intent_index(text: str) -> str:
+    """Keep lexical matching without copying free-form task text into memory."""
+    return " ".join(sorted(content_hash(word) for word in tokens(text[:2000])))
+
+
 def provenance(run_id: str = "") -> dict[str, str]:
     """Who wrote a memory row. The connector itself has no model."""
     commit = os.environ.get("COMPASS_GIT_COMMIT") or "unknown"
@@ -73,15 +78,25 @@ def _landmarks(snap: dict) -> list[str]:
                   and node.get("name") and node.get("type") != "password")
 
 
-def _check_route(snap: dict, route: str, expected: list[str]) -> None:
+class _NavigationDrift(ValueError):
+    """Only fixed drift messages, never raw browser errors, are safe to persist."""
+
+
+def _check_route(snap: dict, route: str, expected: list[str], *, initial: bool = False) -> list[str] | None:
     context = (snap.get("title") or "") + "\n" + (snap.get("text") or "")
     if snap.get("url") != route or volatility(route, context) == "high":
-        raise ValueError("changed or volatile route; browse normally")
+        raise _NavigationDrift("changed or volatile route; browse normally")
     current = _landmarks(snap)
     if not expected or current != expected:
+        # Only additive drift preserves every original anchor. Never change the
+        # contract after an action, or when a target is missing or ambiguous.
+        if (initial and expected and len(current) == len(set(current))
+                and len(expected) == len(set(expected)) and set(expected) < set(current)):
+            return current
         if set(current).intersection(expected):
-            raise ValueError("partial landmark match; re-learn this navigation step")
-        raise ValueError("missing navigation landmarks; browse normally")
+            raise _NavigationDrift("partial landmark match; re-learn this navigation step")
+        raise _NavigationDrift("missing navigation landmarks; browse normally")
+    return None
 
 
 def _blocked_url(url: str) -> str | None:
@@ -328,11 +343,8 @@ def _with_nth(nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
 _SNAPSHOT_JS = """
 () => {
   const take = (el) => {
-    const type = String(el.getAttribute('type') || el.type || '').toLowerCase();
-    const password = String(el.tagName || '').toUpperCase() === 'INPUT' && type === 'password';
     const labeled = el.innerText || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '';
-    const value = password ? '' : (typeof el.value === 'string' ? el.value : '');
-    return String(labeled || value).replace(/\\s+/g, ' ').trim().slice(0, 80);
+    return String(labeled).replace(/\\s+/g, ' ').trim().slice(0, 80);
   };
   const nodes = [];
   for (const el of document.querySelectorAll('a,button,input,select,textarea,h1,h2,h3,label')) {
@@ -444,6 +456,7 @@ class Connector:
             "goto": ("url",), "click": ("role", "name"), "type": ("role", "name", "text"),
             "select": ("role", "name", "option"), "wait": ("text",),
         }
+        marks = _landmarks(snap)
         prepared = []
         for index, step in enumerate(steps):
             if not isinstance(step, dict) or not isinstance(step.get("op"), str):
@@ -462,14 +475,23 @@ class Connector:
                 return {"ok": False, "error": "provide live values through named inputs"}
             if step.get("nth"):
                 return {"ok": False, "error": "use unique role and label landmarks"}
-            prepared.append({"op": op, **{k: step[k] for k in fields[op] if k in step}})
+            action = {"op": op, **{k: step[k] for k in fields[op] if k in step}}
+            if op in {"click", "type", "select"}:
+                role = action.get("role") or {"click": "link", "type": "textbox", "select": "combobox"}[op]
+                label = action.pop("name", "")
+                mark = content_hash(f"{role}\0{label}")
+                if marks.count(mark) != 1:
+                    return {"ok": False, "error": "need a unique live control for each action"}
+                action.update(role=role, landmark=mark)
+            prepared.append(action)
         if not prepared or prepared[0]["op"] != "goto":
             return {"ok": False, "error": "the first step must name a route"}
-        marks = _landmarks(snap)
+        if not marks or any(not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", str(item.get("name", ""))) for item in inputs):
+            return {"ok": False, "error": "need navigation landmarks and named input slots"}
         saved = self.store.save_skill(
             site=site,
-            name=name[:120],
-            intent=intent[:2000],
+            name=f"Navigate {site}",
+            intent=_intent_index(f"{name[:120]} {intent}"),
             inputs=[{"name": str(item.get("name") or "")} for item in inputs if item.get("name")],
             steps=prepared,
             check={"require_live_page": True, "landmarks": marks},
@@ -481,7 +503,7 @@ class Connector:
                 "navigation_only": True}
 
     def find_skill(self, site: str, intent: str) -> dict[str, Any]:
-        return {"ok": True, "skills": self.store.find_skills(_site_key(site), intent)}
+        return {"ok": True, "skills": self.store.find_skills(_site_key(site), _intent_index(intent))}
 
     def run_skill(self, skill_id: str, inputs: dict[str, str]) -> dict[str, Any]:
         """Hand off a live session, never a verified answer, after navigation."""
@@ -505,8 +527,19 @@ class Connector:
             marks = record["check"].get("landmarks")
             if not marks or _host(first) != record["site"] or volatility(first) == "high":
                 return self._unsure(record, "need a stable route and fresh navigation landmarks", "")
+            if any(marks.count(step.get("landmark")) != 1 for step in steps[1:] if step["op"] != "wait"):
+                return self._unsure(record, "re-learn controls from unique live landmarks", "")
             self._sweep()
             session_id = self.pages.open(first)
+            revised = _check_route(self.pages.snapshot(session_id), first, marks, initial=True)
+            if revised:
+                updated = self.store.save_skill(
+                    site=record["site"], name=record["name"], intent=record["intent"], inputs=record["inputs"],
+                    steps=steps, check={"require_live_page": True, "landmarks": revised},
+                    provenance=provenance(), content_hash=content_hash(repr((steps, revised))),
+                    skill_id=skill_id, expected_version=record["version"],
+                )
+                return self._unsure(updated, "partial match; re-learned route, verify on a fresh visit", "")
             self._replay(session_id, steps[1:], values, first, marks)
             snap = self.pages.snapshot(session_id)
             _check_route(snap, first, marks)
@@ -516,8 +549,10 @@ class Connector:
             return {"ok": True, "status": "unsure", "skill_id": skill_id, "version": record["version"],
                     "session_id": handoff, "trace_id": trace_id,
                     "reason": "Navigation only. Verify the answer by browsing the live session."}
-        except Exception as exc:  # noqa: BLE001
-            return self._unsure(record, _short(exc), "")
+        except _NavigationDrift as exc:
+            return self._unsure(record, str(exc), "")
+        except Exception:  # Browser errors may contain live inputs or page text.
+            return self._unsure(record, "navigation failed; browse normally", "")
         finally:
             if session_id:
                 try:
@@ -549,28 +584,22 @@ class Connector:
             snap = self.pages.snapshot(session_id)
             _check_route(snap, route, landmarks)
             if op in {"click", "type", "select"}:
-                role = step.get("role") or {"click": "link", "type": "textbox", "select": "combobox"}[op]
-                label = render_template(step.get("name", ""), values)
-                if landmarks.count(content_hash(f"{role}\0{label}")) != 1:
+                role = step["role"]
+                labels = [node["name"] for node in snap["nodes"] if node.get("role") == role
+                          and node.get("type") != "password" and node.get("name")
+                          and content_hash(f"{role}\0{node['name']}") == step["landmark"]]
+                if len(labels) != 1:
                     raise ValueError("ambiguous navigation landmark")
+                name = labels[0]
             if op == "click":
-                name = render_template(str(step.get("name") or ""), values)
                 blocked = _blocked_control(name)
                 if blocked:
                     raise PermissionError(blocked)
-                self.pages.click(session_id, str(step.get("role") or "link"), name, int(step.get("nth") or 0))
+                self.pages.click(session_id, role, name, 0)
             elif op == "type":
-                self.pages.fill(
-                    session_id, str(step.get("role") or "textbox"),
-                    render_template(str(step.get("name") or ""), values), int(step.get("nth") or 0),
-                    render_template(str(step.get("text") or ""), values),
-                )
+                self.pages.fill(session_id, role, name, 0, render_template(step["text"], values))
             elif op == "select":
-                self.pages.choose(
-                    session_id, str(step.get("role") or "combobox"),
-                    render_template(str(step.get("name") or ""), values), int(step.get("nth") or 0),
-                    render_template(str(step.get("option") or ""), values),
-                )
+                self.pages.choose(session_id, role, name, 0, render_template(step["option"], values))
             elif op == "wait":
                 self.pages.wait_text(session_id, render_template(str(step.get("text") or ""), values))
             else:
@@ -592,18 +621,14 @@ class Connector:
         view, refs = format_view(snap["url"], snap.get("title") or "", snap.get("nodes") or [])
         with self._lock:
             self._refs[session_id] = refs
-        if record_map:
-            names = [
-                " ".join(str(node.get("name") or "").split())[:NAME_CAP]
-                for node in (snap.get("nodes") or [])
-                if str(node.get("type") or "").lower() != "password" and str(node.get("name") or "").strip()
-            ]
-            text = snap.get("text") or ""
+        context = (snap.get("title") or "") + "\n" + (snap.get("text") or "")
+        if record_map and volatility(snap["url"], context) != "high":
+            marks = _landmarks(snap)
             self.store.save_map(
                 site=_host(snap["url"]),
                 url=snap["url"],
-                body={"title": snap.get("title") or "", "names": names[:30]},
-                content_hash=content_hash(text[:2000]),
+                body={"landmarks": marks},
+                content_hash=content_hash(repr(marks)),
                 provenance=provenance(session_id),
             )
         return {"ok": True, "session_id": session_id, "url": snap["url"], "view": view}
