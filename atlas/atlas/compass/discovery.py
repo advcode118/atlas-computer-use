@@ -37,19 +37,13 @@ def public_link(root: str, url: str) -> bool:
             and "?" not in url and "#" not in url)
 
 
-def _public_document(tab, web, url, source):
-    doc = source and _display(tab, web, url, source)
-    if doc and not doc.password:
-        return doc
-    return None
-
-
 class DiscoveryVisit(PublicVisit):
     """Observe only same-tab document edges. Never copy an agent's browser context."""
 
     def __init__(self, browser, start: str, task: str, allow_local: bool):
         super().__init__(browser, start, frozenset({start}), allow_local)
         self.start, self.task = start, task
+        self._manual = opens_documentation(task)
         self.seen = {start}
         self.current = start
         self.marks: tuple[str, ...] = ()
@@ -93,10 +87,16 @@ class DiscoveryVisit(PublicVisit):
             # original exact Playwright role checks, never DOM-only acceptance.
             return False
 
+    def _public_document(self, tab, web, url, source):
+        doc = source and _display(tab, web, url, source, manual=self._manual)
+        if doc and not doc.password:
+            return doc
+        return None
+
     def _live(self, tab):
         if not self.valid or tab is None or tab.url != self.current:
             return None
-        doc = _snapshot(tab, self.current)
+        doc = _snapshot(tab, self.current, manual=self._manual)
         return doc if doc and not doc.password else None
 
     def _other_subjects(self, mark: str) -> bool:
@@ -220,7 +220,7 @@ class DiscoveryVisit(PublicVisit):
                 # Chromium suspends the old frame during interception. Render
                 # its original bytes only if the agent actually follows a link.
                 self._menu = self._tab.context.new_page()
-                self._document = _public_document(self._menu, web, self.current, self._source)
+                self._document = self._public_document(self._menu, web, self.current, self._source)
                 self._source = None
             edge = self._edge(url=request.url)
         except Exception:
@@ -229,7 +229,7 @@ class DiscoveryVisit(PublicVisit):
             return self._untracked(route)
         try:
             source = _fetch(self._tab, web, request.url, {"text/html"})
-            self._document = _public_document(self._menu, web, request.url, source)
+            self._document = self._public_document(self._menu, web, request.url, source)
             if self._document:
                 self._record(*edge)
                 return route.fulfill(body=source[0], content_type=source[1], headers={
@@ -255,7 +255,7 @@ class DiscoveryVisit(PublicVisit):
                 # Discard speculative progress, not the tab. Render the anonymous
                 # start bytes from this request only, never a stored observation.
                 web = Web(self._local, read_only=True, deadline=time.monotonic() + 12)
-                self._document = _public_document(self._tab, web, self.start, self._start_source)
+                self._document = self._public_document(self._tab, web, self.start, self._start_source)
                 if not self._document:
                     raise ValueError("Cannot restore public start")
                 self._source = self._start_source
@@ -298,7 +298,7 @@ class DiscoveryVisit(PublicVisit):
         source = _fetch(self._tab, web, edge[0].url, {"text/html"})
         if not source:
             return False
-        self._document = _public_document(self._tab, web, edge[0].url, source)
+        self._document = self._public_document(self._tab, web, edge[0].url, source)
         if not self._document:
             self.valid = False
             self.page = None
@@ -362,7 +362,7 @@ class DiscoveryVisit(PublicVisit):
         web = Web(self._local, read_only=True, deadline=time.monotonic() + 12)
         self._source = _fetch(self._tab, web, self.start, {"text/html"})
         self._start_source = self._source
-        self._document = _public_document(self._tab, web, self.start, self._source)
+        self._document = self._public_document(self._tab, web, self.start, self._source)
         if not self._document:
             self.valid = False
             return None

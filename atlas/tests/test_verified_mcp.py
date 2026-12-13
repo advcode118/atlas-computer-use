@@ -1662,6 +1662,33 @@ def test_open_docs_proves_heading_not_a_truncated_manual():
         browser.close()
 
 
+def test_manual_prose_cannot_mask_a_personalized_control_or_hidden_signal():
+    with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
+        start = min(catalog, key=len)
+        task = "Open documentation for Threads"
+        intro = "<title>Python manual</title><h1>Guide</h1>"
+        menu = '<a href="/docs/threads">Threads</a>'
+        prose = "<p>The runtime releases this lock automatically for you.</p>"
+        pages["/docs/threads"] = "<h1>Threads</h1>"
+        browser = pw.chromium.launch()
+        with discovery_tools(start) as tools:
+            for addition in ("<h2>For you</h2>", "<nav><p>The runtime releases this lock for you.</p></nav>",
+                             "<div hidden>for you</div>", "<p>Recommended <b>for you</b></p>",
+                             "<p>Here are a few items selected for you.</p>", "<div role=feed>Latest</div>",
+                             "<p>welcome back</p>", '<iframe src="/elsewhere"></iframe>'):
+                pages["/"] = intro + menu + prose + addition
+                result = tools.run_in_browser(browser, task, start, browse=lambda *_: None, choose_link=lambda *_: None)
+                assert result["status"] == "unsure"
+            assert set(requests) == {"/"}
+            pages["/"] = intro + menu + prose
+            assert tools.run_in_browser(browser, "Read Threads docs", start, browse=lambda *_: None)["status"] == "unsure"
+            result = tools.run_in_browser(browser, task, start, browse=lambda *_: None, choose_link=lambda *_: None)
+            assert result["navigation"] == "planned"
+            pages["/"] += "<p>New items just for you.</p>"
+            assert tools.run_in_browser(browser, task, start, browse=lambda *_: None)["status"] == "unsure"
+        browser.close()
+
+
 def test_manual_title_words_and_punctuation_remain_part_of_the_live_identity():
     with local_journey() as (catalog, _, pages, _), sync_playwright() as pw:
         start = min(catalog, key=len)

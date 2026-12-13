@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from .capabilities import Capability, opens_documentation as opens_documentation
 from .connector import _blocked_control, _blocked_url
 from .pageweb import BrowserThread, Web
-from .volatility import volatility
+from .volatility import _classify, _manual_sentence, volatility
 
 
 @dataclass(frozen=True)
@@ -166,7 +166,8 @@ def _document(tab, web: Web, url: str, dynamic: DynamicPage | None = None) -> _D
     return _display(tab, web, url, source, dynamic)
 
 
-def _display(tab, web: Web, url: str, source: tuple[bytes, str], dynamic: DynamicPage | None = None) -> _Document | None:
+def _display(tab, web: Web, url: str, source: tuple[bytes, str], dynamic: DynamicPage | None = None, *,
+             manual: bool = False) -> _Document | None:
     body, mime = source
     if dynamic:
         rendered = _render(tab, web, url, source, dynamic)
@@ -187,7 +188,7 @@ def _display(tab, web: Web, url: str, source: tuple[bytes, str], dynamic: Dynami
     tab.goto(url, wait_until="load", timeout=web._left(12) * 1000)
     if tab.url != url:
         return None
-    doc = _snapshot(tab, url)
+    doc = _snapshot(tab, url, manual=manual and not dynamic)
     if doc and dynamic:
         ready = tab.get_by_role("heading", name=dynamic.ready_heading, exact=True)
         if doc.text != live_text or ready.count() != 1 or not ready.is_visible():
@@ -195,7 +196,7 @@ def _display(tab, web: Web, url: str, source: tuple[bytes, str], dynamic: Dynami
     return doc
 
 
-def _snapshot(tab, url: str) -> _Document | None:
+def _snapshot(tab, url: str, *, manual: bool = False) -> _Document | None:
     # Adjacent inline controls can turn "Your feed" into "Your feedBrowse"
     # in innerText. Use rendered text-node boundaries for the veto, skipping
     # script/style/noscript/template elements that never render as page text.
@@ -241,7 +242,30 @@ def _snapshot(tab, url: str) -> _Document | None:
         return [[document.title, document.body.innerText, parts.join(' ')], anchors, possibleHeading, tooMany,
             password, simpleTitle];
     }""")
-    if not sample or volatility(url, "\n".join(sample[0])) == "high":
+    if not sample:
+        return None
+    title, rendered, nodes = sample[0]
+    prose = 0
+    if (manual and re.search(r"\b(?:documentation|manual|user guide)\b", title, re.I)
+            and "for you" in rendered and tab.get_by_role("heading", level=1).count() == 1):
+        # Count only continuous sentence text in a manual paragraph. A separate
+        # label, hidden node, control, heading or split phrase cannot qualify.
+        paragraphs = tab.evaluate("""() => {
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            const matches = [];
+            while (walker.nextNode()) {
+                const node = walker.currentNode, el = node.parentElement;
+                if (!node.data.includes('for you') || el.localName !== 'p' ||
+                    el.closest('aside,nav,header,footer,form,button,a,[aria-label],[role]:not([role=main])') ||
+                    !el.checkVisibility({opacityProperty: true, visibilityProperty: true})) continue;
+                if (matches.length >= 8) return [];
+                matches.push([node.data, el.textContent]);
+            }
+            return matches;
+        }""")
+        prose = sum(_manual_sentence(node, paragraph) for node, paragraph in paragraphs)
+    if (_classify(url, "\n".join(sample[0]), 2 * prose) == "high"
+            or (prose and (_classify(url, rendered, prose) == "high" or _classify(url, nodes, prose) == "high"))):
         return None
     return _Document(sample[0][1], *sample[1:])
 
