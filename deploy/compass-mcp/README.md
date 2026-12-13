@@ -91,12 +91,42 @@ prompt `confirm_change`; approve it only if it still means the same thing.
 After a successful repair, call `navigate_to` again. A missing or conflicting
 landmark requires normal browsing. No authenticated journeys.
 
+Set `script_first: true` on `navigate_to` to allow a cold walk to continue
+through a sole eligible link or a uniquely matching label in the same
+Chromium context. Word overlap is a navigation hint only. Ties go back to
+the client. A saved route never falls through to this heuristic on drift.
+
+During initial learning only, a stable page with no eligible onward link and
+no matching heading can return `navigation: try_alternative`. The client
+can instead authorize both choices on a two-link menu by supplying `ref`
+and `backup_ref` to `follow_link`. Compass reopens the parent and checks
+the backup binding before following it. A journey allows one correction,
+never after failed validation or on a stored path. A `familiar` flag on small menus
+means that exact destination and label occurred at the same prefix in a recent
+successful private journey. It is not a recommendation, an answer, or evidence
+that the destination still has the desired heading.
+
 The Python helper `atlas.compass.journey_client.navigate_or_browse` takes an
-MCP client, start URL, heading and two async callbacks: `choose(links, repair)`
-returns a reference or `None`, and `browse()` runs the original task normally.
+MCP client, start URL, heading, optional `script_first=True` and two async
+callbacks: `choose(links, rename)` returns a reference, a `(first, backup)`
+pair on a cold two-way menu, or `None`; `browse()` runs the original task normally.
 It allows one confirmed repair and fresh check. A timeout, refusal, tool
 failure or truncated result awaits the browser callback; the caller controls
 its separate budget. The helper never interprets an observation as an answer.
+
+Run `python atlas/eval/journey_bench.py --rounds 3` for the scripted loopback
+diagnostic. With `--llama-port PORT`, the four arms instead use a local
+llama.cpp server on `127.0.0.1` (reasoning and prompt caching off) for
+ambiguous link selection. `browser` uses the local chooser with Chromium;
+`guided` starts each pass with a fresh tenant. `cold` resets navigation memory
+before **each task**, and `compass` retains it. Both use the same script-first
+policy, including authorization to try two approved links with one correction.
+Cold refers to route memory, not launching a new server or model process.
+The fixture client can try a sole approved link without inference. It
+rebinds identical choices within the same fallback attempt. Timing includes
+all fallback work; failures and missing headings remain in the denominator.
+Document counts include HTML from the fixture server, not scripts or JSON.
+Neither mode grades answers, exercises a paid provider, or qualifies for v12.
 
 ### Client-rendered pages (local only)
 
