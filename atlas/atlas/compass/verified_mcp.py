@@ -20,19 +20,24 @@ from . import table_evidence
 from .capabilities import resolve_task
 from .connector import _blocked_url
 from .connector_server import RateLimiter, _http
-from .journeys import DynamicPage, Journey, RouteGoal, trace_route, walk
+from .journeys import DynamicPage, Journey, RouteGoal, Visit, trace_route, walk
+from .layout_store import SharedPath
 from .private_traces import PrivateTraces
 from .rendered_table import open_table_page
 from .safety import external_commit_intent
 from .table_evidence import lookup_table, verified_headers
 from .table_query import parse_table_query
 from .volatility import table_drift, volatility
+from .workflows import Workflow
 
 
 class LayoutMemory(Protocol):
+    def shared_path(self, policy: str) -> SharedPath | None: ...
+    def record_workflow_check(self, path: SharedPath, ok: bool | None) -> bool: ...
     def familiar_links(self, prefix: tuple[str, ...]) -> set[str]: ...
     def learned_path(self, key: str) -> tuple[str, ...] | None: ...
-    def remember_path(self, key: str, prior: tuple[str, ...] | None, marks: tuple[str, ...]) -> bool: ...
+    def remember_path(self, key: str, prior: tuple[str, ...] | None, marks: tuple[str, ...],
+                      *, candidate: str | None = None) -> bool: ...
     def record_path_check(self, key: str, expected: tuple[str, ...], ok: bool) -> bool: ...
     def journey_choices(self, key: str) -> tuple[int, ...] | None: ...
     def remember_journey(self, key: str, prior: tuple[int, ...] | None, choices: tuple[int, ...]) -> bool: ...
@@ -47,6 +52,15 @@ def unsure(reason: str) -> dict:
     return {"status": "unsure", "reason": reason, "next": "Use normal browsing."}
 
 
+def _observation(route: RouteGoal, visit: Visit, steps: int, navigation: str) -> dict:
+    evidence = {}
+    if route.capability:
+        evidence = {"capability": route.capability.kind, "untrusted_heading": visit.heading,
+                    "scope": "heading" if route.capability.kind == "release" else "page"}
+    return {**evidence, "status": "observation", "url": visit.url, "steps": steps,
+            "navigation": navigation, "untrusted_text": visit.text[:3000], "truncated": len(visit.text) > 3000}
+
+
 @dataclass(frozen=True)
 class Guide:
     route: RouteGoal
@@ -58,13 +72,13 @@ class Guide:
 
 
 class VerifiedTools:
-    """One instance per authorized tenant. Only the browser process is shared."""
+    """One instance per authorized tenant. Public hints never become private guide state."""
 
     def __init__(self, layouts: LayoutMemory, traces: PrivateTraces, *, urls: frozenset[str],
                  replay: bool = False, ttl_s: float = 120, allow_local: bool = False,
                  navigation: dict[str, tuple[str, ...]] | None = None,
                  journeys: dict[str, Journey] | None = None, learn_journeys: bool = False,
-                 dynamic_pages: dict[str, DynamicPage] | None = None):
+                 dynamic_pages: dict[str, DynamicPage] | None = None, workflows: tuple[Workflow, ...] = ()):
         self.layouts, self.traces = layouts, traces
         self.urls, self.ttl_s = urls, ttl_s
         self.replay = table_evidence.RENDERED_PROOF_APPROVED and replay
@@ -72,6 +86,7 @@ class VerifiedTools:
         self.journeys = journeys or {}
         self.learn_journeys = learn_journeys
         self.dynamic_pages = dynamic_pages or {}
+        self.workflows = {w.goals[0].key: w for w in workflows}
         self.guides: dict[str, Guide] = {}
         self.navigation = {url: labels for url, labels in (navigation or {}).items()
                            if self._allowed(url) and volatility(url) != "high"}
@@ -191,6 +206,18 @@ class VerifiedTools:
             start_url = bound.target
         route = RouteGoal(start_url, bound.subject, bound)
         prior = self.layouts.learned_path(route.key)
+        if prior is None and (workflow := self.workflows.get(route.key)):
+            pages = workflow.pages(route)
+            if pages and pages <= self.urls and pages.isdisjoint(self.dynamic_pages):
+                shared = self.layouts.shared_path(workflow.policy)
+                if shared:
+                    # A public hint is never repaired by a consumer or copied into
+                    # their private memory. Revocation also invalidates in-flight walks.
+                    visit = trace_route(route, shared.marks, pages, allow_local=self.allow_local)
+                    ok = None if visit is None else bool(visit.text and visit.url == bound.target)
+                    if not self.layouts.record_workflow_check(shared, ok) or not ok:
+                        return unsure("Public landmarks unavailable or changed.")
+                    return _observation(route, visit, len(shared.marks) + 1, "shared")
         return self._guide(route, prior, prior or (), script_first=prior is None)
 
     def navigate_to(self, start_url: str, heading: str, script_first: bool = False) -> dict[str, Any]:
@@ -235,19 +262,15 @@ class VerifiedTools:
         marks += visit.extra
         if visit.text is not None:
             if marks and marks != prior:
-                if not self.layouts.remember_path(route.key, prior, marks):
+                workflow = self.workflows.get(route.key) if previous and not prior else None
+                candidate = workflow.policy if workflow and workflow.pages(route) else None
+                if not self.layouts.remember_path(route.key, prior, marks, candidate=candidate):
                     return unsure("Journey changed during learning.")
                 if prior:
                     return {**unsure("Landmark re-learned. Verify on a fresh visit."), "navigation": "relearned"}
-            evidence = {}
-            if route.capability:
-                if prior:
-                    self.layouts.record_path_check(route.key, prior, True)
-                evidence = {"capability": route.capability.kind, "untrusted_heading": visit.heading,
-                            "scope": "heading" if route.capability.kind == "release" else "page"}
-            return {**evidence, "status": "observation", "url": visit.url, "steps": len(marks) + 1,
-                    "navigation": "matched" if prior else "learned" if marks else "direct",
-                    "untrusted_text": visit.text[:3000], "truncated": len(visit.text) > 3000}
+            if route.capability and prior:
+                self.layouts.record_path_check(route.key, prior, True)
+            return _observation(route, visit, len(marks) + 1, "matched" if prior else "learned" if marks else "direct")
         navigation = "confirm_change" if prior else "learning"
         choices = visit.links
         menu_url = visit.url

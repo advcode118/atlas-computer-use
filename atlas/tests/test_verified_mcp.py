@@ -1,10 +1,13 @@
 """Exercise real streamable HTTP, fresh Chromium contexts and tenant-scoped receipts on loopback."""
 import asyncio
 import json
+import os
 import secrets
+import sqlite3
 import threading
 import time
-from contextlib import contextmanager
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, closing, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx
@@ -17,13 +20,14 @@ from render_fixture import render_fixture
 from atlas.compass import Compass
 from atlas.compass.capabilities import resolve_task
 from atlas.compass.journey_client import navigate_or_browse
-from atlas.compass.journeys import RouteGoal, parse_dynamic_pages, parse_journeys
-from atlas.compass.layout_store import LayoutStore
+from atlas.compass.journeys import RouteGoal, Visit, parse_dynamic_pages, parse_journeys
+from atlas.compass.layout_store import WORKFLOW_TTL_SECONDS, LayoutStore, SharedPath
 from atlas.compass.memory_store import MemoryStore
 from atlas.compass.private_traces import PrivateTraces
 from atlas.compass.verified_e2e import _verified_visit, exercise, serving
 from atlas.compass.verified_mcp import VerifiedTools, build_verified_app, tenant_id
-from atlas.compass.verified_server import configured_app
+from atlas.compass.verified_server import _navigation, configured_app, curate
+from atlas.compass.workflows import Workflow, verify_and_publish
 
 
 class Layouts:
@@ -119,6 +123,214 @@ def local_journey():
         finally:
             server.shutdown()
             thread.join(timeout=3)
+
+
+def test_workflow_policy_requires_explicit_static_public_siblings(tmp_path, monkeypatch):
+    start = "https://packages.example.org/"
+    spec = {"start": start, "via": [start + "catalog"], "kind": "release", "subjects": ["alpha", "beta"]}
+    catalog = {start + path: "public_navigation" for path in ("", "catalog", "project/alpha/", "project/beta/")}
+    env = {"COMPASS_TOKEN_DIGESTS": tenant_id("one"), "COMPASS_LEARN_JOURNEYS": "1",
+           "COMPASS_STATE_DIR": str(tmp_path), "COMPASS_CATALOG": json.dumps(catalog),
+           "COMPASS_PUBLIC_WORKFLOWS": json.dumps({"packages": spec})}
+    workflow = _navigation(env)[3]["packages"]
+    assert curate(env, "status", "packages") == {"version": 0, "status": "absent"}
+    with pytest.raises(ValueError, match="candidate"):
+        curate(env, "publish", "packages")
+    with pytest.raises(ValueError, match="one consenting"):
+        curate({**env, "COMPASS_TOKEN_DIGESTS": tenant_id("one") + " " + tenant_id("two")}, "publish", "packages")
+    with serving(configured_app(env, layout_factory=LayoutStore)):
+        pass
+    for value in (None, ["Name", "Price"]):
+        with pytest.raises(ValueError, match="approvals"):
+            _navigation({**env, "COMPASS_CATALOG": json.dumps({**catalog, start + "catalog": value})})
+    for extra in ("https://other.example.org/menu", start + "account", start + "checkout", start + "x?q=1"):
+        with pytest.raises(ValueError):
+            _navigation({**env, "COMPASS_CATALOG": json.dumps({**catalog, extra: "public_navigation"}),
+                         "COMPASS_PUBLIC_WORKFLOWS": json.dumps({"packages": {**spec, "via": [extra]}})})
+    dynamic = {start + "catalog": {"ready_heading": "Products", "resources": []}}
+    with pytest.raises(ValueError, match="approvals"):
+        _navigation({**env, "COMPASS_DYNAMIC_PAGES": json.dumps(dynamic)})
+    for change in ({"subjects": ["alpha"]}, {"subjects": ["alpha", "Alpha"]}, {"kind": "page"},
+                   {"via": [start + "project/beta/"]}):
+        with pytest.raises(ValueError):
+            _navigation({**env, "COMPASS_PUBLIC_WORKFLOWS": json.dumps({"packages": {**spec, **change}})})
+    narrower = {**spec, "via": []}
+    assert _navigation({**env, "COMPASS_PUBLIC_WORKFLOWS": json.dumps({"packages": narrower})})[3][
+        "packages"].policy != workflow.policy
+    key = workflow.goals[0].key
+    marks = (secrets.token_hex(64),)
+    with closing(LayoutStore(str(tmp_path / "layouts.sqlite"), tenant_id("one"),
+                             public_workflows=[workflow.policy])) as store:
+        assert store.remember_path(key, None, marks)
+        with pytest.raises(ValueError, match="candidate"):
+            curate(env, "publish", "packages")
+        assert store.remember_path(key, marks, marks, candidate=workflow.policy)
+    monkeypatch.setattr("atlas.compass.workflows.trace_route",
+                        lambda goal, *_args, **_kwargs: Visit(goal.capability.target, "fresh"))
+    assert curate(env, "publish", "packages")["version"] == 1
+    assert curate(env, "status", "packages")["status"] == "active"
+    with pytest.raises(ValueError, match="version"):
+        curate(env, "retire", "packages", 2)
+    assert curate(env, "retire", "packages", 1)["status"] == "retired"
+
+
+@pytest.fixture(params=["sqlite", "postgres"] if os.getenv("ATLAS_TEST_PG_URL") else ["sqlite"])
+def workflow_database(request, tmp_path):
+    return os.environ["ATLAS_TEST_PG_URL"] if request.param == "postgres" else str(tmp_path / "workflow.sqlite")
+
+
+def test_public_workflow_versions_serialize_checks_and_revoke_old_walks(workflow_database, monkeypatch):
+    database = workflow_database
+    policy, key = secrets.token_hex(32), secrets.token_hex(32)
+    path = SharedPath(policy, 1, (secrets.token_hex(64),))
+    with ExitStack() as stack:
+        a, b = [stack.enter_context(closing(LayoutStore(database, who, public_workflows=[policy])))
+                for who in ("source", "consumer")]
+        with closing(LayoutStore(database, "other")) as other:
+            assert a.remember_path(key, None, path.marks, candidate=policy)
+            previous = a.workflow_status(policy)
+            assert a.publish_verified_path(path, key, previous)
+            assert not a.publish_verified_path(path, key, previous)
+            assert other.shared_path(policy) is None and not other.record_workflow_check(path, True)
+            assert not other.retire_workflow(policy, 1)
+        assert b.shared_path(policy) == path and b.learned_path(key) is None
+        assert b.record_workflow_check(path, False)
+        assert b.record_workflow_check(path, None)
+        assert a.workflow_status(policy)["consecutive_failures"] == 1
+        assert a.record_workflow_check(path, True)
+        assert b.workflow_status(policy)["consecutive_failures"] == 0
+        before = a.workflow_status(policy)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda store: store.record_workflow_check(path, False), [a, b, a, b]))
+        assert sum(results) == 3
+        assert b.shared_path(policy) is None
+        new = SharedPath(policy, 2, path.marks)
+        assert not a.publish_verified_path(new, key, before)
+        assert a.publish_verified_path(new, key, a.workflow_status(policy))
+        assert not b.record_workflow_check(path, False) and not b.retire_workflow(policy, 1)
+        assert b.shared_path(policy) == new
+        now = time.time()
+        monkeypatch.setattr("atlas.compass.layout_store._now", lambda: now + WORKFLOW_TTL_SECONDS + 1)
+        assert not b.record_workflow_check(new, True)
+        assert b.workflow_status(policy)["status"] == "expired" and not b.shared_path(policy)
+        assert b.retire_workflow(policy, 2)
+        assert a.learned_path(key) == path.marks
+        assert a.remember_path(key, path.marks, (secrets.token_hex(64),))
+        assert not a.workflow_candidate(policy, key)
+        assert not a.publish_verified_path(SharedPath(policy, 3, path.marks), key, a.workflow_status(policy))
+
+
+def test_curated_workflow_cross_tenant_sibling_over_mcp(workflow_database):
+    db = workflow_database
+    with local_journey() as (catalog, _, pages, requests):
+        start = min(catalog, key=len)
+        subjects = ("alpha", "beta", "comet", "delta")
+        pages["/"] = '<a href="/shop">Registry</a><a href="/list">News</a>'
+        pages["/shop"] = "".join(f'<a href="/project/{s}/">{s}</a>' for s in subjects)
+        pages.update({f"/project/{s}/": f"<h1>{s} 1.2.3</h1>" for s in subjects})
+        urls = frozenset(start + path[1:] for path in pages)
+        goals = tuple(RouteGoal(start, s, resolve_task("Find the version of " + s, start, urls)) for s in subjects)
+        workflow = Workflow(goals[:3], frozenset({start + "shop"}))
+        policy, key = workflow.policy, goals[0].key
+        source, reader, private = (secrets.token_urlsafe(32) for _ in range(3))
+
+        def tenant(token, opt_in=True):
+            owner = tenant_id(token)
+            memory = LayoutStore(db, owner, public_workflows=[policy] if opt_in else [])
+            return VerifiedTools(memory, PrivateTraces(owner, local=MemoryStore(":memory:")),
+                                 urls=urls, allow_local=True, learn_journeys=True,
+                                 workflows=(workflow,) if opt_in else ())
+
+        with closing(tenant(secrets.token_urlsafe(32))) as automatic:
+            original = pages["/"]
+            pages["/"] = original.replace("Registry", "Packages")
+            assert automatic.run("Find the version of alpha", start)["navigation"] == "learned"
+            requests.clear()
+            assert not verify_and_publish(automatic.layouts, workflow, allow_local=True)
+            assert not requests
+            pages["/"] = original
+
+        with closing(tenant(source)) as first:
+            select = first.run("Find the version of alpha", start)
+            choice = next(link for link in select["links"] if link["label"] == "Registry")
+            assert first.follow_link(select["journey_id"], choice["ref"])["navigation"] == "learned"
+            assert first.layouts.shared_path(policy) is None
+            pages["/project/beta/"] = "<h1>alpha 9.9.9</h1>"
+            assert not verify_and_publish(first.layouts, workflow, allow_local=True)
+            assert first.layouts.shared_path(policy) is None
+            pages["/project/beta/"] = "<h1>beta 3.0.0</h1>"
+            requests.clear()
+            assert verify_and_publish(first.layouts, workflow, allow_local=True)
+            assert requests == ["/", "/shop", "/project/alpha/", "/", "/shop", "/project/beta/"]
+            assert first.run("Find the version of beta", start)["navigation"] == "matched"
+
+        consumer = tenant(reader)
+        tenants = {tenant_id(reader): consumer, tenant_id(private): tenant(private, False)}
+
+        async def run(endpoint):
+            async with httpx2.AsyncClient(headers={"Authorization": f"Bearer {reader}"}) as http:
+                async with Client(streamable_http_client(endpoint, http_client=http), cache=None) as client:
+                    fallbacks = []
+
+                    async def browse(task, url):
+                        fallbacks.append((task, url))
+                        return "browser"
+
+                    compass = Compass(client, browse=browse)
+                    task = "What is the current comet version?"
+                    for version in ("3.4.5", "3.4.6"):
+                        pages["/project/comet/"] = f"<h1>comet {version}</h1>"
+                        requests.clear()
+                        result = await compass.run(task, start)
+                        assert result["navigation"] == "shared" and result["untrusted_text"] == "comet " + version
+                        assert requests == ["/", "/shop", "/project/comet/"]
+                        assert "answer" not in result and "alpha" not in str(result)
+                    assert not fallbacks and consumer.layouts.learned_path(key) is None
+                    assert consumer.run("Find the version of delta", start)["status"] == "choose"
+                    assert tenants[tenant_id(private)].run(task, start)["status"] == "choose"
+                    pages["/project/comet/"] = "<h1>comet 3.4.7</h1>Welcome back"
+                    assert await compass.run(task, start) == "browser"
+                    pages["/project/comet/"] = "redirect"
+                    assert await compass.run(task, start) == "browser"
+                    assert consumer.layouts.workflow_status(policy)["unavailable"] == 2
+                    pages["/project/comet/"] = "<h1>wrong 3.4.7</h1>"
+                    assert await compass.run(task, start) == "browser"
+                    pages["/"] = '<a href="/shop">Renamed</a>'
+                    assert await compass.run(task, start) == "browser"
+                    pages["/"] = '<a href="/list">Registry</a>'
+                    assert await compass.run(task, start) == "browser"
+                    assert fallbacks == [(task, start)] * 5
+                    status = consumer.layouts.workflow_status(policy)
+                    assert status["status"] == "retired" and status["successes"] == 2 and status["failures"] == 3
+
+        with serving(build_verified_app(tenants)) as endpoint:
+            asyncio.run(run(endpoint))
+        with closing(tenant(source)) as first:
+            assert first.layouts.learned_path(key) and not first.layouts.shared_path(policy)
+        if db.endswith(".sqlite"):
+            with closing(sqlite3.connect(db)) as conn:
+                rows = conn.execute("SELECT * FROM compass_public_workflows").fetchall()
+                assert len(rows) == 1 and all(s not in str(rows) for s in (
+                    "Registry", "comet", "alpha", "3.4.5", start, source, reader, tenant_id(source), tenant_id(reader)))
+
+
+def test_cold_directory_is_a_hint_only_and_competing_categories_need_a_choice():
+    with local_journey() as (catalog, _, pages, requests):
+        start = min(catalog, key=len)
+        pages.update({"/": '<a href="/list">Featured items</a><a href="/shop">Lighting catalog</a>',
+                      "/shop": '<a href="/items/lamp">Lamp</a>',
+                      "/items/lamp": "<h1>Desk</h1>Wrong product"})
+        urls = frozenset(start + path[1:] for path in pages)
+        owner = tenant_id("shopper")
+        with closing(VerifiedTools(LayoutStore(":memory:", owner), PrivateTraces(owner, local=MemoryStore(":memory:")),
+                                   urls=urls, allow_local=True, learn_journeys=True)) as tools:
+            task = "Open the product page for Lamp"
+            assert tools.run(task, start)["status"] == "choose" and requests == ["/"]
+            pages["/"] = pages["/"].replace("Featured items", "Special offers")
+            assert tools.run(task, start)["status"] == "unsure"
+            assert requests[1:] == ["/", "/shop", "/items/lamp"]
+            pages["/items/lamp"] = "<h1>Lamp</h1>New stock"
+            assert tools.run(task, start)["navigation"] == "learned"
 
 
 def test_task_client_reuses_one_capability_for_reworded_and_unseen_targets_over_mcp(tmp_path):

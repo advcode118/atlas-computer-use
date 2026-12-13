@@ -87,11 +87,13 @@ import threading
 import time
 from collections.abc import Iterable, Mapping
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
 LAYOUT_TTL_SECONDS = 30 * 24 * 60 * 60
+WORKFLOW_TTL_SECONDS = 7 * 24 * 60 * 60
 MAX_CONSECUTIVE_FAILURES = 3
 _LAYOUT_FORMAT = "compass.layout/v1"
 _PRIVATE = "private"
@@ -130,6 +132,19 @@ _PRIVATE_HOST_SUFFIXES = (
 )
 
 _SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS compass_public_workflows (
+  policy TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  marks TEXT NOT NULL,
+  verified_at DOUBLE PRECISION NOT NULL,
+  fresh_until DOUBLE PRECISION NOT NULL,
+  successes INTEGER NOT NULL DEFAULT 0,
+  failures INTEGER NOT NULL DEFAULT 0,
+  unavailable INTEGER NOT NULL DEFAULT 0,
+  consecutive_failures INTEGER NOT NULL DEFAULT 0,
+  retired INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (policy, version)
+);
 CREATE TABLE IF NOT EXISTS compass_journeys (
   owner TEXT NOT NULL,
   route_digest TEXT NOT NULL,
@@ -141,6 +156,12 @@ CREATE TABLE IF NOT EXISTS compass_path_checks (
   owner TEXT NOT NULL,
   route_digest TEXT NOT NULL,
   failures INTEGER NOT NULL,
+  PRIMARY KEY (owner, route_digest)
+);
+CREATE TABLE IF NOT EXISTS compass_workflow_candidates (
+  owner TEXT NOT NULL,
+  route_digest TEXT NOT NULL,
+  policy TEXT NOT NULL,
   PRIMARY KEY (owner, route_digest)
 );
 CREATE TABLE IF NOT EXISTS compass_layout_versions (
@@ -347,6 +368,13 @@ class _CheckedHeaders(tuple):
         return result
 
 
+@dataclass(frozen=True)
+class SharedPath:
+    policy: str
+    version: int
+    marks: tuple[str, ...]
+
+
 class LayoutStore:
     """Synchronous versioned layout memory.
 
@@ -357,7 +385,8 @@ class LayoutStore:
     coordinate simultaneous writers beyond its database constraints.
     """
 
-    def __init__(self, database: str, owner: str, *, public_layouts: object = None):
+    def __init__(self, database: str, owner: str, *, public_layouts: object = None,
+                 public_workflows: Iterable[str] = ()):
         if not isinstance(database, str):
             raise TypeError("database must be a string")
         if not database:
@@ -365,6 +394,9 @@ class LayoutStore:
         self._owner = _validate_owner(owner)
         self._check_scope = object()
         self._public_layouts = _normalise_allowlist(public_layouts)
+        self._policies = frozenset(public_workflows)
+        if any(not re.fullmatch(r"[0-9a-f]{64}", key) for key in self._policies):
+            raise ValueError("Expected public workflow policy digests")
         if database.casefold().startswith(("postgresql://", "postgres://")):
             self._backend = _PostgresBackend(database)
         else:
@@ -393,6 +425,101 @@ class LayoutStore:
         with self._lock, self._transaction():
             return self._current_choices("guided:" + key, _now())
 
+    def _latest_workflow(self, policy: str):
+        if policy not in self._policies:
+            return None
+        return self._execute(
+            "SELECT * FROM compass_public_workflows WHERE policy = ? ORDER BY version DESC LIMIT 1",
+            (policy,),
+        ).fetchone()
+
+    def _candidate(self, policy: str, route: str, now: float) -> tuple[str, ...] | None:
+        if policy not in self._policies:
+            return None
+        row = self._execute(
+            """SELECT j.choices FROM compass_journeys j JOIN compass_workflow_candidates c
+               ON j.owner = c.owner AND j.route_digest = c.route_digest
+               WHERE j.owner = ? AND j.route_digest = ? AND c.policy = ? AND j.fresh_until > ?""",
+            (self._owner, route, policy, now),
+        ).fetchone()
+        return tuple(json.loads(row["choices"])) if row else None
+
+    def workflow_candidate(self, policy: str, key: str) -> tuple[str, ...] | None:
+        with self._lock, self._transaction():
+            return self._candidate(policy, "guided:" + key, _now())
+
+    def shared_path(self, policy: str) -> SharedPath | None:
+        with self._lock, self._transaction():
+            row = self._latest_workflow(policy)
+            # Never search past an expired or withdrawn version.
+            if not row or row["retired"] or row["fresh_until"] <= _now():
+                return None
+            return SharedPath(policy, row["version"], tuple(json.loads(row["marks"])))
+
+    def workflow_status(self, policy: str) -> dict:
+        """Operator-only aggregate counters. No route material or contributor identifiers."""
+        with self._lock, self._transaction():
+            row = self._latest_workflow(policy)
+            if not row:
+                return {"version": 0, "status": "absent"}
+            status = "retired" if row["retired"] else "expired" if row["fresh_until"] <= _now() else "active"
+            return {**{k: row[k] for k in ("version", "verified_at", "fresh_until", "successes",
+                                           "failures", "unavailable", "consecutive_failures")}, "status": status}
+
+    def publish_verified_path(self, path: SharedPath, route_key: str, previous: dict) -> bool:
+        """Operator only, after fresh sibling checks. Serialize promotion against edits and revocation."""
+        if (path.policy not in self._policies or path.version != previous["version"] + 1
+                or not re.fullmatch(r"[0-9a-f]{64}", route_key) or not 1 <= len(path.marks) <= 4
+                or any(not re.fullmatch(r"[0-9a-f]{128}", mark) for mark in path.marks)):
+            return False
+        route = "guided:" + route_key
+        with self._lock, self._transaction():
+            self._backend.lock_layout("workflow", path.policy)
+            if isinstance(self._backend, _PostgresBackend):
+                self._backend.lock_layout(route, self._owner)
+            now = _now()
+            row = self._latest_workflow(path.policy)
+            if ((row["version"] if row else 0) != previous["version"]
+                    or (row and bool(row["retired"]) != (previous["status"] == "retired"))
+                    or self._candidate(path.policy, route, now) != path.marks):
+                return False
+            self._execute(
+                """INSERT INTO compass_public_workflows (policy, version, marks, verified_at, fresh_until)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (path.policy, path.version, json.dumps(path.marks), now, now + WORKFLOW_TTL_SECONDS),
+            )
+            return True
+
+    def retire_workflow(self, policy: str, version: int) -> bool:
+        with self._lock, self._transaction():
+            self._backend.lock_layout("workflow", policy)
+            row = self._latest_workflow(policy)
+            if not row or row["version"] != version or row["retired"]:
+                return False
+            self._execute("UPDATE compass_public_workflows SET retired = 1 WHERE policy = ? AND version = ?",
+                          (policy, version))
+            return True
+
+    def record_workflow_check(self, path: SharedPath, ok: bool | None) -> bool:
+        """False means stale lease. None is an outage or veto, not evidence of drift."""
+        with self._lock, self._transaction():
+            self._backend.lock_layout("workflow", path.policy)
+            row = self._latest_workflow(path.policy)
+            if (not row or row["version"] != path.version or row["retired"] or row["fresh_until"] <= _now()
+                    or tuple(json.loads(row["marks"])) != path.marks):
+                return False
+            streak = row["consecutive_failures"]
+            if ok is not None:
+                streak = 0 if ok else streak + 1
+            self._execute(
+                """UPDATE compass_public_workflows SET successes = successes + ?, failures = failures + ?,
+                   unavailable = unavailable + ?, consecutive_failures = ?, retired = ?
+                   WHERE policy = ? AND version = ?""",
+                (int(ok is True), int(ok is False), int(ok is None), streak,
+                 int(streak >= MAX_CONSECUTIVE_FAILURES), path.policy, path.version),
+            )
+            return True
+
     def familiar_links(self, prefix: tuple[str, ...]) -> set[str]:
         """Hints only: exact destination and label fingerprints from fresh private walks."""
         with self._lock, self._transaction():
@@ -418,11 +545,14 @@ class LayoutStore:
             raise ValueError("Expected a journey digest and approved label indices")
         return self._remember(key, prior, choices)
 
-    def remember_path(self, key: str, prior: tuple[str, ...] | None, marks: tuple[str, ...]) -> bool:
+    def remember_path(self, key: str, prior: tuple[str, ...] | None, marks: tuple[str, ...],
+                      *, candidate: str | None = None) -> bool:
         if (not re.fullmatch(r"[0-9a-f]{64}", key) or not 1 <= len(marks) <= 4
                 or any(not re.fullmatch(r"[0-9a-f]{128}", mark) for mark in marks)):
             raise ValueError("Expected a route digest and hashed link landmarks")
-        return self._remember("guided:" + key, prior, marks)
+        if candidate is not None and candidate not in self._policies:
+            raise ValueError("Unapproved workflow candidate")
+        return self._remember("guided:" + key, prior, marks, candidate)
 
     def record_path_check(self, key: str, expected: tuple[str, ...], ok: bool) -> bool:
         """Count confirmed drift only. A late check must never retire a different path."""
@@ -451,7 +581,7 @@ class LayoutStore:
         self._execute("UPDATE compass_path_checks SET failures = 0 WHERE owner = ? AND route_digest = ? AND failures > 0",
                       (self._owner, route))
 
-    def _remember(self, key: str, prior: tuple | None, choices: tuple) -> bool:
+    def _remember(self, key: str, prior: tuple | None, choices: tuple, candidate: str | None = None) -> bool:
         with self._lock, self._transaction():
             self._backend.lock_layout(key, self._owner)
             now = _now()
@@ -459,6 +589,16 @@ class LayoutStore:
                 return False
             if key.startswith("guided:"):
                 self._clear_path_failures(key)
+                # Relearning without the same opt-in must not inherit a previous nomination.
+                if candidate:
+                    self._execute(
+                        """INSERT INTO compass_workflow_candidates (owner, route_digest, policy) VALUES (?, ?, ?)
+                           ON CONFLICT (owner, route_digest) DO UPDATE SET policy = excluded.policy""",
+                        (self._owner, key, candidate),
+                    )
+                else:
+                    self._execute("DELETE FROM compass_workflow_candidates WHERE owner = ? AND route_digest = ?",
+                                  (self._owner, key))
             self._execute(
                 """INSERT INTO compass_journeys (owner, route_digest, choices, fresh_until) VALUES (?, ?, ?, ?)
                    ON CONFLICT (owner, route_digest) DO UPDATE SET

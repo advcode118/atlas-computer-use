@@ -1,10 +1,11 @@
 """Single-process Compass pilot. Server config, not MCP inputs, selects accounts and public sites."""
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import re
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -12,9 +13,11 @@ import uvicorn
 
 from .connector import _blocked_url
 from .journeys import parse_dynamic_pages, parse_journeys
+from .layout_store import LayoutStore
 from .memory_store import MemoryStore
 from .private_traces import PrivateTraces
 from .verified_mcp import VerifiedTools, build_verified_app, tenant_id
+from .workflows import parse_workflows, verify_and_publish
 
 
 def _accounts(env):
@@ -39,6 +42,7 @@ def _catalog(env):
     if not isinstance(pages, dict) or not pages:
         raise ValueError("Approve public pages explicitly in COMPASS_CATALOG")
     public = {}
+    navigation = set()
     for url, fields in pages.items():
         address = urlsplit(url)
         if (_blocked_url(url) or address.scheme != "https" or address.query or address.fragment
@@ -46,19 +50,56 @@ def _catalog(env):
             raise ValueError("Expected an exact public HTTPS address without query or fragment")
         if fields is None:
             continue  # Eligible for private reads only, never for public learning.
+        if fields == "public_navigation":
+            navigation.add(url)
+            continue
         if (not isinstance(fields, list) or not 2 <= len(fields) <= 100
                 or not all(isinstance(field, str) and field.strip() and len(field) <= 120 for field in fields)
                 or len({field.casefold() for field in fields}) != len(fields)):
             raise ValueError("Each public schema must contain distinct approved headers")
         public[url] = tuple(fields)
-    return frozenset(pages), public
+    return frozenset(pages), public, frozenset(navigation)
+
+
+def _navigation(env):
+    urls, public, approved = _catalog(env)
+    dynamic = parse_dynamic_pages(env.get("COMPASS_DYNAMIC_PAGES", "{}"), urls)
+    workflows = parse_workflows(env.get("COMPASS_PUBLIC_WORKFLOWS", "{}"), urls, approved.difference(dynamic))
+    if workflows and env.get("COMPASS_LEARN_JOURNEYS") != "1":
+        raise ValueError("Public navigation requires COMPASS_LEARN_JOURNEYS=1")
+    return urls, public, dynamic, workflows
+
+
+def _state_root(env):
+    return Path(env.get("COMPASS_STATE_DIR") or Path.home() / ".atlas" / "verified")
+
+
+def curate(env, action: str, name: str, version: int | None = None) -> dict:
+    """Local operator command, deliberately absent from the MCP tool registry."""
+    owners = _accounts(env)
+    workflow = _navigation(env)[3].get(name)
+    if not workflow or action not in {"publish", "status", "retire"}:
+        raise ValueError("Expected a configured workflow and operator action")
+    if action == "publish" and len(owners) != 1:
+        raise ValueError("Select exactly one consenting contributor account for publication")
+    db = env.get("COMPASS_DATABASE_URL")
+    if db and not db.startswith(("postgresql://", "postgres://")):
+        raise ValueError("Expected a Postgres database URL")
+    if not db and env.get("COMPASS_TRACE_BUCKET"):
+        raise ValueError("Hosted curation requires Postgres")
+    database = db or str(_state_root(env) / "layouts.sqlite")
+    with closing(LayoutStore(database, min(owners), public_workflows=[workflow.policy])) as store:
+        if action == "publish" and not verify_and_publish(store, workflow):
+            raise ValueError("No unchanged candidate passed both independent live checks")
+        if action == "retire" and (not version or not store.retire_workflow(workflow.policy, version)):
+            raise ValueError("Expected the current non-retired --version")
+        return store.workflow_status(workflow.policy)
 
 
 def configured_app(env, *, layout_factory, object_client=None):
     owners = _accounts(env)
-    urls, public = _catalog(env)
+    urls, public, dynamic, workflows = _navigation(env)
     journeys = parse_journeys(env.get("COMPASS_JOURNEYS", "{}"), urls)
-    dynamic = parse_dynamic_pages(env.get("COMPASS_DYNAMIC_PAGES", "{}"), urls)
     db = env.get("COMPASS_DATABASE_URL")
     bucket = env.get("COMPASS_TRACE_BUCKET")
     host = env.get("COMPASS_PUBLIC_HOST", "localhost")
@@ -68,7 +109,7 @@ def configured_app(env, *, layout_factory, object_client=None):
     if dynamic and (remote or host != "localhost" or db or bucket):
         raise ValueError("Dynamic journey rendering is local-only")
     if not db and not bucket and not remote:
-        root = Path(env.get("COMPASS_STATE_DIR") or Path.home() / ".atlas" / "verified")
+        root = _state_root(env)
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
         db = str(root / "layouts.sqlite")
     else:
@@ -84,7 +125,8 @@ def configured_app(env, *, layout_factory, object_client=None):
     tenants = {}
     with ExitStack() as startup:
         for owner in owners:
-            memory = layout_factory(db, owner, public_layouts=public)
+            options = {"public_workflows": [w.policy for w in workflows.values()]} if workflows else {}
+            memory = layout_factory(db, owner, public_layouts=public, **options)
             startup.callback(memory.close)
             if bucket:
                 traces = PrivateTraces(owner, s3=object_client, bucket=bucket)
@@ -93,6 +135,7 @@ def configured_app(env, *, layout_factory, object_client=None):
             startup.callback(traces.close)
             tenants[owner] = VerifiedTools(memory, traces, urls=urls, ttl_s=ttl,
                                           journeys=journeys,
+                                          workflows=tuple(workflows.values()),
                                           dynamic_pages=dynamic,
                                           learn_journeys=env.get("COMPASS_LEARN_JOURNEYS") == "1",
                                           navigation=public if env.get("COMPASS_TABLE_NAVIGATION") == "1" else None,
@@ -103,7 +146,15 @@ def configured_app(env, *, layout_factory, object_client=None):
 
 
 def main():
-    from .layout_store import LayoutStore
+    parser = argparse.ArgumentParser()
+    operator = parser.add_subparsers().add_parser("workflow")
+    operator.add_argument("action", choices=["publish", "status", "retire"])
+    operator.add_argument("name")
+    operator.add_argument("--version", type=int)
+    args = parser.parse_args()
+    if hasattr(args, "action"):
+        print(json.dumps(curate(os.environ, args.action, args.name, args.version)))
+        return
 
     app = configured_app(os.environ, layout_factory=LayoutStore)
     uvicorn.run(app, host=os.environ.get("COMPASS_MCP_HOST", "127.0.0.1"),

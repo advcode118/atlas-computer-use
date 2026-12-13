@@ -461,6 +461,10 @@ def trace_route(route: RouteGoal, marks: tuple[str, ...], urls: frozenset[str], 
                     links = targets
             if expected is None:
                 chosen = _next_link(links, route.heading) if discover else None
+                if discover and not chosen and cap and not any(link.slot for link in links):
+                    directories = [link for link in links if cap.directory_label(link.label)]
+                    if len(directories) == 1:
+                        chosen = directories[0]
                 if not chosen:
                     if backup and not replaced and not links and not extra and i == len(marks):
                         # Only after a stable dead end. Reopen the parent and

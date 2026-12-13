@@ -69,6 +69,11 @@ class Capability:
                 return "{subject}" + suffix
         return None
 
+    def directory_label(self, label: str) -> bool:
+        """A category noun can guide discovery, but can never identify the destination."""
+        words = re.findall(r"[a-z]+", label.casefold())
+        return bool(words and words[-1] in _FAMILIES.get(self.kind, ()))
+
 
 def _bind(start: str, urls: frozenset[str], kind: str, subject: str) -> Capability | str | None:
     origin = urlsplit(start)[:2]
