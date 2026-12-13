@@ -9,7 +9,7 @@ import time
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from .capabilities import Capability
+from .capabilities import Capability, opens_documentation as opens_documentation
 from .connector import _blocked_control, _blocked_url
 from .pageweb import BrowserThread, Web
 from .volatility import volatility
@@ -492,12 +492,6 @@ def _next_link(links: list[Link], heading: str) -> Link | None:
     if ranked and (len(ranked) == 1 or ranked[0][0] > ranked[1][0]):
         return ranked[0][1]
     return None
-
-
-def opens_documentation(task: str) -> bool:
-    """Only opening a named manual can be satisfied by heading evidence alone."""
-    return bool(re.fullmatch(r"(?:please )?open (?:the )?(?:documentation|docs|manual) for [\w .-]+",
-                             " ".join(task.split()), re.I | re.ASCII))
 
 
 def _target_heading(tab, capability: Capability) -> str | None:

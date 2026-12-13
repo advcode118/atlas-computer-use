@@ -1662,6 +1662,22 @@ def test_open_docs_proves_heading_not_a_truncated_manual():
         browser.close()
 
 
+def test_manual_title_words_and_punctuation_remain_part_of_the_live_identity():
+    with local_journey() as (catalog, _, pages, _), sync_playwright() as pw:
+        start = min(catalog, key=len)
+        browser = pw.chromium.launch()
+        with discovery_tools(start) as tools:
+            for name in ("Setup Reference", "Editor Documentation", "Build & Deploy", "Start Here!"):
+                task = f"Open documentation for {name}"
+                pages["/"] = f'<title>Product manual</title><a href="/chapter">{name}</a>'
+                pages["/chapter"] = f"<h1>{name}</h1>" + "x" * 9000
+                result = tools.run_in_browser(browser, task, start, browse=lambda *_: {}, choose_link=lambda *_: None)
+                assert result["scope"] == "heading" and result["untrusted_text"] == name
+                pages["/chapter"] = f"<h1>{name[:-1]}</h1>{name}"
+                assert tools.run_in_browser(browser, task, start, browse=lambda *_: "fallback") == "fallback"
+        browser.close()
+
+
 def test_named_manual_with_opaque_slug_never_transfers_or_uses_partial_evidence():
     with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
         start = min(catalog, key=len)

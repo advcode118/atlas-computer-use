@@ -11,6 +11,8 @@ from .volatility import volatility
 
 _PACKAGE = r"[a-z0-9](?:[a-z0-9._-]{0,78}[a-z0-9])?"
 _SUBJECT = r"[a-z0-9][a-z0-9 _.-]{0,78}[a-z0-9]|[a-z0-9]"
+_MANUAL_TITLE = r"[a-z0-9](?:[a-z0-9 _.-]| & ){0,78}[a-z0-9]!?|[a-z0-9]!?"
+_OPEN_MANUAL = re.compile(rf"(?:please )?open (?:the )?(?:documentation|docs|manual) for ({_MANUAL_TITLE})", re.I | re.ASCII)
 _QUALIFIER = r"(?:latest|current|newest)(?: stable)?"
 _RELEASE = rf"(?:(?:{_QUALIFIER}|stable) )?(?:version|release)s?"
 _FAMILIES = {
@@ -36,6 +38,11 @@ def _slug(text: str) -> str:
 
 def _clean_heading(text: str) -> str:
     return re.sub(r"\s*¶$", "", " ".join(text.split())).strip()
+
+
+def opens_documentation(task: str) -> bool:
+    """Only explicit navigation to a named manual can use heading-only proof."""
+    return bool(_OPEN_MANUAL.fullmatch(" ".join(task.split())))
 
 
 def _match_segment(segment: str, subject: str) -> str | None:
@@ -94,6 +101,9 @@ class Capability:
             return _slug(label) == _slug(self.subject)
         cleaned = _clean_heading(label)
         if self.kind == "docs":
+            # A literal title can itself end in "Reference" or "Documentation".
+            if cleaned.casefold() == self.subject.casefold():
+                return True
             cleaned = re.sub(r" (?:documentation|docs|manual|reference)$", "", cleaned, flags=re.I)
             cleaned = re.sub(r"^(?:module|crate|package) ", "", cleaned, flags=re.I)
             sep = re.match(r"^(.+?)\s+[—–-]\s+.+$", cleaned)
@@ -182,6 +192,8 @@ def task_intent(task: str, start: str) -> tuple[str, str] | None:
     if not 1 <= len(task) <= 500 or external_commit_intent(task):
         return None
     text = " ".join(task.split()).rstrip("?.")
+    if manual := _OPEN_MANUAL.fullmatch(text):
+        return "docs", manual[1]
     goal = _PREFIX.sub("", text, count=1)
     if goal.casefold().endswith(" on pypi"):
         if urlsplit(start).hostname != "pypi.org":
