@@ -387,6 +387,18 @@ class LayoutStore:
         with self._lock, self._transaction():
             return self._current_choices("guided:" + key, _now())
 
+    def familiar_links(self, prefix: tuple[str, ...]) -> set[str]:
+        """Hints only: exact destination and label fingerprints from fresh private walks."""
+        with self._lock, self._transaction():
+            rows = self._execute(
+                """SELECT choices FROM compass_journeys
+                   WHERE owner = ? AND route_digest LIKE 'guided:%' AND fresh_until > ?
+                   ORDER BY fresh_until DESC LIMIT 128""", (self._owner, _now()),
+            ).fetchall()
+        depth = len(prefix)
+        return {path[depth] for row in rows if len(path := tuple(json.loads(row["choices"]))) > depth
+                and path[:depth] == prefix}
+
     def _current_choices(self, key: str, now: float) -> tuple | None:
         row = self._execute(
             "SELECT choices FROM compass_journeys WHERE owner = ? AND route_digest = ? AND fresh_until > ?",

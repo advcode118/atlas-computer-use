@@ -130,7 +130,13 @@ def _render(tab, web: Web, url: str, source: tuple[bytes, str], spec: DynamicPag
         page.on("pageerror", lambda _: failed.append("error"))
         page.goto(url, wait_until="load", timeout=web._left(12) * 1000)
         ready = page.get_by_role("heading", name=spec.ready_heading, exact=True)
-        ready.wait_for(state="visible", timeout=web._left(3) * 1000)
+        # Wake on a rendered frame instead of locator backoff. The actual
+        # accessibility and visibility checks still happen on both documents.
+        page.wait_for_function("""name => [...document.querySelectorAll('h1,h2,h3,h4,h5,h6,[role]')]
+            .some(el => el.innerText?.trim().split(/\\s+/).join(' ') === name && el.getClientRects().length)""",
+            arg=spec.ready_heading, timeout=web._left(3) * 1000)
+        if not ready.is_visible() or ready.inner_text().split() != spec.ready_heading.split():
+            return None
         snapshot = page.content()
         page.wait_for_timeout(200)
         if (failed or page.url != url or len(context.pages) != 1 or not ready.is_visible()
@@ -142,7 +148,15 @@ def _render(tab, web: Web, url: str, source: tuple[bytes, str], spec: DynamicPag
         context.close()
 
 
-def _document(tab, web: Web, url: str, dynamic: DynamicPage | None = None) -> str | None:
+@dataclass(frozen=True)
+class _Document:
+    text: str
+    anchors: list[tuple[str, str]]
+    possible_heading: bool
+    too_many: bool
+
+
+def _document(tab, web: Web, url: str, dynamic: DynamicPage | None = None) -> _Document | None:
     source = _fetch(tab, web, url, {"text/html"})
     if source is None:
         return None
@@ -174,21 +188,27 @@ def _document(tab, web: Web, url: str, dynamic: DynamicPage | None = None) -> st
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         const parts = [];
         while (walker.nextNode()) parts.push(walker.currentNode.data);
-        return [document.title, document.body.innerText, parts.join(' ')];
+        const tooMany = document.querySelectorAll('a').length > 100;
+        const anchors = tooMany ? [] : [...document.querySelectorAll('a[href]:not([download])')]
+            .filter(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 &&
+                el.checkVisibility({opacityProperty: true, visibilityProperty: true}))
+            .map(el => [el.href, el.innerText]);
+        const possibleHeading = !!document.querySelector('h1,h2,h3,h4,h5,h6,[role]');
+        return [[document.title, document.body.innerText, parts.join(' ')], anchors, possibleHeading, tooMany];
     }""")
-    if not sample or volatility(url, "\n".join(sample)) == "high":
+    if not sample or volatility(url, "\n".join(sample[0])) == "high":
         return None
-    text = sample[1]
+    text = sample[0][1]
     if dynamic:
         ready = tab.get_by_role("heading", name=dynamic.ready_heading, exact=True)
         if text != live_text or ready.count() != 1 or not ready.is_visible():
             return None
-    return text
+    return _Document(text, *sample[1:])
 
 
 def _step(tab, web: Web, journey: Journey, index: int, dynamic: DynamicPage | None = None) -> tuple[int, str] | None:
-    text = _document(tab, web, journey.routes[index], dynamic)
-    if text is None:
+    doc = _document(tab, web, journey.routes[index], dynamic)
+    if doc is None:
         return None
     last = index == len(journey.routes) - 1
     role = "heading" if last else "link"
@@ -203,7 +223,7 @@ def _step(tab, web: Web, journey: Journey, index: int, dynamic: DynamicPage | No
         target = element.evaluate("""el => el.matches('a[href]:not([download])') ? el.href : null""")
         if target != journey.routes[index + 1]:
             return None
-    return choice, text if last else ""
+    return choice, doc.text if last else ""
 
 
 _spare = threading.local()
@@ -297,16 +317,13 @@ class Link:
         return _digest(self.url) + _digest("link\0" + self.label)
 
 
-def _links(tab, urls: frozenset[str], seen: set[str], expected: str | None) -> list[Link]:
-    # Batch the menu read. Recheck a shortlisted link against the complete
-    # accessibility role, including duplicates outside the allowed URL list.
-    candidates = tab.get_by_role("link").evaluate_all("""links => links.length > 100 ? [] : links
-        .filter(el => el.matches('a[href]:not([download])') &&
-            el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 &&
-            el.checkVisibility({opacityProperty: true, visibilityProperty: true}))
-        .map(el => [el.href, el.innerText])""")
+def _links(tab, doc: _Document, urls: frozenset[str], seen: set[str], expected: str | None) -> list[Link]:
+    # The document snapshot only shortlists candidates. Rebind each exact
+    # name against the complete accessibility role, including off-catalog links.
     links = []
-    for url, text in candidates:
+    for url, text in doc.anchors:
+        if not isinstance(url, str) or not isinstance(text, str):
+            continue
         label = " ".join(text.split())
         if not label or len(label) > 100 or url not in urls or url in seen:
             continue
@@ -317,7 +334,13 @@ def _links(tab, urls: frozenset[str], seen: set[str], expected: str | None) -> l
                 or volatility(url) == "high" or _blocked_url(url) or _blocked_control(label)):
             continue
         named = tab.get_by_role("link", name=label, exact=True)
-        if named.evaluate_all("els => els.length === 1 ? [els[0].href, els[0].innerText] : null") == [url, text]:
+        binding = named.evaluate_all("""els => {
+            if (els.length !== 1) return null;
+            const el = els[0], box = el.getBoundingClientRect();
+            return el.matches('a[href]:not([download])') && box.width && box.height &&
+                el.checkVisibility({opacityProperty: true, visibilityProperty: true}) ? [el.href, el.innerText] : null;
+        }""")
+        if binding == [url, text]:
             links.append(link)
     return links
 
@@ -328,41 +351,95 @@ class Visit:
     text: str | None = None
     links: tuple[Link, ...] = ()
     changed: int | None = None
+    extra: tuple[str, ...] = ()
+    parent: tuple[Link, ...] = ()
+    parent_url: str = ""
+    replaced: bool = False
+
+
+def _next_link(links: list[Link], heading: str) -> Link | None:
+    """Shortlist a route, not an answer. Never break a tie by DOM order."""
+    if len(links) == 1:
+        return links[0]
+    words = set(re.findall(r"[^\W\d_]{4,}", heading.casefold()))
+    ranked = []
+    for link in links:
+        if link.label == heading:
+            return link
+        overlap = words.intersection(re.findall(r"[^\W\d_]+", link.label.casefold()))
+        if overlap:
+            ranked.append((sum(map(len, overlap)), link))
+    ranked.sort(key=lambda pair: pair[0], reverse=True)
+    if ranked and (len(ranked) == 1 or ranked[0][0] > ranked[1][0]):
+        return ranked[0][1]
+    return None
 
 
 def trace_route(route: RouteGoal, marks: tuple[str, ...], urls: frozenset[str], *, allow_local: bool,
-                dynamic: dict[str, DynamicPage] | None = None) -> Visit | None:
+                dynamic: dict[str, DynamicPage] | None = None, discover: bool = False,
+                siblings: bool = False, backup: str | None = None) -> Visit | None:
     """Reopen the whole prefix, including the link just chosen, before going any further."""
     def inspect(tab, web):
         url = route.start
         seen = set()
-        for i in range(len(marks) + 1):
+        extra = []
+        parent = ()
+        parent_url = ""
+        replaced = False
+        i = 0
+        path = list(marks)
+        while i <= 4:
             seen.add(url)
-            text = _document(tab, web, url, (dynamic or {}).get(url))
-            if text is None:
+            doc = _document(tab, web, url, (dynamic or {}).get(url))
+            if doc is None:
                 return None
             headings = tab.get_by_role("heading", name=route.heading, exact=True).evaluate_all(
                 """els => els.map(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 &&
                     el.checkVisibility({opacityProperty: true, visibilityProperty: true}) ? el.innerText : '')"""
-            )
+            ) if doc.possible_heading else []
             if headings:
-                if i != len(marks) or len(headings) != 1 or " ".join(headings[0].split()) != route.heading:
+                if i < len(marks) or len(headings) != 1 or " ".join(headings[0].split()) != route.heading:
                     return None
-                return Visit(url, text)
-            if i == 4 or tab.locator("a").count() > 100:
+                return Visit(url, doc.text, extra=tuple(extra), replaced=replaced)
+            if i == 4 or doc.too_many:
                 return None
-            links = _links(tab, urls, seen, marks[i] if i < len(marks) else None)
-            if i == len(marks):
-                return Visit(url, links=tuple(links))
-            matched = [link for link in links if link.mark == marks[i]]
+            expected = path[i] if i < len(path) else None
+            # A guided choice may need the other live siblings if it ends at
+            # a dead end. Saved paths still bind only their own landmark.
+            links = _links(tab, doc, urls, seen, None if siblings and i == len(marks) - 1 else expected)
+            if expected is None:
+                chosen = _next_link(links, route.heading) if discover else None
+                if not chosen:
+                    if backup and not replaced and not links and not extra and i == len(marks):
+                        # Only after a stable dead end. Reopen the parent and
+                        # rebind the caller's exact second choice before use.
+                        if not any(link.mark == backup and link.url != url for link in parent):
+                            return None
+                        replaced = True
+                        path[-1] = backup
+                        url = parent_url
+                        i -= 1
+                        continue
+                    return Visit(url, links=tuple(links), extra=tuple(extra), parent=parent, parent_url=parent_url,
+                                 replaced=replaced)
+                extra.append(chosen.mark)
+                parent, parent_url = tuple(links), url
+                url = chosen.url
+                i += 1
+                continue
+            matched = [link for link in links if link.mark == expected]
             if len(matched) != 1:
+                if replaced:
+                    return None
                 # An agent may confirm one renamed link to the same target.
                 # Never repoint an existing label to a new destination.
                 same = [link for link in links if link.mark[:64] == marks[i][:64]]
                 if len(same) == 1 and not any(link.mark[64:] == marks[i][64:] for link in links):
                     return Visit(url, links=tuple(same), changed=i)
                 return None
+            parent, parent_url = tuple(links), url
             url = matched[0].url
+            i += 1
         return None
 
     return _browse(route.start, allow_local, inspect)

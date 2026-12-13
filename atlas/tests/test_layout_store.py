@@ -109,6 +109,27 @@ def test_sqlite_persists_across_close_and_reopen(tmp_path):
     reopened.close()
 
 
+def test_familiar_links_require_fresh_private_prefix_and_follow_replacements(tmp_path, clock):
+    db = str(tmp_path / "paths.sqlite")
+    a, b, c = ("a" * 128, "b" * 128, "c" * 128)
+    first = LayoutStore(db, "first")
+    second = LayoutStore(db, "second")
+    try:
+        assert first.remember_path("1" * 64, None, (a, b))
+        assert first.remember_path("2" * 64, None, (a, c))
+        assert first.remember_journey("3" * 64, None, (0, 1))
+        assert first.familiar_links(()) == {a}
+        assert first.familiar_links((a,)) == {b, c}
+        assert not second.familiar_links((a,)) and not first.familiar_links((c,))
+        assert first.remember_path("1" * 64, (a, b), (a, c))
+        assert first.familiar_links((a,)) == {c}
+        clock[0] += LAYOUT_TTL_SECONDS
+        assert not first.familiar_links(()) and not first.familiar_links((a,))
+    finally:
+        first.close()
+        second.close()
+
+
 def test_ttl_expiry_marks_stale_and_stops_lookup(tmp_path, clock):
     store = LayoutStore(str(tmp_path / "layouts.db"), "tenant-a")
     store.learn(URL, "price", HEADERS)

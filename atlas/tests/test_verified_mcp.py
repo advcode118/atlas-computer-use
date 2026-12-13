@@ -215,6 +215,114 @@ def test_guided_learning_is_private_and_rechecks_before_following(tmp_path):
             bob.close()
 
 
+def test_script_first_walks_unique_cold_steps_but_never_guesses_through_drift():
+    with local_journey() as (urls, _, pages, requests):
+        start = min(urls, key=len)
+        owner = tenant_id("cold")
+        tools = VerifiedTools(LayoutStore(":memory:", owner), PrivateTraces(owner, local=MemoryStore(":memory:")),
+                              urls=urls | {start + "other"}, allow_local=True, learn_journeys=True)
+        key = RouteGoal(start, "Products").key
+        try:
+            pages["/"] = '<a href="/other">Archive</a><a href="/shop">Products catalog</a>'
+            pages["/other"] = "<h1>Other</h1>"
+            result = tools.navigate_to(start, "Products", script_first=True)
+            assert result["navigation"] == "learned" and result["steps"] == 3
+            assert requests == ["/", "/shop", "/list"]
+            saved = tools.layouts.learned_path(key)
+            assert saved and len(saved) == 2
+            pages["/"] = '<a href="/other">Products catalog</a>'
+            requests.clear()
+            assert tools.navigate_to(start, "Products", script_first=True)["status"] == "unsure"
+            assert requests == ["/"] and tools.layouts.learned_path(key) == saved
+            pages["/"] = '<a href="/other">Sales archive</a><a href="/shop">Sales catalog</a>'
+            requests.clear()
+            assert tools.navigate_to(start, "Sales", script_first=True)["status"] == "choose"
+            assert requests == ["/"] and tools.layouts.learned_path(RouteGoal(start, "Sales").key) is None
+            pages["/"] = '<a href="/shop">Sales</a>'
+            pages["/shop"] = "Your feed" + pages["/shop"]
+            requests.clear()
+            assert tools.navigate_to(start, "Sales", script_first=True)["status"] == "unsure"
+            assert requests == ["/", "/shop"]
+        finally:
+            tools.close()
+
+
+def test_cold_backup_needs_stable_leaf_and_unique_live_sibling():
+    with local_journey() as (urls, _, pages, requests):
+        start = min(urls, key=len)
+        owner = tenant_id("backup")
+        tools = VerifiedTools(LayoutStore(":memory:", owner), PrivateTraces(owner, local=MemoryStore(":memory:")),
+                              urls=urls, allow_local=True, learn_journeys=True)
+        pages["/"] = '<a href="/shop">Shop</a><a href="/list">Catalog</a>'
+        pages["/shop"] = "<h1>Other</h1>"
+
+        def begin():
+            menu = tools.navigate_to(start, "Products", script_first=True)
+            return menu["journey_id"], *(item["ref"] for item in menu["links"])
+
+        try:
+            sid, first, backup = begin()
+            assert tools.follow_link(sid, first, first)["status"] == "unsure"
+            assert tools.follow_link(sid, first, backup)["status"] == "unsure"
+            trip = begin()
+            requests.clear()
+            pages["/shop"] = "Your feed"
+            assert tools.follow_link(*trip)["status"] == "unsure" and requests == ["/", "/shop"]
+            pages["/shop"] = "<h1>Other</h1>"
+            trip = begin()
+            pages["/"] += '<a href="/list">Catalog</a>'
+            requests.clear()
+            assert tools.follow_link(*trip)["status"] == "unsure" and "/list" not in requests
+            assert tools.layouts.learned_path(RouteGoal(start, "Products").key) is None
+            pages["/"] = '<a href="/shop">Shop</a><a href="/list">Catalog</a>'
+            assert tools.follow_link(*begin())["navigation"] == "learned"
+            requests.clear()
+            assert tools.navigate_to(start, "Products")["navigation"] == "matched"
+            assert requests == ["/", "/list"]
+        finally:
+            tools.close()
+
+
+def test_guided_dead_end_allows_only_one_live_alternative_and_saves_only_success():
+    with local_journey() as (urls, _, pages, requests):
+        start = min(urls, key=len)
+        owner = tenant_id("repair")
+        tools = VerifiedTools(LayoutStore(":memory:", owner), PrivateTraces(owner, local=MemoryStore(":memory:")),
+                              urls=urls | {start + "wrong"}, allow_local=True, learn_journeys=True)
+        key = RouteGoal(start, "Products").key
+
+        def take(menu, label):
+            ref = next(link["ref"] for link in menu["links"] if link["label"] == label)
+            return tools.follow_link(menu["journey_id"], ref)
+
+        try:
+            pages["/"] = '<a href="/wrong">Other</a><a href="/shop">Shop</a><a href="/list">List</a>'
+            pages["/wrong"] = "<h1>Other</h1>"
+            pages["/shop"] = "<h1>Shop</h1>"
+            retry = take(tools.navigate_to(start, "Products"), "Other")
+            assert retry["navigation"] == "try_alternative"
+            assert [link["label"] for link in retry["links"]] == ["Shop", "List"]
+            assert take(retry, "Shop")["status"] == "unsure"
+            assert tools.layouts.learned_path(key) is None
+            retry = take(tools.navigate_to(start, "Products"), "Other")
+            pages["/"] = pages["/"].replace('/list', '/shop')
+            requests.clear()
+            assert take(retry, "List")["status"] == "unsure"
+            assert requests == ["/"] and tools.layouts.learned_path(key) is None
+            pages["/"] = '<a href="/wrong">Other</a><a href="/list">List</a>'
+            retry = take(tools.navigate_to(start, "Products"), "Other")
+            assert take(retry, "List")["navigation"] == "learned"
+            sibling = tools.navigate_to(start, "Unrelated")
+            assert [(link["label"], link["familiar"]) for link in sibling["links"]] == [("Other", False), ("List", True)]
+            requests.clear()
+            assert tools.navigate_to(start, "Products")["navigation"] == "matched"
+            assert requests == ["/", "/list"]
+            pages["/list"] = "<h1>Not products</h1>"
+            assert tools.navigate_to(start, "Products")["status"] == "unsure"
+        finally:
+            tools.close()
+
+
 def test_guided_choices_exclude_ambiguous_or_unapproved_targets_and_expire():
     with local_journey() as (urls, _, pages, requests):
         start = min(urls, key=len)
