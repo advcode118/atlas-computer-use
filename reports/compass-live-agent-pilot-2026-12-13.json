@@ -1,0 +1,174 @@
+{
+  "development_only": true,
+  "model": "Qwen3-1.7B-Q8_0",
+  "sites": [
+    "cairo_docs",
+    "python_stdlib_docs"
+  ],
+  "rows": [
+    {
+      "site": "cairo_docs",
+      "visit": 1,
+      "browser_use": {
+        "agent_steps": 2,
+        "fallback": false,
+        "handed_off_ms": 599.56,
+        "agent_status": "completed",
+        "ms": 28250.54,
+        "including_drain_ms": 28250.57,
+        "verified": 0,
+        "verification_ms": 0.0,
+        "requests": 1,
+        "documents": 1,
+        "calls": 2,
+        "tokens": 4126,
+        "outcome": "abstained"
+      },
+      "compass": {
+        "agent_steps": 2,
+        "fallback": true,
+        "handed_off_ms": 555.42,
+        "agent_status": "completed",
+        "ms": 7028.1,
+        "including_drain_ms": 7028.14,
+        "verified": 0,
+        "verification_ms": 0.0,
+        "requests": 1,
+        "documents": 1,
+        "calls": 2,
+        "tokens": 4111,
+        "outcome": "abstained"
+      }
+    },
+    {
+      "site": "cairo_docs",
+      "visit": 2,
+      "compass": {
+        "agent_steps": 2,
+        "fallback": true,
+        "handed_off_ms": 495.71,
+        "agent_status": "completed",
+        "ms": 5836.48,
+        "including_drain_ms": 5836.5,
+        "verified": 0,
+        "verification_ms": 0.0,
+        "requests": 1,
+        "documents": 1,
+        "calls": 2,
+        "tokens": 4095,
+        "outcome": "abstained"
+      },
+      "browser_use": {
+        "agent_steps": 2,
+        "fallback": false,
+        "handed_off_ms": 468.75,
+        "agent_status": "completed",
+        "ms": 5746.16,
+        "including_drain_ms": 5746.18,
+        "verified": 0,
+        "verification_ms": 0.0,
+        "requests": 1,
+        "documents": 1,
+        "calls": 2,
+        "tokens": 4095,
+        "outcome": "abstained"
+      }
+    },
+    {
+      "site": "python_stdlib_docs",
+      "visit": 1,
+      "browser_use": {
+        "agent_steps": 2,
+        "fallback": false,
+        "handed_off_ms": 180.26,
+        "agent_status": "completed",
+        "ms": 6887.86,
+        "including_drain_ms": 6887.89,
+        "verified": 0,
+        "verification_ms": 0.0,
+        "requests": 1,
+        "documents": 1,
+        "calls": 2,
+        "tokens": 4112,
+        "outcome": "abstained"
+      },
+      "compass": {
+        "agent_steps": 2,
+        "fallback": true,
+        "handed_off_ms": 88.77,
+        "agent_status": "completed",
+        "ms": 8174.7,
+        "including_drain_ms": 8174.72,
+        "verified": 0,
+        "verification_ms": 0.0,
+        "requests": 1,
+        "documents": 1,
+        "calls": 2,
+        "tokens": 4149,
+        "outcome": "abstained"
+      }
+    },
+    {
+      "site": "python_stdlib_docs",
+      "visit": 2,
+      "compass": {
+        "agent_steps": 2,
+        "fallback": true,
+        "handed_off_ms": 53.27,
+        "agent_status": "completed",
+        "ms": 6440.88,
+        "including_drain_ms": 6440.91,
+        "verified": 0,
+        "verification_ms": 0.0,
+        "requests": 1,
+        "documents": 1,
+        "calls": 2,
+        "tokens": 4116,
+        "outcome": "abstained"
+      },
+      "browser_use": {
+        "agent_steps": 2,
+        "fallback": false,
+        "handed_off_ms": 67.89,
+        "agent_status": "completed",
+        "ms": 7499.34,
+        "including_drain_ms": 7499.36,
+        "verified": 0,
+        "verification_ms": 0.0,
+        "requests": 1,
+        "documents": 1,
+        "calls": 2,
+        "tokens": 4131,
+        "outcome": "wrong"
+      }
+    }
+  ],
+  "mode": "Browser Use Agent, text only, same-tab anonymous public HTML, six steps",
+  "browser_use_version": "1.0.12",
+  "summary": {
+    "browser_use": {
+      "mean_ms": 12095.98,
+      "p90_ms": 28250.54,
+      "outcomes": {
+        "abstained": 3,
+        "wrong": 1
+      },
+      "calls": 8,
+      "tokens": 16464,
+      "documents": 4,
+      "verified": 0
+    },
+    "compass": {
+      "mean_ms": 6870.04,
+      "p90_ms": 8174.7,
+      "outcomes": {
+        "abstained": 4
+      },
+      "calls": 8,
+      "tokens": 16471,
+      "documents": 4,
+      "verified": 0
+    },
+    "paired_fresh": 0
+  }
+}
