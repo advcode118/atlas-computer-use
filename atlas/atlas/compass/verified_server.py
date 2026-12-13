@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 import uvicorn
 
 from .connector import _blocked_url
+from .journeys import parse_journeys
 from .memory_store import MemoryStore
 from .private_traces import PrivateTraces
 from .verified_mcp import VerifiedTools, build_verified_app, tenant_id
@@ -56,6 +57,7 @@ def _catalog(env):
 def configured_app(env, *, layout_factory, object_client=None):
     owners = _accounts(env)
     urls, public = _catalog(env)
+    journeys = parse_journeys(env.get("COMPASS_JOURNEYS", "{}"), urls)
     db = env.get("COMPASS_DATABASE_URL")
     bucket = env.get("COMPASS_TRACE_BUCKET")
     host = env.get("COMPASS_PUBLIC_HOST", "localhost")
@@ -87,6 +89,7 @@ def configured_app(env, *, layout_factory, object_client=None):
                 traces = PrivateTraces(owner, local=MemoryStore(root / "receipts.sqlite"))
             startup.callback(traces.close)
             tenants[owner] = VerifiedTools(memory, traces, urls=urls, ttl_s=ttl,
+                                          journeys=journeys,
                                           navigation=public if env.get("COMPASS_TABLE_NAVIGATION") == "1" else None,
                                           replay=env.get("ATLAS_PILOT_TABLE_REPLAY") == "1")
         app = build_verified_app(tenants, host=host, per_minute=int(env.get("COMPASS_MCP_RATE_PER_MIN", "60")))

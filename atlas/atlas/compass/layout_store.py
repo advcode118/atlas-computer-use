@@ -130,6 +130,13 @@ _PRIVATE_HOST_SUFFIXES = (
 )
 
 _SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS compass_journeys (
+  owner TEXT NOT NULL,
+  route_digest TEXT NOT NULL,
+  choices TEXT NOT NULL,
+  fresh_until DOUBLE PRECISION NOT NULL,
+  PRIMARY KEY (owner, route_digest)
+);
 CREATE TABLE IF NOT EXISTS compass_layout_versions (
   scope TEXT NOT NULL,
   owner TEXT NOT NULL,
@@ -366,6 +373,35 @@ class LayoutStore:
         except Exception:
             self._backend.close()
             raise
+
+    def journey_choices(self, key: str) -> tuple[int, ...] | None:
+        """Tenant-local indices into the operator's approved link and heading labels."""
+        with self._lock, self._transaction():
+            return self._current_choices(key, _now())
+
+    def _current_choices(self, key: str, now: float) -> tuple[int, ...] | None:
+        row = self._execute(
+            "SELECT choices FROM compass_journeys WHERE owner = ? AND route_digest = ? AND fresh_until > ?",
+            (self._owner, key, now),
+        ).fetchone()
+        return tuple(json.loads(row["choices"])) if row else None
+
+    def remember_journey(self, key: str, prior: tuple[int, ...] | None, choices: tuple[int, ...]) -> bool:
+        if (not re.fullmatch(r"[0-9a-f]{64}", key) or not 2 <= len(choices) <= 5
+                or any(type(i) is not int or not 0 <= i < 4 for i in choices)):
+            raise ValueError("Expected a journey digest and approved label indices")
+        with self._lock, self._transaction():
+            self._backend.lock_layout(key, self._owner)
+            now = _now()
+            if self._current_choices(key, now) != prior:
+                return False
+            self._execute(
+                """INSERT INTO compass_journeys (owner, route_digest, choices, fresh_until) VALUES (?, ?, ?, ?)
+                   ON CONFLICT (owner, route_digest) DO UPDATE SET
+                   choices = excluded.choices, fresh_until = excluded.fresh_until""",
+                (self._owner, key, json.dumps(choices), now + LAYOUT_TTL_SECONDS),
+            )
+            return True
 
     def lookup(self, url: str, field: str) -> tuple[str, ...] | None:
         """Return fresh active headers for an exact URL and field, or ``None``.

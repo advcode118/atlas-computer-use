@@ -18,6 +18,7 @@ from starlette.routing import Mount, Route
 from . import table_evidence
 from .connector import _blocked_url
 from .connector_server import RateLimiter, _http
+from .journeys import Journey, walk
 from .private_traces import PrivateTraces
 from .rendered_table import open_table_page
 from .safety import external_commit_intent
@@ -27,6 +28,8 @@ from .volatility import table_drift, volatility
 
 
 class LayoutMemory(Protocol):
+    def journey_choices(self, key: str) -> tuple[int, ...] | None: ...
+    def remember_journey(self, key: str, prior: tuple[int, ...] | None, choices: tuple[int, ...]) -> bool: ...
     def lookup(self, url: str, field: str) -> tuple[str, ...] | None: ...
     def learn(self, url: str, field: str, headers: tuple[str, ...]) -> None: ...
     def record_check(self, url: str, field: str, headers: tuple[str, ...], ok: bool) -> None: ...
@@ -43,11 +46,13 @@ class VerifiedTools:
 
     def __init__(self, layouts: LayoutMemory, traces: PrivateTraces, *, urls: frozenset[str],
                  replay: bool = False, ttl_s: float = 120, allow_local: bool = False,
-                 navigation: dict[str, tuple[str, ...]] | None = None):
+                 navigation: dict[str, tuple[str, ...]] | None = None,
+                 journeys: dict[str, Journey] | None = None):
         self.layouts, self.traces = layouts, traces
         self.urls, self.ttl_s = urls, ttl_s
         self.replay = table_evidence.RENDERED_PROOF_APPROVED and replay
         self.allow_local = allow_local
+        self.journeys = journeys or {}
         self.navigation = {url: labels for url, labels in (navigation or {}).items()
                            if self._allowed(url) and volatility(url) != "high"}
         self.sessions: dict[str, tuple[str, float, str]] = {}
@@ -149,6 +154,24 @@ class VerifiedTools:
             return unsure("Map unavailable.")
         return self.layouts.site_map(url)
 
+    def navigate_journey(self, name: str) -> dict[str, Any]:
+        """Follow a named read-only journey. Returns untrusted final page text, not an answer."""
+        journey = self.journeys.get(name)
+        if not journey or not all(self._allowed(url) and volatility(url) != "high" for url in journey.routes):
+            return unsure("No approved journey.")
+        prior = self.layouts.journey_choices(journey.key)
+        result = walk(journey, prior, allow_local=self.allow_local)
+        if result is None:
+            return unsure("Journey landmarks unavailable or changed.")
+        choices, text = result
+        if choices != prior and not self.layouts.remember_journey(journey.key, prior, choices):
+            return unsure("Journey changed during the visit.")
+        if text is None:
+            return unsure("One approved landmark changed; verify on a fresh visit.")
+        return {"status": "observation", "url": journey.routes[-1],
+                "navigation": "matched" if prior else "learned", "steps": len(choices),
+                "untrusted_text": text[:3000], "truncated": len(text) > 3000}
+
     def navigate_table(self, field: str, url: str = "") -> dict[str, Any]:
         """Open a public table by column label. Supply its URL first; omit only for a unique learned route.
         Returns an untrusted live observation, never an answer. Browse normally on unsure.
@@ -238,6 +261,8 @@ class VerifiedTools:
             server.add_tool(self.guarded(fn), structured_output=True)
         if self.navigation:
             server.add_tool(self.guarded(self.navigate_table), structured_output=True)
+        if self.journeys:
+            server.add_tool(self.guarded(self.navigate_journey), structured_output=True)
         security = TransportSecuritySettings(allowed_hosts=[host, "localhost:*", "127.0.0.1:*"],
                                              allowed_origins=["http://localhost:*", "http://127.0.0.1:*"])
         return server.streamable_http_app(json_response=True, stateless_http=True,

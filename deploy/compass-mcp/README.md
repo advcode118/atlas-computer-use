@@ -66,6 +66,29 @@ verified answer. Only an independent match can share the layout. A changed
 layout with the same key and field must match an updated catalog and be checked
 again on a new visit. On `unsure` or truncation, use normal browsing.
 
+### Multi-page journeys (local only)
+
+Set `COMPASS_JOURNEYS` to a JSON object to expose `navigate_journey`. Every
+URL must also appear in `COMPASS_CATALOG` (use `null` for non-table pages).
+For example, on an approved static site:
+
+```json
+{"shop":[
+  {"url":"https://example.org/","link":["Store"]},
+  {"url":"https://example.org/shop","link":["Catalog","Browse"]},
+  {"url":"https://example.org/items","heading":["Products"]}
+]}
+```
+
+Call `navigate_journey` with `{"name":"shop"}`. Each of the 2-5 same-origin
+pages is fetched afresh. The client cannot supply a destination. A unique
+visible link must match an approved label and the next exact URL. The last
+page needs a unique matching heading. No scripts, external stylesheets,
+redirects or form actions are supported. The result is untrusted text, not
+an answer. A change to an approved alternative updates only that step and
+returns `unsure`; retry once on a fresh visit. Otherwise browse normally.
+Only a route digest and label indices persist per tenant for up to 30 days.
+
 ## Fly (blocked; do not deploy)
 
 Use one machine and process initially. Before horizontal scaling, move process-local

@@ -1,5 +1,6 @@
 """Exercise real streamable HTTP, fresh Chromium contexts and tenant-scoped receipts on loopback."""
 import asyncio
+import json
 import secrets
 import socket
 import threading
@@ -15,6 +16,7 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from render_fixture import render_fixture
 
+from atlas.compass.journeys import parse_journeys
 from atlas.compass.layout_store import LayoutStore
 from atlas.compass.memory_store import MemoryStore
 from atlas.compass.private_traces import PrivateTraces
@@ -95,6 +97,121 @@ def serving(app):
         finally:
             server.should_exit = True
             thread.join(timeout=5)
+
+
+@contextmanager
+def local_journey():
+    requests = []
+    pages = {"/": '<a href="/shop">Store</a>', "/shop": '<a href="/list">Catalog</a>',
+             "/list": "<h1>Products</h1><p>Widget $10</p>"}
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            requests.append(self.path)
+            if self.path not in pages:
+                self.send_error(404)
+                return
+            if pages[self.path] == "redirect":
+                self.send_response(302)
+                self.send_header("Location", "/other")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(pages[self.path].encode())
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            base = f"http://127.0.0.1:{server.server_port}"
+            urls = frozenset(base + path for path in pages)
+            raw = json.dumps({"shop": [{"url": base + "/", "link": ["Store"]},
+                                       {"url": base + "/shop", "link": ["Catalog", "Browse"]},
+                                       {"url": base + "/list", "heading": ["Products"]}]})
+            yield urls, parse_journeys(raw, urls), pages, requests
+        finally:
+            server.shutdown()
+            thread.join(timeout=3)
+
+
+def test_journey_mcp_repairs_only_one_step_and_requires_a_new_visit(tmp_path):
+    token = secrets.token_urlsafe(32)
+    owner = tenant_id(token)
+    database = str(tmp_path / "navigation.sqlite")
+    with local_journey() as (urls, journeys, pages, requests):
+        tools = VerifiedTools(LayoutStore(database, owner), PrivateTraces(owner, local=MemoryStore(":memory:")),
+                              urls=urls, journeys=journeys, allow_local=True)
+
+        async def journey(endpoint):
+            async with httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}) as http:
+                async with Client(streamable_http_client(endpoint, http_client=http), cache=None) as client:
+                    async def visit():
+                        reply = await client.call_tool("navigate_journey", {"name": "shop"})
+                        assert not reply.is_error
+                        return reply.structured_content
+
+                    cold = await visit()
+                    assert cold["navigation"] == "learned" and "$10" in cold["untrusted_text"]
+                    pages["/shop"] = '<a href="/list">Browse</a>'
+                    requests.clear()
+                    repair = await visit()
+                    assert repair["status"] == "unsure" and "untrusted_text" not in repair
+                    assert requests == ["/", "/shop"]
+                    pages["/list"] = "<h1>Products</h1><p>Widget $99</p>"
+                    warm = await visit()
+                    assert warm["navigation"] == "matched" and "$99" in warm["untrusted_text"]
+                    assert "$10" not in str(warm) and "answer" not in warm and tools.answers == 0
+
+        with serving(build_verified_app({owner: tools})) as endpoint:
+            asyncio.run(journey(endpoint))
+        key = journeys["shop"].key
+        first, second = LayoutStore(database, owner), LayoutStore(database, tenant_id("second"))
+        try:
+            assert first.journey_choices(key) == (0, 1, 0) and second.journey_choices(key) is None
+            assert not first.remember_journey(key, (0, 0, 0), (0, 0, 1))
+            assert first.journey_choices(key) == (0, 1, 0)
+        finally:
+            first.close()
+            second.close()
+        assert b"Widget" not in (tmp_path / "navigation.sqlite").read_bytes()
+
+
+def test_journey_drift_stops_before_following_an_unproved_link():
+    owner = tenant_id("first")
+    with local_journey() as (urls, journeys, pages, requests):
+        tools = VerifiedTools(LayoutStore(":memory:", owner), PrivateTraces(owner, local=MemoryStore(":memory:")),
+                              urls=urls, journeys=journeys, allow_local=True)
+        try:
+            assert tools.navigate_journey("unknown")["status"] == "unsure" and not requests
+            assert tools.navigate_journey("shop")["status"] == "observation"
+            link = pages["/shop"]
+            for replacement in (link * 2, link + link.replace("Catalog", "Browse"),
+                                link.replace("/list", "/other"), link.replace("Catalog", "Other"),
+                                "Recommended for you" + link, f"<div hidden>{link}</div>", "redirect"):
+                pages["/shop"] = replacement
+                requests.clear()
+                assert tools.navigate_journey("shop")["status"] == "unsure"
+                assert requests == ["/", "/shop"]
+            pages["/shop"] = link
+            pages["/list"] = "<h1>Archived products</h1>Widget $10"
+            assert tools.navigate_journey("shop")["status"] == "unsure"
+            assert tools.layouts.journey_choices(journeys["shop"].key) == (0, 0, 0)
+        finally:
+            tools.close()
+
+
+def test_journey_approval_requires_stable_same_origin_catalog_links():
+    first = "https://example.org/"
+    for last, label in (("https://other.org/items", "Catalog"), (first + "feed", "Catalog"),
+                        (first + "items", "Buy now"), (first + "checkout", "Catalog"), (first, "Catalog")):
+        raw = json.dumps({"shop": [{"url": first, "link": [label]}, {"url": last, "heading": ["Items"]}]})
+        with pytest.raises(ValueError):
+            parse_journeys(raw, frozenset({first, last}))
 
 
 def test_navigation_over_http_observes_each_visit_without_answer_replay(tmp_path, catalog):
