@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import math
+import re
 import runpy
 import secrets
 import statistics
@@ -27,7 +28,7 @@ from playwright.async_api import async_playwright
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from atlas.compass.journey_client import navigate_or_browse  # noqa: E402
+from atlas.compass.journey_client import Compass, navigate_or_browse  # noqa: E402
 from atlas.compass.journeys import parse_dynamic_pages  # noqa: E402
 from atlas.compass.layout_store import LayoutStore  # noqa: E402
 from atlas.compass.memory_store import MemoryStore  # noqa: E402
@@ -50,6 +51,7 @@ class Task:
     heading: str
     end: str
     evidence: str | None
+    prompt: str | None = None
 
 
 def tasks(version):
@@ -207,9 +209,12 @@ async def measure(browser, client, tools, base, task, arm, agent, urls, site):
             tab = await context.new_page()
             tab.set_default_timeout(3000)
             await tab.goto(base + task.start)
-            heading = tab.get_by_role("heading", name=task.heading, exact=True)
+            if task.prompt and task.name == "release":
+                heading = tab.get_by_role("heading", name=re.compile(rf"^{re.escape(task.heading)} \d+(?:\.\d+)+$"))
+            else:
+                heading = tab.get_by_role("heading", name=task.heading, exact=True)
             if agent:
-                clicks = await browser_route(tab, agent, task.heading, heading, urls)
+                clicks = await browser_route(tab, agent, task.prompt or task.heading, heading, urls)
             else:
                 for label in task.links:
                     clicks += 1
@@ -228,7 +233,7 @@ async def measure(browser, client, tools, base, task, arm, agent, urls, site):
         decisions += 1
         if agent:
             pair = arm in ("cold", "compass") and len(links) == 2 and not repair
-            selected = await agent.select(task.heading, links, repair=repair, probe_pair=pair)
+            selected = await agent.select(task.prompt or task.heading, links, repair=repair, probe_pair=pair)
             if pair:
                 return selected["ref"], next(item["ref"] for item in links if item != selected)
             return selected["ref"] if selected else None
@@ -237,9 +242,14 @@ async def measure(browser, client, tools, base, task, arm, agent, urls, site):
 
     start = time.perf_counter()
     try:
-        result = (await browse() if arm == "browser" else
-                  await navigate_or_browse(client, base + task.start, task.heading, choose=choose, browse=browse,
-                                           script_first=arm in ("cold", "compass")))
+        if arm == "browser":
+            result = await browse()
+        elif task.prompt:
+            compass = Compass(client, choose=choose, browse=lambda *_: browse())
+            result = await compass.run(task.prompt, base + task.start)
+        else:
+            result = await navigate_or_browse(client, base + task.start, task.heading, choose=choose, browse=browse,
+                                              script_first=arm in ("cold", "compass"))
         text = result.get("untrusted_text")
         navigation = result.get("navigation")
         if "answer" in result:
@@ -261,9 +271,9 @@ async def measure(browser, client, tools, base, task, arm, agent, urls, site):
             "fallback_complete": fallback and completed, "fallback_ms": browser_ms if fallback else 0}
 
 
-def summarize(rows):
+def summarize(rows, arms=ARMS):
     summary = {}
-    for arm in ARMS:
+    for arm in arms:
         results = [row[arm] for row in rows]
         times = sorted(item["ms"] for item in results)
         summary[arm] = {
