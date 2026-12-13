@@ -29,7 +29,8 @@ ROOTS = {
     "pytest": "https://docs.pytest.org/en/stable/",
     "pip": "https://pip.pypa.io/en/stable/",
     "packaging": "https://packaging.python.org/en/latest/",
-    "pydantic": "https://docs.pydantic.dev/latest/",
+    # Original registration URL docs.pydantic.dev/latest/ returns HTTP 301.
+    "pydantic": "https://pydantic.dev/docs/validation/latest/get-started/",
 }
 MANIFEST = Path(__file__).with_name("docs_panel_v1.json")
 

@@ -189,8 +189,24 @@
     ]
   },
   "pydantic": {
-    "eligible_links": 0,
-    "examined": 0,
-    "cases": []
+    "eligible_links": 8,
+    "examined": 4,
+    "cases": [
+      [
+        "Migration Guide",
+        "https://pydantic.dev/docs/validation/latest/get-started/migration/",
+        "Migration Guide"
+      ],
+      [
+        "Installation",
+        "https://pydantic.dev/docs/validation/latest/get-started/install/",
+        "Installation"
+      ],
+      [
+        "Contributing",
+        "https://pydantic.dev/docs/validation/latest/get-started/contributing/",
+        "Contributing"
+      ]
+    ]
   }
 }
