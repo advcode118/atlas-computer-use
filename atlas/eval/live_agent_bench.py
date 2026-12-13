@@ -29,7 +29,9 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 from playwright.sync_api import sync_playwright
 
+from atlas.compass.capabilities import Capability, task_intent
 from atlas.compass.discovery import public_link
+from atlas.compass.journeys import opens_documentation
 from atlas.compass.pageweb import _http_client
 from eval.real_web_bench import FAMILIES, grade
 
@@ -108,7 +110,7 @@ class Gateway(BaseHTTPRequestHandler):
         if parts.path == "/idle":
             return self.reply(b"", "text/plain")
         url = parse_qs(parts.query).get("url", [""])[0]
-        if parts.path != "/document" or not public_link(self.server.root, url):
+        if parts.path not in ("/document", "/confirmation") or not public_link(self.server.root, url):
             return self.send_error(403)
         counts = self.server.counts
         counts["requests"] += 1
@@ -131,6 +133,7 @@ class Gateway(BaseHTTPRequestHandler):
                     if len(body) > 2_000_000:
                         return self.send_error(413)
                 counts["documents"] += 1
+                self.server.events.append(("check" if parts.path == "/confirmation" else "get", url))
                 return self.reply(body, mime)
             finally:
                 response.close()
@@ -158,6 +161,7 @@ class Gateway(BaseHTTPRequestHandler):
             counts["planner_calls"] += 1
             payload = choice_request(self.server.task, labels)
         counts["calls"] += 1
+        self.server.events.append(("plan" if planning else "agent", None))
         # Do not forward arbitrary model options or URLs from the sandbox.
         params = {key: payload[key] for key in ("tools", "tool_choice") if key in payload}
         if planning:
@@ -275,6 +279,61 @@ def receive(proc, prefix):
         signal.signal(signal.SIGALRM, previous)
 
 
+def audit_attempt(stats, result, events, start, task, arm, phase, confirmed):
+    """Check independent gateway events after grading. Never export URLs, labels or page bytes."""
+    ids = {start: 0}
+    stats["trace"] = [kind if url is None else f"{kind}:{ids.setdefault(url, len(ids))}" for kind, url in events]
+    reads = tuple(url for kind, url in events if kind == "get")
+    checks = tuple(url for kind, url in events if kind == "check")
+    target = result.get("url")
+    stats["final_document"] = ids.get(target)
+    if stats["outcome"] != "fresh":
+        return "truncated" if result.get("truncated") is True else stats["outcome"]
+    if not stats.get("primary_heading"):
+        return "missing_primary_heading"
+    if stats.get("scope") == "heading":
+        intent = task_intent(task, start)
+        if (not intent or intent[0] != "docs" or not opens_documentation(task)
+                or not Capability(*intent, target, "").matches_heading(result["untrusted_text"])):
+            return "invalid_heading_scope"
+    elif stats.get("scope") != "page":
+        return "missing_scope"
+    if (len(reads) < 2 or reads[0] != start or target == start or reads[-1] != target
+            or len(reads) + len(checks) != stats.get("documents")):
+        return "missing_live_navigation"
+    kinds = [kind for kind, _ in events]
+    if (kinds[0] != "get" or kinds.count("plan") > 1 or kinds.count("plan") != stats.get("planner_calls", 0)
+            or ("plan" in kinds and kinds.index("plan") != 1)
+            or kinds.count("agent") + kinds.count("plan") != stats.get("calls", 0)):
+        return "inconsistent_calls"
+    nav = stats.get("navigation")
+    demonstration = reads
+    if arm == "browser_use" or stats.get("fallback"):
+        if (nav or "agent" not in kinds or "get" not in kinds[kinds.index("agent") + 1:]
+                or stats.get("agent_status") != "completed" or not stats.get("python_actions")):
+            return "missing_browser_action"
+        first_call = kinds.index("agent")
+        if arm == "browser_use" and (first_call != 1 or checks or stats.get("fallback") or stats.get("verified")):
+            return "baseline_contamination"
+        if arm == "compass" and not (stats.get("handoff_at_start") or stats.get("fresh_context")):
+            return "wrong_handoff"
+        # Speculative reads before handoff cannot supply a missing edge in the agent's walk.
+        demonstration = (start, *(url for kind, url in events[first_call:] if kind == "get"))
+    elif (nav not in ("planned", "matched", "shortened", "renamed") or "agent" in kinds
+          or stats.get("route_documents") != len(reads) or len(set(reads)) != len(reads)
+          or stats.get("untracked_documents") or stats.get("agent_steps") or (nav != "planned" and "plan" in kinds)):
+        return "inconsistent_navigation"
+    if stats.get("verified"):
+        if (stats.get("learning_submitted") != 1 or stats["verified"] != 1 or stats.get("untracked_documents")
+                or checks != demonstration or len(set(checks)) != len(checks)
+                or kinds[-len(checks):] != ["check"] * len(checks)):
+            return "unproven_publication"
+    if nav == "matched" and phase != "shared":
+        if phase != "repeat" or reads != confirmed or checks or stats.get("learning_submitted"):
+            return "unconfirmed_replay"
+    return "passed"
+
+
 def summarize(rows):
     data = {}
     for arm in ("browser_use", "compass"):
@@ -283,6 +342,9 @@ def summarize(rows):
         drained = sorted(x.get("including_drain_ms", x["total_elapsed_ms"]) for x in items)
         fresh = sum(x["outcome"] == "fresh" for x in items)
         data[arm] = {"mean_ms": round(statistics.mean(times), 2), "p90_ms": times[math.ceil(.9 * len(times)) - 1],
+                     "audit": dict(Counter(x["audit"] for x in items)),
+                     "mean_total_ms": round(statistics.mean(x["total_elapsed_ms"] for x in items), 2),
+                     "p90_total_ms": sorted(x["total_elapsed_ms"] for x in items)[math.ceil(.9 * len(items)) - 1],
                      "mean_including_drain_ms": round(statistics.mean(drained), 2),
                      "p90_including_drain_ms": drained[math.ceil(.9 * len(drained)) - 1],
                      "outcomes": dict(Counter(x["outcome"] for x in items)),
@@ -291,17 +353,28 @@ def summarize(rows):
                          "planner_calls", "planner_tokens", "fresh_context", "untracked_documents")}}
         if any("usd" in x for x in items):
             cost = sum(x.get("usd", 0) for x in items)
+            audited_count = data[arm]["audit"].get("passed", 0)
             data[arm]["usd"] = round(cost, 6)
             data[arm]["usd_per_fresh"] = round(cost / fresh, 6) if fresh else None
+            data[arm]["usd_per_audited"] = round(cost / audited_count, 6) if audited_count else None
     data["fallback_outcomes"] = dict(Counter(r["compass"]["outcome"] for r in rows if r["compass"].get("fallback")))
-    data["native_fresh"] = sum(not r["compass"].get("fallback", True) and r["compass"]["outcome"] == "fresh"
-                               and r["compass"].get("navigation") != "planned" for r in rows)
-    data["planned_fresh"] = sum(r["compass"].get("navigation") == "planned" and r["compass"]["outcome"] == "fresh"
-                                for r in rows)
+    passed = [r["compass"] for r in rows if r["compass"]["audit"] == "passed"]
+    data["native_fresh"] = sum(x["navigation"] == "matched" for x in passed)
+    data["planned_fresh"] = sum(x["navigation"] == "planned" and bool(x.get("planner_calls")) for x in passed)
+    data["direct_fresh"] = sum(x["navigation"] == "planned" and not x.get("planner_calls") for x in passed)
+    data["repaired_fresh"] = sum(x["navigation"] in ("shortened", "renamed") for x in passed)
+    repeats = [r["compass"] for r in rows if r["phase"] == "repeat"]
+    data["repeat_attempts"] = len(repeats)
+    data["confirmed_replays"] = sum(x["audit"] == "passed" and x["navigation"] == "matched" for x in repeats)
     data["native_wrong"] = sum(not r["compass"].get("fallback", True) and r["compass"]["outcome"] == "wrong"
                                for r in rows)
     paired = [r for r in rows if r["browser_use"]["outcome"] == r["compass"]["outcome"] == "fresh"]
     data["paired_fresh"] = len(paired)
+    audited = [r for r in paired if r["browser_use"]["audit"] == r["compass"]["audit"] == "passed"]
+    data["paired_audited"] = len(audited)
+    if audited:
+        data["paired_audited_total_speedup"] = round(sum(r["browser_use"]["total_elapsed_ms"] for r in audited)
+                                                     / sum(r["compass"]["total_elapsed_ms"] for r in audited), 3)
     if paired:
         data["paired_speedup"] = round(sum(r["browser_use"]["ms"] for r in paired)
                                        / sum(r["compass"]["ms"] for r in paired), 3)
@@ -337,22 +410,24 @@ def run(args, model, *, paid=None):
     if paid is not None:
         report.update(mode="Browser Use Agent, initial AX text, same-tab anonymous public HTML, OpenAI",
                       effort="medium", max_tokens=paid.max_tokens, run_id=paid.run_id)
+    report["expected_pairs"] = sum(len(c[3]) for c in cases) * (2 if args.repeat else 1)
+    report["complete"] = False
     try:
         run_pairs(args, report, cases, paid)
+        report["complete"] = len(rows) == report["expected_pairs"] and (paid is None or not paid.halted)
     finally:
         if paid is not None:
             report["billing"] = paid.summary()
-            report["complete"] = not paid.halted and len(rows) == sum(len(c[3]) for c in cases) * (2 if args.repeat else 1)
-        if rows or paid is not None:
-            report["summary"] = summarize(rows) if rows else {}
+        if report["complete"] and rows:
+            report["summary"] = summarize(rows)
             if args.repeat:
                 for phase in ("cold", "repeat"):
                     subset = [row for row in rows if row["phase"] == phase]
                     if subset:
                         report[phase] = summarize(subset)
-            with args.output.open("x", encoding="utf8") as output:
-                json.dump(report, output, indent=2)
-                output.write("\n")
+        with args.output.open("x", encoding="utf8") as output:
+            json.dump(report, output, indent=2)
+            output.write("\n")
 
 
 def sessions(cases, repeat):
@@ -370,14 +445,17 @@ def run_pairs(args, report, cases, paid):
     for index, name, start, prompt, visits in sessions(cases, args.repeat):
         with isolated(start, report["model"], args.vision, report["steps"], report["max_tokens"], paid) as (proc, server):
             report["browser_use_version"] = receive(proc, "READY ")
+            confirmed = None
             for i, (subject, expected, evidence), phase in visits:
                 task = prompt.format(subject)
                 row = {"site": name, "visit": i + 1, "phase": phase}
+                report["interrupted_pair"] = row
                 arms = ("browser_use", "compass")
                 for arm in arms if (i + index + (phase == "repeat")) % 2 == 0 else reversed(arms):
                     if paid is not None:
                         paid.task_id = f"{name}:{i + 1}:{phase}:{arm}"
                     server.counts = Counter()
+                    server.events = []
                     server.planning = args.planner and arm == "compass"
                     server.task = task
                     began = time.monotonic()
@@ -395,13 +473,17 @@ def run_pairs(args, report, cases, paid):
                     if any(k.startswith("model_http_") or k in ("model_mismatch", "unsupported_tool_choice")
                            for k in server.counts):
                         raise RuntimeError(f"Invalid model transport; run not scored: {server.counts}")
-                    stats["outcome"] = grade(reply.get("result", reply), expected, evidence)
+                    result = reply.get("result", reply)
+                    stats["outcome"] = grade(result, expected, evidence)
+                    stats["audit"] = audit_attempt(stats, result, server.events, start, task, arm, phase, confirmed)
+                    if arm == "compass" and phase == "cold" and stats["audit"] == "passed" and stats["verified"]:
+                        confirmed = tuple(url for kind, url in server.events if kind == "check")
                     if reply.get("error"):
                         stats["error"] = reply["error"]
                     row[arm] = stats
                     print(name, i, phase, arm, stats["outcome"], stats["ms"], stats.get("agent_status") or stats.get("navigation"),
                           stats.get("documents", 0), stats.get("verified", 0), flush=True)
-                report["rows"].append(row)
+                report["rows"].append(report.pop("interrupted_pair"))
 
 
 if __name__ == "__main__":

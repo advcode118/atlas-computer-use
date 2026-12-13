@@ -7,6 +7,7 @@ import os
 import socket
 import sys
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -36,7 +37,9 @@ def document(tab, web, url, types):
     # The network namespace has no external interface. The host browser
     # performs one fresh, policy-checked GET per request, including rechecks.
     with httpx.Client(transport=httpx.HTTPTransport(uds=GATE), timeout=web._left(12)) as client:
-        response = client.get("http://local/document", params={"url": url})
+        # Confirmation uses BrowserThread, never the caller's Playwright tab.
+        path = "/document" if threading.current_thread() is threading.main_thread() else "/confirmation"
+        response = client.get("http://local" + path, params={"url": url})
     if response.status_code == 200:
         return response.content, response.headers["Content-Type"]
     return None
@@ -114,8 +117,9 @@ def measure(browser, run, tools, start, task, arm, vision, agent_mode, planning)
             return {"status": "unsure"}
         text = page.locator("body").inner_text(timeout=2000)
         intent = task_intent(task, start)
+        title = _target_heading(page, Capability(*intent, page.url, "")) if intent else None
+        stats["primary_heading"] = bool(title)
         if len(text) > 8000 and intent and intent[0] == "docs" and opens_documentation(task):
-            title = _target_heading(page, Capability(*intent, page.url, ""))
             if title and len(title) <= 8000:
                 return {"status": "observation", "url": page.url, "untrusted_text": title,
                         "truncated": False, "scope": "heading"}
@@ -163,6 +167,11 @@ def measure(browser, run, tools, start, task, arm, vision, agent_mode, planning)
         raise TimeoutError("Learning did not drain")
     stats["including_drain_ms"] = round((time.monotonic() - began) * 1000, 2)
     stats["verified"] = tools.learning_stats["published"] - before["published"]
+    for key in ("submitted", "skipped"):
+        stats["learning_" + key] = tools.learning_stats[key] - before[key]
+    if not stats.get("agent_status"):
+        stats["primary_heading"] = bool(result.get("untrusted_heading"))
+        stats["route_documents"] = result.get("steps")
     stats["scope"] = result.get("scope", "page" if result.get("status") == "observation" else None)
     stats["navigation"] = result.get("navigation")
     stats["verification_ms"] = round(tools.learning_stats["verification_ms"] - before["verification_ms"]
