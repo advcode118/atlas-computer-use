@@ -1,0 +1,195 @@
+{
+  "development_only": true,
+  "model": "Qwen3.5-9B-Q4_K_M",
+  "sites": [
+    "cairo_docs",
+    "python_stdlib_docs"
+  ],
+  "rows": [
+    {
+      "site": "cairo_docs",
+      "visit": 1,
+      "browser_use": {
+        "agent_steps": 6,
+        "fallback": false,
+        "handed_off_ms": 529.67,
+        "agent_status": "completed",
+        "ms": 14908.21,
+        "including_drain_ms": 14908.26,
+        "verified": 0,
+        "verification_ms": 0.0,
+        "total_elapsed_ms": 14912.67,
+        "requests": 2,
+        "documents": 2,
+        "calls": 6,
+        "tokens": 22300,
+        "python_actions": 5,
+        "outcome": "fresh"
+      },
+      "compass": {
+        "agent_steps": 6,
+        "fallback": true,
+        "handed_off_ms": 489.59,
+        "agent_status": "completed",
+        "ms": 13376.11,
+        "including_drain_ms": 13376.15,
+        "verified": 0,
+        "verification_ms": 0.0,
+        "total_elapsed_ms": 13381.33,
+        "requests": 2,
+        "documents": 2,
+        "calls": 6,
+        "tokens": 22180,
+        "python_actions": 5,
+        "outcome": "fresh"
+      }
+    },
+    {
+      "site": "cairo_docs",
+      "visit": 2,
+      "compass": {
+        "agent_steps": 6,
+        "fallback": true,
+        "handed_off_ms": 476.65,
+        "agent_status": "completed",
+        "ms": 32660.23,
+        "including_drain_ms": 32660.24,
+        "verified": 0,
+        "verification_ms": 0.0,
+        "total_elapsed_ms": 32664.97,
+        "requests": 1,
+        "documents": 1,
+        "calls": 6,
+        "tokens": 27627,
+        "python_actions": 5,
+        "outcome": "abstained"
+      },
+      "browser_use": {
+        "agent_steps": 6,
+        "fallback": false,
+        "handed_off_ms": 478.3,
+        "agent_status": "completed",
+        "ms": 29918.92,
+        "including_drain_ms": 29918.95,
+        "verified": 0,
+        "verification_ms": 0.0,
+        "total_elapsed_ms": 29923.78,
+        "requests": 1,
+        "documents": 1,
+        "calls": 6,
+        "tokens": 27451,
+        "python_actions": 5,
+        "outcome": "abstained"
+      }
+    },
+    {
+      "site": "python_stdlib_docs",
+      "visit": 1,
+      "compass": {
+        "agent_steps": 6,
+        "fallback": true,
+        "handed_off_ms": 202.46,
+        "agent_status": "completed",
+        "ms": 19657.89,
+        "including_drain_ms": 19657.93,
+        "verified": 0,
+        "verification_ms": 0.0,
+        "total_elapsed_ms": 19662.5,
+        "requests": 1,
+        "documents": 1,
+        "calls": 6,
+        "tokens": 26847,
+        "python_actions": 5,
+        "outcome": "abstained"
+      },
+      "browser_use": {
+        "agent_steps": 6,
+        "fallback": false,
+        "handed_off_ms": 50.64,
+        "agent_status": "completed",
+        "ms": 17138.51,
+        "including_drain_ms": 17138.55,
+        "verified": 0,
+        "verification_ms": 0.0,
+        "total_elapsed_ms": 17142.68,
+        "requests": 1,
+        "documents": 1,
+        "calls": 6,
+        "tokens": 21876,
+        "python_actions": 5,
+        "outcome": "abstained"
+      }
+    },
+    {
+      "site": "python_stdlib_docs",
+      "visit": 2,
+      "browser_use": {
+        "agent_steps": 7,
+        "fallback": false,
+        "handed_off_ms": 47.37,
+        "agent_status": "max_steps",
+        "ms": 25481.96,
+        "including_drain_ms": 25481.98,
+        "verified": 0,
+        "verification_ms": 0.0,
+        "total_elapsed_ms": 25486.23,
+        "requests": 1,
+        "documents": 1,
+        "calls": 7,
+        "tokens": 27612,
+        "python_actions": 5,
+        "outcome": "error"
+      },
+      "compass": {
+        "agent_steps": 7,
+        "fallback": true,
+        "handed_off_ms": 53.8,
+        "agent_status": "max_steps",
+        "ms": 29913.64,
+        "including_drain_ms": 29913.65,
+        "verified": 0,
+        "verification_ms": 0.0,
+        "total_elapsed_ms": 29918.12,
+        "requests": 1,
+        "documents": 1,
+        "calls": 7,
+        "tokens": 28759,
+        "python_actions": 5,
+        "outcome": "error"
+      }
+    }
+  ],
+  "model_profile": "browser_use.llm.compatible_profile",
+  "mode": "Browser Use Agent, initial AX text, same-tab anonymous public HTML, six steps, shared llama.cpp KV",
+  "browser_use_version": "1.0.12",
+  "summary": {
+    "browser_use": {
+      "mean_ms": 21861.9,
+      "p90_ms": 29918.92,
+      "outcomes": {
+        "fresh": 1,
+        "abstained": 2,
+        "error": 1
+      },
+      "calls": 25,
+      "tokens": 99239,
+      "documents": 5,
+      "verified": 0
+    },
+    "compass": {
+      "mean_ms": 23901.97,
+      "p90_ms": 32660.23,
+      "outcomes": {
+        "fresh": 1,
+        "abstained": 2,
+        "error": 1
+      },
+      "calls": 25,
+      "tokens": 105413,
+      "documents": 5,
+      "verified": 0
+    },
+    "paired_fresh": 1,
+    "paired_speedup": 1.115
+  }
+}

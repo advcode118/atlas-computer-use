@@ -6,8 +6,10 @@ on port 18937. Only the host holds the grader and can reach the internet.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
+import re
 import signal
 import socketserver
 import statistics
@@ -31,6 +33,38 @@ from atlas.compass.pageweb import _http_client
 from eval.real_web_bench import FAMILIES, grade
 
 SITES = ("cairo_docs", "python_stdlib_docs")
+LOCAL = "http://127.0.0.1:18937"
+
+
+def workload(expanded):
+    # Host side only. Grade after execution; the agent gets the start and task.
+    for name in SITES:
+        family = next(f for f in FAMILIES if f.name == name)
+        subjects = family.subjects[:2]
+        if expanded and name == "python_stdlib_docs":
+            subjects = (*family.subjects, ("math", family.start + "library/math.html", "math"))
+        yield name, family.start, family.prompt, subjects
+    if expanded:
+        yield "httpx", "https://www.python-httpx.org/", "Open {}", (
+            ("QuickStart", "https://www.python-httpx.org/quickstart/", "QuickStart"),
+            ("Exceptions", "https://www.python-httpx.org/exceptions/", "Exceptions"),
+            ("Compatibility", "https://www.python-httpx.org/compatibility/", "Compatibility"),
+        )
+        yield "uv", "https://docs.astral.sh/uv/", "Open {}", (
+            ("Guides", "https://docs.astral.sh/uv/guides/", "Guides"),
+            ("Concepts", "https://docs.astral.sh/uv/concepts/", "Concepts"),
+            ("Reference", "https://docs.astral.sh/uv/reference/", "Reference"),
+        )
+
+
+def local_model(vision):
+    with httpx.Client(trust_env=False) as client:
+        models = client.get(LOCAL + "/v1/models").raise_for_status().json()["data"]
+    if len(models) != 1 or not models[0]["id"]:
+        raise RuntimeError("Expected exactly one loaded local model")
+    if vision and "image" not in models[0].get("architecture", {}).get("input_modalities", []):
+        raise RuntimeError("Vision requires a loaded multimodal projector")
+    return models[0]["id"]
 
 
 class Gateway(BaseHTTPRequestHandler):
@@ -90,7 +124,7 @@ class Gateway(BaseHTTPRequestHandler):
     def do_POST(self):
         length = int(self.headers.get("Content-Length", "0"))
         counts = self.server.counts
-        if self.path != "/v1/chat/completions" or not 0 < length <= 4_000_000 or counts["calls"] >= 8:
+        if self.path != "/v1/chat/completions" or not 0 < length <= 8_000_000 or counts["calls"] >= self.server.steps + 2:
             return self.send_error(403)
         payload = json.loads(self.rfile.read(length))
         counts["calls"] += 1
@@ -102,14 +136,30 @@ class Gateway(BaseHTTPRequestHandler):
         messages = payload["messages"]
         for message in messages:
             if isinstance(message.get("content"), list):
-                message["content"] = "\n".join(p["text"] for p in message["content"] if p["type"] == "text")
+                # Never let the model server fetch an agent-provided image URL.
+                for part in message["content"]:
+                    if part.get("type") == "text" and isinstance(part.get("text"), str):
+                        continue
+                    data = part.get("image_url", {}).get("url", "")
+                    if (not self.server.vision or part.get("type") != "image_url"
+                            or not re.fullmatch(r"data:image/(?:png|jpeg);base64,[a-zA-Z0-9+/]+=*", data)):
+                        return self.send_error(400, "Expected inline screenshot or text")
+                    counts["image_inputs"] += 1
+                if all(p["type"] == "text" for p in message["content"]):
+                    message["content"] = "\n".join(p["text"] for p in message["content"])
         with httpx.Client(trust_env=False, timeout=85) as client:
-            response = client.post("http://127.0.0.1:18937/v1/chat/completions",
-                                   json=dict(model="Qwen3-1.7B", messages=messages, temperature=0,
-                                             cache_prompt=True, max_tokens=256, **params))
+            response = client.post(LOCAL + "/v1/chat/completions",
+                                   json=dict(model=self.server.model, messages=messages, temperature=0,
+                                             cache_prompt=True, max_tokens=self.server.max_tokens, **params))
         if response.status_code == 200:
-            counts["tokens"] += response.json()["usage"]["total_tokens"]
-            for call in response.json()["choices"][0]["message"].get("tool_calls", []):
+            if response.json().get("model") != self.server.model:
+                counts["model_mismatch"] += 1
+                return self.send_error(502)
+            decoded = response.json()
+            counts["tokens"] += decoded["usage"]["total_tokens"]
+            if decoded["choices"][0]["finish_reason"] == "length":
+                counts["output_limit"] += 1
+            for call in decoded["choices"][0]["message"].get("tool_calls") or []:
                 if call["function"]["name"] == "python":
                     counts["python_actions"] += 1
         else:
@@ -117,7 +167,7 @@ class Gateway(BaseHTTPRequestHandler):
         self.reply(response.content, "application/json", response.status_code)
 
 
-def command(gate, start):
+def command(gate, start, model, vision, steps):
     with sync_playwright() as pw:
         browsers = Path(pw.chromium.executable_path).parents[2]
     here = Path(__file__).resolve()
@@ -134,20 +184,22 @@ def command(gate, start):
         "--setenv", "PATH", "/usr/bin", "--setenv", "PYTHONPATH", "/packages:/src",
         "--setenv", "PLAYWRIGHT_BROWSERS_PATH", "/browsers", "--setenv", "ANONYMIZED_TELEMETRY", "false",
         "--setenv", "BH_TELEMETRY", "0", "--setenv", "BROWSER_USE_LOGGING_LEVEL", "error",
-        "/usr/bin/python3", "-Bu", "/src/run.py", start,
+        "/usr/bin/python3", "-Bu", "/src/run.py", start, model, str(int(vision)), str(steps),
     ]
 
 
 @contextmanager
-def isolated(start):
+def isolated(start, model, vision, steps, max_tokens):
     with tempfile.TemporaryDirectory() as directory:
         gate = directory + "/agent.sock"
         with socketserver.UnixStreamServer(gate, Gateway) as server:
             server.root = start
+            server.model = model
+            server.vision, server.steps, server.max_tokens = vision, steps, max_tokens
             server.counts = Counter()
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
-                with subprocess.Popen(command(gate, start), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                with subprocess.Popen(command(gate, start, model, vision, steps), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                       text=True, encoding="utf8") as proc:
                     try:
                         yield proc, server
@@ -185,7 +237,12 @@ def summarize(rows):
         times = sorted(x["ms"] for x in items)
         data[arm] = {"mean_ms": round(statistics.mean(times), 2), "p90_ms": times[math.ceil(.9 * len(times)) - 1],
                      "outcomes": dict(Counter(x["outcome"] for x in items)),
-                     **{k: sum(x.get(k, 0) for x in items) for k in ("calls", "tokens", "documents", "verified")}}
+                     **{k: sum(x.get(k, 0) for x in items) for k in
+                        ("calls", "tokens", "documents", "verified", "image_inputs", "fallback")}}
+    data["native_fresh"] = sum(not r["compass"].get("fallback", True) and r["compass"]["outcome"] == "fresh"
+                               for r in rows)
+    data["native_wrong"] = sum(not r["compass"].get("fallback", True) and r["compass"]["outcome"] == "wrong"
+                               for r in rows)
     paired = [r for r in rows if r["browser_use"]["outcome"] == r["compass"]["outcome"] == "fresh"]
     data["paired_fresh"] = len(paired)
     if paired:
@@ -197,24 +254,29 @@ def summarize(rows):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--live", action="store_true", required=True)
+    parser.add_argument("--expanded", action="store_true", help="Twelve public navigation tasks with a ten-step limit")
+    parser.add_argument("--vision", action="store_true", help="Allow native Browser Use screenshots")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.output.exists() or sys.prefix == sys.base_prefix:
         parser.error("Use a venv and a new output file")
     rows = []
-    report = {"development_only": True, "model": "Qwen3-1.7B-Q8_0", "sites": SITES, "rows": rows,
-              "model_profile": "browser_use.llm.compatible_profile",
-              "mode": "Browser Use Agent, initial AX text, same-tab anonymous public HTML, six steps, shared llama.cpp KV"}
-    for family in FAMILIES:
-        if family.name not in SITES:
-            continue
-        with isolated(family.start) as (proc, server):
+    model = local_model(args.vision)
+    cases = list(workload(args.expanded))
+    steps, max_tokens = (10, 512) if args.expanded else (6, 256)
+    report = {"development_only": True, "model": model, "sites": [s[0] for s in cases], "rows": rows,
+              "model_profile": "compatible_profile, single system message",
+              "workload_sha256": hashlib.sha256(json.dumps(cases).encode()).hexdigest(),
+              "steps": steps, "max_tokens": max_tokens, "vision": args.vision,
+              "mode": "Browser Use Agent, initial AX text, same-tab anonymous public HTML, shared llama.cpp KV"}
+    for index, (name, start, prompt, subjects) in enumerate(cases):
+        with isolated(start, model, args.vision, steps, max_tokens) as (proc, server):
             report["browser_use_version"] = receive(proc, "READY ")
-            for i, (subject, expected, evidence) in enumerate(family.subjects[:2]):
-                task = family.prompt.format(subject)
-                row = {"site": family.name, "visit": i + 1}
+            for i, (subject, expected, evidence) in enumerate(subjects):
+                task = prompt.format(subject)
+                row = {"site": name, "visit": i + 1}
                 arms = ("browser_use", "compass")
-                for arm in arms if (i + SITES.index(family.name)) % 2 == 0 else reversed(arms):
+                for arm in arms if (i + index) % 2 == 0 else reversed(arms):
                     server.counts = Counter()
                     began = time.monotonic()
                     print(json.dumps([arm, task]), file=proc.stdin, flush=True)
@@ -226,11 +288,15 @@ def main():
                         gate.get("http://local/idle").raise_for_status()
                     stats["total_elapsed_ms"] = round((time.monotonic() - began) * 1000, 2)
                     stats.update(server.counts)
+                    if any(k.startswith("model_http_") or k in ("model_mismatch", "unsupported_tool_choice")
+                           for k in server.counts):
+                        raise RuntimeError(f"Invalid model transport; run not scored: {server.counts}")
                     stats["outcome"] = grade(reply.get("result", reply), expected, evidence)
                     if reply.get("error"):
                         stats["error"] = reply["error"]
                     row[arm] = stats
-                    print(family.name, i, arm, stats, flush=True)
+                    print(name, i, arm, stats["outcome"], stats["ms"], stats.get("agent_status", "native"),
+                          stats.get("documents", 0), stats.get("verified", 0), flush=True)
                 rows.append(row)
     report["summary"] = summarize(rows)
     with args.output.open("x", encoding="utf8") as output:

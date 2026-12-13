@@ -151,6 +151,14 @@ the exact final slot, can propose a repair. Compass confirms the new path in
 a second anonymous context with repair disabled before using or saving it.
 It never constructs a destination from the requested subject.
 
+An explicit page name that does not match a URL slot may instead bind to
+an exact demonstrated route. Its hashed link labels and URLs are scoped to
+that one subject. It must still have one matching visible, accessible primary
+heading and pass independent replay. A renamed or repointed alias is not
+repaired. For `Open documentation for NAME` on a long manual, a complete
+verified heading can establish navigation (`scope: heading`); that is not
+evidence of the manual's contents. A read request cannot use that shortcut.
+
 The callback still owns fallback. `visit.no_applicable_link` is an advisory
 signal for link-only readers: the learned menu contains only other subjects
 or the unverified terminal page has no further links. The reader may abstain;
@@ -328,6 +336,44 @@ rebinds identical choices within the same fallback attempt. Timing includes
 all fallback work; failures and missing headings remain in the denominator.
 Document counts include HTML from the fixture server, not scripts or JSON.
 Neither mode grades answers, exercises a paid provider, or qualifies for v12.
+
+### Local model-driven pilot
+
+`eval.live_agent_bench` runs the Browser Use Python agent in a Linux
+bubblewrap namespace, not the loopback link chooser. The host serves
+anonymous HTML under each approved public directory and local llama.cpp
+inference. Scripts, other sites, redirects, accounts and form submission
+are outside this diagnostic. The model chooses its actions; the host
+alone has the scoring URLs. These are development tasks, not held-out data.
+
+From the repo root in WSL, use a Linux venv with the project dependencies,
+Browser Use 1.0.12, MCP 2.x and Playwright Chromium. Set `V` to the absolute
+venv directory. For the GPU pilot the `cuda-b13171` directory inside `V`
+contains the extracted llama.cpp b13171 Ubuntu CUDA 12.8 x64 server and
+matching cudart libraries. Both GGUF files are from `unsloth/Qwen3.5-9B-GGUF`.
+Launch the server in its own terminal:
+
+```bash
+D="$V/cuda-b13171"
+LD_LIBRARY_PATH="$D:/usr/lib/wsl/lib" "$D/llama-server" \
+  -m "$V/Qwen3.5-9B-Q4_K_M.gguf" -a Qwen3.5-9B-Q4_K_M \
+  --host 127.0.0.1 --port 18937 -ngl 99 -c 16384 -t 5 --parallel 1 \
+  -fa on --jinja --reasoning off --no-webui
+```
+
+For vision, also pass `--mmproj "$V/Qwen3.5-9B-mmproj-F16.gguf" --image-max-tokens 512`
+to the server (the upstream projector is named `mmproj-F16.gguf`) and
+`--vision` to the pilot. The report counts actual image inputs. Set
+`PLAYWRIGHT_BROWSERS_PATH` to the Chromium installation directory if nonstandard.
+
+```bash
+PYTHONPATH=atlas "$V/bin/python" -m eval.live_agent_bench --live --expanded --output reports/new-live-run.json
+```
+
+Omit `--expanded` for the four original tasks and six-step budget. Expanded
+runs use twelve tasks and ten steps per attempt. Compare only like settings.
+`verified` counts published paths, not correct answers. `paired_speedup`
+is omitted if there are no pairs with fresh evidence on both sides.
 
 ### Client-rendered pages (local only)
 
