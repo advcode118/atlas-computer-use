@@ -213,6 +213,10 @@ class Gateway(BaseHTTPRequestHandler):
                     counts["python_actions"] += 1
         else:
             counts[f"model_http_{response.status_code}"] += 1
+            if self.server.paid is None and response.status_code == 400:
+                with suppress(ValueError, AttributeError):
+                    if response.json().get("error", {}).get("type") == "exceed_context_size_error":
+                        counts["context_limit"] += 1
         self.reply(response.content, "application/json", response.status_code)
 
 
@@ -421,6 +425,9 @@ def run(args, model, *, paid=None):
     report["complete"] = False
     if panel:
         report["panel"] = "docs_panel_v1"
+        with httpx.Client(trust_env=False) as client:
+            props = client.get(LOCAL + "/props").raise_for_status().json()
+            report["context_tokens"] = props["default_generation_settings"]["n_ctx"]
     started = time.monotonic()
     try:
         run_pairs(args, report, cases, paid)
@@ -487,6 +494,8 @@ def run_pairs(args, report, cases, paid):
                         gate.get("http://local/idle").raise_for_status()
                     stats["total_elapsed_ms"] = round((time.monotonic() - began) * 1000, 2)
                     stats.update(server.counts)
+                    # Preserve even a rejected request in the interrupted pair.
+                    row[arm] = stats
                     if paid is not None and paid.halted:
                         raise RuntimeError("Paid run stopped; inspect the billing summary before continuing")
                     if any(k.startswith("model_http_") or k in ("model_mismatch", "unsupported_tool_choice")
@@ -499,7 +508,6 @@ def run_pairs(args, report, cases, paid):
                         confirmed = tuple(url for kind, url in server.events if kind == "check")
                     if reply.get("error"):
                         stats["error"] = reply["error"]
-                    row[arm] = stats
                     print(name, i, phase, arm, stats["outcome"], stats["ms"], stats.get("agent_status") or stats.get("navigation"),
                           stats.get("documents", 0), stats.get("verified", 0), flush=True)
                 report["rows"].append(report.pop("interrupted_pair"))
