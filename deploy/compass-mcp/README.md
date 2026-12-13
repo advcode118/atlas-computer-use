@@ -106,6 +106,40 @@ disposable anonymous context. This path automatically uses the cost router
 and hands ambiguous menus to the callback instead of creating MCP choices.
 It does not attach to signed-in pages or transfer a browser handle over MCP.
 
+**Learning from local agent clicks (opt-in).** For an anonymous static site
+where all linked pages under a directory are safe to read by GET, configure
+the exact directory URL (including the trailing slash) as both an approved
+start and a discovery root. This broadens local navigation permission to
+visible same-origin links under that directory. Do not opt in mixed-use
+directories with private pages or actions. The MCP catalog is unchanged.
+
+```python
+roots = frozenset({"https://example.org/docs/"})
+tools = VerifiedTools(layouts, traces, urls=roots, learn_journeys=True, discovery_roots=roots)
+
+def browse(task, start, visit):
+    # Let the existing agent click normal links on this synchronous Playwright page.
+    return agent.read(task, visit.page)
+
+result = tools.run_in_browser(browser, "Read Alpha docs", "https://example.org/docs/", browse=browse)
+```
+
+The callback gets the current page, not necessarily the start. It must return
+`{"status": "observation", "url": page.url, "truncated": False, ...}` to
+nominate a completed visit. Its result passes through unchanged. Compass
+checks the live destination and repeats the walk in a new anonymous context
+before saving anything. **That first verification costs another full walk.**
+Only tenant-private hashes of the start/family and up to four link landmarks
+persist. No callback text, task, page snapshot or shared workflow is saved.
+
+For uncatalogued destinations, one path per start and task family can bind a
+new subject from a unique current link with the same URL and label pattern.
+Every hit rechecks the visible primary heading and reads fresh evidence.
+Missing or ambiguous links hand back the current menu; they never trigger a
+guessed URL. The feature does not record arbitrary browser history, forms,
+redirects, script-driven navigation, or signed-in sessions. Omit
+`discovery_roots` to keep the exact-URL-only behavior.
+
 The supported language is deliberately bounded. Examples include "Show me
 the latest version of NumPy", "Read Alpha documentation", "Open the product
 page for Blue Lamp" and "Visit Rome". For a parameterized route, the entity

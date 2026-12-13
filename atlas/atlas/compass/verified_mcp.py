@@ -17,9 +17,10 @@ from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
 from . import table_evidence
-from .capabilities import resolve_task
+from .capabilities import Capability, resolve_task, task_intent
 from .connector import _blocked_url
 from .connector_server import RateLimiter, _http
+from .discovery import DiscoveryVisit, public_link
 from .journey_client import NavigationRouter
 from .journeys import DynamicPage, Journey, PublicVisit, RouteGoal, Visit, trace_route, walk
 from .layout_store import SharedPath
@@ -83,13 +84,19 @@ class VerifiedTools:
                  replay: bool = False, ttl_s: float = 120, allow_local: bool = False,
                  navigation: dict[str, tuple[str, ...]] | None = None,
                  journeys: dict[str, Journey] | None = None, learn_journeys: bool = False,
-                 dynamic_pages: dict[str, DynamicPage] | None = None, workflows: tuple[Workflow, ...] = ()):
+                 dynamic_pages: dict[str, DynamicPage] | None = None, workflows: tuple[Workflow, ...] = (),
+                 discovery_roots: frozenset[str] = frozenset()):
         self.layouts, self.traces = layouts, traces
         self.urls, self.ttl_s = urls, ttl_s
         self.replay = table_evidence.RENDERED_PROOF_APPROVED and replay
         self.allow_local = allow_local
         self.journeys = journeys or {}
         self.learn_journeys = learn_journeys
+        if discovery_roots and (not learn_journeys or any(
+                root not in urls or not root.endswith("/") or not public_link(root, root)
+                for root in discovery_roots)):
+            raise ValueError("Discovery requires journey learning and approved public directory roots")
+        self.discovery_roots = frozenset(discovery_roots)
         self._local_router = NavigationRouter(urls)
         self.dynamic_pages = dynamic_pages or {}
         self.workflows = {w.goals[0].key: w for w in workflows}
@@ -207,6 +214,9 @@ class VerifiedTools:
         if (not task.strip() or len(task) > 500 or external_commit_intent(task)
                 or not self._allowed(start_url) or volatility(start_url) == "high"):
             return unsure("Expected an approved read-only request.")
+        if (start_url in self.discovery_roots and (intent := task_intent(task, start_url))
+                and not isinstance(resolve_task(task, start_url, self.urls), Capability)):
+            return self._demonstrate(browser, task, start_url, intent, browse)
         key = self._local_router.key(task, start_url)
         with closing(PublicVisit(browser, start_url, self.urls, self.allow_local)) as tab:
             if self._local_router.bypass(key):
@@ -222,6 +232,51 @@ class VerifiedTools:
                 return result
             result = browse(task, start_url, tab)
             self._local_router.record(key, switch - began, time.monotonic() - switch)
+            return result
+
+    def _demonstrate(self, browser, task, start, intent, browse):
+        kind, subject = intent
+        family = hashlib.sha256(f"demonstration-v1\0{start}\0{kind}".encode()).hexdigest()
+        key = hashlib.sha256(f"{family}\0{subject.casefold()}".encode()).digest()
+        with closing(DiscoveryVisit(browser, start, task, self.allow_local)) as tab:
+            began = time.monotonic()
+            try:
+                prior = self.layouts.learned_path(family)
+            except Exception:
+                prior = None
+            try:
+                attempt = prior if prior and not self._local_router.bypass(key) else ()
+                match = tab.replay(attempt)
+                if not match and (tab.page is None or not tab.handoff()):
+                    return unsure("Public start or document unavailable.")
+            except Exception:
+                return unsure("Public navigation unavailable.")
+            switch = time.monotonic()
+            if attempt and (match or tab.prefix_drift):
+                try:
+                    if self.layouts.record_path_check(family, attempt, bool(match)):
+                        prior = None
+                except Exception:
+                    pass
+            if match:
+                self._local_router.record(key, switch - began, None)
+                return _observation(*match, len(attempt) + 1, "matched")
+            result = browse(task, start, tab)
+            if attempt:
+                self._local_router.record(key, switch - began, time.monotonic() - switch)
+            # An agent's success signal permits verification; its text is never proof.
+            if (not isinstance(result, dict) or result.get("status") != "observation"
+                    or result.get("truncated") is not False or result.get("url") != tab.current):
+                return result
+            try:
+                if tab.destination() and tab.marks != prior:
+                    with closing(DiscoveryVisit(browser, start, task, self.allow_local)) as clean:
+                        verified = clean.replay(tab.marks)
+                        if verified and verified[1].url == tab.current:
+                            self.layouts.remember_path(family, prior, tab.marks)
+            except Exception:
+                # Learning is best effort. Never retry or discard the caller's completed work.
+                pass
             return result
 
     def _run(self, task: str, start_url: str, *, local: PublicVisit | None = None) -> dict:

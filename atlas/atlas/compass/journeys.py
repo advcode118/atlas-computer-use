@@ -161,6 +161,10 @@ def _document(tab, web: Web, url: str, dynamic: DynamicPage | None = None) -> _D
     source = _fetch(tab, web, url, {"text/html"})
     if source is None:
         return None
+    return _display(tab, web, url, source, dynamic)
+
+
+def _display(tab, web: Web, url: str, source: tuple[bytes, str], dynamic: DynamicPage | None = None) -> _Document | None:
     body, mime = source
     if dynamic:
         rendered = _render(tab, web, url, source, dynamic)
@@ -175,12 +179,21 @@ def _document(tab, web: Web, url: str, dynamic: DynamicPage | None = None) -> _D
         if route.request.url != url or route.request.resource_type != "document":
             return route.abort()
         route.fulfill(body=body, content_type=mime,
-                      headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
+                      headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'"})
 
     tab.route("**/*", document, times=1)
     tab.goto(url, wait_until="load", timeout=web._left(12) * 1000)
     if tab.url != url:
         return None
+    doc = _snapshot(tab, url)
+    if doc and dynamic:
+        ready = tab.get_by_role("heading", name=dynamic.ready_heading, exact=True)
+        if doc.text != live_text or ready.count() != 1 or not ready.is_visible():
+            return None
+    return doc
+
+
+def _snapshot(tab, url: str) -> _Document | None:
     # Adjacent inline controls can turn "Your feed" into "Your feedBrowse"
     # in innerText. Use rendered text-node boundaries for the veto, skipping
     # script/style/noscript/template elements that never render as page text.
@@ -211,12 +224,7 @@ def _document(tab, web: Web, url: str, dynamic: DynamicPage | None = None) -> _D
     }""")
     if not sample or volatility(url, "\n".join(sample[0])) == "high":
         return None
-    text = sample[0][1]
-    if dynamic:
-        ready = tab.get_by_role("heading", name=dynamic.ready_heading, exact=True)
-        if text != live_text or ready.count() != 1 or not ready.is_visible():
-            return None
-    return _Document(text, *sample[1:])
+    return _Document(sample[0][1], *sample[1:])
 
 
 def _step(tab, web: Web, journey: Journey, index: int, dynamic: DynamicPage | None = None) -> tuple[int, str] | None:

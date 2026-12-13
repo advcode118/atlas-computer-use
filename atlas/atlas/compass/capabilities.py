@@ -171,8 +171,8 @@ def _bind(start: str, urls: frozenset[str], kind: str, subject: str) -> Capabili
     return candidates[0] if candidates else None
 
 
-def resolve_task(task: str, start: str, urls: frozenset[str]) -> Capability | str | None:
-    """A typed destination, an explicit page heading, or no confident match."""
+def task_intent(task: str, start: str) -> tuple[str, str] | None:
+    """Parse the requested family and subject independently of any known URLs."""
     if not 1 <= len(task) <= 500 or external_commit_intent(task):
         return None
     text = " ".join(task.split()).rstrip("?.")
@@ -184,7 +184,13 @@ def resolve_task(task: str, start: str, urls: frozenset[str]) -> Capability | st
     for kind, pattern in _INTENTS:
         match = re.fullmatch(pattern, goal, re.I | re.ASCII)
         if match:
-            return _bind(start, urls, kind, match[1])
+            return kind, match[1]
     if re.match(r"^(?:please )?(?:open|visit|go to|read) ", text, re.I) and 1 <= len(goal) <= 100:
-        return _bind(start, urls, "page", goal)
+        return "page", goal
     return None
+
+
+def resolve_task(task: str, start: str, urls: frozenset[str]) -> Capability | str | None:
+    """A typed destination, an explicit page heading, or no confident match."""
+    intent = task_intent(task, start)
+    return _bind(start, urls, *intent) if intent else None

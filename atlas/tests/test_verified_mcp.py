@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
+from urllib.parse import urljoin
 
 import httpx
 import httpx2
@@ -17,6 +18,7 @@ import pytest
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from playwright.async_api import async_playwright
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 from render_fixture import render_fixture
 
@@ -1415,6 +1417,145 @@ def test_same_tab_handoff_keeps_the_last_live_menu_and_blocks_unapproved_request
             assert tools.run_in_browser(browser, "Open Destination", start, browse=browse)["navigation"] == "matched"
             assert not browser.contexts
             assert tools.run_in_browser(browser, "Buy Destination", start, browse=browse)["status"] == "unsure"
+        browser.close()
+
+
+@contextmanager
+def discovery_tools(start, database=":memory:", tenant="local"):
+    owner = tenant_id(tenant)
+    with closing(VerifiedTools(LayoutStore(str(database), owner), PrivateTraces(owner, local=MemoryStore(":memory:")),
+                               urls=frozenset({start}), allow_local=True, learn_journeys=True,
+                               discovery_roots=frozenset({start}))) as tools:
+        yield tools
+
+
+def test_learn_from_browser_clicks_then_rebind_an_unseen_sibling_after_restart(tmp_path):
+    database = tmp_path / "layouts.sqlite"
+    with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
+        start = min(catalog, key=len)
+        pages.update({"/": '<a href="/shop">Inventory</a><a href="/other">About</a>',
+                      "/shop": '<a href="/products/alpha">Alpha</a>',
+                      "/products/alpha": "<h1>Alpha</h1><p>original-price</p>"})
+        browser = pw.chromium.launch()
+
+        def browse(task, url, visit):
+            assert (task, url) == ("Open product Alpha", start)
+            page = visit.page
+            page.get_by_role("link", name="Inventory").click()
+            page.get_by_role("link", name="Alpha").click()
+            return {"status": "observation", "truncated": False, "url": page.url, "untrusted_text": "caller-only"}
+
+        with discovery_tools(start, database) as tools:
+            result = tools.run_in_browser(browser, "Open product Alpha", start, browse=browse)
+            assert result["untrusted_text"] == "caller-only"
+            assert requests == ["/", "/shop", "/products/alpha"] * 2
+            assert tools.run("Open product Alpha", start)["status"] == "unsure"
+        with sqlite3.connect(database) as db:
+            rows = db.execute("SELECT route_digest, choices FROM compass_journeys").fetchall()
+            assert len(rows) == 1 and len(json.loads(rows[0][1])) == 2
+            assert not db.execute("SELECT * FROM compass_workflow_candidates").fetchall()
+            dump = "\n".join(db.iterdump()).lower()
+            for private in ("original-price", "alpha", "inventory", "caller-only", start):
+                assert private not in dump
+        pages["/shop"] += '<a href="/products/beta">Beta</a>'
+        pages["/products/beta"] = "<h1>Beta</h1><p>fresh-price</p>"
+        requests.clear()
+        with discovery_tools(start, database) as tools:
+            result = tools.run_in_browser(browser, "Show me Beta product page", start,
+                                          browse=lambda *_: pytest.fail("should replay"))
+            assert result["navigation"] == "matched" and result["steps"] == 3
+            assert result["untrusted_heading"] == "Beta" and "fresh-price" in result["untrusted_text"]
+            assert requests == ["/", "/shop", "/products/beta"]
+        with discovery_tools(start, database, tenant="other") as tools:
+            assert tools.run_in_browser(browser, "Open product Beta", start,
+                                        browse=lambda task, url, visit: visit.page.url) == start
+        assert not browser.contexts
+        browser.close()
+
+
+def test_discovery_never_trusts_a_callback_or_a_stale_demonstration():
+    with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
+        start = min(catalog, key=len)
+        pages["/"] = '<a href="/docs/alpha">Alpha</a>'
+        browser = pw.chromium.launch()
+        with discovery_tools(start) as tools:
+            for case in ("abstain", "wrong-url", "truncated", "hidden", "long", "changed", "redirect"):
+                requests.clear()
+                pages["/docs/alpha"] = "<h1>Alpha</h1>"
+                if case == "hidden":
+                    pages["/docs/alpha"] = "<h1 hidden>Alpha</h1><h1>Other</h1>"
+                if case == "long":
+                    pages["/docs/alpha"] += "x" * 8001
+
+                def browse(task, url, visit):
+                    page = visit.open(start + "docs/alpha")
+                    if case == "changed":
+                        pages["/docs/alpha"] = "<h1>Different</h1>"
+                    if case == "redirect":
+                        pages["/docs/alpha"] = "redirect"
+                    return {"status": "unsure" if case == "abstain" else "observation",
+                            "url": start if case == "wrong-url" else page.url, "truncated": case == "truncated"}
+
+                tools.run_in_browser(browser, "Read Alpha docs", start, browse=browse)
+                assert requests == ["/", "/docs/alpha"] * (2 if case in {"changed", "redirect"} else 1)
+                assert not tools.layouts.familiar_links(())
+        assert not browser.contexts
+        browser.close()
+
+
+def test_discovery_warm_drift_yields_the_live_menu_without_guessing(workflow_database):
+    with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
+        start = min(catalog, key=len)
+        pages.update({"/shop": '<a href="/project/alpha/">Alpha</a>',
+                      "/project/alpha/": "<h1>Alpha 1.0</h1>"})
+        browser = pw.chromium.launch()
+        with discovery_tools(start, workflow_database, tenant=secrets.token_hex(16)) as tools:
+            def browse(task, url, visit):
+                visit.page.get_by_text("Store").click()
+                visit.page.get_by_text("Alpha").click()
+                return {"status": "observation", "url": visit.page.url, "truncated": False}
+
+            task = "Get latest version of Alpha"
+            tools.run_in_browser(browser, task, start, browse=browse)
+            pages["/project/alpha/"] = "<h1>Alpha 2.1</h1>"
+            fresh = tools.run_in_browser(browser, task, start, browse=lambda *_: pytest.fail("expected replay"))
+            assert fresh["untrusted_text"] == "Alpha 2.1"
+            pages["/shop"] += '<a href="/other">Alpha</a>'
+            requests.clear()
+            assert tools.run_in_browser(browser, task, start, browse=lambda t, u, v: v.page.url) == start + "shop"
+            assert requests == ["/", "/shop"]
+            pages["/"] = '<a href="/other">Store</a>'
+            requests.clear()
+            for subject in ("Alpha", "Beta", "Gamma"):
+                assert tools.run_in_browser(browser, f"Get latest version of {subject}", start,
+                                            browse=lambda t, u, v: v.page.url) == start
+            assert requests == ["/"] * 3 and not tools.layouts.familiar_links(())
+        browser.close()
+
+
+def test_discovery_blocks_nonpublic_unlinked_and_ambiguous_requests():
+    with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
+        start = min(catalog, key=len) + "docs/"
+        browser = pw.chromium.launch()
+        with discovery_tools(start) as tools:
+            for href in ("/other", "/docs/account", "/docs/delete", "/docs/item?secret=x", "/docs/checkout",
+                         "/docs/unlinked", "/docs/ambiguous", start.replace("127.0.0.1", "localhost") + "other"):
+                pages["/docs/"] = f'<a href="{href}">About</a>'
+                if href.endswith("unlinked"):
+                    pages["/docs/"] = "<h1>Welcome</h1>"
+                if href.endswith("ambiguous"):
+                    pages["/docs/"] += '<a href="/docs/other">About</a>'
+
+                def browse(task, url, visit):
+                    with pytest.raises(PlaywrightError, match="ERR_FAILED|ERR_ABORTED|NS_ERROR_FAILURE"):
+                        visit.page.goto(urljoin(start, href))
+                    return "caller"
+
+                assert tools.run_in_browser(browser, "Read Alpha docs", start, browse=browse) == "caller"
+            assert requests == ["/docs/"] * 8
+            pages["/docs/"] = "<h1>Welcome back</h1>"
+            assert tools.run_in_browser(browser, "Read Alpha docs", start, browse=browse)["status"] == "unsure"
+            assert not tools.layouts.familiar_links(())
         browser.close()
 
 
