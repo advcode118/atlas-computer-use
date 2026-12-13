@@ -21,7 +21,7 @@ from . import table_evidence
 from .capabilities import Capability, resolve_task, task_intent
 from .connector import _blocked_url
 from .connector_server import RateLimiter, _http
-from .discovery import DiscoveryVisit, public_link
+from .discovery import ChooseLink, DiscoveryVisit, public_link
 from .journey_client import NavigationRouter
 from .journeys import DynamicPage, Journey, PublicVisit, RouteGoal, Visit, trace_route, walk
 from .layout_store import SharedPath
@@ -216,14 +216,14 @@ class VerifiedTools:
         return self._run(task, start_url)
 
     def run_in_browser(self, browser, task: str, start_url: str, *,
-                       browse: Callable[[str, str, PublicVisit], Any]) -> Any:
+                       browse: Callable[[str, str, PublicVisit], Any], choose_link: ChooseLink | None = None) -> Any:
         """Local only. On uncertainty, continue on the same anonymous tab before it closes."""
         if (not task.strip() or len(task) > 500 or external_commit_intent(task)
                 or not self._allowed(start_url) or volatility(start_url) == "high"):
             return unsure("Expected an approved read-only request.")
         if (start_url in self.discovery_roots and (intent := task_intent(task, start_url))
                 and not isinstance(resolve_task(task, start_url, self.urls), Capability)):
-            return self._demonstrate(browser, task, start_url, intent, browse)
+            return self._demonstrate(browser, task, start_url, intent, browse, choose_link)
         key = self._local_router.key(task, start_url)
         with closing(PublicVisit(browser, start_url, self.urls, self.allow_local)) as tab:
             if self._local_router.bypass(key):
@@ -241,7 +241,7 @@ class VerifiedTools:
             self._local_router.record(key, switch - began, time.monotonic() - switch)
             return result
 
-    def _demonstrate(self, browser, task, start, intent, browse):
+    def _demonstrate(self, browser, task, start, intent, browse, choose_link):
         kind, subject = intent
         family = hashlib.sha256(f"demonstration-v1\0{start}\0{kind}".encode()).hexdigest()
         key = hashlib.sha256(f"{family}\0{subject.casefold()}".encode()).digest()
@@ -272,7 +272,10 @@ class VerifiedTools:
                     if not self.layouts.remember_path(family, prior, tab.marks):
                         return unsure("Route changed during confirmation.")
                     match = confirmed
-                if not match:
+                planned = None
+                if not match and not prior and tab.page is not None and choose_link is not None:
+                    planned = tab.plan(choose_link)
+                if not match and not planned:
                     if tab.page is None:
                         return unsure("Public start or document unavailable.")
                     tab.handoff()
@@ -291,7 +294,8 @@ class VerifiedTools:
                 if tab.change:
                     result["verification_ms"] = verification_ms
                 return result
-            result = browse(task, start, tab)
+            result = (_observation(*planned, len(tab.marks) + 1, "planned")
+                      if planned else browse(task, start, tab))
             if attempt:
                 self._local_router.record(key, switch - began, time.monotonic() - switch)
             # An agent's success signal permits verification; its text is never proof.
@@ -299,7 +303,7 @@ class VerifiedTools:
                     or result.get("truncated") is not False or result.get("url") != tab.current):
                 return result
             try:
-                if tab.destination() and tab.marks != prior:
+                if (planned or tab.destination()) and tab.marks != prior:
                     if tab.alias and family != alias_key:
                         family, prior = alias_key, None
                     if self.background_learning:

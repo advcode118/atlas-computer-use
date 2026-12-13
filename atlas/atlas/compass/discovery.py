@@ -3,15 +3,19 @@ from __future__ import annotations
 
 import re
 import time
+from collections import Counter
+from typing import Callable
 from urllib.parse import urlsplit
 
 from .capabilities import Capability, _bind, resolve_task, task_intent
-from .connector import _blocked_url
+from .connector import _blocked_control, _blocked_url
 from .journeys import (
     Link, PublicVisit, RouteGoal, Visit, _digest, _display, _fetch, _links, _snapshot, _target_heading, opens_documentation,
 )
 from .pageweb import Web
 from .volatility import volatility
+
+ChooseLink = Callable[[str, tuple[str, ...]], int | None]
 
 _PRIVATE_OR_ACTION = re.compile(
     r"(?:^|[./_-])(?:admin|api|auth|login|logout|sign[-_]?in|sign[-_]?out|register|users?|private|"
@@ -228,6 +232,59 @@ class DiscoveryVisit(PublicVisit):
             return None
         return RouteGoal(self.start, cap.subject, cap), Visit(cap.target, text, heading=title, heading_only=heading_only)
 
+    def _advance(self, web, edge) -> bool:
+        source = _fetch(self._tab, web, edge[0].url, {"text/html"})
+        if not source:
+            return False
+        self._document = _public_document(self._tab, web, edge[0].url, source)
+        if not self._document:
+            self.valid = False
+            self.page = None
+            return False
+        self._source = source
+        self._record(*edge)
+        return True
+
+    def plan(self, choose: ChooseLink) -> tuple[RouteGoal, Visit] | None:
+        """One optional category choice and an exact live destination, never generated URLs."""
+        deadline = time.monotonic() + 12
+        web = Web(self._local, read_only=True, deadline=deadline)
+        for step in range(2):
+            doc = self._document
+            if not doc or doc.too_many or self.target or self._menu is not self._tab:
+                return None
+            menu = [(url, " ".join(label.split())) for url, label in doc.anchors
+                    if isinstance(url, str) and isinstance(label, str)
+                    and url not in self.seen and public_link(self.start, url)]
+            cap = resolve_task(self.task, self.start, frozenset(url for url, _ in menu))
+            if isinstance(cap, Capability):
+                selected = cap.target
+            elif step:
+                return None
+            else:
+                # Do not ask the model to break a tie, including off-menu names.
+                names = Counter(" ".join(text.split()).casefold() for _, text in doc.anchors if isinstance(text, str))
+                options = [(url, text) for url, text in menu if 0 < len(text) <= 100
+                           and names[text.casefold()] == 1 and not _blocked_control(text)]
+                if not 1 <= len(options) <= 64:
+                    return None
+                try:
+                    choice = choose(self.task, tuple(label for _, label in options))
+                except Exception:
+                    return None
+                if type(choice) is not int or not 0 <= choice < len(options):
+                    return None
+                if self._live(self.page) != doc or time.monotonic() >= deadline:
+                    return None
+                selected = options[choice][0]
+            edge = self._edge(url=selected)
+            if not edge or not self._advance(web, edge):
+                return None
+            match = self.destination(fresh_render=True)
+            if match or self.target:
+                return match
+        return None
+
     def replay(self, marks: tuple[str, ...], *, repair: bool = False) -> tuple[RouteGoal, Visit] | None:
         web = Web(self._local, read_only=True, deadline=time.monotonic() + 12)
         self._source = _fetch(self._tab, web, self.start, {"text/html"})
@@ -247,18 +304,8 @@ class DiscoveryVisit(PublicVisit):
                     self.change = "shortened"
             if not edge:
                 edge = self._edge(mark=mark, final=final, repair=repair and not final and not self.change)
-            if not edge:
+            if not edge or not self._advance(web, edge):
                 return None
-            source = _fetch(self._tab, web, edge[0].url, {"text/html"})
-            if not source:
-                return None
-            self._document = _public_document(self._tab, web, edge[0].url, source)
-            if not self._document:
-                self.valid = False
-                self.page = None
-                return None
-            self._source = source
-            self._record(*edge)
             if self.target:
                 break
         match = self.destination(fresh_render=True)

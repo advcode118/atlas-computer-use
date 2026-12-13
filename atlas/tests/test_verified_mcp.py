@@ -1522,6 +1522,92 @@ def test_background_route_is_private_until_independent_replay(monkeypatch, chang
         browser.close()
 
 
+def test_planner_binds_one_live_choice_and_only_replays_a_verified_route(tmp_path):
+    database = tmp_path / "planner.sqlite"
+    with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
+        start = min(catalog, key=len)
+        pages.update({"/": '<a href="/private">Account</a><a href="/library/">Library</a>'
+                           '<a href="/news/">Updates</a><a href="https://outside.invalid/">Offsite</a>',
+                      "/library/": '<a href="/library/alpha.html">Alpha</a>',
+                      "/library/alpha.html": "<h1>Alpha docs</h1>old"})
+        browser = pw.chromium.launch()
+        choices = []
+
+        def choose(task, labels):
+            choices.append((task, labels))
+            return labels.index("Library")
+
+        def unexpected(*_):
+            pytest.fail("unexpected fallback or model call")
+
+        with discovery_tools(start, database, background=True) as tools:
+            result = tools.run_in_browser(browser, "Read Alpha docs", start, browse=unexpected, choose_link=choose)
+            assert result["navigation"] == "planned" and result["untrusted_heading"] == "Alpha docs"
+            assert choices == [("Read Alpha docs", ("Library", "Updates"))]
+            assert tools.drain_learning() and tools.learning_stats["published"] == 1
+            assert requests == ["/", "/library/", "/library/alpha.html"] * 2
+        pages["/library/"] += '<a href="/library/beta.html">Beta</a>'
+        pages["/library/beta.html"] = "<h1>Beta</h1>live"
+        with discovery_tools(start, database) as tools:
+            result = tools.run_in_browser(browser, "Read Beta docs", start, browse=unexpected, choose_link=unexpected)
+            assert result["navigation"] == "matched" and "live" in result["untrusted_text"]
+        with discovery_tools(start, database, tenant="other") as tools:
+            result = tools.run_in_browser(browser, "Read Beta docs", start, browse=lambda *args: args[-1].current,
+                                          choose_link=lambda *_: None)
+            assert result == start
+        browser.close()
+
+
+def test_planner_declines_invalid_choices_and_hands_off_at_last_live_page():
+    with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
+        start = min(catalog, key=len)
+        pages.update({"/": '<a href="/a">Index</a><a href="/b">Index</a><a href="/docs/">Manuals</a>',
+                      "/docs/": '<a href="/next">More</a>', "/docs/alpha": '<h1 aria-label="Beta">Alpha</h1>'})
+        browser = pw.chromium.launch()
+
+        def handoff(task, url, visit):
+            return visit.page.url
+
+        with discovery_tools(start) as tools:
+            for choice in (True, False, -1, 1, "0", {"url": start + "a"}, None):
+                requests.clear()
+                result = tools.run_in_browser(browser, "Read Alpha docs", start, browse=handoff,
+                                              choose_link=lambda *_: choice)
+                assert result == start and requests == ["/"]
+            requests.clear()
+            result = tools.run_in_browser(browser, "Read Alpha docs", start, browse=handoff,
+                                          choose_link=lambda *_: 0)
+            assert result == start + "docs/" and requests == ["/", "/docs/"]
+            pages["/"] = '<a href="/docs/alpha">Alpha</a>'
+            result = tools.run_in_browser(browser, "Read Alpha docs", start, browse=handoff,
+                                          choose_link=lambda *_: pytest.fail("direct link needs no model"))
+            assert result == start + "docs/alpha" and not tools.layouts.familiar_links(())
+        browser.close()
+
+
+def test_planner_requires_unambiguous_index_above_nested_pages():
+    with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
+        start = min(catalog, key=len)
+        menu = ('<a href="/guides/">Guides</a><a href="/guides/install/">Install</a>'
+                '<a href="/reference/">Reference</a>')
+        pages.update({"/": menu, "/guides/": "<h1>Guides</h1>"})
+        browser = pw.chromium.launch()
+        with discovery_tools(start) as tools:
+            def visit():
+                return tools.run_in_browser(browser, "Open Guides", start, browse=lambda *args: args[-1].page.url,
+                                            choose_link=lambda *_: None)
+
+            pages["/"] = menu + '<a href="/other/guides/">Alternate</a>'
+            assert visit() == start
+            pages["/"] = menu + '<a href="/guides/advanced/">Guides</a>'
+            assert visit() == start
+            assert requests == ["/", "/"]
+            pages["/"] = menu
+            assert visit()["navigation"] == "planned"
+            assert requests[-4:] == ["/", "/guides/", "/", "/guides/"]
+        browser.close()
+
+
 def test_open_docs_proves_heading_not_a_truncated_manual():
     with local_journey() as (catalog, _, pages, _), sync_playwright() as pw:
         start = min(catalog, key=len)

@@ -160,6 +160,12 @@ def _bind(start: str, urls: frozenset[str], kind: str, subject: str) -> Capabili
         elif family_words.intersection(site_tokens):
             context_candidates.append(cap)
     candidates = direct_candidates or context_candidates
+    if kind == "page" and len(candidates) > 1:
+        # A linked directory index is not in competition with its own
+        # descendants. Never choose between independent matching branches.
+        indexes = [c for c in candidates if c.template.endswith("/{subject}/")]
+        if len(indexes) == 1 and all(c.target.startswith(indexes[0].target) for c in candidates):
+            candidates = indexes
     if len(candidates) > 1:
         return None
     if kind == "page":
