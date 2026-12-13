@@ -132,6 +132,17 @@ before saving anything. **That first verification costs another full walk.**
 Only tenant-private hashes of the start/family and up to four link landmarks
 persist. No callback text, task, page snapshot or shared workflow is saved.
 
+For local callers, `background_learning=True` moves only the independent
+demonstration replay to a pooled browser worker. The caller still waits for
+the live destination check. Pending paths cannot serve traffic. One check per
+family and four per tools instance may be pending; excess demonstrations are
+skipped. A failed check or a competing update leaves storage untouched.
+`tools.drain_learning(timeout_s=30)` waits for outstanding checks and returns
+false on timeout. `tools.close()` drains before closing storage and prevents
+late publication. Repairs that affect the current result stay synchronous.
+Use `--background-learning` in the local Browser Use diagnostic to report
+response and drained time separately.
+
 For uncatalogued destinations, one path per start and task family can bind a
 new subject from a unique current link with the same URL and label pattern.
 Every hit rechecks the visible primary heading and reads fresh evidence.

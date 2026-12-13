@@ -131,6 +131,7 @@ def measure(arm, browser, read, tools, site, start, task, port):
         return result
 
     began = time.perf_counter()
+    previous = tools.learning_stats.copy()
     try:
         if arm == "compass":
             result = tools.run_in_browser(browser, task, start, browse=browse)
@@ -147,11 +148,17 @@ def measure(arm, browser, read, tools, site, start, task, port):
         print(f"{arm}: {type(exc).__name__}: {exc}", file=sys.stderr)
         result = {"error": type(exc).__name__}
     metrics.update(ms=elapsed(), documents=site.documents, navigation=result.get("navigation", "browser"))
+    if arm == "compass" and tools.background_learning:
+        if not tools.drain_learning():
+            raise TimeoutError("Background check did not finish before the fixture changed")
+        metrics["drain_ms"] = round(elapsed() - metrics["ms"], 2)
+        metrics["documents"] = site.documents
     if "verification_ms" in result:
         metrics["verification_ms"] = result["verification_ms"]
         metrics["verification_documents"] = site.documents - result["steps"]
     if returned and site.documents > returned[1]:
-        metrics["verification_ms"] = round(metrics["ms"] - returned[0], 2)
+        metrics["verification_ms"] = (round(tools.learning_stats["verification_ms"] - previous["verification_ms"], 2)
+                                      if tools.background_learning else round(metrics["ms"] - returned[0], 2))
         metrics["verification_documents"] = site.documents - returned[1]
     return result, metrics
 
@@ -166,6 +173,7 @@ def summary(rows):
         items = [r[arm] for r in rows]
         data[arm] = {
             "wall_ms": timings([x["ms"] for x in items]),
+            "including_drain_ms": round(sum(x["ms"] + x.get("drain_ms", 0) for x in items), 2),
             **{k: round(sum(x[k] for x in items), 2) for k in
                ("ms", "documents", "agent_steps", "clicks", "model_calls", "tokens", "fallback",
                 "verification_ms", "verification_documents")},
@@ -189,7 +197,7 @@ def summary(rows):
     return data
 
 
-def run(port):
+def run(port, background_learning=False):
     rows = []
     digest = hashlib.sha256()
     with socket.socket() as sock:
@@ -206,7 +214,8 @@ def run(port):
         owner = tenant_id("offline")
         tools = stack.enter_context(closing(VerifiedTools(
             LayoutStore(":memory:", owner), PrivateTraces(owner, local=MemoryStore(":memory:")),
-            urls=roots, allow_local=True, learn_journeys=True, discovery_roots=roots)))
+            urls=roots, allow_local=True, learn_journeys=True, discovery_roots=roots,
+            background_learning=background_learning)))
         for turn in range(14):
             for kind, site in sites.items():
                 case = scenario(kind, turn)
@@ -223,6 +232,7 @@ def run(port):
                 if any(row[a]["outcome"] == "error" for a in ARMS):
                     raise RuntimeError("Agent or fixture error; refusing to score a partial run")
     return {"development_only": True, "browser_use_version": BROWSER_USE_VERSION,
+            "background_learning": background_learning, "learning": tools.learning_stats,
             "workload_sha256": digest.hexdigest(), "summary": summary(rows),
             "warm": summary([r for r in rows if r["turn"] != 0]), "rows": rows}
 
@@ -230,9 +240,10 @@ def run(port):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=18937)
+    parser.add_argument("--background-learning", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    report = run(args.port)
+    report = run(args.port, args.background_learning)
     with args.output.open("x", encoding="utf-8") as out:
         json.dump(report, out, indent=2)
         out.write("\n")

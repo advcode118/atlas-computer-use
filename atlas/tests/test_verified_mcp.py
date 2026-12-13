@@ -1422,11 +1422,11 @@ def test_same_tab_handoff_keeps_the_last_live_menu_and_blocks_unapproved_request
 
 
 @contextmanager
-def discovery_tools(start, database=":memory:", tenant="local"):
+def discovery_tools(start, database=":memory:", tenant="local", *, background=False):
     owner = tenant_id(tenant)
     with closing(VerifiedTools(LayoutStore(str(database), owner), PrivateTraces(owner, local=MemoryStore(":memory:")),
                                urls=frozenset({start}), allow_local=True, learn_journeys=True,
-                               discovery_roots=frozenset({start}))) as tools:
+                               discovery_roots=frozenset({start}), background_learning=background)) as tools:
         yield tools
 
 
@@ -1471,6 +1471,54 @@ def test_learn_from_browser_clicks_then_rebind_an_unseen_sibling_after_restart(t
             assert tools.run_in_browser(browser, "Open product Beta", start,
                                         browse=lambda task, url, visit: visit.page.url) == start
         assert not browser.contexts
+        browser.close()
+
+
+@pytest.mark.parametrize("change", ["none", "drift", "competing"])
+def test_background_route_is_private_until_independent_replay(monkeypatch, change):
+    with local_journey() as (catalog, _, pages, _), sync_playwright() as pw:
+        start = min(catalog, key=len)
+        pages.update({"/": '<a href="/docs/alpha">Alpha</a>', "/docs/alpha": "<h1>Alpha</h1>"})
+        browser = pw.chromium.launch()
+        entered, release = threading.Event(), threading.Event()
+        with discovery_tools(start, background=True) as tools:
+            check = tools._check_demo
+            families = []
+
+            def paused(worker, family, *args):
+                families.append(family)
+                entered.set()
+                assert release.wait(10)
+                return check(worker, family, *args)
+
+            def demonstrate(task, url, visit):
+                page = visit.open(start + "docs/alpha")
+                return {"status": "observation", "url": page.url, "truncated": False, "untrusted_text": "caller"}
+
+            monkeypatch.setattr(tools, "_check_demo", paused)
+            try:
+                for _ in range(2):
+                    result = tools.run_in_browser(browser, "Read Alpha docs", start, browse=demonstrate)
+                    assert result["untrusted_text"] == "caller"
+                assert entered.wait(5) and not tools.drain_learning(timeout_s=0)
+                assert tools.learning_stats["skipped"] == 1
+                family, = families
+                assert tools.layouts.learned_path(family) is None
+                if change == "drift":
+                    pages["/docs/alpha"] = "<h1>Different</h1>"
+                elif change == "competing":
+                    assert tools.layouts.remember_path(family, None, ("a" * 128,))
+            finally:
+                release.set()
+            assert tools.drain_learning()
+            assert tools.learning_stats["published"] == int(change == "none")
+            if change == "none":
+                pages["/docs/alpha"] += "<p>live-now</p>"
+                result = tools.run_in_browser(browser, "Read Alpha docs", start,
+                                              browse=lambda *_: pytest.fail("expected verified route"))
+                assert "live-now" in result["untrusted_text"]
+            else:
+                assert tools.layouts.learned_path(family) == (None if change == "drift" else ("a" * 128,))
         browser.close()
 
 

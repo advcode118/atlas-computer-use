@@ -5,6 +5,7 @@ import hashlib
 import secrets
 import threading
 import time
+from concurrent.futures import Future, wait
 from contextlib import AsyncExitStack, asynccontextmanager, closing
 from dataclasses import dataclass
 from functools import wraps
@@ -24,6 +25,7 @@ from .discovery import DiscoveryVisit, public_link
 from .journey_client import NavigationRouter
 from .journeys import DynamicPage, Journey, PublicVisit, RouteGoal, Visit, trace_route, walk
 from .layout_store import SharedPath
+from .pageweb import BrowserThread
 from .private_traces import PrivateTraces
 from .rendered_table import open_table_page
 from .safety import external_commit_intent
@@ -85,7 +87,7 @@ class VerifiedTools:
                  navigation: dict[str, tuple[str, ...]] | None = None,
                  journeys: dict[str, Journey] | None = None, learn_journeys: bool = False,
                  dynamic_pages: dict[str, DynamicPage] | None = None, workflows: tuple[Workflow, ...] = (),
-                 discovery_roots: frozenset[str] = frozenset()):
+                 discovery_roots: frozenset[str] = frozenset(), background_learning: bool = False):
         self.layouts, self.traces = layouts, traces
         self.urls, self.ttl_s = urls, ttl_s
         self.replay = table_evidence.RENDERED_PROOF_APPROVED and replay
@@ -97,6 +99,11 @@ class VerifiedTools:
                 for root in discovery_roots)):
             raise ValueError("Discovery requires journey learning and approved public directory roots")
         self.discovery_roots = frozenset(discovery_roots)
+        self.background_learning = background_learning
+        self._learning: dict[str, Future] = {}
+        self._closing = False
+        self._closed = False
+        self.learning_stats = {"submitted": 0, "published": 0, "skipped": 0, "verification_ms": 0.0}
         self._local_router = NavigationRouter(urls)
         self.dynamic_pages = dynamic_pages or {}
         self.workflows = {w.goals[0].key: w for w in workflows}
@@ -288,14 +295,58 @@ class VerifiedTools:
                 return result
             try:
                 if tab.destination() and tab.marks != prior:
-                    with closing(DiscoveryVisit(browser, start, task, self.allow_local)) as clean:
-                        verified = clean.replay(tab.marks)
-                        if verified and verified[1].url == tab.current:
-                            self.layouts.remember_path(family, prior, tab.marks)
+                    if self.background_learning:
+                        self._enqueue_check(family, prior, start, task, tab.marks, tab.current)
+                    else:
+                        self._check_demo(browser, family, prior, start, task, tab.marks, tab.current)
             except Exception:
                 # Learning is best effort. Never retry or discard the caller's completed work.
                 pass
             return result
+
+    def _check_demo(self, browser, family, prior, start, task, marks, target):
+        with closing(DiscoveryVisit(browser, start, task, self.allow_local)) as clean:
+            verified = clean.replay(marks)
+        if not verified or verified[1].url != target:
+            return False
+        with self.lock:
+            if self._closed or start not in self.discovery_roots or not self._allowed(start):
+                return False
+            return self.layouts.remember_path(family, prior, marks)
+
+    def _enqueue_check(self, family, prior, start, task, marks, target):
+        # Never pass the caller's Playwright objects, DOM, or callback result
+        # across threads. Only a successful compare-and-set makes a path visible.
+        began = time.monotonic()
+
+        def verify(browser):
+            if self._closed or time.monotonic() - began > 12 or start not in self.discovery_roots:
+                return False
+            return self._check_demo(browser, family, prior, start, task, marks, target)
+
+        def finished(future):
+            worker.done()
+            with self.lock:
+                self.learning_stats["verification_ms"] += (time.monotonic() - began) * 1000
+                if not future.exception() and future.result():
+                    self.learning_stats["published"] += 1
+                self._learning.pop(family).set_result(None)
+
+        with self.lock:
+            if self._closing or family in self._learning or len(self._learning) >= 4:
+                self.learning_stats["skipped"] += 1
+                return
+            worker = BrowserThread.shared()
+            pending = worker.submit(verify)
+            self._learning[family] = Future()
+            self.learning_stats["submitted"] += 1
+            pending.add_done_callback(finished)
+
+    def drain_learning(self, timeout_s: float = 30) -> bool:
+        """Wait only for already submitted checks, never for the next request."""
+        with self.lock:
+            jobs = tuple(self._learning.values())
+        return not wait(jobs, timeout=timeout_s).not_done
 
     def _run(self, task: str, start_url: str, *, local: PublicVisit | None = None) -> dict:
         if not self.learn_journeys or not self._allowed(start_url) or volatility(start_url) == "high":
@@ -577,6 +628,11 @@ class VerifiedTools:
                                           max_request_body_size=16384, transport_security=security)
 
     def close(self):
+        with self.lock:
+            self._closing = True
+        self.drain_learning()
+        with self.lock:
+            self._closed = True
         self.sessions.clear()
         self.guides.clear()
         try:

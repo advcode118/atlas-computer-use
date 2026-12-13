@@ -144,6 +144,9 @@ class BrowserThread:
                     future.set_result(fn(browser))
                 except BaseException as exc:  # noqa: BLE001 - handed to the waiting caller
                     future.set_exception(exc)
+                finally:
+                    # A pooled browser may idle indefinitely after a private visit.
+                    del fn, future
 
     def run(self, fn, timeout: float = 60.0):
         return self.submit(fn).result(timeout=timeout)
