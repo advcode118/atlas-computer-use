@@ -1662,6 +1662,44 @@ def test_open_docs_proves_heading_not_a_truncated_manual():
         browser.close()
 
 
+def test_named_manual_with_opaque_slug_never_transfers_or_uses_partial_evidence():
+    with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
+        start = min(catalog, key=len)
+        task = "Open documentation for Event Loop"
+        menu = '<title>Example documentation</title><a href="/chapter-7/">Event Loop</a>'
+        pages.update({"/": menu, "/chapter-7/": "<h1>Event Loop</h1>" + "x" * 9000})
+        browser = pw.chromium.launch()
+
+        def unexpected(*_):
+            pytest.fail("no model decision needed for an exact live name")
+
+        def fallback(*_):
+            return "fallback"
+
+        with discovery_tools(start) as tools:
+            for suffix in ('<a href="/other">Event Loop</a>', '<a href="/docs/event-loop/">Different</a>'
+                           '<a href="/library/event-loop/">Other</a>'):
+                pages["/"] = menu + suffix
+                assert tools.run_in_browser(browser, task, start, browse=fallback, choose_link=lambda *_: None) == "fallback"
+            assert requests == ["/", "/"]
+            pages["/"] = menu
+            result = tools.run_in_browser(browser, task, start, browse=unexpected, choose_link=unexpected)
+            assert result["navigation"] == "planned" and result["scope"] == "heading"
+            assert requests[-4:] == ["/", "/chapter-7/"] * 2
+            pages["/chapter-7/"] = "<h1>Event Loop</h1>new"
+            result = tools.run_in_browser(browser, task, start, browse=unexpected)
+            assert result["navigation"] == "matched" and "new" in result["untrusted_text"]
+            assert tools.run_in_browser(browser, "Read Event Loop docs", start, browse=fallback) == "fallback"
+            assert tools.run_in_browser(browser, task + "s", start, browse=fallback) == "fallback"
+            pages["/chapter-7/"] = "<h1>Event Loop - unrelated</h1>"
+            assert tools.run_in_browser(browser, task, start, browse=fallback) == "fallback"
+            pages["/"] = menu.replace("chapter-7", "chapter-8")
+            requests.clear()
+            assert tools.run_in_browser(browser, task, start, browse=fallback) == "fallback"
+            assert requests == ["/"]
+        browser.close()
+
+
 def test_page_alias_is_bound_to_a_single_subject_link_and_primary_heading():
     with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
         start = min(catalog, key=len)

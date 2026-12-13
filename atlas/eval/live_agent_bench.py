@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib
 import json
 import math
 import os
@@ -389,8 +390,13 @@ def main():
     parser.add_argument("--ultrafast", action="store_true", help="Use native Browser Use AX helpers in both arms")
     parser.add_argument("--planner", action="store_true", help="Enable a cold structured planner only in Compass")
     parser.add_argument("--repeat", action="store_true", help="Isolate each task and repeat it with its own route memory")
+    parser.add_argument("--docs-panel", action="store_true", help="Run the entire registered section panel")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    if args.docs_panel:
+        if args.vision:
+            parser.error("The registered documentation panel is text only")
+        args.expanded = args.repeat = args.planner = args.ultrafast = True
     if args.output.exists() or sys.prefix == sys.base_prefix:
         parser.error("Use a venv and a new output file")
     run(args, local_model(args.vision))
@@ -398,7 +404,8 @@ def main():
 
 def run(args, model, *, paid=None):
     rows = []
-    cases = list(workload(args.expanded))
+    panel = getattr(args, "docs_panel", False)
+    cases = list(importlib.import_module("eval.docs_panel").workload() if panel else workload(args.expanded))
     steps, max_tokens = (10, 512) if args.expanded else (6, 256)
     report = {"development_only": True, "model": model, "sites": [s[0] for s in cases], "rows": rows,
               "agent_mode": "ultrafast" if args.ultrafast else "default", "planner": args.planner,
@@ -412,14 +419,26 @@ def run(args, model, *, paid=None):
                       effort="medium", max_tokens=paid.max_tokens, run_id=paid.run_id)
     report["expected_pairs"] = sum(len(c[3]) for c in cases) * (2 if args.repeat else 1)
     report["complete"] = False
+    if panel:
+        report["panel"] = "docs_panel_v1"
+    started = time.monotonic()
     try:
         run_pairs(args, report, cases, paid)
         report["complete"] = len(rows) == report["expected_pairs"] and (paid is None or not paid.halted)
     finally:
+        report["wall_ms"] = round((time.monotonic() - started) * 1000, 2)
         if paid is not None:
             report["billing"] = paid.summary()
         if report["complete"] and rows:
             report["summary"] = summarize(rows)
+            host = {arm: sum(row[arm]["total_elapsed_ms"] for row in rows) for arm in ("compass", "browser_use")}
+            report["shared_overhead_ms"] = round(report["wall_ms"] - sum(host.values()), 2)
+            report["lost_audited_successes"] = sum(row["browser_use"]["audit"] == "passed"
+                                                  and row["compass"]["audit"] != "passed" for row in rows)
+            report["lost_raw_successes"] = sum(row["browser_use"]["outcome"] == "fresh"
+                                               and row["compass"]["outcome"] != "fresh" for row in rows)
+            if report["summary"]["paired_audited"]:
+                report["all_attempt_time_ratio"] = round(host["browser_use"] / host["compass"], 3)
             if args.repeat:
                 for phase in ("cold", "repeat"):
                     subset = [row for row in rows if row["phase"] == phase]

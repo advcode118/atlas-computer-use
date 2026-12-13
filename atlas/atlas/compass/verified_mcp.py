@@ -251,7 +251,7 @@ class VerifiedTools:
         with closing(DiscoveryVisit(browser, start, task, self.allow_local)) as tab:
             began = time.monotonic()
             try:
-                prior = self.layouts.learned_path(alias_key) if kind == "page" else None
+                prior = self.layouts.learned_path(alias_key) if kind in ("page", "docs") else None
                 if prior:
                     family = alias_key
                 else:

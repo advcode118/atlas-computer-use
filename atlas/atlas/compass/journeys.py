@@ -419,7 +419,9 @@ def _links(tab, doc: _Document, urls: frozenset[str], seen: set[str], expected: 
             template = capability.label_template(label)
             if not template:
                 continue
-            link = Link(url, label, (capability.template, template))
+            # Exact manual aliases have no slot. Keep both concrete digests.
+            if capability.template:
+                link = Link(url, label, (capability.template, template))
         elif capability and (capability.is_sibling(url) or capability.label_template(label)):
             continue
         if expected and link.mark[:64] != expected[:64] and link.mark[64:] != expected[64:]:

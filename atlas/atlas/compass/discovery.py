@@ -18,6 +18,7 @@ from .volatility import volatility
 ChooseLink = Callable[[str, tuple[str, ...]], int | None]
 
 _DOC_INDEX = re.compile(r"(?:module|library|package|crate|api) (?:index|reference|directory)", re.I)
+_DOC_CONTEXT = re.compile(r"\b(?:docs|documentation|manual|user guide|reference guide)\b", re.I)
 
 _PRIVATE_OR_ACTION = re.compile(
     r"(?:^|[./_-])(?:admin|api|auth|login|logout|sign[-_]?in|sign[-_]?out|register|users?|private|"
@@ -123,6 +124,28 @@ class DiscoveryVisit(PublicVisit):
                 return False
         return True
 
+    def _named_manual(self, urls: frozenset[str]) -> Capability | None:
+        """An exact menu name can bind one document, never a transferable URL pattern."""
+        if not opens_documentation(self.task):
+            return None
+        intent = task_intent(self.task, self.start)
+        if not intent or intent[0] != "docs":
+            return None
+        subject = intent[1]
+        matches = {url for url, text in self._document.anchors
+                   if isinstance(text, str) and " ".join(text.split()).casefold() == subject.casefold()}
+        if len(matches) != 1 or not matches <= urls:
+            return None
+        target = next(iter(matches))
+        if not (_DOC_CONTEXT.search(self._menu.title()) or _DOC_CONTEXT.search(urlsplit(self.start).path)
+                or (urlsplit(self.start).hostname or "").startswith("docs.")):
+            return None
+        # resolve_task also returns None when multiple plausible slots compete.
+        # A label must never disambiguate such a collision.
+        if any(_bind(self.start, frozenset({href}), "docs", subject) for href in urls if href != target):
+            return None
+        return Capability("docs", subject, target, "")
+
     def _edge(self, *, url: str | None = None, mark: str | None = None,
               final: bool = False, repair: bool = False) -> tuple[Link, Capability | None] | None:
         # The script-disabled menu is private to the walker. Use the snapshot
@@ -133,6 +156,8 @@ class DiscoveryVisit(PublicVisit):
             return None
         urls = frozenset(href for href, _ in doc.anchors if isinstance(href, str) and public_link(self.start, href))
         cap = resolve_task(self.task, self.start, urls)
+        if cap is None and not repair:
+            cap = self._named_manual(urls)
         # A page heading may differ from the menu label. Such a demonstration
         # can only replay the exact URL + label, never a parameterized slot.
         alias = cap if isinstance(cap, str) else None
@@ -165,7 +190,7 @@ class DiscoveryVisit(PublicVisit):
         if len(links) != 1 or (mark and links[0].mark != mark):
             self.prefix_drift = bool(mark and not final)
             return None
-        self.alias = None
+        self.alias = cap if cap and not cap.template else None
         if alias and not repair and not any(
                 href != links[0].url and isinstance(label, str) and " ".join(label.split()).casefold() == alias.casefold()
                 for href, label in doc.anchors):
@@ -260,7 +285,8 @@ class DiscoveryVisit(PublicVisit):
                 return None
         else:
             title = _target_heading(self.page, cap)
-        if not title:
+        if not title or (cap.kind == "docs" and not cap.template
+                         and title.rstrip("\u00b6").strip().casefold() != cap.subject.casefold()):
             return None
         heading_only = cap.kind == "docs" and len(doc.text) > 8000 and opens_documentation(self.task)
         text = title if cap.kind == "release" or heading_only else doc.text
@@ -292,7 +318,10 @@ class DiscoveryVisit(PublicVisit):
             menu = [(url, " ".join(label.split())) for url, label in doc.anchors
                     if isinstance(url, str) and isinstance(label, str)
                     and url not in self.seen and public_link(self.start, url)]
-            cap = resolve_task(self.task, self.start, frozenset(url for url, _ in menu))
+            urls = frozenset(url for url, _ in menu)
+            cap = resolve_task(self.task, self.start, urls)
+            if cap is None:
+                cap = self._named_manual(urls)
             if isinstance(cap, Capability):
                 selected = cap.target
             elif step:
