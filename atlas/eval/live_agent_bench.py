@@ -96,6 +96,9 @@ class Gateway(BaseHTTPRequestHandler):
         counts["calls"] += 1
         # Do not forward arbitrary model options or URLs from the sandbox.
         params = {key: payload[key] for key in ("tools", "tool_choice") if key in payload}
+        if not isinstance(params.get("tool_choice", "auto"), str):
+            counts["unsupported_tool_choice"] += 1
+            return self.send_error(400, "llama.cpp requires a string tool_choice")
         messages = payload["messages"]
         for message in messages:
             if isinstance(message.get("content"), list):
@@ -200,6 +203,7 @@ def main():
         parser.error("Use a venv and a new output file")
     rows = []
     report = {"development_only": True, "model": "Qwen3-1.7B-Q8_0", "sites": SITES, "rows": rows,
+              "model_profile": "browser_use.llm.compatible_profile",
               "mode": "Browser Use Agent, initial AX text, same-tab anonymous public HTML, six steps, shared llama.cpp KV"}
     for family in FAMILIES:
         if family.name not in SITES:

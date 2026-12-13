@@ -16,6 +16,7 @@ import httpx
 import httpx2
 from browser_use import Agent, Browser
 from browser_use.browser.browser import _daemon_cdp, _daemon_request
+from browser_use.llm import compatible_profile
 from playwright.sync_api import sync_playwright
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
@@ -47,7 +48,7 @@ async def agent_run(browser, target, task):
         raise RuntimeError("Wrong handoff tab")
     async with httpx2.AsyncClient(transport=httpx2.AsyncHTTPTransport(uds=GATE), timeout=80) as client:
         provider = OpenAIProvider(base_url="http://local/v1", api_key="local", http_client=client)
-        model = OpenAIChatModel("Qwen3-1.7B", provider=provider)
+        model = OpenAIChatModel("Qwen3-1.7B", provider=provider, profile=compatible_profile())
         # No FunctionModel, action grammar, scripted cells, menu filter or
         # automatic finish. The model receives Browser Use's native tools.
         with tempfile.TemporaryDirectory() as workspace:
