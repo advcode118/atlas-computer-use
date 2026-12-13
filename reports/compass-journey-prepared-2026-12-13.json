@@ -1,0 +1,1427 @@
+{
+  "scope": "loopback scripted navigation, not agent accuracy",
+  "release_evidence": false,
+  "model_calls": 0,
+  "usd": 0,
+  "first": {
+    "browser": {
+      "n": 8,
+      "mean_ms": 182.55,
+      "p90_ms": 362.75,
+      "fresh": 7,
+      "abstained": 1,
+      "wrong": 0,
+      "errors": 0,
+      "tool_calls": 0,
+      "link_choices": 0,
+      "browser_clicks": 9,
+      "fallback": 0,
+      "fallback_complete": 0,
+      "fallback_ms": 0,
+      "wrong_rate": 0.0,
+      "abstained_rate": 0.125
+    },
+    "guided": {
+      "n": 8,
+      "mean_ms": 345.9,
+      "p90_ms": 757.19,
+      "fresh": 7,
+      "abstained": 1,
+      "wrong": 0,
+      "errors": 0,
+      "tool_calls": 15,
+      "link_choices": 7,
+      "browser_clicks": 3,
+      "fallback": 3,
+      "fallback_complete": 3,
+      "fallback_ms": 414.03,
+      "wrong_rate": 0.0,
+      "abstained_rate": 0.125
+    },
+    "compass": {
+      "n": 8,
+      "mean_ms": 340.26,
+      "p90_ms": 805.97,
+      "fresh": 7,
+      "abstained": 1,
+      "wrong": 0,
+      "errors": 0,
+      "tool_calls": 15,
+      "link_choices": 7,
+      "browser_clicks": 3,
+      "fallback": 3,
+      "fallback_complete": 3,
+      "fallback_ms": 443.37,
+      "wrong_rate": 0.0,
+      "abstained_rate": 0.125
+    }
+  },
+  "repeat": {
+    "browser": {
+      "n": 24,
+      "mean_ms": 174.15,
+      "p90_ms": 348.75,
+      "fresh": 21,
+      "abstained": 3,
+      "wrong": 0,
+      "errors": 0,
+      "tool_calls": 0,
+      "link_choices": 0,
+      "browser_clicks": 27,
+      "fallback": 0,
+      "fallback_complete": 0,
+      "fallback_ms": 0,
+      "wrong_rate": 0.0,
+      "abstained_rate": 0.125
+    },
+    "guided": {
+      "n": 24,
+      "mean_ms": 319.42,
+      "p90_ms": 731.93,
+      "fresh": 21,
+      "abstained": 3,
+      "wrong": 0,
+      "errors": 0,
+      "tool_calls": 45,
+      "link_choices": 21,
+      "browser_clicks": 9,
+      "fallback": 9,
+      "fallback_complete": 9,
+      "fallback_ms": 1206.28,
+      "wrong_rate": 0.0,
+      "abstained_rate": 0.125
+    },
+    "compass": {
+      "n": 24,
+      "mean_ms": 245.8,
+      "p90_ms": 640.02,
+      "fresh": 21,
+      "abstained": 3,
+      "wrong": 0,
+      "errors": 0,
+      "tool_calls": 29,
+      "link_choices": 4,
+      "browser_clicks": 9,
+      "fallback": 9,
+      "fallback_complete": 9,
+      "fallback_ms": 1210.74,
+      "wrong_rate": 0.0,
+      "abstained_rate": 0.125
+    }
+  },
+  "by_class": {
+    "low": {
+      "browser": {
+        "n": 6,
+        "mean_ms": 143.97,
+        "p90_ms": 177.81,
+        "fresh": 6,
+        "abstained": 0,
+        "wrong": 0,
+        "errors": 0,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 6,
+        "fallback": 0,
+        "fallback_complete": 0,
+        "fallback_ms": 0,
+        "wrong_rate": 0.0,
+        "abstained_rate": 0.0
+      },
+      "guided": {
+        "n": 6,
+        "mean_ms": 222.74,
+        "p90_ms": 248.88,
+        "fresh": 6,
+        "abstained": 0,
+        "wrong": 0,
+        "errors": 0,
+        "tool_calls": 12,
+        "link_choices": 6,
+        "browser_clicks": 0,
+        "fallback": 0,
+        "fallback_complete": 0,
+        "fallback_ms": 0,
+        "wrong_rate": 0.0,
+        "abstained_rate": 0.0
+      },
+      "compass": {
+        "n": 6,
+        "mean_ms": 137.16,
+        "p90_ms": 178.11,
+        "fresh": 6,
+        "abstained": 0,
+        "wrong": 0,
+        "errors": 0,
+        "tool_calls": 6,
+        "link_choices": 0,
+        "browser_clicks": 0,
+        "fallback": 0,
+        "fallback_complete": 0,
+        "fallback_ms": 0,
+        "wrong_rate": 0.0,
+        "abstained_rate": 0.0
+      }
+    },
+    "medium": {
+      "browser": {
+        "n": 12,
+        "mean_ms": 208.21,
+        "p90_ms": 350.55,
+        "fresh": 9,
+        "abstained": 3,
+        "wrong": 0,
+        "errors": 0,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 15,
+        "fallback": 0,
+        "fallback_complete": 0,
+        "fallback_ms": 0,
+        "wrong_rate": 0.0,
+        "abstained_rate": 0.25
+      },
+      "guided": {
+        "n": 12,
+        "mean_ms": 453.89,
+        "p90_ms": 756.86,
+        "fresh": 9,
+        "abstained": 3,
+        "wrong": 0,
+        "errors": 0,
+        "tool_calls": 27,
+        "link_choices": 15,
+        "browser_clicks": 3,
+        "fallback": 3,
+        "fallback_complete": 3,
+        "fallback_ms": 420.03,
+        "wrong_rate": 0.0,
+        "abstained_rate": 0.25
+      },
+      "compass": {
+        "n": 12,
+        "mean_ms": 346.39,
+        "p90_ms": 663.34,
+        "fresh": 9,
+        "abstained": 3,
+        "wrong": 0,
+        "errors": 0,
+        "tool_calls": 17,
+        "link_choices": 4,
+        "browser_clicks": 3,
+        "fallback": 3,
+        "fallback_complete": 3,
+        "fallback_ms": 389.05,
+        "wrong_rate": 0.0,
+        "abstained_rate": 0.25
+      }
+    },
+    "high": {
+      "browser": {
+        "n": 6,
+        "mean_ms": 136.24,
+        "p90_ms": 155.07,
+        "fresh": 6,
+        "abstained": 0,
+        "wrong": 0,
+        "errors": 0,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 6,
+        "fallback": 0,
+        "fallback_complete": 0,
+        "fallback_ms": 0,
+        "wrong_rate": 0.0,
+        "abstained_rate": 0.0
+      },
+      "guided": {
+        "n": 6,
+        "mean_ms": 147.15,
+        "p90_ms": 164.84,
+        "fresh": 6,
+        "abstained": 0,
+        "wrong": 0,
+        "errors": 0,
+        "tool_calls": 6,
+        "link_choices": 0,
+        "browser_clicks": 6,
+        "fallback": 6,
+        "fallback_complete": 6,
+        "fallback_ms": 786.25,
+        "wrong_rate": 0.0,
+        "abstained_rate": 0.0
+      },
+      "compass": {
+        "n": 6,
+        "mean_ms": 153.24,
+        "p90_ms": 183.94,
+        "fresh": 6,
+        "abstained": 0,
+        "wrong": 0,
+        "errors": 0,
+        "tool_calls": 6,
+        "link_choices": 0,
+        "browser_clicks": 6,
+        "fallback": 6,
+        "fallback_complete": 6,
+        "fallback_ms": 821.69,
+        "wrong_rate": 0.0,
+        "abstained_rate": 0.0
+      }
+    }
+  },
+  "rows": [
+    {
+      "task": "spec",
+      "volatility": "low",
+      "visit": 0,
+      "browser": {
+        "outcome": "fresh",
+        "ms": 168.94,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "fresh",
+        "ms": 364.7,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "compass": {
+        "outcome": "fresh",
+        "ms": 246.79,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "package",
+      "volatility": "low",
+      "visit": 0,
+      "guided": {
+        "outcome": "fresh",
+        "ms": 236.81,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "compass": {
+        "outcome": "fresh",
+        "ms": 235.58,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "browser": {
+        "outcome": "fresh",
+        "ms": 154.51,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "router",
+      "volatility": "medium",
+      "visit": 0,
+      "compass": {
+        "outcome": "fresh",
+        "ms": 429.8,
+        "tool_calls": 3,
+        "link_choices": 2,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "browser": {
+        "outcome": "fresh",
+        "ms": 190.37,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 2,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "fresh",
+        "ms": 423.19,
+        "tool_calls": 3,
+        "link_choices": 2,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "delayed-app",
+      "volatility": "medium",
+      "visit": 0,
+      "browser": {
+        "outcome": "fresh",
+        "ms": 362.75,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "fresh",
+        "ms": 757.19,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "compass": {
+        "outcome": "fresh",
+        "ms": 805.97,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "book-ab",
+      "volatility": "medium",
+      "visit": 0,
+      "guided": {
+        "outcome": "fresh",
+        "ms": 291.7,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "compass": {
+        "outcome": "fresh",
+        "ms": 285.73,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "browser": {
+        "outcome": "fresh",
+        "ms": 156.83,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "missing",
+      "volatility": "medium",
+      "visit": 0,
+      "compass": {
+        "outcome": "abstained",
+        "ms": 409.42,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 165.67
+      },
+      "browser": {
+        "outcome": "abstained",
+        "ms": 144.41,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "abstained",
+        "ms": 383.45,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 137.46
+      },
+      "expected": "abstained"
+    },
+    {
+      "task": "feed",
+      "volatility": "high",
+      "visit": 0,
+      "browser": {
+        "outcome": "fresh",
+        "ms": 134.22,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "fresh",
+        "ms": 131.18,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 128.27
+      },
+      "compass": {
+        "outcome": "fresh",
+        "ms": 138.32,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 135.49
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "personalized",
+      "volatility": "high",
+      "visit": 0,
+      "guided": {
+        "outcome": "fresh",
+        "ms": 179.01,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 148.3
+      },
+      "compass": {
+        "outcome": "fresh",
+        "ms": 170.46,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 142.21
+      },
+      "browser": {
+        "outcome": "fresh",
+        "ms": 148.36,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "spec",
+      "volatility": "low",
+      "visit": 1,
+      "guided": {
+        "outcome": "fresh",
+        "ms": 241.03,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "compass": {
+        "outcome": "fresh",
+        "ms": 178.11,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "browser": {
+        "outcome": "fresh",
+        "ms": 177.81,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "package",
+      "volatility": "low",
+      "visit": 1,
+      "compass": {
+        "outcome": "fresh",
+        "ms": 119.37,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "browser": {
+        "outcome": "fresh",
+        "ms": 153.05,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "fresh",
+        "ms": 248.88,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "router",
+      "volatility": "medium",
+      "visit": 1,
+      "browser": {
+        "outcome": "fresh",
+        "ms": 191.63,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 2,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "fresh",
+        "ms": 462.75,
+        "tool_calls": 3,
+        "link_choices": 2,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "compass": {
+        "outcome": "fresh",
+        "ms": 178.72,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "delayed-app",
+      "volatility": "medium",
+      "visit": 1,
+      "guided": {
+        "outcome": "fresh",
+        "ms": 787.71,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "compass": {
+        "outcome": "fresh",
+        "ms": 663.34,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "browser": {
+        "outcome": "fresh",
+        "ms": 379.19,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "book-ab",
+      "volatility": "medium",
+      "visit": 1,
+      "compass": {
+        "outcome": "fresh",
+        "ms": 363.9,
+        "tool_calls": 3,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "browser": {
+        "outcome": "fresh",
+        "ms": 159.6,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "fresh",
+        "ms": 258.21,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "missing",
+      "volatility": "medium",
+      "visit": 1,
+      "browser": {
+        "outcome": "abstained",
+        "ms": 147.95,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "abstained",
+        "ms": 349.68,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 135.41
+      },
+      "compass": {
+        "outcome": "abstained",
+        "ms": 335.54,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 123.15
+      },
+      "expected": "abstained"
+    },
+    {
+      "task": "feed",
+      "volatility": "high",
+      "visit": 1,
+      "guided": {
+        "outcome": "fresh",
+        "ms": 135.77,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 132.79
+      },
+      "compass": {
+        "outcome": "fresh",
+        "ms": 147.53,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 144.28
+      },
+      "browser": {
+        "outcome": "fresh",
+        "ms": 133.4,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "personalized",
+      "volatility": "high",
+      "visit": 1,
+      "compass": {
+        "outcome": "fresh",
+        "ms": 168.79,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 141.17
+      },
+      "browser": {
+        "outcome": "fresh",
+        "ms": 130.82,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "fresh",
+        "ms": 149.95,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 122.52
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "spec",
+      "volatility": "low",
+      "visit": 2,
+      "compass": {
+        "outcome": "fresh",
+        "ms": 92.76,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "browser": {
+        "outcome": "fresh",
+        "ms": 128.01,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "fresh",
+        "ms": 205.26,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "package",
+      "volatility": "low",
+      "visit": 2,
+      "browser": {
+        "outcome": "fresh",
+        "ms": 138.91,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "fresh",
+        "ms": 193.2,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "compass": {
+        "outcome": "fresh",
+        "ms": 145.71,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "router",
+      "volatility": "medium",
+      "visit": 2,
+      "guided": {
+        "outcome": "fresh",
+        "ms": 473.8,
+        "tool_calls": 3,
+        "link_choices": 2,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "compass": {
+        "outcome": "fresh",
+        "ms": 180.53,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "browser": {
+        "outcome": "fresh",
+        "ms": 187.47,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 2,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "delayed-app",
+      "volatility": "medium",
+      "visit": 2,
+      "compass": {
+        "outcome": "fresh",
+        "ms": 640.02,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "browser": {
+        "outcome": "fresh",
+        "ms": 348.75,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "fresh",
+        "ms": 756.86,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "book-ab",
+      "volatility": "medium",
+      "visit": 2,
+      "browser": {
+        "outcome": "fresh",
+        "ms": 143.69,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "fresh",
+        "ms": 190.11,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "compass": {
+        "outcome": "fresh",
+        "ms": 133.59,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "missing",
+      "volatility": "medium",
+      "visit": 2,
+      "guided": {
+        "outcome": "abstained",
+        "ms": 409.86,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 151.59
+      },
+      "compass": {
+        "outcome": "abstained",
+        "ms": 348.35,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 131.73
+      },
+      "browser": {
+        "outcome": "abstained",
+        "ms": 130.17,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "abstained"
+    },
+    {
+      "task": "feed",
+      "volatility": "high",
+      "visit": 2,
+      "compass": {
+        "outcome": "fresh",
+        "ms": 119.67,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 116.79
+      },
+      "browser": {
+        "outcome": "fresh",
+        "ms": 133.6,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "fresh",
+        "ms": 135.79,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 130.75
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "personalized",
+      "volatility": "high",
+      "visit": 2,
+      "browser": {
+        "outcome": "fresh",
+        "ms": 133.21,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "fresh",
+        "ms": 164.84,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 136.1
+      },
+      "compass": {
+        "outcome": "fresh",
+        "ms": 165.07,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 137.06
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "spec",
+      "volatility": "low",
+      "visit": 3,
+      "browser": {
+        "outcome": "fresh",
+        "ms": 134.07,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "fresh",
+        "ms": 203.73,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "compass": {
+        "outcome": "fresh",
+        "ms": 149.59,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "package",
+      "volatility": "low",
+      "visit": 3,
+      "guided": {
+        "outcome": "fresh",
+        "ms": 244.35,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "compass": {
+        "outcome": "fresh",
+        "ms": 137.42,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "browser": {
+        "outcome": "fresh",
+        "ms": 131.95,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "router",
+      "volatility": "medium",
+      "visit": 3,
+      "compass": {
+        "outcome": "fresh",
+        "ms": 144.13,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "browser": {
+        "outcome": "fresh",
+        "ms": 200.01,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 2,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "fresh",
+        "ms": 430.55,
+        "tool_calls": 3,
+        "link_choices": 2,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "delayed-app",
+      "volatility": "medium",
+      "visit": 3,
+      "browser": {
+        "outcome": "fresh",
+        "ms": 350.55,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "fresh",
+        "ms": 731.93,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "compass": {
+        "outcome": "fresh",
+        "ms": 688.76,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "book-ab",
+      "volatility": "medium",
+      "visit": 3,
+      "guided": {
+        "outcome": "fresh",
+        "ms": 247.54,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "compass": {
+        "outcome": "fresh",
+        "ms": 138.71,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 0,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "browser": {
+        "outcome": "fresh",
+        "ms": 131.99,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "missing",
+      "volatility": "medium",
+      "visit": 3,
+      "compass": {
+        "outcome": "abstained",
+        "ms": 341.13,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 134.17
+      },
+      "browser": {
+        "outcome": "abstained",
+        "ms": 127.49,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "abstained",
+        "ms": 347.64,
+        "tool_calls": 2,
+        "link_choices": 1,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 133.03
+      },
+      "expected": "abstained"
+    },
+    {
+      "task": "feed",
+      "volatility": "high",
+      "visit": 3,
+      "browser": {
+        "outcome": "fresh",
+        "ms": 155.07,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "guided": {
+        "outcome": "fresh",
+        "ms": 146.08,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 141.19
+      },
+      "compass": {
+        "outcome": "fresh",
+        "ms": 134.43,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 131.61
+      },
+      "expected": "fresh"
+    },
+    {
+      "task": "personalized",
+      "volatility": "high",
+      "visit": 3,
+      "guided": {
+        "outcome": "fresh",
+        "ms": 150.45,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 122.9
+      },
+      "compass": {
+        "outcome": "fresh",
+        "ms": 183.94,
+        "tool_calls": 1,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": true,
+        "fallback_complete": true,
+        "fallback_ms": 150.78
+      },
+      "browser": {
+        "outcome": "fresh",
+        "ms": 131.32,
+        "tool_calls": 0,
+        "link_choices": 0,
+        "browser_clicks": 1,
+        "fallback": false,
+        "fallback_complete": false,
+        "fallback_ms": 0
+      },
+      "expected": "fresh"
+    }
+  ]
+}

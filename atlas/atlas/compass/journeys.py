@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
 import time
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -205,22 +206,47 @@ def _step(tab, web: Web, journey: Journey, index: int, dynamic: DynamicPage | No
     return choice, text if last else ""
 
 
+_spare = threading.local()
+
+
+def _blank_page(browser):
+    context = browser.new_context(java_script_enabled=False, service_workers="block")
+    try:
+        context.route("**/*", lambda route: route.abort())
+        return context.new_page()
+    except Exception:
+        context.close()
+        raise
+
+
+def _prepare(browser):
+    # One unused about:blank per browser worker. No URL, tenant, or visitor
+    # state enters the spare. A checked-out context is always destroyed.
+    tab = getattr(_spare, "tab", None)
+    if tab is None or tab.context.browser is not browser or tab.is_closed():
+        _spare.tab = _blank_page(browser)
+
+
 def _browse(first: str, allow_local: bool, inspect):
     local = allow_local and urlsplit(first).hostname in {"127.0.0.1", "localhost"}
     web = Web(first if local else "", read_only=True, deadline=time.monotonic() + 12)
 
     def visit(browser):
-        context = browser.new_context(java_script_enabled=False, service_workers="block")
+        _prepare(browser)
+        tab, _spare.tab = _spare.tab, None
         try:
-            context.route("**/*", lambda route: route.abort())
-            return inspect(context.new_page(), web)
+            return inspect(tab, web)
         finally:
-            context.close()
+            tab.context.close()
+
+    def completed(_):
+        thread.done()
+        thread.submit(_prepare)
 
     thread = BrowserThread.shared()
     try:
         future = thread.submit(visit)
-        future.add_done_callback(lambda _: thread.done())
+        future.add_done_callback(completed)
         return future.result(timeout=web._left(12))
     except Exception:
         return None
@@ -275,7 +301,8 @@ def _links(tab, urls: frozenset[str], seen: set[str], expected: str | None) -> l
     # Batch the menu read. Recheck a shortlisted link against the complete
     # accessibility role, including duplicates outside the allowed URL list.
     candidates = tab.get_by_role("link").evaluate_all("""links => links.length > 100 ? [] : links
-        .filter(el => el.matches('a[href]:not([download])') && el.getClientRects().length &&
+        .filter(el => el.matches('a[href]:not([download])') &&
+            el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 &&
             el.checkVisibility({opacityProperty: true, visibilityProperty: true}))
         .map(el => [el.href, el.innerText])""")
     links = []
@@ -314,10 +341,12 @@ def trace_route(route: RouteGoal, marks: tuple[str, ...], urls: frozenset[str], 
             text = _document(tab, web, url, (dynamic or {}).get(url))
             if text is None:
                 return None
-            heading = tab.get_by_role("heading", name=route.heading, exact=True)
-            if heading.count():
-                if (i != len(marks) or heading.count() != 1 or not heading.is_visible()
-                        or " ".join(heading.inner_text().split()) != route.heading):
+            headings = tab.get_by_role("heading", name=route.heading, exact=True).evaluate_all(
+                """els => els.map(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 &&
+                    el.checkVisibility({opacityProperty: true, visibilityProperty: true}) ? el.innerText : '')"""
+            )
+            if headings:
+                if i != len(marks) or len(headings) != 1 or " ".join(headings[0].split()) != route.heading:
                     return None
                 return Visit(url, text)
             if i == 4 or tab.locator("a").count() > 100:

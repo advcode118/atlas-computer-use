@@ -202,6 +202,8 @@ def test_guided_learning_is_private_and_rechecks_before_following(tmp_path):
             assert changed[0] == prior[0] and changed[1] != prior[1]
             assert not alice.layouts.remember_path(key, prior, prior)
             assert alice.navigate_to(start, "Products")["navigation"] == "matched"
+            pages["/list"] = '<h1 style="height:0;overflow:hidden">Products</h1>'
+            assert alice.navigate_to(start, "Products")["status"] == "unsure"
             pages["/list"] = "<h1>Products</h1><h2>Products</h2>"
             assert alice.navigate_to(start, "Products")["status"] == "unsure"
             pages["/shop"] = "Your feed" + pages["/shop"]
@@ -219,6 +221,7 @@ def test_guided_choices_exclude_ambiguous_or_unapproved_targets_and_expire():
         pages["/"] += ('<a href="/list">View</a><a href="/shop">View</a>'
                        '<a href="/list">Buy now</a><a href="/other">Other</a>'
                        '<a href="/feed">News</a><a href="/list" hidden>Hidden</a>'
+                       '<a href="/list" style="display:block;height:0;overflow:hidden">Clipped</a>'
                        '<a href="https://example.org/elsewhere">External</a>')
         owner = tenant_id("first")
         tools = VerifiedTools(LayoutStore(":memory:", owner), PrivateTraces(owner, local=MemoryStore(":memory:")),
