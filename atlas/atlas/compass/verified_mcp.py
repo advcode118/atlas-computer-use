@@ -247,8 +247,10 @@ class VerifiedTools:
             try:
                 attempt = prior if prior and not self._local_router.bypass(key) else ()
                 match = tab.replay(attempt)
-                if not match and (tab.page is None or not tab.handoff()):
-                    return unsure("Public start or document unavailable.")
+                if not match:
+                    if tab.page is None:
+                        return unsure("Public start or document unavailable.")
+                    tab.handoff()
             except Exception:
                 return unsure("Public navigation unavailable.")
             switch = time.monotonic()

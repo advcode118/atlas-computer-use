@@ -31,8 +31,10 @@ def public_link(root: str, url: str) -> bool:
 
 
 def _public_document(tab, web, url, source):
-    return (source and _display(tab, web, url, source)
-            and not tab.locator('input[type=password], [autocomplete=current-password]').count())
+    doc = source and _display(tab, web, url, source)
+    if doc and not tab.locator('input[type=password], [autocomplete=current-password]').count():
+        return doc
+    return None
 
 
 class DiscoveryVisit(PublicVisit):
@@ -49,6 +51,7 @@ class DiscoveryVisit(PublicVisit):
         self.prefix_drift = False
         self._menu = self._tab
         self._source = None
+        self._document = None
 
     def _live(self, tab):
         if not self.valid or tab is None or tab.url != self.current:
@@ -59,8 +62,11 @@ class DiscoveryVisit(PublicVisit):
 
     def _edge(self, *, url: str | None = None, mark: str | None = None,
               final: bool = False) -> tuple[Link, Capability | None] | None:
-        doc = self._live(self._menu)
-        if not doc or doc.too_many or len(self.marks) >= 4 or self.target:
+        # The script-disabled menu is private to the walker. Use the snapshot
+        # already taken at render time; _links still rebinds each live control.
+        doc = self._document
+        if (not self.valid or not doc or doc.too_many or len(self.marks) >= 4
+                or self.target or self._menu.url != self.current):
             return None
         urls = frozenset(href for href, _ in doc.anchors if isinstance(href, str) and public_link(self.start, href))
         cap = resolve_task(self.task, self.start, urls)
@@ -92,11 +98,18 @@ class DiscoveryVisit(PublicVisit):
         if request.resource_type != "document" or request.frame != self._tab.main_frame:
             return route.abort()
         try:
+            web = Web(self._local, read_only=True, deadline=time.monotonic() + 12)
+            if self._menu is self._tab:
+                # Chromium suspends the old frame during interception. Render
+                # its original bytes only if the agent actually follows a link.
+                self._menu = self._tab.context.new_page()
+                self._document = _public_document(self._menu, web, self.current, self._source)
+                self._source = None
             edge = self._edge(url=request.url) if request.method == "GET" else None
             if edge:
-                web = Web(self._local, read_only=True, deadline=time.monotonic() + 12)
                 source = _fetch(self._tab, web, request.url, {"text/html"})
-                if _public_document(self._menu, web, request.url, source):
+                self._document = _public_document(self._menu, web, request.url, source)
+                if self._document:
                     self._record(*edge)
                     return route.fulfill(body=source[0], content_type=source[1], headers={
                         "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'"
@@ -107,15 +120,10 @@ class DiscoveryVisit(PublicVisit):
         route.abort()
 
     def handoff(self):
-        # Chromium suspends the old frame during a navigation interception.
-        # Rebind against the same response bytes, not a second network request.
-        self._menu = self._tab.context.new_page()
-        web = Web(self._local, read_only=True, deadline=time.monotonic() + 12)
-        if not _public_document(self._menu, web, self.current, self._source):
-            return False
-        self._source = None
-        self._tab.route("**/*", self._navigate)
-        return True
+        # No further edge can be taken after reaching a target or a dead end.
+        # Keep the context's default deny-all route in place for these reads.
+        if not self.target and self._document and self._document.anchors:
+            self._tab.route("**/*", self._navigate)
 
     def open(self, url: str):
         if self.page is None or not public_link(self.start, url):
@@ -139,7 +147,8 @@ class DiscoveryVisit(PublicVisit):
     def replay(self, marks: tuple[str, ...]) -> tuple[RouteGoal, Visit] | None:
         web = Web(self._local, read_only=True, deadline=time.monotonic() + 12)
         self._source = _fetch(self._tab, web, self.start, {"text/html"})
-        if not _public_document(self._tab, web, self.start, self._source):
+        self._document = _public_document(self._tab, web, self.start, self._source)
+        if not self._document:
             self.valid = False
             return None
         self.page = self._tab
@@ -150,7 +159,8 @@ class DiscoveryVisit(PublicVisit):
             source = _fetch(self._tab, web, edge[0].url, {"text/html"})
             if not source:
                 return None
-            if not _public_document(self._tab, web, edge[0].url, source):
+            self._document = _public_document(self._tab, web, edge[0].url, source)
+            if not self._document:
                 self.valid = False
                 self.page = None
                 return None
