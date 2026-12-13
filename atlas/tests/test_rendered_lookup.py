@@ -13,6 +13,8 @@ import pytest
 
 from atlas.compass.table_evidence import TableHit
 
+pytestmark = pytest.mark.usefixtures("rejected_table_candidate")
+
 HEADERS = ("Name", "Price")
 ROWS = (("Alice Smith", "$12"), ("Bob", "$9"))
 

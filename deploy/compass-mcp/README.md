@@ -49,19 +49,12 @@ Point it at `http://127.0.0.1:8000/mcp` and set the bearer token. Do not paste t
 
 `run_task`, `open_page`, `read_page`, `page_act` (refresh/close only), `save_skill`,
 `find_skill`, `run_skill`, `get_site_map`, `get_trace`. Observations are untrusted.
-Only an `answer` with matching evidence is a verified result. Any other result
-or error requires normal browsing. No authenticated sites or form submissions.
+`run_task`, `save_skill` and `run_skill` return `unsure` even with
+`ATLAS_PILOT_TABLE_REPLAY=1` or `direct`. Use normal browsing. The rejected
+answer path is exercised only by offline regression fixtures. No authenticated
+sites or form submissions.
 
-Replay defaults off. For isolated testing set `ATLAS_PILOT_TABLE_REPLAY=1` and
-use a controlled table with Name and Price columns. Its two data rows must be
-Blue Widget (index 0) then Green Widget (index 1), even when their prices match.
-Set `COMPASS_ENDPOINT` to the MCP URL, `COMPASS_FIXTURE_URL` to that page,
-`COMPASS_MCP_TOKEN` in the client's secret environment and `COMPASS_PRICES` to
-an independently known JSON array of four price strings for cold, exact, reworded
-and sibling visits. Run `python -m atlas.compass.verified_e2e` with a fresh layout
-store. Save is a separate visit between cold and exact. This is not v12.
-
-## Fly
+## Fly (blocked; do not deploy)
 
 Use one machine and process initially. Before horizontal scaling, move process-local
 rate limits and page handles to a shared coordinator. Postgres alone does not

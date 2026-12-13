@@ -8,6 +8,12 @@ if str(ATLAS_ROOT) not in sys.path:
     sys.path.insert(0, str(ATLAS_ROOT))
 
 
+@pytest.fixture
+def rejected_table_candidate(monkeypatch):
+    """Exercise the rejected implementation, not a vacuous always-abstain release path."""
+    monkeypatch.setattr("atlas.compass.table_evidence.RENDERED_PROOF_APPROVED", True)
+
+
 @pytest.fixture(autouse=True)
 def _no_site_probe(monkeypatch):
     """Offline tests: the site check (siteprobe) never touches the network; a test that needs a verdict patches it."""

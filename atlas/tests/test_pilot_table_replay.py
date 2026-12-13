@@ -12,6 +12,8 @@ from atlas.compass.models import GoalSpec
 from atlas.compass.pageweb import BrowserThread
 from atlas.compass.pilot import Pilot, Programs
 
+pytestmark = pytest.mark.usefixtures("rejected_table_candidate")
+
 URL = "https://example.org/items"
 OTHER_URL = "https://example.org/other-items"
 EXPLICIT_GOAL = f"On {URL}, what is the Price for Name = Blue Widget?"

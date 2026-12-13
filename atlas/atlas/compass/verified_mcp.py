@@ -15,6 +15,7 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
+from . import table_evidence
 from .connector import _blocked_url
 from .connector_server import RateLimiter, _http
 from .private_traces import PrivateTraces
@@ -43,7 +44,8 @@ class VerifiedTools:
     def __init__(self, layouts: LayoutMemory, traces: PrivateTraces, *, urls: frozenset[str],
                  replay: bool = False, ttl_s: float = 120, allow_local: bool = False):
         self.layouts, self.traces = layouts, traces
-        self.urls, self.replay, self.ttl_s = urls, replay, ttl_s
+        self.urls, self.ttl_s = urls, ttl_s
+        self.replay = table_evidence.RENDERED_PROOF_APPROVED and replay
         self.allow_local = allow_local
         self.sessions: dict[str, tuple[str, float]] = {}
         self.lock = threading.RLock()
@@ -53,6 +55,8 @@ class VerifiedTools:
         return bool(url and url in self.urls and not _blocked_url(url))
 
     def _read(self, goal: str, mode: Literal["task", "save", "skill"]) -> dict:
+        if not table_evidence.RENDERED_PROOF_APPROVED:
+            return unsure("Table verification unavailable. Use open_page for an untrusted observation.")
         start = time.monotonic()
         query = parse_table_query(goal)
         if not query or external_commit_intent(goal) or not self._allowed(query.url):
@@ -116,11 +120,11 @@ class VerifiedTools:
                              "field": hit.headers[hit.headers.index(query.field)], "displayed": hit.answer}}
 
     def run_task(self, goal: str) -> dict[str, Any]:
-        """Read one live table: On URL, what is the FIELD for KEY = VALUE? Browse normally on unsure."""
+        """Verification suspended. Browse normally; open_page supplies only untrusted observations."""
         return self._read(goal, "task")
 
     def save_skill(self, goal: str) -> dict[str, Any]:
-        """Recheck an explicit table question and remember the column layout, never the answer."""
+        """Table layout learning is suspended pending verification."""
         return self._read(goal, "save")
 
     def find_skill(self, url: str, field: str) -> dict[str, Any]:
@@ -129,7 +133,7 @@ class VerifiedTools:
         return {"status": "hint", "key": headers[0]} if headers and field in headers else unsure("No enabled skill.")
 
     def run_skill(self, goal: str) -> dict[str, Any]:
-        """Reopen a learned table: On URL, find the FIELD for VALUE. Never returns a cached price."""
+        """Table skill execution is suspended. Use normal browsing."""
         return self._read(goal, "skill")
 
     def get_trace(self, trace_id: str) -> dict[str, Any]:

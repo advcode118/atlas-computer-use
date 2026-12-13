@@ -18,6 +18,8 @@ from atlas.compass.verified_e2e import _verified_visit, exercise
 from atlas.compass.verified_mcp import VerifiedTools, build_verified_app, tenant_id
 from atlas.compass.verified_server import configured_app
 
+pytestmark = pytest.mark.usefixtures("rejected_table_candidate")
+
 
 class Layouts:
     def __init__(self):

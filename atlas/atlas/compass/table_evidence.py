@@ -14,6 +14,9 @@ from .pagedoc import Page, _concealed, squash
 from .pageweb import _placeholder_line
 from .volatility import volatility
 
+# Three failed reviews. No runtime option may substitute for the blind release gate.
+RENDERED_PROOF_APPROVED = False
+
 _MAX_INPUT_CHARS = 2_048
 _MAX_HEADER_CHARS = 512
 _MAX_CELL_CHARS = 2_048
@@ -347,6 +350,8 @@ def lookup_table(page: Page, *, key: str, value: str, field: str,
                  expected_headers: tuple[str, ...] | None = None, implicit_key: bool = False,
                  exact_labels: bool = False) -> TableHit | None:
     """The legacy helper folds labels; all user-facing reads require exact units (MW != mW)."""
+    if not RENDERED_PROOF_APPROVED:
+        return None
     key_text = _bounded_input(key)
     value_text = _bounded_input(value)
     field_text = _bounded_input(field)

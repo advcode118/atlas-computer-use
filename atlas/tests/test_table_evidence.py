@@ -9,6 +9,8 @@ from render_fixture import render_fixture
 from atlas.compass.pagedoc import Page
 from atlas.compass.table_evidence import TableHit, lookup_table
 
+pytestmark = pytest.mark.usefixtures("rejected_table_candidate")
+
 URL = "https://example.test/prices"
 
 VALID_TABLE = """

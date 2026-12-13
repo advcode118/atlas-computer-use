@@ -484,7 +484,7 @@ def _refuse_model(*_args, **_kwargs):
     raise AssertionError("warm replay must not call a model")
 
 
-def test_table_plan_reads_every_visit_and_never_stores_a_cell(pilot_server, tmp_path, monkeypatch):
+def test_table_plan_reads_every_visit_and_never_stores_a_cell(pilot_server, tmp_path, monkeypatch, rejected_table_candidate):
     monkeypatch.setenv("ATLAS_PILOT_TABLE_REPLAY", "1")
     programs = Programs(tmp_path)
     goal = f"On {pilot_server.url}, what is the Price for Name = Blue Widget?"

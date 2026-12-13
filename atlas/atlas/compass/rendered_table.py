@@ -5,6 +5,7 @@ import re
 import time
 from urllib.parse import urlsplit
 
+from . import table_evidence
 from .pagedoc import Page, squash
 from .pageweb import BrowserThread, Web, _context
 from .table_evidence import TableHit, lookup_table
@@ -175,7 +176,7 @@ def open_table_page(url: str, *, timeout_s: float, allow_local: bool = False) ->
 def read_table(url: str, *, key: str, value: str, field: str,
                expected_headers: tuple[str, ...] | None = None, implicit_key: bool = False,
                timeout_s: float = 12.0, allow_local: bool = False) -> TableHit | None:
-    if timeout_s <= 0:
+    if not table_evidence.RENDERED_PROOF_APPROVED or timeout_s <= 0:
         return None
     deadline = time.monotonic() + timeout_s
     page = open_table_page(url, timeout_s=timeout_s, allow_local=allow_local)

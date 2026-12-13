@@ -14,6 +14,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
+from atlas.compass import table_evidence
 from atlas.compass.layout_store import LayoutStore
 from atlas.compass.memory_store import MemoryStore
 from atlas.compass.private_traces import PrivateTraces
@@ -36,6 +37,8 @@ SAMPLE = hashlib.sha256(json.dumps(CASES, sort_keys=True).encode()).hexdigest()
 
 
 def visit() -> dict:
+    if not table_evidence.RENDERED_PROOF_APPROVED:
+        raise RuntimeError("Verifier disabled; use the original pinned build for matched public diagnostics.")
     day = datetime.now(timezone.utc).date()
     owner = "a" * 64
     tools = VerifiedTools(LayoutStore(":memory:", owner), PrivateTraces(owner, local=MemoryStore(":memory:")),

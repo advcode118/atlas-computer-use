@@ -5,14 +5,8 @@ other; each reads what was opened, opens more with code, and ends with ``solve(w
 and computes the answer from them. The answer is given only when both agree; a disagreement is settled by re-reading
 the goal and the pages, and if it cannot be settled there is no answer.
 
-Repeat visit: solve afresh unless a navigation-only table layout can bind the live answer.
-Legacy exact programs cannot prove which item a positional read returned.
-
-Opt in with ``Pilot(table_replay=True)`` or ``ATLAS_PILOT_TABLE_REPLAY=1`` to read simple tables directly.
-For example, "On https://example.org/items, what is the Price for Name = Blue Widget?" can teach the
-first-column key for "On https://example.org/items, find the Price for Green Widget." Only the column
-layout is saved. Each answer comes from the current page, not a previously returned cell.
-``ATLAS_PILOT_TABLE_REPLAY=direct`` allows explicit lookups without reading or saving layouts.
+Repeat visit: solve afresh. The rejected table verifier is restricted to offline
+regression tests; neither direct nor replay configuration overrides the release gate.
 ``run(..., plan_reuse=False)`` bypasses all saved programs, hints and layouts for that invocation.
 
 ``python -m atlas.compass.pilot --cache-check`` only looks up whether this exact question is already saved.
@@ -34,7 +28,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .. import llm
-from . import progrun
+from . import progrun, table_evidence
 from .models import CompassResult
 from .pageweb import BrowserThread, Page, Web, squash
 from .progworker import plain
@@ -388,8 +382,10 @@ class Pilot:
         self.programs = programs or Programs()
         self._complete = complete or llm.call
         mode = os.environ.get("ATLAS_PILOT_TABLE_REPLAY")
-        self.table_replay = mode == "1" if table_replay is None else table_replay
-        self.table_lookup = self.table_replay or (table_replay is None and mode == "direct")
+        self.table_replay = table_evidence.RENDERED_PROOF_APPROVED and (
+            mode == "1" if table_replay is None else table_replay)
+        self.table_lookup = self.table_replay or (
+            table_evidence.RENDERED_PROOF_APPROVED and table_replay is None and mode == "direct")
         self.allow_local_tables = allow_local_tables
 
     # ---- one question -------------------------------------------------------------------------------------------
