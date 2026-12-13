@@ -288,6 +288,27 @@ def test_curated_workflow_cross_tenant_sibling_over_mcp(workflow_database):
                     assert not fallbacks and consumer.layouts.learned_path(key) is None
                     assert consumer.run("Find the version of delta", start)["status"] == "choose"
                     assert tenants[tenant_id(private)].run(task, start)["status"] == "choose"
+                    original = pages["/"]
+                    published = consumer.layouts.shared_path(policy)
+                    pages["/"] = '<a href="/shop">Directory</a>'
+                    confirmations = []
+
+                    async def confirm(links, rename):
+                        assert rename and len(links) == 1 and links[0]["url"] == start + "shop"
+                        confirmations.append(links[0]["ref"])
+                        if len(confirmations) == 2:
+                            pages["/"] = '<a href="/shop">Changed again</a>'
+                        return links[0]["ref"]
+
+                    repair = Compass(client, choose=confirm, browse=browse)
+                    requests.clear()
+                    assert (await repair.run(task, start))["navigation"] == "shared_repaired"
+                    assert requests == ["/", "/", "/shop", "/project/comet/"]
+                    assert await repair.run(task, start) == "browser"
+                    assert len(confirmations) == 2 and consumer.layouts.shared_path(policy) == published
+                    assert consumer.layouts.learned_path(key) is None
+                    pages["/"] = original
+                    assert (await compass.run(task, start))["navigation"] == "shared"
                     pages["/project/comet/"] = "<h1>comet 3.4.7</h1>Welcome back"
                     assert await compass.run(task, start) == "browser"
                     pages["/project/comet/"] = "redirect"
@@ -296,12 +317,16 @@ def test_curated_workflow_cross_tenant_sibling_over_mcp(workflow_database):
                     pages["/project/comet/"] = "<h1>wrong 3.4.7</h1>"
                     assert await compass.run(task, start) == "browser"
                     pages["/"] = '<a href="/shop">Renamed</a>'
-                    assert await compass.run(task, start) == "browser"
+                    pending = consumer.run(task, start)
+                    assert pending["navigation"] == "confirm_change"
                     pages["/"] = '<a href="/list">Registry</a>'
                     assert await compass.run(task, start) == "browser"
+                    requests.clear()
+                    assert consumer.follow_link(pending["journey_id"], pending["links"][0]["ref"])["status"] == "unsure"
+                    assert not requests
                     assert fallbacks == [(task, start)] * 5
                     status = consumer.layouts.workflow_status(policy)
-                    assert status["status"] == "retired" and status["successes"] == 2 and status["failures"] == 3
+                    assert status["status"] == "retired" and status["successes"] == 3 and status["failures"] == 5
 
         with serving(build_verified_app(tenants)) as endpoint:
             asyncio.run(run(endpoint))

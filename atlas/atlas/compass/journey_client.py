@@ -87,6 +87,8 @@ async def _execute(client, tool, goal, choose, browse, timeout_s):
             backup = {"backup_ref": refs[1]} if len(refs) == 2 else {}
             result = await call("follow_link", journey_id=result["journey_id"], ref=refs[0], **backup)
             if rename:
+                if result.get("navigation") == "shared_repaired":
+                    break  # The confirmed binding was re-walked without persisting it.
                 if result.get("status") != "unsure" or result.get("navigation") != "relearned":
                     return None
                 result = await call(tool, **goal)

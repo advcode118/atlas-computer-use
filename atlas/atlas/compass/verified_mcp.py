@@ -69,6 +69,7 @@ class Guide:
     expires: float
     repaired: bool = False
     script_first: bool = False
+    shared: SharedPath | None = None
 
 
 class VerifiedTools:
@@ -211,13 +212,7 @@ class VerifiedTools:
             if pages and pages <= self.urls and pages.isdisjoint(self.dynamic_pages):
                 shared = self.layouts.shared_path(workflow.policy)
                 if shared:
-                    # A public hint is never repaired by a consumer or copied into
-                    # their private memory. Revocation also invalidates in-flight walks.
-                    visit = trace_route(route, shared.marks, pages, allow_local=self.allow_local)
-                    ok = None if visit is None else bool(visit.text and visit.url == bound.target)
-                    if not self.layouts.record_workflow_check(shared, ok) or not ok:
-                        return unsure("Public landmarks unavailable or changed.")
-                    return _observation(route, visit, len(shared.marks) + 1, "shared")
+                    return self._guide(route, shared.marks, shared.marks, shared=shared)
         return self._guide(route, prior, prior or (), script_first=prior is None)
 
     def navigate_to(self, start_url: str, heading: str, script_first: bool = False) -> dict[str, Any]:
@@ -242,14 +237,32 @@ class VerifiedTools:
             return unsure("Invalid backup choice.")
         backup = guide.options[backup_ref][-1] if backup_ref else None
         return self._guide(guide.route, guide.prior, guide.options[ref], previous=guide,
-                           script_first=guide.script_first, backup=backup)
+                           script_first=guide.script_first, backup=backup, shared=guide.shared)
 
     def _guide(self, route: RouteGoal, prior: tuple[str, ...] | None, marks: tuple[str, ...],
-               *, previous: Guide | None = None, script_first: bool = False, backup: str | None = None) -> dict:
+               *, previous: Guide | None = None, script_first: bool = False, backup: str | None = None,
+               shared: SharedPath | None = None) -> dict:
         repaired = previous is not None and previous.repaired
         siblings = bool(previous and not repaired and not prior and len(previous.options) > 1)
-        visit = trace_route(route, marks, self.urls, allow_local=self.allow_local, dynamic=self.dynamic_pages,
+        pages = self.workflows[route.key].pages(route) if shared else self.urls
+        if shared and previous and self.layouts.shared_path(shared.policy) != shared:
+            return unsure("Public workflow no longer active.")
+        visit = trace_route(route, marks, pages, allow_local=self.allow_local, dynamic=None if shared else self.dynamic_pages,
                             discover=script_first, siblings=siblings, backup=backup)
+        if shared:
+            # Count the original walk once. A confirmed rename is valid for this
+            # request only; it cannot erase drift or update either route store.
+            ok = None if visit is None else bool(visit.text and visit.url == route.capability.target)
+            if previous:
+                if not ok or self.layouts.shared_path(shared.policy) != shared:
+                    return unsure("Public workflow changed during confirmation.")
+                return _observation(route, visit, len(marks) + 1, "shared_repaired")
+            if not self.layouts.record_workflow_check(shared, ok):
+                return unsure("Public workflow no longer active.")
+            if ok:
+                return _observation(route, visit, len(marks) + 1, "shared")
+            if not visit or visit.changed is None or self.layouts.shared_path(shared.policy) != shared:
+                return unsure("Public landmarks unavailable or changed.")
         if visit is None:
             return unsure("Journey landmarks unavailable or changed.")
         if visit.mismatch:
@@ -300,7 +313,7 @@ class VerifiedTools:
             links.append({"ref": ref, "role": "link", "label": link.label, "url": link.url,
                           "familiar": link.mark in familiar})
         sid = secrets.token_urlsafe(24)
-        self.guides[sid] = Guide(route, prior, options, time.monotonic() + self.ttl_s, repaired, script_first)
+        self.guides[sid] = Guide(route, prior, options, time.monotonic() + self.ttl_s, repaired, script_first, shared)
         return {"status": "choose", "journey_id": sid, "url": menu_url, "links": links,
                 "navigation": navigation}
 
