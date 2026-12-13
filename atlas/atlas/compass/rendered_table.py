@@ -129,8 +129,10 @@ def capture_table(tab, response, url: str) -> Page | None:
     if len(source) > 2_000_000 or re.search(r"<(?:script|noscript|svg|math|template)\b", source, re.I):
         return None
     sample = tab.evaluate(_READ)
-    if (not sample or sample["url"] != url or len(sample["rows"]) < 2
-            or volatility(url, sample["title"] + "\n" + sample["visible"]) == "high"):
+    # Chromium and the source parser disagree on title RCDATA and foreign
+    # content. A nonempty browser title is context outside the proved rows.
+    if (not sample or sample["url"] != url or sample["title"] or len(sample["rows"]) < 2
+            or volatility(url, sample["visible"]) == "high"):
         return None
     rows = tuple(tuple(squash(cell) for cell in row) for row in sample["rows"])
     if _accessible_rows(tab) != rows or tab.evaluate(_READ) != sample:

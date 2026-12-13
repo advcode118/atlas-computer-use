@@ -196,8 +196,12 @@ def test_partial_layout_change_relearns_without_returning_or_sharing_a_price(tmp
         tools.close()
 
 
-@pytest.mark.parametrize("extra", ["Current Price", "Currency", "Unit", "PriceUSD"])
-def test_semantic_drift_never_relearns_a_superseded_value(tmp_path, monkeypatch, extra):
+@pytest.mark.parametrize(("extra", "qualifier"), [
+    ("Current Price", "$29"), ("Currency", "$29"), ("Unit", "$29"), ("PriceUSD", "$29"),
+    ("Stock", "Per 100 units"), ("Model", "Per 100 units"), ("Color", "USD thousands"),
+    ("Brand", "Widget price is now $25"),
+])
+def test_semantic_drift_never_relearns_a_superseded_value(tmp_path, monkeypatch, extra, qualifier):
     url = "https://example.org/catalog"
     tools = tenant(tmp_path, "drift", url, replay=True)
     goal = f"On {url}, what is the Price for Name = Blue Widget?"
@@ -206,7 +210,8 @@ def test_semantic_drift_never_relearns_a_superseded_value(tmp_path, monkeypatch,
     try:
         assert tools.save_skill(goal)["status"] == "saved"
         assert tools.run_skill(goal)["answer"] == "$12"
-        html = html.replace("Price</th>", f"Price</th><th>{extra}</th>").replace("$12</td>", "$12</td><td>$29</td>")
+        html = html.replace("Price</th>", f"Price</th><th>{extra}</th>").replace(
+            "$12</td>", f"$12</td><td>{qualifier}</td>")
         for _ in range(2):
             assert tools.run_skill(goal)["status"] == "unsure"
         assert tools.layouts.lookup(url, "Price") == ("Name", "Price")

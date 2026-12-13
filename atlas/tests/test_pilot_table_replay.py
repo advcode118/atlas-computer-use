@@ -336,6 +336,23 @@ def test_partial_drift_teaches_only_new_landmarks_then_requires_fresh_read(tmp_p
     assert current.result == {"answer": "$92"}
 
 
+def test_scale_qualifier_cannot_be_learned_on_a_later_visit(tmp_path, monkeypatch):
+    live = install_live_table(monkeypatch)
+    complete, state = fake_cold_complete()
+    pilot = enabled_pilot(tmp_path, complete, solvers=1)
+    learn_plan(tmp_path, complete)
+    plan, = pilot.programs.root.glob("table-*.json")
+    original = plan.read_bytes()
+    live["body"] = TABLE_HTML.replace("<th>Price", "<th>Stock</th><th>Price").replace(
+        "<td>$", "<td>Per 100 units</td><td>$")
+    for goal in (IMPLICIT_GREEN_GOAL, IMPLICIT_GREEN_GOAL, EXPLICIT_GOAL):
+        state["calls"] = 0
+        assert_cold_fallback(pilot.run(goal), state)
+        assert plan.read_bytes() == original
+    state["calls"] = 0
+    assert_cold_fallback(pilot.run(EXPLICIT_GOAL, plan_reuse=False), state)
+
+
 def test_personalisation_disables_both_layout_and_legacy_program_paths(tmp_path, monkeypatch):
     live = install_live_table(monkeypatch)
     complete, state = fake_cold_complete()

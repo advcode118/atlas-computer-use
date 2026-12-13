@@ -272,6 +272,50 @@ def test_unproven_context_never_authorizes_a_value(local_site, field, prefix, ce
     assert lookup(url, field=field, expected_headers=headers, implicit_key=True) is None
 
 
+@pytest.mark.parametrize("head", [
+    "<noframes><title></title></noframes><title>Archived prices in EUR thousands</title>",
+    "<title><!-- -->Archived prices in EUR thousands</title>",
+])
+def test_browser_title_is_authoritative_even_if_source_parser_sees_empty_title(local_site, head):
+    url = local_site.url("/title")
+    local_site.add_html("/title", document(BASE_TABLE))
+    assert_hit(lookup(url, implicit_key=True))
+    local_site.add_html("/title", document(BASE_TABLE, head=head))
+    assert lookup(url, expected_headers=None) is None
+    assert lookup(url, implicit_key=True) is None
+
+
+@pytest.mark.parametrize(("item", "other"), [
+    ("Widget", ("Unit", "USD thousands")),
+    ("Widget", ("Notice", "Widget price is now $25")),
+    ("Widget", ("Prices per 100 units", "$25")),
+    ("Pro-X", ("Pro&#x2010;X", "$25")),
+    ("Pro-X", ("Pro&#x2011;X", "$25")),
+    ("Alpha", ("&#x0391;lpha", "$25")),
+    ("Pro-O", ("Pro-0", "$25")),
+])
+def test_another_row_can_invalidate_the_target(local_site, item, other):
+    url = local_site.url("/prices")
+    local_site.add_html("/prices", document(table_html(rows=((item, "$12"), ("Bob", "$9")))))
+    assert_hit(lookup(url, value=item, implicit_key=True))
+    local_site.add_html("/prices", document(table_html(rows=((item, "$12"), other))))
+    assert lookup(url, value=item, expected_headers=None) is None
+    assert lookup(url, value=item, implicit_key=True) is None
+
+
+def test_implicit_key_cannot_collide_with_a_lookalike_model(local_site):
+    headers = ("Name", "Model", "Price")
+    url = local_site.url("/models")
+    def publish(model):
+        rows = (("Pro-X", "Standard", "$12"), ("Gadget", model, "$25"))
+        local_site.add_html("/models", document(table_html(headers=headers, rows=rows)))
+
+    publish("Pro-Z")
+    assert_hit(lookup(url, value="Pro-X", expected_headers=headers, implicit_key=True), headers=headers)
+    publish("Pro&#x2010;X")
+    assert lookup(url, value="Pro-X", expected_headers=headers, implicit_key=True) is None
+
+
 def test_near_duplicate_items_do_not_authorize_exact_or_inferred_keys(local_site):
     rows = (("Alice Smith", "$12"), ("alice smith", "$99"))
     local_site.add_html("/duplicates", document(table_html(rows=rows)))

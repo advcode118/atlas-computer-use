@@ -23,10 +23,15 @@ _MAX_COLUMNS = 100
 _MAX_DATA_ROWS = 5_000
 _MAX_TOTAL_CELLS = 30_000
 _MAX_TABLE_TEXT_CHARS = 200_000
-_PRICE = re.compile(r"(?:[$\u00a3\u20ac]|[A-Z]{3} )?[0-9]+(?:[.,][0-9]{2})?")
+_PRICE = re.compile(r"([$\u00a3\u20ac]|(?:USD|EUR|GBP|CAD|AUD|JPY) )?[0-9]+(?:[.,][0-9]{2})?")
+_MONEY_FIELD = re.compile(r"price|pricing|cost|amount|fee|fare|msrp|\brate\b", re.I)
+_IDENTIFIER = re.compile(r"[A-Za-z0-9]+(?:[ -][A-Za-z0-9]+){0,5}")
+_QUALIFIER = re.compile(
+    r"\b(?:units?|per|packs?|qty|quantity|scale|multiplier|hundreds?|thousands?|millions?|billions?|"
+    r"notice|note|warning|now|revised|updated|effective|current|instead|correction|each|bulk)\b", re.I)
+_LOOKALIKE = str.maketrans({"0": "o", "1": "l", "i": "l", " ": "", "-": ""})
 _STALE = re.compile(r"\b(?:obsolete|stale|expired|superseded|outdated|previous|old|was|discontinued|"
                     r"archived?|historical|replaced|withdrawn|former|corrected)\b", re.I)
-_DESCRIPTORS = {"brand", "color", "colour", "model", "stock"}
 
 # Phrasing markup whose text preserves the cell's inline reading order. Anything
 # richer is outside the plain-table contract and is treated as uncertain.
@@ -284,32 +289,48 @@ def verified_headers(page: Page) -> tuple[str, ...] | None:
     return headers
 
 
+def _identifier(value: str) -> bool:
+    # Do not guess at equivalence across scripts or Unicode punctuation.
+    return bool(_IDENTIFIER.fullmatch(value) and not _QUALIFIER.search(value))
+
+
+def _descriptor(label: str, value: str) -> bool:
+    if label == "stock":
+        return value.casefold() in {"in stock", "out of stock"}
+    if label in {"brand", "color", "colour"}:
+        return _identifier(value) and value.isalpha()
+    return label == "model" and _identifier(value)
+
+
 def _plain_binding(page: Page, key: int, field: int, index: int, implicit: bool) -> bool:
     """Require a self-contained table, not a value whose meaning depends on other content."""
     headers, *rows = page.rendered_rows
-    row = rows[index]
     if page.title or _STALE.search(page.text):
         return False
     if squash(page.text) != squash(" ".join(" ".join(r) for r in page.rendered_rows)):
         return False
-    # Only descriptive extra columns may coexist with this binding. An unknown
-    # column can change the units or supersede the requested field.
-    for column, label in enumerate(headers):
-        if column not in (key, field) and label.casefold() not in _DESCRIPTORS:
-            return False
-    target = unicodedata.normalize("NFKC", row[key]).casefold()
-    for other_index, other in enumerate(rows):
-        if other_index != index and any(unicodedata.normalize("NFKC", v).casefold() == target
-                                        for v in (other if implicit else (other[key],))):
-            return False
     table = next(page._root.iter("table"))
-    cells = _direct_cells(list(table.iter("tr"))[index + 1])
-    if any(len(cells[i]) for i in (key, field)):
+    if any(len(cell) for cell in table.iter("td", "th")) or not all(h.isascii() for h in headers):
         return False
-    answer = row[field]
-    if (any(unicodedata.category(c) == "Sc" or c.isdigit() for c in answer)
-            or re.search(r"price|pricing|cost|amount|fee|fare|msrp|\brate\b", headers[field], re.I)):
-        return bool(_PRICE.fullmatch(answer))
+    # A column must be homogeneous across the entire table. A second row may
+    # be a unit legend or a correction, even when the target looks ordinary.
+    target = rows[index][key].casefold().translate(_LOOKALIKE)
+    number = _PRICE.fullmatch(rows[index][field])
+    if not number and _MONEY_FIELD.search(headers[field]):
+        return False
+    extras = [(i, label.casefold()) for i, label in enumerate(headers) if i not in (key, field)]
+    for pos, row in enumerate(rows):
+        if not _identifier(row[key]) or any(not _descriptor(label, row[i]) for i, label in extras):
+            return False
+        if number:
+            other = _PRICE.fullmatch(row[field])
+            if not other or other[1] != number[1]:
+                return False
+        elif not _identifier(row[field]) or any(c.isdigit() for c in row[field]):
+            return False
+        if pos != index and any(v.casefold().translate(_LOOKALIKE) == target
+                                for v in (row if implicit else (row[key],))):
+            return False
     return True
 
 
