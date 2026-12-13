@@ -1,0 +1,196 @@
+{
+  "requests": {
+    "eligible_links": 9,
+    "examined": 5,
+    "cases": [
+      [
+        "Frequently Asked Questions",
+        "https://requests.readthedocs.io/en/latest/community/faq/",
+        "Frequently Asked Questions"
+      ],
+      [
+        "Vulnerability Disclosure",
+        "https://requests.readthedocs.io/en/latest/community/vulnerabilities/",
+        "Vulnerability Disclosure"
+      ],
+      [
+        "Support",
+        "https://requests.readthedocs.io/en/latest/community/support/",
+        "Support"
+      ]
+    ]
+  },
+  "urllib3": {
+    "eligible_links": 20,
+    "examined": 3,
+    "cases": [
+      [
+        "Utilities",
+        "https://urllib3.readthedocs.io/en/stable/reference/urllib3.util.html",
+        "Utilities"
+      ],
+      [
+        "Connections",
+        "https://urllib3.readthedocs.io/en/stable/reference/urllib3.connection.html",
+        "Connections"
+      ],
+      [
+        "Changelog",
+        "https://urllib3.readthedocs.io/en/stable/changelog.html",
+        "Changelog"
+      ]
+    ]
+  },
+  "click": {
+    "eligible_links": 37,
+    "examined": 3,
+    "cases": [
+      [
+        "Advanced Groups and Context",
+        "https://click.palletsprojects.com/en/stable/commands/",
+        "Advanced Groups and Context"
+      ],
+      [
+        "Testing Click Applications",
+        "https://click.palletsprojects.com/en/stable/testing/",
+        "Testing Click Applications"
+      ],
+      [
+        "Related projects",
+        "https://click.palletsprojects.com/en/stable/contrib/",
+        "Related projects"
+      ]
+    ]
+  },
+  "flask": {
+    "eligible_links": 65,
+    "examined": 3,
+    "cases": [
+      [
+        "Keep Developing!",
+        "https://flask.palletsprojects.com/en/stable/tutorial/next/",
+        "Keep Developing!"
+      ],
+      [
+        "The Request Context",
+        "https://flask.palletsprojects.com/en/stable/reqcontext/",
+        "The Request Context"
+      ],
+      [
+        "Working with the Shell",
+        "https://flask.palletsprojects.com/en/stable/shell/",
+        "Working with the Shell"
+      ]
+    ]
+  },
+  "jinja": {
+    "eligible_links": 13,
+    "examined": 4,
+    "cases": [
+      [
+        "Frequently Asked Questions",
+        "https://jinja.palletsprojects.com/en/stable/faq/",
+        "Frequently Asked Questions"
+      ],
+      [
+        "BSD-3-Clause License",
+        "https://jinja.palletsprojects.com/en/stable/license/",
+        "BSD-3-Clause License"
+      ],
+      [
+        "Template Designer Documentation",
+        "https://jinja.palletsprojects.com/en/stable/templates/",
+        "Template Designer Documentation"
+      ]
+    ]
+  },
+  "sphinx": {
+    "eligible_links": 46,
+    "examined": 3,
+    "cases": [
+      [
+        "Tutorials",
+        "https://www.sphinx-doc.org/en/master/development/tutorials/index.html",
+        "Tutorials"
+      ],
+      [
+        "Changelog",
+        "https://www.sphinx-doc.org/en/master/changes/index.html",
+        "Changelog"
+      ],
+      [
+        "Sphinx Code of Conduct",
+        "https://www.sphinx-doc.org/en/master/internals/code-of-conduct.html",
+        "Sphinx Code of Conduct"
+      ]
+    ]
+  },
+  "pytest": {
+    "eligible_links": 56,
+    "examined": 3,
+    "cases": [
+      [
+        "How-to guides",
+        "https://docs.pytest.org/en/stable/how-to/index.html",
+        "How-to guides"
+      ],
+      [
+        "Fixtures reference",
+        "https://docs.pytest.org/en/stable/reference/fixtures.html",
+        "Fixtures reference"
+      ],
+      [
+        "How to manage logging",
+        "https://docs.pytest.org/en/stable/how-to/logging.html",
+        "How to manage logging"
+      ]
+    ]
+  },
+  "pip": {
+    "eligible_links": 57,
+    "examined": 3,
+    "cases": [
+      [
+        "Dependency Resolution",
+        "https://pip.pypa.io/en/stable/topics/dependency-resolution/",
+        "Dependency Resolution"
+      ],
+      [
+        "pip inspect JSON output specification",
+        "https://pip.pypa.io/en/stable/reference/inspect-report/",
+        "pip inspect JSON output specification"
+      ],
+      [
+        "UX Research & Design",
+        "https://pip.pypa.io/en/stable/ux-research-design/",
+        "UX Research & Design"
+      ]
+    ]
+  },
+  "packaging": {
+    "eligible_links": 74,
+    "examined": 3,
+    "cases": [
+      [
+        "Well-known Project URLs in Metadata",
+        "https://packaging.python.org/en/latest/specifications/well-known-project-urls/",
+        "Well-known Project URLs in Metadata"
+      ],
+      [
+        "Externally Managed Environments",
+        "https://packaging.python.org/en/latest/specifications/externally-managed-environments/",
+        "Externally Managed Environments"
+      ],
+      [
+        "Analyzing PyPI package downloads",
+        "https://packaging.python.org/en/latest/guides/analyzing-pypi-package-downloads/",
+        "Analyzing PyPI package downloads"
+      ]
+    ]
+  },
+  "pydantic": {
+    "eligible_links": 0,
+    "examined": 0,
+    "cases": []
+  }
+}
