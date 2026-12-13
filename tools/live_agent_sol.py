@@ -152,6 +152,13 @@ class IndependentSolRun(SolRun):
         if self.data.get("scope") != self.scope:
             raise pr_eval.Refused("Independent benchmark ledger identity mismatch")
 
+    def start_repeat(self):
+        """Consume one follow-up authorization under the original writer lock and balance."""
+        if not self.held or not self.data.get("pr_eval_calls") or self.data.get("repeat_run_id"):
+            raise pr_eval.Refused("Expected the settled original pilot without a previous repeat")
+        self.data["repeat_run_id"] = self.run_id
+        self.save()
+
 
 def main():
     parser = argparse.ArgumentParser(description="One paid Sol comparison on the 12 live development tasks")
@@ -161,12 +168,14 @@ def main():
                          help="Only after verifying the Nov 16 reservation against the provider dashboard")
     funding.add_argument("--independent-20261213", action="store_true",
                          help="Start the separately approved Dec 13 pilot once, with its own ledger")
+    funding.add_argument("--repeat-20261213", dest="repeat", action="store_true",
+                         help="Run the approved cold/repeat follow-up once using the existing independent balance")
     parser.add_argument("--output", type=Path, required=True)
     parser.set_defaults(expanded=True, ultrafast=True, vision=False, planner=True)
     args = parser.parse_args()
     if sys.platform != "linux" or sys.prefix == sys.base_prefix or args.output.exists() or not args.output.parent.is_dir():
         parser.error("Use a Linux venv and a new report path in an existing directory")
-    runner = IndependentSolRun if args.independent_20261213 else SolRun
+    runner = IndependentSolRun if args.independent_20261213 or args.repeat else SolRun
     ledger = runner.ledger_path()
     if args.independent_20261213:
         IndependentSolRun.initialize()
@@ -183,6 +192,8 @@ def main():
         with httpx.Client(headers={"Authorization": f"Bearer {key}"}, timeout=65,
                           follow_redirects=False, trust_env=False) as client:
             guard.client = client
+            if args.repeat:
+                guard.start_repeat()
             pilot.run(args, pr_eval.MODEL, paid=guard)
 
 

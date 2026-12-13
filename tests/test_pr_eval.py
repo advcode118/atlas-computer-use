@@ -173,6 +173,23 @@ def test_independent_sol_is_single_use_and_cannot_replace_historical_spend(tmp_p
     assert path.read_bytes() == before and old.read_bytes() == b"closed historical record"
 
 
+def test_repeat_authorization_preserves_prior_spend_and_cannot_reopen(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner, "canonical_ledger", lambda: tmp_path / "history.json")
+    IndependentSolRun.initialize()
+    path = IndependentSolRun.ledger_path()
+    with IndependentSolRun(path, "initial", 5).hold() as initial:
+        with pytest.raises(runner.Refused):
+            initial.start_repeat()
+        call = initial.reserve({"usd": .2, "input_tokens": 200, "output_tokens": 100}, runner.MODEL)
+        initial.settle(call, runner.strict_usage(USAGE))
+    with IndependentSolRun(path, "follow-up", 5).hold() as follow:
+        follow.start_repeat()
+        assert follow.opening == initial.total > 0 and follow.ceiling == initial.total + 5
+    with IndependentSolRun(path, "duplicate", 5).hold() as duplicate, pytest.raises(runner.Refused):
+        duplicate.start_repeat()
+    assert load(path)["repeat_run_id"] == "follow-up"
+
+
 def budget(path, **kwargs):
     result = runner.Budget(path, "synthetic-" + runner.uuid4().hex, **kwargs)
     result.task_id = "dev_synthetic"

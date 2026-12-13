@@ -124,6 +124,7 @@ def measure(browser, run, tools, start, task, arm, vision, agent_mode, planning)
 
     def browse(task, start, visit):
         stats["fallback"] = True
+        stats["handoff_at_start"] = visit.page.url == start
         return read(visit.page)
 
     def serve(route):
@@ -135,16 +136,28 @@ def measure(browser, run, tools, start, task, arm, vision, agent_mode, planning)
                                      headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'"})
         route.abort()
 
-    before = tools.learning_stats.copy()
-    if arm == "browser_use":
+    def ordinary():
         with closing(browser.new_context(java_script_enabled=False, service_workers="block")) as context:
             context.route("**/*", serve)
             page = context.new_page()
             page.goto(start, timeout=15000)
-            result = read(page)
+            return read(page)
+
+    def serve_untracked(route):
+        stats["untracked_documents"] = stats.get("untracked_documents", 0) + 1
+        return serve(route)
+
+    before = tools.learning_stats.copy()
+    if arm == "browser_use":
+        result = ordinary()
     else:
         result = tools.run_in_browser(browser, task, start, browse=browse,
-                                      choose_link=choose_link if planning else None)
+                                      choose_link=choose_link if planning else None, fallback_route=serve_untracked)
+        # A rejected render may leave no reusable tab. The caller still owns
+        # ordinary browsing, but a completed agent attempt is never retried.
+        if not stats["fallback"] and result.get("status") == "unsure":
+            stats["fallback"] = stats["fresh_context"] = True
+            result = ordinary()
     stats["ms"] = round((time.monotonic() - began) * 1000, 2)
     if not tools.drain_learning():
         raise TimeoutError("Learning did not drain")

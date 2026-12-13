@@ -216,14 +216,16 @@ class VerifiedTools:
         return self._run(task, start_url)
 
     def run_in_browser(self, browser, task: str, start_url: str, *,
-                       browse: Callable[[str, str, PublicVisit], Any], choose_link: ChooseLink | None = None) -> Any:
-        """Local only. On uncertainty, continue on the same anonymous tab before it closes."""
+                       browse: Callable[[str, str, PublicVisit], Any], choose_link: ChooseLink | None = None,
+                       fallback_route: Callable | None = None) -> Any:
+        """Local only. An optional caller route restores the discovery start on a miss
+        and serves untrackable public GETs under the caller's read-only policy."""
         if (not task.strip() or len(task) > 500 or external_commit_intent(task)
                 or not self._allowed(start_url) or volatility(start_url) == "high"):
             return unsure("Expected an approved read-only request.")
         if (start_url in self.discovery_roots and (intent := task_intent(task, start_url))
                 and not isinstance(resolve_task(task, start_url, self.urls), Capability)):
-            return self._demonstrate(browser, task, start_url, intent, browse, choose_link)
+            return self._demonstrate(browser, task, start_url, intent, browse, choose_link, fallback_route)
         key = self._local_router.key(task, start_url)
         with closing(PublicVisit(browser, start_url, self.urls, self.allow_local)) as tab:
             if self._local_router.bypass(key):
@@ -241,7 +243,7 @@ class VerifiedTools:
             self._local_router.record(key, switch - began, time.monotonic() - switch)
             return result
 
-    def _demonstrate(self, browser, task, start, intent, browse, choose_link):
+    def _demonstrate(self, browser, task, start, intent, browse, choose_link, fallback_route):
         kind, subject = intent
         family = hashlib.sha256(f"demonstration-v1\0{start}\0{kind}".encode()).hexdigest()
         key = hashlib.sha256(f"{family}\0{subject.casefold()}".encode()).digest()
@@ -278,7 +280,7 @@ class VerifiedTools:
                 if not match and not planned:
                     if tab.page is None:
                         return unsure("Public start or document unavailable.")
-                    tab.handoff()
+                    tab.handoff(fallback_route)
             except Exception:
                 return unsure("Public navigation unavailable.")
             switch = time.monotonic()

@@ -58,6 +58,8 @@ class DiscoveryVisit(PublicVisit):
         self.no_applicable_link = False
         self._menu = self._tab
         self._source = None
+        self._start_source = None
+        self._fallback_route = None
         self._document = None
         self._cdp = None
 
@@ -176,6 +178,11 @@ class DiscoveryVisit(PublicVisit):
         request = route.request
         if request.resource_type != "document" or request.frame != self._tab.main_frame:
             return route.abort()
+        if request.method != "GET" or not public_link(self.start, request.url):
+            self.valid = False
+            return route.abort()
+        if not self.valid or self.target or not self._document or not self._document.anchors:
+            return self._untracked(route)
         try:
             web = Web(self._local, read_only=True, deadline=time.monotonic() + 12)
             if self._menu is self._tab:
@@ -184,24 +191,47 @@ class DiscoveryVisit(PublicVisit):
                 self._menu = self._tab.context.new_page()
                 self._document = _public_document(self._menu, web, self.current, self._source)
                 self._source = None
-            edge = self._edge(url=request.url) if request.method == "GET" else None
-            if edge:
-                source = _fetch(self._tab, web, request.url, {"text/html"})
-                self._document = _public_document(self._menu, web, request.url, source)
-                if self._document:
-                    self._record(*edge)
-                    return route.fulfill(body=source[0], content_type=source[1], headers={
-                        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'"
-                    })
+            edge = self._edge(url=request.url)
+        except Exception:
+            edge = None
+        if not edge:
+            return self._untracked(route)
+        try:
+            source = _fetch(self._tab, web, request.url, {"text/html"})
+            self._document = _public_document(self._menu, web, request.url, source)
+            if self._document:
+                self._record(*edge)
+                return route.fulfill(body=source[0], content_type=source[1], headers={
+                    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'"
+                })
         except Exception:
             pass
         self.valid = False
         route.abort()
 
-    def handoff(self):
-        # No further edge can be taken after reaching a target or a dead end.
-        # Keep the context's default deny-all route in place for these reads.
-        if not self.target and self._document and self._document.anchors:
+    def _untracked(self, route):
+        # The caller may serve a public read that cannot be proven as a replay
+        # edge. The entire demonstration is then permanently ineligible.
+        self.valid = False
+        if self._fallback_route is not None:
+            return self._fallback_route(route)
+        return route.abort()
+
+    def handoff(self, fallback_route=None):
+        if fallback_route is not None:
+            self._fallback_route = fallback_route
+            if self.marks:
+                # Discard speculative progress, not the tab. Render the anonymous
+                # start bytes from this request only, never a stored observation.
+                web = Web(self._local, read_only=True, deadline=time.monotonic() + 12)
+                self._document = _public_document(self._tab, web, self.start, self._start_source)
+                if not self._document:
+                    raise ValueError("Cannot restore public start")
+                self._source = self._start_source
+                self.marks, self.current, self.seen = (), self.start, {self.start}
+                self.target = self.alias = None
+                self.no_applicable_link = False
+        if fallback_route is not None or (not self.target and self._document and self._document.anchors):
             self._tab.route("**/*", self._navigate)
 
     def open(self, url: str):
@@ -213,7 +243,7 @@ class DiscoveryVisit(PublicVisit):
 
     def destination(self, *, fresh_render: bool = False) -> tuple[RouteGoal, Visit] | None:
         cap = self.target or self.alias
-        if not cap or cap.target != self.current or self.page.url != self.current:
+        if not self.valid or not cap or cap.target != self.current or self.page.url != self.current:
             return None
         doc = self._document if fresh_render else self._live(self.page)
         if not doc:
@@ -288,6 +318,7 @@ class DiscoveryVisit(PublicVisit):
     def replay(self, marks: tuple[str, ...], *, repair: bool = False) -> tuple[RouteGoal, Visit] | None:
         web = Web(self._local, read_only=True, deadline=time.monotonic() + 12)
         self._source = _fetch(self._tab, web, self.start, {"text/html"})
+        self._start_source = self._source
         self._document = _public_document(self._tab, web, self.start, self._source)
         if not self._document:
             self.valid = False

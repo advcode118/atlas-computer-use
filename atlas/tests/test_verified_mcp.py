@@ -1818,6 +1818,65 @@ def test_discovery_link_exhaustion_is_advisory_and_rejects_other_routes():
         browser.close()
 
 
+def test_caller_can_continue_public_navigation_without_learning_unbound_edges():
+    with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
+        start = min(catalog, key=len)
+        pages.update({"/": '<a href="/guide">Guide</a>', "/guide": "<h1>Guide</h1>",
+                      "/docs/alpha": "<h1>Alpha docs</h1>"})
+        browser = pw.chromium.launch()
+        served = []
+
+        def serve(route):
+            served.append(route.request.url)
+            route.fulfill(content_type="text/html", body=pages["/docs/alpha"])
+
+        def browse(task, url, visit):
+            page = visit.page
+            page.goto(start + "docs/alpha")
+            assert page.locator("h1").inner_text() == "Alpha docs"
+            return {"status": "observation", "url": page.url, "truncated": False}
+
+        with discovery_tools(start, background=True) as tools:
+            result = tools.run_in_browser(browser, "Read Alpha docs", start, browse=browse, fallback_route=serve)
+            assert result["status"] == "observation" and served == [start + "docs/alpha"]
+            assert tools.drain_learning() and tools.learning_stats["published"] == 0
+            assert requests == ["/"]
+
+            def blocked(task, url, visit):
+                with pytest.raises(PlaywrightError):
+                    visit.page.goto(start + "delete")
+
+            tools.run_in_browser(browser, "Read Alpha docs", start, browse=blocked, fallback_route=serve)
+            assert served == [start + "docs/alpha"]
+        browser.close()
+
+
+def test_planner_detour_does_not_change_caller_start_or_disable_valid_demonstration():
+    with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
+        start = min(catalog, key=len)
+        pages.update({"/": '<a href="/wrong">Help</a><a href="/list">Index</a>',
+                      "/wrong": "<h1>Help</h1>", "/list": '<a href="/docs/alpha">Alpha</a>',
+                      "/docs/alpha": "<h1>Alpha docs</h1>"})
+        browser = pw.chromium.launch()
+
+        def browse(task, url, visit):
+            assert visit.page.url == start and visit.marks == ()
+            visit.page.get_by_text("Index").click()
+            visit.page.get_by_text("Alpha").click()
+            return {"status": "observation", "url": visit.page.url, "truncated": False}
+
+        def unexpected(*_):
+            pytest.fail("an exact live path should stay learnable")
+
+        with discovery_tools(start) as tools:
+            tools.run_in_browser(browser, "Read Alpha docs", start, browse=browse, fallback_route=unexpected,
+                                 choose_link=lambda task, labels: labels.index("Help"))
+            assert requests == ["/", "/wrong", "/list", "/docs/alpha", "/", "/list", "/docs/alpha"]
+            result = tools.run_in_browser(browser, "Read Alpha docs", start, browse=unexpected, fallback_route=unexpected)
+            assert result["navigation"] == "matched"
+        browser.close()
+
+
 def test_discovery_blocks_nonpublic_unlinked_and_ambiguous_requests():
     with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
         start = min(catalog, key=len) + "docs/"

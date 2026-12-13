@@ -280,11 +280,20 @@ def summarize(rows):
     for arm in ("browser_use", "compass"):
         items = [row[arm] for row in rows]
         times = sorted(x["ms"] for x in items)
+        drained = sorted(x.get("including_drain_ms", x["total_elapsed_ms"]) for x in items)
+        fresh = sum(x["outcome"] == "fresh" for x in items)
         data[arm] = {"mean_ms": round(statistics.mean(times), 2), "p90_ms": times[math.ceil(.9 * len(times)) - 1],
+                     "mean_including_drain_ms": round(statistics.mean(drained), 2),
+                     "p90_including_drain_ms": drained[math.ceil(.9 * len(drained)) - 1],
                      "outcomes": dict(Counter(x["outcome"] for x in items)),
                      **{k: sum(x.get(k, 0) for x in items) for k in
                         ("calls", "tokens", "documents", "verified", "image_inputs", "fallback",
-                         "planner_calls", "planner_tokens")}}
+                         "planner_calls", "planner_tokens", "fresh_context", "untracked_documents")}}
+        if any("usd" in x for x in items):
+            cost = sum(x.get("usd", 0) for x in items)
+            data[arm]["usd"] = round(cost, 6)
+            data[arm]["usd_per_fresh"] = round(cost / fresh, 6) if fresh else None
+    data["fallback_outcomes"] = dict(Counter(r["compass"]["outcome"] for r in rows if r["compass"].get("fallback")))
     data["native_fresh"] = sum(not r["compass"].get("fallback", True) and r["compass"]["outcome"] == "fresh"
                                and r["compass"].get("navigation") != "planned" for r in rows)
     data["planned_fresh"] = sum(r["compass"].get("navigation") == "planned" and r["compass"]["outcome"] == "fresh"
@@ -306,6 +315,7 @@ def main():
     parser.add_argument("--vision", action="store_true", help="Allow native Browser Use screenshots")
     parser.add_argument("--ultrafast", action="store_true", help="Use native Browser Use AX helpers in both arms")
     parser.add_argument("--planner", action="store_true", help="Enable a cold structured planner only in Compass")
+    parser.add_argument("--repeat", action="store_true", help="Isolate each task and repeat it with its own route memory")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.output.exists() or sys.prefix == sys.base_prefix:
@@ -319,6 +329,7 @@ def run(args, model, *, paid=None):
     steps, max_tokens = (10, 512) if args.expanded else (6, 256)
     report = {"development_only": True, "model": model, "sites": [s[0] for s in cases], "rows": rows,
               "agent_mode": "ultrafast" if args.ultrafast else "default", "planner": args.planner,
+              "memory": "isolated cold and repeat per task" if args.repeat else "shared within site",
               "model_profile": "compatible_profile, single system message",
               "workload_sha256": hashlib.sha256(json.dumps(cases).encode()).hexdigest(),
               "steps": steps, "max_tokens": max_tokens, "vision": args.vision,
@@ -331,25 +342,41 @@ def run(args, model, *, paid=None):
     finally:
         if paid is not None:
             report["billing"] = paid.summary()
-            report["complete"] = not paid.halted and len(rows) == sum(len(c[3]) for c in cases)
+            report["complete"] = not paid.halted and len(rows) == sum(len(c[3]) for c in cases) * (2 if args.repeat else 1)
         if rows or paid is not None:
             report["summary"] = summarize(rows) if rows else {}
+            if args.repeat:
+                for phase in ("cold", "repeat"):
+                    subset = [row for row in rows if row["phase"] == phase]
+                    if subset:
+                        report[phase] = summarize(subset)
             with args.output.open("x", encoding="utf8") as output:
                 json.dump(report, output, indent=2)
                 output.write("\n")
 
 
-def run_pairs(args, report, cases, paid):
+def sessions(cases, repeat):
+    # Only the host knows which attempts are repeats. A new worker starts with
+    # empty memory; the second pass uses new tabs and the first pass's routes.
     for index, (name, start, prompt, subjects) in enumerate(cases):
+        if repeat:
+            for i, subject in enumerate(subjects):
+                yield index, name, start, prompt, [(i, subject, "cold"), (i, subject, "repeat")]
+        else:
+            yield index, name, start, prompt, [(i, subject, "shared") for i, subject in enumerate(subjects)]
+
+
+def run_pairs(args, report, cases, paid):
+    for index, name, start, prompt, visits in sessions(cases, args.repeat):
         with isolated(start, report["model"], args.vision, report["steps"], report["max_tokens"], paid) as (proc, server):
             report["browser_use_version"] = receive(proc, "READY ")
-            for i, (subject, expected, evidence) in enumerate(subjects):
+            for i, (subject, expected, evidence), phase in visits:
                 task = prompt.format(subject)
-                row = {"site": name, "visit": i + 1}
+                row = {"site": name, "visit": i + 1, "phase": phase}
                 arms = ("browser_use", "compass")
-                for arm in arms if (i + index) % 2 == 0 else reversed(arms):
+                for arm in arms if (i + index + (phase == "repeat")) % 2 == 0 else reversed(arms):
                     if paid is not None:
-                        paid.task_id = f"{name}:{i + 1}:{arm}"
+                        paid.task_id = f"{name}:{i + 1}:{phase}:{arm}"
                     server.counts = Counter()
                     server.planning = args.planner and arm == "compass"
                     server.task = task
@@ -372,7 +399,7 @@ def run_pairs(args, report, cases, paid):
                     if reply.get("error"):
                         stats["error"] = reply["error"]
                     row[arm] = stats
-                    print(name, i, arm, stats["outcome"], stats["ms"], stats.get("agent_status") or stats.get("navigation"),
+                    print(name, i, phase, arm, stats["outcome"], stats["ms"], stats.get("agent_status") or stats.get("navigation"),
                           stats.get("documents", 0), stats.get("verified", 0), flush=True)
                 report["rows"].append(row)
 
