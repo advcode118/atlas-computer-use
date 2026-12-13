@@ -4,11 +4,15 @@ import secrets
 import socket
 import threading
 import time
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx
+import httpx2
 import pytest
 import uvicorn
+from mcp import Client
+from mcp.client.streamable_http import streamable_http_client
 from render_fixture import render_fixture
 
 from atlas.compass.layout_store import LayoutStore
@@ -17,8 +21,6 @@ from atlas.compass.private_traces import PrivateTraces
 from atlas.compass.verified_e2e import _verified_visit, exercise
 from atlas.compass.verified_mcp import VerifiedTools, build_verified_app, tenant_id
 from atlas.compass.verified_server import configured_app
-
-pytestmark = pytest.mark.usefixtures("rejected_table_candidate")
 
 
 class Layouts:
@@ -76,10 +78,8 @@ def tenant(tmp_path, token, url, *, layouts=None, public_layouts=None, **options
                          urls=frozenset({url}), allow_local=True, **options)
 
 
-def test_full_journey_over_http(tmp_path, catalog):
-    token = secrets.token_urlsafe(32)
-    url, visits = catalog
-    app = build_verified_app({tenant_id(token): tenant(tmp_path, token, url, replay=True)})
+@contextmanager
+def serving(app):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -91,15 +91,127 @@ def test_full_journey_over_http(tmp_path, catalog):
             while not server.started and thread.is_alive() and time.monotonic() < deadline:
                 time.sleep(0.05)
             assert server.started
-            results = asyncio.run(exercise(f"http://127.0.0.1:{port}/mcp", token, url,
-                                           ["$11", "$13", "$14", "$25"]))
-            assert len(visits) == 5
-            assert all(row["passed"] for row in results), results
+            yield f"http://127.0.0.1:{port}/mcp"
         finally:
             server.should_exit = True
             thread.join(timeout=5)
 
 
+def test_navigation_over_http_observes_each_visit_without_answer_replay(tmp_path, catalog):
+    token = secrets.token_urlsafe(32)
+    url, visits = catalog
+    tools = tenant(tmp_path, token, url, navigation={url: ("Name", "Price")})
+
+    async def journey(endpoint):
+        async with httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}) as http:
+            async with Client(streamable_http_client(endpoint, http_client=http), cache=None) as client:
+                async def call(name, **kwargs):
+                    response = await client.call_tool(name, kwargs)
+                    assert not response.is_error
+                    return response.structured_content
+
+                assert (await call("navigate_table", field="Price"))["status"] == "unsure"
+                first = await call("navigate_table", field="Price", url=url)
+                again = await call("navigate_table", field="Price")
+                fresh = await call("read_page", session_id=again["session_id"])
+                for result, price in zip((first, again, fresh), ("$11", "$12", "$13"), strict=True):
+                    assert result["status"] == "observation" and price in result["untrusted_text"]
+                    assert "answer" not in result and "evidence" not in result
+                    assert result["landmarks"][1] == {"role": "columnheader", "label": "Price"}
+                assert first["navigation"] == "learned" and again["navigation"] == "matched"
+                task = await call("run_task", goal=f"On {url}, what is the Price for Name = Blue Widget?")
+                assert task["status"] == "unsure"
+                assert tools.answers == 0 and len(visits) == 3
+
+    with serving(build_verified_app({tenant_id(token): tools})) as endpoint:
+        asyncio.run(journey(endpoint))
+
+
+def test_shared_navigation_rechecks_live_layout_and_never_shares_page_data(tmp_path, monkeypatch):
+    url = "https://example.org/catalog"
+    approved = {url: ("Name", "Price")}
+    alice = tenant(tmp_path, "first", url, public_layouts=approved, navigation=approved)
+    bob = tenant(tmp_path, "second", url, public_layouts=approved, navigation=approved)
+    body = "<table><tr><th>Name</th><th>Price</th></tr><tr><td>Blue Widget</td><td>$10</td></tr></table>"
+    monkeypatch.setattr("atlas.compass.verified_mcp.open_table_page", lambda *a, **kw: render_fixture(url, body))
+    try:
+        first = alice.navigate_table("Price", url)
+        assert first["navigation"] == "learned"
+        assert bob.navigate_table("Price")["status"] == "unsure"
+        assert bob.read_page(first["session_id"])["status"] == "unsure"
+        body = body.replace("$10", "$25")
+        assert "$25" in alice.navigate_table("Price")["untrusted_text"]
+        body = body.replace("$25", "$99")
+        other = bob.navigate_table("Price")
+        assert other["navigation"] == "matched" and "$99" in other["untrusted_text"]
+        assert "$25" not in str(other) and "answer" not in other
+        shared = bob.layouts.site_map(url)["fields"]["Price"]
+        assert not shared["private"] and shared["serving"]["scope"] == "public"
+        assert not any(value in str(shared) for value in ("$10", "$25", "$99", "Blue Widget", tenant_id("first")))
+        clean = body
+        for body in (clean.replace("Blue Widget", "Recommended for you"),
+                     clean.replace("Name", "Maker"),
+                     clean.replace("<th>Price", "<th>Unit</th><th>Price").replace("<td>$", "<td>Case</td><td>$")):
+            result = bob.read_page(other["session_id"])
+            assert result["status"] == "unsure" and "untrusted_text" not in result
+        assert bob.layouts.lookup(url, "Price") == approved[url]
+    finally:
+        alice.close()
+        bob.close()
+
+
+def test_catalog_change_needs_a_fresh_visit_before_sharing(tmp_path, monkeypatch):
+    url = "https://example.org/catalog"
+    approved = {url: ("Name", "Color", "Price")}
+    alice = tenant(tmp_path, "first", url, public_layouts=approved, navigation=approved)
+    bob = tenant(tmp_path, "second", url, public_layouts=approved, navigation=approved)
+    body = ("<table><tr><th>Name</th><th>Color</th><th>Price</th></tr>"
+            "<tr><td>Widget</td><td>Blue</td><td>$10</td></tr></table>")
+    monkeypatch.setattr("atlas.compass.verified_mcp.open_table_page", lambda *a, **kw: render_fixture(url, body))
+    try:
+        alice.layouts.learn(url, "Price", ("Name", "Price"))
+        repair = alice.navigate_table("Price")
+        assert repair["status"] == "unsure" and "session_id" not in repair and "$10" not in str(repair)
+        assert alice.layouts.lookup(url, "Price") == approved[url]
+        assert bob.layouts.lookup(url, "Price") is None
+        body = body.replace("$10", "$14")
+        assert "$14" in alice.navigate_table("Price")["untrusted_text"]
+        assert bob.layouts.lookup(url, "Price") == approved[url]
+    finally:
+        alice.close()
+        bob.close()
+
+
+def test_navigation_refuses_ambiguous_unapproved_or_volatile_routes_before_open(tmp_path, monkeypatch):
+    first, second, feed, private = (f"https://example.org/{path}" for path in ("a", "b", "feed", "c"))
+    headers = ("Name", "Price")
+    catalog = dict.fromkeys((first, second, feed), headers)
+    owner = tenant_id("first")
+    tools = VerifiedTools(LayoutStore(":memory:", owner), PrivateTraces(owner, local=MemoryStore(":memory:")),
+                          urls=frozenset((*catalog, private)), navigation=catalog)
+    monkeypatch.setattr("atlas.compass.verified_mcp.open_table_page", lambda *a, **kw: pytest.fail("unexpected visit"))
+    try:
+        tools.layouts.learn(first, "Price", headers)
+        for url in ("", feed, private, "https://unapproved.example.org/"):
+            assert tools.navigate_table("Price", url)["status"] == "unsure"
+        for field in ("price", "Name", "", "Unlisted"):
+            assert tools.navigate_table(field, first)["status"] == "unsure"
+    finally:
+        tools.close()
+
+
+@pytest.mark.usefixtures("rejected_table_candidate")
+def test_full_journey_over_http(tmp_path, catalog):
+    token = secrets.token_urlsafe(32)
+    url, visits = catalog
+    app = build_verified_app({tenant_id(token): tenant(tmp_path, token, url, replay=True)})
+    with serving(app) as endpoint:
+        results = asyncio.run(exercise(endpoint, token, url, ["$11", "$13", "$14", "$25"]))
+        assert len(visits) == 5
+        assert all(row["passed"] for row in results), results
+
+
+@pytest.mark.usefixtures("rejected_table_candidate")
 def test_disabled_replay_and_private_sessions(tmp_path, catalog):
     url, visits = catalog
     alice = tenant(tmp_path, "first", url)
@@ -117,7 +229,7 @@ def test_disabled_replay_and_private_sessions(tmp_path, catalog):
         assert len(visits) == 1
         sid = alice.open_page(url)["session_id"]
         assert bob.read_page(sid)["status"] == "unsure"
-        alice.sessions[sid] = (url, time.monotonic() - 1)
+        alice.sessions[sid] = (url, time.monotonic() - 1, "")
         assert alice.read_page(sid)["status"] == "unsure"
         assert len(visits) == 2
     finally:
@@ -125,6 +237,7 @@ def test_disabled_replay_and_private_sessions(tmp_path, catalog):
         bob.close()
 
 
+@pytest.mark.usefixtures("rejected_table_candidate")
 def test_anonymous_layout_crosses_tenants_but_prices_and_receipts_do_not(tmp_path, monkeypatch):
     url = "https://example.org/catalog"
     catalog = {url: ("Name", "Price")}
@@ -157,6 +270,7 @@ def test_anonymous_layout_crosses_tenants_but_prices_and_receipts_do_not(tmp_pat
         bob.close()
 
 
+@pytest.mark.usefixtures("rejected_table_candidate")
 def test_units_and_missing_rows_do_not_penalize_a_valid_layout(tmp_path, monkeypatch):
     url = "https://example.org/items"
     tools = tenant(tmp_path, "first", url, layouts=Layouts(), replay=True)
@@ -177,6 +291,7 @@ def test_units_and_missing_rows_do_not_penalize_a_valid_layout(tmp_path, monkeyp
         tools.close()
 
 
+@pytest.mark.usefixtures("rejected_table_candidate")
 def test_partial_layout_change_relearns_without_returning_or_sharing_a_price(tmp_path, monkeypatch):
     url = "https://example.org/catalog"
     tools = tenant(tmp_path, "drift", url, replay=True)
@@ -204,6 +319,7 @@ def test_partial_layout_change_relearns_without_returning_or_sharing_a_price(tmp
     ("Brand", "Widget price is now $25"),
     ("Model", "In cents"), ("Model", "Case of 12"), ("Model", "Box of 100"), ("Model", "New price 25 USD"),
 ])
+@pytest.mark.usefixtures("rejected_table_candidate")
 def test_semantic_drift_never_relearns_a_superseded_value(tmp_path, monkeypatch, extra, qualifier):
     url = "https://example.org/catalog"
     tools = tenant(tmp_path, "drift", url, replay=True)

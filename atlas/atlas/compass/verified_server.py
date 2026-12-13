@@ -87,6 +87,7 @@ def configured_app(env, *, layout_factory, object_client=None):
                 traces = PrivateTraces(owner, local=MemoryStore(root / "receipts.sqlite"))
             startup.callback(traces.close)
             tenants[owner] = VerifiedTools(memory, traces, urls=urls, ttl_s=ttl,
+                                          navigation=public if env.get("COMPASS_TABLE_NAVIGATION") == "1" else None,
                                           replay=env.get("ATLAS_PILOT_TABLE_REPLAY") == "1")
         app = build_verified_app(tenants, host=host, per_minute=int(env.get("COMPASS_MCP_RATE_PER_MIN", "60")))
         startup.pop_all()  # The application lifespan owns the stores after successful setup.

@@ -23,8 +23,8 @@ Set `COMPASS_CATALOG` to JSON keyed by operator-approved, exact HTTPS URLs:
 ```
 
 Replace the placeholders with independently checked, read-only public pages.
-Ordered headers permit sharing only that layout. `null` permits tenant-only
-learning. Never approve authenticated, personalized, mutating or sensitive pages.
+Ordered headers permit sharing only that layout. `null` permits observation
+only. Never approve authenticated, personalized, mutating or sensitive pages.
 Query strings and fragments are not supported. Start with
 `python -m atlas.compass.verified_server`. Loopback uses SQLite in
 `COMPASS_STATE_DIR` (default `~/.atlas/verified`).
@@ -53,6 +53,18 @@ Point it at `http://127.0.0.1:8000/mcp` and set the bearer token. Do not paste t
 `ATLAS_PILOT_TABLE_REPLAY=1` or `direct`. Use normal browsing. The rejected
 answer path is exercised only by offline regression fixtures. No authenticated
 sites or form submissions.
+
+For local navigation tests, set `COMPASS_TABLE_NAVIGATION=1` before startup.
+This adds `navigate_table` for eligible catalog entries with approved headers.
+Call it with `{"url":"https://example.org/items","field":"Price"}` using your
+approved URL. After learning, `{"field":"Price"}` works only when exactly one
+eligible catalog route has that non-key column and a current layout exists.
+
+Each call, including `read_page` on the returned session, opens a fresh page.
+The result is an untrusted observation, capped at 3,000 characters, not a
+verified answer. Only an independent match can share the layout. A changed
+layout with the same key and field must match an updated catalog and be checked
+again on a new visit. On `unsure` or truncation, use normal browsing.
 
 ## Fly (blocked; do not deploy)
 
