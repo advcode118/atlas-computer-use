@@ -14,6 +14,8 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from render_fixture import render_fixture
 
+from atlas.compass import Compass
+from atlas.compass.capabilities import resolve_task
 from atlas.compass.journey_client import navigate_or_browse
 from atlas.compass.journeys import RouteGoal, parse_dynamic_pages, parse_journeys
 from atlas.compass.layout_store import LayoutStore
@@ -117,6 +119,151 @@ def local_journey():
         finally:
             server.shutdown()
             thread.join(timeout=3)
+
+
+def test_task_client_reuses_one_capability_for_reworded_and_unseen_targets_over_mcp(tmp_path):
+    token = secrets.token_urlsafe(32)
+    owner = tenant_id(token)
+    db = tmp_path / "private.sqlite"
+    with local_journey() as (catalog_urls, _, pages, requests):
+        start = min(catalog_urls, key=len)
+        pages.update({
+            "/": '<a href="/packages">Registry</a>',
+            "/packages": '<a href="/project/numpy/">NumPy</a><a href="/project/pandas/">Pandas</a>',
+            "/project/numpy/": "<h1>NumPy 2.3.1</h1>" + "Long README" * 600,
+            "/project/pandas/": "<h1>Pandas 3.0.0</h1>New build",
+        })
+        urls = frozenset(start + path[1:] for path in pages)
+
+        def server():
+            tools = VerifiedTools(LayoutStore(str(db), owner), PrivateTraces(owner, local=MemoryStore(":memory:")),
+                                  urls=urls, allow_local=True, learn_journeys=True)
+            return serving(build_verified_app({owner: tools}))
+
+        async def run(endpoint, task):
+            async with httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}) as http:
+                async with Client(streamable_http_client(endpoint, http_client=http), cache=None) as client:
+                    return await Compass(client).run(task=task, start_url=start)
+
+        with server() as endpoint:
+            cold = asyncio.run(run(endpoint, "Find the latest stable release of NumPy"))
+            assert cold["navigation"] == "learned" and cold["untrusted_heading"] == "NumPy 2.3.1"
+            assert cold["scope"] == "heading" and cold["untrusted_text"] == "NumPy 2.3.1"
+            assert "answer" not in cold and cold["steps"] == 3
+        pages["/project/numpy/"] = "<h1>NumPy 2.4.0</h1>Changed build"
+        pages["/packages"] = '<a href="/project/pandas/">Pandas</a><a href="/project/numpy/">NumPy</a>'
+        with server() as endpoint:
+            repeat = asyncio.run(run(endpoint, "What is the current numpy version?"))
+            assert repeat["navigation"] == "matched" and "2.4.0" in repeat["untrusted_text"]
+            requests.clear()
+            sibling = asyncio.run(run(endpoint, "Show me the latest version of pandas"))
+            assert sibling["navigation"] == "matched" and sibling["capability"] == "release"
+            assert sibling["url"] == start + "project/pandas/" and "3.0.0" in sibling["untrusted_text"]
+            assert requests == ["/", "/packages", "/project/pandas/"]
+            assert "NumPy" not in str(sibling) and "answer" not in sibling
+        assert not any(value in db.read_bytes() for value in
+                       (b"numpy", b"pandas", b"NumPy", b"2.3.1", b"2.4.0", b"New build", b"Registry"))
+
+
+def test_generic_task_infers_new_catalog_family_and_retires_only_confirmed_drift(tmp_path):
+    with local_journey() as (catalog_urls, _, pages, requests):
+        start = min(catalog_urls, key=len)
+        pages.update({"/": '<a href="/shop">Atlas</a>',
+                      "/shop": '<a href="/cities/rome">Rome</a><a href="/cities/milan">Milan</a>',
+                      "/cities/rome": "<h1>Rome</h1>Today in Rome",
+                      "/cities/milan": "<h1>Milan</h1>Today in Milan"})
+        urls = frozenset(start + path[1:] for path in pages)
+
+        def agent(owner):
+            return VerifiedTools(LayoutStore(str(tmp_path / "tasks.sqlite"), owner),
+                                 PrivateTraces(owner, local=MemoryStore(":memory:")),
+                                 urls=urls, allow_local=True, learn_journeys=True)
+
+        a, b = agent(tenant_id("alice")), agent(tenant_id("bob"))
+        try:
+            assert a.run("Open Rome", start)["navigation"] == "learned"
+            assert a.run("Visit Milan", start)["navigation"] == "matched"
+            assert b.run("Go to Milan", start)["navigation"] == "learned"
+            pages["/cities/milan"] = "<h1>Rome</h1>Wrong city"
+            assert a.run("Open Milan", start)["status"] == "unsure"
+            assert a.run("Visit Rome", start)["navigation"] == "matched"
+            for _ in range(2):
+                assert "navigation" not in a.run("Open Milan", start)
+            pages["/cities/milan"] = "redirect"
+            assert a.run("Open Milan", start)["status"] == "unsure"
+            pages["/cities/milan"] = "<h1>Milan</h1>Your feed"
+            assert a.run("Open Milan", start)["status"] == "unsure"
+            pages["/cities/milan"] = "<h1>Milan</h1><h1>Another heading</h1>"
+            assert a.run("Open Milan", start)["navigation"] == "retired"
+            pages["/cities/milan"] = "<h1>Milan</h1>Restored"
+            assert a.run("Open Milan", start)["navigation"] == "learned"
+            assert b.run("Open Milan", start)["navigation"] == "matched"
+            pages["/shop"] = '<a href="/cities/rome">Milan</a><a href="/cities/milan">Milan details</a>'
+            requests.clear()
+            assert a.run("Open Milan", start)["status"] == "unsure"
+            assert requests == ["/", "/shop"]
+        finally:
+            a.close()
+            b.close()
+
+
+def test_task_client_repairs_one_step_and_falls_back_on_conflicting_identity():
+    token = secrets.token_urlsafe(32)
+    owner = tenant_id(token)
+    with local_journey() as (catalog_urls, _, pages, requests):
+        start = min(catalog_urls, key=len)
+        pages.update({"/": '<a href="/shop">Library</a>',
+                      "/shop": '<a href="/docs/alpha">Alpha</a><a href="/docs/beta">Beta</a>',
+                      "/docs/alpha": "<h1>Alpha documentation</h1>Intro",
+                      "/docs/beta": "<h1>Beta docs</h1>Getting started"})
+        urls = frozenset(start + path[1:] for path in pages)
+        tools = VerifiedTools(LayoutStore(":memory:", owner), PrivateTraces(owner, local=MemoryStore(":memory:")),
+                              urls=urls, allow_local=True, learn_journeys=True)
+        repairs, fallbacks = [], []
+
+        async def approve(options, rename):
+            repairs.append((rename, options[0]["label"]))
+            return options[0]["ref"]
+
+        async def browse(task, url):
+            fallbacks.append((task, url))
+            return "browser result"
+
+        async def exercise_tasks(endpoint):
+            async with httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}) as http:
+                async with Client(streamable_http_client(endpoint, http_client=http), cache=None) as client:
+                    compass = Compass(client, choose=approve, browse=browse)
+                    assert (await compass.run("Read Alpha documentation", start))["navigation"] == "learned"
+                    pages["/"] = '<a href="/shop">Resources</a>'
+                    requests.clear()
+                    assert (await compass.run("Find docs for Beta", start))["navigation"] == "matched"
+                    assert repairs == [(True, "Resources")]
+                    assert requests == ["/", "/", "/shop", "/docs/beta", "/", "/shop", "/docs/beta"]
+                    pages["/docs/beta"] = "<h1>Alpha docs</h1>Wrong target"
+                    assert await compass.run("Open Beta docs", start) == "browser result"
+                    requests.clear()
+                    assert await compass.run("Find docs for Unknown", start) == "browser result"
+                    assert not requests
+                    assert fallbacks == [("Open Beta docs", start), ("Find docs for Unknown", start)]
+                    assert (await compass.run("Buy a laptop", start))["status"] == "unsure"
+                    assert len(fallbacks) == 2
+
+        with serving(build_verified_app({owner: tools})) as endpoint:
+            asyncio.run(exercise_tasks(endpoint))
+
+
+def test_task_resolution_requires_exact_approved_parameter_and_intent():
+    start = "https://pypi.org/"
+    urls = frozenset({start, start + "project/numpy/", start + "docs/numpy/", start + "items/blue-lamp"})
+    release = resolve_task("Find the latest stable release of NumPy on PyPI", start, urls)
+    assert release.target == start + "project/numpy/"
+    assert not any(release.matches_heading(title) for title in ("NumPy", "NumPy 3.0rc1", "NumPy-Extra 1.0"))
+    assert resolve_task("Show me NumPy documentation", start, urls).target == start + "docs/numpy/"
+    assert resolve_task("Open the product page for Blue Lamp", start, urls).target == start + "items/blue-lamp"
+    for task in ("Find the version of num", "Find the version of numpy and pandas",
+                 "Buy Blue Lamp", "Find release of ../numpy", "Find the latest release of numpy on another site"):
+        assert resolve_task(task, start, urls) is None
+    assert resolve_task("Latest NumPy release", start, urls | {start + "packages/numpy/"}) is None
 
 
 def test_agent_demonstration_learns_and_reopens_a_route_over_mcp(tmp_path):

@@ -137,6 +137,12 @@ CREATE TABLE IF NOT EXISTS compass_journeys (
   fresh_until DOUBLE PRECISION NOT NULL,
   PRIMARY KEY (owner, route_digest)
 );
+CREATE TABLE IF NOT EXISTS compass_path_checks (
+  owner TEXT NOT NULL,
+  route_digest TEXT NOT NULL,
+  failures INTEGER NOT NULL,
+  PRIMARY KEY (owner, route_digest)
+);
 CREATE TABLE IF NOT EXISTS compass_layout_versions (
   scope TEXT NOT NULL,
   owner TEXT NOT NULL,
@@ -418,12 +424,41 @@ class LayoutStore:
             raise ValueError("Expected a route digest and hashed link landmarks")
         return self._remember("guided:" + key, prior, marks)
 
+    def record_path_check(self, key: str, expected: tuple[str, ...], ok: bool) -> bool:
+        """Count confirmed drift only. A late check must never retire a different path."""
+        if not re.fullmatch(r"[0-9a-f]{64}", key) or not expected:
+            raise ValueError("Expected a route digest and path")
+        route = "guided:" + key
+        with self._lock, self._transaction():
+            self._backend.lock_layout(route, self._owner)
+            if self._current_choices(route, _now()) != expected:
+                return False
+            if ok:
+                self._clear_path_failures(route)
+                return False
+            row = self._execute(
+                """INSERT INTO compass_path_checks (owner, route_digest, failures) VALUES (?, ?, 1)
+                   ON CONFLICT (owner, route_digest) DO UPDATE SET failures = compass_path_checks.failures + 1
+                   RETURNING failures""", (self._owner, route),
+            ).fetchone()
+            if row["failures"] < MAX_CONSECUTIVE_FAILURES:
+                return False
+            self._execute("UPDATE compass_journeys SET fresh_until = 0 WHERE owner = ? AND route_digest = ?",
+                          (self._owner, route))
+            return True
+
+    def _clear_path_failures(self, route: str) -> None:
+        self._execute("UPDATE compass_path_checks SET failures = 0 WHERE owner = ? AND route_digest = ? AND failures > 0",
+                      (self._owner, route))
+
     def _remember(self, key: str, prior: tuple | None, choices: tuple) -> bool:
         with self._lock, self._transaction():
             self._backend.lock_layout(key, self._owner)
             now = _now()
             if self._current_choices(key, now) != prior:
                 return False
+            if key.startswith("guided:"):
+                self._clear_path_failures(key)
             self._execute(
                 """INSERT INTO compass_journeys (owner, route_digest, choices, fresh_until) VALUES (?, ?, ?, ?)
                    ON CONFLICT (owner, route_digest) DO UPDATE SET

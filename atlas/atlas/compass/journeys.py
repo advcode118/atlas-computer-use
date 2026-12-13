@@ -9,6 +9,7 @@ import time
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from .capabilities import Capability
 from .connector import _blocked_control, _blocked_url
 from .pageweb import BrowserThread, Web
 from .volatility import volatility
@@ -301,9 +302,12 @@ def _digest(value: str) -> str:
 class RouteGoal:
     start: str
     heading: str
+    capability: Capability | None = None
 
     @property
     def key(self) -> str:
+        if self.capability:
+            return _digest(json.dumps(["capability-v1", self.start, self.capability.kind, self.capability.template]))
         return _digest(json.dumps(["guided-v1", self.start, self.heading]))
 
 
@@ -311,13 +315,17 @@ class RouteGoal:
 class Link:
     url: str
     label: str
+    slot: tuple[str, str] | None = None
 
     @property
     def mark(self) -> str:
+        if self.slot:
+            return _digest("slot\0" + self.slot[0]) + _digest("link\0" + self.slot[1])
         return _digest(self.url) + _digest("link\0" + self.label)
 
 
-def _links(tab, doc: _Document, urls: frozenset[str], seen: set[str], expected: str | None) -> list[Link]:
+def _links(tab, doc: _Document, urls: frozenset[str], seen: set[str], expected: str | None,
+           capability: Capability | None = None) -> list[Link]:
     # The document snapshot only shortlists candidates. Rebind each exact
     # name against the complete accessibility role, including off-catalog links.
     links = []
@@ -328,6 +336,13 @@ def _links(tab, doc: _Document, urls: frozenset[str], seen: set[str], expected: 
         if not label or len(label) > 100 or url not in urls or url in seen:
             continue
         link = Link(url, label)
+        if capability and url == capability.target:
+            template = capability.label_template(label)
+            if not template:
+                continue
+            link = Link(url, label, (capability.template, template))
+        elif capability and (capability.is_sibling(url) or capability.label_template(label)):
+            continue
         if expected and link.mark[:64] != expected[:64] and link.mark[64:] != expected[64:]:
             continue
         if (urlsplit(url)[:2] != urlsplit(tab.url)[:2]
@@ -355,6 +370,8 @@ class Visit:
     parent: tuple[Link, ...] = ()
     parent_url: str = ""
     replaced: bool = False
+    heading: str = ""
+    mismatch: bool = False
 
 
 def _next_link(links: list[Link], heading: str) -> Link | None:
@@ -375,6 +392,22 @@ def _next_link(links: list[Link], heading: str) -> Link | None:
     return None
 
 
+def _target_heading(tab, capability: Capability) -> str | None:
+    # Match both the visible heading and its accessible name. A product in
+    # a sidebar or a changing version string alone cannot establish identity.
+    titles = tab.get_by_role("heading", level=1).evaluate_all(
+        """els => els.map(el => el.getBoundingClientRect().width && el.getBoundingClientRect().height &&
+            el.checkVisibility({opacityProperty:true, visibilityProperty:true}) ? el.innerText : '')"""
+    )
+    if len(titles) != 1:
+        return None
+    title = " ".join(titles[0].split())
+    if (not capability.matches_heading(title)
+            or tab.get_by_role("heading", name=title, exact=True, level=1).count() != 1):
+        return None
+    return title
+
+
 def trace_route(route: RouteGoal, marks: tuple[str, ...], urls: frozenset[str], *, allow_local: bool,
                 dynamic: dict[str, DynamicPage] | None = None, discover: bool = False,
                 siblings: bool = False, backup: str | None = None) -> Visit | None:
@@ -393,10 +426,21 @@ def trace_route(route: RouteGoal, marks: tuple[str, ...], urls: frozenset[str], 
             doc = _document(tab, web, url, (dynamic or {}).get(url))
             if doc is None:
                 return None
+            cap = route.capability
+            if cap and url == cap.target:
+                title = _target_heading(tab, cap)
+                if not title or i < len(marks):
+                    return Visit(url, mismatch=True)
+                # The requested release evidence is the complete live project
+                # heading, not a truncated README or a verified version answer.
+                evidence = title if cap.kind == "release" else doc.text
+                if not evidence.strip() or len(evidence) > 3000:
+                    return None
+                return Visit(url, evidence, extra=tuple(extra), replaced=replaced, heading=title)
             headings = tab.get_by_role("heading", name=route.heading, exact=True).evaluate_all(
                 """els => els.map(el => el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 &&
                     el.checkVisibility({opacityProperty: true, visibilityProperty: true}) ? el.innerText : '')"""
-            ) if doc.possible_heading else []
+            ) if doc.possible_heading and not cap else []
             if headings:
                 if i < len(marks) or len(headings) != 1 or " ".join(headings[0].split()) != route.heading:
                     return None
@@ -406,7 +450,15 @@ def trace_route(route: RouteGoal, marks: tuple[str, ...], urls: frozenset[str], 
             expected = path[i] if i < len(path) else None
             # A guided choice may need the other live siblings if it ends at
             # a dead end. Saved paths still bind only their own landmark.
-            links = _links(tab, doc, urls, seen, None if siblings and i == len(marks) - 1 else expected)
+            links = _links(tab, doc, urls, seen, None if siblings and i == len(marks) - 1 else expected, cap)
+            if cap and any(href == cap.target for href, _ in doc.anchors):
+                targets = [link for link in links if link.slot]
+                conflict = any(href != cap.target and isinstance(label, str) and cap.label_template(" ".join(label.split()))
+                               for href, label in doc.anchors)
+                if len(targets) != 1 or conflict:
+                    return Visit(url, mismatch=True)
+                if expected is None:
+                    links = targets
             if expected is None:
                 chosen = _next_link(links, route.heading) if discover else None
                 if not chosen:
@@ -436,7 +488,7 @@ def trace_route(route: RouteGoal, marks: tuple[str, ...], urls: frozenset[str], 
                 same = [link for link in links if link.mark[:64] == marks[i][:64]]
                 if len(same) == 1 and not any(link.mark[64:] == marks[i][64:] for link in links):
                     return Visit(url, links=tuple(same), changed=i)
-                return None
+                return Visit(url, mismatch=True) if cap else None
             parent, parent_url = tuple(links), url
             url = matched[0].url
             i += 1

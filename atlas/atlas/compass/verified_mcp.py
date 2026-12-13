@@ -17,6 +17,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
 from . import table_evidence
+from .capabilities import resolve_task
 from .connector import _blocked_url
 from .connector_server import RateLimiter, _http
 from .journeys import DynamicPage, Journey, RouteGoal, trace_route, walk
@@ -32,6 +33,7 @@ class LayoutMemory(Protocol):
     def familiar_links(self, prefix: tuple[str, ...]) -> set[str]: ...
     def learned_path(self, key: str) -> tuple[str, ...] | None: ...
     def remember_path(self, key: str, prior: tuple[str, ...] | None, marks: tuple[str, ...]) -> bool: ...
+    def record_path_check(self, key: str, expected: tuple[str, ...], ok: bool) -> bool: ...
     def journey_choices(self, key: str) -> tuple[int, ...] | None: ...
     def remember_journey(self, key: str, prior: tuple[int, ...] | None, choices: tuple[int, ...]) -> bool: ...
     def lookup(self, url: str, field: str) -> tuple[str, ...] | None: ...
@@ -172,6 +174,25 @@ class VerifiedTools:
             return unsure("Map unavailable.")
         return self.layouts.site_map(url)
 
+    def run(self, task: str, start_url: str) -> dict[str, Any]:
+        """Find an approved package release, documentation, product or explicit page heading.
+        Returns fresh untrusted observations, not answers. On choose use follow_link; on unsure browse normally.
+        """
+        if not self.learn_journeys or not self._allowed(start_url) or volatility(start_url) == "high":
+            return unsure("Need an approved, stable start page.")
+        bound = resolve_task(task, start_url, self.urls)
+        if bound is None:
+            return unsure("No unique approved destination for this read-only task.")
+        if isinstance(bound, str):
+            return self.navigate_to(start_url, bound, script_first=True)
+        # PyPI's home page is a search form, not a list of projects. An exact
+        # approved project page needs no fabricated click or learned path.
+        if start_url == "https://pypi.org/" and bound.kind == "release" and bound.template == "/project/{subject}/":
+            start_url = bound.target
+        route = RouteGoal(start_url, bound.subject, bound)
+        prior = self.layouts.learned_path(route.key)
+        return self._guide(route, prior, prior or (), script_first=prior is None)
+
     def navigate_to(self, start_url: str, heading: str, script_first: bool = False) -> dict[str, Any]:
         """Reach an exact public heading. If choosing, call follow_link with one returned ref.
         script_first permits automatic cold steps along sole or uniquely relevant approved links.
@@ -204,6 +225,10 @@ class VerifiedTools:
                             discover=script_first, siblings=siblings, backup=backup)
         if visit is None:
             return unsure("Journey landmarks unavailable or changed.")
+        if visit.mismatch:
+            if prior and marks == prior and self.layouts.record_path_check(route.key, prior, False):
+                return {**unsure("Repeated landmark mismatch. Learn again on a new visit."), "navigation": "retired"}
+            return unsure("Destination identity or route no longer matches.")
         if visit.replaced:
             marks = (*marks[:-1], backup)
             repaired = True
@@ -214,7 +239,13 @@ class VerifiedTools:
                     return unsure("Journey changed during learning.")
                 if prior:
                     return {**unsure("Landmark re-learned. Verify on a fresh visit."), "navigation": "relearned"}
-            return {"status": "observation", "url": visit.url, "steps": len(marks) + 1,
+            evidence = {}
+            if route.capability:
+                if prior:
+                    self.layouts.record_path_check(route.key, prior, True)
+                evidence = {"capability": route.capability.kind, "untrusted_heading": visit.heading,
+                            "scope": "heading" if route.capability.kind == "release" else "page"}
+            return {**evidence, "status": "observation", "url": visit.url, "steps": len(marks) + 1,
                     "navigation": "matched" if prior else "learned" if marks else "direct",
                     "untrusted_text": visit.text[:3000], "truncated": len(visit.text) > 3000}
         navigation = "confirm_change" if prior else "learning"
@@ -362,7 +393,7 @@ class VerifiedTools:
         if self.journeys:
             server.add_tool(self.guarded(self.navigate_journey), structured_output=True)
         if self.learn_journeys:
-            for fn in (self.navigate_to, self.follow_link):
+            for fn in (self.run, self.navigate_to, self.follow_link):
                 server.add_tool(self.guarded(fn), structured_output=True)
         security = TransportSecuritySettings(allowed_hosts=[host, "localhost:*", "127.0.0.1:*"],
                                              allowed_origins=["http://localhost:*", "http://127.0.0.1:*"])

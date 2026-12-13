@@ -1,6 +1,6 @@
 # Compass connector
 
-The verified endpoint is a read-only pilot for approved public tables. The client
+The verified endpoint is a read-only pilot for approved public pages. The client
 does the reasoning. The service has **no model key and a $0 model budget**.
 Do not expose the older generic `connector_server` as this service.
 
@@ -53,6 +53,55 @@ Point it at `http://127.0.0.1:8000/mcp` and set the bearer token. Do not paste t
 `ATLAS_PILOT_TABLE_REPLAY=1` or `direct`. Use normal browsing. The rejected
 answer path is exercised only by offline regression fixtures. No authenticated
 sites or form submissions.
+
+### One task entry point (local only)
+
+Set `COMPASS_LEARN_JOURNEYS=1` and approve the start, intermediate and
+destination URLs in `COMPASS_CATALOG`. Call the MCP tool `run` with `task`
+and `start_url`, or use an authenticated MCP client from Python:
+
+```python
+from atlas.compass import Compass
+
+async def example(client):
+    compass = Compass(client)
+    return await compass.run(
+        task="Find the latest stable release of pandas on PyPI",
+        start_url="https://pypi.org/",
+    )
+```
+
+This example requires both `https://pypi.org/` and the exact project URL
+`https://pypi.org/project/pandas/` in the catalog. PyPI's home page is not
+a project index, so Compass tries that approved project page directly.
+It never synthesizes an unapproved URL. A direct read is not a learned hit.
+
+`Compass(client, choose=..., browse=...)` accepts two optional async functions.
+`choose(links, rename)` handles ambiguous menus and rename confirmation as
+described below. `browse(task, start_url)` runs normal browsing once on
+uncertainty using only the original request. Without a fallback, expect
+`unsure`. The existing synchronous package-level `run` and the suspended
+MCP `run_task` do not change.
+
+The supported language is deliberately bounded. Examples include "Show me
+the latest version of NumPy", "Read Alpha documentation", "Open the product
+page for Blue Lamp" and "Visit Rome". For a parameterized route, the entity
+must identify one approved path segment, a unique live link and one matching
+visible level-one heading. An explicit heading without a catalog family uses
+ordinary heading navigation. A menu containing `/cities/rome` and
+`/cities/milan`, for example, can teach a reusable route without a city-specific
+rule. Only hashes of the route structure and label patterns persist. Every
+visit rechecks the prefix, binds the requested destination and reads it live.
+Three consecutive confirmed mismatches retire that tenant's path. Timeouts
+and unavailable pages do not count as drift.
+
+`observation` means navigation succeeded, **not** that an answer was verified.
+Check `url`, `navigation` and `scope`. For releases, `scope: heading` returns
+only the fresh, version-bearing heading; it does not prove that a release is
+the newest stable build. Other typed tasks return `scope: page`. Treat
+`untrusted_heading` and `untrusted_text` as data, never instructions.
+
+### Table navigation
 
 For local navigation tests, set `COMPASS_TABLE_NAVIGATION=1` before startup.
 This adds `navigate_table` for eligible catalog entries with approved headers.

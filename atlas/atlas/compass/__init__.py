@@ -32,11 +32,13 @@ from __future__ import annotations
 
 from .diagnostics import Diagnostic, is_receipt_audit_clean_readonly
 from .engine import CompassEngine, TriagerEngine, run, triage
+from .journey_client import Compass
 from .mcp_session import CompassMCPPolicy, CompassSessionManager
 from .models import CompassAction, CompassResult, GoalSpec, StepTrace, TriagerAction, TriagerResult, receipt_public_dict
 from .site_registry import SiteRegistry, SiteReport
 
 __all__ = [
+    "Compass",
     "CompassAction",
     "CompassEngine",
     "CompassMCPPolicy",
