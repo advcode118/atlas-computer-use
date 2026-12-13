@@ -52,23 +52,109 @@ def parse_journeys(raw: str, urls: frozenset[str]) -> dict[str, Journey]:
     return journeys
 
 
-def _document(tab, web: Web, url: str) -> str | None:
+@dataclass(frozen=True)
+class DynamicPage:
+    ready_heading: str
+    resources: tuple[str, ...]
+
+
+def parse_dynamic_pages(raw: str, urls: frozenset[str]) -> dict[str, DynamicPage]:
+    specs = json.loads(raw)
+    if not isinstance(specs, dict):
+        raise ValueError("COMPASS_DYNAMIC_PAGES must map catalog URLs to render settings")
+    pages = {}
+    for url, spec in specs.items():
+        if (url not in urls or volatility(url) == "high" or _blocked_url(url) or not isinstance(spec, dict)
+                or set(spec) != {"ready_heading", "resources"}):
+            raise ValueError("Expected a stable catalog URL with ready_heading and resources")
+        heading, assets = spec["ready_heading"], spec["resources"]
+        if (not isinstance(heading, str) or not 1 <= len(heading) <= 100 or " ".join(heading.split()) != heading
+                or not isinstance(assets, list) or len(assets) > 12):
+            raise ValueError("Expected an exact readiness heading and up to twelve resources")
+        for asset in assets:
+            if (not isinstance(asset, str) or len(asset) > 512 or asset == url or _blocked_url(asset)
+                    or urlsplit(url)[:2] != urlsplit(asset)[:2] or volatility(asset) == "high"):
+                raise ValueError("Approve exact, same-origin static script or JSON URLs")
+        pages[url] = DynamicPage(heading, tuple(dict.fromkeys(assets)))
+    return pages
+
+
+def _fetch(tab, web: Web, url: str, types: set[str]) -> tuple[bytes, str] | None:
     web._allowed(url)
-    # Fetch only the approved document. Render the response offline, without
-    # forwarding cookies, redirects, background requests or page scripts.
     response = tab.context.request.get(url, max_redirects=0, timeout=web._left(12) * 1000)
     try:
         mime = response.headers.get("content-type", "")
         if (response.status != 200 or response.url != url or "refresh" in response.headers
-                or mime.split(";")[0].strip().lower() != "text/html"):
+                or mime.split(";")[0].strip().lower() not in types):
             return None
         body = response.body()
-        if len(body) > 2_000_000:
-            return None
+        return (body, mime) if len(body) <= 2_000_000 else None
     finally:
         response.dispose()
         tab.context.clear_cookies()
 
+
+def _render(tab, web: Web, url: str, source: tuple[bytes, str], spec: DynamicPage) -> tuple[bytes, str] | None:
+    # Fetch the finite operator-declared inputs before running any script.
+    # The disposable JS context can only read these bytes, never request more.
+    assets = {}
+    for address in spec.resources:
+        data = _fetch(tab, web, address, {"application/javascript", "text/javascript", "application/json"})
+        if data is None:
+            return None
+        assets[address] = data
+    context = tab.context.browser.new_context(offline=True, service_workers="block", accept_downloads=False)
+    try:
+        page = context.new_page()
+        failed = []
+        document_sent = False
+
+        def serve(route):
+            nonlocal document_sent
+            req = route.request
+            if not document_sent and req.resource_type == "document" and req.url == url and req.method == "GET":
+                document_sent = True
+                return route.fulfill(body=source[0], content_type=source[1], headers={
+                    "Content-Security-Policy": "default-src 'none'; script-src 'self' 'unsafe-inline'; "
+                                               "connect-src 'self'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
+                })
+            if req.method == "GET" and req.url in assets and req.resource_type in {"script", "fetch", "xhr"}:
+                body, mime = assets[req.url]
+                return route.fulfill(body=body, content_type=mime)
+            failed.append(req.resource_type)
+            return route.abort()
+
+        context.route("**/*", serve)
+        context.route_web_socket("**/*", lambda ws: ws.close())
+        page.on("pageerror", lambda _: failed.append("error"))
+        page.goto(url, wait_until="load", timeout=web._left(12) * 1000)
+        ready = page.get_by_role("heading", name=spec.ready_heading, exact=True)
+        ready.wait_for(state="visible", timeout=web._left(3) * 1000)
+        snapshot = page.content()
+        page.wait_for_timeout(200)
+        if (failed or page.url != url or len(context.pages) != 1 or not ready.is_visible()
+                or page.locator('[aria-busy=true], [aria-modal=true], dialog[open], iframe, meta[http-equiv=refresh i]').count()
+                or len(snapshot) > 2_000_000 or snapshot != page.content()):
+            return None
+        return snapshot.encode(), page.locator("body").inner_text(timeout=web._left(12) * 1000)
+    finally:
+        context.close()
+
+
+def _document(tab, web: Web, url: str, dynamic: DynamicPage | None = None) -> str | None:
+    source = _fetch(tab, web, url, {"text/html"})
+    if source is None:
+        return None
+    body, mime = source
+    if dynamic:
+        rendered = _render(tab, web, url, source, dynamic)
+        if rendered is None:
+            return None
+        body, live_text = rendered
+        mime = "text/html; charset=utf-8"
+
+    # Resolve landmarks only in a script-disabled document. Do not follow
+    # links or expose content if serialization changed the rendered page.
     def document(route):
         if route.request.url != url or route.request.resource_type != "document":
             return route.abort()
@@ -77,24 +163,30 @@ def _document(tab, web: Web, url: str) -> str | None:
 
     tab.route("**/*", document, times=1)
     tab.goto(url, wait_until="load", timeout=web._left(12) * 1000)
-    if tab.url != url or tab.locator('meta[http-equiv=refresh i], [role=feed], [role=search], search, iframe').count():
+    if tab.url != url:
         return None
-    text = tab.locator("body").inner_text(timeout=web._left(12) * 1000)
     # Adjacent inline controls can turn "Your feed" into "Your feedBrowse"
     # in innerText. Use node boundaries for the veto, not for the observation.
-    separated = tab.evaluate("""() => {
+    sample = tab.evaluate("""() => {
+        if (!document.body || document.querySelector(
+            'meta[http-equiv=refresh i], [role=feed], [role=search], search, iframe')) return null;
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         const parts = [];
         while (walker.nextNode()) parts.push(walker.currentNode.data);
-        return parts.join(' ');
+        return [document.title, document.body.innerText, parts.join(' ')];
     }""")
-    if volatility(url, "\n".join((tab.title(), text, separated))) == "high":
+    if not sample or volatility(url, "\n".join(sample)) == "high":
         return None
+    text = sample[1]
+    if dynamic:
+        ready = tab.get_by_role("heading", name=dynamic.ready_heading, exact=True)
+        if text != live_text or ready.count() != 1 or not ready.is_visible():
+            return None
     return text
 
 
-def _step(tab, web: Web, journey: Journey, index: int) -> tuple[int, str] | None:
-    text = _document(tab, web, journey.routes[index])
+def _step(tab, web: Web, journey: Journey, index: int, dynamic: DynamicPage | None = None) -> tuple[int, str] | None:
+    text = _document(tab, web, journey.routes[index], dynamic)
     if text is None:
         return None
     last = index == len(journey.routes) - 1
@@ -135,7 +227,7 @@ def _browse(first: str, allow_local: bool, inspect):
 
 
 def walk(journey: Journey, prior: tuple[int, ...] | None, *,
-         allow_local: bool = False) -> tuple[tuple[int, ...], str | None] | None:
+         allow_local: bool = False, dynamic: dict[str, DynamicPage] | None = None) -> tuple[tuple[int, ...], str | None] | None:
     """Return only approved label indices and the last observation. Stop at the first changed step."""
     if prior is not None and len(prior) != len(journey.routes):
         return None
@@ -143,7 +235,7 @@ def walk(journey: Journey, prior: tuple[int, ...] | None, *,
     def inspect(tab, web):
         choices = []
         for i in range(len(journey.routes)):
-            step = _step(tab, web, journey, i)
+            step = _step(tab, web, journey, i, (dynamic or {}).get(journey.routes[i]))
             if step is None:
                 return None
             choice, text = step
@@ -179,19 +271,27 @@ class Link:
         return _digest(self.url) + _digest("link\0" + self.label)
 
 
-def _links(tab, urls: frozenset[str], seen: set[str]) -> list[Link]:
+def _links(tab, urls: frozenset[str], seen: set[str], expected: str | None) -> list[Link]:
+    # Batch the menu read. Recheck a shortlisted link against the complete
+    # accessibility role, including duplicates outside the allowed URL list.
+    candidates = tab.get_by_role("link").evaluate_all("""links => links.length > 100 ? [] : links
+        .filter(el => el.matches('a[href]:not([download])') && el.getClientRects().length &&
+            el.checkVisibility({opacityProperty: true, visibilityProperty: true}))
+        .map(el => [el.href, el.innerText])""")
     links = []
-    for el in tab.get_by_role("link").all():
-        label = " ".join(el.inner_text().split())
-        if not label or len(label) > 100 or not el.is_visible():
+    for url, text in candidates:
+        label = " ".join(text.split())
+        if not label or len(label) > 100 or url not in urls or url in seen:
             continue
-        url = el.evaluate("""el => el.matches('a[href]:not([download])') ? el.href : null""")
-        if (url not in urls or url in seen or urlsplit(url)[:2] != urlsplit(tab.url)[:2]
+        link = Link(url, label)
+        if expected and link.mark[:64] != expected[:64] and link.mark[64:] != expected[64:]:
+            continue
+        if (urlsplit(url)[:2] != urlsplit(tab.url)[:2]
                 or volatility(url) == "high" or _blocked_url(url) or _blocked_control(label)):
             continue
         named = tab.get_by_role("link", name=label, exact=True)
-        if named.count() == 1 and named.evaluate("el => el.href") == url:
-            links.append(Link(url, label))
+        if named.evaluate_all("els => els.length === 1 ? [els[0].href, els[0].innerText] : null") == [url, text]:
+            links.append(link)
     return links
 
 
@@ -203,14 +303,15 @@ class Visit:
     changed: int | None = None
 
 
-def trace_route(route: RouteGoal, marks: tuple[str, ...], urls: frozenset[str], *, allow_local: bool) -> Visit | None:
+def trace_route(route: RouteGoal, marks: tuple[str, ...], urls: frozenset[str], *, allow_local: bool,
+                dynamic: dict[str, DynamicPage] | None = None) -> Visit | None:
     """Reopen the whole prefix, including the link just chosen, before going any further."""
     def inspect(tab, web):
         url = route.start
         seen = set()
         for i in range(len(marks) + 1):
             seen.add(url)
-            text = _document(tab, web, url)
+            text = _document(tab, web, url, (dynamic or {}).get(url))
             if text is None:
                 return None
             heading = tab.get_by_role("heading", name=route.heading, exact=True)
@@ -221,7 +322,7 @@ def trace_route(route: RouteGoal, marks: tuple[str, ...], urls: frozenset[str], 
                 return Visit(url, text)
             if i == 4 or tab.locator("a").count() > 100:
                 return None
-            links = _links(tab, urls, seen)
+            links = _links(tab, urls, seen, marks[i] if i < len(marks) else None)
             if i == len(marks):
                 return Visit(url, links=tuple(links))
             matched = [link for link in links if link.mark == marks[i]]

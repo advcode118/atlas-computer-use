@@ -19,7 +19,7 @@ from starlette.routing import Mount, Route
 from . import table_evidence
 from .connector import _blocked_url
 from .connector_server import RateLimiter, _http
-from .journeys import Journey, RouteGoal, trace_route, walk
+from .journeys import DynamicPage, Journey, RouteGoal, trace_route, walk
 from .private_traces import PrivateTraces
 from .rendered_table import open_table_page
 from .safety import external_commit_intent
@@ -58,13 +58,15 @@ class VerifiedTools:
     def __init__(self, layouts: LayoutMemory, traces: PrivateTraces, *, urls: frozenset[str],
                  replay: bool = False, ttl_s: float = 120, allow_local: bool = False,
                  navigation: dict[str, tuple[str, ...]] | None = None,
-                 journeys: dict[str, Journey] | None = None, learn_journeys: bool = False):
+                 journeys: dict[str, Journey] | None = None, learn_journeys: bool = False,
+                 dynamic_pages: dict[str, DynamicPage] | None = None):
         self.layouts, self.traces = layouts, traces
         self.urls, self.ttl_s = urls, ttl_s
         self.replay = table_evidence.RENDERED_PROOF_APPROVED and replay
         self.allow_local = allow_local
         self.journeys = journeys or {}
         self.learn_journeys = learn_journeys
+        self.dynamic_pages = dynamic_pages or {}
         self.guides: dict[str, Guide] = {}
         self.navigation = {url: labels for url, labels in (navigation or {}).items()
                            if self._allowed(url) and volatility(url) != "high"}
@@ -186,7 +188,7 @@ class VerifiedTools:
         return self._guide(guide.route, guide.prior, guide.options[ref])
 
     def _guide(self, route: RouteGoal, prior: tuple[str, ...] | None, marks: tuple[str, ...]) -> dict:
-        visit = trace_route(route, marks, self.urls, allow_local=self.allow_local)
+        visit = trace_route(route, marks, self.urls, allow_local=self.allow_local, dynamic=self.dynamic_pages)
         if visit is None:
             return unsure("Journey landmarks unavailable or changed.")
         if visit.text is not None:
@@ -194,7 +196,7 @@ class VerifiedTools:
                 if not self.layouts.remember_path(route.key, prior, marks):
                     return unsure("Journey changed during learning.")
                 if prior:
-                    return unsure("Landmark re-learned. Verify on a fresh visit.")
+                    return {**unsure("Landmark re-learned. Verify on a fresh visit."), "navigation": "relearned"}
             return {"status": "observation", "url": visit.url, "steps": len(marks) + 1,
                     "navigation": "matched" if prior else "learned" if marks else "direct",
                     "untrusted_text": visit.text[:3000], "truncated": len(visit.text) > 3000}
@@ -222,7 +224,7 @@ class VerifiedTools:
         if not journey or not all(self._allowed(url) and volatility(url) != "high" for url in journey.routes):
             return unsure("No approved journey.")
         prior = self.layouts.journey_choices(journey.key)
-        result = walk(journey, prior, allow_local=self.allow_local)
+        result = walk(journey, prior, allow_local=self.allow_local, dynamic=self.dynamic_pages)
         if result is None:
             return unsure("Journey landmarks unavailable or changed.")
         choices, text = result

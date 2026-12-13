@@ -2,7 +2,6 @@
 import asyncio
 import json
 import secrets
-import socket
 import threading
 import time
 from contextlib import contextmanager
@@ -11,16 +10,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import httpx
 import httpx2
 import pytest
-import uvicorn
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from render_fixture import render_fixture
 
-from atlas.compass.journeys import RouteGoal, parse_journeys
+from atlas.compass.journey_client import navigate_or_browse
+from atlas.compass.journeys import RouteGoal, parse_dynamic_pages, parse_journeys
 from atlas.compass.layout_store import LayoutStore
 from atlas.compass.memory_store import MemoryStore
 from atlas.compass.private_traces import PrivateTraces
-from atlas.compass.verified_e2e import _verified_visit, exercise
+from atlas.compass.verified_e2e import _verified_visit, exercise, serving
 from atlas.compass.verified_mcp import VerifiedTools, build_verified_app, tenant_id
 from atlas.compass.verified_server import configured_app
 
@@ -78,25 +77,6 @@ def tenant(tmp_path, token, url, *, layouts=None, public_layouts=None, **options
         layouts = LayoutStore(str(tmp_path / "layouts.sqlite"), owner, public_layouts=public_layouts)
     return VerifiedTools(layouts, PrivateTraces(owner, local=MemoryStore(tmp_path / "test.db")),
                          urls=frozenset({url}), allow_local=True, **options)
-
-
-@contextmanager
-def serving(app):
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-        server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
-        thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
-        thread.start()
-        try:
-            deadline = time.monotonic() + 10
-            while not server.started and thread.is_alive() and time.monotonic() < deadline:
-                time.sleep(0.05)
-            assert server.started
-            yield f"http://127.0.0.1:{port}/mcp"
-        finally:
-            server.should_exit = True
-            thread.join(timeout=5)
 
 
 @contextmanager
@@ -252,6 +232,89 @@ def test_guided_choices_exclude_ambiguous_or_unapproved_targets_and_expire():
             assert requests == ["/"] and tools.layouts.learned_path(RouteGoal(start, "Products").key) is None
         finally:
             tools.close()
+
+
+def test_dynamic_journey_checks_live_content_and_completes_browser_fallback_over_mcp():
+    token = secrets.token_urlsafe(32)
+    owner = tenant_id(token)
+    with local_journey() as (urls, journeys, pages, requests):
+        first, shop, products = journeys["shop"].routes
+        dynamic = parse_dynamic_pages(json.dumps({
+            shop: {"ready_heading": "Shop", "resources": []},
+            products: {"ready_heading": "Products", "resources": []},
+        }), urls)
+        pages["/shop"] = """<div></div><script>setTimeout(() => document.body.innerHTML =
+            '<h1>Shop</h1><a href="/list">Catalog</a>', 50)</script>"""
+        pages["/list"] = """<div></div><script>setTimeout(() => document.body.innerHTML =
+            '<h1>Products</h1>Widget $35', 50)</script>"""
+        tools = VerifiedTools(LayoutStore(":memory:", owner), PrivateTraces(owner, local=MemoryStore(":memory:")),
+                              urls=urls, allow_local=True, learn_journeys=True, dynamic_pages=dynamic)
+        decisions, fallbacks = [], []
+
+        async def choose(options, repair):
+            decisions.append((options[0]["label"], repair))
+            return options[0]["ref"]
+
+        async def fallback():
+            await asyncio.sleep(0)
+            fallbacks.append(True)
+            return "ordinary browser completed"
+
+        async def run(endpoint):
+            async with httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}) as http:
+                async with Client(streamable_http_client(endpoint, http_client=http), cache=None) as client:
+                    async def trip():
+                        return await navigate_or_browse(client, first, "Products", choose=choose, browse=fallback)
+
+                    assert "$35" in (await trip())["untrusted_text"]
+                    pages["/list"] = pages["/list"].replace("$35", "$44")
+                    assert "$44" in (await trip())["untrusted_text"]
+                    assert decisions == [("Store", False), ("Catalog", False)]
+                    pages["/shop"] = pages["/shop"].replace("Catalog", "Browse")
+                    assert (await trip())["navigation"] == "matched"
+                    assert decisions[-1] == ("Browse", True) and not fallbacks
+                    saved = tools.layouts.learned_path(RouteGoal(first, "Products").key)
+                    for body in (
+                        '<h1>Products</h1><script>setTimeout(() => document.body.append("new"), 100)</script>',
+                        '<h1>Products</h1><p aria-busy="true">Wait</p>',
+                        '<h1>Products</h1><script>fetch("/other")</script>',
+                        '<h1>Products</h1>Recommended for you',
+                        '<h1>Products</h1>' + "x" * 3100,
+                    ):
+                        pages["/list"] = body
+                        assert await trip() == "ordinary browser completed"
+                    assert len(fallbacks) == 5 and "/other" not in requests
+                    assert tools.layouts.learned_path(RouteGoal(first, "Products").key) == saved
+
+        with serving(build_verified_app({owner: tools})) as endpoint:
+            asyncio.run(run(endpoint))
+
+
+def test_only_approved_same_origin_resources_are_rendered():
+    page = "https://example.org/catalog"
+    for asset in ("https://other.example/app.js", page, "https://example.org/api?q=profile",
+                  "https://example.org/checkout", "https://example.org/feed", "file:///test"):
+        with pytest.raises(ValueError):
+            parse_dynamic_pages(json.dumps({page: {"ready_heading": "Shop", "resources": [asset]}}), frozenset({page}))
+
+
+def test_navigation_timeout_awaits_fallback_once_and_does_not_retry_its_errors():
+    class Slow:
+        async def call_tool(self, name, args):
+            await asyncio.Event().wait()
+
+    calls = []
+
+    async def browse():
+        calls.append("started")
+        await asyncio.sleep(0)
+        calls.append("finished")
+        raise RuntimeError("ordinary browser failed")
+
+    with pytest.raises(RuntimeError, match="ordinary browser failed"):
+        asyncio.run(navigate_or_browse(Slow(), "https://example.org/", "Products",
+                                       choose=None, browse=browse, timeout_s=0.01))
+    assert calls == ["started", "finished"]
 
 
 def test_journey_mcp_repairs_only_one_step_and_requires_a_new_visit(tmp_path):
@@ -649,5 +712,9 @@ def test_hosted_startup_requires_explicit_cloud_backends_and_only_shares_authori
         configured_app(env, layout_factory=factory)
     assert not created
     env.update(COMPASS_DATABASE_URL="postgresql://example.invalid/test", COMPASS_TRACE_BUCKET="private")
+    dynamic = '{"https://public.example.org/other":{"ready_heading":"Products","resources":[]}}'
+    with pytest.raises(ValueError, match="local-only"):
+        configured_app({**env, "COMPASS_DYNAMIC_PAGES": dynamic}, layout_factory=factory, object_client=object())
+    assert not created
     configured_app(env, layout_factory=factory, object_client=object())
     assert created == {owner: {"https://public.example.org/prices": ("Name", "Price")} for owner in accounts}

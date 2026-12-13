@@ -89,7 +89,31 @@ the path before using each choice. Only a route's fingerprints persist, in
 the tenant's own store, for up to 30 days. A renamed link to the same URL can
 prompt `confirm_change`; approve it only if it still means the same thing.
 After a successful repair, call `navigate_to` again. A missing or conflicting
-landmark requires normal browsing. No authenticated or script-driven journeys.
+landmark requires normal browsing. No authenticated journeys.
+
+The Python helper `atlas.compass.journey_client.navigate_or_browse` takes an
+MCP client, start URL, heading and two async callbacks: `choose(links, repair)`
+returns a reference or `None`, and `browse()` runs the original task normally.
+It allows one confirmed repair and fresh check. A timeout, refusal, tool
+failure or truncated result awaits the browser callback; the caller controls
+its separate budget. The helper never interprets an observation as an answer.
+
+### Client-rendered pages (local only)
+
+Scripts are off by default. For either kind of journey, list individual catalog
+pages in `COMPASS_DYNAMIC_PAGES`. Example:
+
+```json
+{"https://example.org/items":{"ready_heading":"Products","resources":["https://example.org/app.js","https://example.org/items.json"]}}
+```
+
+Only use operator-approved, anonymous, read-only resources. Compass prefetches
+the exact same-origin JavaScript and JSON URLs (up to twelve) on every visit.
+Chromium renders in a disposable offline context. The heading must appear
+within three seconds and the DOM must remain unchanged across a 200 ms sample.
+Navigation uses a script-disabled copy whose visible text must agree. This is
+not a proof that a page has finished loading. Use normal browsing for external
+stylesheets, interactive widgets, open-ended requests or unresolved loading.
 
 ### Operator-defined journeys (local only)
 
@@ -108,8 +132,8 @@ For example, on an approved static site:
 Call `navigate_journey` with `{"name":"shop"}`. Each of the 2-5 same-origin
 pages is fetched afresh. The client cannot supply a destination. A unique
 visible link must match an approved label and the next exact URL. The last
-page needs a unique matching heading. No scripts, external stylesheets,
-redirects or form actions are supported. The result is untrusted text, not
+page needs a unique matching heading. No redirects or form actions are
+supported. The result is untrusted text, not
 an answer. A change to an approved alternative updates only that step and
 returns `unsure`; retry once on a fresh visit. Otherwise browse normally.
 Only a route digest and label indices persist per tenant for up to 30 days.

@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 import uvicorn
 
 from .connector import _blocked_url
-from .journeys import parse_journeys
+from .journeys import parse_dynamic_pages, parse_journeys
 from .memory_store import MemoryStore
 from .private_traces import PrivateTraces
 from .verified_mcp import VerifiedTools, build_verified_app, tenant_id
@@ -58,12 +58,15 @@ def configured_app(env, *, layout_factory, object_client=None):
     owners = _accounts(env)
     urls, public = _catalog(env)
     journeys = parse_journeys(env.get("COMPASS_JOURNEYS", "{}"), urls)
+    dynamic = parse_dynamic_pages(env.get("COMPASS_DYNAMIC_PAGES", "{}"), urls)
     db = env.get("COMPASS_DATABASE_URL")
     bucket = env.get("COMPASS_TRACE_BUCKET")
     host = env.get("COMPASS_PUBLIC_HOST", "localhost")
     if not re.fullmatch(r"[A-Za-z0-9.-]+", host):
         raise ValueError("Use a bare public hostname")
     remote = env.get("COMPASS_MCP_HOST", "127.0.0.1") not in {"localhost", "127.0.0.1", "::1"}
+    if dynamic and (remote or host != "localhost" or db or bucket):
+        raise ValueError("Dynamic journey rendering is local-only")
     if not db and not bucket and not remote:
         root = Path(env.get("COMPASS_STATE_DIR") or Path.home() / ".atlas" / "verified")
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -90,6 +93,7 @@ def configured_app(env, *, layout_factory, object_client=None):
             startup.callback(traces.close)
             tenants[owner] = VerifiedTools(memory, traces, urls=urls, ttl_s=ttl,
                                           journeys=journeys,
+                                          dynamic_pages=dynamic,
                                           learn_journeys=env.get("COMPASS_LEARN_JOURNEYS") == "1",
                                           navigation=public if env.get("COMPASS_TABLE_NAVIGATION") == "1" else None,
                                           replay=env.get("ATLAS_PILOT_TABLE_REPLAY") == "1")
