@@ -376,10 +376,18 @@ class LayoutStore:
 
     def journey_choices(self, key: str) -> tuple[int, ...] | None:
         """Tenant-local indices into the operator's approved link and heading labels."""
+        if not re.fullmatch(r"[0-9a-f]{64}", key):
+            raise ValueError("Expected a journey digest")
         with self._lock, self._transaction():
             return self._current_choices(key, _now())
 
-    def _current_choices(self, key: str, now: float) -> tuple[int, ...] | None:
+    def learned_path(self, key: str) -> tuple[str, ...] | None:
+        if not re.fullmatch(r"[0-9a-f]{64}", key):
+            raise ValueError("Expected a route digest")
+        with self._lock, self._transaction():
+            return self._current_choices("guided:" + key, _now())
+
+    def _current_choices(self, key: str, now: float) -> tuple | None:
         row = self._execute(
             "SELECT choices FROM compass_journeys WHERE owner = ? AND route_digest = ? AND fresh_until > ?",
             (self._owner, key, now),
@@ -390,6 +398,15 @@ class LayoutStore:
         if (not re.fullmatch(r"[0-9a-f]{64}", key) or not 2 <= len(choices) <= 5
                 or any(type(i) is not int or not 0 <= i < 4 for i in choices)):
             raise ValueError("Expected a journey digest and approved label indices")
+        return self._remember(key, prior, choices)
+
+    def remember_path(self, key: str, prior: tuple[str, ...] | None, marks: tuple[str, ...]) -> bool:
+        if (not re.fullmatch(r"[0-9a-f]{64}", key) or not 1 <= len(marks) <= 4
+                or any(not re.fullmatch(r"[0-9a-f]{128}", mark) for mark in marks)):
+            raise ValueError("Expected a route digest and hashed link landmarks")
+        return self._remember("guided:" + key, prior, marks)
+
+    def _remember(self, key: str, prior: tuple | None, choices: tuple) -> bool:
         with self._lock, self._transaction():
             self._backend.lock_layout(key, self._owner)
             now = _now()

@@ -16,7 +16,7 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from render_fixture import render_fixture
 
-from atlas.compass.journeys import parse_journeys
+from atlas.compass.journeys import RouteGoal, parse_journeys
 from atlas.compass.layout_store import LayoutStore
 from atlas.compass.memory_store import MemoryStore
 from atlas.compass.private_traces import PrivateTraces
@@ -137,6 +137,121 @@ def local_journey():
         finally:
             server.shutdown()
             thread.join(timeout=3)
+
+
+def test_agent_demonstration_learns_and_reopens_a_route_over_mcp(tmp_path):
+    token = secrets.token_urlsafe(32)
+    owner = tenant_id(token)
+    database = str(tmp_path / "learn.sqlite")
+    with local_journey() as (urls, _, pages, requests):
+        start = min(urls, key=len)
+        goal = {"start_url": start, "heading": "Products"}
+
+        def server():
+            tools = VerifiedTools(LayoutStore(database, owner), PrivateTraces(owner, local=MemoryStore(":memory:")),
+                                  urls=urls, allow_local=True, learn_journeys=True)
+            return serving(build_verified_app({owner: tools}))
+
+        async def run(endpoint, teach):
+            async with httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}) as http:
+                async with Client(streamable_http_client(endpoint, http_client=http), cache=None) as client:
+                    reply = await client.call_tool("navigate_to", goal)
+                    if teach:
+                        for label in ("Store", "Catalog"):
+                            step = reply.structured_content
+                            assert step["status"] == "choose"
+                            selected, = [link for link in step["links"] if link["label"] == label]
+                            reply = await client.call_tool("follow_link", {"journey_id": step["journey_id"],
+                                                                            "ref": selected["ref"]})
+                    return reply.structured_content
+
+        with server() as endpoint:
+            result = asyncio.run(run(endpoint, True))
+            assert result["navigation"] == "learned" and "$10" in result["untrusted_text"]
+        pages["/list"] = "<h1>Products</h1><p>Widget $99</p>"
+        requests.clear()
+        with server() as endpoint:
+            result = asyncio.run(run(endpoint, False))
+            assert result["status"] == "observation" and result["navigation"] == "matched"
+            assert requests == ["/", "/shop", "/list"]
+            assert "$99" in result["untrusted_text"] and "$10" not in str(result) and "answer" not in result
+        stored = (tmp_path / "learn.sqlite").read_bytes()
+        assert not any(value in stored for value in (b"Products", b"Catalog", b"Widget", b"$10", b"$99", start.encode()))
+
+
+def test_guided_learning_is_private_and_rechecks_before_following(tmp_path):
+    with local_journey() as (urls, _, pages, requests):
+        start = min(urls, key=len)
+        key = RouteGoal(start, "Products").key
+
+        def agent(token):
+            owner = tenant_id(token)
+            return VerifiedTools(LayoutStore(str(tmp_path / "shared.sqlite"), owner),
+                                 PrivateTraces(owner, local=MemoryStore(":memory:")), urls=urls,
+                                 allow_local=True, learn_journeys=True)
+
+        def follow(tools, step):
+            return tools.follow_link(step["journey_id"], step["links"][0]["ref"])
+
+        alice, bob = agent("first"), agent("second")
+        try:
+            first = alice.navigate_to(start, "Products")
+            assert follow(bob, first)["status"] == "unsure"
+            next_step = follow(alice, first)
+            assert follow(alice, first)["status"] == "unsure"
+            assert alice.layouts.learned_path(key) is None
+            pages["/shop"] = '<a href="/other">Catalog</a>'
+            requests.clear()
+            assert follow(alice, next_step)["status"] == "unsure"
+            assert requests == ["/", "/shop"] and alice.layouts.learned_path(key) is None
+
+            pages["/shop"] = '<a href="/list">Catalog</a>'
+            step = follow(alice, alice.navigate_to(start, "Products"))
+            assert follow(alice, step)["navigation"] == "learned"
+            prior = alice.layouts.learned_path(key)
+            assert prior and bob.layouts.learned_path(key) is None
+            assert bob.navigate_to(start, "Products")["status"] == "choose"
+            pages["/shop"] = '<a href="/list">Browse</a>'
+            requests.clear()
+            confirm = alice.navigate_to(start, "Products")
+            assert confirm["navigation"] == "confirm_change" and requests == ["/", "/shop"]
+            assert alice.layouts.learned_path(key) == prior
+            repair = follow(alice, confirm)
+            assert repair["status"] == "unsure" and "untrusted_text" not in repair
+            changed = alice.layouts.learned_path(key)
+            assert changed[0] == prior[0] and changed[1] != prior[1]
+            assert not alice.layouts.remember_path(key, prior, prior)
+            assert alice.navigate_to(start, "Products")["navigation"] == "matched"
+            pages["/list"] = "<h1>Products</h1><h2>Products</h2>"
+            assert alice.navigate_to(start, "Products")["status"] == "unsure"
+            pages["/shop"] = "Your feed" + pages["/shop"]
+            requests.clear()
+            assert alice.navigate_to(start, "Products")["status"] == "unsure"
+            assert requests == ["/", "/shop"] and alice.layouts.learned_path(key) == changed
+        finally:
+            alice.close()
+            bob.close()
+
+
+def test_guided_choices_exclude_ambiguous_or_unapproved_targets_and_expire():
+    with local_journey() as (urls, _, pages, requests):
+        start = min(urls, key=len)
+        pages["/"] += ('<a href="/list">View</a><a href="/shop">View</a>'
+                       '<a href="/list">Buy now</a><a href="/other">Other</a>'
+                       '<a href="/feed">News</a><a href="/list" hidden>Hidden</a>'
+                       '<a href="https://example.org/elsewhere">External</a>')
+        owner = tenant_id("first")
+        tools = VerifiedTools(LayoutStore(":memory:", owner), PrivateTraces(owner, local=MemoryStore(":memory:")),
+                              urls=urls | {start + "feed", "https://example.org/elsewhere"},
+                              allow_local=True, learn_journeys=True, ttl_s=0)
+        try:
+            assert tools.navigate_to(start + "feed", "Products")["status"] == "unsure" and not requests
+            step = tools.navigate_to(start, "Products")
+            assert [link["label"] for link in step["links"]] == ["Store"]
+            assert tools.follow_link(step["journey_id"], step["links"][0]["ref"])["status"] == "unsure"
+            assert requests == ["/"] and tools.layouts.learned_path(RouteGoal(start, "Products").key) is None
+        finally:
+            tools.close()
 
 
 def test_journey_mcp_repairs_only_one_step_and_requires_a_new_visit(tmp_path):

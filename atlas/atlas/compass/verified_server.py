@@ -90,6 +90,7 @@ def configured_app(env, *, layout_factory, object_client=None):
             startup.callback(traces.close)
             tenants[owner] = VerifiedTools(memory, traces, urls=urls, ttl_s=ttl,
                                           journeys=journeys,
+                                          learn_journeys=env.get("COMPASS_LEARN_JOURNEYS") == "1",
                                           navigation=public if env.get("COMPASS_TABLE_NAVIGATION") == "1" else None,
                                           replay=env.get("ATLAS_PILOT_TABLE_REPLAY") == "1")
         app = build_verified_app(tenants, host=host, per_minute=int(env.get("COMPASS_MCP_RATE_PER_MIN", "60")))
