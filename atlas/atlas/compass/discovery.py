@@ -17,6 +17,8 @@ from .volatility import volatility
 
 ChooseLink = Callable[[str, tuple[str, ...]], int | None]
 
+_DOC_INDEX = re.compile(r"(?:module|library|package|crate|api) (?:index|reference|directory)", re.I)
+
 _PRIVATE_OR_ACTION = re.compile(
     r"(?:^|[./_-])(?:admin|api|auth|login|logout|sign[-_]?in|sign[-_]?out|register|users?|private|"
     r"session|token|settings|billing|orders?|receipts?|subscribe|unsubscribe|add|remove|delete|"
@@ -149,6 +151,10 @@ class DiscoveryVisit(PublicVisit):
             candidates = frozenset(href for href in urls if href == url or (mark and _digest(href) == mark[:64]))
         native = bool(mark and candidates and self._native_names())
         links = _links(self._menu, doc, candidates, self.seen, mark, cap, native_names=native)
+        # Repeated controls are one typed edge only when every live binding
+        # agrees on URL, slot and label (apart from casing).
+        if cap and len(links) > 1 and len({(x.url, x.mark, x.label.casefold()) for x in links}) == 1:
+            links = links[:1]
         if len(links) == 1 and native and links[0].mark != mark and repair and not final:
             # One live rename, never a repointed link or a swap of two labels.
             if (links[0].mark[:64] == mark[:64] and not any(
@@ -296,17 +302,25 @@ class DiscoveryVisit(PublicVisit):
                 names = Counter(" ".join(text.split()).casefold() for _, text in doc.anchors if isinstance(text, str))
                 options = [(url, text) for url, text in menu if 0 < len(text) <= 100
                            and names[text.casefold()] == 1 and not _blocked_control(text)]
-                if not 1 <= len(options) <= 64:
-                    return None
-                try:
-                    choice = choose(self.task, tuple(label for _, label in options))
-                except Exception:
-                    return None
-                if type(choice) is not int or not 0 <= choice < len(options):
-                    return None
-                if self._live(self.page) != doc or time.monotonic() >= deadline:
-                    return None
-                selected = options[choice][0]
+                intent = task_intent(self.task, self.start)
+                indexes = [url for url, label in options if _DOC_INDEX.fullmatch(label)]
+                if (intent and intent[0] == "docs" and len(indexes) == 1
+                        and sum(count for name, count in names.items() if _DOC_INDEX.fullmatch(name)) == 1):
+                    # This only selects a category. The second hop must bind
+                    # the exact subject, and the destination still needs proof.
+                    selected = indexes[0]
+                else:
+                    if not 1 <= len(options) <= 64:
+                        return None
+                    try:
+                        choice = choose(self.task, tuple(label for _, label in options))
+                    except Exception:
+                        return None
+                    if type(choice) is not int or not 0 <= choice < len(options):
+                        return None
+                    if self._live(self.page) != doc or time.monotonic() >= deadline:
+                        return None
+                    selected = options[choice][0]
             edge = self._edge(url=selected)
             if not edge or not self._advance(web, edge):
                 return None

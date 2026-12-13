@@ -1585,6 +1585,38 @@ def test_planner_declines_invalid_choices_and_hands_off_at_last_live_page():
         browser.close()
 
 
+def test_doc_index_requires_live_second_hop_and_does_not_break_ties():
+    with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
+        start = min(catalog, key=len)
+        menu = '<a href="/modules/">Module index</a><a href="/intro">Intro</a>'
+        pages.update({"/": menu, "/modules/": '<a href="/docs/alpha">Alpha</a>',
+                      "/docs/alpha": "<h1>Alpha</h1>"})
+        browser = pw.chromium.launch()
+
+        def unexpected(*_):
+            pytest.fail("unexpected model invocation")
+
+        with discovery_tools(start) as tools:
+            task = "Read Alpha docs"
+            for extra in ('<a href="/api-docs/">Package directory</a>', '<a href="/other/">Module index</a>'):
+                pages["/"] = menu + extra
+                assert tools.run_in_browser(browser, task, start, browse=lambda *_: "fallback",
+                                            choose_link=lambda *_: None) == "fallback"
+            assert requests == ["/", "/"]
+            pages["/"] = menu
+            pages["/docs/alpha"] = "<h1>Beta</h1>Alpha"
+            assert tools.run_in_browser(browser, task, start, browse=lambda *_: "fallback",
+                                        choose_link=unexpected) == "fallback"
+            pages["/docs/alpha"] = "<h1>Alpha</h1>"
+            result = tools.run_in_browser(browser, task, start, browse=unexpected, choose_link=unexpected)
+            assert result["navigation"] == "planned" and requests[-6:] == ["/", "/modules/", "/docs/alpha"] * 2
+            pages["/modules/"] = '<a href="/docs/alpha">Alpha</a><a href="/docs/alpha">ALPHA</a>'
+            assert tools.run_in_browser(browser, task, start, browse=unexpected)["navigation"] == "matched"
+            pages["/modules/"] += '<a href="/other/">alpha</a>'
+            assert tools.run_in_browser(browser, task, start, browse=lambda *_: "fallback") == "fallback"
+        browser.close()
+
+
 def test_planner_requires_unambiguous_index_above_nested_pages():
     with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
         start = min(catalog, key=len)
