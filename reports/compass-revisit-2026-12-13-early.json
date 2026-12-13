@@ -1,0 +1,30 @@
+{
+  "day": "2026-12-13",
+  "sample": "9966aa55516794ffe9ca1d8e73d50d72d05e8cdf3fe61b16df947ddde0f27c54",
+  "rows": {
+    "http-200": {
+      "outcome": "abstained",
+      "seconds": 5.830517
+    },
+    "http-404": {
+      "outcome": "abstained",
+      "seconds": 0.200838
+    },
+    "company-1": {
+      "outcome": "abstained",
+      "seconds": 0.696589
+    },
+    "company-2": {
+      "outcome": "abstained",
+      "seconds": 0.529725
+    },
+    "news-1": {
+      "outcome": "abstained",
+      "seconds": 0.000221
+    },
+    "news-2": {
+      "outcome": "abstained",
+      "seconds": 0.000119
+    }
+  }
+}
