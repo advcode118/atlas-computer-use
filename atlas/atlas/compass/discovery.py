@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from .capabilities import Capability, _bind, resolve_task, task_intent
 from .connector import _blocked_url
 from .journeys import (
-    Link, PublicVisit, RouteGoal, Visit, _digest, _display, _fetch, _links, _snapshot, _target_heading,
+    Link, PublicVisit, RouteGoal, Visit, _digest, _display, _fetch, _links, _snapshot, _target_heading, opens_documentation,
 )
 from .pageweb import Web
 from .volatility import volatility
@@ -47,6 +47,7 @@ class DiscoveryVisit(PublicVisit):
         self.current = start
         self.marks: tuple[str, ...] = ()
         self.target: Capability | None = None
+        self.alias: Capability | None = None
         self.valid = True
         self.prefix_drift = False
         self.change = None
@@ -124,12 +125,15 @@ class DiscoveryVisit(PublicVisit):
             return None
         urls = frozenset(href for href, _ in doc.anchors if isinstance(href, str) and public_link(self.start, href))
         cap = resolve_task(self.task, self.start, urls)
+        # A page heading may differ from the menu label. Such a demonstration
+        # can only replay the exact URL + label, never a parameterized slot.
+        alias = cap if isinstance(cap, str) else None
         if isinstance(cap, Capability) and (final or cap.target == url):
             if any(href != cap.target and isinstance(text, str) and cap.label_template(" ".join(text.split()))
                    for href, text in doc.anchors):
                 return None
             candidates = frozenset({cap.target})
-        elif final:
+        elif final and not alias:
             if mark and cap is None and not repair and self.change is None:
                 self.no_applicable_link = self._other_subjects(mark)
             return None
@@ -148,6 +152,13 @@ class DiscoveryVisit(PublicVisit):
                 return links[0], None
         if len(links) != 1 or (mark and links[0].mark != mark):
             self.prefix_drift = bool(mark and not final)
+            return None
+        self.alias = None
+        if alias and not repair and not any(
+                href != links[0].url and isinstance(label, str) and " ".join(label.split()).casefold() == alias.casefold()
+                for href, label in doc.anchors):
+            self.alias = Capability("page", alias, links[0].url, "")
+        elif alias and final and repair:
             return None
         return links[0], cap
 
@@ -197,7 +208,7 @@ class DiscoveryVisit(PublicVisit):
         return self.page if self._live(self.page) else None
 
     def destination(self, *, fresh_render: bool = False) -> tuple[RouteGoal, Visit] | None:
-        cap = self.target
+        cap = self.target or self.alias
         if not cap or cap.target != self.current or self.page.url != self.current:
             return None
         doc = self._document if fresh_render else self._live(self.page)
@@ -211,10 +222,11 @@ class DiscoveryVisit(PublicVisit):
             title = _target_heading(self.page, cap)
         if not title:
             return None
-        text = title if cap.kind == "release" else doc.text
+        heading_only = cap.kind == "docs" and len(doc.text) > 8000 and opens_documentation(self.task)
+        text = title if cap.kind == "release" or heading_only else doc.text
         if not text.strip() or len(text) > 8000:
             return None
-        return RouteGoal(self.start, cap.subject, cap), Visit(cap.target, text, heading=title)
+        return RouteGoal(self.start, cap.subject, cap), Visit(cap.target, text, heading=title, heading_only=heading_only)
 
     def replay(self, marks: tuple[str, ...], *, repair: bool = False) -> tuple[RouteGoal, Visit] | None:
         web = Web(self._local, read_only=True, deadline=time.monotonic() + 12)

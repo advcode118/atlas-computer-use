@@ -62,7 +62,7 @@ def _observation(route: RouteGoal, visit: Visit, steps: int, navigation: str) ->
     if route.capability:
         limit = 8000
         evidence = {"capability": route.capability.kind, "untrusted_heading": visit.heading,
-                    "scope": "heading" if route.capability.kind == "release" else "page"}
+                    "scope": "heading" if route.capability.kind == "release" or visit.heading_only else "page"}
     return {**evidence, "status": "observation", "url": visit.url, "steps": steps,
             "navigation": navigation, "untrusted_text": visit.text[:limit], "truncated": len(visit.text) > limit}
 
@@ -245,15 +245,20 @@ class VerifiedTools:
         kind, subject = intent
         family = hashlib.sha256(f"demonstration-v1\0{start}\0{kind}".encode()).hexdigest()
         key = hashlib.sha256(f"{family}\0{subject.casefold()}".encode()).digest()
+        alias_key = key.hex()
         with closing(DiscoveryVisit(browser, start, task, self.allow_local)) as tab:
             began = time.monotonic()
             try:
-                prior = self.layouts.learned_path(family)
+                prior = self.layouts.learned_path(alias_key) if kind == "page" else None
+                if prior:
+                    family = alias_key
+                else:
+                    prior = self.layouts.learned_path(family)
             except Exception:
                 prior = None
             try:
                 attempt = prior if prior and not self._local_router.bypass(key) else ()
-                match = tab.replay(attempt, repair=True)
+                match = tab.replay(attempt, repair=family != alias_key)
                 verification_ms = 0
                 if match and tab.change:
                     # A changed path is a candidate, not a hit. Confirm it in
@@ -295,6 +300,8 @@ class VerifiedTools:
                 return result
             try:
                 if tab.destination() and tab.marks != prior:
+                    if tab.alias and family != alias_key:
+                        family, prior = alias_key, None
                     if self.background_learning:
                         self._enqueue_check(family, prior, start, task, tab.marks, tab.current)
                     else:

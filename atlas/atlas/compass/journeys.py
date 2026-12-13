@@ -471,6 +471,7 @@ class Visit:
     replaced: bool = False
     heading: str = ""
     mismatch: bool = False
+    heading_only: bool = False
 
 
 def _next_link(links: list[Link], heading: str) -> Link | None:
@@ -489,6 +490,12 @@ def _next_link(links: list[Link], heading: str) -> Link | None:
     if ranked and (len(ranked) == 1 or ranked[0][0] > ranked[1][0]):
         return ranked[0][1]
     return None
+
+
+def opens_documentation(task: str) -> bool:
+    """Only opening a named manual can be satisfied by heading evidence alone."""
+    return bool(re.fullmatch(r"(?:please )?open (?:the )?(?:documentation|docs|manual) for [\w .-]+",
+                             " ".join(task.split()), re.I | re.ASCII))
 
 
 def _target_heading(tab, capability: Capability) -> str | None:

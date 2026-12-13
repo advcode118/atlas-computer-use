@@ -1522,6 +1522,58 @@ def test_background_route_is_private_until_independent_replay(monkeypatch, chang
         browser.close()
 
 
+def test_open_docs_proves_heading_not_a_truncated_manual():
+    with local_journey() as (catalog, _, pages, _), sync_playwright() as pw:
+        start = min(catalog, key=len)
+        pages.update({"/": '<a href="/docs/alpha">Alpha</a>', "/docs/alpha": "<h1>Alpha docs</h1>" + "x" * 9000})
+        browser = pw.chromium.launch()
+
+        def browse(task, url, visit):
+            page = visit.open(start + "docs/alpha")
+            return {"status": "observation", "url": page.url, "scope": "heading", "truncated": False}
+
+        with discovery_tools(start) as tools:
+            task = "Open documentation for Alpha"
+            tools.run_in_browser(browser, task, start, browse=browse)
+            result = tools.run_in_browser(browser, task, start, browse=lambda *_: pytest.fail("expected replay"))
+            assert result["scope"] == "heading" and result["truncated"] is False
+            assert result["untrusted_text"] == "Alpha docs"
+            assert tools.run_in_browser(browser, "Read Alpha docs", start, browse=lambda *_: "fallback") == "fallback"
+            pages["/docs/alpha"] = '<h1 aria-label="Other">Alpha docs</h1>' + "x" * 9000
+            assert tools.run_in_browser(browser, task, start, browse=lambda *_: "fallback") == "fallback"
+        browser.close()
+
+
+def test_page_alias_is_bound_to_a_single_subject_link_and_primary_heading():
+    with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
+        start = min(catalog, key=len)
+        pages.update({"/": '<a href="/guide">Overview</a>', "/guide": "<h1>Getting Started</h1>"})
+        browser = pw.chromium.launch()
+        task = "Open Getting Started"
+
+        def browse(task, url, visit):
+            page = visit.open(start + "guide")
+            return {"status": "observation", "url": page.url, "truncated": False}
+
+        with discovery_tools(start) as tools:
+            tools.run_in_browser(browser, task, start, browse=browse)
+            assert requests == ["/", "/guide"] * 2
+            pages["/guide"] += "<p>updated</p>"
+            result = tools.run_in_browser(browser, task, start, browse=lambda *_: pytest.fail("expected replay"))
+            assert "updated" in result["untrusted_text"]
+            requests.clear()
+            fallback = lambda *_: "fallback"  # noqa: E731
+            assert tools.run_in_browser(browser, "Open Something Else", start, browse=fallback) == "fallback"
+            assert requests == ["/"]
+            pages["/guide"] += "<h1>Another heading</h1>"
+            assert tools.run_in_browser(browser, task, start, browse=fallback) == "fallback"
+            requests.clear()
+            pages["/"] = '<a href="/other">Overview</a>'
+            assert tools.run_in_browser(browser, task, start, browse=fallback) == "fallback"
+            assert requests == ["/"]
+        browser.close()
+
+
 def test_discovery_never_trusts_a_callback_or_a_stale_demonstration():
     with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
         start = min(catalog, key=len)
