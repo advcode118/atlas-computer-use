@@ -1,0 +1,265 @@
+{
+  "aiosqlite": {
+    "eligible_links": 3,
+    "examined": 3,
+    "cases": []
+  },
+  "alembic": {
+    "eligible_links": 14,
+    "examined": 14,
+    "cases": []
+  },
+  "arrow": {
+    "eligible_links": 3,
+    "examined": 3,
+    "cases": []
+  },
+  "babel": {
+    "eligible_links": 14,
+    "examined": 4,
+    "cases": [
+      [
+        "Index",
+        "https://babel.pocoo.org/en/latest/genindex.html",
+        "Index"
+      ],
+      [
+        "Babel Development",
+        "https://babel.pocoo.org/en/latest/dev.html",
+        "Babel Development"
+      ],
+      [
+        "License",
+        "https://babel.pocoo.org/en/latest/license.html",
+        "License"
+      ]
+    ]
+  },
+  "blinker": {
+    "eligible_links": 1,
+    "examined": 1,
+    "cases": [
+      [
+        "Index",
+        "https://blinker.readthedocs.io/en/stable/genindex/",
+        "Index"
+      ]
+    ]
+  },
+  "cachetools": {
+    "eligible_links": 3,
+    "examined": 3,
+    "cases": [
+      [
+        "Index",
+        "https://cachetools.readthedocs.io/en/latest/genindex.html",
+        "Index"
+      ]
+    ]
+  },
+  "charset_normalizer": {
+    "eligible_links": 7,
+    "examined": 4,
+    "cases": [
+      [
+        "Frequently asked questions",
+        "https://charset-normalizer.readthedocs.io/en/latest/community/faq.html",
+        "Frequently asked questions"
+      ],
+      [
+        "Optional speedup extension",
+        "https://charset-normalizer.readthedocs.io/en/latest/community/speedup.html",
+        "Optional speedup extension"
+      ],
+      [
+        "Featured projects",
+        "https://charset-normalizer.readthedocs.io/en/latest/community/featured.html",
+        "Featured projects"
+      ]
+    ]
+  },
+  "cryptography": {
+    "eligible_links": 44,
+    "examined": 20,
+    "cases": []
+  },
+  "dateutil": {
+    "eligible_links": 14,
+    "examined": 14,
+    "cases": [
+      [
+        "Index",
+        "https://dateutil.readthedocs.io/en/stable/genindex.html",
+        "Index"
+      ]
+    ]
+  },
+  "filelock": {
+    "eligible_links": 7,
+    "examined": 4,
+    "cases": [
+      [
+        "Lock context types",
+        "https://py-filelock.readthedocs.io/en/latest/context.html",
+        "Lock context types"
+      ],
+      [
+        "Tutorials",
+        "https://py-filelock.readthedocs.io/en/latest/tutorials.html",
+        "Tutorials"
+      ],
+      [
+        "Changelog",
+        "https://py-filelock.readthedocs.io/en/latest/changelog.html",
+        "Changelog"
+      ]
+    ]
+  },
+  "h11": {
+    "eligible_links": 5,
+    "examined": 5,
+    "cases": []
+  },
+  "html5lib": {
+    "eligible_links": 7,
+    "examined": 4,
+    "cases": [
+      [
+        "html5lib Package",
+        "https://html5lib.readthedocs.io/en/latest/html5lib.html",
+        "html5lib Package"
+      ],
+      [
+        "Change Log",
+        "https://html5lib.readthedocs.io/en/latest/changes.html",
+        "Change Log"
+      ],
+      [
+        "License",
+        "https://html5lib.readthedocs.io/en/latest/license.html",
+        "License"
+      ]
+    ]
+  },
+  "hypothesis": {
+    "eligible_links": 42,
+    "examined": 3,
+    "cases": [
+      [
+        "Community",
+        "https://hypothesis.readthedocs.io/en/latest/community.html",
+        "Community"
+      ],
+      [
+        "Custom strategies",
+        "https://hypothesis.readthedocs.io/en/latest/tutorial/custom-strategies.html",
+        "Custom strategies"
+      ],
+      [
+        "Domain and distribution",
+        "https://hypothesis.readthedocs.io/en/latest/explanation/domain.html",
+        "Domain and distribution"
+      ]
+    ]
+  },
+  "importlib_metadata": {
+    "eligible_links": 6,
+    "examined": 5,
+    "cases": [
+      [
+        "Migration guide",
+        "https://importlib-metadata.readthedocs.io/en/latest/migration.html",
+        "Migration guide"
+      ],
+      [
+        "Index",
+        "https://importlib-metadata.readthedocs.io/en/latest/genindex.html",
+        "Index"
+      ],
+      [
+        "History",
+        "https://importlib-metadata.readthedocs.io/en/latest/history.html",
+        "History"
+      ]
+    ]
+  },
+  "more_itertools": {
+    "eligible_links": 5,
+    "examined": 5,
+    "cases": [
+      [
+        "Testing",
+        "https://more-itertools.readthedocs.io/en/stable/testing.html",
+        "Testing"
+      ],
+      [
+        "Version History",
+        "https://more-itertools.readthedocs.io/en/stable/versions.html",
+        "Version History"
+      ],
+      [
+        "License",
+        "https://more-itertools.readthedocs.io/en/stable/license.html",
+        "License"
+      ]
+    ]
+  },
+  "networkx": {
+    "eligible_links": 7,
+    "examined": 7,
+    "cases": []
+  },
+  "paramiko": {
+    "eligible_links": 1,
+    "examined": 1,
+    "cases": []
+  },
+  "pygments": {
+    "eligible_links": 22,
+    "examined": 3,
+    "cases": [
+      [
+        "Available formatters",
+        "https://pygments.org/docs/formatters/",
+        "Available formatters"
+      ],
+      [
+        "Available lexers",
+        "https://pygments.org/docs/lexers/",
+        "Available lexers"
+      ],
+      [
+        "Plugins",
+        "https://pygments.org/docs/plugins/",
+        "Plugins"
+      ]
+    ]
+  },
+  "redis": {
+    "eligible_links": 26,
+    "examined": 20,
+    "cases": [
+      [
+        "Index",
+        "https://redis.readthedocs.io/en/stable/genindex.html",
+        "Index"
+      ]
+    ]
+  },
+  "tornado": {
+    "eligible_links": 119,
+    "examined": 20,
+    "cases": [
+      [
+        "Index",
+        "https://www.tornadoweb.org/en/stable/genindex.html",
+        "Index"
+      ]
+    ]
+  },
+  "traitlets": {
+    "eligible_links": 9,
+    "examined": 9,
+    "cases": []
+  }
+}
