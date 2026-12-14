@@ -3,6 +3,7 @@
 Run ``python tools/compass_revisits.py visit DAY.json`` on distinct UTC days,
 then ``python tools/compass_revisits.py report DAY1.json DAY2.json``. The
 reference values below are for grading only, never supplied to the reader.
+Only correct answers succeed. Wrong answers and abstentions both fail the task.
 """
 from __future__ import annotations
 
@@ -64,6 +65,19 @@ def visit() -> dict:
     return {"day": day.isoformat(), "sample": SAMPLE, "rows": rows}
 
 
+def _score(group: Counter) -> dict:
+    total = group.total()
+    failed = group["wrong"] + group["abstained"]
+    return {
+        "total": total, "correct": group["correct"], "failed": failed,
+        "success_rate": group["correct"] / total if total else None,
+        "failure_rate": failed / total if total else None,
+        "wrong": group["wrong"], "abstained": group["abstained"],
+        "wrong_rate": group["wrong"] / total if total else None,
+        "abstain_rate": group["abstained"] / total if total else None,
+    }
+
+
 def summarize(visits: list[dict]) -> dict:
     counts = {level: Counter() for level in ("low", "medium", "high")}
     days = set()
@@ -77,14 +91,9 @@ def summarize(visits: list[dict]) -> dict:
             if outcome not in {"correct", "wrong", "abstained"}:
                 raise ValueError("incomplete grading")
             counts[volatility(CASES[case_id][0])][outcome] += 1
-    by_class = {}
-    for level, group in counts.items():
-        n = group.total()
-        by_class[level] = {"total": n, "wrong": group["wrong"], "abstained": group["abstained"],
-                           "wrong_rate": group["wrong"] / n if n else None,
-                           "abstain_rate": group["abstained"] / n if n else None}
-    return {"days": sorted(d.isoformat() for d in days), "separate_days": len(days) >= 2,
-            "by_class": by_class, "release_evidence": False}
+    return {"overall": _score(sum(counts.values(), Counter())),
+            "days": sorted(d.isoformat() for d in days), "separate_days": len(days) >= 2,
+            "by_class": {level: _score(group) for level, group in counts.items()}, "release_evidence": False}
 
 
 def main():

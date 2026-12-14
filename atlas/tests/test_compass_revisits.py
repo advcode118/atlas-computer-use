@@ -78,10 +78,19 @@ def test_distinct_dates_and_identical_denominators_are_required():
                 "rows": {key: {"outcome": "abstained"} for key in study["CASES"]}}
 
     first, second = run("2026-11-06"), run("2026-11-07")
+    unanswered = study["summarize"]([first])["overall"]
+    assert unanswered["failed"] == unanswered["total"] == 6
+    assert unanswered["failure_rate"] == 1 and unanswered["success_rate"] == 0
+    assert unanswered["wrong"] == 0 and unanswered["abstained"] == 6
+    second["rows"]["http-200"]["outcome"] = "correct"
     second["rows"]["company-1"]["outcome"] = "wrong"
     report = study["summarize"]([first, second])
     assert report["separate_days"] and not report["release_evidence"]
+    assert report["overall"]["success_rate"] == 1 / 12
+    assert report["overall"]["failure_rate"] == 11 / 12
+    assert report["by_class"]["low"]["success_rate"] == 0.25
     assert report["by_class"]["medium"] == {
+        "correct": 0, "failed": 4, "success_rate": 0, "failure_rate": 1,
         "total": 4, "wrong": 1, "abstained": 3, "abstain_rate": 0.75, "wrong_rate": 0.25,
     }
     with pytest.raises(ValueError):
