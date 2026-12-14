@@ -81,6 +81,20 @@ CONFIRMATION = {
     "redis": "https://redis.readthedocs.io/en/stable/",
     "tornado": "https://www.tornadoweb.org/en/stable/",
     "traitlets": "https://traitlets.readthedocs.io/en/stable/",
+    # Pre-model reserve extension: the original 21 contained only eight
+    # qualifying directories. Their full registration is frozen at 71d1de94.
+    "ansible_lint": "https://ansible.readthedocs.io/projects/lint/",
+    "anyio": "https://anyio.readthedocs.io/en/stable/",
+    "boto3": "https://boto3.amazonaws.com/v1/documentation/api/latest/",
+    "cffi": "https://cffi.readthedocs.io/en/latest/",
+    "flask_sqlalchemy": "https://flask-sqlalchemy.palletsprojects.com/en/stable/",
+    "fsspec": "https://filesystem-spec.readthedocs.io/en/latest/",
+    "marshmallow": "https://marshmallow.readthedocs.io/en/stable/",
+    "packaging_api": "https://packaging.pypa.io/en/stable/",
+    "pyinstaller": "https://pyinstaller.org/en/stable/",
+    "readthedocs": "https://docs.readthedocs.io/en/stable/",
+    "tox": "https://tox.wiki/en/latest/",
+    "websockets": "https://websockets.readthedocs.io/en/stable/",
 }
 PANELS = {
     "v1": (ROOTS, MANIFEST),
