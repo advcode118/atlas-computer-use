@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>User’s Guide &#8212; Bottle 0.14-dev documentation</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="_static/bottle.css?v=ad6b7046" />
+    
+    <script src="_static/documentation_options.js?v=de32a5c4"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    
+    <link rel="icon" href="_static/favicon.ico"/>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="API Reference" href="api.html" />
+    <link rel="prev" title="Bottle: Python Web Framework" href="index.html" />
+    <link rel="shortcut icon" type="image/x-icon" href="_static/favicon.ico" />
+    <link rel="image_src" type="image/png" href="_static/logo_reddit.png" />
+    <script type="application/javascript" src="_static/default.js"></script>
+    
+     
+
+  </head><body>  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <div></div>
+  
+  <section id="user-s-guide">
+<h1>User’s Guide<a class="headerlink" href="#user-s-guide" title="Link to this heading">¶</a></h1>
+<p>This guide introduces you to the concepts and features of the Bottle web framework and covers basic and advanced topics alike. You can read it from start to end, or use it as a reference later on. The automatically generated <a class="reference internal" href="api.html"><span class="doc">API Reference</span></a> may be interesting for you, too. It covers more details, but explains less than this tutorial. Solutions for the most common questions can be found in our <a class="reference internal" href="faq.html"><span class="doc">F.A.Q.</span></a> collection or on the <a class="reference internal" href="faq.html"><span class="doc">F.A.Q.</span></a> page. If you need any help, join our <a class="reference external" href="mailto:bottlepy&#37;&#52;&#48;googlegroups&#46;com">mailing list</a> or visit us in our <a class="reference external" href="https://webchat.freenode.net/?channels=bottlepy">IRC channel</a>.</p>
+<section id="installation">
+<span id="id1"></span><h2>Installation<a class="headerlink" href="#installation" title="Link to this heading">¶</a></h2>
+<p>Bottle does not depend on any external libraries. You can just download <a class="reference external" href="/bottle.py">bottle.py</a> into your project directory and start coding:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>wget<span class="w"> </span>https://bottlepy.org/bottle.py
+</pre></div>
+</div>
+<p>This will get you the latest development snapshot that includes all the new features. If you prefer a more stable environment, you should stick with the stable releases. These are available on <a class="reference external" href="https://pypi.python.org/pypi/bottle">PyPI</a> and can be installed via <strong class="command">pip</strong> (recommended) or your package manager:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--user<span class="w"> </span>bottle<span class="w">            </span><span class="c1"># better use a venv, see below</span>
+$<span class="w"> </span>sudo<span class="w"> </span>apt-get<span class="w"> </span>install<span class="w"> </span>python-bottle<span class="w">   </span><span class="c1"># works for debian, ubuntu, ...</span>
+</pre></div>
+</div>
+<p>It is usually a better idea to create a <a class="reference external" href="https://docs.python.org/3/library/venv.html">virtualenv</a> per project and use that to install packages:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>venv<span class="w">         </span><span class="c1"># Create virtual environment</span>
+$<span class="w"> </span><span class="nb">source</span><span class="w"> </span>venv/bin/activate<span class="w">     </span><span class="c1"># Change default python to virtual one</span>
+<span class="o">(</span>venv<span class="o">)</span>$<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>-U<span class="w"> </span>bottle<span class="w">  </span><span class="c1"># Install bottle to virtual environment</span>
+</pre></div>
+</div>
+</section>
+<section id="hello-world">
+<h2>Hello World!<a class="headerlink" href="#hello-world" title="Link to this heading">¶</a></h2>
+<p>This tutorial assumes you have Bottle either <a class="reference internal" href="#installation"><span class="std std-ref">installed</span></a> or copied into your project directory. Let’s start with a very basic “Hello World” example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">bottle</span><span class="w"> </span><span class="kn">import</span> <span class="n">route</span><span class="p">,</span> <span class="n">run</span>
+
+<span class="nd">@route</span><span class="p">(</span><span class="s1">'/hello'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">hello</span><span class="p">():</span>
+    <span class="k">return</span> <span class="s2">"Hello World!"</span>
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s1">'__main__'</span><span class="p">:</span>
+    <span class="n">run</span><span class="p">(</span><span class="n">host</span><span class="o">=</span><span class="s1">'localhost'</span><span class="p">,</span> <span class="n">port</span><span class="o">=</span><span class="mi">8080</span><span class="p">,</span> <span class="n">debug</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>This is it. Run this script, visit <a class="reference external" href="http://localhost:8080/hello">http://localhost:8080/hello</a> and you will see “Hello World!” in your browser. Here is how it works:</p>
+<p>The <a class="reference internal" href="api.html#bottle.route" title="bottle.route"><code class="xref py py-func docutils literal notranslate"><span class="pre">route()</span></code></a> decorator binds a piece of code to an URL path. In this case, we link the <code class="docutils literal notranslate"><span class="pre">/hello</span></code> path to the <code class="docutils literal notranslate"><span class="pre">hello()</span></code> function. This is called a <cite>route</cite> (hence the decorator name) and is the most important concept of this framework. You can define as many routes as you want. Whenever a browser requests a URL, the associated function is called and the return value is sent back to the browser. It’s as simple as that.</p>
+<p>The <a class="reference internal" href="api.html#bottle.run" title="bottle.run"><code class="xref py py-func docutils literal notranslate"><span class="pre">run()</span></code></a> call in the last line starts a built-in development server. It runs on <code class="docutils literal notranslate"><span class="pre">localhost</span></code> port <code class="docutils literal notranslate"><span class="pre">8080</span></code> and serves requests until you hit <kbd class="kbd docutils literal notranslate">Control</kbd>-<kbd class="kbd docutils literal notranslate">c</kbd>. You can switch the server backend later (see <a class="reference internal" href="deployment.html"><span class="doc">Deployment</span></a>), but for now a development server is all we need. It requires no setup at all and is an incredibly painless way to get your application up and running for local tests.</p>
+<p><a class="reference internal" href="#tutorial-debugging"><span class="std std-ref">Debug Mode</span></a> is very helpful during early development, but should be switched off for public applications. Keep that in mind.</p>
+<p>This is just a demonstration of the basic concept of how applications are built with Bottle. Continue reading and you’ll see what else is possible.</p>
+</section>
+<section id="the-application-object">
+<span id="tutorial-default"></span><h2>The Application Object<a class="headerlink" href="#the-application-object" title="Link to this heading">¶</a></h2>
+<p>For the sake of simplicity, most examples in this tutorial use a module-level <a class="reference internal" href="api.html#bottle.route" title="bottle.route"><code class="xref py py-func docutils literal notranslate"><span class="pre">route()</span></code></a> and other decorators to define routes. Those refer to a global “default application”, an instance of <a class="reference internal" href="api.html#bottle.Bottle" title="bottle.Bottle"><code class="xref py py-class docutils literal notranslate"><span class="pre">Bottle</span></code></a> that is automatically created the first time you call <a class="reference internal" href="api.html#bottle.route" title="bottle.route"><code class="xref py py-func docutils literal notranslate"><span class="pre">route()</span></code></a> or its friends. If you prefer a more explicit approach and don’t mind the extra typing, you can create a separate application object and use that instead of the global one:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">bottle</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bottle</span><span class="p">,</span> <span class="n">run</span>
+
+<span class="n">app</span> <span class="o">=</span> <span class="n">Bottle</span><span class="p">()</span>
+
+<span class="nd">@app</span><span class="o">.</span><span class="n">route</span><span class="p">(</span><span class="s1">'/hello'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">hello</span><span class="p">():</span>
+    <span class="k">return</span> <span class="s2">"Hello World!"</span>
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s1">'__main__'</span><span class="p">:</span>
+    <span class="n">app</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">host</span><span class="o">=</span><span class="s1">'localhost'</span><span class="p">,</span> <span class="n">port</span><span class="o">=</span><span class="mi">8080</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The object-oriented approach is further described in the <a class="reference internal" href="#default-app"><span class="std std-ref">Structuring Applications</span></a> section. Just keep in mind that you have a choice.</p>
+</section>
+<section id="debug-mode">
+<span id="tutorial-debugging"></span><h2>Debug Mode<a class="headerlink" href="#debug-mode" title="Link to this heading">¶</a></h2>
+<p>During early development, the debug mode can be very helpful.</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="c1"># Enable debug at runtime</span>
+<span class="n">bottle</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="kc">True</span><span class="p">)</span>
+<span class="c1"># or during startup</span>
+<span class="n">run</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="n">debug</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>In this mode, Bottle is much more verbose and provides helpful debugging information whenever an error occurs. It also disables some optimisations that might get in your way and adds some checks that warn you about possible misconfiguration. Here is an incomplete list of things that change in debug mode:</p>
+<ul class="simple">
+<li><p>The default error page shows a traceback.</p></li>
+<li><p>Templates are not cached.</p></li>
+<li><p>Plugins are applied immediately.</p></li>
+</ul>
+<p>Just make sure not to use the debug mode on a production server.</p>
+<section id="auto-reloading">
+<h3>Auto Reloading<a class="headerlink" href="#auto-reloading" title="Link to this heading">¶</a></h3>
+<p>Tired of restarting the server every time you change your code?
+The auto reloader can do this for you. Every time you edit a module
+file, the reloader restarts the server process and loads the newest
+version of your code.</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">run</span><span class="p">(</span><span class="o">...</span><span class="p">,</span> <span class="n">debug</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">reloader</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>How it works: the main process will not start a server, but spawn a new
+child process using the same command line arguments used to start the
+main process. All module-level code is executed at least twice! Be
+careful.</p>
+<p>The child process will have <code class="docutils literal notranslate"><span class="pre">os.environ['BOTTLE_CHILD']</span></code> set to <code class="docutils literal notranslate"><span class="pre">True</span></code>
+and start as a normal non-reloading app server. As soon as any of the
+loaded modules changes, the child process terminates and is re-spawned by
+the main process. Changes in template files will not trigger a reload.
+Please use debug mode to deactivate template caching.</p>
+</section>
+</section>
+<section id="command-line-interface">
+<span id="tutorial-cli"></span><h2>Command Line Interface<a class="headerlink" href="#command-line-interface" title="Link to this heading">¶</a></h2>
+<p>Bottle is not only a module, but also a command line executable that can be used to start your app instead of calling <a class="reference internal" href="api.html#bottle.run" title="bottle.run"><code class="xref py py-func docutils literal notranslate"><span class="pre">run()</span></code></a> programmatically. If you installed bottle via <cite>pip</cite> or similar tools, there will also be a handy <cite>bottle</cite> command on your path. Try one of the following:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="go">bottle --help</span>
+<span class="go">python3 -m bottle --help</span>
+<span class="go">./path/to/bottle.py --help</span>
+</pre></div>
+</div>
+<p>Here is a quick example:</p>
+<div class="highlight-console notranslate"><div class="highlight"><pre><span></span><span class="gp">$ </span>bottle<span class="w"> </span>--debug<span class="w"> </span>--reload<span class="w"> </span>mymodule
+<span class="go">Bottle v0.13-dev server starting up (using WSGIRefServer())...</span>
+<span class="go">Listening on http://localhost:8080/</span>
+<span class="go">Hit Ctrl-C to quit.</span>
+</pre></div>
+</div>
+<div class="versionchanged">
+<p><span class="versionmodified changed">Changed in version 0.13: </span>The executable script installed into (virtual) environments was named <code class="docutils literal notranslate"><span class="pre">bottle.py</span></code>, which could result in circular imports. The old name is now deprecated and the new executable ist named just <code class="docutils literal notranslate"><span class="pre">bottle</span></code>.</p>
+</div>
+</section>
+<section id="request-routing">
+<span id="tutorial-routing"></span><h2>Request Routing<a class="headerlink" href="#request-routing" title="Link to this heading">¶</a></h2>
+<p>In the last chapter we built a very simple web application with only a single route. Here is the routing part of the “Hello World” example again:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nd">@route</span><span class="p">(</span><span class="s1">'/hello'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">hello</span><span class="p">():</span>
+    <span class="k">return</span> <span class="s2">"Hello World!"</span>
+</pre></div>
+</div>
+<p>The <a class="reference internal" href="api.html#bottle.route" title="bottle.route"><code class="xref py py-func docutils literal notranslate"><span class="pre">route()</span></code></a> decorator links an URL path to a callback function, and adds a new route to the <a class="reference internal" href="#tutorial-default"><span class="std std-ref">default application</span></a>. An application with just one route is kind of boring, though. Let’s add some more (don’t forget <code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">bottle</span> <span class="pre">import</span> <span class="pre">template</span></code>):</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nd">@route</span><span class="p">(</span><span class="s1">'/'</span><span class="p">)</span>
+<span class="nd">@route</span><span class="p">(</span><span class="s1">'/hello/&lt;name&gt;'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">greet</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s1">'Stranger'</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">template</span><span class="p">(</span><span class="s1">'Hello {{name}}, how are you?'</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>This example demonstrates two things: You can bind more than one route to a single callback, and you can add wildcards to URLs and access them via keyword arguments.</p>
+<section id="dynamic-routes">
+<span id="tutorial-dynamic-routes"></span><h3>Dynamic Routes<a class="headerlink" href="#dynamic-routes" title="Link to this heading">¶</a></h3>
+<p>Routes that contain wildcards are called <cite>dynamic routes</cite> (as opposed to <cite>static routes</cite>) and match more than one URL at the same time. A simple wildcard consists of a name enclosed in angle brackets (e.g. <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;</span></code>) and accepts one or more characters up to the next slash (<code class="docutils literal notranslate"><span class="pre">/</span></code>). For example, the route <code class="docutils literal notranslate"><span class="pre">/hello/&lt;name&gt;</span></code> accepts requests for <code class="docutils literal notranslate"><span class="pre">/hello/alice</span></code> as well as <code class="docutils literal notranslate"><span class="pre">/hello/bob</span></code>, but not for <code class="docutils literal notranslate"><span class="pre">/hello</span></code>, <code class="docutils literal notranslate"><span class="pre">/hello/</span></code> or <code class="docutils literal notranslate"><span class="pre">/hello/mr/smith</span></code>.</p>
+<p>Each wildcard passes the covered part of the URL as a keyword argument to the request callback. You can use them right away and implement RESTful, nice-looking and meaningful URLs with ease. Here are some other examples along with the URLs they’d match:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nd">@route</span><span class="p">(</span><span class="s1">'/wiki/&lt;pagename&gt;'</span><span class="p">)</span>            <span class="c1"># matches /wiki/Learning_Python</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">show_wiki_page</span><span class="p">(</span><span class="n">pagename</span><span class="p">):</span>
+    <span class="o">...</span>
+
+<span class="nd">@route</span><span class="p">(</span><span class="s1">'/&lt;action&gt;/&lt;user&gt;'</span><span class="p">)</span>            <span class="c1"># matches /follow/defnull</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">user_api</span><span class="p">(</span><span class="n">action</span><span class="p">,</span> <span class="n">user</span><span class="p">):</span>
+    <span class="o">...</span>
+</pre></div>
+</div>
+<p>Filters can be used to define more specific wildcards, and/or transform the covered part of the URL before it is passed to the callback. A filtered wildcard is declared as <code class="docutils literal notranslate"><span class="pre">&lt;name:filter&gt;</span></code> or <code class="docutils literal notranslate"><span class="pre">&lt;name:filter:config&gt;</span></code>. The syntax for the optional config part depends on the filter used.</p>
+<p>The following filters are implemented by default and more may be added:</p>
+<ul class="simple">
+<li><p><strong>:int</strong> matches (signed) digits only and converts the value to integer.</p></li>
+<li><p><strong>:float</strong> similar to :int but for decimal numbers.</p></li>
+<li><p><strong>:path</strong> matches all characters including the slash character in a non-greedy way and can be used to match more than one path segment.</p></li>
+<li><p><strong>:re</strong> allows you to specify a custom regular expression in the config field. The matched value is not modified.</p></li>
+</ul>
+<p>Let’s have a look at some practical examples:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nd">@route</span><span class="p">(</span><span class="s1">'/object/&lt;id:int&gt;'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">callback</span><span class="p">(</span><span class="nb">id</span><span class="p">):</span>
+    <span class="k">assert</span> <span class="nb">isinstance</span><span class="p">(</span><span class="nb">id</span><span class="p">,</span> <span class="nb">int</span><span class="p">)</span>
+
+<span class="nd">@route</span><span class="p">(</span><span class="s1">'/show/&lt;name:re:[a-z]+&gt;'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">callback</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
+    <span class="k">assert</span> <span class="n">name</span><span class="o">.</span><span class="n">isalpha</span><span class="p">()</span>
+
+<span class="nd">@route</span><span class="p">(</span><span class="s1">'/static/&lt;path:path&gt;'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">callback</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">static_file</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="o">...</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>You can add your own filters as well. See <a class="reference internal" href="routing.html"><span class="doc">Request Routing</span></a> for details.</p>
+</section>
+<section id="http-request-methods">
+<h3>HTTP Request Methods<a class="headerlink" href="#http-request-methods" title="Link to this heading">¶</a></h3>
+<p>The HTTP protocol defines several <a class="reference external" href="https://www.rfc-editor.org/rfc/rfc9110.html#name-methods">request methods</a> (sometimes referred to as “verbs”) for different tasks. GET is the default for all routes with no other method specified. These routes will match GET requests only. To handle other methods such as POST, PUT, DELETE or PATCH, add a <code class="docutils literal notranslate"><span class="pre">method</span></code> keyword argument to the <a class="reference internal" href="api.html#bottle.route" title="bottle.route"><code class="xref py py-func docutils literal notranslate"><span class="pre">route()</span></code></a> decorator or use one of the five alternative decorators: <a class="reference internal" href="api.html#bottle.get" title="bottle.get"><code class="xref py py-func docutils literal notranslate"><span class="pre">get()</span></code></a>, <a class="reference internal" href="api.html#bottle.post" title="bottle.post"><code class="xref py py-func docutils literal notranslate"><span class="pre">post()</span></code></a>, <a class="reference internal" href="api.html#bottle.put" title="bottle.put"><code class="xref py py-func docutils literal notranslate"><span class="pre">put()</span></code></a>, <a class="reference internal" href="api.html#bottle.delete" title="bottle.delete"><code class="xref py py-func docutils literal notranslate"><span class="pre">delete()</span></code></a> or <a class="reference internal" href="api.html#bottle.patch" title="bottle.patch"><code class="xref py py-func docutils literal notranslate"><span class="pre">patch()</span></code></a>.</p>
+<p>The POST method is commonly used for HTML form submission. This example shows how to handle a login form using POST:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">bottle</span><span class="w"> </span><span class="kn">import</span> <span class="n">get</span><span class="p">,</span> <span class="n">post</span><span class="p">,</span> <span class="n">request</span> <span class="c1"># or route</span>
+
+<span class="nd">@get</span><span class="p">(</span><span class="s1">'/login'</span><span class="p">)</span> <span class="c1"># or @route('/login')</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">login</span><span class="p">():</span>
+    <span class="k">return</span> <span class="s1">'''</span>
+<span class="s1">        &lt;form action="/login" method="POST"&gt;</span>
+<span class="s1">            Username: &lt;input name="username" type="text" /&gt;</span>
+<span class="s1">            Password: &lt;input name="password" type="password" /&gt;</span>
+<span class="s1">            &lt;input value="Login" type="submit" /&gt;</span>
+<span class="s1">        &lt;/form&gt;</span>
+<span class="s1">    '''</span>
+
+<span class="nd">@post</span><span class="p">(</span><span class="s1">'/login'</span><span class="p">)</span> <span class="c1"># or @route('/login', method='POST')</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">do_login</span><span class="p">():</span>
+    <span class="n">username</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">forms</span><span class="o">.</span><span class="n">username</span>
+    <span class="n">password</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">forms</span><span class="o">.</span><span class="n">password</span>
+    <span class="k">if</span> <span class="n">check_login</span><span class="p">(</span><span class="n">username</span><span class="p">,</span> <span class="n">password</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"&lt;p&gt;Your login information was correct.&lt;/p&gt;"</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"&lt;p&gt;Login failed.&lt;/p&gt;"</span>
+</pre></div>
+</div>
+<p>In this example the <code class="docutils literal notranslate"><span class="pre">/login</span></code> URL is linked to two distinct callbacks, one for GET requests and another for POST requests. The first one displays a HTML form to the user. The second callback is invoked on a form submission and checks the login credentials the user entered into the form. The use of <code class="xref py py-attr docutils literal notranslate"><span class="pre">Request.forms</span> <span class="pre">&lt;BaseRequest.forms&gt;</span> <span class="pre">is</span> <span class="pre">further</span> <span class="pre">described</span> <span class="pre">in</span> <span class="pre">the</span> <span class="pre">:ref:`tutorial-request</span></code> section.</p>
+<p class="rubric">Special Methods: HEAD and ANY</p>
+<p>The HEAD method is used to ask for the response identical to the one that would correspond to a GET request, but without the response body. This is useful for retrieving meta-information about a resource without having to download the entire document. Bottle handles these requests automatically by falling back to the corresponding GET route and cutting off the request body, if present. You don’t have to specify any HEAD routes yourself.</p>
+<p>Additionally, the non-standard ANY method works as a low priority fallback: Routes that listen to ANY will match requests regardless of their HTTP method but only if no other more specific route is defined. This is helpful for <em>proxy-routes</em> that redirect requests to more specific sub-applications.</p>
+<p>To sum it up: HEAD requests fall back to GET routes and all requests fall back to ANY routes, but only if there is no matching route for the original request method. It’s as simple as that.</p>
+</section>
+</section>
+<section id="serving-assets">
+<span id="tutorial-static-files"></span><h2>Serving Assets<a class="headerlink" href="#serving-assets" title="Link to this heading">¶</a></h2>
+<p>Static files or assets such as images or CSS files are not served automatically. You have to add a route and a callback to control which files get served and where to find them. Bottle comes with a handy <a class="reference internal" href="api.html#bottle.static_file" title="bottle.static_file"><code class="xref py py-func docutils literal notranslate"><span class="pre">static_file()</span></code></a> function that does most of the work and serves files in a safe and convenient way:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">bottle</span><span class="w"> </span><span class="kn">import</span> <span class="n">static_file</span>
+<span class="nd">@route</span><span class="p">(</span><span class="s1">'/static/&lt;filepath:path&gt;'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">server_static</span><span class="p">(</span><span class="n">filepath</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">static_file</span><span class="p">(</span><span class="n">filepath</span><span class="p">,</span> <span class="n">root</span><span class="o">=</span><span class="s1">'/path/to/your/static/files'</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Note that we used the <code class="docutils literal notranslate"><span class="pre">:path</span></code> route filter here to allow slash characters in <code class="docutils literal notranslate"><span class="pre">filepath</span></code> and serve files from sub-directories, too.</p>
+<p>The <a class="reference internal" href="api.html#bottle.static_file" title="bottle.static_file"><code class="xref py py-func docutils literal notranslate"><span class="pre">static_file()</span></code></a> helper function has a lot of benefits compared to handling files manually. Most importantly it prevents <a class="reference external" href="https://owasp.org/www-community/attacks/Path_Traversal">directory traversal attacks</a> (e.g. <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/static/../../../../etc/secrets</span></code>) by restricting file access to the specified <code class="docutils literal notranslate"><span class="pre">root</span></code> directory. Make sure to use an absolut path for <code class="docutils literal notranslate"><span class="pre">root</span></code>, though. Relative paths (staring with <code class="docutils literal notranslate"><span class="pre">./</span></code>) are resolved against the current work directory which may not always be the same as your project directory.</p>
+<p>The <a class="reference internal" href="api.html#bottle.static_file" title="bottle.static_file"><code class="xref py py-func docutils literal notranslate"><span class="pre">static_file()</span></code></a> function returns <a class="reference internal" href="api.html#bottle.HTTPResponse" title="bottle.HTTPResponse"><code class="xref py py-class docutils literal notranslate"><span class="pre">HTTPResponse</span></code></a> or <a class="reference internal" href="api.html#bottle.HTTPError" title="bottle.HTTPError"><code class="xref py py-class docutils literal notranslate"><span class="pre">HTTPError</span></code></a>, which can be raised as an exception if you need to.</p>
+<p class="rubric">File downloads</p>
+<p>Most browsers try to open downloaded files with the associated application if the MIME type is known (e.g. PDF files). If this is not what you want, you can force a download dialog and even suggest a filename to the user:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nd">@route</span><span class="p">(</span><span class="s1">'/download/&lt;filename&gt;'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">download</span><span class="p">(</span><span class="n">filename</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">static_file</span><span class="p">(</span><span class="n">filename</span><span class="p">,</span> <span class="n">root</span><span class="o">=</span><span class="s1">'/path/to/static/files'</span><span class="p">,</span> <span class="n">download</span><span class="o">=</span><span class="sa">f</span><span class="s2">"download-</span><span class="si">{</span><span class="n">filename</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>If the <code class="docutils literal notranslate"><span class="pre">download</span></code> parameter is just <code class="docutils literal notranslate"><span class="pre">True</span></code>, the original filename is used.</p>
+</section>
+<section id="generating-content">
+<span id="tutorial-output"></span><h2>Generating content<a class="headerlink" href="#generating-content" title="Link to this heading">¶</a></h2>
+<p>We already learned that route callbacks can return strings as content, but there is more: Bottle supports a bunch of other data types and even adds <code class="docutils literal notranslate"><span class="pre">Content-Length</span></code> and other headers if possible, so you don’t have to. Here is a list of data types you may return from your application callbacks and a short description of how these are handled by the framework:</p>
+<dl class="simple">
+<dt>Dictionaries</dt><dd><p>Python dictionaries (or subclasses thereof) are automatically transformed into JSON strings and returned to the browser with the <code class="docutils literal notranslate"><span class="pre">Content-Type</span></code> header set to <code class="docutils literal notranslate"><span class="pre">application/json</span></code>. This makes it easy to implement JSON-based APIs and is actually implemented by the <code class="xref py py-class docutils literal notranslate"><span class="pre">JsonPlugin</span></code> which is applied to all routes automatically. You can configure and disable JSON handling if you need to.</p>
+</dd>
+<dt>Empty Strings, <code class="docutils literal notranslate"><span class="pre">False</span></code>, <code class="docutils literal notranslate"><span class="pre">None</span></code> or other non-true values:</dt><dd><p>These will produce an empty response.</p>
+</dd>
+<dt>Lists of strings</dt><dd><p>Lists of byte or unicode strings are joined into a single string then processed as usual (see blow).</p>
+</dd>
+<dt>Unicode strings</dt><dd><p>Unicode strings are automatically encoded with the codec specified in the <code class="docutils literal notranslate"><span class="pre">Content-Type</span></code> header (<code class="docutils literal notranslate"><span class="pre">utf8</span></code> by default) and then processed as byte strings (see below).</p>
+</dd>
+<dt>Byte strings</dt><dd><p>Raw byte strings are written to the response as-is.</p>
+</dd>
+<dt>Instances of <a class="reference internal" href="api.html#bottle.HTTPError" title="bottle.HTTPError"><code class="xref py py-exc docutils literal notranslate"><span class="pre">HTTPError</span></code></a> or <a class="reference internal" href="api.html#bottle.HTTPResponse" title="bottle.HTTPResponse"><code class="xref py py-exc docutils literal notranslate"><span class="pre">HTTPResponse</span></code></a></dt><dd><p>Raising or returning an instance of <a class="reference internal" href="api.html#bottle.HTTPResponse" title="bottle.HTTPResponse"><code class="xref py py-exc docutils literal notranslate"><span class="pre">HTTPResponse</span></code></a> will overwrite any changes made to the global <a class="reference internal" href="api.html#bottle.request" title="bottle.request"><code class="xref py py-data docutils literal notranslate"><span class="pre">request</span></code></a> object and then continue as usual. In case of an <a class="reference internal" href="api.html#bottle.HTTPError" title="bottle.HTTPError"><code class="xref py py-exc docutils literal notranslate"><span class="pre">HTTPError</span></code></a>, error handler are applied first. See <a class="reference internal" href="#tutorial-errorhandling"><span class="std std-ref">Error handling</span></a> for details.</p>
+</dd>
+<dt>Files or file-like objects</dt><dd><p>Anything that has a <code class="docutils literal notranslate"><span class="pre">.read()</span></code> method is treated as a file or file-like object and passed to the <code class="docutils literal notranslate"><span class="pre">wsgi.file_wrapper</span></code> callable defined by the WSGI server framework. Some WSGI server implementations can make use of optimized system calls (e.g. sendfile) to transmit files more efficiently. In other cases this just iterates over chunks that fit into memory. Optional headers such as <code class="docutils literal notranslate"><span class="pre">Content-Length</span></code> or <code class="docutils literal notranslate"><span class="pre">Content-Type</span></code> are <em>not</em> set automatically. For security and other reasons you should always prefer <a class="reference internal" href="api.html#bottle.static_file" title="bottle.static_file"><code class="xref py py-func docutils literal notranslate"><span class="pre">static_file()</span></code></a> over returning raw files, though. See <a class="reference internal" href="#tutorial-static-files"><span class="std std-ref">Serving Assets</span></a> for details.</p>
+</dd>
+<dt>Iterables or generators</dt><dd><p>You can <code class="docutils literal notranslate"><span class="pre">yield</span></code> either byte- or unicode strings (not both) from your route callback and bottle will write those to the response in a streaming fashion. The <code class="docutils literal notranslate"><span class="pre">Content-Length</span></code> header is not set in this case, because the final response size is not known. Nested iterables are not supported, sorry. Please note that HTTP status code and headers are sent to the browser as soon as the iterable yields its first non-empty value. Changing these later has no effect. If the first element of the iterable is either <a class="reference internal" href="api.html#bottle.HTTPError" title="bottle.HTTPError"><code class="xref py py-exc docutils literal notranslate"><span class="pre">HTTPError</span></code></a> or <a class="reference internal" href="api.html#bottle.HTTPResponse" title="bottle.HTTPResponse"><code class="xref py py-exc docutils literal notranslate"><span class="pre">HTTPResponse</span></code></a>, the rest of the iterator is ignored.</p>
+</dd>
+</dl>
+<p>The ordering of this list is significant. You may for example return a subclass of <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> with a <code class="docutils literal notranslate"><span class="pre">read()</span></code> method. It is still treated as a string instead of a file, because strings are handled first.</p>
+<p class="rubric">Changing the Default Encoding</p>
+<p>Bottle uses the <cite>charset</cite> parameter of the <code class="docutils literal notranslate"><span class="pre">Content-Type</span></code> header to decide how to encode unicode strings. This header defaults to <code class="docutils literal notranslate"><span class="pre">text/html;</span> <span class="pre">charset=UTF8</span></code> and can be changed using the <a class="reference internal" href="api.html#bottle.BaseResponse.content_type" title="bottle.BaseResponse.content_type"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Response.content_type</span></code></a> attribute or by setting the <a class="reference internal" href="api.html#bottle.BaseResponse.charset" title="bottle.BaseResponse.charset"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Response.charset</span></code></a> attribute directly. (The <a class="reference internal" href="api.html#bottle.Response" title="bottle.Response"><code class="xref py py-class docutils literal notranslate"><span class="pre">Response</span></code></a> object is described in the section <a class="reference internal" href="#tutorial-response"><span class="std std-ref">The response Object</span></a>.)</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">bottle</span><span class="w"> </span><span class="kn">import</span> <span class="n">response</span>
+<span class="nd">@route</span><span class="p">(</span><span class="s1">'/iso'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_iso</span><span class="p">():</span>
+    <span class="n">response</span><span class="o">.</span><span class="n">charset</span> <span class="o">=</span> <span class="s1">'ISO-8859-15'</span>
+    <span class="k">return</span> <span class="sa">u</span><span class="s1">'This will be sent with ISO-8859-15 encoding.'</span>
+
+<span class="nd">@route</span><span class="p">(</span><span class="s1">'/latin9'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_latin</span><span class="p">():</span>
+    <span class="n">response</span><span class="o">.</span><span class="n">content_type</span> <span class="o">=</span> <span class="s1">'text/html; charset=latin9'</span>
+    <span class="k">return</span> <span class="sa">u</span><span class="s1">'ISO-8859-15 is also known as latin9.'</span>
+</pre></div>
+</div>
+<p>In some rare cases the Python encoding names differ from the names supported by the HTTP specification. Then, you have to do both: first set the <a class="reference internal" href="api.html#bottle.BaseResponse.content_type" title="bottle.BaseResponse.content_type"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Response.content_type</span></code></a> header (which is sent to the client unchanged) and then set the <a class="reference internal" href="api.html#bottle.BaseResponse.charset" title="bottle.BaseResponse.charset"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Response.charset</span></code></a> attribute (which is used to encode unicode).</p>
+</section>
+<section id="error-handling">
+<span id="tutorial-errorhandling"></span><h2>Error handling<a class="headerlink" href="#error-handling" title="Link to this heading">¶</a></h2>
+<p>If anything goes wrong, Bottle displays an informative but fairly plain error page. It contains a stacktrace if <a class="reference internal" href="api.html#bottle.debug" title="bottle.debug"><code class="xref py py-func docutils literal notranslate"><span class="pre">debug()</span></code></a> mode is on. You can override the default error page and register an error handler for a specific HTTP status code with the <a class="reference internal" href="api.html#bottle.error" title="bottle.error"><code class="xref py py-func docutils literal notranslate"><span class="pre">error()</span></code></a> decorator:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">bottle</span><span class="w"> </span><span class="kn">import</span> <span class="n">error</span>
+
+<span class="nd">@error</span><span class="p">(</span><span class="mi">404</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">error404</span><span class="p">(</span><span class="n">error</span><span class="p">):</span>
+    <span class="k">return</span> <span class="s1">'Nothing here, sorry'</span>
+</pre></div>
+</div>
+<p>From now on, <code class="docutils literal notranslate"><span class="pre">404</span></code> (File not found) errors will display a custom error page to the user. The only parameter passed to the error-handler is an instance of <a class="reference internal" href="api.html#bottle.HTTPError" title="bottle.HTTPError"><code class="xref py py-exc docutils literal notranslate"><span class="pre">HTTPError</span></code></a>. Apart from that, an error-handler is quite similar to a regular request callback. You can read from <a class="reference internal" href="api.html#bottle.request" title="bottle.request"><code class="xref py py-data docutils literal notranslate"><span class="pre">request</span></code></a>, write to <a class="reference internal" href="api.html#bottle.response" title="bottle.response"><code class="xref py py-data docutils literal notranslate"><span class="pre">response</span></code></a> and return any supported data-type except for <a class="reference internal" href="api.html#bottle.HTTPError" title="bottle.HTTPError"><code class="xref py py-exc docutils literal notranslate"><span class="pre">HTTPError</span></code></a> instances.</p>
+<p>Error handlers are used only if your application returns or raises an <a class="reference internal" href="api.html#bottle.HTTPError" title="bottle.HTTPError"><code class="xref py py-exc docutils literal notranslate"><span class="pre">HTTPError</span></code></a> exception (<a class="reference internal" href="api.html#bottle.abort" title="bottle.abort"><code class="xref py py-func docutils literal notranslate"><span class="pre">abort()</span></code></a> does just that). Setting <a class="reference internal" href="api.html#bottle.BaseResponse.status" title="bottle.BaseResponse.status"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Response.status</span></code></a> to an error code or returning <a class="reference internal" href="api.html#bottle.HTTPResponse" title="bottle.HTTPResponse"><code class="xref py py-exc docutils literal notranslate"><span class="pre">HTTPResponse</span></code></a> won’t trigger error handlers.</p>
+<p class="rubric">Triggering errors with <a class="reference internal" href="api.html#bottle.abort" title="bottle.abort"><code class="xref py py-func docutils literal notranslate"><span class="pre">abort()</span></code></a></p>
+<p>The <a class="reference internal" href="api.html#bottle.abort" title="bottle.abort"><code class="xref py py-func docutils literal notranslate"><span class="pre">abort()</span></code></a> function is a shortcut for triggering HTTP errors.</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">bottle</span><span class="w"> </span><span class="kn">import</span> <span class="n">route</span><span class="p">,</span> <span class="n">abort</span>
+<span class="nd">@route</span><span class="p">(</span><span class="s1">'/restricted'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">restricted</span><span class="p">():</span>
+    <span class="n">abort</span><span class="p">(</span><span class="mi">401</span><span class="p">,</span> <span class="s2">"Sorry, access denied."</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>You do not need to return anything when using <a class="reference internal" href="api.html#bottle.abort" title="bottle.abort"><code class="xref py py-func docutils literal notranslate"><span class="pre">abort()</span></code></a>. It raises an <a class="reference internal" href="api.html#bottle.HTTPError" title="bottle.HTTPError"><code class="xref py py-exc docutils literal notranslate"><span class="pre">HTTPError</span></code></a> exception.</p>
+<p class="rubric">Other Exceptions</p>
+<p>All exceptions other than <a class="reference internal" href="api.html#bottle.HTTPResponse" title="bottle.HTTPResponse"><code class="xref py py-exc docutils literal notranslate"><span class="pre">HTTPResponse</span></code></a> or <a class="reference internal" href="api.html#bottle.HTTPError" title="bottle.HTTPError"><code class="xref py py-exc docutils literal notranslate"><span class="pre">HTTPError</span></code></a> will result in a <code class="docutils literal notranslate"><span class="pre">500</span> <span class="pre">Internal</span> <span class="pre">Server</span> <span class="pre">Error</span></code> response, so they won’t crash your WSGI server. You can turn off this behavior to handle exceptions in your middleware by setting <code class="docutils literal notranslate"><span class="pre">bottle.app().catchall</span></code> to <code class="docutils literal notranslate"><span class="pre">False</span></code>.</p>
+<section id="the-response-object">
+<span id="tutorial-response"></span><h3>The <a class="reference internal" href="api.html#bottle.response" title="bottle.response"><code class="xref py py-data docutils literal notranslate"><span class="pre">response</span></code></a> Object<a class="headerlink" href="#the-response-object" title="Link to this heading">¶</a></h3>
+<p>Response metadata such as the HTTP status code, response headers and cookies are stored in an object called <a class="reference internal" href="api.html#bottle.response" title="bottle.response"><code class="xref py py-data docutils literal notranslate"><span class="pre">response</span></code></a> up to the point where they are transmitted to the browser. You can manipulate these metadata directly or use the predefined helper methods to do so. The full API and feature list is described in the API section (see <a class="reference internal" href="api.html#bottle.BaseResponse" title="bottle.BaseResponse"><code class="xref py py-class docutils literal notranslate"><span class="pre">BaseResponse</span></code></a>), but the most common use cases and features are covered here, too.</p>
+<p class="rubric">Status Code</p>
+<p>The HTTP status code controls the behavior of the browser and defaults to <code class="docutils literal notranslate"><span class="pre">200</span> <span class="pre">OK</span></code>. In most scenarios you won’t need to set the <a class="reference internal" href="api.html#bottle.BaseResponse.status" title="bottle.BaseResponse.status"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Response.status</span></code></a> attribute manually, but use the <a class="reference internal" href="api.html#bottle.abort" title="bottle.abort"><code class="xref py py-func docutils literal notranslate"><span class="pre">abort()</span></code></a> helper or return an <a class="reference internal" href="api.html#bottle.HTTPResponse" title="bottle.HTTPResponse"><code class="xref py py-exc docutils literal notranslate"><span class="pre">HTTPResponse</span></code></a> instance with the appropriate status code. Any integer is allowed, but codes other than the ones defined by the <a class="reference external" href="https://www.rfc-editor.org/rfc/rfc9110.html#name-status-codes">HTTP specification</a> will only confuse the browser and break standards.</p>
+<p class="rubric">Response Headers</p>
+<p>Response headers such as <code class="docutils literal notranslate"><span class="pre">Cache-Control</span></code> or <code class="docutils literal notranslate"><span class="pre">Location</span></code> are defined via <a class="reference internal" href="api.html#bottle.BaseResponse.set_header" title="bottle.BaseResponse.set_header"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Response.set_header</span></code></a>. This method takes two parameters, a header name and a value. The name part is case-insensitive:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nd">@route</span><span class="p">(</span><span class="s1">'/wiki/&lt;page&gt;'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">wiki</span><span class="p">(</span><span class="n">page</span><span class="p">):</span>
+    <span class="n">response</span><span class="o">.</span><span class="n">set_header</span><span class="p">(</span><span class="s1">'Content-Language'</span><span class="p">,</span> <span class="s1">'en'</span><span class="p">)</span>
+    <span class="o">...</span>
+</pre></div>
+</div>
+<p>Most headers are unique, meaning that only one header per name is send to the client. Some special headers however are allowed to appear more than once in a response. To add an additional header, use <a class="reference internal" href="api.html#bottle.BaseResponse.add_header" title="bottle.BaseResponse.add_header"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Response.add_header</span></code></a> instead of <a class="reference internal" href="api.html#bottle.BaseResponse.set_header" title="bottle.BaseResponse.set_header"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Response.set_header</span></code></a>:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">response</span><span class="o">.</span><span class="n">set_header</span><span class="p">(</span><span class="s1">'Set-Cookie'</span><span class="p">,</span> <span class="s1">'name=value'</span><span class="p">)</span>
+<span class="n">response</span><span class="o">.</span><span class="n">add_header</span><span class="p">(</span><span class="s1">'Set-Cookie'</span><span class="p">,</span> <span class="s1">'name=value2'</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Please note that this is just an example. If you want to work with cookies, read <a class="reference internal" href="#tutorial-cookies"><span class="std std-ref">ahead</span></a>.</p>
+<p class="rubric">Redirects</p>
+<p>To redirect a client to a different URL, you can send a <code class="docutils literal notranslate"><span class="pre">303</span> <span class="pre">See</span> <span class="pre">Other</span></code> response with the <code class="docutils literal notranslate"><span class="pre">Location</span></code> header set to the new URL. <a class="reference internal" href="api.html#bottle.redirect" title="bottle.redirect"><code class="xref py py-func docutils literal notranslate"><span class="pre">redirect()</span></code></a> does that for you:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">bottle</span><span class="w"> </span><span class="kn">import</span> <span class="n">route</span><span class="p">,</span> <span class="n">redirect</span>
+<span class="nd">@route</span><span class="p">(</span><span class="s1">'/wrong/url'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">wrong</span><span class="p">():</span>
+    <span class="n">redirect</span><span class="p">(</span><span class="s2">"/right/url"</span><span class="p">)</span>
+</pre></div>
+</div>
+</section>
+<section id="cookies">
+<span id="tutorial-cookies"></span><h3>Cookies<a class="headerlink" href="#cookies" title="Link to this heading">¶</a></h3>
+<p>A cookie is a named piece of text stored in the user’s browser profile. You can access previously defined cookies via <a class="reference internal" href="api.html#bottle.BaseRequest.get_cookie" title="bottle.BaseRequest.get_cookie"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Request.get_cookie</span></code></a> and set new cookies with <a class="reference internal" href="api.html#bottle.BaseResponse.set_cookie" title="bottle.BaseResponse.set_cookie"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Response.set_cookie</span></code></a>:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nd">@route</span><span class="p">(</span><span class="s1">'/hello'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">hello_again</span><span class="p">():</span>
+    <span class="k">if</span> <span class="n">request</span><span class="o">.</span><span class="n">get_cookie</span><span class="p">(</span><span class="s2">"visited"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"Welcome back! Nice to see you again"</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">response</span><span class="o">.</span><span class="n">set_cookie</span><span class="p">(</span><span class="s2">"visited"</span><span class="p">,</span> <span class="s2">"yes"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="s2">"Hello there! Nice to meet you"</span>
+</pre></div>
+</div>
+<p>The <a class="reference internal" href="api.html#bottle.BaseResponse.set_cookie" title="bottle.BaseResponse.set_cookie"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Response.set_cookie</span></code></a> method accepts a number of additional keyword arguments that control the cookies lifetime and behavior. Some of the most common settings are described here:</p>
+<ul class="simple">
+<li><p><strong>max_age:</strong>    Maximum age in seconds. (default: <code class="docutils literal notranslate"><span class="pre">None</span></code>)</p></li>
+<li><p><strong>expires:</strong>    A datetime object or UNIX timestamp. (default: <code class="docutils literal notranslate"><span class="pre">None</span></code>)</p></li>
+<li><p><strong>domain:</strong>     The domain that is allowed to read the cookie. (default: current domain)</p></li>
+<li><p><strong>path:</strong>       Limit the cookie to a given path (default: <code class="docutils literal notranslate"><span class="pre">/</span></code>)</p></li>
+<li><p><strong>secure:</strong>     Limit the cookie to HTTPS connections (default: off).</p></li>
+<li><p><strong>httponly:</strong>   Prevent client-side javascript to read this cookie (default: off, requires Python 2.7 or newer).</p></li>
+<li><p><strong>samesite:</strong>   Disables third-party use for a cookie. Allowed attributes: <cite>lax</cite> and <cite>strict</cite>. In strict mode the cookie will never be sent. In lax mode the cookie is only sent with a top-level GET request.</p></li>
+</ul>
+<p>If neither <cite>expires</cite> nor <cite>max_age</cite> is set, the cookie expires at the end of the browser session or as soon as the browser window is closed. There are some other gotchas you should consider when using cookies:</p>
+<ul class="simple">
+<li><p>Cookies are limited to 4 KB of text in most browsers.</p></li>
+<li><p>Some users configure their browsers to not accept cookies at all. Most search engines ignore cookies too. Make sure that your application still works without cookies.</p></li>
+<li><p>Cookies are stored at client side and are not encrypted in any way. Whatever you store in a cookie, the user can read it. Worse than that, an attacker might be able to steal a user’s cookies through <a class="reference external" href="https://en.wikipedia.org/wiki/HTTP_cookie#Cookie_theft_and_session_hijacking">XSS</a> vulnerabilities on your side. Some viruses are known to read the browser cookies, too. Thus, never store confidential information in cookies.</p></li>
+<li><p>Cookies are easily forged by malicious clients. Do not trust cookies.</p></li>
+</ul>
+<p class="rubric" id="tutorial-signed-cookies">Signed Cookies</p>
+<p>As mentioned above, cookies are easily forged by malicious clients. Bottle can cryptographically sign your cookies to prevent this kind of manipulation. All you have to do is to provide a signature key via the <cite>secret</cite> keyword argument whenever you read or set a cookie and keep that key a secret. As a result, <a class="reference internal" href="api.html#bottle.BaseRequest.get_cookie" title="bottle.BaseRequest.get_cookie"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Request.get_cookie</span></code></a> will return <code class="docutils literal notranslate"><span class="pre">None</span></code> if the cookie is not signed or the signature keys don’t match:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nd">@route</span><span class="p">(</span><span class="s1">'/login'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">do_login</span><span class="p">():</span>
+    <span class="n">username</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">forms</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'username'</span><span class="p">)</span>
+    <span class="n">password</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">forms</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'password'</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">check_login</span><span class="p">(</span><span class="n">username</span><span class="p">,</span> <span class="n">password</span><span class="p">):</span>
+        <span class="n">response</span><span class="o">.</span><span class="n">set_cookie</span><span class="p">(</span><span class="s2">"account"</span><span class="p">,</span> <span class="n">username</span><span class="p">,</span> <span class="n">secret</span><span class="o">=</span><span class="s1">'some-secret-key'</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">template</span><span class="p">(</span><span class="s2">"&lt;p&gt;Welcome {{name}}! You are now logged in.&lt;/p&gt;"</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">username</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"&lt;p&gt;Login failed.&lt;/p&gt;"</span>
+
+<span class="nd">@route</span><span class="p">(</span><span class="s1">'/restricted'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">restricted_area</span><span class="p">():</span>
+    <span class="n">username</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">get_cookie</span><span class="p">(</span><span class="s2">"account"</span><span class="p">,</span> <span class="n">secret</span><span class="o">=</span><span class="s1">'some-secret-key'</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">username</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">template</span><span class="p">(</span><span class="s2">"Hello {{name}}. Welcome back."</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">username</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"You are not logged in. Access denied."</span>
+</pre></div>
+</div>
+<p>In addition, Bottle automatically pickles and unpickles any data stored to signed cookies. This allows you to store any pickle-able object (not only strings) to cookies, as long as the pickled data does not exceed the 4 KB limit.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Signed cookies are not encrypted (the client can still see the content) and not copy-protected (the client can restore an old cookie). The main intention is to make pickling and unpickling safe and prevent manipulation, not to store secret information at client side.</p>
+</div>
+</section>
+</section>
+<section id="request-data">
+<span id="tutorial-request"></span><h2>Request Data<a class="headerlink" href="#request-data" title="Link to this heading">¶</a></h2>
+<p>Cookies, HTTP header, form data and other request data is available through the global <a class="reference internal" href="api.html#bottle.request" title="bottle.request"><code class="xref py py-data docutils literal notranslate"><span class="pre">request</span></code></a> object. This special object always refers to the <em>current</em> request, even in multi-threaded environments where multiple client connections are handled at the same time:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">bottle</span><span class="w"> </span><span class="kn">import</span> <span class="n">request</span><span class="p">,</span> <span class="n">route</span><span class="p">,</span> <span class="n">template</span>
+
+<span class="nd">@route</span><span class="p">(</span><span class="s1">'/hello'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">hello</span><span class="p">():</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">cookies</span><span class="o">.</span><span class="n">username</span> <span class="ow">or</span> <span class="s1">'Guest'</span>
+    <span class="k">return</span> <span class="n">template</span><span class="p">(</span><span class="s1">'Hello {{name}}'</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The <a class="reference internal" href="api.html#bottle.request" title="bottle.request"><code class="xref py py-data docutils literal notranslate"><span class="pre">request</span></code></a> object is a subclass of <a class="reference internal" href="api.html#bottle.BaseRequest" title="bottle.BaseRequest"><code class="xref py py-class docutils literal notranslate"><span class="pre">BaseRequest</span></code></a> and has a very rich API to access data. We only cover the most commonly used features here, but it should be enough to get started.</p>
+<section id="http-headers">
+<h3>HTTP Headers<a class="headerlink" href="#http-headers" title="Link to this heading">¶</a></h3>
+<p>All HTTP headers sent by the client (e.g. <code class="docutils literal notranslate"><span class="pre">Referer</span></code>, <code class="docutils literal notranslate"><span class="pre">Agent</span></code> or <code class="docutils literal notranslate"><span class="pre">Accept-Language</span></code>) are stored in a <a class="reference internal" href="api.html#bottle.WSGIHeaderDict" title="bottle.WSGIHeaderDict"><code class="xref py py-class docutils literal notranslate"><span class="pre">WSGIHeaderDict</span></code></a> and accessible through the <a class="reference internal" href="api.html#bottle.BaseRequest.headers" title="bottle.BaseRequest.headers"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Request.headers</span></code></a> attribute. A <a class="reference internal" href="api.html#bottle.WSGIHeaderDict" title="bottle.WSGIHeaderDict"><code class="xref py py-class docutils literal notranslate"><span class="pre">WSGIHeaderDict</span></code></a> is basically a dictionary with case-insensitive keys:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">bottle</span><span class="w"> </span><span class="kn">import</span> <span class="n">route</span><span class="p">,</span> <span class="n">request</span>
+<span class="nd">@route</span><span class="p">(</span><span class="s1">'/is_ajax'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">is_ajax</span><span class="p">():</span>
+    <span class="k">if</span> <span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'X-Requested-With'</span><span class="p">)</span> <span class="o">==</span> <span class="s1">'XMLHttpRequest'</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s1">'This is an AJAX request'</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s1">'This is a normal request'</span>
+</pre></div>
+</div>
+</section>
+<section id="id2">
+<h3>Cookies<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h3>
+<p>Cookies are small pieces of text stored in the clients browser and sent back to the server with each request. They are useful to keep some state around for more than one request (HTTP itself is stateless), but should not be used for security related stuff. They can be easily forged by the client.</p>
+<p>All cookies sent by the client are available through <a class="reference internal" href="api.html#bottle.BaseRequest.cookies" title="bottle.BaseRequest.cookies"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Request.cookies</span></code></a> (a <a class="reference internal" href="api.html#bottle.FormsDict" title="bottle.FormsDict"><code class="xref py py-class docutils literal notranslate"><span class="pre">FormsDict</span></code></a>). This example shows a simple cookie-based view counter:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">bottle</span><span class="w"> </span><span class="kn">import</span> <span class="n">route</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">response</span>
+<span class="nd">@route</span><span class="p">(</span><span class="s1">'/counter'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">counter</span><span class="p">():</span>
+    <span class="n">count</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span> <span class="n">request</span><span class="o">.</span><span class="n">cookies</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'counter'</span><span class="p">,</span> <span class="s1">'0'</span><span class="p">)</span> <span class="p">)</span>
+    <span class="n">count</span> <span class="o">+=</span> <span class="mi">1</span>
+    <span class="n">response</span><span class="o">.</span><span class="n">set_cookie</span><span class="p">(</span><span class="s1">'counter'</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">count</span><span class="p">))</span>
+    <span class="k">return</span> <span class="s1">'You visited this page </span><span class="si">%d</span><span class="s1"> times'</span> <span class="o">%</span> <span class="n">count</span>
+</pre></div>
+</div>
+<p>The <a class="reference internal" href="api.html#bottle.BaseRequest.get_cookie" title="bottle.BaseRequest.get_cookie"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Request.get_cookie</span></code></a> method is a different way do access cookies. It supports decoding <a class="reference internal" href="#tutorial-signed-cookies"><span class="std std-ref">signed cookies</span></a> as described in a separate section.</p>
+</section>
+<section id="query-parameters-forms-and-file-uploads">
+<h3>Query parameters, Forms and File uploads<a class="headerlink" href="#query-parameters-forms-and-file-uploads" title="Link to this heading">¶</a></h3>
+<p>Query and form data is parsed on demand and accessible via <a class="reference internal" href="api.html#bottle.request" title="bottle.request"><code class="xref py py-data docutils literal notranslate"><span class="pre">request</span></code></a> properties and methods. Some of those properties combine values from different sources for easier access. Have a look at the following table for a quick overview.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Property</p></th>
+<th class="head"><p>Data source</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><a class="reference internal" href="api.html#bottle.BaseRequest.GET" title="bottle.BaseRequest.GET"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Request.GET</span></code></a></p></td>
+<td><p>Query parameters</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="api.html#bottle.BaseRequest.query" title="bottle.BaseRequest.query"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Request.query</span></code></a></p></td>
+<td><p>Alias for <a class="reference internal" href="api.html#bottle.BaseRequest.GET" title="bottle.BaseRequest.GET"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Request.GET</span></code></a></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="api.html#bottle.BaseRequest.POST" title="bottle.BaseRequest.POST"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Request.POST</span></code></a></p></td>
+<td><p>orm fields and file uploads combined</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="api.html#bottle.BaseRequest.forms" title="bottle.BaseRequest.forms"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Request.forms</span></code></a></p></td>
+<td><p>orm fields</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="api.html#bottle.BaseRequest.files" title="bottle.BaseRequest.files"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Request.files</span></code></a></p></td>
+<td><p>File uploads or very large form fields</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="api.html#bottle.BaseRequest.params" title="bottle.BaseRequest.params"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Request.params</span></code></a></p></td>
+<td><p>Query parameters and form fields combined</p></td>
+</tr>
+</tbody>
+</table>
+<p class="rubric">Introducing <a class="reference internal" href="api.html#bottle.FormsDict" title="bottle.FormsDict"><code class="xref py py-class docutils literal notranslate"><span class="pre">FormsDict</span></code></a></p>
+<p>Bottle uses a special type of dictionary to store those parameters. <a class="reference internal" href="api.html#bottle.FormsDict" title="bottle.FormsDict"><code class="xref py py-class docutils literal notranslate"><span class="pre">FormsDict</span></code></a> behaves like a normal dictionary, but has some additional features to make your life easier.</p>
+<p>First of all, <a class="reference internal" href="api.html#bottle.FormsDict" title="bottle.FormsDict"><code class="xref py py-class docutils literal notranslate"><span class="pre">FormsDict</span></code></a> is a subclass of <a class="reference internal" href="api.html#bottle.MultiDict" title="bottle.MultiDict"><code class="xref py py-class docutils literal notranslate"><span class="pre">MultiDict</span></code></a> and can store more than one value per key. Only the first value is returned by default, but <a class="reference internal" href="api.html#bottle.MultiDict.getall" title="bottle.MultiDict.getall"><code class="xref py py-meth docutils literal notranslate"><span class="pre">MultiDict.getall()</span></code></a> can be used to get a (possibly empty) list of all values for a specific key:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">for</span> <span class="n">choice</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">forms</span><span class="o">.</span><span class="n">getall</span><span class="p">(</span><span class="s1">'multiple_choice'</span><span class="p">):</span>
+    <span class="n">do_something</span><span class="p">(</span><span class="n">choice</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Attribute-like access is also supported, returning empty strings for missing values. This simplifies code a lot whend ealing with lots of optional attributes:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">name</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">name</span>    <span class="c1"># may be an empty string</span>
+</pre></div>
+</div>
+<p class="rubric">A word on unicode and character encodings</p>
+<p>Unicode characters in the request path, query parameters or cookies are a bit tricky. HTTP is a very old byte-based protocol that predates unicode and lacks explicit encoding information. This is why WSGI servers have to fall back on <cite>ISO-8859-1</cite> (aka <cite>latin1</cite>, a reversible input encoding) for those estrings. Modern browsers default to <cite>utf8</cite>, though. It’s a bit much to ask application developers to translate every single user input string to the correct encoding manually. Bottle makes this easy and just assumes <cite>utf8</cite> for everything. All strings returned by Bottle APIs support the full range of unicode characters, as long as the webpage or HTTP client follows best practices and does not break with established standards.</p>
+</section>
+<section id="query-parameters">
+<h3>Query Parameters<a class="headerlink" href="#query-parameters" title="Link to this heading">¶</a></h3>
+<p>The query string (as in <code class="docutils literal notranslate"><span class="pre">/forum?id=1&amp;page=5</span></code>) is commonly used to transmit a small number of key/value pairs to the server. You can use the <a class="reference internal" href="api.html#bottle.BaseRequest.query" title="bottle.BaseRequest.query"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Request.query</span></code></a> attribute (a <a class="reference internal" href="api.html#bottle.FormsDict" title="bottle.FormsDict"><code class="xref py py-class docutils literal notranslate"><span class="pre">FormsDict</span></code></a>) to access these values and the <a class="reference internal" href="api.html#bottle.BaseRequest.query_string" title="bottle.BaseRequest.query_string"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Request.query_string</span></code></a> attribute to get the whole string.</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">bottle</span><span class="w"> </span><span class="kn">import</span> <span class="n">route</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">response</span><span class="p">,</span> <span class="n">template</span>
+<span class="nd">@route</span><span class="p">(</span><span class="s1">'/forum'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">display_forum</span><span class="p">():</span>
+    <span class="n">forum_id</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">id</span>
+    <span class="n">page</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">page</span> <span class="ow">or</span> <span class="s1">'1'</span>
+    <span class="k">return</span> <span class="n">template</span><span class="p">(</span><span class="s1">'Forum ID: {{id}} (page {{page}})'</span><span class="p">,</span> <span class="nb">id</span><span class="o">=</span><span class="n">forum_id</span><span class="p">,</span> <span class="n">page</span><span class="o">=</span><span class="n">page</span><span class="p">)</span>
+</pre></div>
+</div>
+</section>
+<section id="html-form-handling">
+<h3>HTML <cite>&lt;form&gt;</cite> Handling<a class="headerlink" href="#html-form-handling" title="Link to this heading">¶</a></h3>
+<p>Let us start from the beginning. In HTML, a typical <code class="docutils literal notranslate"><span class="pre">&lt;form&gt;</span></code> looks something like this:</p>
+<div class="highlight-html notranslate"><div class="highlight"><pre><span></span><span class="p">&lt;</span><span class="nt">form</span> <span class="na">action</span><span class="o">=</span><span class="s">"/login"</span> <span class="na">method</span><span class="o">=</span><span class="s">"post"</span><span class="p">&gt;</span>
+    Username: <span class="p">&lt;</span><span class="nt">input</span> <span class="na">name</span><span class="o">=</span><span class="s">"username"</span> <span class="na">type</span><span class="o">=</span><span class="s">"text"</span> <span class="p">/&gt;</span>
+    Password: <span class="p">&lt;</span><span class="nt">input</span> <span class="na">name</span><span class="o">=</span><span class="s">"password"</span> <span class="na">type</span><span class="o">=</span><span class="s">"password"</span> <span class="p">/&gt;</span>
+    <span class="p">&lt;</span><span class="nt">input</span> <span class="na">value</span><span class="o">=</span><span class="s">"Login"</span> <span class="na">type</span><span class="o">=</span><span class="s">"submit"</span> <span class="p">/&gt;</span>
+<span class="p">&lt;/</span><span class="nt">form</span><span class="p">&gt;</span>
+</pre></div>
+</div>
+<p>The <code class="docutils literal notranslate"><span class="pre">action</span></code> attribute specifies the URL that will receive the form data. <code class="docutils literal notranslate"><span class="pre">method</span></code> defines the HTTP method to use (<code class="docutils literal notranslate"><span class="pre">GET</span></code> or <code class="docutils literal notranslate"><span class="pre">POST</span></code>). With <code class="docutils literal notranslate"><span class="pre">method=&quot;get&quot;</span></code> the form values are appended to the URL and available through <a class="reference internal" href="api.html#bottle.BaseRequest.query" title="bottle.BaseRequest.query"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Request.query</span></code></a> as described above. This is sometimes considered insecure and has other limitations, so we use <code class="docutils literal notranslate"><span class="pre">method=&quot;post&quot;</span></code> here. If in doubt, use <code class="docutils literal notranslate"><span class="pre">POST</span></code> forms.</p>
+<p>Form fields transmitted via <code class="docutils literal notranslate"><span class="pre">POST</span></code> are stored in <a class="reference internal" href="api.html#bottle.BaseRequest.forms" title="bottle.BaseRequest.forms"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Request.forms</span></code></a> as a <a class="reference internal" href="api.html#bottle.FormsDict" title="bottle.FormsDict"><code class="xref py py-class docutils literal notranslate"><span class="pre">FormsDict</span></code></a>. The server side code may look like this:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">bottle</span><span class="w"> </span><span class="kn">import</span> <span class="n">route</span><span class="p">,</span> <span class="n">request</span>
+
+<span class="nd">@route</span><span class="p">(</span><span class="s1">'/login'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">login</span><span class="p">():</span>
+    <span class="k">return</span> <span class="s1">'''</span>
+<span class="s1">        &lt;form action="/login" method="post"&gt;</span>
+<span class="s1">            Username: &lt;input name="username" type="text" /&gt;</span>
+<span class="s1">            Password: &lt;input name="password" type="password" /&gt;</span>
+<span class="s1">            &lt;input value="Login" type="submit" /&gt;</span>
+<span class="s1">        &lt;/form&gt;</span>
+<span class="s1">    '''</span>
+
+<span class="nd">@route</span><span class="p">(</span><span class="s1">'/login'</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s1">'POST'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">do_login</span><span class="p">():</span>
+    <span class="n">username</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">forms</span><span class="o">.</span><span class="n">username</span>
+    <span class="n">password</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">forms</span><span class="o">.</span><span class="n">password</span>
+    <span class="k">if</span> <span class="n">check_login</span><span class="p">(</span><span class="n">username</span><span class="p">,</span> <span class="n">password</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"&lt;p&gt;Your login information was correct.&lt;/p&gt;"</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"&lt;p&gt;Login failed.&lt;/p&gt;"</span>
+</pre></div>
+</div>
+</section>
+<section id="file-uploads">
+<h3>File Uploads<a class="headerlink" href="#file-uploads" title="Link to this heading">¶</a></h3>
+<p>To support file uploads, we have to change the <code class="docutils literal notranslate"><span class="pre">&lt;form&gt;</span></code> tag a bit. First, we tell the browser to encode the form data in a different way by adding an <code class="docutils literal notranslate"><span class="pre">enctype=&quot;multipart/form-data&quot;</span></code> attribute to the <code class="docutils literal notranslate"><span class="pre">&lt;form&gt;</span></code> tag. Then, we add <code class="docutils literal notranslate"><span class="pre">&lt;input</span> <span class="pre">type=&quot;file&quot;</span> <span class="pre">/&gt;</span></code> tags to allow the user to select a file. Here is an example:</p>
+<div class="highlight-html notranslate"><div class="highlight"><pre><span></span><span class="p">&lt;</span><span class="nt">form</span> <span class="na">action</span><span class="o">=</span><span class="s">"/upload"</span> <span class="na">method</span><span class="o">=</span><span class="s">"post"</span> <span class="na">enctype</span><span class="o">=</span><span class="s">"multipart/form-data"</span><span class="p">&gt;</span>
+  Category:      <span class="p">&lt;</span><span class="nt">input</span> <span class="na">type</span><span class="o">=</span><span class="s">"text"</span> <span class="na">name</span><span class="o">=</span><span class="s">"category"</span> <span class="p">/&gt;</span>
+  Select a file: <span class="p">&lt;</span><span class="nt">input</span> <span class="na">type</span><span class="o">=</span><span class="s">"file"</span> <span class="na">name</span><span class="o">=</span><span class="s">"upload"</span> <span class="p">/&gt;</span>
+  <span class="p">&lt;</span><span class="nt">input</span> <span class="na">type</span><span class="o">=</span><span class="s">"submit"</span> <span class="na">value</span><span class="o">=</span><span class="s">"Start upload"</span> <span class="p">/&gt;</span>
+<span class="p">&lt;/</span><span class="nt">form</span><span class="p">&gt;</span>
+</pre></div>
+</div>
+<p>Bottle stores file uploads in <a class="reference internal" href="api.html#bottle.BaseRequest.files" title="bottle.BaseRequest.files"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Request.files</span></code></a> as <a class="reference internal" href="api.html#bottle.FileUpload" title="bottle.FileUpload"><code class="xref py py-class docutils literal notranslate"><span class="pre">FileUpload</span></code></a> instances, along with some metadata about the upload. Let us assume you just want to save the file to disk:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nd">@route</span><span class="p">(</span><span class="s1">'/upload'</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s1">'POST'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">do_upload</span><span class="p">():</span>
+    <span class="n">category</span>   <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">forms</span><span class="o">.</span><span class="n">category</span>
+    <span class="n">upload</span>     <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">files</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'upload'</span><span class="p">)</span>
+    <span class="n">name</span><span class="p">,</span> <span class="n">ext</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">splitext</span><span class="p">(</span><span class="n">upload</span><span class="o">.</span><span class="n">filename</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">ext</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s1">'.png'</span><span class="p">,</span><span class="s1">'.jpg'</span><span class="p">,</span><span class="s1">'.jpeg'</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s1">'File extension not allowed.'</span>
+
+    <span class="n">save_path</span> <span class="o">=</span> <span class="n">get_save_path_for_category</span><span class="p">(</span><span class="n">category</span><span class="p">)</span>
+    <span class="n">upload</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">save_path</span><span class="p">)</span> <span class="c1"># appends upload.filename automatically</span>
+    <span class="k">return</span> <span class="s1">'OK'</span>
+</pre></div>
+</div>
+<p><a class="reference internal" href="api.html#bottle.FileUpload.filename" title="bottle.FileUpload.filename"><code class="xref py py-attr docutils literal notranslate"><span class="pre">FileUpload.filename</span></code></a> contains the name of the file on the clients file system, but is cleaned up and normalized to prevent bugs caused by unsupported characters or path segments in the filename. If you need the unmodified name as sent by the client, have a look at <a class="reference internal" href="api.html#bottle.FileUpload.raw_filename" title="bottle.FileUpload.raw_filename"><code class="xref py py-attr docutils literal notranslate"><span class="pre">FileUpload.raw_filename</span></code></a>.</p>
+<p>The <a class="reference internal" href="api.html#bottle.FileUpload.save" title="bottle.FileUpload.save"><code class="xref py py-attr docutils literal notranslate"><span class="pre">FileUpload.save</span></code></a> method is highly recommended if you want to store the file to disk. It prevents some common errors (e.g. it does not overwrite existing files unless you tell it to) and stores the file in a memory efficient way. You can access the file object directly via <a class="reference internal" href="api.html#bottle.FileUpload.file" title="bottle.FileUpload.file"><code class="xref py py-attr docutils literal notranslate"><span class="pre">FileUpload.file</span></code></a>. Just be careful.</p>
+</section>
+<section id="json">
+<h3>JSON<a class="headerlink" href="#json" title="Link to this heading">¶</a></h3>
+<p>For JavaScript and REST APIs it is very common to send <code class="docutils literal notranslate"><span class="pre">application/json</span></code> to the server instead of from data.
+The <a class="reference internal" href="api.html#bottle.BaseRequest.json" title="bottle.BaseRequest.json"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Request.json</span></code></a> attribute contains the parsed data structure if available, or <code class="docutils literal notranslate"><span class="pre">None</span></code> for empty
+requests or those that did not contain <code class="docutils literal notranslate"><span class="pre">application/json</span></code> data. Parsing errors trigger an appropiate <a class="reference internal" href="api.html#bottle.HTTPError" title="bottle.HTTPError"><code class="xref py py-exc docutils literal notranslate"><span class="pre">HTTPError</span></code></a>.</p>
+</section>
+<section id="raw-request-data">
+<h3>Raw Request Data<a class="headerlink" href="#raw-request-data" title="Link to this heading">¶</a></h3>
+<p>You can access the raw body data as a file-like object via <a class="reference internal" href="api.html#bottle.BaseRequest.body" title="bottle.BaseRequest.body"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Request.body</span></code></a>. This is a <a class="reference external" href="https://docs.python.org/3/library/io.html#io.BytesIO" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">io.BytesIO</span></code></a> buffer or a temporary file depending on the content length and <a class="reference internal" href="api.html#bottle.BaseRequest.MEMFILE_MAX" title="bottle.BaseRequest.MEMFILE_MAX"><code class="xref py py-attr docutils literal notranslate"><span class="pre">Request.MEMFILE_MAX</span></code></a> setting. In both cases the body is completely buffered before you can access the attribute. If you expect huge amounts of data and want to get direct unbuffered access to the stream, have a look at <code class="docutils literal notranslate"><span class="pre">request['wsgi.input']</span></code>.</p>
+</section>
+<section id="wsgi-environment">
+<h3>WSGI Environment<a class="headerlink" href="#wsgi-environment" title="Link to this heading">¶</a></h3>
+<p>Each <a class="reference internal" href="api.html#bottle.BaseRequest" title="bottle.BaseRequest"><code class="xref py py-class docutils literal notranslate"><span class="pre">BaseRequest</span></code></a> instance wraps a WSGI environment dictionary which is stored in <code class="xref py py-attr docutils literal notranslate"><span class="pre">Request.environ</span></code>. Most of the interesting information is also exposed through special methods or properties, but if you want to access the raw <a class="reference external" href="https://peps.python.org/pep-3333/">WSGI environ</a> directly, you can do so:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nd">@route</span><span class="p">(</span><span class="s1">'/my_ip'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">show_ip</span><span class="p">():</span>
+    <span class="n">ip</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'REMOTE_ADDR'</span><span class="p">)</span>
+    <span class="c1"># or ip = request.get('REMOTE_ADDR')</span>
+    <span class="c1"># or ip = request['REMOTE_ADDR']</span>
+    <span class="k">return</span> <span class="n">template</span><span class="p">(</span><span class="s2">"Your IP is: {{ip}}"</span><span class="p">,</span> <span class="n">ip</span><span class="o">=</span><span class="n">ip</span><span class="p">)</span>
+</pre></div>
+</div>
+</section>
+</section>
+<section id="templates">
+<span id="tutorial-templates"></span><h2>Templates<a class="headerlink" href="#templates" title="Link to this heading">¶</a></h2>
+<p>Bottle comes with a fast and powerful built-in template engine called <a class="reference internal" href="stpl.html"><span class="doc">SimpleTemplate</span></a>. To render a template you can use the <a class="reference internal" href="api.html#bottle.template" title="bottle.template"><code class="xref py py-func docutils literal notranslate"><span class="pre">template()</span></code></a> function or the <a class="reference internal" href="api.html#bottle.view" title="bottle.view"><code class="xref py py-func docutils literal notranslate"><span class="pre">view()</span></code></a> decorator. All you have to do is to provide the name of the template and the variables you want to pass to the template as keyword arguments. Here’s a simple example of how to render a template:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nd">@route</span><span class="p">(</span><span class="s1">'/hello'</span><span class="p">)</span>
+<span class="nd">@route</span><span class="p">(</span><span class="s1">'/hello/&lt;name&gt;'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">hello</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s1">'World'</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">template</span><span class="p">(</span><span class="s1">'hello_template'</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>This will load the template file <code class="docutils literal notranslate"><span class="pre">hello_template.tpl</span></code> and render it with the <code class="docutils literal notranslate"><span class="pre">name</span></code> variable set. Bottle will look for templates in the <code class="docutils literal notranslate"><span class="pre">./views/</span></code> folder or any folder specified in the <code class="docutils literal notranslate"><span class="pre">bottle.TEMPLATE_PATH</span></code> list.</p>
+<p>The <a class="reference internal" href="api.html#bottle.view" title="bottle.view"><code class="xref py py-func docutils literal notranslate"><span class="pre">view()</span></code></a> decorator allows you to return a dictionary with the template variables instead of calling <a class="reference internal" href="api.html#bottle.template" title="bottle.template"><code class="xref py py-func docutils literal notranslate"><span class="pre">template()</span></code></a>:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nd">@route</span><span class="p">(</span><span class="s1">'/hello'</span><span class="p">)</span>
+<span class="nd">@route</span><span class="p">(</span><span class="s1">'/hello/&lt;name&gt;'</span><span class="p">)</span>
+<span class="nd">@view</span><span class="p">(</span><span class="s1">'hello_template'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">hello</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s1">'World'</span><span class="p">):</span>
+    <span class="k">return</span> <span class="nb">dict</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
+</pre></div>
+</div>
+<p class="rubric">Syntax</p>
+<p>The template syntax is a very thin layer around the Python language. Its main purpose is to ensure correct indentation of blocks, so you can format your template without worrying about indentation. Follow the link for a full syntax description: <a class="reference internal" href="stpl.html"><span class="doc">SimpleTemplate</span></a>
+Here is an example template:</p>
+<div class="highlight-html+django notranslate"><div class="highlight"><pre><span></span>%if name == 'World':
+    <span class="p">&lt;</span><span class="nt">h1</span><span class="p">&gt;</span>Hello <span class="cp">{{</span><span class="nv">name</span><span class="cp">}}</span>!<span class="p">&lt;/</span><span class="nt">h1</span><span class="p">&gt;</span>
+    <span class="p">&lt;</span><span class="nt">p</span><span class="p">&gt;</span>This is a test.<span class="p">&lt;/</span><span class="nt">p</span><span class="p">&gt;</span>
+%else:
+    <span class="p">&lt;</span><span class="nt">h1</span><span class="p">&gt;</span>Hello <span class="cp">{{</span><span class="nv">name.title</span><span class="o">()</span><span class="cp">}}</span>!<span class="p">&lt;/</span><span class="nt">h1</span><span class="p">&gt;</span>
+    <span class="p">&lt;</span><span class="nt">p</span><span class="p">&gt;</span>How are you?<span class="p">&lt;/</span><span class="nt">p</span><span class="p">&gt;</span>
+%end
+</pre></div>
+</div>
+<p class="rubric">Caching</p>
+<p>Templates are cached in memory after compilation. Modifications made to the template files will have no affect until you clear the template cache. Call <code class="docutils literal notranslate"><span class="pre">bottle.TEMPLATES.clear()</span></code> to do so. Caching is disabled in debug mode.</p>
+</section>
+<section id="structuring-applications">
+<span id="default-app"></span><h2>Structuring Applications<a class="headerlink" href="#structuring-applications" title="Link to this heading">¶</a></h2>
+<p>Bottle maintains a global stack of <a class="reference internal" href="api.html#bottle.Bottle" title="bottle.Bottle"><code class="xref py py-class docutils literal notranslate"><span class="pre">Bottle</span></code></a> instances and uses the top of the stack as a default for some of the module-level functions and decorators. The <a class="reference internal" href="api.html#bottle.route" title="bottle.route"><code class="xref py py-func docutils literal notranslate"><span class="pre">route()</span></code></a> decorator or <cite>run()</cite> function for example are shortcuts for <a class="reference internal" href="api.html#bottle.Bottle.route" title="bottle.Bottle.route"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Bottle.route()</span></code></a> or <a class="reference internal" href="api.html#bottle.Bottle.run" title="bottle.Bottle.run"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Bottle.run()</span></code></a> on the default application:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nd">@route</span><span class="p">(</span><span class="s1">'/'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">hello</span><span class="p">():</span>
+    <span class="k">return</span> <span class="s1">'Hello World'</span>
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s1">'__main__'</span><span class="p">:</span>
+    <span class="n">run</span><span class="p">()</span>
+</pre></div>
+</div>
+<p>This is very convenient for small applications and saves you some typing, but also means that, as soon as your module is imported, routes are installed to the global default application. To avoid this kind of import side-effects, Bottle offers a second, more explicit way to build applications:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">app</span> <span class="o">=</span> <span class="n">Bottle</span><span class="p">()</span>
+
+<span class="nd">@app</span><span class="o">.</span><span class="n">route</span><span class="p">(</span><span class="s1">'/'</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">hello</span><span class="p">():</span>
+    <span class="k">return</span> <span class="s1">'Hello World'</span>
+
+<span class="n">app</span><span class="o">.</span><span class="n">run</span><span class="p">()</span>
+</pre></div>
+</div>
+<p>Separating the application object improves re-usability a lot, too. Other developers can safely import the <code class="docutils literal notranslate"><span class="pre">app</span></code> object from your module and use <a class="reference internal" href="api.html#bottle.Bottle.mount" title="bottle.Bottle.mount"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Bottle.mount()</span></code></a> to merge applications together.</p>
+<div class="versionadded">
+<p><span class="versionmodified added">Added in version 0.13.</span></p>
+</div>
+<p>Starting with bottle-0.13 you can use <a class="reference internal" href="api.html#bottle.Bottle" title="bottle.Bottle"><code class="xref py py-class docutils literal notranslate"><span class="pre">Bottle</span></code></a> instances as context managers:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">app</span> <span class="o">=</span> <span class="n">Bottle</span><span class="p">()</span>
+
+<span class="k">with</span> <span class="n">app</span><span class="p">:</span>
+
+    <span class="c1"># Our application object is now the default</span>
+    <span class="c1"># for all shortcut functions and decorators</span>
+
+    <span class="k">assert</span> <span class="n">my_app</span> <span class="ow">is</span> <span class="n">default_app</span><span class="p">()</span>
+
+    <span class="nd">@route</span><span class="p">(</span><span class="s1">'/'</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">hello</span><span class="p">():</span>
+        <span class="k">return</span> <span class="s1">'Hello World'</span>
+
+    <span class="c1"># Also useful to capture routes defined in other modules</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">some_package.more_routes</span>
+</pre></div>
+</div>
+</section>
+<section id="glossary">
+<span id="tutorial-glossary"></span><h2>Glossary<a class="headerlink" href="#glossary" title="Link to this heading">¶</a></h2>
+<dl class="simple glossary">
+<dt id="term-callback">callback<a class="headerlink" href="#term-callback" title="Link to this term">¶</a></dt><dd><p>Programmer code that is to be called when some external action happens.
+In the context of web frameworks, the mapping between URL paths and
+application code is often achieved by specifying a callback function
+for each URL.</p>
+</dd>
+<dt id="term-decorator">decorator<a class="headerlink" href="#term-decorator" title="Link to this term">¶</a></dt><dd><p>A function returning another function, usually applied as a function transformation using the <code class="docutils literal notranslate"><span class="pre">&#64;decorator</span></code> syntax. See <a class="reference external" href="https://docs.python.org/reference/compound_stmts.html#function">python documentation for function definition</a> for more about decorators.</p>
+</dd>
+<dt id="term-environ">environ<a class="headerlink" href="#term-environ" title="Link to this term">¶</a></dt><dd><p>A structure where information about all documents under the root is
+saved, and used for cross-referencing.  The environment is pickled
+after the parsing stage, so that successive runs only need to read
+and parse new and changed documents.</p>
+</dd>
+<dt id="term-handler-function">handler function<a class="headerlink" href="#term-handler-function" title="Link to this term">¶</a></dt><dd><p>A function to handle some specific event or situation. In a web
+framework, the application is developed by attaching a handler function
+as callback for each specific URL comprising the application.</p>
+</dd>
+<dt id="term-source-directory">source directory<a class="headerlink" href="#term-source-directory" title="Link to this term">¶</a></dt><dd><p>The directory which, including its subdirectories, contains all
+source files for one Sphinx project.</p>
+</dd>
+</dl>
+</section>
+</section>
+
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper">
+            <p class="logo"><a href="index.html">
+              <img class="logo" src="_static/logo_nav.png" alt="Logo of Bottle"/>
+            </a></p><p>
+   Bottle is a fast, simple and lightweight WSGI micro web-framework for Python.
+</p>
+
+  <div>
+    <h3><a href="index.html">Table of Contents</a></h3>
+    <ul>
+<li><a class="reference internal" href="#">User’s Guide</a><ul>
+<li><a class="reference internal" href="#installation">Installation</a></li>
+<li><a class="reference internal" href="#hello-world">Hello World!</a></li>
+<li><a class="reference internal" href="#the-application-object">The Application Object</a></li>
+<li><a class="reference internal" href="#debug-mode">Debug Mode</a><ul>
+<li><a class="reference internal" href="#auto-reloading">Auto Reloading</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#command-line-interface">Command Line Interface</a></li>
+<li><a class="reference internal" href="#request-routing">Request Routing</a><ul>
+<li><a class="reference internal" href="#dynamic-routes">Dynamic Routes</a></li>
+<li><a class="reference internal" href="#http-request-methods">HTTP Request Methods</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#serving-assets">Serving Assets</a></li>
+<li><a class="reference internal" href="#generating-content">Generating content</a></li>
+<li><a class="reference internal" href="#error-handling">Error handling</a><ul>
+<li><a class="reference internal" href="#the-response-object">The <code class="xref py py-data docutils literal notranslate"><span class="pre">response</span></code> Object</a></li>
+<li><a class="reference internal" href="#cookies">Cookies</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#request-data">Request Data</a><ul>
+<li><a class="reference internal" href="#http-headers">HTTP Headers</a></li>
+<li><a class="reference internal" href="#id2">Cookies</a></li>
+<li><a class="reference internal" href="#query-parameters-forms-and-file-uploads">Query parameters, Forms and File uploads</a></li>
+<li><a class="reference internal" href="#query-parameters">Query Parameters</a></li>
+<li><a class="reference internal" href="#html-form-handling">HTML <cite>&lt;form&gt;</cite> Handling</a></li>
+<li><a class="reference internal" href="#file-uploads">File Uploads</a></li>
+<li><a class="reference internal" href="#json">JSON</a></li>
+<li><a class="reference internal" href="#raw-request-data">Raw Request Data</a></li>
+<li><a class="reference internal" href="#wsgi-environment">WSGI Environment</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#templates">Templates</a></li>
+<li><a class="reference internal" href="#structuring-applications">Structuring Applications</a></li>
+<li><a class="reference internal" href="#glossary">Glossary</a></li>
+</ul>
+</li>
+</ul>
+
+  </div>
+  <div>
+    <h4>Previous topic</h4>
+    <p class="topless"><a href="index.html"
+                          title="previous chapter">Bottle: Python Web Framework</a></p>
+  </div>
+  <div>
+    <h4>Next topic</h4>
+    <p class="topless"><a href="api.html"
+                          title="next chapter">API Reference</a></p>
+  </div><h3>Releases</h3>
+  
+  <p style='font-size: 0.75em; color: darkred'>This is the documentation for <b>Bottle-0.14-dev</b>, which is
+    not released yet.</p>
+  
+<ul>
+  
+    
+      <li><a href="/docs/dev/">Bottle dev</a> (next)</li>
+  
+  
+    
+      <li><a href="/docs/0.13/">Bottle 0.13</a> (stable)</li>
+  
+  
+    
+      <li><a href="/docs/0.12/">Bottle 0.12</a> (LTS)</li>
+  
+  
+</ul><h3>Links</h3>
+<ul>
+  <li><a target="_blank" href="https://bottlepy.org">Documentation</a></li>
+  <li><a target="_blank" href="https://pypi.python.org/pypi/bottle">Python Package Index</a></li>
+  <li><a target="_blank" href="https://github.com/bottlepy/bottle">Sources at GitHub</a></li>
+  <li><a target="_blank" href="https://groups.google.de/group/bottlepy">Mailing list</a></li>
+</ul>
+
+
+<search id="searchbox" style="display: none" role="search">
+  <h3 id="searchlabel">Quick search</h3>
+    <div class="searchformwrapper">
+    <form class="search" action="search.html" method="get">
+      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
+      <input type="submit" value="Go" />
+    </form>
+    </div>
+</search>
+<script>document.getElementById('searchbox').style.display = "block"</script>
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+    <div class="footer">
+    &copy; <a href="index.html#license">Copyright</a> 2009-2026, Marcel Hellkamp<br />
+    </div>
+
+  </body>
+</html>

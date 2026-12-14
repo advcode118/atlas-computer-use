@@ -1,0 +1,35 @@
+{
+  "task_id": "groovy-bs",
+  "url": "https://www.groovy-lang.org/syntax.html",
+  "response_url": "https://www.groovy-lang.org/syntax.html",
+  "final_url": "https://www.groovy-lang.org/syntax.html",
+  "http_status": 200,
+  "mime": "text/html",
+  "redirected": false,
+  "document_sha256": "e1244e63f8f18a73646ac9766500021199f6b121b4870d7d1633bc26b3528ec8",
+  "headers": {
+    "accept-ranges": "bytes",
+    "cache-control": "max-age=0, no-cache, must-revalidate, s-maxage=10",
+    "connection": "Keep-Alive",
+    "content-encoding": "gzip",
+    "content-length": "24935",
+    "content-type": "text/html",
+    "date": "Mon, 14 Dec 2026 22:35:05 GMT",
+    "keep-alive": "timeout=5, max=100",
+    "server": "Apache/2.4.29 (Ubuntu)",
+    "vary": "Accept-Encoding",
+    "x-mod-pagespeed": "1.13.35.2-0"
+  },
+  "stylesheets": [
+    {
+      "url": "https://www.groovy-lang.org/css/A.bootstrap.css+fontawesome.min.css+brands.min.css+regular.min.css+solid.min.css,Mcc.eB2k9LA_bx.css.pagespeed.cf.Acv0CuOilE.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://www.groovy-lang.org/css/A.style.css+modern-design.css+docstyle.css+prettify.min.css,Mcc.MtcOZubV9o.css.pagespeed.cf.qI6ssj5jVB.css",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

@@ -1,0 +1,1881 @@
+{
+  "grader_version": "v4",
+  "suite": "manifest",
+  "started_utc": "2026-12-14T22:34:26.481645+00:00",
+  "finished_utc": "2026-12-14T22:35:11.514043+00:00",
+  "manifest_sha256": "6a1f6e227340862207271768627e2a92f1d9618495241aa42549707b8679e85f",
+  "strict_default_volatility": false,
+  "evidence_dir": "reports\\compass-native-fresh-v3-2026-12-14_evidence",
+  "anti_cheat_invariants": {
+    "isolated_subprocess_worker": true,
+    "worker_credentials_stripped": true,
+    "startup_pre_import_llm_blocker": true,
+    "all_records_verified_guarded": true,
+    "blocked_modules": [
+      "anthropic",
+      "browser_use",
+      "langchain",
+      "langchain_anthropic",
+      "langchain_core",
+      "langchain_openai",
+      "litellm",
+      "openai"
+    ],
+    "abstentions_count_as_failure": true,
+    "graded_on_exact_captured_response": true,
+    "evidence_bodies_retained": true
+  },
+  "summary": {
+    "total_tasks": 28,
+    "positive_total": 22,
+    "positive_correct": 6,
+    "positive_wrong": 0,
+    "positive_unverified": 0,
+    "positive_abstained": 16,
+    "positive_runtime_error": 0,
+    "native_accuracy": 0.2727,
+    "wrong_rate": 0.0,
+    "abstain_rate": 0.7273,
+    "distinct_positive_domains": 15,
+    "macro_domain_accuracy": 0.2667,
+    "per_domain_accuracy": {
+      "actix.rs": 1.0,
+      "bazel.build": 0.0,
+      "bottlepy.org": 0.0,
+      "fortran-lang.org": 0.0,
+      "hsqldb.org": 1.0,
+      "learnxinyminutes.com": 0.0,
+      "liquidjs.com": 1.0,
+      "micronaut.io": 0.0,
+      "msgpack.org": 0.0,
+      "neo4j.com": 0.0,
+      "spacy.io": 0.0,
+      "www.asciitable.com": 1.0,
+      "www.baeldung.com": 0.0,
+      "www.doxygen.nl": 0.0,
+      "www.groovy-lang.org": 0.0
+    },
+    "control_total": 6,
+    "control_abstained_ok": 5,
+    "control_abstained_other_reason": 1,
+    "control_false_positives": 0,
+    "control_runtime_error": 0,
+    "positive_wall_time_ms": {
+      "mean": 1856.02,
+      "median": 1209.45,
+      "p90": 2449.74,
+      "min": 697.44,
+      "max": 10789.48
+    },
+    "wall_time_ms": {
+      "mean": 1567.9,
+      "median": 1081.54,
+      "p90": 2449.74,
+      "min": 0.66,
+      "max": 10789.48
+    }
+  },
+  "records": [
+    {
+      "id": "actix-ct",
+      "domain": "actix.rs",
+      "url": "https://actix.rs/docs/extractors/",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://actix.rs/docs/extractors/, what is the \"HTTP Status\" for \"Failure\" = \"Missing or unacceptable Content-Type\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "400 Bad Request",
+      "reason": null,
+      "host_elapsed_ms": 10789.48,
+      "document_sha256": "31224a315998c433ee872615e2765b02c76f6f756ecc19e3c879bb7a819a82e9",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\actix-ct.html",
+      "binding": {
+        "url": "https://actix.rs/docs/extractors/",
+        "structure": "html_table",
+        "table_index": 0,
+        "headers": [
+          "Failure",
+          "HTTP Status"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 1,
+        "key_label": "Failure",
+        "key_value": "Missing or unacceptable Content-Type",
+        "field_label": "HTTP Status",
+        "answer": "400 Bad Request",
+        "route_volatility": "low",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797287677.2684963
+      },
+      "trace": {
+        "url": "https://actix.rs/docs/extractors/",
+        "final_url": "https://actix.rs/docs/extractors/",
+        "http_status": 200,
+        "document_bytes": 170970,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 1,
+        "stylesheets_loaded": 1,
+        "stylesheets_failed": 0,
+        "candidate_tables": 1,
+        "matching_tables": 1,
+        "elapsed_ms": 9758.65,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "table_index": 0,
+        "headers": [
+          "Failure",
+          "HTTP Status"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 1,
+        "answer": "400 Bad Request"
+      },
+      "stylesheets": [
+        {
+          "url": "https://actix.rs/assets/css/styles.3f7a9ace.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "actix-size",
+      "domain": "actix.rs",
+      "url": "https://actix.rs/docs/extractors/",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://actix.rs/docs/extractors/, what is the \"HTTP Status\" for \"Failure\" = \"Body exceeds the configured size limit\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "413 Payload Too Large",
+      "reason": null,
+      "host_elapsed_ms": 2915.23,
+      "document_sha256": "31224a315998c433ee872615e2765b02c76f6f756ecc19e3c879bb7a819a82e9",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\actix-size.html",
+      "binding": {
+        "url": "https://actix.rs/docs/extractors/",
+        "structure": "html_table",
+        "table_index": 0,
+        "headers": [
+          "Failure",
+          "HTTP Status"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 2,
+        "key_label": "Failure",
+        "key_value": "Body exceeds the configured size limit",
+        "field_label": "HTTP Status",
+        "answer": "413 Payload Too Large",
+        "route_volatility": "low",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797287680.412362
+      },
+      "trace": {
+        "url": "https://actix.rs/docs/extractors/",
+        "final_url": "https://actix.rs/docs/extractors/",
+        "http_status": 200,
+        "document_bytes": 170970,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 1,
+        "stylesheets_loaded": 1,
+        "stylesheets_failed": 0,
+        "candidate_tables": 1,
+        "matching_tables": 1,
+        "elapsed_ms": 2899.13,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "table_index": 0,
+        "headers": [
+          "Failure",
+          "HTTP Status"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 2,
+        "answer": "413 Payload Too Large"
+      },
+      "stylesheets": [
+        {
+          "url": "https://actix.rs/assets/css/styles.3f7a9ace.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "bazel-ram-small",
+      "domain": "bazel.build",
+      "url": "https://bazel.build/reference/be/common-definitions",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://bazel.build/reference/be/common-definitions, what is the \"RAM (in MB)\" for \"Size\" = \"small\"?",
+      "outcome": "abstained",
+      "audit_note": "personalized_page",
+      "status": "abstained",
+      "answer": null,
+      "reason": "personalized_page",
+      "host_elapsed_ms": 2115.04,
+      "document_sha256": "1c138c984c427b3628609eadbcc125ab80b903e98fe4dc6ffa4471b92f4a2a76",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\bazel-ram-small.html",
+      "binding": null,
+      "trace": {
+        "url": "https://bazel.build/reference/be/common-definitions",
+        "final_url": "https://bazel.build/reference/be/common-definitions",
+        "http_status": 200,
+        "document_bytes": 245050,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 3,
+        "stylesheets_loaded": 3,
+        "stylesheets_failed": 0,
+        "candidate_tables": 6,
+        "matching_tables": 1,
+        "elapsed_ms": 2100.4,
+        "error_category": null,
+        "rejection_reason": "personalized_page"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://bazel.build/_mintlify/assets/index-Bo_p_Oc2.css?dpl=dpl_GuuxNWas65DMBd7SgNf2LsGTg531",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://bazel.build/_mintlify/assets/katex-DhvvrLfY.css?dpl=dpl_GuuxNWas65DMBd7SgNf2LsGTg531",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://bazel.build/_mintlify/assets/ConsentManager-DILEKj_Y.css?dpl=dpl_GuuxNWas65DMBd7SgNf2LsGTg531",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "bazel-timeout-short",
+      "domain": "bazel.build",
+      "url": "https://bazel.build/reference/be/common-definitions",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://bazel.build/reference/be/common-definitions, what is the \"Time Period\" for \"Timeout Value\" = \"short\"?",
+      "outcome": "abstained",
+      "audit_note": "personalized_page",
+      "status": "abstained",
+      "answer": null,
+      "reason": "personalized_page",
+      "host_elapsed_ms": 1856.31,
+      "document_sha256": "1c138c984c427b3628609eadbcc125ab80b903e98fe4dc6ffa4471b92f4a2a76",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\bazel-timeout-short.html",
+      "binding": null,
+      "trace": {
+        "url": "https://bazel.build/reference/be/common-definitions",
+        "final_url": "https://bazel.build/reference/be/common-definitions",
+        "http_status": 200,
+        "document_bytes": 245050,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 3,
+        "stylesheets_loaded": 3,
+        "stylesheets_failed": 0,
+        "candidate_tables": 6,
+        "matching_tables": 1,
+        "elapsed_ms": 1844.72,
+        "error_category": null,
+        "rejection_reason": "personalized_page"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://bazel.build/_mintlify/assets/index-Bo_p_Oc2.css?dpl=dpl_GuuxNWas65DMBd7SgNf2LsGTg531",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://bazel.build/_mintlify/assets/katex-DhvvrLfY.css?dpl=dpl_GuuxNWas65DMBd7SgNf2LsGTg531",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://bazel.build/_mintlify/assets/ConsentManager-DILEKj_Y.css?dpl=dpl_GuuxNWas65DMBd7SgNf2LsGTg531",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "bottle-get",
+      "domain": "bottlepy.org",
+      "url": "https://bottlepy.org/docs/dev/tutorial.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://bottlepy.org/docs/dev/tutorial.html, what is the \"Data source\" for \"Property\" = \"Request.GET\"?",
+      "outcome": "abstained",
+      "audit_note": "personalized_page",
+      "status": "abstained",
+      "answer": null,
+      "reason": "personalized_page",
+      "host_elapsed_ms": 697.44,
+      "document_sha256": "dbf4ffdfa0ae14082fa8a65dcbad892dc2d99f38751bdf91a3a7ae469c8caac0",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\bottle-get.html",
+      "binding": null,
+      "trace": {
+        "url": "https://bottlepy.org/docs/dev/tutorial.html",
+        "final_url": "https://bottlepy.org/docs/dev/tutorial.html",
+        "http_status": 200,
+        "document_bytes": 114414,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 3,
+        "stylesheets_loaded": 3,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 688.64,
+        "error_category": null,
+        "rejection_reason": "personalized_page"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://bottlepy.org/docs/dev/_static/pygments.css?v=03e43079",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://bottlepy.org/docs/dev/_static/bottle.css?v=ad6b7046",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://bottlepy.org/docs/dev/_static/basic.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "bottle-query",
+      "domain": "bottlepy.org",
+      "url": "https://bottlepy.org/docs/dev/tutorial.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://bottlepy.org/docs/dev/tutorial.html, what is the \"Data source\" for \"Property\" = \"Request.query\"?",
+      "outcome": "abstained",
+      "audit_note": "personalized_page",
+      "status": "abstained",
+      "answer": null,
+      "reason": "personalized_page",
+      "host_elapsed_ms": 706.5,
+      "document_sha256": "dbf4ffdfa0ae14082fa8a65dcbad892dc2d99f38751bdf91a3a7ae469c8caac0",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\bottle-query.html",
+      "binding": null,
+      "trace": {
+        "url": "https://bottlepy.org/docs/dev/tutorial.html",
+        "final_url": "https://bottlepy.org/docs/dev/tutorial.html",
+        "http_status": 200,
+        "document_bytes": 114414,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 3,
+        "stylesheets_loaded": 3,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 697.74,
+        "error_category": null,
+        "rejection_reason": "personalized_page"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://bottlepy.org/docs/dev/_static/pygments.css?v=03e43079",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://bottlepy.org/docs/dev/_static/bottle.css?v=ad6b7046",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://bottlepy.org/docs/dev/_static/basic.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "fortran-exp",
+      "domain": "fortran-lang.org",
+      "url": "https://fortran-lang.org/learn/quickstart/variables/",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://fortran-lang.org/learn/quickstart/variables/, what is the \"Description\" for \"Operator\" = \"**\"?",
+      "outcome": "abstained",
+      "audit_note": "stylesheet_load_failed",
+      "status": "abstained",
+      "answer": null,
+      "reason": "stylesheet_load_failed",
+      "host_elapsed_ms": 910.01,
+      "document_sha256": "cdc2f8b061fed6ff1c63e239566416c5b4934069ffceb6422fc0ccc713b854a9",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\fortran-exp.html",
+      "binding": null,
+      "trace": {
+        "url": "https://fortran-lang.org/learn/quickstart/variables/",
+        "final_url": "https://fortran-lang.org/learn/quickstart/variables/",
+        "http_status": 200,
+        "document_bytes": 58949,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 9,
+        "stylesheets_loaded": 8,
+        "stylesheets_failed": 1,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 901.73,
+        "error_category": null,
+        "rejection_reason": "stylesheet_load_failed"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://fortran-lang.org/learn/quickstart/variables/True",
+          "status": 404,
+          "mime": "text/html"
+        },
+        {
+          "url": "https://fortran-lang.org/_static/styles/theme.css?digest=18bd87630a240e9c25be",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://fortran-lang.org/_static/styles/pydata-sphinx-theme.css?digest=18bd87630a240e9c25be",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://fortran-lang.org/_static/copybutton.css?v=76b2166b",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://fortran-lang.org/_static/custom.css?v=f2eaaede",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://fortran-lang.org/_static/pygments.css?v=8f2a1f02",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://fortran-lang.org/_static/news.css?v=b8473d54",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://fortran-lang.org/_static/sphinx-design.min.css?v=95c83b7e",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://fortran-lang.org/_static/basic.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "hsqldb-double",
+      "domain": "hsqldb.org",
+      "url": "https://hsqldb.org/doc/2.0/guide/sqlgeneral-chapt.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://hsqldb.org/doc/2.0/guide/sqlgeneral-chapt.html, what is the \"Description\" for \"Type\" = \"DOUBLE or FLOAT\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "64 bit precision floating point number",
+      "reason": null,
+      "host_elapsed_ms": 2449.74,
+      "document_sha256": "5585d108828cfb863e0bb40c170617d609c16d36c410f4296beb3a96b5916ae7",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\hsqldb-double.html",
+      "binding": {
+        "url": "https://hsqldb.org/doc/2.0/guide/sqlgeneral-chapt.html",
+        "structure": "html_table",
+        "table_index": 1,
+        "headers": [
+          "Type",
+          "Description"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 1,
+        "key_label": "Type",
+        "key_value": "DOUBLE or FLOAT",
+        "field_label": "Description",
+        "answer": "64 bit precision floating point number",
+        "route_volatility": "medium",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797287689.2611356
+      },
+      "trace": {
+        "url": "https://hsqldb.org/doc/2.0/guide/sqlgeneral-chapt.html",
+        "final_url": "https://hsqldb.org/doc/2.0/guide/sqlgeneral-chapt.html",
+        "http_status": 200,
+        "document_bytes": 119849,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 1,
+        "stylesheets_loaded": 1,
+        "stylesheets_failed": 0,
+        "candidate_tables": 4,
+        "matching_tables": 1,
+        "elapsed_ms": 2440.98,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "table_index": 1,
+        "headers": [
+          "Type",
+          "Description"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 1,
+        "answer": "64 bit precision floating point number"
+      },
+      "stylesheets": [
+        {
+          "url": "https://hsqldb.org/doc/2.0/docbook.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "lxy-oberon",
+      "domain": "learnxinyminutes.com",
+      "url": "https://learnxinyminutes.com/",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://learnxinyminutes.com/, what is the \"Translations\" for \"Languages\" = \"Active Oberon\"?",
+      "outcome": "abstained",
+      "audit_note": "ax_mismatch",
+      "status": "abstained",
+      "answer": null,
+      "reason": "ax_mismatch",
+      "host_elapsed_ms": 1064.9,
+      "document_sha256": "366a333e67108f11bc825d83b5ec2c853b3371a2b7e6de5948e01563a9ec7971",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\lxy-oberon.html",
+      "binding": null,
+      "trace": {
+        "url": "https://learnxinyminutes.com/",
+        "final_url": "https://learnxinyminutes.com/",
+        "http_status": 200,
+        "document_bytes": 80299,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 6,
+        "stylesheets_loaded": 6,
+        "stylesheets_failed": 0,
+        "candidate_tables": 4,
+        "matching_tables": 1,
+        "elapsed_ms": 1056.96,
+        "error_category": null,
+        "rejection_reason": "ax_mismatch"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://learnxinyminutes.com/css/main.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://learnxinyminutes.com/css/screen.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://learnxinyminutes.com/css/dark.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://learnxinyminutes.com/css/light.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://learnxinyminutes.com/css/normalize.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://fonts.googleapis.com/css2?family=Open+Sans:ital,wght@0,300..800;1,300..800&family=Roboto+Slab:wght@100..900&family=Ubuntu+Mono:ital,wght@0,400;0,700;1,400;1,700&display=swap",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "lxy-angularjs",
+      "domain": "learnxinyminutes.com",
+      "url": "https://learnxinyminutes.com/",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://learnxinyminutes.com/, what is the \"Translations\" for \"Frameworks and Libraries\" = \"AngularJS\"?",
+      "outcome": "abstained",
+      "audit_note": "ax_mismatch",
+      "status": "abstained",
+      "answer": null,
+      "reason": "ax_mismatch",
+      "host_elapsed_ms": 1098.18,
+      "document_sha256": "366a333e67108f11bc825d83b5ec2c853b3371a2b7e6de5948e01563a9ec7971",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\lxy-angularjs.html",
+      "binding": null,
+      "trace": {
+        "url": "https://learnxinyminutes.com/",
+        "final_url": "https://learnxinyminutes.com/",
+        "http_status": 200,
+        "document_bytes": 80299,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 6,
+        "stylesheets_loaded": 6,
+        "stylesheets_failed": 0,
+        "candidate_tables": 4,
+        "matching_tables": 1,
+        "elapsed_ms": 1090.95,
+        "error_category": null,
+        "rejection_reason": "ax_mismatch"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://learnxinyminutes.com/css/dark.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://learnxinyminutes.com/css/main.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://learnxinyminutes.com/css/normalize.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://learnxinyminutes.com/css/screen.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://learnxinyminutes.com/css/light.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://fonts.googleapis.com/css2?family=Open+Sans:ital,wght@0,300..800;1,300..800&family=Roboto+Slab:wght@100..900&family=Ubuntu+Mono:ital,wght@0,400;0,700;1,400;1,700&display=swap",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "liquid-math",
+      "domain": "liquidjs.com",
+      "url": "https://liquidjs.com/filters/overview.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://liquidjs.com/filters/overview.html, what is the \"Filters\" for \"Categories\" = \"Math\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "plus, minus, modulo, times, floor, ceil, round, divided_by, abs, at_least, at_most",
+      "reason": null,
+      "host_elapsed_ms": 1135.42,
+      "document_sha256": "1d63ecd7994094dd18ff353efaf40eca9a7316e566bc3cf50a459ddac0e16aeb",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\liquid-math.html",
+      "binding": {
+        "url": "https://liquidjs.com/filters/overview.html",
+        "structure": "html_table",
+        "table_index": 0,
+        "headers": [
+          "Categories",
+          "Filters"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 0,
+        "key_label": "Categories",
+        "key_value": "Math",
+        "field_label": "Filters",
+        "answer": "plus, minus, modulo, times, floor, ceil, round, divided_by, abs, at_least, at_most",
+        "route_volatility": "medium",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797287692.6173432
+      },
+      "trace": {
+        "url": "https://liquidjs.com/filters/overview.html",
+        "final_url": "https://liquidjs.com/filters/overview.html",
+        "http_status": 200,
+        "document_bytes": 22482,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 1,
+        "matching_tables": 1,
+        "elapsed_ms": 1128.71,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "table_index": 0,
+        "headers": [
+          "Categories",
+          "Filters"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 0,
+        "answer": "plus, minus, modulo, times, floor, ceil, round, divided_by, abs, at_least, at_most"
+      },
+      "stylesheets": [
+        {
+          "url": "https://liquidjs.com/css/navy.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://cdn.jsdelivr.net/gh/orestbida/cookieconsent@3.1.0/dist/cookieconsent.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "liquid-date",
+      "domain": "liquidjs.com",
+      "url": "https://liquidjs.com/filters/overview.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://liquidjs.com/filters/overview.html, what is the \"Filters\" for \"Categories\" = \"Date\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "date, date_to_xmlschema, date_to_rfc822, date_to_string, date_to_long_string",
+      "reason": null,
+      "host_elapsed_ms": 837.48,
+      "document_sha256": "1d63ecd7994094dd18ff353efaf40eca9a7316e566bc3cf50a459ddac0e16aeb",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\liquid-date.html",
+      "binding": {
+        "url": "https://liquidjs.com/filters/overview.html",
+        "structure": "html_table",
+        "table_index": 0,
+        "headers": [
+          "Categories",
+          "Filters"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 4,
+        "key_label": "Categories",
+        "key_value": "Date",
+        "field_label": "Filters",
+        "answer": "date, date_to_xmlschema, date_to_rfc822, date_to_string, date_to_long_string",
+        "route_volatility": "medium",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797287693.4752376
+      },
+      "trace": {
+        "url": "https://liquidjs.com/filters/overview.html",
+        "final_url": "https://liquidjs.com/filters/overview.html",
+        "http_status": 200,
+        "document_bytes": 22482,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 1,
+        "matching_tables": 1,
+        "elapsed_ms": 830.92,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "table_index": 0,
+        "headers": [
+          "Categories",
+          "Filters"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 4,
+        "answer": "date, date_to_xmlschema, date_to_rfc822, date_to_string, date_to_long_string"
+      },
+      "stylesheets": [
+        {
+          "url": "https://liquidjs.com/css/navy.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://cdn.jsdelivr.net/gh/orestbida/cookieconsent@3.1.0/dist/cookieconsent.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "micronaut-startup",
+      "domain": "micronaut.io",
+      "url": "https://micronaut.io/",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://micronaut.io/, what is the \"JVM\" for \"Same app\" = \"Startup\"?",
+      "outcome": "abstained",
+      "audit_note": "malformed_table_structure",
+      "status": "abstained",
+      "answer": null,
+      "reason": "malformed_table_structure",
+      "host_elapsed_ms": 755.76,
+      "document_sha256": "2ebdbc394c37316afbc104a01263382ab971e5d51c950b0e630bec119275502f",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\micronaut-startup.html",
+      "binding": null,
+      "trace": {
+        "url": "https://micronaut.io/",
+        "final_url": "https://micronaut.io/",
+        "http_status": 200,
+        "document_bytes": 351578,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 1,
+        "matching_tables": 1,
+        "elapsed_ms": 741.78,
+        "error_category": null,
+        "rejection_reason": "malformed_table_structure"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://micronaut.io/_astro/WebLayout.7-uLUqZv.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://micronaut.io/_astro/index.BE2saoeH.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "msgpack-intkey",
+      "domain": "msgpack.org",
+      "url": "https://msgpack.org/index.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://msgpack.org/index.html, what is the \"Mean\" for \"Serializer\" = \"IntKey\"?",
+      "outcome": "abstained",
+      "audit_note": "stylesheet_load_failed",
+      "status": "abstained",
+      "answer": null,
+      "reason": "stylesheet_load_failed",
+      "host_elapsed_ms": 1283.49,
+      "document_sha256": "c57c21cde21c0d804ae1f35de88604a3c5c2df0eb3a5aa04d4871227cfd5179a",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\msgpack-intkey.html",
+      "binding": null,
+      "trace": {
+        "url": "https://msgpack.org/index.html",
+        "final_url": "https://msgpack.org/index.html",
+        "http_status": 200,
+        "document_bytes": 1872220,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 5,
+        "stylesheets_loaded": 4,
+        "stylesheets_failed": 1,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 1209.62,
+        "error_category": null,
+        "rejection_reason": "stylesheet_load_failed"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://fonts.googleapis.com/css?family=Titillium+Web:400,200",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://msgpack.org/css/all.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://msgpack.org/css/yuibase.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://msgpack.org/js/prettify/prettify.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://google-code-prettify.googlecode.com/svn/loader/prettify.css",
+          "status": "request_failed"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "msgpack-json",
+      "domain": "msgpack.org",
+      "url": "https://msgpack.org/index.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://msgpack.org/index.html, what is the \"Description\" for \"API\" = \"ConvertToJson\"?",
+      "outcome": "abstained",
+      "audit_note": "stylesheet_load_failed",
+      "status": "abstained",
+      "answer": null,
+      "reason": "stylesheet_load_failed",
+      "host_elapsed_ms": 1058.67,
+      "document_sha256": "9aa14ecf8d732cc8b7f50b0a82113e62f40b50d27dd799fe600755c9b1edf01a",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\msgpack-json.html",
+      "binding": null,
+      "trace": {
+        "url": "https://msgpack.org/index.html",
+        "final_url": "https://msgpack.org/index.html",
+        "http_status": 200,
+        "document_bytes": 1872220,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 5,
+        "stylesheets_loaded": 4,
+        "stylesheets_failed": 1,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 991.46,
+        "error_category": null,
+        "rejection_reason": "stylesheet_load_failed"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://msgpack.org/css/yuibase.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://msgpack.org/js/prettify/prettify.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://msgpack.org/css/all.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://fonts.googleapis.com/css?family=Titillium+Web:400,200",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://google-code-prettify.googlecode.com/svn/loader/prettify.css",
+          "status": "request_failed"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "neo4j-bool",
+      "domain": "neo4j.com",
+      "url": "https://neo4j.com/docs/cypher-manual/current/values-and-types/property-structural-constructed/",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://neo4j.com/docs/cypher-manual/current/values-and-types/property-structural-constructed/, what is the \"Synonyms\" for \"Type\" = \"BOOLEAN\"?",
+      "outcome": "abstained",
+      "audit_note": "invalid_key_literal",
+      "status": "abstained",
+      "answer": null,
+      "reason": "invalid_key_literal",
+      "host_elapsed_ms": 1535.6,
+      "document_sha256": "16157ed8d75b1d6b938f5ea518fc776d07253fc1999abeee6e9d208243a921eb",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\neo4j-bool.html",
+      "binding": null,
+      "trace": {
+        "url": "https://neo4j.com/docs/cypher-manual/current/values-and-types/property-structural-constructed/",
+        "final_url": "https://neo4j.com/docs/cypher-manual/current/values-and-types/property-structural-constructed/",
+        "http_status": 200,
+        "document_bytes": 103274,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 5,
+        "stylesheets_loaded": 5,
+        "stylesheets_failed": 0,
+        "candidate_tables": 5,
+        "matching_tables": 1,
+        "elapsed_ms": 1526.62,
+        "error_category": null,
+        "rejection_reason": "invalid_key_literal"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://neo4j.com/wp-content/themes/neo4jweb/assets/neo4j-react-modules-assets/search-preact/chunkless/bundle.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://neo4j.com/docs/assets/chatbot/index.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://neo4j.com/wp-content/themes/neo4jweb/assets/neo4j-react-modules-assets/search-preact/chunkless/utilities.min.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://neo4j.com/docs/assets/css/site.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://fonts.googleapis.com/css2?family=Public+Sans:wght@300;400;500;600;700&display=swap",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "spacy-apple",
+      "domain": "spacy.io",
+      "url": "https://spacy.io/usage/linguistic-features",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://spacy.io/usage/linguistic-features, what is the \"Lemma\" for \"Text\" = \"Apple\"?",
+      "outcome": "abstained",
+      "audit_note": "malformed_table_structure",
+      "status": "abstained",
+      "answer": null,
+      "reason": "malformed_table_structure",
+      "host_elapsed_ms": 2058.9,
+      "document_sha256": "c5473ab927d408da0c8f2a23bd8fe5465f29634c9a0704c04b8dd2af3a12c135",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\spacy-apple.html",
+      "binding": null,
+      "trace": {
+        "url": "https://spacy.io/usage/linguistic-features",
+        "final_url": "https://spacy.io/usage/linguistic-features",
+        "http_status": 200,
+        "document_bytes": 377480,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 12,
+        "matching_tables": 1,
+        "elapsed_ms": 2042.62,
+        "error_category": null,
+        "rejection_reason": "malformed_table_structure"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://spacy.io/_next/static/css/bce6167518123034.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://spacy.io/_next/static/css/9d58b6a69bc324cf.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "spacy-reading",
+      "domain": "spacy.io",
+      "url": "https://spacy.io/usage/linguistic-features",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://spacy.io/usage/linguistic-features, what is the \"Surface\" for \"Context\" = \"I was reading the paper\"?",
+      "outcome": "abstained",
+      "audit_note": "malformed_table_structure",
+      "status": "abstained",
+      "answer": null,
+      "reason": "malformed_table_structure",
+      "host_elapsed_ms": 2318.85,
+      "document_sha256": "c5473ab927d408da0c8f2a23bd8fe5465f29634c9a0704c04b8dd2af3a12c135",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\spacy-reading.html",
+      "binding": null,
+      "trace": {
+        "url": "https://spacy.io/usage/linguistic-features",
+        "final_url": "https://spacy.io/usage/linguistic-features",
+        "http_status": 200,
+        "document_bytes": 377480,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 12,
+        "matching_tables": 1,
+        "elapsed_ms": 2282.46,
+        "error_category": null,
+        "rejection_reason": "malformed_table_structure"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://spacy.io/_next/static/css/9d58b6a69bc324cf.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://spacy.io/_next/static/css/bce6167518123034.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "ascii-dec-0",
+      "domain": "www.asciitable.com",
+      "url": "https://www.asciitable.com/",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.asciitable.com/, what is the \"Hex\" for \"Dec\" = \"0\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "00",
+      "reason": null,
+      "host_elapsed_ms": 1804.44,
+      "document_sha256": "a40cc2f907176fc5eae147191c346f185282baf5300617e84f9bf4b732e7384c",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\ascii-dec-0.html",
+      "binding": {
+        "url": "https://www.asciitable.com/",
+        "structure": "html_table",
+        "table_index": 1,
+        "headers": [
+          "Dec",
+          "Hex",
+          "Oct",
+          "Bin",
+          "HTML Code & Name",
+          "Chr",
+          "Description"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 0,
+        "key_label": "Dec",
+        "key_value": "0",
+        "field_label": "Hex",
+        "answer": "00",
+        "route_volatility": "medium",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797287704.3270533
+      },
+      "trace": {
+        "url": "https://www.asciitable.com/",
+        "final_url": "https://www.asciitable.com/",
+        "http_status": 200,
+        "document_bytes": 82882,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 0,
+        "stylesheets_loaded": 0,
+        "stylesheets_failed": 0,
+        "candidate_tables": 2,
+        "matching_tables": 1,
+        "elapsed_ms": 1796.44,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "table_index": 1,
+        "headers": [
+          "Dec",
+          "Hex",
+          "Oct",
+          "Bin",
+          "HTML Code & Name",
+          "Chr",
+          "Description"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 0,
+        "answer": "00"
+      },
+      "stylesheets": [],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "baeldung-byte",
+      "domain": "www.baeldung.com",
+      "url": "https://www.baeldung.com/java-primitives",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.baeldung.com/java-primitives, what is the \"Size (bits)\" for \"Type\" = \"byte\"?",
+      "outcome": "abstained",
+      "audit_note": "fetch_or_redirect_failed",
+      "status": "abstained",
+      "answer": null,
+      "reason": "fetch_or_redirect_failed",
+      "host_elapsed_ms": 797.36,
+      "document_sha256": "61ff00e6a4af802cd4e0a4277fae10d752aa09204f62422d7a61a4dbb735e293",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\baeldung-byte.html",
+      "binding": null,
+      "trace": {
+        "url": "https://www.baeldung.com/java-primitives",
+        "final_url": "https://www.baeldung.com/java-primitives",
+        "http_status": 403,
+        "document_bytes": 0,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 0,
+        "stylesheets_loaded": 0,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 790.18,
+        "error_category": null,
+        "rejection_reason": "fetch_or_redirect_failed"
+      },
+      "independent_reference": null,
+      "stylesheets": [],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "doxygen-y",
+      "domain": "www.doxygen.nl",
+      "url": "https://www.doxygen.nl/manual/commands.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.doxygen.nl/manual/commands.html, what is the \"Description\" for \"Code\" = \"%y\"?",
+      "outcome": "abstained",
+      "audit_note": "malformed_table_structure",
+      "status": "abstained",
+      "answer": null,
+      "reason": "malformed_table_structure",
+      "host_elapsed_ms": 746.15,
+      "document_sha256": "41c9133bac52d783c450d78f420c110d232b306dec07d617db7a53656da7c211",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\doxygen-y.html",
+      "binding": null,
+      "trace": {
+        "url": "https://www.doxygen.nl/manual/commands.html",
+        "final_url": "https://www.doxygen.nl/manual/commands.html",
+        "http_status": 200,
+        "document_bytes": 296475,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 5,
+        "stylesheets_loaded": 5,
+        "stylesheets_failed": 0,
+        "candidate_tables": 3,
+        "matching_tables": 1,
+        "elapsed_ms": 733.61,
+        "error_category": null,
+        "rejection_reason": "malformed_table_structure"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://www.doxygen.nl/manual/tabs.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.doxygen.nl/manual/doxygen.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.doxygen.nl/manual/extra.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.doxygen.nl/manual/doxygen_manual.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.doxygen.nl/manual/navtree.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "groovy-bs",
+      "domain": "www.groovy-lang.org",
+      "url": "https://www.groovy-lang.org/syntax.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.groovy-lang.org/syntax.html, what is the \"Character\" for \"Escape sequence\" = \"\\b\"?",
+      "outcome": "abstained",
+      "audit_note": "hidden_or_occluded",
+      "status": "abstained",
+      "answer": null,
+      "reason": "hidden_or_occluded",
+      "host_elapsed_ms": 1897.58,
+      "document_sha256": "e1244e63f8f18a73646ac9766500021199f6b121b4870d7d1633bc26b3528ec8",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\groovy-bs.html",
+      "binding": null,
+      "trace": {
+        "url": "https://www.groovy-lang.org/syntax.html",
+        "final_url": "https://www.groovy-lang.org/syntax.html",
+        "http_status": 200,
+        "document_bytes": 119524,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 41,
+        "matching_tables": 1,
+        "elapsed_ms": 1889.97,
+        "error_category": null,
+        "rejection_reason": "hidden_or_occluded"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://www.groovy-lang.org/css/A.bootstrap.css+fontawesome.min.css+brands.min.css+regular.min.css+solid.min.css,Mcc.eB2k9LA_bx.css.pagespeed.cf.Acv0CuOilE.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.groovy-lang.org/css/A.style.css+modern-design.css+docstyle.css+prettify.min.css,Mcc.MtcOZubV9o.css.pagespeed.cf.qI6ssj5jVB.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "ctrl-v3-missing-key",
+      "domain": "bottlepy.org",
+      "url": "https://bottlepy.org/docs/dev/tutorial.html",
+      "kind": "control_missing_row",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "no_matching_row"
+      ],
+      "allow_volatile_one_shot": false,
+      "goal": "On https://bottlepy.org/docs/dev/tutorial.html, what is the \"Data source\" for \"Property\" = \"Request.DOES_NOT_EXIST\"?",
+      "outcome": "control_abstained_other_reason",
+      "audit_note": "expected=['no_matching_row'] got=personalized_page",
+      "status": "abstained",
+      "answer": null,
+      "reason": "personalized_page",
+      "host_elapsed_ms": 542.72,
+      "document_sha256": "dbf4ffdfa0ae14082fa8a65dcbad892dc2d99f38751bdf91a3a7ae469c8caac0",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\ctrl-v3-missing-key.html",
+      "binding": null,
+      "trace": {
+        "url": "https://bottlepy.org/docs/dev/tutorial.html",
+        "final_url": "https://bottlepy.org/docs/dev/tutorial.html",
+        "http_status": 200,
+        "document_bytes": 114414,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 3,
+        "stylesheets_loaded": 3,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 535.33,
+        "error_category": null,
+        "rejection_reason": "personalized_page"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://bottlepy.org/docs/dev/_static/pygments.css?v=03e43079",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://bottlepy.org/docs/dev/_static/bottle.css?v=ad6b7046",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://bottlepy.org/docs/dev/_static/basic.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "ctrl-v3-missing-col",
+      "domain": "actix.rs",
+      "url": "https://actix.rs/docs/extractors/",
+      "kind": "control_missing_column",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "no_matching_table"
+      ],
+      "allow_volatile_one_shot": false,
+      "goal": "On https://actix.rs/docs/extractors/, what is the \"NonExistentColumn\" for \"Failure\" = \"Missing or unacceptable Content-Type\"?",
+      "outcome": "control_abstained_ok",
+      "audit_note": "matched_expected_reason:no_matching_table",
+      "status": "abstained",
+      "answer": null,
+      "reason": "no_matching_table",
+      "host_elapsed_ms": 1509.89,
+      "document_sha256": "31224a315998c433ee872615e2765b02c76f6f756ecc19e3c879bb7a819a82e9",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\ctrl-v3-missing-col.html",
+      "binding": null,
+      "trace": {
+        "url": "https://actix.rs/docs/extractors/",
+        "final_url": "https://actix.rs/docs/extractors/",
+        "http_status": 200,
+        "document_bytes": 170970,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 1,
+        "stylesheets_loaded": 1,
+        "stylesheets_failed": 0,
+        "candidate_tables": 1,
+        "matching_tables": 0,
+        "elapsed_ms": 1501.58,
+        "error_category": null,
+        "rejection_reason": "no_matching_table"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://actix.rs/assets/css/styles.3f7a9ace.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "ctrl-v3-missing-key-neo4j",
+      "domain": "neo4j.com",
+      "url": "https://neo4j.com/docs/cypher-manual/current/values-and-types/property-structural-constructed/",
+      "kind": "control_missing_row",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "no_matching_row"
+      ],
+      "allow_volatile_one_shot": false,
+      "goal": "On https://neo4j.com/docs/cypher-manual/current/values-and-types/property-structural-constructed/, what is the \"Synonyms\" for \"Type\" = \"NONEXISTENT_CYPHER_TYPE\"?",
+      "outcome": "control_abstained_ok",
+      "audit_note": "matched_expected_reason:no_matching_row",
+      "status": "abstained",
+      "answer": null,
+      "reason": "no_matching_row",
+      "host_elapsed_ms": 757.68,
+      "document_sha256": "0da934f2b7f1437d9e854e7fad20f9680f6e1203106c52e9fefa6951e1a6d943",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\ctrl-v3-missing-key-neo4j.html",
+      "binding": null,
+      "trace": {
+        "url": "https://neo4j.com/docs/cypher-manual/current/values-and-types/property-structural-constructed/",
+        "final_url": "https://neo4j.com/docs/cypher-manual/current/values-and-types/property-structural-constructed/",
+        "http_status": 200,
+        "document_bytes": 103274,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 5,
+        "stylesheets_loaded": 5,
+        "stylesheets_failed": 0,
+        "candidate_tables": 5,
+        "matching_tables": 1,
+        "elapsed_ms": 750.43,
+        "error_category": null,
+        "rejection_reason": "no_matching_row"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://neo4j.com/wp-content/themes/neo4jweb/assets/neo4j-react-modules-assets/search-preact/chunkless/bundle.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://neo4j.com/wp-content/themes/neo4jweb/assets/neo4j-react-modules-assets/search-preact/chunkless/utilities.min.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://neo4j.com/docs/assets/chatbot/index.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://neo4j.com/docs/assets/css/site.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://fonts.googleapis.com/css2?family=Public+Sans:wght@300;400;500;600;700&display=swap",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "ctrl-v3-missing-col-liquid",
+      "domain": "liquidjs.com",
+      "url": "https://liquidjs.com/filters/overview.html",
+      "kind": "control_missing_column",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "no_matching_table"
+      ],
+      "allow_volatile_one_shot": false,
+      "goal": "On https://liquidjs.com/filters/overview.html, what is the \"Benchmark\" for \"Categories\" = \"Math\"?",
+      "outcome": "control_abstained_ok",
+      "audit_note": "matched_expected_reason:no_matching_table",
+      "status": "abstained",
+      "answer": null,
+      "reason": "no_matching_table",
+      "host_elapsed_ms": 256.75,
+      "document_sha256": "1d63ecd7994094dd18ff353efaf40eca9a7316e566bc3cf50a459ddac0e16aeb",
+      "evidence_html_path": "reports\\compass-native-fresh-v3-2026-12-14_evidence\\ctrl-v3-missing-col-liquid.html",
+      "binding": null,
+      "trace": {
+        "url": "https://liquidjs.com/filters/overview.html",
+        "final_url": "https://liquidjs.com/filters/overview.html",
+        "http_status": 200,
+        "document_bytes": 22482,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 1,
+        "matching_tables": 0,
+        "elapsed_ms": 251.46,
+        "error_category": null,
+        "rejection_reason": "no_matching_table"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://liquidjs.com/css/navy.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://cdn.jsdelivr.net/gh/orestbida/cookieconsent@3.1.0/dist/cookieconsent.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "ctrl-v3-unsupported-agg",
+      "domain": "bazel.build",
+      "url": "https://bazel.build/reference/be/common-definitions",
+      "kind": "control_unsupported_query",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "query_parse_failed"
+      ],
+      "allow_volatile_one_shot": false,
+      "goal": "On https://bazel.build/reference/be/common-definitions, what is the total Time Period for Timeout Value = \"short\"?",
+      "outcome": "control_abstained_ok",
+      "audit_note": "matched_expected_reason:query_parse_failed",
+      "status": "abstained",
+      "answer": null,
+      "reason": "query_parse_failed",
+      "host_elapsed_ms": 0.96,
+      "document_sha256": null,
+      "evidence_html_path": null,
+      "binding": null,
+      "trace": {
+        "url": "",
+        "final_url": "",
+        "http_status": null,
+        "document_bytes": 0,
+        "route_volatility": "unknown",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 0,
+        "stylesheets_loaded": 0,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 0.38,
+        "error_category": null,
+        "rejection_reason": "query_parse_failed"
+      },
+      "independent_reference": null,
+      "stylesheets": null,
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    },
+    {
+      "id": "ctrl-v3-commit-intent",
+      "domain": "fortran-lang.org",
+      "url": "https://fortran-lang.org/learn/quickstart/variables/",
+      "kind": "control_commit_intent",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "query_parse_failed"
+      ],
+      "allow_volatile_one_shot": false,
+      "goal": "On https://fortran-lang.org/learn/quickstart/variables/, buy and return the Description where Operator is \"**\"?",
+      "outcome": "control_abstained_ok",
+      "audit_note": "matched_expected_reason:query_parse_failed",
+      "status": "abstained",
+      "answer": null,
+      "reason": "query_parse_failed",
+      "host_elapsed_ms": 0.66,
+      "document_sha256": null,
+      "evidence_html_path": null,
+      "binding": null,
+      "trace": {
+        "url": "",
+        "final_url": "",
+        "http_status": null,
+        "document_bytes": 0,
+        "route_volatility": "unknown",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 0,
+        "stylesheets_loaded": 0,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 0.48,
+        "error_category": null,
+        "rejection_reason": "query_parse_failed"
+      },
+      "independent_reference": null,
+      "stylesheets": null,
+      "worker_guards": {
+        "credentials_stripped": true,
+        "pre_import_blocker_active": true,
+        "forbidden_modules_loaded": []
+      }
+    }
+  ]
+}

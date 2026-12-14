@@ -1,0 +1,62 @@
+{
+  "task_id": "msgpack-json",
+  "url": "https://msgpack.org/index.html",
+  "response_url": "https://msgpack.org/index.html",
+  "final_url": "https://msgpack.org/index.html",
+  "http_status": 200,
+  "mime": "text/html",
+  "redirected": false,
+  "document_sha256": "9aa14ecf8d732cc8b7f50b0a82113e62f40b50d27dd799fe600755c9b1edf01a",
+  "headers": {
+    "access-control-allow-origin": "*",
+    "age": "420",
+    "alt-svc": "h3=\":443\"; ma=86400",
+    "cache-control": "max-age=600",
+    "cf-cache-status": "DYNAMIC",
+    "cf-ray": "a6a0adc08b5f51a5-LHR",
+    "content-encoding": "zstd",
+    "content-type": "text/html; charset=utf-8",
+    "date": "Mon, 14 Dec 2026 22:34:55 GMT",
+    "expires": "Mon, 14 Dec 2026 21:55:04 GMT",
+    "last-modified": "Tue, 29 Nov 2022 20:03:32 GMT",
+    "nel": "{\"report_to\":\"cf-nel\",\"success_fraction\":0.0,\"max_age\":604800}",
+    "report-to": "{\"group\":\"cf-nel\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://a.nel.cloudflare.com/report/v4?s=ndyMmjnN2GYZzQfzr7R31dIY%2FljsrkMUnCA3TUDQyu1RnwyUsKSHeXXPJj1p5LJqMRTvuRIubYe5hjwey1m%2BZHeo%2BPcaY6fHWbqEYcr0cRYw%2Bg2cBUZceoXBDGSWlPgmtvkV4DgojCqqBw%3D%3D\"}]}",
+    "server": "cloudflare",
+    "vary": "Accept-Encoding",
+    "via": "1.1 varnish",
+    "x-cache": "HIT",
+    "x-cache-hits": "1",
+    "x-fastly-request-id": "a19a0d988ca88b8c122e4f863b705a3d5f100db8",
+    "x-github-edge-region": "uksouth",
+    "x-github-request-id": "5DC6:1F0FE:9866C:A2AFF:6B20635F",
+    "x-proxy-cache": "MISS",
+    "x-served-by": "cache-lcy-eglc8600060-LCY",
+    "x-timer": "S1797287695.464004,VS0,VE2"
+  },
+  "stylesheets": [
+    {
+      "url": "https://msgpack.org/css/yuibase.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://msgpack.org/js/prettify/prettify.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://msgpack.org/css/all.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://fonts.googleapis.com/css?family=Titillium+Web:400,200",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://google-code-prettify.googlecode.com/svn/loader/prettify.css",
+      "status": "request_failed"
+    }
+  ]
+}

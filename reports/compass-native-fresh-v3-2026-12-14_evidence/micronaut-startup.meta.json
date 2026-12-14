@@ -1,0 +1,46 @@
+{
+  "task_id": "micronaut-startup",
+  "url": "https://micronaut.io/",
+  "response_url": "https://micronaut.io/",
+  "final_url": "https://micronaut.io/",
+  "http_status": 200,
+  "mime": "text/html",
+  "redirected": false,
+  "document_sha256": "2ebdbc394c37316afbc104a01263382ab971e5d51c950b0e630bec119275502f",
+  "headers": {
+    "accept-ranges": "bytes",
+    "access-control-allow-origin": "*",
+    "age": "15",
+    "cache-control": "max-age=600",
+    "content-encoding": "gzip",
+    "content-length": "45429",
+    "content-type": "text/html; charset=utf-8",
+    "date": "Mon, 14 Dec 2026 22:34:53 GMT",
+    "etag": "W/\"6b1c1cd5-55d5a\"",
+    "expires": "Mon, 14 Dec 2026 22:44:38 GMT",
+    "last-modified": "Fri, 11 Dec 2026 15:55:01 GMT",
+    "server": "GitHub.com",
+    "vary": "Accept-Encoding",
+    "via": "1.1 varnish",
+    "x-cache": "HIT",
+    "x-cache-hits": "1",
+    "x-fastly-request-id": "f9579941d2bf6e64aba1a45b3ac6515b36a28793",
+    "x-github-edge-region": "uksouth",
+    "x-github-request-id": "793A:1C304B:117D9:12AE2:6B206EFE",
+    "x-proxy-cache": "MISS",
+    "x-served-by": "cache-lcy-egml8630035-LCY",
+    "x-timer": "S1797287693.461564,VS0,VE1"
+  },
+  "stylesheets": [
+    {
+      "url": "https://micronaut.io/_astro/WebLayout.7-uLUqZv.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://micronaut.io/_astro/index.BE2saoeH.css",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

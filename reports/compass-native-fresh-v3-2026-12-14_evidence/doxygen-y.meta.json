@@ -1,0 +1,54 @@
+{
+  "task_id": "doxygen-y",
+  "url": "https://www.doxygen.nl/manual/commands.html",
+  "response_url": "https://www.doxygen.nl/manual/commands.html",
+  "final_url": "https://www.doxygen.nl/manual/commands.html",
+  "http_status": 200,
+  "mime": "text/html",
+  "redirected": false,
+  "document_sha256": "41c9133bac52d783c450d78f420c110d232b306dec07d617db7a53656da7c211",
+  "headers": {
+    "access-control-allow-origin": "*",
+    "alt-svc": "h3=\":443\"; ma=86400",
+    "cf-cache-status": "DYNAMIC",
+    "cf-ray": "a6a0adfcda93d178-LHR",
+    "content-encoding": "zstd",
+    "content-type": "text/html",
+    "date": "Mon, 14 Dec 2026 22:35:05 GMT",
+    "last-modified": "Sat, 28 Nov 2026 15:04:14 GMT",
+    "nel": "{\"report_to\":\"cf-nel\",\"success_fraction\":0.0,\"max_age\":604800}",
+    "report-to": "{\"group\":\"cf-nel\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://a.nel.cloudflare.com/report/v4?s=imj%2BD63XzSk1NNafnzOsDGKUGbIZumZap%2BsQN4kOaFsMrZCGJP88V4TB%2BL6B4lhxzyaTRcsFB%2Bs2Ff4h5eeYe54o8WBWCTpg83J7mXYSfs1DO9jGqJ6t32I8uvO5oLxpOZWcWHBJyjQ6og%2BoOw%3D%3D\"}]}",
+    "server": "cloudflare",
+    "server-timing": "cfCacheStatus;desc=\"DYNAMIC\"\ncfEdge;dur=30,cfOrigin;dur=64",
+    "vary": "Accept-Encoding,User-Agent",
+    "x-frame-options": "SAMEORIGIN",
+    "x-turbo-charged-by": "LiteSpeed"
+  },
+  "stylesheets": [
+    {
+      "url": "https://www.doxygen.nl/manual/tabs.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://www.doxygen.nl/manual/doxygen.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://www.doxygen.nl/manual/extra.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://www.doxygen.nl/manual/doxygen_manual.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://www.doxygen.nl/manual/navtree.css",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

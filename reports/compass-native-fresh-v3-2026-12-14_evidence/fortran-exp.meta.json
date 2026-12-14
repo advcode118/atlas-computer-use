@@ -1,0 +1,81 @@
+{
+  "task_id": "fortran-exp",
+  "url": "https://fortran-lang.org/learn/quickstart/variables/",
+  "response_url": "https://fortran-lang.org/learn/quickstart/variables/",
+  "final_url": "https://fortran-lang.org/learn/quickstart/variables/",
+  "http_status": 200,
+  "mime": "text/html",
+  "redirected": false,
+  "document_sha256": "cdc2f8b061fed6ff1c63e239566416c5b4934069ffceb6422fc0ccc713b854a9",
+  "headers": {
+    "accept-ranges": "bytes",
+    "access-control-allow-origin": "*",
+    "age": "0",
+    "cache-control": "max-age=600",
+    "content-encoding": "gzip",
+    "content-length": "10546",
+    "content-type": "text/html; charset=utf-8",
+    "date": "Mon, 14 Dec 2026 22:34:45 GMT",
+    "etag": "W/\"6b2039ab-e645\"",
+    "expires": "Mon, 14 Dec 2026 22:09:49 GMT",
+    "last-modified": "Mon, 14 Dec 2026 18:47:07 GMT",
+    "server": "GitHub.com",
+    "vary": "Accept-Encoding",
+    "via": "1.1 varnish",
+    "x-cache": "HIT",
+    "x-cache-hits": "0",
+    "x-fastly-request-id": "a60f1dce24d8c5c965bf613d64e49069f31975c3",
+    "x-github-edge-region": "uksouth",
+    "x-github-request-id": "935E:1F0FE:A247E:AD435:6B2066D5",
+    "x-proxy-cache": "MISS",
+    "x-served-by": "cache-lcy-egml8630096-LCY",
+    "x-timer": "S1797287686.841177,VS0,VE96"
+  },
+  "stylesheets": [
+    {
+      "url": "https://fortran-lang.org/learn/quickstart/variables/True",
+      "status": 404,
+      "mime": "text/html"
+    },
+    {
+      "url": "https://fortran-lang.org/_static/styles/theme.css?digest=18bd87630a240e9c25be",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://fortran-lang.org/_static/styles/pydata-sphinx-theme.css?digest=18bd87630a240e9c25be",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://fortran-lang.org/_static/copybutton.css?v=76b2166b",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://fortran-lang.org/_static/custom.css?v=f2eaaede",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://fortran-lang.org/_static/pygments.css?v=8f2a1f02",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://fortran-lang.org/_static/news.css?v=b8473d54",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://fortran-lang.org/_static/sphinx-design.min.css?v=95c83b7e",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://fortran-lang.org/_static/basic.css",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

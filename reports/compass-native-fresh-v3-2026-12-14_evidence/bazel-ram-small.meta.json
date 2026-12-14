@@ -1,0 +1,56 @@
+{
+  "task_id": "bazel-ram-small",
+  "url": "https://bazel.build/reference/be/common-definitions",
+  "response_url": "https://bazel.build/reference/be/common-definitions",
+  "final_url": "https://bazel.build/reference/be/common-definitions",
+  "http_status": 200,
+  "mime": "text/html",
+  "redirected": false,
+  "document_sha256": "1c138c984c427b3628609eadbcc125ab80b903e98fe4dc6ffa4471b92f4a2a76",
+  "headers": {
+    "age": "12328",
+    "alt-svc": "h3=\":443\"; ma=86400",
+    "cache-control": "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0",
+    "cf-cache-status": "HIT",
+    "cf-ray": "a6a0ad634fd628c7-LHR",
+    "content-encoding": "br",
+    "content-security-policy": "worker-src 'self' blob:; object-src 'none'; base-uri 'self'; upgrade-insecure-requests; frame-ancestors 'self' https://dashboard.mintlify.com https://app.mintlify.com; form-action 'self'; default-src 'self' https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https:; font-src 'self' data: https:; media-src 'self' data: blob: https:; frame-src 'self' blob: https:; connect-src 'self' data: https: wss:;",
+    "content-type": "text/html; charset=utf-8",
+    "date": "Mon, 14 Dec 2026 22:34:40 GMT",
+    "expires": "0",
+    "last-modified": "Mon, 14 Dec 2026 19:46:37 GMT",
+    "link": "</_mintlify/assets/index-Bo_p_Oc2.css?dpl=dpl_GuuxNWas65DMBd7SgNf2LsGTg531>; rel=preload; as=style; crossorigin, </_mintlify/assets/index-DtMdR94P.js?dpl=dpl_GuuxNWas65DMBd7SgNf2LsGTg531>; rel=modulepreload; crossorigin; fetchpriority=low, </_mintlify/assets/fonts/inter/Inter-latin.woff2>; rel=preload; as=font; type=font/woff2; crossorigin, </llms.txt>; rel=\"llms-txt\", </llms-full.txt>; rel=\"llms-full-txt\", </.well-known/api-catalog>; rel=\"api-catalog\", </.well-known/mcp/server-card.json>; rel=\"mcp-server-card\", </.well-known/agent-card.json>; rel=\"agent-card\", </.well-known/agent-skills/index.json>; rel=\"agent-skills\", </reference/be/common-definitions.md>; rel=\"alternate\"; type=\"text/markdown\"",
+    "pragma": "no-cache",
+    "server": "cloudflare",
+    "server-timing": "data;dur=199, mdx;dur=492, render;dur=16, total;dur=735, earlyhints",
+    "strict-transport-security": "max-age=63072000",
+    "vary": "accept, accept-encoding, User-Agent",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "x-llms-txt": "/llms.txt",
+    "x-mint-proxy-version": "1.0.0-prod",
+    "x-mintlify-client-version": "0.0.4541",
+    "x-served-version": "dpl_GuuxNWas65DMBd7SgNf2LsGTg531",
+    "x-vercel-cache": "BYPASS",
+    "x-vercel-id": "iad1::iad1::ctprg-1797275351701-096809085d8a",
+    "x-vercel-project-id": "prj_yXOeaGKuDidfrNqkveqTlVxPRlX9",
+    "x-version": "dpl_GuuxNWas65DMBd7SgNf2LsGTg531"
+  },
+  "stylesheets": [
+    {
+      "url": "https://bazel.build/_mintlify/assets/index-Bo_p_Oc2.css?dpl=dpl_GuuxNWas65DMBd7SgNf2LsGTg531",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://bazel.build/_mintlify/assets/katex-DhvvrLfY.css?dpl=dpl_GuuxNWas65DMBd7SgNf2LsGTg531",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://bazel.build/_mintlify/assets/ConsentManager-DILEKj_Y.css?dpl=dpl_GuuxNWas65DMBd7SgNf2LsGTg531",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

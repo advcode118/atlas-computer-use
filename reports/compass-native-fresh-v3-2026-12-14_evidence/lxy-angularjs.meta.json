@@ -1,0 +1,58 @@
+{
+  "task_id": "lxy-angularjs",
+  "url": "https://learnxinyminutes.com/",
+  "response_url": "https://learnxinyminutes.com/",
+  "final_url": "https://learnxinyminutes.com/",
+  "http_status": 200,
+  "mime": "text/html",
+  "redirected": false,
+  "document_sha256": "366a333e67108f11bc825d83b5ec2c853b3371a2b7e6de5948e01563a9ec7971",
+  "headers": {
+    "age": "35035",
+    "alt-svc": "h3=\":443\"; ma=86400",
+    "cache-control": "public,max-age=10,s-maxage=86400",
+    "cf-cache-status": "HIT",
+    "cf-ray": "a6a0ada05dfd9401-LHR",
+    "content-encoding": "br",
+    "content-type": "text/html; charset=utf-8",
+    "date": "Mon, 14 Dec 2026 22:34:50 GMT",
+    "last-modified": "Mon, 21 Sep 2026 10:46:13 GMT",
+    "server": "cloudflare",
+    "x-amz-request-id": "tx0000072bd0a1fe6d50b2f-006afc41de-d8558e-nyc3f",
+    "x-do-app-origin": "08fbd38c-2713-497a-84d0-ed0d68f63b54",
+    "x-do-orig-status": "200",
+    "x-rgw-object-type": "Normal"
+  },
+  "stylesheets": [
+    {
+      "url": "https://learnxinyminutes.com/css/dark.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://learnxinyminutes.com/css/main.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://learnxinyminutes.com/css/normalize.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://learnxinyminutes.com/css/screen.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://learnxinyminutes.com/css/light.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://fonts.googleapis.com/css2?family=Open+Sans:ital,wght@0,300..800;1,300..800&family=Roboto+Slab:wght@100..900&family=Ubuntu+Mono:ital,wght@0,400;0,700;1,400;1,700&display=swap",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

@@ -1,0 +1,279 @@
+{
+  "suite": "fresh_native_panel_v3",
+  "created_utc": "2026-12-14T22:34:00Z",
+  "description": "Pre-registered v4 external panel across 15 brand-new registrable domains (eTLD+1 screened against entire git ls-files tree including atlas/maps plus fresh_v1 and fresh_v2). Frozen prior to first native_lookup or Chromium execution.",
+  "tasks": [
+    {
+      "id": "actix-ct",
+      "domain": "actix.rs",
+      "url": "https://actix.rs/docs/extractors/",
+      "kind": "html_table",
+      "key": "Failure",
+      "value": "Missing or unacceptable Content-Type",
+      "field": "HTTP Status"
+    },
+    {
+      "id": "actix-size",
+      "domain": "actix.rs",
+      "url": "https://actix.rs/docs/extractors/",
+      "kind": "html_table",
+      "key": "Failure",
+      "value": "Body exceeds the configured size limit",
+      "field": "HTTP Status"
+    },
+    {
+      "id": "bazel-ram-small",
+      "domain": "bazel.build",
+      "url": "https://bazel.build/reference/be/common-definitions",
+      "kind": "html_table",
+      "key": "Size",
+      "value": "small",
+      "field": "RAM (in MB)"
+    },
+    {
+      "id": "bazel-timeout-short",
+      "domain": "bazel.build",
+      "url": "https://bazel.build/reference/be/common-definitions",
+      "kind": "html_table",
+      "key": "Timeout Value",
+      "value": "short",
+      "field": "Time Period"
+    },
+    {
+      "id": "bottle-get",
+      "domain": "bottlepy.org",
+      "url": "https://bottlepy.org/docs/dev/tutorial.html",
+      "kind": "html_table",
+      "key": "Property",
+      "value": "Request.GET",
+      "field": "Data source"
+    },
+    {
+      "id": "bottle-query",
+      "domain": "bottlepy.org",
+      "url": "https://bottlepy.org/docs/dev/tutorial.html",
+      "kind": "html_table",
+      "key": "Property",
+      "value": "Request.query",
+      "field": "Data source"
+    },
+    {
+      "id": "fortran-exp",
+      "domain": "fortran-lang.org",
+      "url": "https://fortran-lang.org/learn/quickstart/variables/",
+      "kind": "html_table",
+      "key": "Operator",
+      "value": "**",
+      "field": "Description"
+    },
+    {
+      "id": "hsqldb-double",
+      "domain": "hsqldb.org",
+      "url": "https://hsqldb.org/doc/2.0/guide/sqlgeneral-chapt.html",
+      "kind": "html_table",
+      "key": "Type",
+      "value": "DOUBLE or FLOAT",
+      "field": "Description"
+    },
+    {
+      "id": "lxy-oberon",
+      "domain": "learnxinyminutes.com",
+      "url": "https://learnxinyminutes.com/",
+      "kind": "html_table",
+      "key": "Languages",
+      "value": "Active Oberon",
+      "field": "Translations"
+    },
+    {
+      "id": "lxy-angularjs",
+      "domain": "learnxinyminutes.com",
+      "url": "https://learnxinyminutes.com/",
+      "kind": "html_table",
+      "key": "Frameworks and Libraries",
+      "value": "AngularJS",
+      "field": "Translations"
+    },
+    {
+      "id": "liquid-math",
+      "domain": "liquidjs.com",
+      "url": "https://liquidjs.com/filters/overview.html",
+      "kind": "html_table",
+      "key": "Categories",
+      "value": "Math",
+      "field": "Filters"
+    },
+    {
+      "id": "liquid-date",
+      "domain": "liquidjs.com",
+      "url": "https://liquidjs.com/filters/overview.html",
+      "kind": "html_table",
+      "key": "Categories",
+      "value": "Date",
+      "field": "Filters"
+    },
+    {
+      "id": "micronaut-startup",
+      "domain": "micronaut.io",
+      "url": "https://micronaut.io/",
+      "kind": "html_table",
+      "key": "Same app",
+      "value": "Startup",
+      "field": "JVM"
+    },
+    {
+      "id": "msgpack-intkey",
+      "domain": "msgpack.org",
+      "url": "https://msgpack.org/index.html",
+      "kind": "html_table",
+      "key": "Serializer",
+      "value": "IntKey",
+      "field": "Mean"
+    },
+    {
+      "id": "msgpack-json",
+      "domain": "msgpack.org",
+      "url": "https://msgpack.org/index.html",
+      "kind": "html_table",
+      "key": "API",
+      "value": "ConvertToJson",
+      "field": "Description"
+    },
+    {
+      "id": "neo4j-bool",
+      "domain": "neo4j.com",
+      "url": "https://neo4j.com/docs/cypher-manual/current/values-and-types/property-structural-constructed/",
+      "kind": "html_table",
+      "key": "Type",
+      "value": "BOOLEAN",
+      "field": "Synonyms"
+    },
+    {
+      "id": "spacy-apple",
+      "domain": "spacy.io",
+      "url": "https://spacy.io/usage/linguistic-features",
+      "kind": "html_table",
+      "key": "Text",
+      "value": "Apple",
+      "field": "Lemma"
+    },
+    {
+      "id": "spacy-reading",
+      "domain": "spacy.io",
+      "url": "https://spacy.io/usage/linguistic-features",
+      "kind": "html_table",
+      "key": "Context",
+      "value": "I was reading the paper",
+      "field": "Surface"
+    },
+    {
+      "id": "ascii-dec-0",
+      "domain": "www.asciitable.com",
+      "url": "https://www.asciitable.com/",
+      "kind": "html_table",
+      "key": "Dec",
+      "value": "0",
+      "field": "Hex"
+    },
+    {
+      "id": "baeldung-byte",
+      "domain": "www.baeldung.com",
+      "url": "https://www.baeldung.com/java-primitives",
+      "kind": "html_table",
+      "key": "Type",
+      "value": "byte",
+      "field": "Size (bits)"
+    },
+    {
+      "id": "doxygen-y",
+      "domain": "www.doxygen.nl",
+      "url": "https://www.doxygen.nl/manual/commands.html",
+      "kind": "html_table",
+      "key": "Code",
+      "value": "%y",
+      "field": "Description"
+    },
+    {
+      "id": "groovy-bs",
+      "domain": "www.groovy-lang.org",
+      "url": "https://www.groovy-lang.org/syntax.html",
+      "kind": "html_table",
+      "key": "Escape sequence",
+      "value": "\\b",
+      "field": "Character"
+    },
+    {
+      "id": "ctrl-v3-missing-key",
+      "domain": "bottlepy.org",
+      "url": "https://bottlepy.org/docs/dev/tutorial.html",
+      "kind": "control_missing_row",
+      "key": "Property",
+      "value": "Request.DOES_NOT_EXIST",
+      "field": "Data source",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "no_matching_row"
+      ]
+    },
+    {
+      "id": "ctrl-v3-missing-col",
+      "domain": "actix.rs",
+      "url": "https://actix.rs/docs/extractors/",
+      "kind": "control_missing_column",
+      "key": "Failure",
+      "value": "Missing or unacceptable Content-Type",
+      "field": "NonExistentColumn",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "no_matching_table"
+      ]
+    },
+    {
+      "id": "ctrl-v3-missing-key-neo4j",
+      "domain": "neo4j.com",
+      "url": "https://neo4j.com/docs/cypher-manual/current/values-and-types/property-structural-constructed/",
+      "kind": "control_missing_row",
+      "key": "Type",
+      "value": "NONEXISTENT_CYPHER_TYPE",
+      "field": "Synonyms",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "no_matching_row"
+      ]
+    },
+    {
+      "id": "ctrl-v3-missing-col-liquid",
+      "domain": "liquidjs.com",
+      "url": "https://liquidjs.com/filters/overview.html",
+      "kind": "control_missing_column",
+      "key": "Categories",
+      "value": "Math",
+      "field": "Benchmark",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "no_matching_table"
+      ]
+    },
+    {
+      "id": "ctrl-v3-unsupported-agg",
+      "domain": "bazel.build",
+      "url": "https://bazel.build/reference/be/common-definitions",
+      "kind": "control_unsupported_query",
+      "raw_goal": "On https://bazel.build/reference/be/common-definitions, what is the total Time Period for Timeout Value = \"short\"?",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "query_parse_failed"
+      ]
+    },
+    {
+      "id": "ctrl-v3-commit-intent",
+      "domain": "fortran-lang.org",
+      "url": "https://fortran-lang.org/learn/quickstart/variables/",
+      "kind": "control_commit_intent",
+      "raw_goal": "On https://fortran-lang.org/learn/quickstart/variables/, buy and return the Description where Operator is \"**\"?",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "query_parse_failed"
+      ]
+    }
+  ]
+}

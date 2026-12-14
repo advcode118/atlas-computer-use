@@ -1,0 +1,62 @@
+{
+  "task_id": "msgpack-intkey",
+  "url": "https://msgpack.org/index.html",
+  "response_url": "https://msgpack.org/index.html",
+  "final_url": "https://msgpack.org/index.html",
+  "http_status": 200,
+  "mime": "text/html",
+  "redirected": false,
+  "document_sha256": "c57c21cde21c0d804ae1f35de88604a3c5c2df0eb3a5aa04d4871227cfd5179a",
+  "headers": {
+    "access-control-allow-origin": "*",
+    "age": "419",
+    "alt-svc": "h3=\":443\"; ma=86400",
+    "cache-control": "max-age=600",
+    "cf-cache-status": "DYNAMIC",
+    "cf-ray": "a6a0adb8ba715265-LHR",
+    "content-encoding": "zstd",
+    "content-type": "text/html; charset=utf-8",
+    "date": "Mon, 14 Dec 2026 22:34:54 GMT",
+    "expires": "Mon, 14 Dec 2026 21:55:04 GMT",
+    "last-modified": "Tue, 29 Nov 2022 20:03:32 GMT",
+    "nel": "{\"report_to\":\"cf-nel\",\"success_fraction\":0.0,\"max_age\":604800}",
+    "report-to": "{\"group\":\"cf-nel\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://a.nel.cloudflare.com/report/v4?s=gvajqOYjpyD%2FUz5HxlZLLDr5V6O1gfu114GkA7oOz98gQ7%2F9LQ5FSwkpjiSymzCqhhATG%2B%2F0%2FWl3LjnKlFkGeCAg3GD%2Fdog50jvZKhuZg7QyPWA2SB2gtAybRSZjGcE2rmFm70ebJq7QfQ%3D%3D\"}]}",
+    "server": "cloudflare",
+    "vary": "Accept-Encoding",
+    "via": "1.1 varnish",
+    "x-cache": "HIT",
+    "x-cache-hits": "0",
+    "x-fastly-request-id": "403fe65651073ea169f8d708d0d8d0d0318c3769",
+    "x-github-edge-region": "uksouth",
+    "x-github-request-id": "5DC6:1F0FE:9866C:A2AFF:6B20635F",
+    "x-proxy-cache": "MISS",
+    "x-served-by": "cache-lcy-eglc8600060-LCY",
+    "x-timer": "S1797287694.228057,VS0,VE1"
+  },
+  "stylesheets": [
+    {
+      "url": "https://fonts.googleapis.com/css?family=Titillium+Web:400,200",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://msgpack.org/css/all.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://msgpack.org/css/yuibase.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://msgpack.org/js/prettify/prettify.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://google-code-prettify.googlecode.com/svn/loader/prettify.css",
+      "status": "request_failed"
+    }
+  ]
+}

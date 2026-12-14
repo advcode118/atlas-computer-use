@@ -1,0 +1,34 @@
+{
+  "task_id": "actix-size",
+  "url": "https://actix.rs/docs/extractors/",
+  "response_url": "https://actix.rs/docs/extractors/",
+  "final_url": "https://actix.rs/docs/extractors/",
+  "http_status": 200,
+  "mime": "text/html",
+  "redirected": false,
+  "document_sha256": "31224a315998c433ee872615e2765b02c76f6f756ecc19e3c879bb7a819a82e9",
+  "headers": {
+    "age": "0",
+    "alt-svc": "h3=\":443\"; ma=86400",
+    "cache-control": "public,max-age=0,must-revalidate",
+    "cache-status": "\"Netlify Edge\"; fwd=miss; fwd-status=200; stored",
+    "cf-cache-status": "DYNAMIC",
+    "cf-ray": "a6a0ad502ee90017-LHR",
+    "content-encoding": "zstd",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Mon, 14 Dec 2026 22:34:37 GMT",
+    "nel": "{\"report_to\":\"cf-nel\",\"success_fraction\":0.0,\"max_age\":604800}",
+    "report-to": "{\"group\":\"cf-nel\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://a.nel.cloudflare.com/report/v4?s=fVTgc%2F6RWKGASlHZ%2BQ8%2BIe359BWkVx32owdXitW1wsFIqh%2BkL50RNG1%2BBhaMJwbz75RGsN7KSl1e3UJHaoec%2FrI9Mh48inKrW3RY4F%2BoLFdUfgvIUcsFwxmffvon3M7iAamwK6Gzfg%3D%3D\"}]}",
+    "server": "cloudflare",
+    "strict-transport-security": "max-age=31536000",
+    "vary": "Accept-Encoding",
+    "x-nf-request-id": "01M9VB33PJYZAGMX7YABTFYXPV"
+  },
+  "stylesheets": [
+    {
+      "url": "https://actix.rs/assets/css/styles.3f7a9ace.css",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

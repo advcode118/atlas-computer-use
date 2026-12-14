@@ -1,0 +1,1946 @@
+<!DOCTYPE html>
+<html lang="en" style="color-scheme: dark;">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, minimum-scale=1">
+    <meta name="msvalidate.01" content="B5163518CBE4A854B63801277FE5E35C" >
+    <meta name="google-site-verification" content="ucqagxjVuq0lJZeLKs0F5AppzK111lNt3IoxU6mzlJE" >
+    <meta name="robots" content="index, follow" >
+    <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" >
+    <meta name="bingbot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" >
+
+    <meta property="og:locale" content="en_US" >
+    <meta property="og:type" content="article" >
+
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-WK23PSS');</script>
+    <title>Property, structural, and constructed values - Cypher Manual</title>
+    <link rel="canonical" href="https://neo4j.com/docs/cypher-manual/current/values-and-types/property-structural-constructed/">
+
+    <link rel="prev" href="../">
+    <link rel="next" href="../boolean-numeric-string/">
+
+      <meta name="description" content="This section provides an overview of the property, structural, and constructed data types supported by Cypher.">
+<link rel="stylesheet" href="https://neo4j.com/wp-content/themes/neo4jweb/assets/neo4j-react-modules-assets/search-preact/chunkless/bundle.css" >
+<link rel="stylesheet" href="https://neo4j.com/wp-content/themes/neo4jweb/assets/neo4j-react-modules-assets/search-preact/chunkless/utilities.min.css" >
+
+
+<link rel="stylesheet" crossorigin href="https://neo4j.com/docs/assets/chatbot/index.css">
+
+    <link rel="preload" href="../../../../assets/fonts/fontawesome-webfont.woff2?v=4.7.0" as="font">
+    <link rel="stylesheet" href="../../../../assets/css/site.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <link rel="shortcut icon" href="https://neo4j.com/wp-content/themes/neo4jweb/favicon.ico" >
+
+
+    <meta property="neo:type" content="Docs">
+    <meta property="neo:site" content="Reference Docs">
+
+
+    <meta property="og:site_name" content="Neo4j Graph Data Platform" >
+    <meta property="article:publisher" content="https://www.facebook.com/neo4j.graph.database" >
+    <meta name="twitter:card" content="summary_large_image" >
+    <meta name="twitter:creator" content="@neo4j" >
+    <meta name="twitter:site" content="@neo4j" >
+    <meta property="og:type" content="article" >
+    <meta property="og:title" content="Property, structural, and constructed values - Cypher Manual" >
+    <meta property="og:locale" content="en_US" >
+    <meta property="og:image" content="https://dist.neo4j.com/wp-content/uploads/20240513110808/Neo4j-logo-social-preview.png" >
+    <meta property="og:description" content="This section provides an overview of the property, structural, and constructed data types supported by Cypher." >
+    <meta property="og:url" content="https://neo4j.com/docs/cypher-manual/25/values-and-types/property-structural-constructed/" >
+    <link rel="shortcut icon" href="https://neo4j.com/wp-content/themes/neo4jweb/favicon.ico" >
+<script>document.documentElement.classList.add('js')</script>
+<script>
+    const userColorSchemeName = 'neo4j-docs-theme';
+    const userColorScheme = localStorage.getItem(userColorSchemeName) || 'system';
+    console.log('User color scheme preference:', userColorScheme);
+    document.documentElement.style.colorScheme = userColorScheme;
+</script>
+  </head>
+  <body class="light-mode dark-mode article docs">
+
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-WK23PSS"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+
+<header class="header">
+  <nav class="navbar">
+    <div class="navbar-brand">
+      <a class="navbar-item" href="/">
+        <img class="navbar-logo" src="https://dist.neo4j.com/wp-content/uploads/20230926084108/Logo_FullColor_RGB_TransBG.svg" alt="Neo4j Docs" >
+      </a>
+      <a href="/docs/" class="navbar-item no-left-padding" aria-label="Docs">
+        Docs
+      </a>
+
+      </div>
+
+      <button class="navbar-search search-button" data-target="topbar-nav" id="search_open_mobile" aria-label="Open Search">
+        <svg width="23px" height="23px" viewBox="0 0 23 23" version="1.1" class="fill-current float-right" id="searchx" role="button" title="Search Website">
+          <g stroke="none" stroke-width="1" fill="none" fill-rule="evenodd" stroke-linecap="round"
+            stroke-linejoin="round">
+            <g transform="translate(-2.000000, -2.000000)" stroke="#a0aec0" stroke-width="1.5">
+              <circle                 transform="translate(11.389364, 11.388564) rotate(-23.025000) translate(-11.389364, -11.388564) "
+                cx="11.3893642" cy="11.3885639" r="8.056"></circle>
+              <path d="M17.0853333,17.0844444 L23.3333333,23.3333333" ></path>
+            </g>
+          </g>
+        </svg>
+      </button>
+      <button class="navbar-burger" data-target="topbar-nav" aria-label="Mobile Navigation Button">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    
+    <div id="topbar-nav" class="navbar-menu">
+            <div class="navbar-end">
+
+
+
+
+        <div class="navbar-item has-dropdown is-hoverable docs">
+          <a class="navbar-link" href="/docs/">Docs</a>
+          <div class="navbar-dropdown">
+            <div class="navbar-item project">
+              <span class="project-name">Neo4j DBMS</span>
+              <ul class="project-links">
+                <li><a href="/docs/getting-started/current/" class="project-link">Getting Started</a></li>
+                <li><a href="/docs/operations-manual/current/" class="project-link">Operations</a></li>
+                <li><a href="/docs/migration-guide/current/" class="project-link">Migration and Upgrade</a></li>
+                <li><a href="/docs/data-ingestion-guide/" class="project-link">Data Ingestion Guide</a></li>
+                <li><a href="/docs/status-codes/current/" class="project-link">Status Codes</a></li>
+                <li><a href="/docs/java-reference/current/" class="project-link">Java Reference</a></li>
+                <li><a href="/docs/kerberos-add-on/current/" class="project-link">Kerberos Add-on</a></li>
+              </ul>
+            </div>
+
+            <div class="navbar-item project">
+              <a class="project-name" href="/docs/aura/">Neo4j Aura</a>
+            </div>
+
+            <div class="navbar-item project">
+              <span class="project-name">Neo4j Tools</span>
+              <ul class="project-links">
+                <li><a href="/docs/bloom-user-guide/current/" class="project-link">Neo4j Bloom</a></li>
+                <li><a href="/docs/browser/" class="project-link">Neo4j Browser</a></li>
+                <li><a href="/docs/data-importer/current/" class="project-link">Neo4j Data Importer</a></li>
+                <li><a href="/docs/desktop-manual/current/" class="project-link">Neo4j Desktop</a></li>
+                <li><a href="/docs/enterprise-studio/current/" class="project-link">Neo4j Enterprise Studio</a></li>
+                <li><a href="/docs/ops-manager/current/" class="project-link">Neo4j Ops Manager</a></li>
+                <li><a href="/docs/neodash-commercial/current/" class="project-link">Neodash commercial</a></li>
+                <li><a href="/docs/ontology-graph-spec/" class="project-link">Neo4j Ontology Graph Specification</a></li>
+              </ul>
+            </div>
+
+            <div class="navbar-item project">
+              <span class="project-name">Neo4j Graph Data Science</span>
+              <ul class="project-links">
+                <li><a href="/docs/graph-data-science/current/" class="project-link">Neo4j Graph Data Science Library</a></li>
+                <li><a href="/docs/graph-data-science-client/current/" class="project-link">Neo4j Graph Data Science Client</a></li>
+                <li><a href="/docs/snowflake-graph-analytics/current/" class="project-link">Neo4j Graph Analytics for Snowflake</a></li>
+              </ul>
+            </div>
+
+            <div class="navbar-item project">
+              <span class="project-name">Cypher Query Language</span>
+              <ul class="project-links">
+                <li><a href="/docs/cypher-manual/current/" class="project-link">Cypher</a></li>
+                <li><a href="/docs/cypher-cheat-sheet/current/" class="project-link">Cypher Cheat Sheet</a></li>
+                <li><a href="/docs/apoc/current/" class="project-link">APOC Library</a></li>
+              </ul>
+            </div>
+
+           <div class="navbar-item project">
+              <span class="project-name" href="/docs/genai">Generative AI</span>
+              <ul class="project-links">
+                <li><a href="/docs/neo4j-graphrag-python/current/" class="project-link">Neo4j GraphRAG for Python</a></li>
+                <li><a href="/docs/genai/tutorials/current/embeddings-vector-indexes/" class="project-link">Embeddings and vector indexes tutorial</a></li>
+                <li><a href="/docs/genai/plugin/current/" class="project-link">GenAI plugin</a></li>
+                <li><a href="/docs/cypher-manual/current/indexes/semantic-indexes/vector-indexes/" class="project-link">Vector search indexes</a></li>
+                <li><a href="/docs/cypher-manual/current/functions/vector/" class="project-link">Vector search functions</a></li>
+                <li><a href="/docs/graphql/current/directives/indexes-and-constraints/#_vector_index_search" class="project-link">GraphQL vector index search documentation</a></li>
+              </ul>
+            </div>
+
+            <div class="navbar-item project">
+              <span class="project-name" href="/docs/create-applications/">Create applications</span>
+              <ul class="project-links">
+                <li><a href="/docs/python-manual/current/" class="project-link">Python Driver</a></li>
+                <li><a href="/docs/go-manual/current/" class="project-link">Go Driver</a></li>
+                <li><a href="/docs/java-manual/current/" class="project-link">Java Driver</a></li>
+                <li><a href="/docs/jdbc-manual/current/" class="project-link">JDBC Driver</a></li>
+                <li><a href="/docs/javascript-manual/current/" class="project-link">JavaScript Driver</a></li>
+                <li><a href="/docs/dotnet-manual/current/" class="project-link">.Net Driver</a></li>
+                <li><a href="/docs/mcp/current" class="project-link">MCP</a></li>
+                <li><a href="/docs/graphql/current/" class="project-link">Neo4j GraphQL Library</a></li>
+                <li><a href="/docs/nvl/current/" class="project-link">Neo4j Visualization Library</a></li>
+                <li><a href="/docs/ogm-manual/current/" class="project-link">OGM Library</a></li>
+                <li><a href="https://docs.spring.io/spring-data/neo4j/docs/current/reference/html/#reference" class="project-link">Spring Data Neo4j</a></li>
+                <li><a href="/docs/http-api/current/" class="project-link">HTTP API</a></li>
+                <li><a href="/docs/query-api/current/" class="project-link">Neo4j Query API</a></li>
+                <li><a href="/docs/bolt/current/" class="project-link">Bolt</a></li>
+              </ul>
+            </div>
+
+            <div class="navbar-item project">
+              <span class="project-name" href="/docs/connectors">Connect data sources</span>
+              <ul class="project-links">
+                <li><a href="/docs/spark/current/" class="project-link">Neo4j Connector for Apache Spark</a></li>
+                <li><a href="/docs/kafka/" class="project-link">Neo4j Connector for Apache Kafka</a></li>
+                <li><a href="/docs/cdc/" class="project-link">Change Data Capture (CDC)</a></li>
+                <li><a href="/docs/virtual-graph/" class="project-link">Neo4j Virtual Graph</a></li>
+                <li><a href="/docs/dataflow-bigquery/" class="project-link">BigQuery to Neo4j</a></li>
+                <li><a href="/docs/dataflow-google-cloud/" class="project-link">Google Cloud to Neo4j</a></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="navbar-item has-dropdown is-hoverable labs">
+          <a class="navbar-link" href="/labs/">Labs</a>
+          <div class="navbar-dropdown">
+            <div class="navbar-item project">
+              <a class="project-name" href="/labs/genai-ecosystem/">GenAI Ecosystem</a>
+              <ul class="project-links">
+                <li><a href="/labs/genai-ecosystem/llm-graph-builder/" class="project-link">LLM Knowledge Graph Builder</a></li>
+                <li><a href="/labs/genai-ecosystem/vector-search/" class="project-link">Vector Index &amp; Search</a></li>
+                <li><a href="/labs/genai-ecosystem/langchain/" class="project-link">LangChain</a></li>
+                <li><a href="/labs/genai-ecosystem/langchain-js/" class="project-link">LangChain.js</a></li>
+                <li><a href="/labs/genai-ecosystem/llamaindex/" class="project-link">LlamaIndex</a></li>
+                <li><a href="/labs/genai-ecosystem/haystack/" class="project-link">Haystack</a></li>
+                <li><a href="/labs/genai-ecosystem/dspy/" class="project-link">DSPy</a></li>
+              </ul>
+            </div>
+
+            <div class="navbar-item project">
+              <a class="project-name" href="/labs/agent-memory/">Agent Memory</a>
+              <ul class="project-links">
+                <li><a href="/labs/agent-memory/getting-started/" class="project-link">Getting Started</a></li>
+                <li><a href="/labs/agent-memory/tutorials/" class="project-link">Tutorials</a></li>
+                <li><a href="/labs/agent-memory/how-to/integrations/" class="project-link">Framework Integrations</a></li>
+                <li><a href="/labs/agent-memory/reference/mcp-tools/" class="project-link">MCP Server</a></li>
+              </ul>
+            </div>
+
+            <div class="navbar-item project">
+              <strong class="project-name" href="/labs/apoc/">Developer Tools</strong>
+              <ul class="project-links">
+                <li><a href="/labs/apoc/" class="project-link">APOC Extended</a></li>
+                <li><a class="project-link" href="/labs/aura-cli/">Aura CLI</a></li>
+                <li><a class="project-link" href="/labs/arrows/">arrows.app</a></li>
+                <li><a class="project-link" href="/labs/cypher-workbench/">Cypher Workbench</a></li>
+                <li><a class="project-link" href="/labs/etl-tool/">ETL Tool</a></li>
+                <li><a class="project-link" href="/labs/neodash/">NeoDash</a></li>
+              </ul>
+            </div>
+
+            <div class="navbar-item project">
+              <strong class="project-name">Frameworks &amp; Integrations</strong>
+              <ul class="project-links">
+                <li><a class="project-link" href="/labs/neo4j-needle-starterkit/">Needle Starter Kit</a></li>
+                <li><a class="project-link" href="/labs/liquibase/">Neo4j Plugin for Liquibase</a></li>
+                <li><a class="project-link" href="/labs/neo4j-migrations/">Neo4j Migrations</a></li>
+                <li><a class="project-link" href="/labs/neomodel/">neomodel</a></li>
+              </ul>
+            </div>
+            <div class="navbar-item project">
+              <a class="project-name" href="/labs/neosemantics/">RDF &amp; Linked Data</a>
+              <ul class="project-links">
+                <li><a href="/labs/neosemantics/" class="project-link">Neosemantics (Java)</a></li>
+                <li><a href="/labs/rdflib-neo4j/" class="project-link">RDFLib-Neo4j (Python)</a></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="navbar-item has-dropdown is-hoverable developer">
+          <a class="navbar-link" href="/developer/resources/">Get Help</a>
+          <div class="navbar-dropdown">
+            <div class="navbar-item project">
+              <a class="project-name" href="https://dev.neo4j.com/forum" target="_blank">Community Forum</a>
+            </div>
+            <div class="navbar-item project">
+              <a class="project-name" href="https://dev.neo4j.com/chat" target="_blank">Discord Chat</a>
+            </div>
+            <div class="navbar-item project">
+              <a class="project-name" href="http://support.neo4j.com" target="_blank">Product Support</a>
+            </div>
+            <div class="navbar-item project">
+              <a class="project-name" href="https://neo4j.com/blog/developer/" target="_blank">Neo4j Developer Blog</a>
+            </div>
+            <div class="navbar-item project">
+              <a class="project-name" href="/videos/" target="_blank">Neo4j Videos</a>
+            </div>
+          </div>
+        </div>
+        <div class="navbar-item has-dropdown is-hoverable developer">
+          <a class="navbar-link" href="https://graphacademy.neo4j.com/?ref=docs-nav">GraphAcademy</a>
+          <div class="navbar-dropdown">
+            <div class="navbar-item project">
+              <a class="project-name" href="https://graphacademy.neo4j.com/categories/beginners/?ref=docs-nav" target="_blank">Beginners Courses</a>
+              <ul class="project-links">
+                <li><a class="project-link" href="https://graphacademy.neo4j.com/courses/neo4j-fundamentals/?ref=docs-nav">Neo4j Fundamentals</a></li>
+                <li><a class="project-link" href="https://graphacademy.neo4j.com/courses/cypher-fundamentals/?ref=docs-nav">Cypher Fundamentals</a></li>
+                <li><a class="project-link" href="https://graphacademy.neo4j.com/courses/importing-fundamentals/?ref=docs-nav">Importing Data Fundamentals</a></li>
+                <li><a class="project-link" href="https://graphacademy.neo4j.com/courses/importing-csv-data/?ref=docs-nav">Importing CSV Data</a></li>
+                <li><a class="project-link" href="https://graphacademy.neo4j.com/courses/modeling-fundamentals/?ref=docs-nav">Graph Data Modeling</a></li>
+              </ul>
+            </div>
+            <div class="navbar-item project">
+              <a class="project-name" href="https://graphacademy.neo4j.com/categories/data-scientist/?ref=docs-nav" target="_blank">Data Scientist Courses</a>
+              <ul class="project-links">
+                <li><a class="project-link" href="https://graphacademy.neo4j.com/courses/gds-fundamentals/?ref=docs-nav">Get started with Graph Data Science</a></li>
+                <li><a class="project-link" href="https://graphacademy.neo4j.com/courses/gds-shortest-paths/?ref=docs-nav">Path Finding</a></li>
+              </ul>
+            </div>
+            <div class="navbar-item project">
+              <a class="project-name" href="https://graphacademy.neo4j.com/categories/llms/?ref=docs-nav" target="_blank">Generative AI Courses</a>
+              <ul class="project-links">
+                <li><a class="project-link" href="https://graphacademy.neo4j.com/courses/genai-fundamentals/?ref=docs-nav">Neo4j &amp; Generative AI Fundamentals</a></li>
+                <li><a class="project-link" href="https://graphacademy.neo4j.com/courses/llm-vectors-unstructured/?ref=docs-nav">Vector Indexes &amp; Unstructured Data</a></li>
+                <li><a class="project-link" href="https://graphacademy.neo4j.com/courses/genai-graphrag-python/?ref=docs-nav">Constructing Knowledge Graphs</a></li>
+                <li><a class="project-link" href="https://graphacademy.neo4j.com/courses/aura-agents/?ref=docs-nav">Building Agents in Neo4j Aura</a></li>
+              </ul>
+            </div>
+            <div class="navbar-item project">
+              <a class="project-name" href="https://graphacademy.neo4j.com/certification/?ref=docs-nav" target="_blank">Neo4j Certification</a>
+              <ul class="project-links">
+                <li><a class="project-link" href="https://graphacademy.neo4j.com/certifications/neo4j-certification/?ref=docs-nav">Neo4j Certified Professional</a></li>
+                <li><a class="project-link" href="https://graphacademy.neo4j.com/certifications/gds-certification/?ref=docs-nav">Neo4j Graph Data Science Certification</a></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="navbar-item is-hoverable getting-started-cta">
+          <a class="navbar-link primary" href="https://console.neo4j.io/?ref=docs-nav-get-started">Get Started Free</a>
+        </div>
+
+        <div id="theme-dropdown" class="navbar-item has-dropdown is-hoverable docs">
+    <span class="navbar-link" aria-label="Theme">
+      <span class="theme-label">Theme</span>
+      <svg class="theme-icon theme-icon-light" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3V5.25M18.364 5.63604L16.773 7.22703M21 12H18.75M18.364 18.364L16.773 16.773M12 18.75V21M7.22703 16.773L5.63604 18.364M5.25 12H3M7.22703 7.22703L5.63604 5.63604M15.75 12C15.75 14.0711 14.0711 15.75 12 15.75C9.92893 15.75 8.25 14.0711 8.25 12C8.25 9.92893 9.92893 8.25 12 8.25C14.0711 8.25 15.75 9.92893 15.75 12Z"></path>
+      </svg>
+      <svg class="theme-icon theme-icon-dark" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21.7519 15.0021C20.597 15.484 19.3296 15.7501 18 15.7501C12.6152 15.7501 8.25 11.3849 8.25 6.00011C8.25 4.67052 8.51614 3.40308 8.99806 2.24817C5.47566 3.71798 3 7.19493 3 11.2501C3 16.6349 7.36522 21.0001 12.75 21.0001C16.8052 21.0001 20.2821 18.5245 21.7519 15.0021Z"></path>
+      </svg>
+    </span>
+    <div class="navbar-dropdown navbar-dropdown-narrow">
+    <div class="navbar-item project" data-theme="light">
+        <svg class="theme-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3V5.25M18.364 5.63604L16.773 7.22703M21 12H18.75M18.364 18.364L16.773 16.773M12 18.75V21M7.22703 16.773L5.63604 18.364M5.25 12H3M7.22703 7.22703L5.63604 5.63604M15.75 12C15.75 14.0711 14.0711 15.75 12 15.75C9.92893 15.75 8.25 14.0711 8.25 12C8.25 9.92893 9.92893 8.25 12 8.25C14.0711 8.25 15.75 9.92893 15.75 12Z"></path>
+        </svg>
+        <span class="project-name">Light</span>
+    </div>
+    <div class="navbar-item project" data-theme="dark">
+        <svg class="theme-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21.7519 15.0021C20.597 15.484 19.3296 15.7501 18 15.7501C12.6152 15.7501 8.25 11.3849 8.25 6.00011C8.25 4.67052 8.51614 3.40308 8.99806 2.24817C5.47566 3.71798 3 7.19493 3 11.2501C3 16.6349 7.36522 21.0001 12.75 21.0001C16.8052 21.0001 20.2821 18.5245 21.7519 15.0021Z"></path>
+        </svg>
+        <span class="project-name">Dark</span>
+    </div>
+    </div>
+</div>
+
+        <div class="navbar-item">
+          <a class="navbar-link search-button" href="#search" id="search_open"><svg width="23px" height="23px" viewBox="0 0 23 23"
+              version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+              class="fill-current float-right" id="search" role="button" title="Search Website">
+              <g stroke="none" stroke-width="1" fill="none" fill-rule="evenodd" stroke-linecap="round"
+                stroke-linejoin="round">
+                <g transform="translate(-2.000000, -2.000000)" stroke="#a0aec0" stroke-width="1.5">
+                  <circle                     transform="translate(11.389364, 11.388564) rotate(-23.025000) translate(-11.389364, -11.388564) "
+                    cx="11.3893642" cy="11.3885639" r="8.056"></circle>
+                  <path d="M17.0853333,17.0844444 L23.3333333,23.3333333" ></path>
+                </g>
+              </g>
+            </svg><span class="navbar-mobile">Search</span></a>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+</header>
+<div class="body">
+    <a class="show-on-focus skip-link" href="#skip-to-content" title="Skip to content">Skip to content</a>
+<div class="nav-container" data-component="cypher-manual" data-version="25">
+  <aside class="nav">
+    <div class="panels">
+      <div class="component">
+  <div class="nav-product">
+    <span class="nav-product-name">Cypher Manual</span>
+  </div>
+</div>
+
+<div class="selectors">
+<div class="nav-panel-versions" data-panel="explore">
+
+  <div class="dropdown">
+    <span class="dropdown-label">Product Version</span>
+
+    <select aria-label="Version" id="selector-version" data-current="25" class="version-selector dropdown-styles">
+      <option         data-version="25"
+        
+        value="./"
+         selected
+      >
+        Version 25
+      </option>
+      <option         data-version="5"
+        
+        value="../../../5/values-and-types/property-structural-constructed/"
+        
+      >
+        Version 5
+      </option>
+      <option         data-version="4.4"
+        
+        value="../../../4.4/values-and-types/property-structural-composite/"
+        
+      >
+        Version 4.4
+      </option>
+    </select>
+  </div>
+</div>
+</div>
+      <div class="nav-panel-menu is-active has-feedback" data-panel="menu">
+    <nav class="nav-menu">
+    <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="0">
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="1">
+      <a class="nav-link nav-item-toggle" href="../../introduction/">Introduction</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../introduction/cypher-overview/">Overview</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../introduction/cypher-neo4j/">Cypher and Neo4j</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../introduction/cypher-aura/">Cypher and Aura</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="1">
+      <a class="nav-link nav-item-toggle" href="../../queries/">Queries</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../queries/concepts/">Core concepts</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../queries/basic/">Basic queries</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../queries/select-version/">Select Cypher version</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link nav-item-toggle" href="../../queries/composed-queries/">Composed queries</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../queries/composed-queries/combined-queries/">Combined queries (<code>UNION</code>)</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../queries/composed-queries/conditional-queries/">Conditional queries (<code>WHEN</code>)</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../queries/composed-queries/sequential-queries/">Sequential queries (<code>NEXT</code>)</a>
+            </li>
+</ul>
+    </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="1">
+      <a class="nav-link nav-item-toggle" href="../../clauses/">Clauses</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/clause-composition/">Clause composition</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/call/">CALL</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/create/">CREATE</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/delete/">DELETE</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/filter/">FILTER</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/finish/">FINISH</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/for/">FOR</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/foreach/">FOREACH</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/group-by/">GROUP BY</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/let/">LET</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/limit/">LIMIT</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/load-csv/">LOAD CSV</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/match/">MATCH</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/merge/">MERGE</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/optional-match/">OPTIONAL MATCH</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/order-by/">ORDER BY</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/remove/">REMOVE</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/return/">RETURN</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/search/">SEARCH</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/set/">SET</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/show/">SHOW</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/skip/">SKIP</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/unwind/">UNWIND</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/use/">USE</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/where/">WHERE</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../clauses/with/">WITH</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="1">
+      <a class="nav-link nav-item-toggle" href="../../subqueries/">Subqueries</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../subqueries/call-subquery/">CALL subqueries</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../subqueries/subqueries-in-transactions/">CALL subqueries in transactions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../subqueries/collect/">COLLECT subqueries</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../subqueries/count/">COUNT subqueries</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../subqueries/existential/">EXISTS subqueries</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="1">
+      <a class="nav-link nav-item-toggle" href="../../patterns/">Patterns</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../patterns/primer/">Primer</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../patterns/fixed-length-paths/">Fixed-length paths</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../patterns/variable-length-paths/">Variable-length paths</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../patterns/non-linear-paths/">Non-linear paths</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../patterns/shortest-paths/">Shortest paths</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../patterns/unique-relationship-paths/">Paths with unique relationships</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../patterns/repeatable-node-and-relationship-paths/">Paths with repeated nodes and relationships</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../patterns/acyclic-paths/">Acyclic paths</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <span class="nav-text nav-item-toggle">Syntax and semantics</span>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../patterns/reference/node-and-relationship-patterns/">Node and relationship patterns</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../patterns/reference/path-patterns-and-graph-patterns/">Path patterns and graph patterns</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../patterns/reference/variable-length-paths/">Variable length paths</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../patterns/reference/shortest-paths/">Shortest paths</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../patterns/reference/match-modes-and-path-modes/">Match modes and path modes</a>
+            </li>
+</ul>
+    </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="1">
+      <a class="nav-link nav-item-toggle" href="../">Values and types</a>
+        <ul class="nav-list">
+    <li class="nav-item is-current-page" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="./">Property, structural, and constructed values</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../boolean-numeric-string/">Boolean, numeric, and string literals</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../temporal/">Temporal values</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../spatial/">Spatial values</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../lists/">Lists</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../maps/">Maps</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../uuid/">UUIDs</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../vector/">Vectors</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../graph-references/">Graph references</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../working-with-null/">Working with <code>null</code></a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../casting-data/">Casting data values</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../ordering-equality-comparison/">Equality, ordering, and comparison of value types</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="1">
+      <a class="nav-link nav-item-toggle" href="../../expressions/">Expressions</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link nav-item-toggle" href="../../expressions/predicates/">Predicates</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../expressions/predicates/boolean-operators/">Boolean operators</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../expressions/predicates/comparison-operators/">Comparison operators</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../expressions/predicates/chronological-comparison-operators/">Chronological comparison operators</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../expressions/predicates/list-operators/">List operators</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../expressions/predicates/string-operators/">String operators</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../expressions/predicates/label-expression-predicates/">Label expression predicates</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../expressions/predicates/path-pattern-expressions/">Path pattern expressions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../expressions/predicates/type-predicate-expressions/">Type predicate expressions</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../expressions/node-relationship-operators/">Node and relationship operators</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../expressions/mathematical-operators/">Mathematical operators</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../expressions/string-operators/">String concatenation operators</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../expressions/temporal-operators/">Temporal operators</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../expressions/list-expressions/">List expressions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../expressions/map-expressions/">Map expressions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../expressions/conditional-expressions/">Conditional expressions (CASE)</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="1">
+      <a class="nav-link nav-item-toggle" href="../../functions/">Functions</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../functions/show-functions/">Show functions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../functions/aggregating/">Aggregating functions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../functions/database/">Database functions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../functions/graph/">Graph functions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../functions/list/">List functions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../functions/load-csv/">LOAD CSV functions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <span class="nav-text nav-item-toggle">Mathematical functions</span>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../functions/mathematical-logarithmic/">Logarithmic functions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../functions/mathematical-numeric/">Numeric functions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../functions/mathematical-trigonometric/">Trigonometric functions</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../functions/predicate/">Predicate functions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../functions/scalar/">Scalar functions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../functions/security/">Security functions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../functions/spatial/">Spatial functions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../functions/string/">String functions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <span class="nav-text nav-item-toggle">Temporal functions</span>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../functions/temporal/duration/">Duration functions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../functions/temporal/">Instant type functions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../functions/temporal/format/">Format functions</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../functions/user-defined/">User-defined functions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../functions/uuid/">UUID functions</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../functions/vector/">Vector functions</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="1">
+      <a class="nav-link nav-item-toggle" href="../../indexes/">Indexes</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link nav-item-toggle" href="../../indexes/performance-indexes/">Performance indexes</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../indexes/performance-indexes/create-indexes/">Create indexes</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../indexes/performance-indexes/list-indexes/">Show indexes</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../indexes/performance-indexes/drop-indexes/">Drop indexes</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../indexes/performance-indexes/using-indexes/">The impact of indexes on query performance</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../indexes/performance-indexes/index-hints/">Index hints for the Cypher planner</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link nav-item-toggle" href="../../indexes/search-indexes/">Search indexes</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../indexes/search-indexes/full-text-indexes/">Full-text indexes</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../indexes/search-indexes/vector-indexes/">Vector indexes</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../indexes/syntax/">Syntax</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="1">
+      <a class="nav-link nav-item-toggle" href="../../schema/">Schema</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link nav-item-toggle" href="../../schema/graph-types/">Graph types</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../schema/graph-types/set-graph-types/">Set graph types</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../schema/graph-types/extend-graph-types/">Extend graph types</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../schema/graph-types/alter-element-types/">Alter element types</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../schema/graph-types/list-graph-types/">Show graph types</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../schema/graph-types/drop-graph-type-elements/">Drop graph type elements</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link nav-item-toggle" href="../../schema/constraints/">Constraints</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../schema/constraints/create-constraints/">Create constraints</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../schema/constraints/list-constraints/">Show constraints</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../schema/constraints/drop-constraints/">Drop constraints</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../schema/syntax/">Syntax</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="1">
+      <a class="nav-link nav-item-toggle" href="../../planning-and-tuning/">Query plans, tuning, and caching</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../planning-and-tuning/execution-plans/">Understanding query plans</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link nav-item-toggle" href="../../planning-and-tuning/operators/">Operators</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../planning-and-tuning/operators/operators-detail/">Operators in detail</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link nav-item-toggle" href="../../planning-and-tuning/runtimes/">Cypher runtimes</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../planning-and-tuning/runtimes/concepts/">Concepts</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../planning-and-tuning/runtimes/reference/">Parallel runtime: reference</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../planning-and-tuning/query-tuning/">Query tuning</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../planning-and-tuning/caching/">Query caches</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="1">
+      <a class="nav-link" href="../../administration/">Administration</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="1">
+      <a class="nav-link nav-item-toggle" href="../../syntax/">Syntax</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../syntax/parsing/">Parsing</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../syntax/naming/">Naming rules and recommendations</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../syntax/variables/">Variables</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../syntax/keywords/">Keywords</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../syntax/parameters/">Parameters</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../syntax/comments/">Comments</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="1">
+      <a class="nav-link" href="../../deprecations-additions-removals-compatibility/">Additions, deprecations, removals, and compatibility</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="1">
+      <span class="nav-text nav-item-toggle">Appendix</span>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../styleguide/">Cypher styleguide</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../appendix/grammar/">Full Cypher grammar</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link nav-item-toggle" href="../../appendix/gql-conformance/">GQL conformance</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../appendix/gql-conformance/supported-mandatory/">Supported mandatory GQL features</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../appendix/gql-conformance/unsupported-mandatory/">Currently unsupported mandatory GQL features</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../appendix/gql-conformance/supported-optional/">Supported optional GQL features</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../appendix/gql-conformance/analogous-cypher/">Optional GQL features and analogous Cypher</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../appendix/gql-conformance/additional-cypher/">Additional Cypher features</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link nav-item-toggle" href="../../appendix/tutorials/">Tutorials and extended examples</a>
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../appendix/tutorials/basic-query-tuning/">Basic query tuning example</a>
+            </li>
+    <li class="nav-item" data-module="ROOT" data-depth="3">
+      <a class="nav-link" href="../../appendix/tutorials/advanced-query-tuning/">Advanced query tuning example</a>
+            </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="2">
+      <a class="nav-link" href="../../appendix/cypher-injection/">Protect against Cypher injection</a>
+            </li>
+</ul>
+    </li>
+</ul>
+    </li>
+    <li class="nav-item" data-module="ROOT" data-depth="0">
+        <ul class="nav-list">
+    <li class="nav-item" data-module="ROOT" data-depth="1">
+      <a class="nav-link" href="../../cheat-sheet/">Cypher Cheat Sheet</a>
+            </li>
+</ul>
+    </li>
+</ul>
+
+  </nav>
+</div>
+        <div class="feedback" style="height: var(--feedback-height);">
+    <div class="header question">
+        <p><strong>Is this page helpful?</strong></p>
+
+        <svg width="22px" height="22px" viewBox="0 0 22 22" role="button" class="no" aria-label="No, this page isn't helpful">
+            <path                 d="M6.25,15.8333333 C6.25,13.7622655 7.92893219,12.0833333 10,12.0833333 C12.0710678,12.0833333 13.75,13.7622655 13.75,15.8333333"
+                ></path>
+            <circle  cx="10" cy="10" r="9.58333333"></circle>
+            <path                 d="M12.5,4.58333333 C12.8934466,4.05873783 13.5109223,3.75 14.1666667,3.75 C14.822411,3.75 15.4398867,4.05873783 15.8333333,4.58333333"
+                ></path>
+            <line x1="4.58333333" y1="7.91666667" x2="7.08333333" y2="7.91666667" ></line>
+            <path                 d="M7.08333333,8.54166667 C6.96827401,8.54166667 6.875,8.44839266 6.875,8.33333333 C6.875,8.21827401 6.96827401,8.125 7.08333333,8.125 C7.19839266,8.125 7.29166667,8.21827401 7.29166667,8.33333333 C7.29166667,8.44839266 7.19839266,8.54166667 7.08333333,8.54166667"
+                ></path>
+            <line x1="12.9166667" y1="7.91666667" x2="15.4166667" y2="7.91666667" ></line>
+            <path                 d="M15.4166667,8.54166667 C15.3016073,8.54166667 15.2083333,8.44839266 15.2083333,8.33333333 C15.2083333,8.21827401 15.3016073,8.125 15.4166667,8.125 C15.531726,8.125 15.625,8.21827401 15.625,8.33333333 C15.625,8.44839266 15.531726,8.54166667 15.4166667,8.54166667"
+                ></path>
+            <path                 d="M4.16666667,4.58333333 C4.5601133,4.05873783 5.17758895,3.75 5.83333333,3.75 C6.48907772,3.75 7.10655337,4.05873783 7.5,4.58333333"
+                ></path>
+        </svg>
+
+        <svg width="22px" height="22px" viewBox="0 0 22 22" role="button" class="yes" aria-label="Yes, this page is helpful">
+            <circle  cx="10" cy="10" r="9.58333333"></circle>
+            <path                 d="M5.41666667,8.125 C5.53172599,8.125 5.625,8.21827401 5.625,8.33333333 C5.625,8.44839266 5.53172599,8.54166667 5.41666667,8.54166667 C5.30160734,8.54166667 5.20833333,8.44839266 5.20833333,8.33333333 C5.20833333,8.21827401 5.30160734,8.125 5.41666667,8.125"
+                ></path>
+            <path                 d="M14.5833333,8.125 C14.468274,8.125 14.375,8.21827401 14.375,8.33333333 C14.375,8.44839266 14.468274,8.54166667 14.5833333,8.54166667 C14.6983927,8.54166667 14.7916667,8.44839266 14.7916667,8.33333333 C14.7916667,8.21827401 14.6983927,8.125 14.5833333,8.125"
+                ></path>
+            <path                 d="M13.2275,12.9166657 C13.4853075,12.9162808 13.7287776,13.035241 13.8869095,13.2388563 C14.0450415,13.4424715 14.1000278,13.7078123 14.0358333,13.9575 C13.562901,15.7999679 11.9021969,17.0882321 10,17.0882321 C8.09780311,17.0882321 6.43709903,15.7999679 5.96416667,13.9575 C5.89997223,13.7078123 5.95495852,13.4424715 6.11309045,13.2388563 C6.27122239,13.035241 6.51469246,12.9162808 6.7725,12.9166657 L13.2275,12.9166657 Z"
+                ></path>
+        </svg>
+    </div>
+
+
+</div>
+    </div>
+  </aside>
+</div>
+<main class="article">
+<div class="toolbar" role="navigation">
+  <div class="toolbar-wrapper">
+    <button class="nav-toggle" aria-label="Toggle Table of Contents"></button>
+    
+    
+
+    
+    <a href="https://neo4j.com/docs" class="home-link" aria-label="Go to docs home page"></a>
+    
+
+
+    <nav class="breadcrumbs" aria-label="breadcrumbs menu">
+  <ul>
+
+    <li><a href="../../introduction/">Cypher Manual</a></li>
+
+    <li><a href="../">
+        Values and types
+    </a></li>
+    <li><a href="./">
+        Property, structural, and constructed values
+    </a></li>
+  </ul>
+</nav>
+        <div class="edit-this-page"><a href="https://github.com/neo4j/docs-cypher/issues/new/?title=Docs%20Feedback%20modules/ROOT/pages/values-and-types/property-structural-constructed.adoc%20(ref:%20cypher-25)&body=%3E%20Do%20not%20include%20confidential%20information,%20personal%20data,%20sensitive%20data,%20or%20other%20regulated%20data.">Raise an issue</a></div>
+    </div>
+</div>
+
+  
+  <div class="content">
+    <div id="skip-to-content"></div>
+<article class="doc">
+<div class="sect-header">
+  <h1 class="page">Property, structural, and constructed values</h1>
+</div>
+
+
+
+
+
+<div id="preamble">
+<div class="sectionbody">
+<div class="paragraph">
+<p>Cypher&reg; provides first class support for a number of data value types.
+These fall into the following three categories: <strong>property</strong>, <strong>structural</strong>, and <strong>constructed</strong>.
+This section will first provide a brief overview of each type, and then go into more detail about the property data type.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="property-types"><a class="anchor" href="#property-types"></a>Property types</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>A property type value is one that can be stored as a node or relationship property.</p>
+</div>
+<div class="paragraph">
+<p>Property types are the most primitive types in Cypher and include the following: <code>BOOLEAN</code>, <code>DATE</code>, <code>DURATION</code>, <code>FLOAT</code>, <code>INTEGER</code>, <code>LIST</code>, <code>LOCAL DATETIME</code>, <code>LOCAL TIME</code>, <code>POINT</code>, <code>STRING</code>, <code>UUID</code>, <code>VECTOR</code>, <code>ZONED DATETIME</code>, and <code>ZONED TIME</code>.</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>Property types can be returned from Cypher queries.</p>
+</li>
+<li>
+<p>Property types can be used as <a href="../../syntax/parameters/" class="xref page">parameters</a>.</p>
+</li>
+<li>
+<p>Property types can be stored as properties.</p>
+</li>
+<li>
+<p>Property types can be constructed with Cypher literals.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>Homogeneous lists of simple types can be stored as properties (with the exeption of <a href="../vector/" class="xref page"><code>VECTOR</code> types</a>, which cannot be stored in lists), although lists in general (see <a href="#constructed-types">Constructed types</a>) cannot be stored as properties.
+Lists stored as properties cannot contain <code>null</code> values.</p>
+</div>
+<div class="paragraph">
+<p>Storing <code>VECTOR</code> type values as properties is supported in the Neo4j Enterprise Edition on <a href="/docs/operations-manual/current/database-internals/store-formats/#store-format-overview"><code>block</code> format</a> or on Aura instances.
+Starting with Neo4j 2026.11, it is also available in Neo4j Community Edition on <code>block</code> format.</p>
+</div>
+<div class="paragraph">
+<p>Cypher also provides pass-through support for byte arrays, which can be stored as property values.
+Byte arrays are supported for performance reasons, since using Cypher&#8217;s generic data type, <code>LIST&lt;INTEGER&gt;</code> (where each <code>INTEGER</code> has a 64-bit representation), would be too costly.
+However, byte arrays are <em>not</em> considered a first class data type by Cypher, so they do not have a literal representation.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="structural-types"><a class="anchor" href="#structural-types"></a>Structural types</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>The following data types are included in the structural types category: <code>NODE</code>, <code>RELATIONSHIP</code>, and <code>PATH</code>.</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>Structural types can be returned from Cypher queries.</p>
+</li>
+<li>
+<p>Structural types cannot be used as <a href="../../syntax/parameters/" class="xref page">parameters</a>.</p>
+</li>
+<li>
+<p>Structural types cannot be stored as properties.</p>
+</li>
+<li>
+<p>Structural types cannot be constructed with Cypher literals.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>The <code>NODE</code> data type includes: id, label(s), and a map of properties.
+Note that labels are not values, but a form of pattern syntax.</p>
+</div>
+<div class="paragraph">
+<p>The <code>RELATIONSHIP</code> data type includes: id, relationship type, a map of properties, start node id, and end node id.</p>
+</div>
+<div class="paragraph">
+<p>The <code>PATH</code> data type is an alternating sequence of nodes and relationships.</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+<div class="paragraph">
+<p>Nodes, relationships, and paths are returned as a result of pattern matching.
+In Neo4j, all relationships have a direction.
+However, you can have the notion of undirected relationships at query time.</p>
+</div>
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="constructed-types"><a class="anchor" href="#constructed-types"></a>Constructed types</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>The following data types are included in the constructed types category: <code>LIST</code> and <code>MAP</code>.</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>Constructed types can be returned from Cypher queries.</p>
+</li>
+<li>
+<p>Constructed types can be used as <a href="../../syntax/parameters/" class="xref page">parameters</a>.</p>
+</li>
+<li>
+<p>Constructed types cannot be stored as properties (with the exception of homogenous lists).</p>
+</li>
+<li>
+<p>Constructed types can be constructed with Cypher literals.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>The <code>LIST</code> data type can be either a homogenous collection of simple values, or a heterogeneous, ordered collection of values, each of which can have any property, structural or constructed type.</p>
+</div>
+<div class="paragraph">
+<p>The <code>MAP</code> data type is a heterogeneous, unordered collection of (<em>Key</em>, <em>Value</em>) pairs, where <em>Key</em> is a literal and  <em>Value</em> can have any property, structural, or constructed type.</p>
+</div>
+<div class="paragraph">
+<p>Constructed type values can also contain <code>null</code>.
+For more details, see <a href="../working-with-null/" class="xref page">working with null</a>.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="types-synonyms"><a class="anchor" href="#types-synonyms"></a>Types and their synonyms</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>The table below shows the types and their syntactic synonyms.</p>
+</div>
+<div class="paragraph">
+<p>These types (and their synonyms) can be used in <a href="../../expressions/predicates/type-predicate-expressions/" class="xref page">type predicate expressions</a> and in <a href="../../schema/constraints/create-constraints/#create-property-type-constraints" class="xref page">property type constraints</a>.
+They are also returned as a <code>STRING</code> value when using the <a href="../../functions/scalar/#functions-valueType" class="xref page">valueType()</a> function.</p>
+</div>
+<div class="paragraph">
+<p>However, not all types can be used in all places.</p>
+</div>
+<table class="tableblock frame-all grid-all stretch synonyms">
+<colgroup>
+<col style="width: 50%;">
+<col style="width: 50%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Type</th>
+<th class="tableblock halign-left valign-top">Synonyms</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>ANY</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>ANY VALUE</code></p>
+</div></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>BOOLEAN</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>BOOL</code></p>
+</div></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>DATE</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>DURATION</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>FLOAT</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>INTEGER</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>INT</code>, <code>SIGNED INTEGER</code></p>
+</div></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>LIST&lt;INNER_TYPE&gt;</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>ARRAY&lt;INNER_TYPE&gt;</code>, <code>INNER_TYPE LIST</code>, <code>INNER_TYPE ARRAY</code></p>
+</div></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>LOCAL DATETIME</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>TIMESTAMP WITHOUT TIME ZONE</code>, <code>TIMESTAMP WITHOUT TIMEZONE</code></p>
+</div></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>LOCAL TIME</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>TIME WITHOUT TIME ZONE</code>, <code>TIME WITHOUT TIMEZONE</code></p>
+</div></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>MAP</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>NODE</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>ANY NODE</code>, <code>VERTEX</code>, <code>ANY VERTEX</code></p>
+</div></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>NOTHING</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>NULL</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>PATH</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>POINT</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>PROPERTY VALUE</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>ANY PROPERTY VALUE</code></p>
+</div></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>RELATIONSHIP</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>ANY RELATIONSHIP</code>, <code>EDGE</code>, <code>ANY EDGE</code></p>
+</div></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>STRING</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>VARCHAR</code></p>
+</div></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>UUID</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>VECTOR&lt;TYPE&gt;(DIMENSION)</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>VECTOR</code>, <code>VECTOR&lt;TYPE&gt;</code>, <code>VECTOR(DIMENSION)</code>, <code>VECTOR(DIMENSION, TYPE)</code></p>
+</div></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>ZONED DATETIME</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>TIMESTAMP WITH TIME ZONE</code>, <code>TIMESTAMP WITH TIMEZONE</code></p>
+</div></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>ZONED TIME</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>TIME WITH TIME ZONE</code>, <code>TIME WITH TIMEZONE</code></p>
+</div></div></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>INNER_TYPE_1 | INNER_TYPE_2&#8230;&#8203;</code></p>
+</div></div></td>
+<td class="tableblock halign-left valign-top"><div class="content"><div class="paragraph">
+<p><code>ANY&lt;INNER_TYPE_1 | INNER_TYPE_2&#8230;&#8203;&gt;</code></p>
+</div></div></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>All Cypher types contain the <code>null</code> value. To make them not nullable, <code>NOT NULL</code> can be appended to the end of the type (e.g. <code>BOOLEAN NOT NULL</code>, <code>LIST&lt;FLOAT NOT NULL&gt;</code>).
+A shorthand syntax equivalent for <code>NOT NULL</code> is to use an exclamation mark <code>!</code> (e.g. <code>INTEGER!</code>, <code>LIST&lt;STRING!&gt;</code>).
+Note that closed dynamic types (<code>INNER_TYPE_1 | INNER_TYPE_2&#8230;&#8203;</code>) cannot be appended with <code>NOT NULL</code>: all inner types must be nullable, or all appended with <code>NOT NULL</code>.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="type-normalization"><a class="anchor" href="#type-normalization"></a>Type normalization</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Cypher runs a normalization algorithm on all input types, simplifying the given type to a deterministic representation for equivalent types.
+Types are simplified to their default name (e.g. <code>BOOL</code> is simplified to <code>BOOLEAN</code>).
+Encompassing types are absorbed (e.g. <code>LIST&lt;BOOLEAN&gt; | LIST&lt;BOOLEAN | INTEGER&gt;</code> is normalized to <code>LIST&lt;BOOLEAN | INTEGER&gt;</code>).
+Types are also <a href="#ordering-of-types">ordered</a>.</p>
+</div>
+<div class="paragraph">
+<p>The type <code>PROPERTY VALUE</code> is expanded to a closed dynamic union of all valid property types, and if all types are represented, then the normalization would simplify to <code>ANY</code>.</p>
+</div>
+<div class="paragraph">
+<p>For example, given the closed dynamic type <code>BOOL | LIST&lt;INT&gt; | BOOLEAN | LIST&lt;FLOAT | INT&gt;</code>, the normalized type would be: <code>BOOLEAN | LIST&lt;INTEGER | FLOAT&gt;</code>.</p>
+</div>
+<div class="paragraph">
+<p>This normalization is run on types used in <a href="../../expressions/predicates/type-predicate-expressions/" class="xref page">type predicate expressions</a>, and in <a href="../../schema/constraints/create-constraints/#create-property-type-constraints" class="xref page">property type constraints</a>.
+Type normalization is also used to ensure the consistency of the output for the <a href="../../functions/scalar/#functions-valueType" class="xref page">valueType()</a> function.</p>
+</div>
+<div class="sect2">
+<h3 id="vector-type-normalization"><a class="anchor" href="#vector-type-normalization"></a>Vector type normalization</h3>
+<div class="paragraph">
+<p>The following rules apply to <a href="../vector/" class="xref page"><code>VECTOR</code></a> normalization:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>A <code>VECTOR</code> type without a defined coordinate type or dimension encompasses all others.</p>
+</li>
+<li>
+<p>A <code>VECTOR</code> type with a defined coordinate type but no dimension encompasses <code>VECTOR</code> types with the same coordinate type and any dimension.</p>
+</li>
+<li>
+<p>A <code>VECTOR</code> with a defined dimension but no coordinate type encompasses <code>VECTOR</code> types with the same dimension and any coordinate type.</p>
+</li>
+<li>
+<p><code>VECTOR</code> types with different coordinate types or dimensions cannot be normalized.</p>
+</li>
+</ul>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<caption class="title"><code>VECTOR</code> type normalization</caption>
+<colgroup>
+<col style="width: 27.2727%;">
+<col style="width: 27.2727%;">
+<col style="width: 45.4546%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Compared types</th>
+<th class="tableblock halign-left valign-top">Normalized Result</th>
+<th class="tableblock halign-left valign-top">Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>VECTOR | VECTOR&lt;FLOAT32&gt;(12345)</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>VECTOR</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>VECTOR</code> is the supertype and encompasses all others.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>VECTOR&lt;FLOAT32&gt; | VECTOR(12345)</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>VECTOR&lt;FLOAT32&gt; | VECTOR(12345)</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Cannot be normalized — one vector lacks a dimension, the other lacks a coordinate type.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>VECTOR&lt;FLOAT32&gt; | VECTOR&lt;FLOAT32&gt;(12345)</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>VECTOR&lt;FLOAT32&gt;</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Same type, the vector without a defined dimension encompasses the other.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>VECTOR(12345) | VECTOR&lt;FLOAT32&gt;(12345)</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>VECTOR(12345)</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Same dimension, the vector without a defined coordinate type encompasses the other.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>VECTOR&lt;FLOAT32&gt; | VECTOR&lt;INTEGER64&gt;</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>VECTOR&lt;FLOAT32&gt; | VECTOR&lt;INTEGER64&gt;</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Cannot be normalized — coordinate types differ.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>VECTOR(1234) | VECTOR(12345)</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>VECTOR(1234) | VECTOR(12345)</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Cannot be normalized — dimensions differ.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>VECTOR&lt;FLOAT32&gt;(1234) | VECTOR&lt;FLOAT64&gt;(1234)</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>VECTOR&lt;FLOAT32&gt;(1234) | VECTOR&lt;FLOAT64&gt;(1234)</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Cannot be normalized — coordinate types differ, even if dimensions match.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="sect2">
+<h3 id="ordering-of-types"><a class="anchor" href="#ordering-of-types"></a>Ordering of types</h3>
+<div class="paragraph">
+<p>The ordering of types is as follows:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>Predefined types</p>
+<div class="ulist">
+<ul>
+<li>
+<p><code>NOTHING</code></p>
+</li>
+<li>
+<p><code>NULL</code></p>
+</li>
+<li>
+<p><code>BOOLEAN</code></p>
+</li>
+<li>
+<p><code>STRING</code></p>
+</li>
+<li>
+<p><code>UUID</code></p>
+</li>
+<li>
+<p><code>INTEGER8</code>*</p>
+</li>
+<li>
+<p><code>INTEGER16</code>*</p>
+</li>
+<li>
+<p><code>INTEGER32</code>*</p>
+</li>
+<li>
+<p><code>INTEGER</code> (<code>INTEGER64</code>)</p>
+</li>
+<li>
+<p><code>FLOAT32</code>*</p>
+</li>
+<li>
+<p><code>FLOAT</code> (<code>FLOAT64</code>)</p>
+</li>
+<li>
+<p><code>DATE</code></p>
+</li>
+<li>
+<p><code>LOCAL TIME</code></p>
+</li>
+<li>
+<p><code>ZONED TIME</code></p>
+</li>
+<li>
+<p><code>LOCAL DATETIME</code></p>
+</li>
+<li>
+<p><code>ZONED DATETIME</code></p>
+</li>
+<li>
+<p><code>DURATION</code></p>
+</li>
+<li>
+<p><code>POINT</code></p>
+</li>
+<li>
+<p><code>NODE</code></p>
+</li>
+<li>
+<p><code>RELATIONSHIP</code></p>
+</li>
+<li>
+<p><code>VECTOR</code> (ordered by coordinate type and dimension)</p>
+</li>
+</ul>
+</div>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>* <em>Vector-only coordinate type.</em></p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>Constructed types</p>
+<div class="ulist">
+<ul>
+<li>
+<p><code>MAP</code></p>
+</li>
+<li>
+<p><code>LIST&lt;INNER_TYPE&gt;</code> (ordered by the inner type)</p>
+</li>
+<li>
+<p><code>PATH</code></p>
+</li>
+</ul>
+</div>
+</li>
+<li>
+<p>Dynamic union types</p>
+<div class="ulist">
+<ul>
+<li>
+<p><code>INNER_TYPE_1 | INNER_TYPE_2&#8230;&#8203;</code> (ordered by specific rules for closed dynamic union type)</p>
+</li>
+<li>
+<p><code>ANY</code></p>
+</li>
+</ul>
+</div>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>Subtypes are always ordered before any enclosing types (e.g. <code>LIST&lt;INTEGER&gt;</code> is ordered before <code>LIST&lt;INTEGER | FLOAT&gt;</code>).
+This also means that the <code>NOT NULL</code> variants of each type comes before the nullable variant.</p>
+</div>
+<div class="paragraph">
+<p>The order between two closed dynamic unions <code>A</code> and <code>B</code> is determined as followed:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>If <code>A</code> has fewer inner types than <code>B</code>, <code>A</code> is ordered first.</p>
+</li>
+<li>
+<p>If <code>A</code> and <code>B</code> have the same number of inner types, they are ordered according to the order of the first inner type that differ (lexicographic order).</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>The resulting order is deterministic.</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_property_type_details"><a class="anchor" href="#_property_type_details"></a>Property type details</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>The below table provides more detailed information about the various property types that Cypher supports.
+Note that Cypher types are implemented using Java, and that below table references Java value constants.</p>
+</div>
+<table class="tableblock frame-all grid-all stretch types">
+<colgroup>
+<col style="width: 28.5714%;">
+<col style="width: 28.5714%;">
+<col style="width: 28.5714%;">
+<col style="width: 14.2858%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Type</th>
+<th class="tableblock halign-left valign-top">Min. value</th>
+<th class="tableblock halign-left valign-top">Max. value</th>
+<th class="tableblock halign-left valign-top">Precision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>BOOLEAN</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>False</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>True</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">-</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>DATE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>-999_999_999-01-01</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>+999_999_999-12-31</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Days</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>DURATION</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>P-292471208677Y-6M-15DT-15H-36M-32S</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>P292471208677Y6M15DT15H36M32.999999999S</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Nanoseconds</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>FLOAT32</code>*</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Float.MIN_VALUE</code> <sup class="footnote">[<a id="_footnoteref_1" class="footnote" href="#_footnotedef_1" title="View footnote.">1</a>]</sup></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Float.MAX_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">32 bit</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>FLOAT</code> (<code>FLOAT64</code>)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Double.MIN_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Double.MAX_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">64 bit</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>INTEGER8</code>*</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Byte.MIN_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Byte.MAX_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">8 bit</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>INTEGER16</code>*</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Short.MIN_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Short.MAX_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">16 bit</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>INTEGER32</code>*</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Integer.MIN_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Integer.MAX_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">32 bit</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>INTEGER</code> (<code>INTEGER64</code>)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Long.MIN_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Long.MAX_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">64 bit</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>LOCAL DATETIME</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>-999_999_999-01-01T00:00:00</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>+999_999_999-12-31T23:59:59.999999999</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Nanoseconds</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>LOCAL TIME</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>00:00:00</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>23:59:59.999999999</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Nanoseconds</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>POINT</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Cartesian</strong>: (<code>-Double.MAX_VALUE</code>, <code>-Double.MAX_VALUE</code>)</p>
+<p class="tableblock"><strong>Cartesian_3D</strong>: (<code>-Double.MAX_VALUE</code>, <code>-Double.MAX_VALUE</code>, <code>-Double.MAX_VALUE</code>)</p>
+<p class="tableblock"><strong>WGS_84</strong>: (<code>-180</code>, <code>-90</code>)</p>
+<p class="tableblock"><strong>WGS_84_3D</strong>: (<code>-180</code>, <code>-90</code>, <code>-Double.MAX_VALUE</code>)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Cartesian</strong>: (<code>Double.MAX_VALUE</code>, <code>Double.MAX_VALUE</code>)</p>
+<p class="tableblock"><strong>Cartesian_3D</strong>: (<code>Double.MAX_VALUE</code>, <code>Double.MAX_VALUE</code>, <code>Double.MAX_VALUE</code>)</p>
+<p class="tableblock"><strong>WGS_84</strong>: (<code>180</code>, <code>90</code>)</p>
+<p class="tableblock"><strong>WGS_84_3D</strong>: (<code>180</code>, <code>90</code>, <code>Double.MAX_VALUE</code>)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The precision of each coordinate of the <code>POINT</code> is 64 bit as they are floats.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>STRING</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">-</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">-</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">-</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>VECTOR&lt;TYPE&gt;(DIMENSION)</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Minimum of the coordinate type at the given dimension.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Maximum of the coordinate type at the given dimension.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Precision of the coordinate type.</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>UUID</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>uuid(Long.MIN_VALUE, Long.MIN_VALUE)</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>uuid(Long.MAX_VALUE, Long.MAX_VALUE)</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">128 bit (a <code>UUID</code> value is comprised of two 64 bit components; the least and most significant bit).</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>ZONED DATETIME</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>-999_999_999-01-01T00:00:00+18:00</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>+999_999_999-12-31T23:59:59.999999999-18:00</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Nanoseconds</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>ZONED TIME</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>00:00:00+18:00</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>23:59:59.999999999-18:00</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Nanoseconds</p></td>
+</tr>
+</tbody>
+<tfoot><tr><td class="tableblock footnote-cell" colspan="4"><div class="footnote" id="_footnotedef_1">
+<a href="#_footnoteref_1">1</a>. For both <code>FLOAT32</code> and <code>FLOAT64</code>, the minimum value represents the minimum positive value, i.e. the closest value to zero. Negative values are also possible.
+</div></td></tr></tfoot></table>
+<div class="paragraph">
+<p>* <em>Vector-only coordinate type.</em></p>
+</div>
+<div class="sect2">
+<h3 id="_java_value_details"><a class="anchor" href="#_java_value_details"></a>Java value details</h3>
+<table class="tableblock frame-all grid-all values" style="width: 75%;">
+<colgroup>
+<col style="width: 25%;">
+<col style="width: 75%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Name</th>
+<th class="tableblock halign-left valign-top">Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Byte.MAX_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">127</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Byte.MIX_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">-128</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Double.MAX_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">1.7976931348623157e+308</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Double.MIN_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">4.9e-324</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Float.MAX_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">3.4028235E38</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Float.MIN_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">1.4E-45</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Integer.MAX_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">2147483647</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Integer.MIN_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">-2147483648</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Long.MAX_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">2^63-1</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>Long.MIN_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">-2^63</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>SHORT.MAX_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">32767</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>SHORT.MIN_VALUE</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">-32768</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+
+<nav class="pagination" aria-label="pagination links">
+  <span class="prev"><a href="../" aria-label="Previous: Values and types">Values and types</a></span>
+
+  <span class="next"><a href="../boolean-numeric-string/" aria-label="Next: Boolean, numeric, and string literals">Boolean, numeric, and string literals</a></span>
+</nav>
+</article>
+    <aside class="toc sidebar" data-title="Contents"
+  data-levels="2">
+  <div class="toc-menu">
+    <div class="toc-menu-placeholder"></div>
+      </div>
+  </aside>  </div>
+  
+</main>
+</div>
+<footer class="footer">
+  <div class="wrapper">
+
+  <div class="column logo">
+    <div class="logo-footer"></div>
+  </div>
+
+  <div class="column links">
+    <h2>Products</h2>
+    <ul>
+      <li><a rel="noopener" href="https://neo4j.com/product/neo4j-graph-database/">Neo4j Graph Database</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/cloud/platform/aura-graph-database/">Neo4j AuraDB</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/product/graph-data-science/">Neo4j Graph Data Science</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/deployment-center/">Deployment Center</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/professional-services/">Professional Services</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/pricing/">Pricing</a></li>
+    </ul>
+  </div>
+
+  <div class="column links">
+    <h2>Developers</h2>
+    <ul>
+      <li><a rel="noopener" href="https://neo4j.com/developer/">Developer Home</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/docs/">Documentation</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/deployment-center/">Deployment Center</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/developer-blog/">Developer Blog</a></li>
+      <li><a rel="noopener" href="https://community.neo4j.com/">Community</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/events/">Virtual Events</a></li>
+      <li><a rel="noopener" href="https://graphacademy.neo4j.com/">GraphAcademy</a></li>
+    </ul>
+  </div>
+
+  <div class="column links">
+    <h2>Learn</h2>
+    <ul>
+      <li><a rel="noopener" href="https://neo4j.com/resources/">Resource Library</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/blog/">Neo4j Blog</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/graphacademy/">GraphAcademy</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/research/">Research Center</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/case-studies/">Case Studies</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/events/">Events Calendar</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/nodes/">NODES 2026</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/webinars/">Webinars</a></li>
+    </ul>
+  </div>
+
+  <div class="column links">
+    <h2>Company</h2>
+    <ul>
+      <li><a rel="noopener" href="https://neo4j.com/company/">About Us</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/news/">Newsroom</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/awards/">Awards and Honors</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/careers/">Careers</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/culture/">Culture</a></li>
+      <li><a rel="noopener" href="https://neo4j.com/leadership/">Leadership</a></li>
+      <li><a rel="noopener" href="https://support.neo4j.com/support/s/">Support</a></li>
+    </ul>
+  </div>
+
+  <div class="column links">
+    <h2>Social Networks</h2>
+    <ul class="social">
+      <li>
+        <a rel="noopener noreferrer" href="https://www.linkedin.com/company/neo4j/" target="_blank" aria-label="LinkedIn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"></path></svg>
+        </a>
+      </li>
+      <li>
+        <a rel="noopener noreferrer" href="https://x.com/neo4j" target="_blank" aria-label="X">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24h-6.66l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"></path></svg>
+        </a>
+      </li>
+      <li>
+        <a rel="noopener noreferrer" href="https://www.youtube.com/neo4j" target="_blank" aria-label="YouTube">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"></path></svg>
+        </a>
+      </li>
+    </ul>
+  </div>
+
+    <div class="column copyright">
+    <p>© <span id="footer-copyright-year">2026</span> Neo4j, Inc.
+      <a href="https://neo4j.com/terms/">Terms</a> | <a href="https://neo4j.com/privacy-policy/">Privacy Policy</a> | <a href="https://neo4j.com/docs/sitemap_index.xml">Sitemap</a></p>
+    <p>Neo4j<sup>®</sup>, Neo Technology<sup>®</sup>, Cypher<sup>®</sup>, Neo4j<sup>®</sup> Bloom<sup>™</sup>, Neo4j<sup>®</sup> AuraDB<sup>℠</sup> and
+      Neo4j<sup>®</sup> AuraDS<sup>℠</sup> are registered trademarks
+      of Neo4j, Inc. All other marks are owned by their respective companies.</p>
+  </div>
+
+
+</div>
+</footer>
+
+  <script src="../../../../assets/js/vendor/auth0.js"></script>
+  <script src="../../../../assets/js/site.js"></script>
+  <script async src="../../../../assets/js/vendor/highlight.js"></script>
+  <script async src="../../../../assets/js/vendor/image-zoom.js"></script>
+
+
+<div id="docs_chatbot" class="ndl-theme"></div>
+<script type="module" crossorigin src="https://neo4j.com/docs/assets/chatbot/index.js"></script>
+
+<div id="neo4j-algolia-search-v2"></div>
+<script src="https://neo4j.com/wp-content/themes/neo4jweb/assets/neo4j-react-modules-assets/search-preact/chunkless/bundle.js"></script>
+<script src="https://neo4j.com/wp-content/themes/neo4jweb/assets/neo4j-react-modules-assets/search-preact/chunkless/polyfill.js"></script>
+<script>window.algoliaSearchOptions = {indexName: "docs",placeholder: "Search Documentation",template: "docs"}</script>
+  <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6a0ae1a0f872abe',t:'MTc5NzI4NzcwOQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6a0ae1a0f872abe',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"38c1ec36151c4657b7aefc222e448c90","spa":2}' crossorigin="anonymous"></script>
+</body>
+</html>

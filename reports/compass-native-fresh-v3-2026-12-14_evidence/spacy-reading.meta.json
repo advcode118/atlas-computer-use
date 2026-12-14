@@ -1,0 +1,37 @@
+{
+  "task_id": "spacy-reading",
+  "url": "https://spacy.io/usage/linguistic-features",
+  "response_url": "https://spacy.io/usage/linguistic-features",
+  "final_url": "https://spacy.io/usage/linguistic-features",
+  "http_status": 200,
+  "mime": "text/html",
+  "redirected": false,
+  "document_sha256": "c5473ab927d408da0c8f2a23bd8fe5465f29634c9a0704c04b8dd2af3a12c135",
+  "headers": {
+    "accept-ranges": "bytes",
+    "age": "15694",
+    "cache-control": "public,max-age=0,must-revalidate",
+    "cache-status": "\"Netlify Edge\"; hit; ttl=31520306",
+    "content-encoding": "br",
+    "content-length": "63419",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Mon, 14 Dec 2026 22:35:00 GMT",
+    "etag": "W/\"a0aa202c934af4955b2d747d5b03b78d-ssl\"",
+    "server": "Netlify",
+    "strict-transport-security": "max-age=31536000",
+    "vary": "Accept-Encoding",
+    "x-nf-request-id": "01M9VB3ST1W2EZBZMSSZH7N9QJ"
+  },
+  "stylesheets": [
+    {
+      "url": "https://spacy.io/_next/static/css/9d58b6a69bc324cf.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://spacy.io/_next/static/css/bce6167518123034.css",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

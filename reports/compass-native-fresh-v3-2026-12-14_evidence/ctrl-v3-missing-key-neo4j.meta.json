@@ -1,0 +1,60 @@
+{
+  "task_id": "ctrl-v3-missing-key-neo4j",
+  "url": "https://neo4j.com/docs/cypher-manual/current/values-and-types/property-structural-constructed/",
+  "response_url": "https://neo4j.com/docs/cypher-manual/current/values-and-types/property-structural-constructed/",
+  "final_url": "https://neo4j.com/docs/cypher-manual/current/values-and-types/property-structural-constructed/",
+  "http_status": 200,
+  "mime": "text/html",
+  "redirected": false,
+  "document_sha256": "0da934f2b7f1437d9e854e7fad20f9680f6e1203106c52e9fefa6951e1a6d943",
+  "headers": {
+    "age": "199",
+    "alt-svc": "h3=\":443\"; ma=86400",
+    "cf-cache-status": "DYNAMIC",
+    "cf-ray": "a6a0ae1a0f872abe-LHR",
+    "content-encoding": "gzip",
+    "content-security-policy": "frame-ancestors 'self' https://*.saleshood.com;",
+    "content-type": "text/html",
+    "date": "Mon, 14 Dec 2026 22:35:09 GMT",
+    "last-modified": "Wed, 09 Dec 2026 09:13:06 GMT",
+    "link": "<https://neo4j.com/>; rel=shortlink, </llms.txt>; rel=\"llms-txt\", </llms-full.txt>; rel=\"llms-full-txt\", </docs/>; rel=\"service-doc\", </.well-known/api-catalog>; rel=\"api-catalog\", </.well-known/mcp/server-card.json>; rel=\"mcp-server-card\"; type=\"application/json\", </.well-known/agent-skills/index.json>; rel=\"agent-skills\"; type=\"application/json\"",
+    "server": "cloudflare",
+    "server-timing": "cfCacheStatus;desc=\"DYNAMIC\"\ncfEdge;dur=8,cfOrigin;dur=5",
+    "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
+    "vary": "Accept-Encoding",
+    "via": "1.1 ad2da6baa7ae21428692e5120c4b63b6.cloudfront.net (CloudFront)",
+    "x-amz-cf-id": "gUTqYf6IQGOPPZbiLu2PvGOXC9opnss3AiJ_WvZmg9K0tdmWhYLvQg==",
+    "x-amz-cf-pop": "LHR3-P3",
+    "x-amz-version-id": "4gX84q0C1qjVJX.WRf2hVge1e3XO5yln",
+    "x-cache": "Hit from cloudfront",
+    "x-content-type-options": "nosniff",
+    "x-llms-txt": "/llms.txt"
+  },
+  "stylesheets": [
+    {
+      "url": "https://neo4j.com/wp-content/themes/neo4jweb/assets/neo4j-react-modules-assets/search-preact/chunkless/bundle.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://neo4j.com/wp-content/themes/neo4jweb/assets/neo4j-react-modules-assets/search-preact/chunkless/utilities.min.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://neo4j.com/docs/assets/chatbot/index.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://neo4j.com/docs/assets/css/site.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://fonts.googleapis.com/css2?family=Public+Sans:wght@300;400;500;600;700&display=swap",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

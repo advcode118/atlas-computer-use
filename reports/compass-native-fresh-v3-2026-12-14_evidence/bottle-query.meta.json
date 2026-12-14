@@ -1,0 +1,36 @@
+{
+  "task_id": "bottle-query",
+  "url": "https://bottlepy.org/docs/dev/tutorial.html",
+  "response_url": "https://bottlepy.org/docs/dev/tutorial.html",
+  "final_url": "https://bottlepy.org/docs/dev/tutorial.html",
+  "http_status": 200,
+  "mime": "text/html",
+  "redirected": false,
+  "document_sha256": "dbf4ffdfa0ae14082fa8a65dcbad892dc2d99f38751bdf91a3a7ae469c8caac0",
+  "headers": {
+    "accept-ranges": "bytes",
+    "content-length": "114414",
+    "content-type": "text/html",
+    "date": "Mon, 14 Dec 2026 22:34:45 GMT",
+    "etag": "\"6ad4d486-1beee\"",
+    "last-modified": "Sun, 18 Oct 2026 14:15:34 GMT",
+    "server": "nginx"
+  },
+  "stylesheets": [
+    {
+      "url": "https://bottlepy.org/docs/dev/_static/pygments.css?v=03e43079",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://bottlepy.org/docs/dev/_static/bottle.css?v=ad6b7046",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://bottlepy.org/docs/dev/_static/basic.css",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

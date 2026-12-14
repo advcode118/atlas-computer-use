@@ -1,0 +1,31 @@
+{
+  "task_id": "hsqldb-double",
+  "url": "https://hsqldb.org/doc/2.0/guide/sqlgeneral-chapt.html",
+  "response_url": "https://hsqldb.org/doc/2.0/guide/sqlgeneral-chapt.html",
+  "final_url": "https://hsqldb.org/doc/2.0/guide/sqlgeneral-chapt.html",
+  "http_status": 200,
+  "mime": "text/html",
+  "redirected": false,
+  "document_sha256": "5585d108828cfb863e0bb40c170617d609c16d36c410f4296beb3a96b5916ae7",
+  "headers": {
+    "accept-ranges": "bytes",
+    "connection": "Keep-Alive",
+    "content-encoding": "gzip",
+    "content-length": "30461",
+    "content-type": "text/html",
+    "date": "Mon, 14 Dec 2026 22:34:47 GMT",
+    "etag": "\"c4e0028-1d429-6253e009cdff5\"",
+    "keep-alive": "timeout=1, max=50",
+    "last-modified": "Thu, 24 Oct 2024 19:28:08 GMT",
+    "server": "Apache",
+    "vary": "Accept-Encoding,User-Agent",
+    "x-content-type-options": "nosniff"
+  },
+  "stylesheets": [
+    {
+      "url": "https://hsqldb.org/doc/2.0/docbook.css",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

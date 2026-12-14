@@ -19,3 +19,6 @@ atlas/eval/compass_heldout_v10/compass_heldout_v10.json -text
 atlas/eval/compass_heldout_v10/heldout_grader.py -text
 atlas/eval/compass_heldout_v10/compass_heldout_v10.sha256 -text
 atlas/eval/compass_heldout_v10/authoring/* -text
+atlas/eval/fresh_native_panel_v3.json -text
+reports/compass-native-fresh-v3-2026-12-14.json -text
+reports/compass-native-fresh-v3-2026-12-14_evidence/* -text
