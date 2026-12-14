@@ -23,14 +23,15 @@ from .connector import _blocked_url
 from .connector_server import RateLimiter, _http
 from .discovery import ChooseLink, DiscoveryVisit, public_link
 from .journey_client import NavigationRouter
-from .journeys import DynamicPage, Journey, PublicVisit, RouteGoal, Visit, trace_route, walk
-from .layout_store import SharedPath
+from .journeys import DynamicPage, Journey, PublicVisit, RouteGoal, Visit, trace_route, walk, walk_lookup_route
+from .layout_store import LookupMethod, SharedPath, headers_schema_hash
+from .native_lookup import TableBinding, native_lookup
 from .pageweb import BrowserThread
 from .private_traces import PrivateTraces
 from .rendered_table import open_table_page
 from .safety import external_commit_intent
 from .table_evidence import lookup_table, verified_headers
-from .table_query import parse_table_query
+from .table_query import TableQuery, parse_table_query, parse_unanchored_table_query
 from .volatility import table_drift, volatility
 from .workflows import Workflow
 
@@ -48,6 +49,13 @@ class LayoutMemory(Protocol):
     def lookup(self, url: str, field: str) -> tuple[str, ...] | None: ...
     def learn(self, url: str, field: str, headers: tuple[str, ...]) -> None: ...
     def record_check(self, url: str, field: str, headers: tuple[str, ...], ok: bool) -> None: ...
+    def lookup_method(self, start_url: str, field: str, key: str | None = None) -> LookupMethod | None: ...
+    def remember_lookup_method(
+        self, start_url: str, key_label: str, field_label: str, route_marks: tuple[str, ...],
+        headers: tuple[str, ...], *, prior_marks: tuple[str, ...] | None = None,
+        prior_schema_hash: str | None = None, prior_generation: int | None = None,
+    ) -> bool: ...
+    def record_lookup_method_check(self, start_url: str, method: LookupMethod, ok: bool) -> str: ...
     def site_map(self, url: str) -> dict: ...
     def close(self) -> None: ...
 
@@ -79,6 +87,55 @@ class Guide:
     ancestors: tuple[frozenset[str], ...] = ()
 
 
+@dataclass(frozen=True)
+class _LookupGuide:
+    start_url: str
+    field: str
+    key: str
+    value: str
+    raw_task: str
+    prior: LookupMethod | None
+    options: dict[str, tuple[str, ...]]
+    expires: float
+    repaired: bool = False
+
+
+_TRANSIENT_LOOKUP_REASONS = frozenset({
+    "no_matching_row",
+    "deadline_exceeded",
+    "fetch_or_redirect_failed",
+    "empty_document_capture",
+    "document_not_ready",
+    "stylesheet_load_failed",
+    "unstable_dom",
+})
+
+
+def _is_transient_lookup_reason(reason: str | None) -> bool:
+    if not reason:
+        return True
+    return reason in _TRANSIENT_LOOKUP_REASONS or reason.startswith(("transport_error:", "verifier_error:"))
+
+
+def _binding_evidence(binding: TableBinding) -> dict[str, Any]:
+    return {
+        "url": binding.url,
+        "source": "chromium-native-lookup",
+        "structure": binding.structure,
+        "table_index": binding.table_index,
+        "headers": list(binding.headers),
+        "key_column": binding.key_label,
+        "field_column": binding.field_label,
+        "row_index": binding.row_index,
+        "key_value": binding.key_value,
+        "displayed": binding.answer,
+        "ax_verified": binding.ax_verified,
+        "visibility_verified": binding.visibility_verified,
+        "stability_verified": binding.stability_verified,
+        "captured_at": binding.captured_at,
+    }
+
+
 class VerifiedTools:
     """One instance per authorized tenant. Public hints never become private guide state."""
 
@@ -87,13 +144,17 @@ class VerifiedTools:
                  navigation: dict[str, tuple[str, ...]] | None = None,
                  journeys: dict[str, Journey] | None = None, learn_journeys: bool = False,
                  dynamic_pages: dict[str, DynamicPage] | None = None, workflows: tuple[Workflow, ...] = (),
-                 discovery_roots: frozenset[str] = frozenset(), background_learning: bool = False):
+                 discovery_roots: frozenset[str] = frozenset(), background_learning: bool = False,
+                 native_lookup_opt_in: bool = False):
         self.layouts, self.traces = layouts, traces
         self.urls, self.ttl_s = urls, ttl_s
         self.replay = table_evidence.RENDERED_PROOF_APPROVED and replay
         self.allow_local = allow_local
         self.journeys = journeys or {}
         self.learn_journeys = learn_journeys
+        if native_lookup_opt_in and not learn_journeys:
+            raise ValueError("Native lookup integration requires journey learning")
+        self.native_lookup_opt_in = bool(native_lookup_opt_in)
         if discovery_roots and (not learn_journeys or any(
                 root not in urls or not root.endswith("/") or not public_link(root, root)
                 for root in discovery_roots)):
@@ -107,7 +168,7 @@ class VerifiedTools:
         self._local_router = NavigationRouter(urls)
         self.dynamic_pages = dynamic_pages or {}
         self.workflows = {w.goals[0].key: w for w in workflows}
-        self.guides: dict[str, Guide] = {}
+        self.guides: dict[str, Guide | _LookupGuide] = {}
         self.navigation = {url: labels for url, labels in (navigation or {}).items()
                            if self._allowed(url) and volatility(url) != "high"}
         self.sessions: dict[str, tuple[str, float, str]] = {}
@@ -211,7 +272,9 @@ class VerifiedTools:
 
     def run(self, task: str, start_url: str) -> dict[str, Any]:
         """Find an approved package release, documentation, product or explicit page heading.
-        Returns fresh untrusted observations, not answers. On choose use follow_link; on unsure browse normally.
+        Returns fresh untrusted observations by default, or verified table-lookup answers with
+        live evidence only when explicitly enabled via ``native_lookup_opt_in=True``.
+        On choose use follow_link; on unsure browse normally.
         """
         return self._run(task, start_url)
 
@@ -371,6 +434,27 @@ class VerifiedTools:
     def _run(self, task: str, start_url: str, *, local: PublicVisit | None = None) -> dict:
         if not self.learn_journeys or not self._allowed(start_url) or volatility(start_url) == "high":
             return unsure("Need an approved, stable start page.")
+        if self.native_lookup_opt_in and local is None:
+            if external_commit_intent(task):
+                return unsure("Expected a read-only navigation request.")
+            anchored = parse_table_query(task, allow_quoted_literals=True)
+            if anchored is not None:
+                if anchored.url != start_url:
+                    return unsure("Expected the original read-only lookup URL.")
+                return self._run_native_lookup(
+                    start_url, field=anchored.field, key=anchored.key, value=anchored.value,
+                    raw_task=task, allow_navigation=False,
+                )
+            unanchored = (
+                parse_unanchored_table_query(task, allow_quoted_literals=True)
+                if task_intent(task, start_url) is None
+                else None
+            )
+            if unanchored is not None:
+                return self._run_native_lookup(
+                    start_url, field=unanchored.field, key=unanchored.key, value=unanchored.value,
+                    raw_task=task, allow_navigation=True,
+                )
         bound = resolve_task(task, start_url, self.urls)
         if bound is None:
             return unsure("No unique approved destination for this read-only task.")
@@ -404,6 +488,350 @@ class VerifiedTools:
         prior = self.layouts.learned_path(route.key)
         return self._guide(route, prior, prior or (), script_first=script_first and prior is None)
 
+    def _run_native_lookup(
+        self,
+        start_url: str,
+        *,
+        field: str,
+        key: str | None,
+        value: str,
+        raw_task: str,
+        allow_navigation: bool,
+    ) -> dict[str, Any]:
+        started = time.monotonic()
+        prior = self.layouts.lookup_method(start_url, field, key)
+        if prior is not None:
+            if not allow_navigation and prior.route_marks:
+                prior = None
+            elif (key is not None and key != prior.key_label) or field != prior.field_label:
+                return unsure("Saved lookup method uses a different key or field.")
+        if prior is not None:
+            return self._replay_native_lookup(start_url, prior, value, raw_task, started)
+        if key is None:
+            return unsure("No current lookup method; specify the key column on first visit.")
+        return self._guide_native_lookup(
+            start_url, field=field, key=key, value=value, raw_task=raw_task,
+            prior=None, marks=(), allow_navigation=allow_navigation, started=started,
+        )
+
+    def _replay_native_lookup(
+        self,
+        start_url: str,
+        prior: LookupMethod,
+        value: str,
+        raw_task: str,
+        started: float,
+    ) -> dict[str, Any]:
+        if prior.route_marks:
+            visit = walk_lookup_route(
+                start_url, prior.route_marks, self.urls,
+                allow_local=self.allow_local, dynamic=self.dynamic_pages,
+                verify_destination_links=False,
+            )
+            if visit is None:
+                return unsure("Saved lookup route unavailable.")
+            if visit.changed is not None:
+                return self._offer_lookup_choices(
+                    start_url, field=prior.field_label, key=prior.key_label, value=value,
+                    raw_task=raw_task, prior=prior, marks=prior.route_marks,
+                    menu_url=visit.url, choices=visit.links, changed=visit.changed,
+                    navigation="confirm_change", repaired=False,
+                )
+            if visit.mismatch:
+                check_state = self.layouts.record_lookup_method_check(start_url, prior, False)
+                if check_state == "retired":
+                    return {**unsure("Repeated landmark mismatch. Learn again on a new visit."), "navigation": "retired"}
+                return unsure("Saved route no longer matches.")
+            dest_url = visit.url
+        else:
+            dest_url = start_url
+        if not self._allowed(dest_url) or volatility(dest_url) == "high":
+            return unsure("Destination is not an approved stable URL.")
+        tq = TableQuery(url=dest_url, field=prior.field_label, key=prior.key_label, value=value)
+        res = native_lookup(
+            raw_task,
+            parsed_query=tq,
+            allowed_urls=self.urls,
+            allow_local=self.allow_local,
+            allow_ranked_list=False,
+            allow_volatile_one_shot=False,
+        )
+        elapsed_ms = round((time.monotonic() - started) * 1000)
+        if res.status != "answer" or not isinstance(res.binding, TableBinding) or not res.binding.reusable:
+            if not _is_transient_lookup_reason(res.reason):
+                check_state = self.layouts.record_lookup_method_check(start_url, prior, False)
+                trace = self.traces.record(status="unsure", reused=True, elapsed_ms=elapsed_ms)
+                if check_state == "retired":
+                    return {**unsure("Saved table layout retired after repeated drift."),
+                            "navigation": "retired", "trace_id": trace}
+                return {**unsure(f"Live verification refused ({res.reason})."), "trace_id": trace}
+            trace = self.traces.record(status="unsure", reused=True, elapsed_ms=elapsed_ms)
+            return {**unsure(f"Live verification refused ({res.reason})."), "trace_id": trace}
+        binding = res.binding
+        if (headers_schema_hash(binding.headers) != prior.schema_hash
+                or len(binding.headers) != prior.header_count
+                or binding.key_column != prior.key_column
+                or binding.field_column != prior.field_column
+                or binding.key_label != prior.key_label
+                or binding.field_label != prior.field_label):
+            check_state = self.layouts.record_lookup_method_check(start_url, prior, False)
+            trace = self.traces.record(status="unsure", reused=True, elapsed_ms=elapsed_ms)
+            if check_state == "retired":
+                return {**unsure("Saved table layout retired after repeated drift."),
+                        "navigation": "retired", "trace_id": trace}
+            return {**unsure("Saved table layout changed; verify on a fresh visit."), "trace_id": trace}
+        check_state = self.layouts.record_lookup_method_check(start_url, prior, True)
+        if check_state != "applied":
+            trace = self.traces.record(status="unsure", reused=True, elapsed_ms=elapsed_ms)
+            return {**unsure("Saved lookup method changed during verification."), "trace_id": trace}
+        trace = self.traces.record(status="answer", reused=True, elapsed_ms=elapsed_ms)
+        self.answers += 1
+        return {
+            "status": "answer",
+            "answer": binding.answer,
+            "reused_method": True,
+            "reused_answer": False,
+            "navigation": "matched",
+            "steps": len(prior.route_marks) + 1,
+            "trace_id": trace,
+            "evidence": _binding_evidence(binding),
+        }
+
+    def _offer_lookup_choices(
+        self,
+        start_url: str,
+        *,
+        field: str,
+        key: str,
+        value: str,
+        raw_task: str,
+        prior: LookupMethod | None,
+        marks: tuple[str, ...],
+        menu_url: str,
+        choices: tuple,
+        changed: int | None,
+        navigation: str,
+        repaired: bool,
+    ) -> dict[str, Any]:
+        if not choices or len(self.guides) >= 16:
+            return unsure("No available navigation choices.")
+        options: dict[str, tuple[str, ...]] = {}
+        links = []
+        familiar = self.layouts.familiar_links(marks) if prior is None and len(choices) <= 2 else set()
+        step_index = changed if changed is not None else len(marks)
+        for link in choices:
+            ref = secrets.token_urlsafe(12)
+            options[ref] = (*marks[:step_index], link.mark, *marks[step_index + 1:])
+            links.append({
+                "ref": ref,
+                "role": "link",
+                "label": link.label,
+                "url": link.url,
+                "familiar": link.mark in familiar,
+            })
+        sid = secrets.token_urlsafe(24)
+        self.guides[sid] = _LookupGuide(
+            start_url=start_url,
+            field=field,
+            key=key,
+            value=value,
+            raw_task=raw_task,
+            prior=prior,
+            options=options,
+            expires=time.monotonic() + self.ttl_s,
+            repaired=repaired,
+        )
+        return {
+            "status": "choose",
+            "journey_id": sid,
+            "url": menu_url,
+            "links": links,
+            "navigation": navigation,
+        }
+
+    def _guide_native_lookup(
+        self,
+        start_url: str,
+        *,
+        field: str,
+        key: str,
+        value: str,
+        raw_task: str,
+        prior: LookupMethod | None,
+        marks: tuple[str, ...],
+        allow_navigation: bool = True,
+        previous: _LookupGuide | None = None,
+        backup: str | None = None,
+        started: float | None = None,
+    ) -> dict[str, Any]:
+        began = started if started is not None else time.monotonic()
+        repaired = previous is not None and previous.repaired
+        siblings = bool(previous and not repaired and prior is None and len(previous.options) > 1)
+        if not marks:
+            visit = walk_lookup_route(
+                start_url, (), self.urls,
+                allow_local=self.allow_local, dynamic=self.dynamic_pages,
+                verify_destination_links=True,
+            )
+            if visit is None:
+                return unsure("Start page unavailable.")
+            if visit.has_table:
+                res = native_lookup(
+                    raw_task,
+                    parsed_query=TableQuery(url=start_url, field=field, key=key, value=value),
+                    allowed_urls=self.urls,
+                    allow_local=self.allow_local,
+                    allow_ranked_list=False,
+                    allow_volatile_one_shot=False,
+                )
+                if res.status == "answer" and isinstance(res.binding, TableBinding) and res.binding.reusable:
+                    return self._finalize_learned_lookup(start_url, (), res.binding, prior=None, began=began)
+                if res.reason == "personalized_page" or not allow_navigation:
+                    trace = self.traces.record(status="unsure", reused=False,
+                                               elapsed_ms=round((time.monotonic() - began) * 1000))
+                    return {**unsure(f"Live verification refused ({res.reason})."), "trace_id": trace}
+            if not allow_navigation:
+                trace = self.traces.record(status="unsure", reused=False,
+                                           elapsed_ms=round((time.monotonic() - began) * 1000))
+                return {**unsure("No verified table on the requested URL."), "trace_id": trace}
+            return self._offer_lookup_choices(
+                start_url, field=field, key=key, value=value, raw_task=raw_task,
+                prior=None, marks=(), menu_url=visit.url, choices=visit.links,
+                changed=None, navigation="learning", repaired=False,
+            )
+
+        visit = walk_lookup_route(
+            start_url, marks, self.urls,
+            allow_local=self.allow_local, dynamic=self.dynamic_pages,
+            siblings=siblings, verify_destination_links=False,
+        )
+        if visit is None or visit.mismatch or visit.changed is not None:
+            return unsure("Journey landmarks unavailable or changed.")
+        dest_url = visit.url
+        res = native_lookup(
+            raw_task,
+            parsed_query=TableQuery(url=dest_url, field=field, key=key, value=value),
+            allowed_urls=self.urls,
+            allow_local=self.allow_local,
+            allow_ranked_list=False,
+            allow_volatile_one_shot=False,
+        )
+        if res.status == "answer" and isinstance(res.binding, TableBinding) and res.binding.reusable:
+            return self._finalize_learned_lookup(start_url, marks, res.binding, prior=prior, began=began)
+
+        if prior is not None:
+            trace = self.traces.record(status="unsure", reused=True,
+                                       elapsed_ms=round((time.monotonic() - began) * 1000))
+            return {**unsure("Changed route could not be confirmed."), "trace_id": trace}
+
+        # On a page with no matching table, allow continuing down an intermediate
+        # menu or recovering from a dead end via backup / try_alternative.
+        if res.reason in ("no_tables_on_page", "no_matching_table"):
+            expanded = walk_lookup_route(
+                start_url, marks, self.urls,
+                allow_local=self.allow_local, dynamic=self.dynamic_pages,
+                siblings=siblings, verify_destination_links=True,
+            )
+            if expanded is None or expanded.mismatch:
+                return unsure("Journey landmarks unavailable or changed.")
+            if expanded.links:
+                return self._offer_lookup_choices(
+                    start_url, field=field, key=key, value=value, raw_task=raw_task,
+                    prior=None, marks=marks, menu_url=expanded.url, choices=expanded.links,
+                    changed=None, navigation="learning", repaired=repaired,
+                )
+            if backup and not repaired and expanded.parent:
+                if any(link.mark == backup and link.url != expanded.url for link in expanded.parent):
+                    alt_marks = (*marks[:-1], backup)
+                    alt_visit = walk_lookup_route(
+                        start_url, alt_marks, self.urls,
+                        allow_local=self.allow_local, dynamic=self.dynamic_pages,
+                        verify_destination_links=False,
+                    )
+                    if alt_visit and not alt_visit.mismatch and alt_visit.changed is None:
+                        alt_res = native_lookup(
+                            raw_task,
+                            parsed_query=TableQuery(url=alt_visit.url, field=field, key=key, value=value),
+                            allowed_urls=self.urls,
+                            allow_local=self.allow_local,
+                            allow_ranked_list=False,
+                            allow_volatile_one_shot=False,
+                        )
+                        if (alt_res.status == "answer" and isinstance(alt_res.binding, TableBinding)
+                                and alt_res.binding.reusable):
+                            return self._finalize_learned_lookup(
+                                start_url, alt_marks, alt_res.binding, prior=None, began=began,
+                            )
+            if not repaired and expanded.parent:
+                offered = {path[-1] for path in previous.options.values()} if previous else None
+                alt_choices = tuple(
+                    link for link in expanded.parent
+                    if link.url != expanded.url and (offered is None or link.mark in offered)
+                )
+                if alt_choices:
+                    return self._offer_lookup_choices(
+                        start_url, field=field, key=key, value=value, raw_task=raw_task,
+                        prior=None, marks=marks[:-1], menu_url=expanded.parent_url,
+                        choices=alt_choices, changed=None, navigation="try_alternative",
+                        repaired=True,
+                    )
+        trace = self.traces.record(status="unsure", reused=False,
+                                   elapsed_ms=round((time.monotonic() - began) * 1000))
+        return {**unsure(f"Live verification refused ({res.reason})."), "trace_id": trace}
+
+    def _finalize_learned_lookup(
+        self,
+        start_url: str,
+        marks: tuple[str, ...],
+        binding: TableBinding,
+        *,
+        prior: LookupMethod | None,
+        began: float,
+    ) -> dict[str, Any]:
+        if prior is not None:
+            if (headers_schema_hash(binding.headers) != prior.schema_hash
+                    or len(binding.headers) != prior.header_count
+                    or binding.key_column != prior.key_column
+                    or binding.field_column != prior.field_column
+                    or binding.key_label != prior.key_label
+                    or binding.field_label != prior.field_label):
+                return unsure("Saved table layout changed during confirmation.")
+            saved = self.layouts.remember_lookup_method(
+                start_url,
+                binding.key_label,
+                binding.field_label,
+                marks,
+                binding.headers,
+                prior_marks=prior.route_marks,
+                prior_schema_hash=prior.schema_hash,
+                prior_generation=prior.generation,
+            )
+            if not saved:
+                return unsure("Method changed during confirmation.")
+            return {**unsure("Landmark re-learned. Verify on a fresh visit."), "navigation": "relearned"}
+        saved = self.layouts.remember_lookup_method(
+            start_url,
+            binding.key_label,
+            binding.field_label,
+            marks,
+            binding.headers,
+        )
+        if not saved:
+            return unsure("Lookup method changed during learning.")
+        elapsed_ms = round((time.monotonic() - began) * 1000)
+        trace = self.traces.record(status="answer", reused=False, elapsed_ms=elapsed_ms)
+        self.answers += 1
+        return {
+            "status": "answer",
+            "answer": binding.answer,
+            "reused_method": False,
+            "reused_answer": False,
+            "navigation": "learned" if marks else "direct",
+            "steps": len(marks) + 1,
+            "trace_id": trace,
+            "evidence": _binding_evidence(binding),
+        }
+
     def follow_link(self, journey_id: str, ref: str, backup_ref: str = "") -> dict[str, Any]:
         """Select a live link. On a two-link cold menu, optionally authorize one backup after a stable dead end."""
         guide = self.guides.pop(journey_id, None)
@@ -413,6 +841,18 @@ class VerifiedTools:
                            or backup_ref not in guide.options):
             return unsure("Invalid backup choice.")
         backup = guide.options[backup_ref][-1] if backup_ref else None
+        if isinstance(guide, _LookupGuide):
+            return self._guide_native_lookup(
+                guide.start_url,
+                field=guide.field,
+                key=guide.key,
+                value=guide.value,
+                raw_task=guide.raw_task,
+                prior=guide.prior,
+                marks=guide.options[ref],
+                previous=guide,
+                backup=backup,
+            )
         return self._guide(guide.route, guide.prior, guide.options[ref], previous=guide,
                            script_first=guide.script_first, backup=backup, shared=guide.shared)
 

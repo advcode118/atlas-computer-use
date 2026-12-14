@@ -1,0 +1,30 @@
+{
+  "task_id": "jsonrpc-32700",
+  "url": "https://www.jsonrpc.org/specification",
+  "response_url": "https://www.jsonrpc.org/specification",
+  "final_url": "https://www.jsonrpc.org/specification",
+  "http_status": 200,
+  "redirected": false,
+  "document_sha256": "8fe1edfdca511d309e712e47447457ea5159b728ec02071a84593aed692aefeb",
+  "headers": {
+    "accept-ranges": "bytes",
+    "content-length": "24512",
+    "content-type": "text/html",
+    "date": "Mon, 14 Dec 2026 16:52:23 GMT",
+    "etag": "\"5fc0-56f5aaa253e3e\"",
+    "last-modified": "Sun, 24 Jun 2018 03:14:35 GMT",
+    "server": "Apache"
+  },
+  "stylesheets": [
+    {
+      "url": "https://www.jsonrpc.org/assets/css/bootstrap.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://www.jsonrpc.org/assets/css/bootstrap-responsive.css",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

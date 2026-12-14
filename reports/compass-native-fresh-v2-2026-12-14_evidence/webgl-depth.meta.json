@@ -1,0 +1,34 @@
+{
+  "task_id": "webgl-depth",
+  "url": "https://registry.khronos.org/webgl/specs/latest/1.0/",
+  "response_url": "https://registry.khronos.org/webgl/specs/latest/1.0/",
+  "final_url": "https://registry.khronos.org/webgl/specs/latest/1.0/",
+  "http_status": 200,
+  "redirected": false,
+  "document_sha256": "3979bcad7a6bf9e7e631663e7cd92dbc47be8293bad85e865ba285904ce41735",
+  "headers": {
+    "cf-cache-status": "DYNAMIC",
+    "cf-ray": "a69eb84fce20b0fb-MAN",
+    "content-encoding": "br",
+    "content-security-policy": "base-uri 'self'; form-action 'self' cdn.khronos.org; worker-src 'self' blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' cdnjs.cloudflare.com www.googletagmanager.com www.google-analytics.com",
+    "content-type": "text/html",
+    "date": "Mon, 14 Dec 2026 16:52:36 GMT",
+    "last-modified": "Fri, 17 Jul 2026 19:05:37 GMT",
+    "nel": "{\"report_to\":\"cf-nel\",\"success_fraction\":0.0,\"max_age\":604800}",
+    "report-to": "{\"group\":\"cf-nel\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://a.nel.cloudflare.com/report/v4?s=sGKuzadICqFK8MSTTaJ%2BIJmO9Xs%2FGJEYVejiL3xGTgsV29NZaHU4dfWGt8ghiRwzkuRkCdAygLhh3A6ZwEAfsC4DP%2FpD02U%2FyBwzNBlVHXIZ5sHls7AhyjAeHFkqtuHiyGWBemNn\"}]}",
+    "server": "cloudflare",
+    "vary": "Accept-Encoding"
+  },
+  "stylesheets": [
+    {
+      "url": "https://registry.khronos.org/webgl/resources/Khronos-WD.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://registry.khronos.org/webgl/resources/default.css",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "task_id": "haproxy-tab",
+  "url": "https://www.haproxy.com/documentation/haproxy-configuration-manual/latest/",
+  "response_url": "https://www.haproxy.com/documentation/haproxy-configuration-manual/latest/",
+  "final_url": "https://www.haproxy.com/documentation/haproxy-configuration-manual/latest/",
+  "http_status": 200,
+  "redirected": false,
+  "document_sha256": "f53c7917169a0fc05e64420d25b410d4f2936094c66b83253972b1ccacee61b4",
+  "headers": {
+    "accept-ch": "Sec-CH-UA,Sec-CH-UA-Arch,Sec-CH-UA-Full-Version,Sec-CH-UA-Full-Version-List,Sec-CH-UA-Model,Sec-CH-UA-Platform,Sec-CH-UA-Platform-Version",
+    "accept-ranges": "bytes",
+    "alt-svc": "h3=\":443\"; ma=3600",
+    "cache-control": "no-store",
+    "content-encoding": "gzip",
+    "content-security-policy": "frame-ancestors 'none';",
+    "content-type": "text/html",
+    "date": "Mon, 14 Dec 2026 16:52:43 GMT",
+    "expires": "Mon, 14 Dec 2026 16:52:43 GMT",
+    "server": "Apache",
+    "vary": "Accept-Encoding",
+    "x-frame-options": "deny",
+    "x-haproxy-recruits": "People who read HTTP headers often love working at HAProxy. Do not be shy, contact us."
+  },
+  "stylesheets": [
+    {
+      "url": "https://www.haproxy.com/documentation/haproxy-configuration-manual/latest/css/static.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://fonts.googleapis.com/css?family=Hind",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "task_id": "ctrl-v2-ambig-mdguide",
+  "url": "https://www.markdownguide.org/cheat-sheet/",
+  "response_url": "https://www.markdownguide.org/cheat-sheet/",
+  "final_url": "https://www.markdownguide.org/cheat-sheet/",
+  "http_status": 200,
+  "redirected": false,
+  "document_sha256": "0ab8453d4fd31cdcfd3cc2ae075d42c41246bb59c95ddb90505dded8366f865e",
+  "headers": {
+    "accept-ranges": "bytes",
+    "age": "889391",
+    "alt-svc": "h3=\":443\";ma=86400,h3-29=\":443\";ma=86400,h3-27=\":443\";ma=86400",
+    "cache-control": "no-store, max-age=0",
+    "content-encoding": "br",
+    "content-length": "3369",
+    "content-type": "text/html",
+    "date": "Mon, 14 Dec 2026 16:52:53 GMT",
+    "etag": "\"6a0b9190-2f19\"",
+    "last-modified": "Mon, 18 May 2026 22:24:16 GMT",
+    "permissions-policy": "interest-cohort=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "server": "nginx/1.18.0 (Ubuntu)",
+    "strict-transport-security": "max-age=31557600",
+    "vary": "Accept-Encoding",
+    "via": "1.1 varnish, 1.1 varnish",
+    "x-cache": "HIT, HIT",
+    "x-cache-hits": "1, 0",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "x-served-by": "cache-iad-khef600059-IAD, cache-man-egcc8700028-MAN",
+    "x-timer": "S1797267174.774162,VS0,VE27",
+    "x-xss-protection": "1; mode=block"
+  },
+  "stylesheets": [
+    {
+      "url": "https://www.markdownguide.org/assets/css/pagebundle.css",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "task_id": "mise-tools",
+  "url": "https://mise.jdx.dev/configuration.html",
+  "response_url": "https://mise.jdx.dev/configuration.html",
+  "final_url": "https://mise.jdx.dev/configuration.html",
+  "http_status": 200,
+  "redirected": false,
+  "document_sha256": "117c5bb151a1294771a3eaed43d0572c13e9a695d5a036ad17a9c49fcd700e12",
+  "headers": {
+    "cf-cache-status": "DYNAMIC",
+    "cf-ray": "a69eb820cb19732f-MAN",
+    "content-encoding": "zstd",
+    "content-type": "text/html",
+    "date": "Mon, 14 Dec 2026 16:52:29 GMT",
+    "last-modified": "Mon, 14 Dec 2026 11:54:52 GMT",
+    "server": "cloudflare",
+    "server-timing": "cfCacheStatus;desc=\"DYNAMIC\"\ncfEdge;dur=23,cfOrigin;dur=167",
+    "strict-transport-security": "max-age=2592000"
+  },
+  "stylesheets": [
+    {
+      "url": "https://mise.jdx.dev/assets/style.DPZNfA6l.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://mise.jdx.dev/vp-icons.css",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

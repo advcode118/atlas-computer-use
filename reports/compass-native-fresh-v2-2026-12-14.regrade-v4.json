@@ -1,0 +1,2015 @@
+{
+  "grader_version": "v4",
+  "regraded_from": "reports\\compass-native-fresh-v2-2026-12-14.json",
+  "regraded_utc": "2026-12-14T22:23:14.700747+00:00",
+  "suite": "fresh_native_panel_v2",
+  "manifest_sha256": "20787b74a8a0e58df0bc70ff26047a7c91e02cbb7c3312c82519096388605f5f",
+  "evidence_dir": "reports\\compass-native-fresh-v2-2026-12-14_evidence",
+  "summary": {
+    "total_tasks": 27,
+    "positive_total": 21,
+    "positive_correct": 0,
+    "positive_wrong": 0,
+    "positive_unverified": 12,
+    "positive_abstained": 9,
+    "positive_runtime_error": 0,
+    "native_accuracy": 0.0,
+    "wrong_rate": 0.0,
+    "abstain_rate": 0.4286,
+    "distinct_positive_domains": 15,
+    "macro_domain_accuracy": 0.0,
+    "per_domain_accuracy": {
+      "docs.github.com": 0.0,
+      "docs.pola.rs": 0.0,
+      "docs.raku.org": 0.0,
+      "docs.sentry.io": 0.0,
+      "docs.snowflake.com": 0.0,
+      "en.wikibooks.org": 0.0,
+      "gleam.run": 0.0,
+      "http.dev": 0.0,
+      "mise.jdx.dev": 0.0,
+      "registry.khronos.org": 0.0,
+      "typst.app": 0.0,
+      "www.exiftool.org": 0.0,
+      "www.haproxy.com": 0.0,
+      "www.jsonrpc.org": 0.0,
+      "www.tiobe.com": 0.0
+    },
+    "control_total": 6,
+    "control_abstained_ok": 5,
+    "control_abstained_other_reason": 1,
+    "control_false_positives": 0,
+    "control_runtime_error": 0,
+    "positive_wall_time_ms": {
+      "mean": 1602.58,
+      "median": 1035.35,
+      "p90": 3980.7,
+      "min": 260.2,
+      "max": 5203.32
+    },
+    "wall_time_ms": {
+      "mean": 1355.77,
+      "median": 994.48,
+      "p90": 3980.7,
+      "min": 0.34,
+      "max": 5203.32
+    }
+  },
+  "records": [
+    {
+      "id": "gleam-equal",
+      "domain": "gleam.run",
+      "url": "https://gleam.run/cheatsheets/gleam-for-python-users/",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://gleam.run/cheatsheets/gleam-for-python-users/, what is the \"Gleam\" for \"Operator\" = \"Equal\"?",
+      "outcome": "unverified",
+      "audit_note": "missing_v4_binding_coordinate:table_index",
+      "status": "answer",
+      "answer": "==",
+      "reason": null,
+      "host_elapsed_ms": 2750.17,
+      "document_sha256": "cc722e89f62dc9761725dc7cc8756201a2d1dfcdc7fe1def6ba663b2dc8d098e",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\gleam-equal.html",
+      "binding": {
+        "url": "https://gleam.run/cheatsheets/gleam-for-python-users/",
+        "structure": "html_table",
+        "headers": [
+          "Operator",
+          "Python",
+          "Gleam",
+          "Notes"
+        ],
+        "key_column": 0,
+        "field_column": 2,
+        "row_index": 0,
+        "key_label": "Operator",
+        "key_value": "Equal",
+        "field_label": "Gleam",
+        "answer": "==",
+        "route_volatility": "medium",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797267140.4120038
+      },
+      "trace": {
+        "url": "https://gleam.run/cheatsheets/gleam-for-python-users/",
+        "final_url": "https://gleam.run/cheatsheets/gleam-for-python-users/",
+        "http_status": 200,
+        "document_bytes": 67299,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 1,
+        "stylesheets_loaded": 1,
+        "stylesheets_failed": 0,
+        "candidate_tables": 1,
+        "matching_tables": 1,
+        "elapsed_ms": 2746.57,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "table_index": 0,
+        "headers": [
+          "Operator",
+          "Python",
+          "Gleam",
+          "Notes"
+        ],
+        "key_col": 0,
+        "field_col": 2,
+        "row_index": 0,
+        "answer": "=="
+      },
+      "stylesheets": [
+        {
+          "url": "https://gleam.run/styles/main.css?v=jAEHXPqLJy6evHUvsY8269RPDjuvwfobwfPzp10mMwg",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "correct"
+    },
+    {
+      "id": "gleam-strict",
+      "domain": "gleam.run",
+      "url": "https://gleam.run/cheatsheets/gleam-for-python-users/",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://gleam.run/cheatsheets/gleam-for-python-users/, what is the \"Python\" for \"Operator\" = \"Strictly equal to\"?",
+      "outcome": "unverified",
+      "audit_note": "missing_v4_binding_coordinate:table_index",
+      "status": "answer",
+      "answer": "==",
+      "reason": null,
+      "host_elapsed_ms": 712.2,
+      "document_sha256": "cc722e89f62dc9761725dc7cc8756201a2d1dfcdc7fe1def6ba663b2dc8d098e",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\gleam-strict.html",
+      "binding": {
+        "url": "https://gleam.run/cheatsheets/gleam-for-python-users/",
+        "structure": "html_table",
+        "headers": [
+          "Operator",
+          "Python",
+          "Gleam",
+          "Notes"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 1,
+        "key_label": "Operator",
+        "key_value": "Strictly equal to",
+        "field_label": "Python",
+        "answer": "==",
+        "route_volatility": "medium",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797267141.2089057
+      },
+      "trace": {
+        "url": "https://gleam.run/cheatsheets/gleam-for-python-users/",
+        "final_url": "https://gleam.run/cheatsheets/gleam-for-python-users/",
+        "http_status": 200,
+        "document_bytes": 67299,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 1,
+        "stylesheets_loaded": 1,
+        "stylesheets_failed": 0,
+        "candidate_tables": 1,
+        "matching_tables": 1,
+        "elapsed_ms": 709.58,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "table_index": 0,
+        "headers": [
+          "Operator",
+          "Python",
+          "Gleam",
+          "Notes"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 1,
+        "answer": "=="
+      },
+      "stylesheets": [
+        {
+          "url": "https://gleam.run/styles/main.css?v=jAEHXPqLJy6evHUvsY8269RPDjuvwfobwfPzp10mMwg",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "correct"
+    },
+    {
+      "id": "polars-bool",
+      "domain": "docs.pola.rs",
+      "url": "https://docs.pola.rs/user-guide/concepts/data-types-and-structures/",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://docs.pola.rs/user-guide/concepts/data-types-and-structures/, what is the \"Details\" for \"Type(s)\" = \"Boolean\"?",
+      "outcome": "abstained",
+      "audit_note": "hidden_or_occluded",
+      "status": "abstained",
+      "answer": null,
+      "reason": "hidden_or_occluded",
+      "host_elapsed_ms": 524.76,
+      "document_sha256": "19e8a1adec62efba5d75ae8281326621c2f50bc66cf6cacc75a6169092447d13",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\polars-bool.html",
+      "binding": null,
+      "trace": {
+        "url": "https://docs.pola.rs/user-guide/concepts/data-types-and-structures/",
+        "final_url": "https://docs.pola.rs/user-guide/concepts/data-types-and-structures/",
+        "http_status": 200,
+        "document_bytes": 188651,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 3,
+        "stylesheets_loaded": 3,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 521.91,
+        "error_category": null,
+        "rejection_reason": "hidden_or_occluded"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://docs.pola.rs/_build/css/extra.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.pola.rs/assets/stylesheets/modern/palette.812a03bb.min.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.pola.rs/assets/stylesheets/modern/main.10763589.min.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "abstained"
+    },
+    {
+      "id": "gh-var-ci",
+      "domain": "docs.github.com",
+      "url": "https://docs.github.com/en/actions/reference/workflows-and-actions/variables",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://docs.github.com/en/actions/reference/workflows-and-actions/variables, what is the \"Description\" for \"Variable\" = \"CI\"?",
+      "outcome": "unverified",
+      "audit_note": "missing_v4_binding_coordinate:table_index",
+      "status": "answer",
+      "answer": "Always set to true. You can use this variable to differentiate when tests are being run locally or by GitHub Actions.",
+      "reason": null,
+      "host_elapsed_ms": 995.82,
+      "document_sha256": "2a03f36ba9d2ed89225e781c22ea933fdd87ea2214aa7bc98b7d1b2060e1fada",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\gh-var-ci.html",
+      "binding": {
+        "url": "https://docs.github.com/en/actions/reference/workflows-and-actions/variables",
+        "structure": "html_table",
+        "headers": [
+          "Variable",
+          "Description"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 0,
+        "key_label": "Variable",
+        "key_value": "CI",
+        "field_label": "Description",
+        "answer": "Always set to true. You can use this variable to differentiate when tests are being run locally or by GitHub Actions.",
+        "route_volatility": "low",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797267142.7519116
+      },
+      "trace": {
+        "url": "https://docs.github.com/en/actions/reference/workflows-and-actions/variables",
+        "final_url": "https://docs.github.com/en/actions/reference/workflows-and-actions/variables",
+        "http_status": 200,
+        "document_bytes": 403249,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 4,
+        "stylesheets_loaded": 4,
+        "stylesheets_failed": 0,
+        "candidate_tables": 2,
+        "matching_tables": 1,
+        "elapsed_ms": 992.99,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "table_index": 0,
+        "headers": [
+          "Variable",
+          "Description"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 0,
+        "answer": "Always set to true. You can use this variable to differentiate when tests are being run locally or by GitHub Actions."
+      },
+      "stylesheets": [
+        {
+          "url": "https://docs.github.com/_next/static/css/49e8bf23faa55f89.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.github.com/_next/static/css/1edc45af608e452f.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.github.com/_next/static/css/08f2a821ef12b703.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.github.com/_next/static/css/c7620276ebb4ef6f.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "wrong"
+    },
+    {
+      "id": "gh-ctx-env",
+      "domain": "docs.github.com",
+      "url": "https://docs.github.com/en/actions/reference/workflows-and-actions/variables",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://docs.github.com/en/actions/reference/workflows-and-actions/variables, what is the \"Example\" for \"Context\" = \"env\"?",
+      "outcome": "unverified",
+      "audit_note": "missing_v4_binding_coordinate:table_index",
+      "status": "answer",
+      "answer": "${{ env.MY_VARIABLE }}",
+      "reason": null,
+      "host_elapsed_ms": 1006.4,
+      "document_sha256": "0c78dc5abedb107838447fbe1901a6986d7f313bb76043b492f5dd15b885b80e",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\gh-ctx-env.html",
+      "binding": {
+        "url": "https://docs.github.com/en/actions/reference/workflows-and-actions/variables",
+        "structure": "html_table",
+        "headers": [
+          "Context",
+          "Use case",
+          "Example"
+        ],
+        "key_column": 0,
+        "field_column": 2,
+        "row_index": 0,
+        "key_label": "Context",
+        "key_value": "env",
+        "field_label": "Example",
+        "answer": "${{ env.MY_VARIABLE }}",
+        "route_volatility": "low",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797267143.7828388
+      },
+      "trace": {
+        "url": "https://docs.github.com/en/actions/reference/workflows-and-actions/variables",
+        "final_url": "https://docs.github.com/en/actions/reference/workflows-and-actions/variables",
+        "http_status": 200,
+        "document_bytes": 403249,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 4,
+        "stylesheets_loaded": 4,
+        "stylesheets_failed": 0,
+        "candidate_tables": 2,
+        "matching_tables": 1,
+        "elapsed_ms": 1003.67,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "table_index": 1,
+        "headers": [
+          "Context",
+          "Use case",
+          "Example"
+        ],
+        "key_col": 0,
+        "field_col": 2,
+        "row_index": 0,
+        "answer": "${{ env.MY_VARIABLE }}"
+      },
+      "stylesheets": [
+        {
+          "url": "https://docs.github.com/_next/static/css/08f2a821ef12b703.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.github.com/_next/static/css/49e8bf23faa55f89.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.github.com/_next/static/css/1edc45af608e452f.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.github.com/_next/static/css/c7620276ebb4ef6f.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "correct"
+    },
+    {
+      "id": "gh-rl-limit",
+      "domain": "docs.github.com",
+      "url": "https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api, what is the \"Description\" for \"Header name\" = \"x-ratelimit-limit\"?",
+      "outcome": "abstained",
+      "audit_note": "fetch_or_redirect_failed",
+      "status": "abstained",
+      "answer": null,
+      "reason": "fetch_or_redirect_failed",
+      "host_elapsed_ms": 542.48,
+      "document_sha256": null,
+      "evidence_html_path": null,
+      "binding": null,
+      "trace": {
+        "url": "https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api",
+        "final_url": "chrome-error://chromewebdata/",
+        "http_status": 200,
+        "document_bytes": 0,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 5,
+        "stylesheets_loaded": 5,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 538.42,
+        "error_category": null,
+        "rejection_reason": "fetch_or_redirect_failed"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://docs.github.com/_next/static/css/49e8bf23faa55f89.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.github.com/_next/static/css/6daf790e3e5619a9.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.github.com/_next/static/css/acdc3260ec150a00.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.github.com/_next/static/css/1edc45af608e452f.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.github.com/_next/static/css/c7620276ebb4ef6f.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "abstained"
+    },
+    {
+      "id": "jsonrpc-32700",
+      "domain": "www.jsonrpc.org",
+      "url": "https://www.jsonrpc.org/specification",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.jsonrpc.org/specification, what is the \"message\" for \"code\" = \"-32700\"?",
+      "outcome": "unverified",
+      "audit_note": "missing_v4_binding_coordinate:table_index",
+      "status": "answer",
+      "answer": "Parse error",
+      "reason": null,
+      "host_elapsed_ms": 1232.82,
+      "document_sha256": "8fe1edfdca511d309e712e47447457ea5159b728ec02071a84593aed692aefeb",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\jsonrpc-32700.html",
+      "binding": {
+        "url": "https://www.jsonrpc.org/specification",
+        "structure": "html_table",
+        "headers": [
+          "code",
+          "message",
+          "meaning"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 0,
+        "key_label": "code",
+        "key_value": "-32700",
+        "field_label": "message",
+        "answer": "Parse error",
+        "route_volatility": "medium",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797267145.5834022
+      },
+      "trace": {
+        "url": "https://www.jsonrpc.org/specification",
+        "final_url": "https://www.jsonrpc.org/specification",
+        "http_status": 200,
+        "document_bytes": 24512,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 1,
+        "matching_tables": 1,
+        "elapsed_ms": 1230.18,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "table_index": 0,
+        "headers": [
+          "code",
+          "message",
+          "meaning"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 0,
+        "answer": "Parse error"
+      },
+      "stylesheets": [
+        {
+          "url": "https://www.jsonrpc.org/assets/css/bootstrap.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.jsonrpc.org/assets/css/bootstrap-responsive.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "correct"
+    },
+    {
+      "id": "jsonrpc-32600",
+      "domain": "www.jsonrpc.org",
+      "url": "https://www.jsonrpc.org/specification",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.jsonrpc.org/specification, what is the \"meaning\" for \"code\" = \"-32600\"?",
+      "outcome": "unverified",
+      "audit_note": "missing_v4_binding_coordinate:table_index",
+      "status": "answer",
+      "answer": "The JSON sent is not a valid Request object.",
+      "reason": null,
+      "host_elapsed_ms": 1035.35,
+      "document_sha256": "8fe1edfdca511d309e712e47447457ea5159b728ec02071a84593aed692aefeb",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\jsonrpc-32600.html",
+      "binding": {
+        "url": "https://www.jsonrpc.org/specification",
+        "structure": "html_table",
+        "headers": [
+          "code",
+          "message",
+          "meaning"
+        ],
+        "key_column": 0,
+        "field_column": 2,
+        "row_index": 1,
+        "key_label": "code",
+        "key_value": "-32600",
+        "field_label": "meaning",
+        "answer": "The JSON sent is not a valid Request object.",
+        "route_volatility": "medium",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797267146.6248515
+      },
+      "trace": {
+        "url": "https://www.jsonrpc.org/specification",
+        "final_url": "https://www.jsonrpc.org/specification",
+        "http_status": 200,
+        "document_bytes": 24512,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 1,
+        "matching_tables": 1,
+        "elapsed_ms": 1032.97,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "table_index": 0,
+        "headers": [
+          "code",
+          "message",
+          "meaning"
+        ],
+        "key_col": 0,
+        "field_col": 2,
+        "row_index": 1,
+        "answer": "The JSON sent is not a valid Request object."
+      },
+      "stylesheets": [
+        {
+          "url": "https://www.jsonrpc.org/assets/css/bootstrap.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.jsonrpc.org/assets/css/bootstrap-responsive.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "correct"
+    },
+    {
+      "id": "tiobe-python-2026",
+      "domain": "www.tiobe.com",
+      "url": "https://www.tiobe.com/tiobe-index/",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.tiobe.com/tiobe-index/, what is the \"2026\" for \"Programming Language\" = \"Python\"?",
+      "outcome": "unverified",
+      "audit_note": "missing_v4_binding_coordinate:table_index",
+      "status": "answer",
+      "answer": "1",
+      "reason": null,
+      "host_elapsed_ms": 1133.21,
+      "document_sha256": "6e704294a842f92b1c4053dd54d89451ba3b6faa494d2036a22b74c471c32bb9",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\tiobe-python-2026.html",
+      "binding": {
+        "url": "https://www.tiobe.com/tiobe-index/",
+        "structure": "html_table",
+        "headers": [
+          "Programming Language",
+          "2026",
+          "2021",
+          "2016",
+          "2011",
+          "2006",
+          "2001",
+          "1996",
+          "1991",
+          "1986"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 0,
+        "key_label": "Programming Language",
+        "key_value": "Python",
+        "field_label": "2026",
+        "answer": "1",
+        "route_volatility": "medium",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797267147.7630231
+      },
+      "trace": {
+        "url": "https://www.tiobe.com/tiobe-index/",
+        "final_url": "https://www.tiobe.com/tiobe-index/",
+        "http_status": 200,
+        "document_bytes": 135964,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 5,
+        "stylesheets_loaded": 5,
+        "stylesheets_failed": 0,
+        "candidate_tables": 4,
+        "matching_tables": 1,
+        "elapsed_ms": 1130.67,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "table_index": 2,
+        "headers": [
+          "Programming Language",
+          "2026",
+          "2021",
+          "2016",
+          "2011",
+          "2006",
+          "2001",
+          "1996",
+          "1991",
+          "1986"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 0,
+        "answer": "1"
+      },
+      "stylesheets": [
+        {
+          "url": "https://www.tiobe.com/wp-content/themes/tiobe/style.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.tiobe.com/wp-content/themes/tiobe/css/plugins.min.css?ver=7.1.5",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.tiobe.com/wp-content/uploads/wp-less/tiobe/css/style-24044a0172.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.tiobe.com/wp-content/themes/tiobe/tpci/css/tpci.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://fonts.googleapis.com/css2?family=Titillium+Web:wght@600;700&family=Work+Sans:wght@400;500;600;700&display=block",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "correct"
+    },
+    {
+      "id": "httpdev-1xx",
+      "domain": "http.dev",
+      "url": "https://http.dev/status",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://http.dev/status, what is the \"Meaning\" for \"Class\" = \"1xx\"?",
+      "outcome": "abstained",
+      "audit_note": "personalized_page",
+      "status": "abstained",
+      "answer": null,
+      "reason": "personalized_page",
+      "host_elapsed_ms": 331.64,
+      "document_sha256": "855c9c577264c50299a6383a001a6305544145ba402fac0e39f120ee198b926b",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\httpdev-1xx.html",
+      "binding": null,
+      "trace": {
+        "url": "https://http.dev/status",
+        "final_url": "https://http.dev/status",
+        "http_status": 200,
+        "document_bytes": 79773,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 1,
+        "stylesheets_loaded": 1,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 328.85,
+        "error_category": null,
+        "rejection_reason": "personalized_page"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://http.dev/css/app.min.css?v=5b4157c7",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "abstained"
+    },
+    {
+      "id": "httpdev-2xx",
+      "domain": "http.dev",
+      "url": "https://http.dev/status",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://http.dev/status, what is the \"Client action\" for \"Class\" = \"2xx\"?",
+      "outcome": "abstained",
+      "audit_note": "personalized_page",
+      "status": "abstained",
+      "answer": null,
+      "reason": "personalized_page",
+      "host_elapsed_ms": 260.2,
+      "document_sha256": "855c9c577264c50299a6383a001a6305544145ba402fac0e39f120ee198b926b",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\httpdev-2xx.html",
+      "binding": null,
+      "trace": {
+        "url": "https://http.dev/status",
+        "final_url": "https://http.dev/status",
+        "http_status": 200,
+        "document_bytes": 79773,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 1,
+        "stylesheets_loaded": 1,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 257.61,
+        "error_category": null,
+        "rejection_reason": "personalized_page"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://http.dev/css/app.min.css?v=5b4157c7",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "abstained"
+    },
+    {
+      "id": "snowflake-odbc",
+      "domain": "docs.snowflake.com",
+      "url": "https://docs.snowflake.com/en/sql-reference/data-types-numeric",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://docs.snowflake.com/en/sql-reference/data-types-numeric, what is the \"Minimum supported version\" for \"Driver\" = \"ODBC\"?",
+      "outcome": "abstained",
+      "audit_note": "visual_order_mismatch",
+      "status": "abstained",
+      "answer": null,
+      "reason": "visual_order_mismatch",
+      "host_elapsed_ms": 1397.48,
+      "document_sha256": "bf181e6cbbe026da22e3562d0468277343b3dda33a59b13bccab6772d4431618",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\snowflake-odbc.html",
+      "binding": null,
+      "trace": {
+        "url": "https://docs.snowflake.com/en/sql-reference/data-types-numeric",
+        "final_url": "https://docs.snowflake.com/en/sql-reference/data-types-numeric",
+        "http_status": 200,
+        "document_bytes": 164815,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 1,
+        "stylesheets_loaded": 1,
+        "stylesheets_failed": 0,
+        "candidate_tables": 2,
+        "matching_tables": 1,
+        "elapsed_ms": 1393.43,
+        "error_category": null,
+        "rejection_reason": "visual_order_mismatch"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://docs.snowflake.com/_next/static/css/41fd1af5a4188744.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "abstained"
+    },
+    {
+      "id": "mise-tools",
+      "domain": "mise.jdx.dev",
+      "url": "https://mise.jdx.dev/configuration.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://mise.jdx.dev/configuration.html, what is the \"How files combine\" for \"Section\" = \"[tools]\"?",
+      "outcome": "abstained",
+      "audit_note": "document_not_ready",
+      "status": "abstained",
+      "answer": null,
+      "reason": "document_not_ready",
+      "host_elapsed_ms": 622.23,
+      "document_sha256": "117c5bb151a1294771a3eaed43d0572c13e9a695d5a036ad17a9c49fcd700e12",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\mise-tools.html",
+      "binding": null,
+      "trace": {
+        "url": "https://mise.jdx.dev/configuration.html",
+        "final_url": "https://mise.jdx.dev/configuration.html",
+        "http_status": 200,
+        "document_bytes": 328713,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 619.17,
+        "error_category": null,
+        "rejection_reason": "document_not_ready"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://mise.jdx.dev/assets/style.DPZNfA6l.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://mise.jdx.dev/vp-icons.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "abstained"
+    },
+    {
+      "id": "mise-ref",
+      "domain": "mise.jdx.dev",
+      "url": "https://mise.jdx.dev/configuration.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://mise.jdx.dev/configuration.html, what is the \"Reference\" for \"Configure\" = \"Tool versions and installation options\"?",
+      "outcome": "unverified",
+      "audit_note": "missing_v4_binding_coordinate:table_index",
+      "status": "answer",
+      "answer": "Dev tools",
+      "reason": null,
+      "host_elapsed_ms": 1462.35,
+      "document_sha256": "091bf8cf78594d4b2e7a6fc05cc6deb00bbb361b5f6b74e03205c7c5516cbd1a",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\mise-ref.html",
+      "binding": {
+        "url": "https://mise.jdx.dev/configuration.html",
+        "structure": "html_table",
+        "headers": [
+          "Configure",
+          "Reference"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 0,
+        "key_label": "Configure",
+        "key_value": "Tool versions and installation options",
+        "field_label": "Reference",
+        "answer": "Dev tools",
+        "route_volatility": "medium",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797267151.8560724
+      },
+      "trace": {
+        "url": "https://mise.jdx.dev/configuration.html",
+        "final_url": "https://mise.jdx.dev/configuration.html",
+        "http_status": 200,
+        "document_bytes": 328713,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 7,
+        "matching_tables": 1,
+        "elapsed_ms": 1459.64,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "table_index": 0,
+        "headers": [
+          "Configure",
+          "Reference"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 0,
+        "answer": "Dev tools"
+      },
+      "stylesheets": [
+        {
+          "url": "https://mise.jdx.dev/vp-icons.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://mise.jdx.dev/assets/style.DPZNfA6l.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "correct"
+    },
+    {
+      "id": "raku-method",
+      "domain": "docs.raku.org",
+      "url": "https://docs.raku.org/language/operators",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://docs.raku.org/language/operators, what is the \"Associativity\" for \"Precedence Level\" = \"Method call\"?",
+      "outcome": "unverified",
+      "audit_note": "missing_v4_binding_coordinate:table_index",
+      "status": "answer",
+      "answer": "left",
+      "reason": null,
+      "host_elapsed_ms": 5203.32,
+      "document_sha256": "7a0ded64c2cde80591d276411777ff30ebe68595221421681ec54846b43bd1d0",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\raku-method.html",
+      "binding": {
+        "url": "https://docs.raku.org/language/operators",
+        "structure": "html_table",
+        "headers": [
+          "Precedence Level",
+          "Associativity",
+          "Examples"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 1,
+        "key_label": "Precedence Level",
+        "key_value": "Method call",
+        "field_label": "Associativity",
+        "answer": "left",
+        "route_volatility": "low",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797267157.1126313
+      },
+      "trace": {
+        "url": "https://docs.raku.org/language/operators",
+        "final_url": "https://docs.raku.org/language/operators",
+        "http_status": 200,
+        "document_bytes": 623677,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 28,
+        "stylesheets_loaded": 28,
+        "stylesheets_failed": 0,
+        "candidate_tables": 6,
+        "matching_tables": 1,
+        "elapsed_ms": 5200.47,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "table_index": 0,
+        "headers": [
+          "Precedence Level",
+          "Associativity",
+          "Examples"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 1,
+        "answer": "left"
+      },
+      "stylesheets": [
+        {
+          "url": "https://docs.raku.org/assets/css/listf-styling-light.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/Website.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/css/options-search-light.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/css/options-search-dark.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/listf-styling-dark.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/all.min.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/css/page-styling-dark.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/css/chyronToggle-dark.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/css/page-styling-light.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/css/page-styling-main.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/css/chyronToggle-light.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/css/centreToggle-dark.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/css/centreToggle-light.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/tm-styling.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/tm-light.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/tm-dark.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/css/rainbow-dark.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/css/rainbow-light.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/typegraph-styling.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/typegraph-dark.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/typegraph-light.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/css/filtered-toc-dark.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.raku.org/assets/css/css/filtered-toc-light.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://fonts.googleapis.com/css?family=Inter:400,700",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://fonts.googleapis.com/css?family=Lato:400,700",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-light.min.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://cdn.jsdelivr.net/npm/@tarekraafat/autocomplete.js@10.2.7/dist/css/autoComplete.min.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "correct"
+    },
+    {
+      "id": "webgl-depth",
+      "domain": "registry.khronos.org",
+      "url": "https://registry.khronos.org/webgl/specs/latest/1.0/",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://registry.khronos.org/webgl/specs/latest/1.0/, what is the \"Clear value\" for \"Buffer\" = \"Depth\"?",
+      "outcome": "unverified",
+      "audit_note": "missing_v4_binding_coordinate:table_index",
+      "status": "answer",
+      "answer": "1.0",
+      "reason": null,
+      "host_elapsed_ms": 4135.94,
+      "document_sha256": "3979bcad7a6bf9e7e631663e7cd92dbc47be8293bad85e865ba285904ce41735",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\webgl-depth.html",
+      "binding": {
+        "url": "https://registry.khronos.org/webgl/specs/latest/1.0/",
+        "structure": "html_table",
+        "headers": [
+          "Buffer",
+          "Clear value",
+          "Minimum size",
+          "Defined by default?"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 1,
+        "key_label": "Buffer",
+        "key_value": "Depth",
+        "field_label": "Clear value",
+        "answer": "1.0",
+        "route_volatility": "medium",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797267161.4049714
+      },
+      "trace": {
+        "url": "https://registry.khronos.org/webgl/specs/latest/1.0/",
+        "final_url": "https://registry.khronos.org/webgl/specs/latest/1.0/",
+        "http_status": 200,
+        "document_bytes": 278796,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 12,
+        "matching_tables": 1,
+        "elapsed_ms": 4130.95,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "table_index": 0,
+        "headers": [
+          "Buffer",
+          "Clear value",
+          "Minimum size",
+          "Defined by default?"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 1,
+        "answer": "1.0"
+      },
+      "stylesheets": [
+        {
+          "url": "https://registry.khronos.org/webgl/resources/Khronos-WD.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://registry.khronos.org/webgl/resources/default.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "correct"
+    },
+    {
+      "id": "typst-nfd",
+      "domain": "typst.app",
+      "url": "https://typst.app/docs/reference/foundations/str/",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://typst.app/docs/reference/foundations/str/, what is the \"Details\" for \"Variant\" = '\"nfd\"'?",
+      "outcome": "unverified",
+      "audit_note": "missing_v4_binding_coordinate:table_index",
+      "status": "answer",
+      "answer": "Canonical decomposition where e.g. accented letters are split into a separate base and diacritic.",
+      "reason": null,
+      "host_elapsed_ms": 1557.41,
+      "document_sha256": "11b75df1e84c221278ad8107e76324d37598d3f1e3fc2ca17da0bd224eb611da",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\typst-nfd.html",
+      "binding": {
+        "url": "https://typst.app/docs/reference/foundations/str/",
+        "structure": "html_table",
+        "headers": [
+          "Variant",
+          "Details"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 1,
+        "key_label": "Variant",
+        "key_value": "\"nfd\"",
+        "field_label": "Details",
+        "answer": "Canonical decomposition where e.g. accented letters are split into a separate base and diacritic.",
+        "route_volatility": "low",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797267163.057087
+      },
+      "trace": {
+        "url": "https://typst.app/docs/reference/foundations/str/",
+        "final_url": "https://typst.app/docs/reference/foundations/str/",
+        "http_status": 200,
+        "document_bytes": 90410,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 3,
+        "stylesheets_loaded": 3,
+        "stylesheets_failed": 0,
+        "candidate_tables": 1,
+        "matching_tables": 1,
+        "elapsed_ms": 1551.19,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "table_index": 0,
+        "headers": [
+          "Variant",
+          "Details"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 1,
+        "answer": "Canonical decomposition where e.g. accented letters are split into a separate base and diacritic."
+      },
+      "stylesheets": [
+        {
+          "url": "https://typst.app/assets/docs.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://typst.app/_astro/default.DbT8C_co.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://typst.app/_astro/variables.Do3_uGYx.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "correct"
+    },
+    {
+      "id": "sentry-logs",
+      "domain": "docs.sentry.io",
+      "url": "https://docs.sentry.io/platforms/python/configuration/options/",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://docs.sentry.io/platforms/python/configuration/options/, what is the \"Automatic capture\" for \"enable_logs\" = \"True\"?",
+      "outcome": "abstained",
+      "audit_note": "personalized_page",
+      "status": "abstained",
+      "answer": null,
+      "reason": "personalized_page",
+      "host_elapsed_ms": 994.48,
+      "document_sha256": "1aafaecacbbc949a90a68657e1ec23e4dfa6fe2c8eb7cc0f815cb5ca1e034c8e",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\sentry-logs.html",
+      "binding": null,
+      "trace": {
+        "url": "https://docs.sentry.io/platforms/python/configuration/options/",
+        "final_url": "https://docs.sentry.io/platforms/python/configuration/options/",
+        "http_status": 200,
+        "document_bytes": 732396,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 11,
+        "stylesheets_loaded": 11,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 988.31,
+        "error_category": null,
+        "rejection_reason": "personalized_page"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://docs.sentry.io/_next/static/css/7760df5a24f0f101.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.sentry.io/_next/static/css/9c0a4692ce81f283.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.sentry.io/_next/static/css/c1588608df93822d.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.sentry.io/_next/static/css/bf0099d67bb4b6c9.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.sentry.io/_next/static/css/0a8c4a4dcc08235b.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.sentry.io/_next/static/css/2635ea4053cbafa9.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.sentry.io/_next/static/css/4c45bc9e8cd6d5b4.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.sentry.io/_next/static/css/51723a55a0e4213c.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.sentry.io/_next/static/css/9d65e6b6980db883.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.sentry.io/_next/static/css/7d9d4b21f09183a8.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.sentry.io/_next/static/css/df9da1ed24cf1940.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "abstained"
+    },
+    {
+      "id": "haproxy-tab",
+      "domain": "www.haproxy.com",
+      "url": "https://www.haproxy.com/documentation/haproxy-configuration-manual/latest/",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.haproxy.com/documentation/haproxy-configuration-manual/latest/, what is the \"Unquoted\" for \"Character\" = \"<TAB>\"?",
+      "outcome": "abstained",
+      "audit_note": "personalized_page",
+      "status": "abstained",
+      "answer": null,
+      "reason": "personalized_page",
+      "host_elapsed_ms": 2931.98,
+      "document_sha256": "f53c7917169a0fc05e64420d25b410d4f2936094c66b83253972b1ccacee61b4",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\haproxy-tab.html",
+      "binding": null,
+      "trace": {
+        "url": "https://www.haproxy.com/documentation/haproxy-configuration-manual/latest/",
+        "final_url": "https://www.haproxy.com/documentation/haproxy-configuration-manual/latest/",
+        "http_status": 200,
+        "document_bytes": 3732474,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 2916.14,
+        "error_category": null,
+        "rejection_reason": "personalized_page"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://www.haproxy.com/documentation/haproxy-configuration-manual/latest/css/static.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://fonts.googleapis.com/css?family=Hind",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "abstained"
+    },
+    {
+      "id": "exif-comp-1",
+      "domain": "www.exiftool.org",
+      "url": "https://www.exiftool.org/TagNames/EXIF.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.exiftool.org/TagNames/EXIF.html, what is the \"Compression\" for \"Value\" = \"1\"?",
+      "outcome": "unverified",
+      "audit_note": "missing_v4_binding_coordinate:table_index",
+      "status": "answer",
+      "answer": "= Uncompressed",
+      "reason": null,
+      "host_elapsed_ms": 3980.7,
+      "document_sha256": "bcabdfedf4e8572129b4e087699e73428bce9c3ed7b6adccbc87307eb3729bab",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\exif-comp-1.html",
+      "binding": {
+        "url": "https://www.exiftool.org/TagNames/EXIF.html",
+        "structure": "html_table",
+        "headers": [
+          "Value",
+          "Compression"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 0,
+        "key_label": "Value",
+        "key_value": "1",
+        "field_label": "Compression",
+        "answer": "= Uncompressed",
+        "route_volatility": "medium",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797267171.016828
+      },
+      "trace": {
+        "url": "https://www.exiftool.org/TagNames/EXIF.html",
+        "final_url": "https://www.exiftool.org/TagNames/EXIF.html",
+        "http_status": 200,
+        "document_bytes": 134224,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 1,
+        "stylesheets_loaded": 1,
+        "stylesheets_failed": 0,
+        "candidate_tables": 30,
+        "matching_tables": 1,
+        "elapsed_ms": 3975.05,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "table_index": 23,
+        "headers": [
+          "Value",
+          "Compression"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 0,
+        "answer": "= Uncompressed"
+      },
+      "stylesheets": [
+        {
+          "url": "https://www.exiftool.org/TagNames/style.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "correct"
+    },
+    {
+      "id": "wikibooks-pmatrix",
+      "domain": "en.wikibooks.org",
+      "url": "https://en.wikibooks.org/wiki/LaTeX/Mathematics",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://en.wikibooks.org/wiki/LaTeX/Mathematics, what is the \"Surrounding delimiter\" for \"Environment name\" = \"pmatrix [ note 1 ]\"?",
+      "outcome": "abstained",
+      "audit_note": "no_matching_row",
+      "status": "abstained",
+      "answer": null,
+      "reason": "no_matching_row",
+      "host_elapsed_ms": 843.3,
+      "document_sha256": "cb57ec867d2eb139852b61983b60e930d5a5992730395dc849fbc86cfa845a66",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\wikibooks-pmatrix.html",
+      "binding": null,
+      "trace": {
+        "url": "https://en.wikibooks.org/wiki/LaTeX/Mathematics",
+        "final_url": "https://en.wikibooks.org/wiki/LaTeX/Mathematics",
+        "http_status": 200,
+        "document_bytes": 350390,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 81,
+        "matching_tables": 1,
+        "elapsed_ms": 838.54,
+        "error_category": null,
+        "rejection_reason": "no_matching_row"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://en.wikibooks.org/w/load.php?lang=en&modules=ext.cite.styles%7Cext.dismissableSiteNotice.styles%7Cext.math.styles%7Cext.pygments%7Cext.uls.interlanguage%7Cext.visualEditor.desktopArticleTarget.noscript%7Cext.wikimediamessages.styles%7Cskins.vector.icons%2Cstyles%7Cskins.vector.search.codex.styles%7Cwikibase.client.init&only=styles&skin=vector-2022",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://en.wikibooks.org/w/load.php?lang=en&modules=site.styles&only=styles&skin=vector-2022",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "abstained"
+    },
+    {
+      "id": "ctrl-v2-missing-key",
+      "domain": "http.dev",
+      "url": "https://http.dev/status",
+      "kind": "control_missing_key",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "no_matching_row"
+      ],
+      "allow_volatile_one_shot": false,
+      "goal": "On https://http.dev/status, what is the \"Meaning\" for \"Class\" = \"9xx\"?",
+      "outcome": "control_abstained_other_reason",
+      "audit_note": "expected=['no_matching_row'] got=personalized_page",
+      "status": "abstained",
+      "answer": null,
+      "reason": "personalized_page",
+      "host_elapsed_ms": 320.55,
+      "document_sha256": "855c9c577264c50299a6383a001a6305544145ba402fac0e39f120ee198b926b",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\ctrl-v2-missing-key.html",
+      "binding": null,
+      "trace": {
+        "url": "https://http.dev/status",
+        "final_url": "https://http.dev/status",
+        "http_status": 200,
+        "document_bytes": 79773,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 1,
+        "stylesheets_loaded": 1,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 315.57,
+        "error_category": null,
+        "rejection_reason": "personalized_page"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://http.dev/css/app.min.css?v=5b4157c7",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "control_abstained_other_reason"
+    },
+    {
+      "id": "ctrl-v2-missing-col",
+      "domain": "www.jsonrpc.org",
+      "url": "https://www.jsonrpc.org/specification",
+      "kind": "control_missing_column",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "no_matching_table"
+      ],
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.jsonrpc.org/specification, what is the \"NonExistentColumn\" for \"code\" = \"-32700\"?",
+      "outcome": "control_abstained_ok",
+      "audit_note": "matched_expected_reason:no_matching_table",
+      "status": "abstained",
+      "answer": null,
+      "reason": "no_matching_table",
+      "host_elapsed_ms": 895.62,
+      "document_sha256": "8fe1edfdca511d309e712e47447457ea5159b728ec02071a84593aed692aefeb",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\ctrl-v2-missing-col.html",
+      "binding": null,
+      "trace": {
+        "url": "https://www.jsonrpc.org/specification",
+        "final_url": "https://www.jsonrpc.org/specification",
+        "http_status": 200,
+        "document_bytes": 24512,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 1,
+        "matching_tables": 0,
+        "elapsed_ms": 888.49,
+        "error_category": null,
+        "rejection_reason": "no_matching_table"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://www.jsonrpc.org/assets/css/bootstrap.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.jsonrpc.org/assets/css/bootstrap-responsive.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "control_abstained_ok"
+    },
+    {
+      "id": "ctrl-v2-ambig-ascii",
+      "domain": "www.ascii-code.com",
+      "url": "https://www.ascii-code.com/",
+      "kind": "control_ambiguous_tables",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "ambiguous_competing_table"
+      ],
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.ascii-code.com/, what is the \"Symbol\" for \"DEC\" = \"0\"?",
+      "outcome": "control_abstained_ok",
+      "audit_note": "matched_expected_reason:ambiguous_competing_table",
+      "status": "abstained",
+      "answer": null,
+      "reason": "ambiguous_competing_table",
+      "host_elapsed_ms": 524.91,
+      "document_sha256": "2d5a4016a5d740c9031c19ba537855d2fcc4f3b89c31024750fdd1de017f4776",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\ctrl-v2-ambig-ascii.html",
+      "binding": null,
+      "trace": {
+        "url": "https://www.ascii-code.com/",
+        "final_url": "https://www.ascii-code.com/",
+        "http_status": 200,
+        "document_bytes": 114229,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 3,
+        "matching_tables": 3,
+        "elapsed_ms": 520.58,
+        "error_category": null,
+        "rejection_reason": "ambiguous_competing_table"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.ascii-code.com/css/custom.css?v=4.8",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "control_abstained_ok"
+    },
+    {
+      "id": "ctrl-v2-ambig-helix",
+      "domain": "docs.helix-editor.com",
+      "url": "https://docs.helix-editor.com/keymap.html",
+      "kind": "control_ambiguous_tables",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "ambiguous_competing_table"
+      ],
+      "allow_volatile_one_shot": false,
+      "goal": "On https://docs.helix-editor.com/keymap.html, what is the \"Command\" for \"Key\" = \"r\"?",
+      "outcome": "control_abstained_ok",
+      "audit_note": "matched_expected_reason:ambiguous_competing_table",
+      "status": "abstained",
+      "answer": null,
+      "reason": "ambiguous_competing_table",
+      "host_elapsed_ms": 823.31,
+      "document_sha256": "25d4d82ca0f59866c69e10e9e189bcab35e9e6847bfe78eca0036f7d68ec6512",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\ctrl-v2-ambig-helix.html",
+      "binding": null,
+      "trace": {
+        "url": "https://docs.helix-editor.com/keymap.html",
+        "final_url": "https://docs.helix-editor.com/keymap.html",
+        "http_status": 200,
+        "document_bytes": 50865,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 10,
+        "stylesheets_loaded": 10,
+        "stylesheets_failed": 0,
+        "candidate_tables": 19,
+        "matching_tables": 14,
+        "elapsed_ms": 818.97,
+        "error_category": null,
+        "rejection_reason": "ambiguous_competing_table"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://docs.helix-editor.com/css/variables.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.helix-editor.com/css/general.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.helix-editor.com/css/chrome.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.helix-editor.com/tomorrow-night.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.helix-editor.com/ayu-highlight.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.helix-editor.com/FontAwesome/css/font-awesome.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.helix-editor.com/highlight.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.helix-editor.com/fonts/fonts.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.helix-editor.com/custom.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.helix-editor.com/css/print.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "control_abstained_ok"
+    },
+    {
+      "id": "ctrl-v2-ambig-mdguide",
+      "domain": "www.markdownguide.org",
+      "url": "https://www.markdownguide.org/cheat-sheet/",
+      "kind": "control_ambiguous_tables",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "ambiguous_competing_table"
+      ],
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.markdownguide.org/cheat-sheet/, what is the \"Markdown Syntax\" for \"Element\" = \"Bold\"?",
+      "outcome": "control_abstained_ok",
+      "audit_note": "matched_expected_reason:ambiguous_competing_table",
+      "status": "abstained",
+      "answer": null,
+      "reason": "ambiguous_competing_table",
+      "host_elapsed_ms": 386.81,
+      "document_sha256": "0ab8453d4fd31cdcfd3cc2ae075d42c41246bb59c95ddb90505dded8366f865e",
+      "evidence_html_path": "reports\\compass-native-fresh-v2-2026-12-14_evidence\\ctrl-v2-ambig-mdguide.html",
+      "binding": null,
+      "trace": {
+        "url": "https://www.markdownguide.org/cheat-sheet/",
+        "final_url": "https://www.markdownguide.org/cheat-sheet/",
+        "http_status": 200,
+        "document_bytes": 12057,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 1,
+        "stylesheets_loaded": 1,
+        "stylesheets_failed": 0,
+        "candidate_tables": 2,
+        "matching_tables": 2,
+        "elapsed_ms": 382.12,
+        "error_category": null,
+        "rejection_reason": "ambiguous_competing_table"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://www.markdownguide.org/assets/css/pagebundle.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ],
+      "original_outcome": "control_abstained_ok"
+    },
+    {
+      "id": "ctrl-v2-unsupported-agg",
+      "domain": "http.dev",
+      "url": "https://http.dev/status",
+      "kind": "control_unsupported_query",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "query_parse_failed"
+      ],
+      "allow_volatile_one_shot": false,
+      "goal": "On https://http.dev/status, what is the total Meaning for Class = \"1xx\"?",
+      "outcome": "control_abstained_ok",
+      "audit_note": "matched_expected_reason:query_parse_failed",
+      "status": "abstained",
+      "answer": null,
+      "reason": "query_parse_failed",
+      "host_elapsed_ms": 0.34,
+      "document_sha256": null,
+      "evidence_html_path": null,
+      "binding": null,
+      "trace": {
+        "url": "",
+        "final_url": "",
+        "http_status": null,
+        "document_bytes": 0,
+        "route_volatility": "unknown",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 0,
+        "stylesheets_loaded": 0,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 0.31,
+        "error_category": null,
+        "rejection_reason": "query_parse_failed"
+      },
+      "independent_reference": null,
+      "stylesheets": null,
+      "original_outcome": "control_abstained_ok"
+    }
+  ]
+}

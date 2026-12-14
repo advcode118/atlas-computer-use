@@ -20,7 +20,14 @@ from urllib.parse import urlsplit
 
 from .pagedoc import squash
 
-__all__ = ["TableQuery", "browser_lookup_prompt", "parse_table_query"]
+__all__ = [
+    "TableQuery",
+    "UnanchoredTableQuery",
+    "browser_lookup_prompt",
+    "parse_table_query",
+    "parse_unanchored_table_query",
+    "valid_table_query",
+]
 
 _MAX_GOAL_CHARS = 512
 _MAX_URL_CHARS = 200
@@ -63,6 +70,28 @@ class TableQuery:
     field: str
     key: str | None
     value: str
+
+
+@dataclass(frozen=True)
+class UnanchoredTableQuery:
+    field: str
+    key: str | None
+    value: str
+
+
+def valid_table_query(query: TableQuery) -> bool:
+    """Validate an already-constructed TableQuery against URL and slot bounds."""
+    if not isinstance(query, TableQuery):
+        return False
+    if not _valid_url(query.url):
+        return False
+    if not isinstance(query.field, str) or not _valid_quoted_literal(query.field):
+        return False
+    if query.key is not None and (not isinstance(query.key, str) or not _valid_quoted_literal(query.key)):
+        return False
+    if not isinstance(query.value, str) or not _valid_quoted_literal(query.value):
+        return False
+    return True
 
 
 def browser_lookup_prompt(task: str) -> str:
@@ -190,11 +219,19 @@ def _keyword(token: _Token, word: str) -> bool:
     return token.kind == "word" and token.text.casefold() == word
 
 
-def _slot(tokens: list[_Token]) -> str | None:
+def _valid_quoted_literal(text: str) -> bool:
+    return bool(text) and len(text) <= _MAX_SLOT_CHARS and text.isprintable()
+
+
+def _slot(tokens: list[_Token], *, allow_quoted_literals: bool = False) -> str | None:
     if not tokens:
         return None
     if len(tokens) == 1 and tokens[0].kind == "quoted":
         text = tokens[0].text
+        if allow_quoted_literals:
+            if not _valid_quoted_literal(text):
+                return None
+            return text
         if not _valid_slot_spelling(text):
             return None
         return text
@@ -225,7 +262,7 @@ def _only_keyword_index(body: list[_Token], word: str) -> int | None:
     return positions[0] if len(positions) == 1 else None
 
 
-def _parse_what(tokens: list[_Token], url: str) -> TableQuery | None:
+def _parse_what(tokens: list[_Token], url: str, *, allow_quoted_literals: bool = False) -> TableQuery | None:
     if len(tokens) < 3 or not (_keyword(tokens[0], "what") and _keyword(tokens[1], "is") and _keyword(tokens[2], "the")):
         return None
     body = _body_without_terminal(tokens[3:], "question")
@@ -238,15 +275,15 @@ def _parse_what(tokens: list[_Token], url: str) -> TableQuery | None:
     for_at = _only_keyword_index(body, "for")
     if for_at is None or for_at >= equal_at:
         return None
-    field = _slot(body[:for_at])
-    key = _slot(body[for_at + 1:equal_at])
-    value = _slot(body[equal_at + 1:])
+    field = _slot(body[:for_at], allow_quoted_literals=allow_quoted_literals)
+    key = _slot(body[for_at + 1:equal_at], allow_quoted_literals=allow_quoted_literals)
+    value = _slot(body[equal_at + 1:], allow_quoted_literals=allow_quoted_literals)
     if field is None or key is None or value is None:
         return None
     return TableQuery(url=url, field=field, key=key, value=value)
 
 
-def _parse_return(tokens: list[_Token], url: str) -> TableQuery | None:
+def _parse_return(tokens: list[_Token], url: str, *, allow_quoted_literals: bool = False) -> TableQuery | None:
     if len(tokens) < 2 or not (_keyword(tokens[0], "return") and _keyword(tokens[1], "the")):
         return None
     body = _body_without_terminal(tokens[2:], "period")
@@ -256,15 +293,15 @@ def _parse_return(tokens: list[_Token], url: str) -> TableQuery | None:
     is_at = _only_keyword_index(body, "is")
     if where_at is None or is_at is None or where_at >= is_at:
         return None
-    field = _slot(body[:where_at])
-    key = _slot(body[where_at + 1:is_at])
-    value = _slot(body[is_at + 1:])
+    field = _slot(body[:where_at], allow_quoted_literals=allow_quoted_literals)
+    key = _slot(body[where_at + 1:is_at], allow_quoted_literals=allow_quoted_literals)
+    value = _slot(body[is_at + 1:], allow_quoted_literals=allow_quoted_literals)
     if field is None or key is None or value is None:
         return None
     return TableQuery(url=url, field=field, key=key, value=value)
 
 
-def _parse_find(tokens: list[_Token], url: str) -> TableQuery | None:
+def _parse_find(tokens: list[_Token], url: str, *, allow_quoted_literals: bool = False) -> TableQuery | None:
     if len(tokens) < 2 or not (_keyword(tokens[0], "find") and _keyword(tokens[1], "the")):
         return None
     body = _body_without_terminal(tokens[2:], "period")
@@ -273,14 +310,14 @@ def _parse_find(tokens: list[_Token], url: str) -> TableQuery | None:
     for_at = _only_keyword_index(body, "for")
     if for_at is None:
         return None
-    field = _slot(body[:for_at])
-    value = _slot(body[for_at + 1:])
+    field = _slot(body[:for_at], allow_quoted_literals=allow_quoted_literals)
+    value = _slot(body[for_at + 1:], allow_quoted_literals=allow_quoted_literals)
     if field is None or value is None:
         return None
     return TableQuery(url=url, field=field, key=None, value=value)
 
 
-def parse_table_query(goal: str) -> TableQuery | None:
+def parse_table_query(goal: str, *, allow_quoted_literals: bool = False) -> TableQuery | None:
     """Return the parsed table query, or ``None`` when the goal is outside the grammar."""
     if not isinstance(goal, str) or len(goal) > _MAX_GOAL_CHARS or not goal.strip():
         return None
@@ -295,7 +332,38 @@ def parse_table_query(goal: str) -> TableQuery | None:
         return None
     opener = opener.casefold()
     if opener == "on":
-        return _parse_what(tokens, url) or _parse_find(tokens, url)
+        return _parse_what(tokens, url, allow_quoted_literals=allow_quoted_literals) or _parse_find(
+            tokens, url, allow_quoted_literals=allow_quoted_literals
+        )
     if opener == "from":
-        return _parse_return(tokens, url)
+        return _parse_return(tokens, url, allow_quoted_literals=allow_quoted_literals)
     return None
+
+
+def parse_unanchored_table_query(goal: str, *, allow_quoted_literals: bool = False) -> UnanchoredTableQuery | None:
+    """Parse the exact same conservative table-lookup forms without a URL prefix.
+
+    Recognizes only::
+
+        What is the FIELD for KEY = VALUE[?]
+        Return the FIELD where KEY is VALUE[.]
+        Find the FIELD for VALUE[.]
+
+    URL-anchored queries (``On URL, ...`` / ``From URL, ...``) return ``None`` here and
+    must be handled by :func:`parse_table_query`.
+    """
+    if not isinstance(goal, str) or len(goal) > _MAX_GOAL_CHARS or not goal.strip():
+        return None
+    if _PREFIX_RE.fullmatch(goal) is not None:
+        return None
+    tokens = _lex(goal)
+    if tokens is None:
+        return None
+    parsed = (
+        _parse_what(tokens, "", allow_quoted_literals=allow_quoted_literals)
+        or _parse_return(tokens, "", allow_quoted_literals=allow_quoted_literals)
+        or _parse_find(tokens, "", allow_quoted_literals=allow_quoted_literals)
+    )
+    if parsed is None:
+        return None
+    return UnanchoredTableQuery(field=parsed.field, key=parsed.key, value=parsed.value)

@@ -29,17 +29,23 @@ import re
 import time
 import unicodedata
 from collections.abc import Callable
-from dataclasses import dataclass
 from html import unescape
-from typing import Any, Literal
+from typing import Any
 from urllib.parse import urlsplit
 
 from .connector import _blocked_url
+from .native_lookup_types import (
+    LookupTrace,
+    NativeLookupResult,
+    RankedBinding,
+    TableBinding,
+    VerifiedBinding,
+)
 from .pagedoc import squash
 from .pageweb import BrowserThread, Web, _placeholder_line, public_addresses
 from .safety import external_commit_intent
-from .table_query import _UNSUPPORTED_WORDS, TableQuery, parse_table_query
-from .volatility import _FOR_YOU, _HIGH_PAGE, volatility
+from .table_query import TableQuery, parse_table_query, valid_table_query
+from .volatility import _FOR_YOU, _HIGH_PAGE, _PERSONAL, volatility
 
 __all__ = [
     "LookupTrace",
@@ -67,30 +73,52 @@ _MONEY_HEADER = re.compile(
 )
 _MEASURE_HEADER = re.compile(
     r"\b(?:mass|weight|length|height|width|depth|distance|volume|area|speed|velocity|"
-    r"power|energy|temp|temperature|duration|latency|size|capacity|frequency|bandwidth)\b",
+    r"power|energy|temp|temperature|duration|latency|capacity|frequency|bandwidth)\b",
     re.I,
 )
-_HEADER_UNIT_PAREN = re.compile(
-    r"\(\s*([$\u00a3\u20ac\u00a5]|USD|EUR|GBP|CAD|AUD|JPY|%|MW|mW|kW|GW|kg|g|mg|km|m|cm|mm|ms|s|Hz|kHz|MHz|GHz|KB|MB|GB|TB)\s*\)"
+_SEMANTIC_HEADER_DIMS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("currency", _MONEY_HEADER),
+    ("mass", re.compile(r"\b(?:mass|weight)\b", re.I)),
+    ("length", re.compile(r"\b(?:length|height|width|depth|distance)\b", re.I)),
+    ("time", re.compile(r"\b(?:duration|latency)\b", re.I)),
+    ("power", re.compile(r"\b(?:power)\b", re.I)),
+    ("frequency", re.compile(r"\b(?:frequency)\b", re.I)),
+    ("data", re.compile(r"\b(?:capacity|bandwidth)\b", re.I)),
+    ("temperature", re.compile(r"\b(?:temp|temperature)\b", re.I)),
+    ("volume", re.compile(r"\b(?:volume)\b", re.I)),
+    ("area", re.compile(r"\b(?:area)\b", re.I)),
+    ("speed", re.compile(r"\b(?:speed|velocity)\b", re.I)),
+    ("energy", re.compile(r"\b(?:energy)\b", re.I)),
 )
-_HEADER_UNIT_BARE = re.compile(
-    r"(?:^|\s)([$\u00a3\u20ac\u00a5]|USD|EUR|GBP|CAD|AUD|JPY|MW|mW|kW|GW|kg|mg|km|cm|mm|ms|Hz|kHz|MHz|GHz|KB|MB|GB|TB)(?:\s|$)"
-)
-_UNKNOWN_NUM_UNIT = re.compile(
-    r"^(?:[A-Za-z]{2,5}\s+[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?|"
-    r"[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?\s*[A-Za-z][A-Za-z0-9/^_-]{0,11})$"
-)
-_CURRENCY_SYMBOLS = {
-    "$": "USD", "USD": "USD",
-    "\u00a3": "GBP", "GBP": "GBP",
-    "\u20ac": "EUR", "EUR": "EUR",
-    "\u00a5": "JPY", "JPY": "JPY",
-    "CAD": "CAD", "AUD": "AUD",
+_KNOWN_UNIT_DIM = {
+    "$": ("currency", "USD"), "USD": ("currency", "USD"),
+    "\u00a3": ("currency", "GBP"), "GBP": ("currency", "GBP"),
+    "\u20ac": ("currency", "EUR"), "EUR": ("currency", "EUR"),
+    "\u00a5": ("currency", "JPY"), "JPY": ("currency", "JPY"),
+    "CAD": ("currency", "CAD"), "AUD": ("currency", "AUD"),
+    "%": ("percent", "%"),
+    "MW": ("power", "MW"), "mW": ("power", "mW"), "kW": ("power", "kW"), "GW": ("power", "GW"),
+    "kg": ("mass", "kg"), "g": ("mass", "g"), "mg": ("mass", "mg"),
+    "km": ("length", "km"), "m": ("length", "m"), "cm": ("length", "cm"), "mm": ("length", "mm"),
+    "ms": ("time", "ms"), "s": ("time", "s"),
+    "Hz": ("frequency", "Hz"), "kHz": ("frequency", "kHz"), "MHz": ("frequency", "MHz"), "GHz": ("frequency", "GHz"),
+    "KB": ("data", "KB"), "MB": ("data", "MB"), "GB": ("data", "GB"), "TB": ("data", "TB"),
 }
+_HEADER_PAREN_ANY = re.compile(r"\(\s*([^()]{1,24})\s*\)")
+_HEADER_UNIT_BARE = re.compile(
+    r"(?<![A-Za-z0-9])([$\u00a3\u20ac\u00a5]|USD|EUR|GBP|CAD|AUD|JPY|CHF|MW|mW|kW|GW|kg|mg|km|cm|mm|ms|Hz|kHz|MHz|GHz|KB|MB|GB|TB)(?![A-Za-z0-9])"
+)
+_HEADER_UNIT_BARE_QTY = re.compile(
+    r"(?<![A-Za-z0-9])([$\u00a3\u20ac\u00a5]|USD|EUR|GBP|CAD|AUD|JPY|CHF|MW|mW|kW|GW|kg|mg|g|km|cm|mm|m|ms|s|Hz|kHz|MHz|GHz|KB|MB|GB|TB)(?![A-Za-z0-9])"
+)
 _QUANTITY_VAL = re.compile(
-    r"^([$\u00a3\u20ac\u00a5]|(?:USD|EUR|GBP|CAD|AUD|JPY)\s+)?"
+    r"^([+-]?)\s*([$\u00a3\u20ac\u00a5]|(?:USD|EUR|GBP|CAD|AUD|JPY)\s+)?"
     r"([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)"
     r"(?:\s*(%|USD|EUR|GBP|CAD|AUD|JPY|MW|mW|kW|GW|kg|g|mg|km|m|cm|mm|ms|s|Hz|kHz|MHz|GHz|KB|MB|GB|TB))?$"
+)
+_UNKNOWN_NUM_UNIT = re.compile(
+    r"^(?:[A-Za-z\u00b0\u00b5\u03bc\u03a9]{1,6}\s+[+-]?[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?|"
+    r"[+-]?[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?\s*[A-Za-z\u00b0\u00b5\u03bc\u03a9][A-Za-z0-9\u00b0/^_-]{0,11})$"
 )
 _SCALE_OR_UNIT_QUALIFIER = re.compile(
     r"\b(?:per\s+\d+\s+units?|in\s+(?:cents|pence|(?:[a-z]{3}\s+)?(?:thousands|millions|billions))|"
@@ -99,140 +127,180 @@ _SCALE_OR_UNIT_QUALIFIER = re.compile(
     r"x\s*\d+\s*multiplier|scale\s*factor)\b",
     re.I,
 )
+_GLOBAL_STALE_NOTICE = re.compile(
+    r"\b(?:archived\s+(?:table|data|version|prices?)|"
+    r"historical\s+(?:only|archive|prices?|data)|no\s+longer\s+(?:valid|current|accurate)|"
+    r"superseded\s+by|correction\s+notice|errata)\b",
+    re.I,
+)
 _STALE_NOTICE = re.compile(
-    r"\b(?:obsolete|superseded|discontinued|deprecated|"
+    r"\b(?:obsolet(?:e|ed)|superseded|discontinued|deprecated|"
     r"archived\s+(?:table|data|version|prices?)|"
     r"historical\s+(?:only|archive|prices?|data)|no\s+longer\s+(?:valid|current|accurate)|"
-    r"replaced\s+by|withdrawn|correction\s+notice|errata\b)",
+    r"replaced\s+by|withdrawn|correction\s+notice|errata)\b",
     re.I,
 )
 _LOOKALIKE = str.maketrans({"0": "o", "1": "l", "i": "l", " ": "", "-": ""})
 _INVISIBLE_CHARS = frozenset("\u115f\u1160\u2800\u3164\uffa0\u200b\u200c\u200d\ufeff\u00ad")
 
-_QUOTED_ATOM = r'"([^"\x00-\x1f\x7f]{1,120})"'
-_UNQUOTED_ATOM = r'([A-Za-z0-9][A-Za-z0-9 _.-]{0,118}[A-Za-z0-9]|[A-Za-z0-9])'
-_SLOT = rf"(?:{_QUOTED_ATOM}|{_UNQUOTED_ATOM})"
-_STRICT_EXPLICIT_RE = re.compile(
-    rf"^\s*(?:on|from)\s+(https?://[^\s,]+)\s*,\s+"
-    rf"(?:what\s+is\s+the|return\s+the|find\s+the)\s+{_SLOT}\s+"
-    rf"(?:for|where)\s+{_SLOT}\s*(?:=|is)\s*{_SLOT}\s*[.?]?\s*$",
+_HARD_PERSONAL_RE = re.compile(
+    r"\b(?:your (?:feed|timeline|account)|personal(?:is|iz)ed|"
+    r"sign out|log out|welcome back|"
+    r"(?:recommended|just|picked|selected|tailored|curated)\s+for\s+you|"
+    r"based on your|your (?:interests|activity|history|preferences))\b",
     re.I,
 )
-
-
-@dataclass(frozen=True)
-class TableBinding:
-    url: str
-    structure: Literal["html_table"]
-    headers: tuple[str, ...]
-    key_column: int
-    field_column: int
-    row_index: int
-    key_label: str
-    key_value: str
-    field_label: str
-    answer: str
-    route_volatility: str
-    reusable: bool
-    ax_verified: bool
-    visibility_verified: bool
-    stability_verified: bool
-    captured_at: float
-
-
-@dataclass(frozen=True)
-class RankedBinding:
-    url: str
-    structure: Literal["ranked_list"]
-    series_kind: Literal["ol_list", "ranked_rows"]
-    series_length: int
-    observed_ordinal: str
-    item_index: int
-    answer: str
-    route_volatility: str
-    reusable: Literal[False]
-    ax_verified: bool
-    visibility_verified: bool
-    stability_verified: bool
-    captured_at: float
-
-
-VerifiedBinding = TableBinding | RankedBinding
-
-
-@dataclass(frozen=True)
-class LookupTrace:
-    url: str
-    final_url: str
-    http_status: int | None
-    document_bytes: int
-    route_volatility: str
-    resource_policy: str
-    stylesheets_requested: int
-    stylesheets_loaded: int
-    stylesheets_failed: int
-    candidate_tables: int
-    matching_tables: int
-    elapsed_ms: float
-    error_category: str | None
-    rejection_reason: str | None
-
-
-@dataclass(frozen=True)
-class NativeLookupResult:
-    status: Literal["answer", "abstained"]
-    answer: str | None
-    binding: VerifiedBinding | None
-    reason: str | None
-    trace: LookupTrace
+_PROSE_SENSITIVE_RE = re.compile(r"\b(?:for you|results for|recommended for|search results)\b", re.I)
+_SENTENCE_DISQUALIFIER_RE = re.compile(
+    r"\b(?:your|personal(?:is|iz)\w*|curated|tailored|customized|picked|selected|"
+    r"stories|top\s+items|recent\s+results|results\s+for:|search\s+results\s+for|"
+    r"query|matching|filter(?:ed|ing)?|account|profile|inbox|feed|timeline)\b",
+    re.I,
+)
+_PRE_FIVE_WORDS_RE = re.compile(r"(?:[A-Za-z0-9_'\"`-]+[,;:()]?\s+){5,}$")
+_FOR_YOU_POST_RE = re.compile(r"^(?:[.,;:](?:\s|$)|\s+to\s+[a-z]+\b)")
+_RECOMMENDED_PRE_RE = re.compile(r"\b(?:is|are|be|been|not|generally|especially|strongly|only|also)\s+$", re.I)
+_RECOMMENDED_POST_RE = re.compile(
+    r"^\s+(?:[a-z]+ing\b|(?:internal|general|production|public|most|all|pure|simple|basic|small|large|"
+    r"high|low|long|short|new|old|use|usage|CPU|GPU|TCP|UDP|HTTP|TLS|SSL|SQL|API|JSON|XML)\b)"
+)
+_RESULTS_PRE_RE = re.compile(
+    r"\b(?:exact|accurate|optimal|sub-optimal|different|same|expected|correct|incorrect|"
+    r"gives|give|returns|return|produces|produce|yields|yield|obtains|obtain)\s+(?:the\s+)?$",
+    re.I,
+)
+_RESULTS_POST_RE = re.compile(r"^\s+[a-z][a-z0-9'-]+\s+[a-z][a-z0-9'-]+")
+_SEARCH_RESULTS_POST_RE = re.compile(r"^[.,;:](?:\s|$)")
 
 
 def is_personalized_page(page_text: str) -> bool:
-    """Check rendered page text for full volatility live-page personalization/session markers (zero weakening)."""
+    """Check plain page text for full volatility live-page personalization/session markers (zero weakening)."""
     normalized = " ".join((page_text or "").split())
     return bool(_HIGH_PAGE.search(normalized) or _FOR_YOU.search(normalized))
 
 
-def _unquoted_slot_valid(text: str) -> bool:
-    words = re.findall(r"[A-Za-z]+", text.casefold())
-    return bool(text.strip()) and not any(w in _UNSUPPORTED_WORDS for w in words)
+_LIVE_PERSONALIZATION_JS = r"""() => {
+    const squash = s => String(s || '').replace(/\s+/g, ' ').trim();
+    const title = squash(document.title || '');
+    const fullText = squash((document.body ? document.body.innerText : '') || '');
+    const uiDisallowed = 'nav, header, footer, aside, button, a, h1, h2, h3, h4, h5, h6, title, form, ' +
+        '[role=navigation], [role=banner], [role=search], [role=alert], [role=menu], ' +
+        '[role=heading], [role=feed], [role=listbox], [role=tab], [role=dialog]';
+    const proseAllowed = 'p, li, td, dd, blockquote, pre';
+    const re = /\b(?:for you|results for|recommended for|search results)\b/gi;
+    const blocks = new Set();
+    const proseBlocks = [];
+    let unsafeUiHit = false;
+    if (document.body) {
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+            const node = walker.currentNode;
+            const el = node.parentElement;
+            if (!el || !el.checkVisibility({opacityProperty: true, visibilityProperty: true})) continue;
+            const block = el.closest(proseAllowed);
+            const txt = squash(block ? block.innerText : (node.data || ''));
+            if (!txt || !re.test(txt)) { re.lastIndex = 0; continue; }
+            re.lastIndex = 0;
+            if (!block || el.closest(uiDisallowed)) {
+                unsafeUiHit = true;
+                continue;
+            }
+            if (!blocks.has(block)) {
+                blocks.add(block);
+                const rawBlock = String(block.innerText || '');
+                proseBlocks.push({
+                    blockText: squash(rawBlock),
+                    tooLong: rawBlock.length > 10000,
+                });
+            }
+        }
+    }
+    return {title, fullText, unsafeUiHit, proseBlocks};
+}"""
+
+
+def _sentence_slice(text: str, start: int, end: int) -> tuple[str, int, int]:
+    """Return (sentence_text, local_start, local_end) strictly bounded by sentence punctuation."""
+    s_start = 0
+    for idx in range(start - 1, -1, -1):
+        if text[idx] in ".!?\n":
+            s_start = idx + 1
+            break
+    s_end = len(text)
+    for idx in range(end, len(text)):
+        if text[idx] in ".!?\n":
+            s_end = idx + 1
+            break
+    return text[s_start:s_end], start - s_start, end - s_start
+
+
+def _classify_live_personalization(info: dict[str, Any]) -> bool:
+    """Pure Python per-occurrence classifier over DOM-extracted prose blocks (testable directly in unit tests)."""
+    title = info.get("title") or ""
+    full_text = info.get("fullText") or ""
+    combined = f"{title}\n{full_text}"
+
+    # 1. Hard session/account/personalization markers are ALWAYS vetoed anywhere on the page!
+    if _HARD_PERSONAL_RE.search(combined):
+        return True
+    # 2. Title or any non-prose UI container NEVER qualifies as technical prose
+    if _PROSE_SENSITIVE_RE.search(title) or info.get("unsafeUiHit"):
+        return True
+
+    total_hits = len(_PROSE_SENSITIVE_RE.findall(full_text))
+    if total_hits == 0:
+        return False
+
+    safe_hits = 0
+    for blk in info.get("proseBlocks", []):
+        if blk.get("tooLong"):
+            return True
+        block_text = blk.get("blockText") or ""
+        # Evaluate EVERY single match individually at its OWN exact offset!
+        for m in _PROSE_SENSITIVE_RE.finditer(block_text):
+            phrase = m.group(0)
+            if phrase != phrase.lower():
+                return True
+            sent, lstart, lend = _sentence_slice(block_text, m.start(), m.end())
+            prefix = sent[:lstart]
+            suffix = sent[lend:]
+            if not _PRE_FIVE_WORDS_RE.search(prefix):
+                return True
+            if _SENTENCE_DISQUALIFIER_RE.search(sent):
+                return True
+            if phrase == "for you":
+                if _PERSONAL.search(sent) or not _FOR_YOU_POST_RE.match(suffix):
+                    return True
+            elif phrase == "search results":
+                if not _SEARCH_RESULTS_POST_RE.match(suffix):
+                    return True
+            elif phrase == "recommended for":
+                if not (_RECOMMENDED_PRE_RE.search(prefix) and _RECOMMENDED_POST_RE.match(suffix)):
+                    return True
+            elif phrase == "results for":
+                if not (_RESULTS_PRE_RE.search(prefix) and _RESULTS_POST_RE.match(suffix)):
+                    return True
+            else:
+                return True
+            safe_hits += 1
+    return safe_hits < total_hits
+
+
+def _is_live_page_personalized(tab) -> bool:
+    """DOM-aware live-page personalization check with exact per-occurrence attribution."""
+    return _classify_live_personalization(tab.evaluate(_LIVE_PERSONALIZATION_JS))
 
 
 def parse_strict_lookup_query(goal: str) -> TableQuery | None:
-    """Parse an anchored explicit single-lookup query strictly; never weaken unquoted slot rules."""
-    if not isinstance(goal, str) or not 1 <= len(goal) <= 512 or external_commit_intent(goal):
+    """Parse an anchored explicit single-lookup query via the single unified table_query grammar."""
+    if not isinstance(goal, str) or external_commit_intent(goal):
         return None
-    parsed = parse_table_query(goal)
-    if parsed is not None:
-        if parsed.key is None or parsed.key.casefold() == parsed.field.casefold():
-            return None
-        return parsed
-    if '"' not in goal:
+    parsed = parse_table_query(goal, allow_quoted_literals=True)
+    if parsed is None or parsed.key is None:
         return None
-    match = _STRICT_EXPLICIT_RE.fullmatch(goal)
-    if not match:
+    if parsed.key.casefold() == parsed.field.casefold():
         return None
-    url = match.group(1)
-    if len(url) > 300 or _blocked_url(url):
-        return None
-    # Preserve exact strict validation on EVERY unquoted slot!
-    slots: list[str] = []
-    for q_idx, u_idx in ((2, 3), (4, 5), (6, 7)):
-        quoted, unquoted = match.group(q_idx), match.group(u_idx)
-        if quoted is not None:
-            val = quoted.strip()
-            if not val:
-                return None
-            slots.append(val)
-        else:
-            val = squash(unquoted or "")
-            if not _unquoted_slot_valid(val):
-                return None
-            slots.append(val)
-    field, key, value = slots
-    if key.casefold() == field.casefold():
-        return None
-    return TableQuery(url=url, field=field, key=key, value=value)
+    return parsed
 
 
 def _collision_key(value: str) -> str:
@@ -262,9 +330,48 @@ def _canonical_unit(prefix: str | None, suffix: str | None) -> tuple[str, str] |
     tok = p or s
     if not tok:
         return None
-    if tok in _CURRENCY_SYMBOLS:
-        return ("currency", _CURRENCY_SYMBOLS[tok])
-    return ("unit", tok)
+    return _KNOWN_UNIT_DIM.get(tok, ("unknown", tok))
+
+
+def _extract_header_units(field_header: str) -> tuple[list[tuple[str, str]], bool]:
+    """Return (resolved_units, has_unresolved_unit) across ALL parenthesized and bare header unit tokens."""
+    units: list[tuple[str, str]] = []
+    unresolved = False
+    is_qty_hdr = bool(_MONEY_HEADER.search(field_header) or _MEASURE_HEADER.search(field_header))
+    bare_pat = _HEADER_UNIT_BARE_QTY if is_qty_hdr else _HEADER_UNIT_BARE
+
+    # Inspect EVERY parenthesized token, including multi-token groups like "(USD EUR)" or "(USD / CHF)".
+    stripped = field_header
+    for m in _HEADER_PAREN_ANY.finditer(field_header):
+        tok = m.group(1).strip()
+        if tok in _KNOWN_UNIT_DIM:
+            units.append(_KNOWN_UNIT_DIM[tok])
+        else:
+            subtokens = [t for t in re.split(r"[\s/,|]+", tok) if t]
+            matched_any = False
+            for sub in subtokens:
+                if sub in _KNOWN_UNIT_DIM:
+                    units.append(_KNOWN_UNIT_DIM[sub])
+                    matched_any = True
+                elif is_qty_hdr and re.fullmatch(
+                    r"[A-Za-z\u00b0\u00b5\u03bc\u03a9$\u20ac\u00a3\u00a5%][A-Za-z0-9\u00b0^_-]{0,11}", sub
+                ):
+                    unresolved = True
+                    matched_any = True
+            if not matched_any and is_qty_hdr and re.fullmatch(
+                r"[A-Za-z\u00b0\u00b5\u03bc\u03a9$\u20ac\u00a3\u00a5%][A-Za-z0-9\u00b0/^_-]{0,11}", tok
+            ):
+                unresolved = True
+        stripped = stripped.replace(m.group(0), " ")
+
+    # Also inspect bare unit tokens outside parentheses (e.g. "Price USD EUR", "Mass m", "Duration g").
+    for m in bare_pat.finditer(stripped):
+        tok = m.group(1).strip()
+        if tok in _KNOWN_UNIT_DIM:
+            units.append(_KNOWN_UNIT_DIM[tok])
+        else:
+            unresolved = True
+    return units, unresolved
 
 
 def _check_quantity_and_context(
@@ -274,7 +381,7 @@ def _check_quantity_and_context(
     target_row_idx: int,
     context_snippets: list[str],
 ) -> str | None:
-    """Classify the ENTIRE field column independent of target row, plus full contextual notices."""
+    """Dimension-aware column classification independent of target row, plus full contextual notices."""
     field_header = headers[field_col]
     answer = rows[target_row_idx][field_col]
     if _placeholder_line(answer):
@@ -284,19 +391,26 @@ def _check_quantity_and_context(
     if _STALE_NOTICE.search(joined_context):
         return "stale_or_superseded_context"
 
-    # Scan EVERY cell in the table for stale notices or scale/pack legends
+    # Global stale check on header row + target row, PLUS table-wide global stale notices anywhere!
+    if any(_STALE_NOTICE.search(h) for h in headers) or any(_STALE_NOTICE.search(c) for c in rows[target_row_idx]):
+        return "stale_or_superseded_context"
+
     for row in rows:
         for cell_txt in row:
-            if _STALE_NOTICE.search(cell_txt):
+            if _GLOBAL_STALE_NOTICE.search(cell_txt):
                 return "stale_or_superseded_context"
             if _SCALE_OR_UNIT_QUALIFIER.search(cell_txt):
                 return "quantity_or_context_qualifier"
 
-    # Parse header denomination / unit dimension (independent of which row is queried!)
+    # Parse ALL header denominations / unit dimensions (independent of which row is queried!)
     is_money_header = bool(_MONEY_HEADER.search(field_header))
     is_measure_header = bool(_MEASURE_HEADER.search(field_header))
-    hdr_unit_match = _HEADER_UNIT_PAREN.search(field_header) or _HEADER_UNIT_BARE.search(field_header)
-    hdr_unit = _canonical_unit(None, hdr_unit_match[1]) if hdr_unit_match else None
+    hdr_units, hdr_unresolved = _extract_header_units(field_header)
+    if hdr_unresolved:
+        return "unresolved_quantity_unit"
+    if len(set(hdr_units)) > 1 or len(hdr_units) > 1:
+        return "conflicting_header_units"
+    hdr_unit = hdr_units[0] if hdr_units else None
 
     header_blob = " ".join(headers)
     has_scale_context = bool(
@@ -306,62 +420,59 @@ def _check_quantity_and_context(
     # Classify the ENTIRE column before validating the target row!
     non_empty_vals = [row[field_col] for row in rows if row[field_col] and not _placeholder_line(row[field_col])]
     parsed_vals = [_QUANTITY_VAL.fullmatch(v) for v in non_empty_vals]
-    any_unit_bearing = any(m and (m[1] or m[3]) for m in parsed_vals)
-    any_unknown_unit = any(m is None and _UNKNOWN_NUM_UNIT.fullmatch(v) for m, v in zip(parsed_vals, non_empty_vals, strict=True))
+    any_unit_bearing = any(m and (m[2] or m[4]) for m in parsed_vals)
+    any_unknown_unit = any(
+        m is None and _UNKNOWN_NUM_UNIT.fullmatch(v) for m, v in zip(parsed_vals, non_empty_vals, strict=True)
+    )
     all_numeric = bool(non_empty_vals) and all(m is not None for m in parsed_vals)
 
-    # Reject unsupported unit-bearing cells in quantity/measure/money columns instead of treating as literals!
+    # Reject unsupported unit-bearing cells (e.g., "12 lb", "12 °C", "-12 lb") in ANY quantity/measure/money column!
     if any_unknown_unit and (is_money_header or is_measure_header or hdr_unit is not None or any_unit_bearing):
         return "unresolved_quantity_unit"
 
-    is_quantity_column = is_money_header or (hdr_unit is not None) or any_unit_bearing
+    is_quantity_column = is_money_header or is_measure_header or (hdr_unit is not None) or any_unit_bearing
     if not is_quantity_column:
-        # Pure reference-literal column (even if numeric codes like HTTP 200/404):
-        # still reject scale qualifiers if column is numeric and scale legend appears.
         if all_numeric and has_scale_context:
             return "quantity_or_context_qualifier"
         return None
 
-    # Quantity column: NEVER allow unresolved scale qualifiers in caption/notes/headers
     if has_scale_context:
         return "quantity_or_context_qualifier"
 
-    # Every non-placeholder cell in a quantity column must parse as a valid quantity
     if not all_numeric:
         return "heterogeneous_quantity_column"
 
-    cell_units = [_canonical_unit(m[1], m[3]) for m in parsed_vals if m is not None]
-    if any(u is not None and u[0] == "conflict" for u in cell_units):
+    cell_units = [_canonical_unit(m[2], m[4]) for m in parsed_vals if m is not None]
+    if any(u is not None and u[0] in {"conflict", "unknown"} for u in cell_units):
         return "heterogeneous_quantity_column"
 
-    # Check compatibility between header unit/money semantics and EVERY cell in the column
-    if is_money_header:
-        # Money header MUST have currency (never mass/length like "12 kg"!)
+    # Dimension compatibility between header semantics and EVERY cell in the column!
+    semantic_dims = [dim for dim, pat in _SEMANTIC_HEADER_DIMS if pat.search(field_header)]
+    if len(set(semantic_dims)) > 1:
+        return "heterogeneous_quantity_column"
+    expected_dim = semantic_dims[0] if semantic_dims else None
+
+    if expected_dim is not None:
         if hdr_unit is not None:
-            if hdr_unit[0] != "currency":
+            if hdr_unit[0] != expected_dim:
                 return "heterogeneous_quantity_column"
-            # With explicit currency in header (e.g., "Price (USD)"), every cell must either
-            # be bare or match that exact currency (NEVER "EUR 12" under "Price (USD)"!).
             for cu in cell_units:
                 if cu is not None and cu != hdr_unit:
                     return "heterogeneous_quantity_column"
+            if len(set(cell_units)) > 1:
+                return "heterogeneous_quantity_column"
         else:
-            # Bare "Price" header without currency: every cell must carry an identical currency!
-            if any(cu is None or cu[0] != "currency" for cu in cell_units):
-                return "missing_currency_or_unit"
+            if any(cu is None or cu[0] != expected_dim for cu in cell_units):
+                return "missing_currency_or_unit" if any(cu is None for cu in cell_units) else "heterogeneous_quantity_column"
             if len(set(cell_units)) != 1:
                 return "heterogeneous_quantity_column"
     elif hdr_unit is not None:
-        # Non-money header with explicit unit (e.g. "Mass (kg)"):
-        # every cell must be either all bare (inheriting header unit) OR all matching that exact unit.
-        # NEVER mix bare "12" with "200 g" regardless of which row is requested!
         for cu in cell_units:
             if cu is not None and cu != hdr_unit:
                 return "heterogeneous_quantity_column"
         if len(set(cell_units)) > 1:
             return "heterogeneous_quantity_column"
     else:
-        # No header unit, but at least one cell carries a unit/currency -> ALL cells must match identically!
         if any(cu is None for cu in cell_units) or len(set(cell_units)) != 1:
             return "heterogeneous_quantity_column"
 
@@ -424,8 +535,7 @@ const hasPseudoText = el => {
     return false;
 };
 
-const collectOverlays = scopeEl => [...document.querySelectorAll('*')].filter(el => {
-    if (scopeEl && (scopeEl.contains(el) || el.contains(scopeEl))) return false;
+const collectOverlays = () => [...document.querySelectorAll('*')].filter(el => {
     const st = getComputedStyle(el);
     if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) < 0.15) return false;
     const isPos = st.position === 'fixed' || st.position === 'sticky' || st.position === 'absolute';
@@ -505,6 +615,31 @@ const verifyRenderedElement = (el, overlays, {forbidDesc = true, allowEmptyText 
         if (!tnode.data.trim()) continue;
         textNodes++;
         const parent = tnode.parentElement;
+        // Walk ALL intervening ancestors between tnode.parentElement and el for opacity & unsupported CSS!
+        let nodeCumOpacity = cumOpacity;
+        let icur = parent;
+        while (icur && icur.nodeType === 1 && icur !== el) {
+            if (icur.hasAttribute('hidden') || icur.hasAttribute('inert') ||
+                (icur.getAttribute('aria-hidden') || '').toLowerCase() === 'true') {
+                return {ok: false, reason: 'hidden_or_occluded'};
+            }
+            const ist = getComputedStyle(icur);
+            nodeCumOpacity *= parseFloat(ist.opacity);
+            if (ist.display === 'none' || ist.visibility === 'hidden' || ist.visibility === 'collapse' ||
+                nodeCumOpacity < 0.25 || ist.contentVisibility === 'hidden') {
+                return {ok: false, reason: 'hidden_or_occluded'};
+            }
+            if (ist.textDecorationLine && ist.textDecorationLine.includes('line-through')) {
+                return {ok: false, reason: 'pseudo_content_or_formatting'};
+            }
+            if ((ist.clipPath && ist.clipPath !== 'none') || (ist.filter && ist.filter !== 'none') ||
+                (ist.maskImage && ist.maskImage !== 'none') || (ist.webkitMaskImage && ist.webkitMaskImage !== 'none') ||
+                (ist.transform && ist.transform !== 'none') || (ist.mixBlendMode && ist.mixBlendMode !== 'normal') ||
+                (ist.writingMode && ist.writingMode !== 'horizontal-tb') || (ist.direction && ist.direction !== 'ltr')) {
+                return {ok: false, reason: 'hidden_or_occluded'};
+            }
+            icur = icur.parentElement;
+        }
         const st = getComputedStyle(parent);
         if (!parent.checkVisibility({opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true})) {
             return {ok: false, reason: 'hidden_or_occluded'};
@@ -514,9 +649,9 @@ const verifyRenderedElement = (el, overlays, {forbidDesc = true, allowEmptyText 
             return {ok: false, reason: 'pseudo_content_or_formatting'};
         }
         const [tr, tg, tb, ta] = parseRGBA(st.color);
-        const effA = ta * cumOpacity;
+        const effA = ta * nodeCumOpacity;
         const bg = effectiveBg(parent);
-        // Composite text color over effective background with cumulative alpha, then check WCAG luminance contrast
+        // Composite text color over effective background with FULL cumulative alpha, then check WCAG luminance contrast
         const compText = [
             tr * effA + bg[0] * (1 - effA),
             tg * effA + bg[1] * (1 - effA),
@@ -551,10 +686,11 @@ const verifyRenderedElement = (el, overlays, {forbidDesc = true, allowEmptyText 
             for (const frac of [0.2, 0.5, 0.8]) {
                 const cx = r.left + r.width * frac;
                 const hit = document.elementFromPoint(cx, cy);
-                if (!hit || !el.contains(hit)) {
+                if (!hit || (!hit.contains(parent) && !parent.contains(hit))) {
                     return {ok: false, reason: 'hidden_or_occluded'};
                 }
                 for (const ov of overlays) {
+                    if (el.contains(ov) || ov.contains(el)) continue;
                     const ob = ov.getBoundingClientRect();
                     if (cx >= ob.left && cx <= ob.right && cy >= ob.top && cy <= ob.bottom && isPaintedAbove(ov, el)) {
                         return {ok: false, reason: 'hidden_or_occluded'};
@@ -565,6 +701,36 @@ const verifyRenderedElement = (el, overlays, {forbidDesc = true, allowEmptyText 
     }
     if (textNodes === 0 && !allowEmptyText) return {ok: false, reason: 'hidden_or_occluded'};
     return {ok: true, rect: el.getBoundingClientRect().toJSON(), text: squash(el.innerText)};
+};
+
+const verifyOlMarkerPresentation = li => {
+    let cur = li;
+    let cumOp = 1.0;
+    while (cur && cur.nodeType === 1) {
+        const st = getComputedStyle(cur);
+        cumOp *= parseFloat(st.opacity);
+        if (st.display === 'none' || st.visibility === 'hidden' || cumOp < 0.25) {
+            return {ok: false, reason: 'hidden_or_occluded'};
+        }
+        if ((st.transform && st.transform !== 'none') || (st.direction && st.direction !== 'ltr')) {
+            return {ok: false, reason: 'hidden_or_occluded'};
+        }
+        cur = cur.parentElement;
+    }
+    const st = getComputedStyle(li);
+    const mst = getComputedStyle(li, '::marker');
+    const markerFs = parseFloat(mst.fontSize) || parseFloat(st.fontSize);
+    if (markerFs < 6) return {ok: false, reason: 'hidden_or_occluded'};
+    const markerContent = mst.content;
+    if (markerContent === 'none' || markerContent === '""' || markerContent === "''") {
+        return {ok: false, reason: 'hidden_or_occluded'};
+    }
+    const [tr, tg, tb, ta] = parseRGBA(mst.color || st.color);
+    const effA = ta * cumOp;
+    const bg = effectiveBg(li);
+    const comp = [tr * effA + bg[0] * (1 - effA), tg * effA + bg[1] * (1 - effA), tb * effA + bg[2] * (1 - effA)];
+    if (effA < 0.25 || contrastRatio(comp, bg) < 2.0) return {ok: false, reason: 'hidden_or_occluded'};
+    return {ok: true};
 };
 """
 
@@ -580,7 +746,14 @@ _DISCOVER_TABLE_JS = r"""([keyLabel, fieldLabel, keyValue]) => {
     }
     const openModal = [...document.querySelectorAll('dialog[open], [aria-modal=true], [role=dialog]')].some(el => {
         const b = el.getBoundingClientRect();
-        return b.width > 0 && b.height > 0 && el.checkVisibility({opacityProperty: true, visibilityProperty: true});
+        if (b.width <= 0 || b.height <= 0 || !el.checkVisibility({opacityProperty: true, visibilityProperty: true})) {
+            return false;
+        }
+        if (el.tagName === 'DIALOG' || (el.getAttribute('aria-modal') || '').toLowerCase() === 'true') {
+            return true;
+        }
+        const pos = getComputedStyle(el).position;
+        return pos === 'fixed' || pos === 'absolute';
     });
     if (openModal) {
         return {ok: false, reason: 'hidden_or_occluded', candidate_tables: 0, matching_tables: 0};
@@ -597,25 +770,40 @@ _DISCOVER_TABLE_JS = r"""([keyLabel, fieldLabel, keyValue]) => {
         const directRows = [...table.querySelectorAll('tr')].filter(r => r.closest('table') === table);
         if (directRows.length < 2) continue;
 
-        // BROAD COMPETITOR DETECTION FIRST: inspect thead rows AND first 2 direct rows
-        // (both <th> and <td>!) so a table with <td> headers or grouped leading header
-        // rows NEVER silently disappears from ambiguity checks!
+        // Skip structurally inert zero-cell <tr></tr> rows FIRST so leading empty rows can NEVER push
+        // a competing table's headers outside the header-band scan!
+        const nonEmptyRows = [];
+        for (let idx = 0; idx < directRows.length; idx++) {
+            const row = directRows[idx];
+            const cells = [...row.children].filter(c => c.tagName === 'TH' || c.tagName === 'TD');
+            if (cells.length === 0 && !squash(row.innerText)) continue;
+            nonEmptyRows.push({physIdx: idx, row, cells});
+        }
+        if (nonEmptyRows.length < 2) continue;
+
+        // BROAD COMPETITOR DETECTION FIRST: inspect ALL thead rows AND first 5 non-empty direct rows
+        // (both <th> and <td>!), checking union-of-header-band labels so split/late/<td> competitors
+        // NEVER silently disappear!
         const headerBand = [];
         for (const r of table.querySelectorAll(':scope > thead > tr')) headerBand.push(r);
-        for (const r of directRows.slice(0, 2)) {
-            if (!headerBand.includes(r)) headerBand.push(r);
+        for (const entry of nonEmptyRows.slice(0, 5)) {
+            if (!headerBand.includes(entry.row)) headerBand.push(entry.row);
         }
-        const isSchemaCompetitor = headerBand.some(r => {
-            const texts = [...r.children]
-                .filter(c => c.tagName === 'TH' || c.tagName === 'TD')
-                .map(c => squash(c.innerText).toLowerCase());
-            return texts.includes(wantKeyLow) && texts.includes(wantFieldLow);
-        });
+        const bandUnion = new Set();
+        for (const r of headerBand) {
+            for (const c of r.children) {
+                if (c.tagName === 'TH' || c.tagName === 'TD') {
+                    const lbl = squash(c.innerText).toLowerCase();
+                    if (lbl) bandUnion.add(lbl);
+                }
+            }
+        }
+        const isSchemaCompetitor = bandUnion.has(wantKeyLow) && bandUnion.has(wantFieldLow);
         if (!isSchemaCompetitor) continue;
 
         // Now apply STRICT eligibility checks to this confirmed schema competitor.
-        const firstRow = directRows[0];
-        const headerCells = [...firstRow.children].filter(c => c.tagName === 'TH' || c.tagName === 'TD');
+        const headerEntry = nonEmptyRows[0];
+        const headerCells = headerEntry.cells;
         const allTh = headerCells.length > 0 && headerCells.every(c => c.tagName === 'TH');
         const headers = headerCells.map(c => squash(c.innerText));
         const lowerHeaders = headers.map(h => h.toLowerCase());
@@ -628,12 +816,15 @@ _DISCOVER_TABLE_JS = r"""([keyLabel, fieldLabel, keyValue]) => {
         const hasTfoot = !!table.querySelector('tfoot tr');
         const hasComplexHeaderAttr = !!table.querySelector('[headers], th[scope]:not([scope=col i])');
         const multipleThead = table.querySelectorAll(':scope > thead').length > 1;
-        const extraTheadRows = [...table.querySelectorAll(':scope > thead > tr')].length > 1;
+        const nonEmptyTheadRows = [...table.querySelectorAll(':scope > thead > tr')].filter(
+            r => [...r.children].some(c => c.tagName === 'TH' || c.tagName === 'TD') || squash(r.innerText)
+        );
+        const extraTheadRows = nonEmptyTheadRows.length > 1;
         const hasShadow = [...table.querySelectorAll('*')].some(el => !!el.shadowRoot);
 
         let malformed = (!hasExact || dupHeaders || hasNested || hasTfoot || hasShadow ||
                          hasComplexHeaderAttr || multipleThead || extraTheadRows ||
-                         headers.length > 64 || directRows.length - 1 > 5000 ||
+                         headers.length > 64 || nonEmptyRows.length - 1 > 5000 ||
                          headerCells.some(c => c.colSpan !== 1 || c.rowSpan !== 1));
 
         const parsedRows = [];
@@ -641,9 +832,8 @@ _DISCOVER_TABLE_JS = r"""([keyLabel, fieldLabel, keyValue]) => {
         const visibleKeyMatches = [];
 
         if (!malformed) {
-            for (let rIdx = 1; rIdx < directRows.length; rIdx++) {
-                const row = directRows[rIdx];
-                const cells = [...row.children].filter(c => c.tagName === 'TD' || c.tagName === 'TH');
+            for (let dataIdx = 0; dataIdx < nonEmptyRows.length - 1; dataIdx++) {
+                const {physIdx, row, cells} = nonEmptyRows[dataIdx + 1];
                 if (cells.length !== headers.length ||
                     cells.some(c => c.tagName !== 'TD' || c.colSpan !== 1 || c.rowSpan !== 1)) {
                     malformed = true;
@@ -659,10 +849,10 @@ _DISCOVER_TABLE_JS = r"""([keyLabel, fieldLabel, keyValue]) => {
                                getComputedStyle(row).display !== 'none' &&
                                getComputedStyle(row).visibility !== 'hidden' &&
                                parseFloat(getComputedStyle(row).opacity) >= 0.25;
-                parsedRows.push({rIdx, texts, rowVis});
+                parsedRows.push({dataIdx, physIdx, texts, rowVis});
                 if (texts[exactKeyIdx] === keyValue) {
-                    if (rowVis) visibleKeyMatches.push(rIdx - 1);
-                    else hiddenKeyMatches.push(rIdx - 1);
+                    if (rowVis) visibleKeyMatches.push({dataIdx, physIdx});
+                    else hiddenKeyMatches.push({dataIdx, physIdx});
                 }
             }
         }
@@ -676,7 +866,7 @@ _DISCOVER_TABLE_JS = r"""([keyLabel, fieldLabel, keyValue]) => {
             competingInvalid.push({tIdx, malformed, tableVis, hasExact});
         } else {
             matching.push({
-                tIdx, headers, keyCol: exactKeyIdx, fieldCol: exactFieldIdx,
+                tIdx, headerPhysIdx: headerEntry.physIdx, headers, keyCol: exactKeyIdx, fieldCol: exactFieldIdx,
                 rows: parsedRows.map(r => r.texts),
                 hiddenRows: parsedRows.filter(r => !r.rowVis).length,
                 visibleKeyMatches, hiddenKeyMatches,
@@ -714,49 +904,60 @@ _DISCOVER_TABLE_JS = r"""([keyLabel, fieldLabel, keyValue]) => {
         return {ok: false, reason: 'no_matching_row', candidate_tables: allTables.length, matching_tables: 1};
     }
 
-    const targetDataIdx = winner.visibleKeyMatches[0];
+    const targetMatch = winner.visibleKeyMatches[0];
+    const targetDataIdx = targetMatch.dataIdx;
+    const targetPhysIdx = targetMatch.physIdx;
     const table = allTables[winner.tIdx];
 
-    // Expanded context collection: document title, enclosing section headings, caption,
-    // aria-describedby, preceding AND following sibling notes/footnotes, and alert banners!
+    // Expanded wrapper-aware context collection: title, caption, aria-describedby,
+    // section headings, preceding/following siblings on BOTH table AND tight wrapper containers,
+    // and visible alert/warning banners!
     const contextSnippets = [];
-    if (document.title) contextSnippets.push(squash(document.title));
+    const seenSnippets = new Set();
+    const pushCtx = raw => {
+        const t = squash(raw).slice(0, 3000);
+        if (t && !seenSnippets.has(t)) { seenSnippets.add(t); contextSnippets.push(t); }
+    };
+    if (document.title) pushCtx(document.title);
     const cap = table.querySelector(':scope > caption');
-    if (cap) contextSnippets.push(squash(cap.innerText));
+    if (cap) pushCtx(cap.innerText);
     const descId = table.getAttribute('aria-describedby');
     if (descId) {
         for (const id of descId.split(/\s+/)) {
             const el = document.getElementById(id);
-            if (el) contextSnippets.push(squash(el.innerText).slice(0, 2000));
+            if (el) pushCtx(el.innerText);
         }
     }
     const section = table.closest('section, article, main');
     if (section) {
         for (const h of section.querySelectorAll(':scope > h1, :scope > h2, :scope > h3')) {
-            const t = squash(h.innerText);
-            if (t) contextSnippets.push(t.slice(0, 600));
+            pushCtx(h.innerText.slice(0, 600));
         }
     }
-    const noteSel = 'h1,h2,h3,h4,h5,h6,p,div.note,div.warning,aside,footer,small,[role=note],[role=alert]';
-    let prev = table.previousElementSibling;
-    for (let step = 0; step < 3 && prev; step++, prev = prev.previousElementSibling) {
-        if (prev.matches(noteSel)) {
-            const t = squash(prev.innerText);
-            if (t) contextSnippets.push(t.slice(0, 2000));
+    const noteSel = 'h1,h2,h3,h4,h5,h6,p,div.note,div.warning,aside,footer,small,figcaption,[role=note],[role=alert]';
+    const anchors = [table];
+    let wrap = table.parentElement;
+    for (let depth = 0; depth < 2 && wrap && wrap !== document.body; depth++, wrap = wrap.parentElement) {
+        if (['DIV', 'FIGURE'].includes(wrap.tagName) && wrap.querySelectorAll('table').length === 1) {
+            anchors.push(wrap);
+        } else {
+            break;
         }
     }
-    let nxt = table.nextElementSibling;
-    for (let step = 0; step < 3 && nxt; step++, nxt = nxt.nextElementSibling) {
-        if (nxt.matches(noteSel)) {
-            const t = squash(nxt.innerText);
-            if (t) contextSnippets.push(t.slice(0, 2000));
+    for (const anchor of anchors) {
+        let prev = anchor.previousElementSibling;
+        for (let step = 0; step < 4 && prev; step++, prev = prev.previousElementSibling) {
+            if (prev.matches(noteSel)) pushCtx(prev.innerText);
+        }
+        let nxt = anchor.nextElementSibling;
+        for (let step = 0; step < 4 && nxt; step++, nxt = nxt.nextElementSibling) {
+            if (nxt.matches(noteSel)) pushCtx(nxt.innerText);
         }
     }
     for (const banner of document.querySelectorAll('[role=alert], .deprecated, .obsolete, .warning, .admonition.warning')) {
         const b = banner.getBoundingClientRect();
         if (b.width > 0 && b.height > 0 && banner.checkVisibility({opacityProperty: true, visibilityProperty: true})) {
-            const t = squash(banner.innerText);
-            if (t) contextSnippets.push(t.slice(0, 2000));
+            pushCtx(banner.innerText);
         }
     }
 
@@ -765,10 +966,12 @@ _DISCOVER_TABLE_JS = r"""([keyLabel, fieldLabel, keyValue]) => {
         candidate_tables: allTables.length,
         matching_tables: 1,
         tableIndex: winner.tIdx,
+        headerPhysIdx: winner.headerPhysIdx,
         headers: winner.headers,
         keyCol: winner.keyCol,
         fieldCol: winner.fieldCol,
         rowIndex: targetDataIdx,
+        physicalRowIndex: targetPhysIdx,
         rows: winner.rows,
         contextSnippets,
     };
@@ -776,14 +979,14 @@ _DISCOVER_TABLE_JS = r"""([keyLabel, fieldLabel, keyValue]) => {
 
 
 _VERIFY_TABLE_VISIBILITY_JS = (
-    "([tableIndex, keyCol, fieldCol, rowIndex]) => {\n"
+    "([tableIndex, headerPhysIdx, keyCol, fieldCol, physRowIndex]) => {\n"
     + _VISIBILITY_LIB_JS
     + r"""
     const table = document.querySelectorAll('table')[tableIndex];
     if (!table) return {ok: false, reason: 'table_disappeared'};
     const directRows = [...table.querySelectorAll('tr')].filter(r => r.closest('table') === table);
-    const headerRow = directRows[0];
-    const targetRow = directRows[rowIndex + 1];
+    const headerRow = directRows[headerPhysIdx];
+    const targetRow = directRows[physRowIndex];
     if (!headerRow || !targetRow) return {ok: false, reason: 'row_disappeared'};
 
     const keyTh = headerRow.children[keyCol];
@@ -792,33 +995,41 @@ _VERIFY_TABLE_VISIBILITY_JS = (
     const fieldTd = targetRow.children[fieldCol];
     if (!keyTh || !fieldTh || !keyTd || !fieldTd) return {ok: false, reason: 'cell_disappeared'};
 
-    const overlays = collectOverlays(table);
+    // Measure relative geometry ATOMICALLY at a single scroll state (works for both window scrolling
+    // AND nested overflow:auto scroll containers — never mixing scroll states!).
+    const hrRect = headerRow.getBoundingClientRect();
+    const trRect = targetRow.getBoundingClientRect();
+    const kthRect = keyTh.getBoundingClientRect();
+    const fthRect = fieldTh.getBoundingClientRect();
+    const ktdRect = keyTd.getBoundingClientRect();
+    const ftdRect = fieldTd.getBoundingClientRect();
+
+    const aligned = (a, b) => {
+        const ca = (a.left + a.right) / 2;
+        const cb = (b.left + b.right) / 2;
+        return (cb >= a.left - 2 && cb <= a.right + 2) || (ca >= b.left - 2 && ca <= b.right + 2);
+    };
+    if (!aligned(kthRect, ktdRect) || !aligned(fthRect, ftdRect) ||
+        trRect.top < hrRect.bottom - 2 || trRect.top < hrRect.top) {
+        return {ok: false, reason: 'visual_order_mismatch'};
+    }
+    const geomSig = [
+        Math.round(trRect.top - hrRect.bottom),
+        Math.round(ktdRect.left - kthRect.left),
+        Math.round(ftdRect.left - fthRect.left),
+        Math.round(ftdRect.width),
+        Math.round(ftdRect.height),
+    ];
+
+    const overlays = collectOverlays();
     const rKeyTh = verifyRenderedElement(keyTh, overlays);
     if (!rKeyTh.ok) return rKeyTh;
     const rFieldTh = verifyRenderedElement(fieldTh, overlays);
     if (!rFieldTh.ok) return rFieldTh;
-    const headerTop = headerRow.getBoundingClientRect().top + window.scrollY;
-    const headerBottom = headerRow.getBoundingClientRect().bottom + window.scrollY;
-    const keyThX = [rKeyTh.rect.left + window.scrollX, rKeyTh.rect.right + window.scrollX];
-    const fieldThX = [rFieldTh.rect.left + window.scrollX, rFieldTh.rect.right + window.scrollX];
-
     const rKeyTd = verifyRenderedElement(keyTd, overlays);
     if (!rKeyTd.ok) return rKeyTd;
     const rFieldTd = verifyRenderedElement(fieldTd, overlays);
     if (!rFieldTd.ok) return rFieldTd;
-    const rowTop = targetRow.getBoundingClientRect().top + window.scrollY;
-    const keyTdX = [rKeyTd.rect.left + window.scrollX, rKeyTd.rect.right + window.scrollX];
-    const fieldTdX = [rFieldTd.rect.left + window.scrollX, rFieldTd.rect.right + window.scrollX];
-
-    // Stronger centered column alignment: cell center must lie within header x-span OR header center within cell x-span.
-    const aligned = (a, b) => {
-        const ca = (a[0] + a[1]) / 2;
-        const cb = (b[0] + b[1]) / 2;
-        return (cb >= a[0] - 2 && cb <= a[1] + 2) || (ca >= b[0] - 2 && ca <= b[1] + 2);
-    };
-    if (!aligned(keyThX, keyTdX) || !aligned(fieldThX, fieldTdX) || rowTop < headerBottom - 2 || rowTop < headerTop) {
-        return {ok: false, reason: 'visual_order_mismatch'};
-    }
 
     return {
         ok: true,
@@ -826,6 +1037,7 @@ _VERIFY_TABLE_VISIBILITY_JS = (
         fieldThText: rFieldTh.text,
         keyTdText: rKeyTd.text,
         fieldTdText: rFieldTd.text,
+        geomSig,
         url: location.href,
     };
 }"""
@@ -850,7 +1062,14 @@ _DISCOVER_AND_VERIFY_RANKED_JS = (
     }
     const openModal = [...document.querySelectorAll('dialog[open], [aria-modal=true], [role=dialog]')].some(el => {
         const b = el.getBoundingClientRect();
-        return b.width > 0 && b.height > 0 && el.checkVisibility({opacityProperty: true, visibilityProperty: true});
+        if (b.width <= 0 || b.height <= 0 || !el.checkVisibility({opacityProperty: true, visibilityProperty: true})) {
+            return false;
+        }
+        if (el.tagName === 'DIALOG' || (el.getAttribute('aria-modal') || '').toLowerCase() === 'true') {
+            return true;
+        }
+        const pos = getComputedStyle(el).position;
+        return pos === 'fixed' || pos === 'absolute';
     });
     if (openModal) return {ok: false, reason: 'hidden_or_occluded'};
 
@@ -884,16 +1103,25 @@ _DISCOVER_AND_VERIFY_RANKED_JS = (
         for (let rIdx = 0; rIdx < allRows.length; rIdx++) {
             const row = allRows[rIdx];
             if (!isVisBasic(row)) continue;
-            const cells = [...row.children].filter(c => (c.tagName === 'TD' || c.tagName === 'TH') && isVisBasic(c));
-            if (cells.length < 2) continue;
-            const ord = explicitRankOrdinal(cells[0].innerText);
+            const allRowChildren = [...row.children];
+            const visCells = [];
+            for (let cIdx = 0; cIdx < allRowChildren.length; cIdx++) {
+                const c = allRowChildren[cIdx];
+                if ((c.tagName === 'TD' || c.tagName === 'TH') && isVisBasic(c)) {
+                    visCells.push({cIdx, el: c});
+                }
+            }
+            if (visCells.length < 2) continue;
+            const ord = explicitRankOrdinal(visCells[0].el.innerText);
             if (ord === null) continue;
             // Reject multi-column inventory/data rows (more than 1 distinct non-empty content cell after rank)
-            const contentCells = cells.slice(1).filter(c => squash(c.innerText).length > 0);
+            const contentCells = visCells.slice(1).filter(x => squash(x.el.innerText).length > 0);
             if (contentCells.length !== 1) continue;
             items.push({
-                container: row, rankEl: cells[0], ord, observedOrdinal: squash(cells[0].innerText),
-                contentCell: contentCells[0], itemIndex: rIdx, tableIndex: tIdx,
+                container: row, rankEl: visCells[0].el, rankCellIdx: visCells[0].cIdx,
+                ord, observedOrdinal: squash(visCells[0].el.innerText),
+                contentCell: contentCells[0].el, contentCellIdx: contentCells[0].cIdx,
+                itemIndex: rIdx, tableIndex: tIdx,
             });
         }
         if (items.length >= 2) {
@@ -948,8 +1176,9 @@ _DISCOVER_AND_VERIFY_RANKED_JS = (
         return {ok: false, reason: 'no_matching_ranked_item'};
     }
 
-    // Evaluate ALL competing series (even >= 2 items!) so short/invalid competitors cannot silently vanish!
+    // Evaluate ALL competing series (even >= 2 items or series not containing rankNum!)
     const validMatches = [];
+    let otherSeries = 0;
     let invalidCompetitors = 0;
     for (const series of allSeries) {
         if (series.invalid) {
@@ -972,13 +1201,15 @@ _DISCOVER_AND_VERIFY_RANKED_JS = (
         const found = series.items.filter(it => it.ord === rankNum);
         if (found.length === 1) {
             validMatches.push({series, item: found[0]});
+        } else {
+            otherSeries++;
         }
     }
 
     if (validMatches.length === 0) {
         return {ok: false, reason: invalidCompetitors ? 'unsupported_ranked_numbering' : 'no_matching_ranked_item'};
     }
-    if (validMatches.length > 1 || invalidCompetitors > 0) {
+    if (validMatches.length > 1 || invalidCompetitors > 0 || otherSeries > 0) {
         return {ok: false, reason: 'ambiguous_competing_ranked_list'};
     }
 
@@ -1058,10 +1289,7 @@ _DISCOVER_AND_VERIFY_RANKED_JS = (
     }
 
     const titleEl = chosen.el;
-    const scopeRoot = series.kind === 'ol_list'
-        ? document.querySelectorAll('ol')[series.rootIndex]
-        : document.querySelectorAll('table')[series.rootIndex];
-    const overlays = collectOverlays(scopeRoot);
+    const overlays = collectOverlays();
 
     // Run the EXACT SAME strict shared rendered-visibility check on BOTH rankEl and titleEl!
     const visTitle = verifyRenderedElement(titleEl, overlays, {forbidDesc: true});
@@ -1069,12 +1297,28 @@ _DISCOVER_AND_VERIFY_RANKED_JS = (
     if (series.kind === 'ranked_rows') {
         const visRank = verifyRenderedElement(item.rankEl, overlays, {forbidDesc: true});
         if (!visRank.ok) return visRank;
+    } else {
+        const visMarker = verifyOlMarkerPresentation(item.rankEl);
+        if (!visMarker.ok) return visMarker;
     }
 
     // Return deterministic structural locator indices (NO window globals for page JS to tamper with!)
+    if (series.items.length > 500) return {ok: false, reason: 'series_too_large'};
     const allLinksInCell = [...item.contentCell.querySelectorAll('a[href], h1, h2, h3, h4, h5, h6')];
     const titleSelectorIdx = allLinksInCell.indexOf(titleEl);
     if (titleSelectorIdx < 0) return {ok: false, reason: 'ambiguous_ranked_title'};
+    const seriesItems = series.items.map(it => `${it.observedOrdinal}:${squash(it.contentCell.innerText)}`);
+    const tRect = visTitle.rect;
+    const rRect = item.rankEl.getBoundingClientRect();
+    const cRect = item.container.getBoundingClientRect();
+    const geomSig = [
+        Math.round(tRect.left - rRect.left),
+        Math.round(tRect.top - rRect.top),
+        Math.round(tRect.width),
+        Math.round(tRect.height),
+        Math.round(cRect.width),
+        Math.round(cRect.height),
+    ];
 
     return {
         ok: true,
@@ -1082,22 +1326,26 @@ _DISCOVER_AND_VERIFY_RANKED_JS = (
         seriesLength: series.items.length,
         rootIndex: series.rootIndex,
         itemIndex: item.itemIndex,
+        rankCellIdx: item.rankCellIdx === undefined ? -1 : item.rankCellIdx,
+        contentCellIdx: item.contentCellIdx === undefined ? -1 : item.contentCellIdx,
         titleSelectorIdx,
         observedOrdinal: item.observedOrdinal,
         titleText: visTitle.text,
+        seriesItems,
+        geomSig,
         url: location.href,
     };
 }"""
 )
 
 
-def _verify_cdp_ax_table(tab, t_idx: int, row_idx: int, key_col: int, field_col: int,
-                         key_th_txt: str, field_th_txt: str, key_td_txt: str, field_td_txt: str) -> bool:
-    """Bind exact live table DOM elements to Chromium's AX tree via backendDOMNodeId."""
+def _verify_cdp_ax_table(tab, t_idx: int, header_phys_idx: int, phys_row_idx: int, key_col: int, field_col: int,
+                         key_th_txt: str, field_th_txt: str, key_td_txt: str, field_td_txt: str) -> tuple[bool, tuple[int, ...], str]:
+    """Bind exact live table DOM elements to Chromium's AX tree via backendDOMNodeId + loaderId."""
     node_expr = (
         f"(() => {{ const t = document.querySelectorAll('table')[{t_idx}]; "
         f"const rs = [...t.querySelectorAll('tr')].filter(r => r.closest('table') === t); "
-        f"const hr = rs[0], tr = rs[{row_idx + 1}]; "
+        f"const hr = rs[{header_phys_idx}], tr = rs[{phys_row_idx}]; "
         f"return [t, tr, hr.children[{key_col}], hr.children[{field_col}], "
         f"tr.children[{key_col}], tr.children[{field_col}]]; }})()"
     )
@@ -1113,11 +1361,14 @@ def _verify_cdp_ax_table(tab, t_idx: int, row_idx: int, key_col: int, field_col:
 
 
 def _verify_cdp_ax_ranked(tab, series_kind: str, root_idx: int, item_idx: int,
-                          title_sel_idx: int, observed_ordinal: str, clean_title: str) -> tuple[bool, tuple[int, ...]]:
-    """Bind COMPLETE ranked-list ownership (series/item/ordinal/title) via CDP backendDOMNodeId."""
+                          rank_cell_idx: int, content_cell_idx: int,
+                          title_sel_idx: int, observed_ordinal: str, clean_title: str) -> tuple[bool, tuple[int, ...], str]:
+    """Bind COMPLETE ranked-list ownership (root/item/rank/content/title) via CDP backendDOMNodeId + loaderId."""
     cdp = tab.context.new_cdp_session(tab)
     obj_id = None
     try:
+        frame_info = cdp.send("Page.getFrameTree")
+        loader_id = str(frame_info.get("frameTree", {}).get("frame", {}).get("loaderId", ""))
         cdp.send("DOM.getDocument", {"depth": 0})
         if series_kind == "ol_list":
             expr = (
@@ -1127,28 +1378,29 @@ def _verify_cdp_ax_ranked(tab, series_kind: str, root_idx: int, item_idx: int,
                 f"const els = [...li.querySelectorAll('a[href], h1, h2, h3, h4, h5, h6')]; "
                 f"return [ol, li, els[{title_sel_idx}]]; }})()"
             )
+            expected_len = 3
         else:
             expr = (
                 f"(() => {{ const t = document.querySelectorAll('table')[{root_idx}]; "
                 f"const rs = [...t.querySelectorAll('tr')].filter(r => r.closest('table') === t); "
                 f"const row = rs[{item_idx}]; "
-                f"const cells = [...row.children].filter(c => (c.tagName === 'TD' || c.tagName === 'TH') && "
-                f"c.checkVisibility({{opacityProperty:true,visibilityProperty:true}})); "
-                f"const content = cells.slice(1).filter(c => c.innerText.trim().length > 0)[0]; "
-                f"const els = [...content.querySelectorAll('a[href], h1, h2, h3, h4, h5, h6')]; "
-                f"return [row, cells[0], els[{title_sel_idx}]]; }})()"
+                f"const rankCell = row.children[{rank_cell_idx}]; "
+                f"const contentCell = row.children[{content_cell_idx}]; "
+                f"const els = [...contentCell.querySelectorAll('a[href], h1, h2, h3, h4, h5, h6')]; "
+                f"return [t, row, rankCell, contentCell, els[{title_sel_idx}]]; }})()"
             )
+            expected_len = 5
         eval_res = cdp.send("Runtime.evaluate", {"expression": expr, "returnByValue": False})
         if "exceptionDetails" in eval_res:
-            return False, ()
+            return False, (), ""
         obj_id = eval_res.get("result", {}).get("objectId")
         if not obj_id:
-            return False, ()
+            return False, (), ""
         props = cdp.send("Runtime.getProperties", {"objectId": obj_id, "ownProperties": True})["result"]
         by_idx = {int(p["name"]): p["value"]["objectId"] for p in props if p["name"].isdigit() and p.get("value", {}).get("objectId")}
-        if len(by_idx) != 3:
-            return False, ()
-        bids = tuple(cdp.send("DOM.describeNode", {"objectId": by_idx[i]})["node"]["backendNodeId"] for i in range(3))
+        if len(by_idx) != expected_len:
+            return False, (), ""
+        bids = tuple(cdp.send("DOM.describeNode", {"objectId": by_idx[i]})["node"]["backendNodeId"] for i in range(expected_len))
 
         ax_nodes = cdp.send("Accessibility.getFullAXTree")["nodes"]
         by_ax_id = {n["nodeId"]: n for n in ax_nodes}
@@ -1175,22 +1427,22 @@ def _verify_cdp_ax_ranked(tab, series_kind: str, root_idx: int, item_idx: int,
                 cur = by_ax_id.get(pid) if pid else None
             return False
 
-        title_ax = active_node(bids[2])
+        title_bid = bids[2] if series_kind == "ol_list" else bids[4]
+        title_ax = active_node(title_bid)
         if not title_ax or title_ax.get("role", {}).get("value") not in {"link", "heading"}:
-            return False, ()
+            return False, (), ""
         if not _ax_text_clean_and_exact(title_ax, by_ax_id, clean_title):
-            return False, ()
+            return False, (), ""
 
         if series_kind == "ol_list":
             ol_ax = active_node(bids[0])
             li_ax = active_node(bids[1])
             if not ol_ax or not li_ax:
-                return False, ()
+                return False, (), ""
             if ol_ax.get("role", {}).get("value") != "list" or li_ax.get("role", {}).get("value") != "listitem":
-                return False, ()
+                return False, (), ""
             if not is_desc(li_ax["nodeId"], ol_ax["nodeId"]) or not is_desc(title_ax["nodeId"], li_ax["nodeId"]):
-                return False, ()
-            # Independently verify Chromium's rendered AX ListMarker inside THIS EXACT <li>!
+                return False, (), ""
             markers = []
             stack = list(li_ax.get("childIds", []))
             while stack:
@@ -1203,13 +1455,29 @@ def _verify_cdp_ax_ranked(tab, series_kind: str, root_idx: int, item_idx: int,
                 elif child.get("role", {}).get("value") not in {"list", "listitem"}:
                     stack.extend(child.get("childIds", []))
             if markers != [observed_ordinal]:
-                return False, ()
-            return True, bids
+                return False, (), ""
+            return True, bids, loader_id
 
-        # For ranked_rows: collect ALL unignored StaticText descendants of the rank cell and require
-        # their joined visible AX text to equal observed_ordinal cleanly (no extra hidden/aria overrides!).
-        rank_nodes = by_backend_all.get(bids[1], ())
+        # ranked_rows: unconditional 5-node AX ownership proof [table, row, rankCell, contentCell, titleEl]
+        def any_ax_node(bid: int) -> dict | None:
+            active = active_node(bid)
+            if active is not None:
+                return active
+            nodes = by_backend_all.get(bid, ())
+            return nodes[0] if nodes else None
+
+        table_node = any_ax_node(bids[0])
+        row_node = any_ax_node(bids[1])
+        rank_node = any_ax_node(bids[2])
+        content_node = any_ax_node(bids[3])
+        if not (table_node and row_node and rank_node and content_node):
+            return False, (), ""
+        if len({table_node["nodeId"], row_node["nodeId"], rank_node["nodeId"], content_node["nodeId"], title_ax["nodeId"]}) != 5:
+            return False, (), ""
+
+        rank_nodes = by_backend_all.get(bids[2], ())
         static_texts: list[str] = []
+        rank_static_ids: list[str] = []
         stack = [n["nodeId"] for n in rank_nodes]
         seen = set()
         while stack:
@@ -1222,23 +1490,33 @@ def _verify_cdp_ax_ranked(tab, series_kind: str, root_idx: int, item_idx: int,
                 continue
             if not node.get("ignored"):
                 if node.get("description", {}).get("value"):
-                    return False, ()
+                    return False, (), ""
                 for src in node.get("name", {}).get("sources", []):
                     if src.get("type") != "contents" and "value" in src and not src.get("superseded"):
-                        return False, ()
+                        return False, (), ""
                 if node.get("role", {}).get("value") == "StaticText":
                     txt = squash(node.get("name", {}).get("value", ""))
                     if txt:
                         static_texts.append(txt)
+                        rank_static_ids.append(node["nodeId"])
             stack.extend(node.get("childIds", []))
-        if squash(" ".join(static_texts)) != observed_ordinal:
-            return False, ()
-        row_ax = active_node(bids[0])
-        if row_ax is not None and not is_desc(title_ax["nodeId"], row_ax["nodeId"]):
-            return False, ()
-        return True, bids
-    except Exception:
-        return False, ()
+        if squash(" ".join(static_texts)) != observed_ordinal or not rank_static_ids:
+            return False, (), ""
+
+        # Every ownership link in the 5-node hierarchy MUST hold unconditionally.
+        if not is_desc(row_node["nodeId"], table_node["nodeId"]):
+            return False, (), ""
+        if not is_desc(rank_node["nodeId"], row_node["nodeId"]):
+            return False, (), ""
+        if not is_desc(content_node["nodeId"], row_node["nodeId"]):
+            return False, (), ""
+        if not is_desc(title_ax["nodeId"], content_node["nodeId"]):
+            return False, (), ""
+        if is_desc(title_ax["nodeId"], rank_node["nodeId"]):
+            return False, (), ""
+        if not all(is_desc(sid, rank_node["nodeId"]) for sid in rank_static_ids):
+            return False, (), ""
+        return True, bids, loader_id
     finally:
         if obj_id:
             try:
@@ -1279,17 +1557,19 @@ def _ax_text_clean_and_exact(ax: dict, by_ax_id: dict[str, dict], expected_text:
 
 def _verify_cdp_ax_common(tab, js_node_array_expr: str,
                           expected_specs: list[tuple[set[str], str | None]],
-                          *, verify_table_ownership: bool) -> tuple[bool, tuple[int, ...]]:
+                          *, verify_table_ownership: bool) -> tuple[bool, tuple[int, ...], str]:
     cdp = tab.context.new_cdp_session(tab)
     obj_id = None
     try:
+        frame_info = cdp.send("Page.getFrameTree")
+        loader_id = str(frame_info.get("frameTree", {}).get("frame", {}).get("loaderId", ""))
         cdp.send("DOM.getDocument", {"depth": 0})
         eval_res = cdp.send("Runtime.evaluate", {"expression": js_node_array_expr, "returnByValue": False})
         if "exceptionDetails" in eval_res:
-            return False, ()
+            return False, (), ""
         obj_id = eval_res.get("result", {}).get("objectId")
         if not obj_id:
-            return False, ()
+            return False, (), ""
         props = cdp.send("Runtime.getProperties", {"objectId": obj_id, "ownProperties": True})["result"]
         by_index = {
             int(p["name"]): p["value"]["objectId"]
@@ -1297,7 +1577,7 @@ def _verify_cdp_ax_common(tab, js_node_array_expr: str,
             if p["name"].isdigit() and p.get("value", {}).get("objectId")
         }
         if len(by_index) != len(expected_specs):
-            return False, ()
+            return False, (), ""
         backend_ids = tuple(
             cdp.send("DOM.describeNode", {"objectId": by_index[idx]})["node"]["backendNodeId"]
             for idx in range(len(expected_specs))
@@ -1315,15 +1595,15 @@ def _verify_cdp_ax_common(tab, js_node_array_expr: str,
         for bid, (allowed_roles, expected_text) in zip(backend_ids, expected_specs, strict=True):
             ax = by_backend.get(bid)
             if not ax or ax.get("ignored"):
-                return False, ()
+                return False, (), ""
             if ax.get("role", {}).get("value", "") not in allowed_roles:
-                return False, ()
+                return False, (), ""
             if ax.get("description", {}).get("value"):
-                return False, ()
+                return False, (), ""
             if any(p.get("name") == "roledescription" for p in ax.get("properties", [])):
-                return False, ()
+                return False, (), ""
             if expected_text is not None and not _ax_text_clean_and_exact(ax, by_ax_id, expected_text):
-                return False, ()
+                return False, (), ""
             matched_ax.append(ax)
 
         if verify_table_ownership and len(matched_ax) == 6:
@@ -1342,14 +1622,12 @@ def _verify_cdp_ax_common(tab, js_node_array_expr: str,
                 return False
 
             if not is_desc(row_id, table_id):
-                return False, ()
+                return False, (), ""
             if not all(is_desc(h["nodeId"], table_id) for h in (matched_ax[2], matched_ax[3])):
-                return False, ()
+                return False, (), ""
             if not all(is_desc(c["nodeId"], row_id) for c in (matched_ax[4], matched_ax[5])):
-                return False, ()
-        return True, backend_ids
-    except Exception:
-        return False, ()
+                return False, (), ""
+        return True, backend_ids, loader_id
     finally:
         if obj_id:
             try:
@@ -1365,7 +1643,7 @@ def _verify_cdp_ax_common(tab, js_node_array_expr: str,
 def _capture_table_snapshot(
     tab, url: str, query: TableQuery, route_vol: str,
 ) -> tuple[TableBinding | None, tuple[Any, ...] | None, str | None, int, int]:
-    """Run one complete, self-contained table verification pass + return evidence identity tuple."""
+    """Run one complete, self-contained table verification pass + return full evidence identity tuple."""
     disc = tab.evaluate(_DISCOVER_TABLE_JS, [query.key, query.field, query.value])
     cand_tables = int(disc.get("candidate_tables", 0))
     match_tables = int(disc.get("matching_tables", 0))
@@ -1380,9 +1658,14 @@ def _capture_table_snapshot(
     key_col = int(disc["keyCol"])
     field_col = int(disc["fieldCol"])
     row_idx = int(disc["rowIndex"])
+    header_phys_idx = int(disc["headerPhysIdx"])
+    phys_row_idx = int(disc["physicalRowIndex"])
     t_idx = int(disc["tableIndex"])
     context_snippets = disc.get("contextSnippets", [])
     ctx_hash = hashlib.sha256("\n".join(context_snippets).encode("utf-8")).hexdigest()
+    rows_hash = hashlib.sha256(
+        "\n".join("\t".join(r) for r in rows).encode("utf-8")
+    ).hexdigest()
 
     # Unified literal validation across ALL headers and ALL key-column cells!
     if any(_clean_literal(h) is None or len(h) > _MAX_HEADER_CHARS for h in headers):
@@ -1404,7 +1687,7 @@ def _capture_table_snapshot(
     if ctx_err:
         return None, None, ctx_err, cand_tables, match_tables
 
-    vis = tab.evaluate(_VERIFY_TABLE_VISIBILITY_JS, [t_idx, key_col, field_col, row_idx])
+    vis = tab.evaluate(_VERIFY_TABLE_VISIBILITY_JS, [t_idx, header_phys_idx, key_col, field_col, phys_row_idx])
     if not vis.get("ok"):
         return None, None, str(vis.get("reason", "hidden_or_occluded")), cand_tables, match_tables
     if (
@@ -1416,16 +1699,17 @@ def _capture_table_snapshot(
     ):
         return None, None, "unstable_dom", cand_tables, match_tables
 
-    ax_ok, backend_ids = _verify_cdp_ax_table(
-        tab, t_idx, row_idx, key_col, field_col,
+    ax_ok, backend_ids, loader_id = _verify_cdp_ax_table(
+        tab, t_idx, header_phys_idx, phys_row_idx, key_col, field_col,
         vis["keyThText"], vis["fieldThText"], vis["keyTdText"], vis["fieldTdText"],
     )
-    if not ax_ok:
+    if not ax_ok or not loader_id:
         return None, None, "ax_mismatch", cand_tables, match_tables
 
     binding = TableBinding(
         url=url,
         structure="html_table",
+        table_index=t_idx,
         headers=headers,
         key_column=key_col,
         field_column=field_col,
@@ -1441,14 +1725,15 @@ def _capture_table_snapshot(
         stability_verified=False,  # Set True ONLY after second independent pass matches!
         captured_at=0.0,
     )
-    evidence_id = (t_idx, len(rows), backend_ids, ctx_hash)
+    geom_sig = tuple(vis.get("geomSig", ()))
+    evidence_id = (loader_id, t_idx, header_phys_idx, phys_row_idx, len(rows), rows_hash, backend_ids, geom_sig, ctx_hash)
     return binding, evidence_id, None, cand_tables, match_tables
 
 
 def _capture_ranked_snapshot(
     tab, url: str, rank_num: int, route_vol: str,
 ) -> tuple[RankedBinding | None, tuple[Any, ...] | None, str | None]:
-    """Run one complete, self-contained ranked-list verification pass + return evidence identity tuple."""
+    """Run one complete, self-contained ranked-list verification pass + return full evidence identity tuple."""
     ranked = tab.evaluate(_DISCOVER_AND_VERIFY_RANKED_JS, [rank_num])
     if not ranked.get("ok"):
         return None, None, str(ranked.get("reason", "no_matching_ranked_item"))
@@ -1460,23 +1745,28 @@ def _capture_ranked_snapshot(
 
     root_idx = int(ranked["rootIndex"])
     item_idx = int(ranked["itemIndex"])
+    rank_cell_idx = int(ranked.get("rankCellIdx", -1))
+    content_cell_idx = int(ranked.get("contentCellIdx", -1))
     title_sel_idx = int(ranked["titleSelectorIdx"])
-    ax_ok, backend_ids = _verify_cdp_ax_ranked(
+    ax_ok, backend_ids, loader_id = _verify_cdp_ax_ranked(
         tab,
         ranked["seriesKind"],
         root_idx,
         item_idx,
+        rank_cell_idx,
+        content_cell_idx,
         title_sel_idx,
         ranked["observedOrdinal"],
         clean_title,
     )
-    if not ax_ok:
+    if not ax_ok or not loader_id:
         return None, None, "ax_mismatch"
 
     binding = RankedBinding(
         url=url,
         structure="ranked_list",
         series_kind=ranked["seriesKind"],
+        root_index=root_idx,
         series_length=int(ranked["seriesLength"]),
         observed_ordinal=ranked["observedOrdinal"],
         item_index=item_idx,
@@ -1488,13 +1778,20 @@ def _capture_ranked_snapshot(
         stability_verified=False,
         captured_at=0.0,
     )
-    evidence_id = (ranked["seriesKind"], root_idx, item_idx, title_sel_idx, backend_ids)
+    series_digest = hashlib.sha256("\n".join(ranked.get("seriesItems", [])).encode("utf-8")).hexdigest()
+    geom_sig = tuple(ranked.get("geomSig", ()))
+    evidence_id = (
+        loader_id, ranked["seriesKind"], root_idx, item_idx,
+        rank_cell_idx, content_cell_idx, title_sel_idx,
+        series_digest, backend_ids, geom_sig,
+    )
     return binding, evidence_id, None
 
 
 def native_lookup(
     goal: str,
     *,
+    parsed_query: TableQuery | None = None,
     allowed_urls: frozenset[str] | None = None,
     timeout_s: float = 15.0,
     allow_local: bool = False,
@@ -1550,7 +1847,12 @@ def native_lookup(
     if settle_ms <= 0:
         return abstain("invalid_settle_window")
 
-    query = parse_strict_lookup_query(goal)
+    if parsed_query is not None:
+        if (isinstance(goal, str) and external_commit_intent(goal)) or not valid_table_query(parsed_query):
+            return abstain("query_parse_failed")
+        query = parsed_query
+    else:
+        query = parse_strict_lookup_query(goal)
     if query is None or query.key is None:
         return abstain("query_parse_failed")
 
@@ -1577,9 +1879,11 @@ def native_lookup(
             java_script_enabled=True,
         )
         ss_req_ids: set[int] = set()
-        ss_loaded_ids: set[int] = set()
+        ss_loaded_req_by_root: dict[int, int] = {}
+        ss_finished_req_ids: set[int] = set()
         ss_failed_ids: set[int] = set()
         ss_log: list[dict[str, Any]] = []
+        observer_payload: dict[str, Any] | None = None
 
         def root_req_id(req) -> int:
             cur = req
@@ -1588,7 +1892,16 @@ def native_lookup(
             return id(cur)
 
         def ss_counts() -> tuple[int, int, int]:
-            return len(ss_req_ids), len(ss_loaded_ids), len(ss_failed_ids)
+            # Only stylesheets whose FINAL HTTP 200 text/css request finished transfer count as loaded!
+            completed_ok = {
+                rid for rid, final_req_id in ss_loaded_req_by_root.items()
+                if rid not in ss_failed_ids and final_req_id in ss_finished_req_ids
+            }
+            return len(ss_req_ids), len(completed_ok), len(ss_failed_ids)
+
+        def flush_observer() -> None:
+            if observer_payload is not None:
+                observer_payload["stylesheets"] = list(ss_log)
 
         try:
             def route_handler(route):
@@ -1632,11 +1945,14 @@ def native_lookup(
                     ss_req_ids.add(rid)
                     rmime = resp.headers.get("content-type", "").split(";")[0].strip().lower()
                     ss_log.append({"url": resp.url, "status": resp.status, "mime": rmime})
-                    # Only HTTP 200 with text/css proves a stylesheet actually resolved (never HTML 404/notfound redirects!)
                     if resp.status == 200 and rmime == "text/css":
-                        ss_loaded_ids.add(rid)
+                        ss_loaded_req_by_root[rid] = id(req)
                     elif resp.status >= 400 or (200 <= resp.status < 300 and rmime != "text/css"):
                         ss_failed_ids.add(rid)
+
+            def on_finished(req):
+                if req.resource_type == "stylesheet":
+                    ss_finished_req_ids.add(id(req))
 
             def on_failed(req):
                 if req.resource_type == "stylesheet":
@@ -1647,9 +1963,18 @@ def native_lookup(
                         ss_log.append({"url": req.url, "status": "request_failed"})
 
             tab.on("response", on_response)
+            tab.on("requestfinished", on_finished)
             tab.on("requestfailed", on_failed)
 
             response = tab.goto(url, wait_until="load", timeout=web._left(timeout_s) * 1000)
+            # Bounded readiness wait (up to 500ms) for document.readyState === 'complete'
+            for _ in range(10):
+                try:
+                    if tab.evaluate("() => document.readyState === 'complete'"):
+                        break
+                except Exception:
+                    break
+                tab.wait_for_timeout(50)
             ss_req, ss_loaded, ss_failed = ss_counts()
             if response is None:
                 return abstain("fetch_or_redirect_failed", url=url, route_vol=route_vol, error_category="transport")
@@ -1658,21 +1983,32 @@ def native_lookup(
             status_code = response.status
             mime = response.headers.get("content-type", "").split(";")[0].strip().lower()
             raw_body = b""
+            body_capture_failed = False
             try:
                 raw_body = response.body()
             except Exception:
+                body_capture_failed = True
                 raw_body = b""
+            observer_payload = {
+                "url": url,
+                "response_url": response.url,
+                "final_url": final_url,
+                "http_status": status_code,
+                "mime": mime,
+                "redirected": response.request.redirected_from is not None,
+                "headers": dict(response.headers),
+                "body": raw_body,
+                "stylesheets": list(ss_log),
+            }
             if document_observer is not None:
-                document_observer({
-                    "url": url,
-                    "response_url": response.url,
-                    "final_url": final_url,
-                    "http_status": status_code,
-                    "redirected": response.request.redirected_from is not None,
-                    "headers": dict(response.headers),
-                    "body": raw_body,
-                    "stylesheets": list(ss_log),
-                })
+                document_observer(observer_payload)
+            if body_capture_failed or not raw_body:
+                return abstain(
+                    "empty_document_capture", url=url, final_url=final_url,
+                    http_status=status_code, route_vol=route_vol,
+                    ss_req=ss_req, ss_loaded=ss_loaded, ss_failed=ss_failed,
+                    error_category="transport",
+                )
             if (status_code != 200 or response.request.redirected_from is not None
                     or "refresh" in response.headers or response.url != url or final_url != url
                     or mime != "text/html"):
@@ -1680,6 +2016,7 @@ def native_lookup(
                     "fetch_or_redirect_failed", url=url, final_url=final_url,
                     http_status=status_code, route_vol=route_vol,
                     ss_req=ss_req, ss_loaded=ss_loaded, ss_failed=ss_failed,
+                    error_category="transport" if final_url.startswith("chrome-error://") else None,
                 )
 
             doc_bytes = len(raw_body)
@@ -1698,8 +2035,7 @@ def native_lookup(
                     ss_req=ss_req, ss_loaded=ss_loaded, ss_failed=ss_failed,
                 )
 
-            page_text_1 = tab.evaluate("() => (document.title || '') + '\\n' + (document.body ? document.body.innerText : '')")
-            if is_personalized_page(page_text_1):
+            if _is_live_page_personalized(tab):
                 return abstain(
                     "personalized_page", url=url, final_url=final_url,
                     http_status=status_code, document_bytes=doc_bytes, route_vol=route_vol,
@@ -1711,8 +2047,7 @@ def native_lookup(
             if snap1 is not None:
                 tab.wait_for_timeout(settle_ms)
                 ss_req, ss_loaded, ss_failed = ss_counts()
-                page_text_2 = tab.evaluate("() => (document.title || '') + '\\n' + (document.body ? document.body.innerText : '')")
-                if is_personalized_page(page_text_2):
+                if _is_live_page_personalized(tab):
                     return abstain(
                         "personalized_page", url=url, final_url=final_url,
                         http_status=status_code, document_bytes=doc_bytes, route_vol=route_vol,
@@ -1737,14 +2072,15 @@ def native_lookup(
                                    route_vol=route_vol, error_category="timeout")
 
                 binding = TableBinding(
-                    url=snap2.url, structure=snap2.structure, headers=snap2.headers,
-                    key_column=snap2.key_column, field_column=snap2.field_column,
+                    url=snap2.url, structure=snap2.structure, table_index=snap2.table_index,
+                    headers=snap2.headers, key_column=snap2.key_column, field_column=snap2.field_column,
                     row_index=snap2.row_index, key_label=snap2.key_label,
                     key_value=snap2.key_value, field_label=snap2.field_label,
                     answer=snap2.answer, route_volatility=route_vol, reusable=True,
                     ax_verified=True, visibility_verified=True, stability_verified=True,
                     captured_at=time.time(),
                 )
+                flush_observer()
                 trace = LookupTrace(
                     url=url, final_url=final_url, http_status=status_code,
                     document_bytes=doc_bytes, route_volatility=route_vol,
@@ -1782,8 +2118,7 @@ def native_lookup(
                     )
                 tab.wait_for_timeout(settle_ms)
                 ss_req, ss_loaded, ss_failed = ss_counts()
-                page_text_2 = tab.evaluate("() => (document.title || '') + '\\n' + (document.body ? document.body.innerText : '')")
-                if is_personalized_page(page_text_2):
+                if _is_live_page_personalized(tab):
                     return abstain(
                         "personalized_page", url=url, final_url=final_url,
                         http_status=status_code, document_bytes=doc_bytes, route_vol=route_vol,
@@ -1812,12 +2147,13 @@ def native_lookup(
 
                 binding = RankedBinding(
                     url=r2.url, structure="ranked_list", series_kind=r2.series_kind,
-                    series_length=r2.series_length, observed_ordinal=r2.observed_ordinal,
-                    item_index=r2.item_index, answer=r2.answer,
+                    root_index=r2.root_index, series_length=r2.series_length,
+                    observed_ordinal=r2.observed_ordinal, item_index=r2.item_index, answer=r2.answer,
                     route_volatility=route_vol, reusable=False,
                     ax_verified=True, visibility_verified=True, stability_verified=True,
                     captured_at=time.time(),
                 )
+                flush_observer()
                 trace = LookupTrace(
                     url=url, final_url=final_url, http_status=status_code,
                     document_bytes=doc_bytes, route_volatility=route_vol,
@@ -1849,6 +2185,7 @@ def native_lookup(
                 error_category="browser_or_verifier",
             )
         finally:
+            flush_observer()
             try:
                 context.close()
             except Exception:

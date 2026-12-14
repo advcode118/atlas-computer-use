@@ -1,0 +1,48 @@
+{
+  "task_id": "tiobe-python-2026",
+  "url": "https://www.tiobe.com/tiobe-index/",
+  "response_url": "https://www.tiobe.com/tiobe-index/",
+  "final_url": "https://www.tiobe.com/tiobe-index/",
+  "http_status": 200,
+  "redirected": false,
+  "document_sha256": "6e704294a842f92b1c4053dd54d89451ba3b6faa494d2036a22b74c471c32bb9",
+  "headers": {
+    "cache-control": "no-store, no-cache, must-revalidate",
+    "content-encoding": "gzip",
+    "content-length": "29351",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Mon, 14 Dec 2026 16:52:25 GMT",
+    "expires": "Thu, 19 Nov 1981 08:52:00 GMT",
+    "link": "<https://www.tiobe.com/?p=1182>; rel=shortlink",
+    "pragma": "no-cache",
+    "server": "Apache",
+    "vary": "User-Agent,Accept-Encoding"
+  },
+  "stylesheets": [
+    {
+      "url": "https://www.tiobe.com/wp-content/themes/tiobe/style.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://www.tiobe.com/wp-content/themes/tiobe/css/plugins.min.css?ver=7.1.5",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://www.tiobe.com/wp-content/uploads/wp-less/tiobe/css/style-24044a0172.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://www.tiobe.com/wp-content/themes/tiobe/tpci/css/tpci.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://fonts.googleapis.com/css2?family=Titillium+Web:wght@600;700&family=Work+Sans:wght@400;500;600;700&display=block",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

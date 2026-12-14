@@ -3,16 +3,18 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import math
 import time
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
-from .capabilities import Capability, resolve_task
+from .capabilities import Capability, resolve_task, task_intent
 from .connector import _blocked_url
 from .safety import external_commit_intent
-from .table_query import parse_table_query
+from .table_query import parse_table_query, parse_unanchored_table_query
 from .volatility import volatility
 
 Chooser = Callable[[list[dict], bool], Awaitable[str | tuple[str, str] | None]]
@@ -84,29 +86,125 @@ class NavigationRouter:
         cost.until = time.monotonic() + (60 if self._over_budget(cost) else 300)
 
 
+def _valid_native_answer(
+    result: dict,
+    *,
+    start_url: str,
+    expected_field: str,
+    expected_key: str | None,
+    expected_value: str,
+    exact_url: bool,
+    min_captured_at: float | None = None,
+    max_captured_at: float | None = None,
+) -> bool:
+    if result.get("status") != "answer":
+        return False
+    answer = result.get("answer")
+    if not isinstance(answer, str) or not answer.strip():
+        return False
+    if result.get("reused_answer") is not False or not isinstance(result.get("reused_method"), bool):
+        return False
+    ev = result.get("evidence")
+    if not isinstance(ev, dict):
+        return False
+    ev_url = ev.get("url")
+    if not isinstance(ev_url, str) or not ev_url or _blocked_url(ev_url):
+        return False
+    if exact_url:
+        if ev_url != start_url:
+            return False
+    elif urlsplit(ev_url)[:2] != urlsplit(start_url)[:2]:
+        return False
+    headers = ev.get("headers")
+    if not isinstance(headers, list) or len(headers) < 2 or not all(isinstance(h, str) and h.strip() for h in headers):
+        return False
+    if len({h.casefold() for h in headers}) != len(headers):
+        return False
+    table_idx = ev.get("table_index")
+    row_idx = ev.get("row_index")
+    if (isinstance(table_idx, bool) or not isinstance(table_idx, int) or table_idx < 0
+            or isinstance(row_idx, bool) or not isinstance(row_idx, int) or row_idx < 0):
+        return False
+    captured_at = ev.get("captured_at")
+    if (isinstance(captured_at, bool) or not isinstance(captured_at, (int, float))
+            or not math.isfinite(captured_at) or captured_at <= 0):
+        return False
+    if min_captured_at is not None and captured_at < min_captured_at:
+        return False
+    if max_captured_at is not None and captured_at > max_captured_at:
+        return False
+    if ev.get("key_value") != expected_value or ev.get("field_column") != expected_field:
+        return False
+    key_col = ev.get("key_column")
+    if not isinstance(key_col, str) or not key_col.strip():
+        return False
+    if expected_key is not None and key_col != expected_key:
+        return False
+    if key_col == expected_field or key_col not in headers or expected_field not in headers:
+        return False
+    return (
+        ev.get("source") == "chromium-native-lookup"
+        and ev.get("structure") == "html_table"
+        and ev.get("ax_verified") is True
+        and ev.get("visibility_verified") is True
+        and ev.get("stability_verified") is True
+        and ev.get("displayed") == answer
+    )
+
+
 class Compass:
     """Read-only task client over an already connected, authenticated MCP transport."""
 
     def __init__(self, client, *, choose: Chooser | None = None,
                  browse: Callable[[str, str], Awaitable[Any]] | None = None, timeout_s: float = 30,
-                 router: NavigationRouter | None = None):
+                 router: NavigationRouter | None = None, native_lookup_opt_in: bool = False):
         self.client, self.choose, self.browse = client, choose, browse
         self.timeout_s = timeout_s
         self.router = router
+        self.native_lookup_opt_in = bool(native_lookup_opt_in)
 
     async def run(self, task: str, start_url: str) -> Any:
-        """Return a live observation, or hand the original request to the caller's browser."""
+        """Return a live observation (or opt-in verified lookup answer), or hand off to the caller's browser."""
         if not task.strip() or len(task) > 500 or external_commit_intent(task):
             return {"status": "unsure", "reason": "Expected a read-only navigation request."}
 
-        # A page observation cannot answer a cell lookup. While native table
-        # proof is suspended, leave the answer and its verification to the caller.
-        if query := parse_table_query(task):
-            if query.url != start_url or _blocked_url(start_url):
+        # A page observation cannot answer a cell lookup. By default, leave the
+        # answer and its verification to the caller unless explicitly opted in.
+        # Recognize BOTH anchored and unanchored lookup intent before MCP dispatch so
+        # a default client never triggers lookup or learning on an opted-in server.
+        anchored = parse_table_query(task, allow_quoted_literals=True)
+        if anchored is not None:
+            if anchored.url != start_url or _blocked_url(start_url):
                 return {"status": "unsure", "reason": "Expected the original read-only lookup URL."}
+            if not self.native_lookup_opt_in:
+                if self.browse is None:
+                    return {"status": "unsure", "reason": "Lookup requires ordinary browsing.", "next": "Use normal browsing."}
+                return await self.browse(task, start_url)
+        unanchored = (
+            parse_unanchored_table_query(task, allow_quoted_literals=True)
+            if anchored is None and task_intent(task, start_url) is None
+            else None
+        )
+        if unanchored is not None and not self.native_lookup_opt_in:
+            if _blocked_url(start_url):
+                return {"status": "unsure", "reason": "Expected a read-only lookup URL."}
             if self.browse is None:
                 return {"status": "unsure", "reason": "Lookup requires ordinary browsing.", "next": "Use normal browsing."}
             return await self.browse(task, start_url)
+        if self.native_lookup_opt_in and (anchored is not None or unanchored is not None):
+            if _blocked_url(start_url) or volatility(start_url) == "high":
+                return {"status": "unsure", "reason": "Expected a stable read-only start URL."}
+            parsed = anchored or unanchored
+            result = await _execute(
+                self.client, "run", {"task": task, "start_url": start_url},
+                self.choose, self.timeout_s,
+                native_expected=(start_url, parsed.field, parsed.key, parsed.value, anchored is not None, time.time()),
+            )
+            if result is None:
+                if self.browse is None:
+                    return {"status": "unsure", "reason": "No verified lookup result.", "next": "Use normal browsing."}
+                return await self.browse(task, start_url)
+            return result
 
         key = self.router.key(task, start_url) if self.router and self.browse else None
         began = time.monotonic()
@@ -150,7 +248,15 @@ async def navigate_or_browse(
     return observation if observation is not None else await browse()
 
 
-async def _execute(client, tool, goal, choose, timeout_s):
+async def _execute(
+    client,
+    tool,
+    goal,
+    choose,
+    timeout_s,
+    *,
+    native_expected: tuple[str, str, str | None, str, bool, float] | None = None,
+):
     async def call(name, **kwargs):
         response = await client.call_tool(name, kwargs)
         if response.is_error or not isinstance(response.structured_content, dict):
@@ -187,6 +293,17 @@ async def _execute(client, tool, goal, choose, timeout_s):
                     return None
                 result = await call(tool, **goal)
                 break
+        if native_expected is not None:
+            return result if _valid_native_answer(
+                result,
+                start_url=native_expected[0],
+                expected_field=native_expected[1],
+                expected_key=native_expected[2],
+                expected_value=native_expected[3],
+                exact_url=native_expected[4],
+                min_captured_at=native_expected[5] - 5.0,
+                max_captured_at=time.time() + 5.0,
+            ) else None
         if (result.get("status") == "observation"
                 and result.get("truncated") is False
                 and isinstance(result.get("untrusted_text"), str) and result["untrusted_text"].strip()

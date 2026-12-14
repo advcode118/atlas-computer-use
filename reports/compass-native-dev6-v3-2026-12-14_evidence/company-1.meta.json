@@ -1,0 +1,62 @@
+{
+  "task_id": "company-1",
+  "url": "https://www.w3schools.com/html/html_tables.asp",
+  "response_url": "https://www.w3schools.com/html/html_tables.asp",
+  "final_url": "https://www.w3schools.com/html/html_tables.asp",
+  "http_status": 200,
+  "redirected": false,
+  "document_sha256": "e48658ff69861cc845bb3aad95ac842ac332b84cfd3c901272506b3dc0688b63",
+  "headers": {
+    "cache-control": "public, max-age=2141",
+    "content-encoding": "gzip",
+    "content-length": "46537",
+    "content-security-policy": "frame-ancestors 'self' https://mycourses.w3schools.com https://pathfinder.w3schools.com; upgrade-insecure-requests\nobject-src 'none'; base-uri 'self'",
+    "content-type": "text/html",
+    "date": "Mon, 14 Dec 2026 16:53:30 GMT",
+    "expires": "Mon, 14 Dec 2026 17:29:11 GMT",
+    "permissions-policy": "camera=(), microphone=(), geolocation=(self)",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000",
+    "vary": "Accept-Encoding",
+    "x-content-security-policy": "frame-ancestors 'self' https://mycourses.w3schools.com https://pathfinder.w3schools.com;",
+    "x-content-type-options": "nosniff",
+    "x-loc": "true"
+  },
+  "stylesheets": [
+    {
+      "url": "https://www.w3schools.com/lib/my-learning/main.v1.0.109.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://www.w3schools.com/lib/w3css/w3css.v6.0.5.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://www.w3schools.com/lib/pathfinder/main.v1.0.12.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://www.w3schools.com/lib/topnav/main.v1.0.160.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://www.w3schools.com/lib/sparteo.css?v=1.0.6",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://www.w3schools.com/lib/w3schools/main.v1.0.8.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://www.w3schools.com/plus/plans/main.v1.0.3.css",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

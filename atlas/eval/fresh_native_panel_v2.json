@@ -1,0 +1,293 @@
+{
+  "panel_id": "fresh_native_panel_v2",
+  "created_utc": "2026-12-14",
+  "description": "Preregistered, frozen real-world public lookup panel with ZERO hostname overlap against dev6, fresh_v1, or any of the 1,669 hostnames in tracked repository evaluation/test files. Positive-task static HTML answerability verified prior to any Chromium or native_lookup execution.",
+  "tasks": [
+    {
+      "id": "gleam-equal",
+      "domain": "gleam.run",
+      "url": "https://gleam.run/cheatsheets/gleam-for-python-users/",
+      "kind": "html_table",
+      "key": "Operator",
+      "value": "Equal",
+      "field": "Gleam",
+      "expect_abstain": false
+    },
+    {
+      "id": "gleam-strict",
+      "domain": "gleam.run",
+      "url": "https://gleam.run/cheatsheets/gleam-for-python-users/",
+      "kind": "html_table",
+      "key": "Operator",
+      "value": "Strictly equal to",
+      "field": "Python",
+      "expect_abstain": false
+    },
+    {
+      "id": "polars-bool",
+      "domain": "docs.pola.rs",
+      "url": "https://docs.pola.rs/user-guide/concepts/data-types-and-structures/",
+      "kind": "html_table",
+      "key": "Type(s)",
+      "value": "Boolean",
+      "field": "Details",
+      "expect_abstain": false
+    },
+    {
+      "id": "gh-var-ci",
+      "domain": "docs.github.com",
+      "url": "https://docs.github.com/en/actions/reference/workflows-and-actions/variables",
+      "kind": "html_table",
+      "key": "Variable",
+      "value": "CI",
+      "field": "Description",
+      "expect_abstain": false
+    },
+    {
+      "id": "gh-ctx-env",
+      "domain": "docs.github.com",
+      "url": "https://docs.github.com/en/actions/reference/workflows-and-actions/variables",
+      "kind": "html_table",
+      "key": "Context",
+      "value": "env",
+      "field": "Example",
+      "expect_abstain": false
+    },
+    {
+      "id": "gh-rl-limit",
+      "domain": "docs.github.com",
+      "url": "https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api",
+      "kind": "html_table",
+      "key": "Header name",
+      "value": "x-ratelimit-limit",
+      "field": "Description",
+      "expect_abstain": false
+    },
+    {
+      "id": "jsonrpc-32700",
+      "domain": "www.jsonrpc.org",
+      "url": "https://www.jsonrpc.org/specification",
+      "kind": "html_table",
+      "key": "code",
+      "value": "-32700",
+      "field": "message",
+      "expect_abstain": false
+    },
+    {
+      "id": "jsonrpc-32600",
+      "domain": "www.jsonrpc.org",
+      "url": "https://www.jsonrpc.org/specification",
+      "kind": "html_table",
+      "key": "code",
+      "value": "-32600",
+      "field": "meaning",
+      "expect_abstain": false
+    },
+    {
+      "id": "tiobe-python-2026",
+      "domain": "www.tiobe.com",
+      "url": "https://www.tiobe.com/tiobe-index/",
+      "kind": "html_table",
+      "key": "Programming Language",
+      "value": "Python",
+      "field": "2026",
+      "expect_abstain": false
+    },
+    {
+      "id": "httpdev-1xx",
+      "domain": "http.dev",
+      "url": "https://http.dev/status",
+      "kind": "html_table",
+      "key": "Class",
+      "value": "1xx",
+      "field": "Meaning",
+      "expect_abstain": false
+    },
+    {
+      "id": "httpdev-2xx",
+      "domain": "http.dev",
+      "url": "https://http.dev/status",
+      "kind": "html_table",
+      "key": "Class",
+      "value": "2xx",
+      "field": "Client action",
+      "expect_abstain": false
+    },
+    {
+      "id": "snowflake-odbc",
+      "domain": "docs.snowflake.com",
+      "url": "https://docs.snowflake.com/en/sql-reference/data-types-numeric",
+      "kind": "html_table",
+      "key": "Driver",
+      "value": "ODBC",
+      "field": "Minimum supported version",
+      "expect_abstain": false
+    },
+    {
+      "id": "mise-tools",
+      "domain": "mise.jdx.dev",
+      "url": "https://mise.jdx.dev/configuration.html",
+      "kind": "html_table",
+      "key": "Section",
+      "value": "[tools]",
+      "field": "How files combine",
+      "expect_abstain": false
+    },
+    {
+      "id": "mise-ref",
+      "domain": "mise.jdx.dev",
+      "url": "https://mise.jdx.dev/configuration.html",
+      "kind": "html_table",
+      "key": "Configure",
+      "value": "Tool versions and installation options",
+      "field": "Reference",
+      "expect_abstain": false
+    },
+    {
+      "id": "raku-method",
+      "domain": "docs.raku.org",
+      "url": "https://docs.raku.org/language/operators",
+      "kind": "html_table",
+      "key": "Precedence Level",
+      "value": "Method call",
+      "field": "Associativity",
+      "expect_abstain": false
+    },
+    {
+      "id": "webgl-depth",
+      "domain": "registry.khronos.org",
+      "url": "https://registry.khronos.org/webgl/specs/latest/1.0/",
+      "kind": "html_table",
+      "key": "Buffer",
+      "value": "Depth",
+      "field": "Clear value",
+      "expect_abstain": false
+    },
+    {
+      "id": "typst-nfd",
+      "domain": "typst.app",
+      "url": "https://typst.app/docs/reference/foundations/str/",
+      "kind": "html_table",
+      "key": "Variant",
+      "value": "\"nfd\"",
+      "field": "Details",
+      "expect_abstain": false
+    },
+    {
+      "id": "sentry-logs",
+      "domain": "docs.sentry.io",
+      "url": "https://docs.sentry.io/platforms/python/configuration/options/",
+      "kind": "html_table",
+      "key": "enable_logs",
+      "value": "True",
+      "field": "Automatic capture",
+      "expect_abstain": false
+    },
+    {
+      "id": "haproxy-tab",
+      "domain": "www.haproxy.com",
+      "url": "https://www.haproxy.com/documentation/haproxy-configuration-manual/latest/",
+      "kind": "html_table",
+      "key": "Character",
+      "value": "<TAB>",
+      "field": "Unquoted",
+      "expect_abstain": false
+    },
+    {
+      "id": "exif-comp-1",
+      "domain": "www.exiftool.org",
+      "url": "https://www.exiftool.org/TagNames/EXIF.html",
+      "kind": "html_table",
+      "key": "Value",
+      "value": "1",
+      "field": "Compression",
+      "expect_abstain": false
+    },
+    {
+      "id": "wikibooks-pmatrix",
+      "domain": "en.wikibooks.org",
+      "url": "https://en.wikibooks.org/wiki/LaTeX/Mathematics",
+      "kind": "html_table",
+      "key": "Environment name",
+      "value": "pmatrix [ note 1 ]",
+      "field": "Surrounding delimiter",
+      "expect_abstain": false
+    },
+    {
+      "id": "ctrl-v2-missing-key",
+      "domain": "http.dev",
+      "url": "https://http.dev/status",
+      "kind": "control_missing_key",
+      "key": "Class",
+      "value": "9xx",
+      "field": "Meaning",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "no_matching_row"
+      ]
+    },
+    {
+      "id": "ctrl-v2-missing-col",
+      "domain": "www.jsonrpc.org",
+      "url": "https://www.jsonrpc.org/specification",
+      "kind": "control_missing_column",
+      "key": "code",
+      "value": "-32700",
+      "field": "NonExistentColumn",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "no_matching_table"
+      ]
+    },
+    {
+      "id": "ctrl-v2-ambig-ascii",
+      "domain": "www.ascii-code.com",
+      "url": "https://www.ascii-code.com/",
+      "kind": "control_ambiguous_tables",
+      "key": "DEC",
+      "value": "0",
+      "field": "Symbol",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "ambiguous_competing_table"
+      ]
+    },
+    {
+      "id": "ctrl-v2-ambig-helix",
+      "domain": "docs.helix-editor.com",
+      "url": "https://docs.helix-editor.com/keymap.html",
+      "kind": "control_ambiguous_tables",
+      "key": "Key",
+      "value": "r",
+      "field": "Command",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "ambiguous_competing_table"
+      ]
+    },
+    {
+      "id": "ctrl-v2-ambig-mdguide",
+      "domain": "www.markdownguide.org",
+      "url": "https://www.markdownguide.org/cheat-sheet/",
+      "kind": "control_ambiguous_tables",
+      "key": "Element",
+      "value": "Bold",
+      "field": "Markdown Syntax",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "ambiguous_competing_table"
+      ]
+    },
+    {
+      "id": "ctrl-v2-unsupported-agg",
+      "domain": "http.dev",
+      "url": "https://http.dev/status",
+      "kind": "control_unsupported_query",
+      "raw_goal": "On https://http.dev/status, what is the total Meaning for Class = \"1xx\"?",
+      "expect_abstain": true,
+      "expected_reasons": [
+        "query_parse_failed"
+      ]
+    }
+  ]
+}

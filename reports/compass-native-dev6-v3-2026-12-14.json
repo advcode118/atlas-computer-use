@@ -1,0 +1,590 @@
+{
+  "suite": "dev6",
+  "started_utc": "2026-12-14T16:53:27.707178+00:00",
+  "finished_utc": "2026-12-14T16:53:36.775376+00:00",
+  "manifest_sha256": "7952510a468863b0503cf642dbd852809505f6ea1a01352a2db3bfce24f45c31",
+  "strict_default_volatility": false,
+  "evidence_dir": "reports\\compass-native-dev6-v3-2026-12-14_evidence",
+  "anti_cheat_invariants": {
+    "host_enforced_no_llm_or_fallback_imports": true,
+    "blocked_modules": [
+      "anthropic",
+      "browser_use",
+      "litellm",
+      "openai"
+    ],
+    "abstentions_count_as_failure": true,
+    "graded_on_exact_captured_response": true,
+    "evidence_bodies_retained": true
+  },
+  "summary": {
+    "total_tasks": 6,
+    "positive_total": 6,
+    "positive_correct": 6,
+    "positive_wrong": 0,
+    "positive_unverified": 0,
+    "positive_abstained": 0,
+    "positive_runtime_error": 0,
+    "native_accuracy": 1.0,
+    "wrong_rate": 0.0,
+    "abstain_rate": 0.0,
+    "distinct_positive_domains": 3,
+    "macro_domain_accuracy": 1.0,
+    "per_domain_accuracy": {
+      "docs.python.org": 1.0,
+      "news.ycombinator.com": 1.0,
+      "www.w3schools.com": 1.0
+    },
+    "control_total": 0,
+    "control_abstained_ok": 0,
+    "control_abstained_other_reason": 0,
+    "control_false_positives": 0,
+    "control_runtime_error": 0,
+    "positive_wall_time_ms": {
+      "mean": 1439.02,
+      "median": 1371.87,
+      "p90": 1982.07,
+      "min": 1171.04,
+      "max": 1982.07
+    },
+    "wall_time_ms": {
+      "mean": 1439.02,
+      "median": 1371.87,
+      "p90": 1982.07,
+      "min": 1171.04,
+      "max": 1982.07
+    }
+  },
+  "records": [
+    {
+      "id": "http-200",
+      "domain": "docs.python.org",
+      "url": "https://docs.python.org/3/library/http.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://docs.python.org/3/library/http.html, what is the \"Enum Name\" for \"Code\" = \"200\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "OK",
+      "reason": null,
+      "host_elapsed_ms": 1982.07,
+      "document_sha256": "11de31a92cd80d85a047a8319d765abf46c1f11a96c48c37feb582cdee0845dd",
+      "evidence_html_path": "reports\\compass-native-dev6-v3-2026-12-14_evidence\\http-200.html",
+      "binding": {
+        "url": "https://docs.python.org/3/library/http.html",
+        "structure": "html_table",
+        "headers": [
+          "Code",
+          "Enum Name",
+          "Details"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 4,
+        "key_label": "Code",
+        "key_value": "200",
+        "field_label": "Enum Name",
+        "answer": "OK",
+        "route_volatility": "low",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797267209.6821392
+      },
+      "trace": {
+        "url": "https://docs.python.org/3/library/http.html",
+        "final_url": "https://docs.python.org/3/library/http.html",
+        "http_status": 200,
+        "document_bytes": 63523,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 6,
+        "stylesheets_loaded": 6,
+        "stylesheets_failed": 0,
+        "candidate_tables": 3,
+        "matching_tables": 1,
+        "elapsed_ms": 1974.45,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "headers": [
+          "Code",
+          "Enum Name",
+          "Details"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 4,
+        "answer": "OK"
+      },
+      "stylesheets": [
+        {
+          "url": "https://docs.python.org/3/_static/pygments.css?v=b86133f3",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.python.org/3/_static/classic.css?v=234b1a7c",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.python.org/3/_static/pydoctheme.css?v=48df1187",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.python.org/3/_static/basic.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.python.org/3/_static/pygments_dark.css?v=0fc419ee",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.python.org/3/_static/pydoctheme_dark.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ]
+    },
+    {
+      "id": "http-404",
+      "domain": "docs.python.org",
+      "url": "https://docs.python.org/3/library/http.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://docs.python.org/3/library/http.html, what is the \"Enum Name\" for \"Code\" = \"404\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "NOT_FOUND",
+      "reason": null,
+      "host_elapsed_ms": 1171.04,
+      "document_sha256": "11de31a92cd80d85a047a8319d765abf46c1f11a96c48c37feb582cdee0845dd",
+      "evidence_html_path": "reports\\compass-native-dev6-v3-2026-12-14_evidence\\http-404.html",
+      "binding": {
+        "url": "https://docs.python.org/3/library/http.html",
+        "structure": "html_table",
+        "headers": [
+          "Code",
+          "Enum Name",
+          "Details"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 26,
+        "key_label": "Code",
+        "key_value": "404",
+        "field_label": "Enum Name",
+        "answer": "NOT_FOUND",
+        "route_volatility": "low",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797267211.0527506
+      },
+      "trace": {
+        "url": "https://docs.python.org/3/library/http.html",
+        "final_url": "https://docs.python.org/3/library/http.html",
+        "http_status": 200,
+        "document_bytes": 63523,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 6,
+        "stylesheets_loaded": 6,
+        "stylesheets_failed": 0,
+        "candidate_tables": 3,
+        "matching_tables": 1,
+        "elapsed_ms": 1165.1,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "headers": [
+          "Code",
+          "Enum Name",
+          "Details"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 26,
+        "answer": "NOT_FOUND"
+      },
+      "stylesheets": [
+        {
+          "url": "https://docs.python.org/3/_static/pygments.css?v=b86133f3",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.python.org/3/_static/classic.css?v=234b1a7c",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.python.org/3/_static/pydoctheme.css?v=48df1187",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.python.org/3/_static/basic.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.python.org/3/_static/pygments_dark.css?v=0fc419ee",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://docs.python.org/3/_static/pydoctheme_dark.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ]
+    },
+    {
+      "id": "company-1",
+      "domain": "www.w3schools.com",
+      "url": "https://www.w3schools.com/html/html_tables.asp",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.w3schools.com/html/html_tables.asp, what is the \"Country\" for \"Company\" = \"Alfreds Futterkiste\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "Germany",
+      "reason": null,
+      "host_elapsed_ms": 1490.99,
+      "document_sha256": "e48658ff69861cc845bb3aad95ac842ac332b84cfd3c901272506b3dc0688b63",
+      "evidence_html_path": "reports\\compass-native-dev6-v3-2026-12-14_evidence\\company-1.html",
+      "binding": {
+        "url": "https://www.w3schools.com/html/html_tables.asp",
+        "structure": "html_table",
+        "headers": [
+          "Company",
+          "Contact",
+          "Country"
+        ],
+        "key_column": 0,
+        "field_column": 2,
+        "row_index": 0,
+        "key_label": "Company",
+        "key_value": "Alfreds Futterkiste",
+        "field_label": "Country",
+        "answer": "Germany",
+        "route_volatility": "medium",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797267212.5961494
+      },
+      "trace": {
+        "url": "https://www.w3schools.com/html/html_tables.asp",
+        "final_url": "https://www.w3schools.com/html/html_tables.asp",
+        "http_status": 200,
+        "document_bytes": 248840,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 7,
+        "stylesheets_loaded": 7,
+        "stylesheets_failed": 0,
+        "candidate_tables": 2,
+        "matching_tables": 1,
+        "elapsed_ms": 1484.43,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "headers": [
+          "Company",
+          "Contact",
+          "Country"
+        ],
+        "key_col": 0,
+        "field_col": 2,
+        "row_index": 0,
+        "answer": "Germany"
+      },
+      "stylesheets": [
+        {
+          "url": "https://www.w3schools.com/lib/my-learning/main.v1.0.109.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.w3schools.com/lib/w3css/w3css.v6.0.5.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.w3schools.com/lib/pathfinder/main.v1.0.12.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.w3schools.com/lib/topnav/main.v1.0.160.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.w3schools.com/lib/sparteo.css?v=1.0.6",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.w3schools.com/lib/w3schools/main.v1.0.8.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.w3schools.com/plus/plans/main.v1.0.3.css",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ]
+    },
+    {
+      "id": "company-2",
+      "domain": "www.w3schools.com",
+      "url": "https://www.w3schools.com/html/html_tables.asp",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.w3schools.com/html/html_tables.asp, what is the \"Country\" for \"Company\" = \"Ernst Handel\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "Austria",
+      "reason": null,
+      "host_elapsed_ms": 1226.9,
+      "document_sha256": "e48658ff69861cc845bb3aad95ac842ac332b84cfd3c901272506b3dc0688b63",
+      "evidence_html_path": "reports\\compass-native-dev6-v3-2026-12-14_evidence\\company-2.html",
+      "binding": {
+        "url": "https://www.w3schools.com/html/html_tables.asp",
+        "structure": "html_table",
+        "headers": [
+          "Company",
+          "Contact",
+          "Country"
+        ],
+        "key_column": 0,
+        "field_column": 2,
+        "row_index": 2,
+        "key_label": "Company",
+        "key_value": "Ernst Handel",
+        "field_label": "Country",
+        "answer": "Austria",
+        "route_volatility": "medium",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797267213.8907013
+      },
+      "trace": {
+        "url": "https://www.w3schools.com/html/html_tables.asp",
+        "final_url": "https://www.w3schools.com/html/html_tables.asp",
+        "http_status": 200,
+        "document_bytes": 248840,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 7,
+        "stylesheets_loaded": 7,
+        "stylesheets_failed": 0,
+        "candidate_tables": 2,
+        "matching_tables": 1,
+        "elapsed_ms": 1222.46,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "headers": [
+          "Company",
+          "Contact",
+          "Country"
+        ],
+        "key_col": 0,
+        "field_col": 2,
+        "row_index": 2,
+        "answer": "Austria"
+      },
+      "stylesheets": [
+        {
+          "url": "https://www.w3schools.com/lib/pathfinder/main.v1.0.12.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.w3schools.com/lib/w3css/w3css.v6.0.5.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.w3schools.com/lib/w3schools/main.v1.0.8.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.w3schools.com/lib/topnav/main.v1.0.160.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.w3schools.com/lib/my-learning/main.v1.0.109.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.w3schools.com/plus/plans/main.v1.0.3.css",
+          "status": 200,
+          "mime": "text/css"
+        },
+        {
+          "url": "https://www.w3schools.com/lib/sparteo.css?v=1.0.6",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ]
+    },
+    {
+      "id": "news-1",
+      "domain": "news.ycombinator.com",
+      "url": "https://news.ycombinator.com/",
+      "kind": "ranked_list",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": true,
+      "goal": "On https://news.ycombinator.com/, what is the \"Title\" for \"Rank\" = \"1\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "DeepSeek-v4.1-Flash-1214",
+      "reason": null,
+      "host_elapsed_ms": 1510.38,
+      "document_sha256": "48b3ac5d9d03869c43a9984d69b7d05babb1ee3a8bd33aad16a1684d851abe63",
+      "evidence_html_path": "reports\\compass-native-dev6-v3-2026-12-14_evidence\\news-1.html",
+      "binding": {
+        "url": "https://news.ycombinator.com/",
+        "structure": "ranked_list",
+        "series_kind": "ranked_rows",
+        "series_length": 30,
+        "observed_ordinal": "1.",
+        "item_index": 0,
+        "answer": "DeepSeek-v4.1-Flash-1214",
+        "route_volatility": "high",
+        "reusable": false,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797267215.4634006
+      },
+      "trace": {
+        "url": "https://news.ycombinator.com/",
+        "final_url": "https://news.ycombinator.com/",
+        "http_status": 200,
+        "document_bytes": 32636,
+        "route_volatility": "high",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 1,
+        "stylesheets_loaded": 1,
+        "stylesheets_failed": 0,
+        "candidate_tables": 4,
+        "matching_tables": 0,
+        "elapsed_ms": 1506.02,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "series_kind": "ranked_rows",
+        "item_index": 0,
+        "ordinal": "1.",
+        "answer": "DeepSeek-v4.1-Flash-1214"
+      },
+      "stylesheets": [
+        {
+          "url": "https://news.ycombinator.com/news.css?nWNYcQ7X3845HJabfmRR",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ]
+    },
+    {
+      "id": "news-2",
+      "domain": "news.ycombinator.com",
+      "url": "https://news.ycombinator.com/",
+      "kind": "ranked_list",
+      "expect_abstain": false,
+      "expected_reasons": null,
+      "allow_volatile_one_shot": true,
+      "goal": "On https://news.ycombinator.com/, what is the \"Title\" for \"Rank\" = \"2\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "GitHub Sponsors is still not paying thousands of dollars to open source devs",
+      "reason": null,
+      "host_elapsed_ms": 1252.75,
+      "document_sha256": "48b3ac5d9d03869c43a9984d69b7d05babb1ee3a8bd33aad16a1684d851abe63",
+      "evidence_html_path": "reports\\compass-native-dev6-v3-2026-12-14_evidence\\news-2.html",
+      "binding": {
+        "url": "https://news.ycombinator.com/",
+        "structure": "ranked_list",
+        "series_kind": "ranked_rows",
+        "series_length": 30,
+        "observed_ordinal": "2.",
+        "item_index": 3,
+        "answer": "GitHub Sponsors is still not paying thousands of dollars to open source devs",
+        "route_volatility": "high",
+        "reusable": false,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797267216.7405012
+      },
+      "trace": {
+        "url": "https://news.ycombinator.com/",
+        "final_url": "https://news.ycombinator.com/",
+        "http_status": 200,
+        "document_bytes": 32636,
+        "route_volatility": "high",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 1,
+        "stylesheets_loaded": 1,
+        "stylesheets_failed": 0,
+        "candidate_tables": 4,
+        "matching_tables": 0,
+        "elapsed_ms": 1248.08,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "series_kind": "ranked_rows",
+        "item_index": 3,
+        "ordinal": "2.",
+        "answer": "GitHub Sponsors is still not paying thousands of dollars to open source devs"
+      },
+      "stylesheets": [
+        {
+          "url": "https://news.ycombinator.com/news.css?nWNYcQ7X3845HJabfmRR",
+          "status": 200,
+          "mime": "text/css"
+        }
+      ]
+    }
+  ]
+}

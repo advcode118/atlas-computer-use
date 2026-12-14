@@ -1,0 +1,41 @@
+{
+  "task_id": "gleam-strict",
+  "url": "https://gleam.run/cheatsheets/gleam-for-python-users/",
+  "response_url": "https://gleam.run/cheatsheets/gleam-for-python-users/",
+  "final_url": "https://gleam.run/cheatsheets/gleam-for-python-users/",
+  "http_status": 200,
+  "redirected": false,
+  "document_sha256": "cc722e89f62dc9761725dc7cc8756201a2d1dfcdc7fe1def6ba663b2dc8d098e",
+  "headers": {
+    "accept-ranges": "bytes",
+    "access-control-allow-origin": "*",
+    "age": "1",
+    "cache-control": "max-age=600",
+    "content-encoding": "gzip",
+    "content-length": "11781",
+    "content-type": "text/html; charset=utf-8",
+    "date": "Mon, 14 Dec 2026 16:52:19 GMT",
+    "etag": "W/\"6b1d5b9a-106e3\"",
+    "expires": "Mon, 14 Dec 2026 17:02:18 GMT",
+    "last-modified": "Sat, 12 Dec 2026 14:35:06 GMT",
+    "server": "GitHub.com",
+    "strict-transport-security": "max-age=31556952",
+    "vary": "Accept-Encoding",
+    "via": "1.1 varnish",
+    "x-cache": "HIT",
+    "x-cache-hits": "1",
+    "x-fastly-request-id": "42a34c53409465a74d5aba81eb2605b49a674a70",
+    "x-github-edge-region": "uksouth",
+    "x-github-request-id": "F7B0:3B06A1:69AD4:6FB44:6B201EC1",
+    "x-proxy-cache": "MISS",
+    "x-served-by": "cache-lcy-eglc8600064-LCY",
+    "x-timer": "S1797267140.593441,VS0,VE2"
+  },
+  "stylesheets": [
+    {
+      "url": "https://gleam.run/styles/main.css?v=jAEHXPqLJy6evHUvsY8269RPDjuvwfobwfPzp10mMwg",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

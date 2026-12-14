@@ -1,0 +1,43 @@
+{
+  "task_id": "typst-nfd",
+  "url": "https://typst.app/docs/reference/foundations/str/",
+  "response_url": "https://typst.app/docs/reference/foundations/str/",
+  "final_url": "https://typst.app/docs/reference/foundations/str/",
+  "http_status": 200,
+  "redirected": false,
+  "document_sha256": "11b75df1e84c221278ad8107e76324d37598d3f1e3fc2ca17da0bd224eb611da",
+  "headers": {
+    "cache-control": "max-age=0\npublic, s-max-age=60",
+    "content-encoding": "br",
+    "content-type": "text/html; charset=utf-8",
+    "date": "Mon, 14 Dec 2026 16:52:40 GMT",
+    "etag": "W/\"1612a-1a250fc3e30\"",
+    "expires": "Mon, 14 Dec 2026 16:52:40 GMT",
+    "last-modified": "Mon, 07 Dec 2026 14:50:38 GMT",
+    "strict-transport-security": "max-age=31536000; includeSubDomains",
+    "vary": "Accept-Encoding",
+    "x-azure-ref": "20261214T165240Z-16df6dd55dfrvtrbhC1BERtfyw00000017cg000000001n90",
+    "x-cache": "TCP_MISS",
+    "x-content-type-options": "nosniff",
+    "x-fd-int-roxy-purgeid": "0",
+    "x-forwarded-for": "91.103.187.18, 2a01:111:2053:5806:0:afd:ad4:55ce",
+    "x-frame-options": "DENY"
+  },
+  "stylesheets": [
+    {
+      "url": "https://typst.app/assets/docs.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://typst.app/_astro/default.DbT8C_co.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://typst.app/_astro/variables.Do3_uGYx.css",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

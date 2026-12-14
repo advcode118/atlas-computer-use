@@ -1,0 +1,91 @@
+{
+  "task_id": "sentry-logs",
+  "url": "https://docs.sentry.io/platforms/python/configuration/options/",
+  "response_url": "https://docs.sentry.io/platforms/python/configuration/options/",
+  "final_url": "https://docs.sentry.io/platforms/python/configuration/options/",
+  "http_status": 200,
+  "redirected": false,
+  "document_sha256": "1aafaecacbbc949a90a68657e1ec23e4dfa6fe2c8eb7cc0f815cb5ca1e034c8e",
+  "headers": {
+    "access-control-allow-origin": "*",
+    "age": "3455",
+    "cache-control": "public, max-age=0, must-revalidate",
+    "content-disposition": "inline",
+    "content-encoding": "br",
+    "content-security-policy": "upgrade-insecure-requests; default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' *.sentry-cdn.com www.googletagmanager.com plausible.io widget.kapa.ai www.gstatic.com www.google.com vercel.live; connect-src 'self' *.sentry.io sentry.io *.algolia.net *.algolianet.com *.algolia.io kapa-widget-proxy-la7dkmplpq-uc.a.run.app proxy.kapa.ai plausible.io reload.getsentry.net storage.googleapis.com raw.githubusercontent.com; img-src * 'self' data: www.google.com www.googletagmanager.com; style-src 'self' 'unsafe-inline'; font-src 'self' fonts.gstatic.com; frame-src www.google.com recaptcha.google.com demo.arcade.software player.vimeo.com; worker-src blob:; report-uri https://o1.ingest.sentry.io/api/1297620/security/?sentry_key=b3cfba5788cb4c138f855c8120f70eab; report-to csp",
+    "content-type": "text/html; charset=utf-8",
+    "date": "Mon, 14 Dec 2026 16:52:42 GMT",
+    "etag": "W/\"cf0c3a15a4eba1a4773c8ba7e813f895\"",
+    "link": "<https://docs.sentry.io/platforms/python/configuration/options.md>; rel=\"alternate\"; type=\"text/markdown\", <https://docs.sentry.io/llms.txt>; rel=\"describedby\"",
+    "nel": "{\"report_to\":\"nel\",\"max_age\":3600,\"success_fraction\":0.01,\"failure_fraction\":1.0}",
+    "report-to": "{\"group\":\"nel\",\"max_age\":3600,\"endpoints\":[{\"url\":\"https://o1.ingest.sentry.io/api/4507503193292800/nel/?sentry_key=ade2f3d18e4f49c513b0a8644927d27b\"}]},{\"group\":\"csp\",\"max_age\":3600,\"endpoints\":[{\"url\":\"https://o1.ingest.sentry.io/api/1297620/security/?sentry_key=b3cfba5788cb4c138f855c8120f70eab\"}]}",
+    "server": "Vercel",
+    "strict-transport-security": "max-age=63072000",
+    "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "sameorigin",
+    "x-matched-path": "/platforms/python/configuration/options",
+    "x-nextjs-prerender": "1",
+    "x-nextjs-stale-time": "300",
+    "x-vercel-cache": "HIT",
+    "x-vercel-id": "dub1::zf44s-1797267162319-ffeead6dacab",
+    "x-xss-protection": "1; mode=block"
+  },
+  "stylesheets": [
+    {
+      "url": "https://docs.sentry.io/_next/static/css/7760df5a24f0f101.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.sentry.io/_next/static/css/9c0a4692ce81f283.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.sentry.io/_next/static/css/c1588608df93822d.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.sentry.io/_next/static/css/bf0099d67bb4b6c9.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.sentry.io/_next/static/css/0a8c4a4dcc08235b.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.sentry.io/_next/static/css/2635ea4053cbafa9.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.sentry.io/_next/static/css/4c45bc9e8cd6d5b4.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.sentry.io/_next/static/css/51723a55a0e4213c.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.sentry.io/_next/static/css/9d65e6b6980db883.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.sentry.io/_next/static/css/7d9d4b21f09183a8.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.sentry.io/_next/static/css/df9da1ed24cf1940.css",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

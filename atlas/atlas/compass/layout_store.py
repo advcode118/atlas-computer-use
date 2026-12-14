@@ -164,6 +164,30 @@ CREATE TABLE IF NOT EXISTS compass_workflow_candidates (
   policy TEXT NOT NULL,
   PRIMARY KEY (owner, route_digest)
 );
+CREATE TABLE IF NOT EXISTS compass_lookup_methods (
+  owner TEXT NOT NULL,
+  method_key TEXT NOT NULL,
+  start_digest TEXT NOT NULL,
+  key_label TEXT NOT NULL,
+  field_label TEXT NOT NULL,
+  route_marks TEXT NOT NULL,
+  schema_hash TEXT NOT NULL,
+  header_count INTEGER NOT NULL,
+  key_column INTEGER NOT NULL,
+  field_column INTEGER NOT NULL,
+  generation INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  created_at DOUBLE PRECISION NOT NULL,
+  updated_at DOUBLE PRECISION NOT NULL,
+  verified_at DOUBLE PRECISION,
+  fresh_until DOUBLE PRECISION NOT NULL,
+  successes INTEGER NOT NULL,
+  failures INTEGER NOT NULL,
+  consecutive_failures INTEGER NOT NULL,
+  PRIMARY KEY (owner, method_key)
+);
+CREATE INDEX IF NOT EXISTS compass_lookup_methods_start_field
+  ON compass_lookup_methods (owner, start_digest, field_label, status);
 CREATE TABLE IF NOT EXISTS compass_layout_versions (
   scope TEXT NOT NULL,
   owner TEXT NOT NULL,
@@ -268,6 +292,11 @@ def _headers_json(headers: tuple[str, ...]) -> str:
 
 def _schema_hash(headers: tuple[str, ...]) -> str:
     return hashlib.sha256(_headers_json(headers).encode("utf-8")).hexdigest()
+
+
+def headers_schema_hash(headers: tuple[str, ...]) -> str:
+    """Return the canonical SHA-256 digest of a validated ordered header tuple."""
+    return _schema_hash(_validate_headers(headers))
 
 
 def _score(successes: int, failures: int) -> float:
@@ -375,6 +404,45 @@ class SharedPath:
     marks: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class LookupMethod:
+    """Parameterized navigation + table schema method.
+
+    Persists ONLY the hashed start URL, hashed link landmarks, opaque full-header
+    ``schema_hash``, integer column coordinates, ``generation`` counter, and the two
+    query-named column labels (``key_label`` and ``field_label``). Never persists raw
+    non-query table headers, entity key values, answer strings, or destination URLs.
+    """
+
+    method_key: str
+    key_label: str
+    field_label: str
+    route_marks: tuple[str, ...]
+    schema_hash: str
+    header_count: int
+    key_column: int
+    field_column: int
+    generation: int = 1
+    successes: int = 0
+    failures: int = 0
+    consecutive_failures: int = 0
+
+
+def _lookup_method_key(start_digest: str, key_label: str, field_label: str) -> str:
+    return hashlib.sha256(
+        json.dumps(["native-table-v1", start_digest, key_label, field_label], ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+
+
+def _validate_route_marks(route_marks: Iterable[str]) -> tuple[str, ...]:
+    if isinstance(route_marks, (str, bytes, Mapping)):
+        raise TypeError("route_marks must be a sequence of hashed link landmarks")
+    marks = tuple(route_marks)
+    if len(marks) > 4 or any(not isinstance(m, str) or not re.fullmatch(r"[0-9a-f]{128}", m) for m in marks):
+        raise ValueError("Expected between 0 and 4 hashed link landmarks")
+    return marks
+
+
 class LayoutStore:
     """Synchronous versioned layout memory.
 
@@ -424,6 +492,211 @@ class LayoutStore:
             raise ValueError("Expected a route digest")
         with self._lock, self._transaction():
             return self._current_choices("guided:" + key, _now())
+
+    def lookup_method(self, start_url: str, field: str, key: str | None = None) -> LookupMethod | None:
+        """Return one fresh active tenant-local parameterized lookup method, or ``None``.
+
+        Never accepts or stores entity key values or answer strings.
+        """
+        start_digest = _url_key(start_url)
+        field_label = _validate_field(field)
+        key_label = _validate_field(key) if key is not None else None
+        now = _now()
+        with self._lock, self._transaction():
+            if key_label is not None:
+                mkey = _lookup_method_key(start_digest, key_label, field_label)
+                row = self._execute(
+                    """SELECT * FROM compass_lookup_methods
+                       WHERE owner = ? AND method_key = ? AND status = ? AND fresh_until > ?""",
+                    (self._owner, mkey, _ACTIVE, now),
+                ).fetchone()
+                return self._row_to_lookup_method(row) if row is not None else None
+            rows = self._execute(
+                """SELECT * FROM compass_lookup_methods
+                   WHERE owner = ? AND start_digest = ? AND field_label = ?
+                     AND status = ? AND fresh_until > ?""",
+                (self._owner, start_digest, field_label, _ACTIVE, now),
+            ).fetchall()
+            if len(rows) != 1:
+                return None
+            return self._row_to_lookup_method(rows[0])
+
+    def remember_lookup_method(
+        self,
+        start_url: str,
+        key_label: str,
+        field_label: str,
+        route_marks: tuple[str, ...],
+        headers: tuple[str, ...],
+        *,
+        prior_marks: tuple[str, ...] | None = None,
+        prior_schema_hash: str | None = None,
+        prior_generation: int | None = None,
+    ) -> bool:
+        """Persist only the parameterized route marks, opaque schema digest, column coordinates,
+        and the two query-named column labels (``key_label``, ``field_label``) for this tenant.
+
+        Never persists full raw table headers (which could contain entity or answer text),
+        entity values, answers, or raw destination URLs. Uses compare-and-set including
+        monotonic ``generation`` identity against any existing active fresh row.
+        """
+        start_digest = _url_key(start_url)
+        key_label = _validate_field(key_label)
+        field_label = _validate_field(field_label)
+        headers = _validate_headers(headers)
+        if key_label not in headers or field_label not in headers or key_label == field_label:
+            raise ValueError("key_label and field_label must be distinct headers in the verified schema")
+        marks = _validate_route_marks(route_marks)
+        mkey = _lookup_method_key(start_digest, key_label, field_label)
+        schema_hash = _schema_hash(headers)
+        header_count = len(headers)
+        key_column = headers.index(key_label)
+        field_column = headers.index(field_label)
+        marks_json = json.dumps(list(marks), separators=(",", ":"))
+        with self._lock, self._transaction():
+            self._backend.lock_layout("lookup_method:" + mkey, self._owner)
+            now = _now()
+            existing = self._execute(
+                "SELECT * FROM compass_lookup_methods WHERE owner = ? AND method_key = ?",
+                (self._owner, mkey),
+            ).fetchone()
+            if existing is not None and existing["status"] == _ACTIVE and float(existing["fresh_until"]) > now:
+                cur_marks = tuple(json.loads(existing["route_marks"]))
+                if prior_marks is None or prior_schema_hash is None or prior_generation is None:
+                    return False
+                if (cur_marks != prior_marks
+                        or existing["schema_hash"] != prior_schema_hash
+                        or int(existing["generation"]) != prior_generation):
+                    return False
+            elif prior_marks is not None or prior_schema_hash is not None or prior_generation is not None:
+                return False
+            new_generation = int(existing["generation"]) + 1 if existing is not None else 1
+            self._execute(
+                """INSERT INTO compass_lookup_methods (
+                     owner, method_key, start_digest, key_label, field_label,
+                     route_marks, schema_hash, header_count, key_column, field_column,
+                     generation, status, created_at, updated_at, verified_at, fresh_until,
+                     successes, failures, consecutive_failures
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0)
+                   ON CONFLICT (owner, method_key) DO UPDATE SET
+                     start_digest = excluded.start_digest,
+                     key_label = excluded.key_label,
+                     field_label = excluded.field_label,
+                     route_marks = excluded.route_marks,
+                     schema_hash = excluded.schema_hash,
+                     header_count = excluded.header_count,
+                     key_column = excluded.key_column,
+                     field_column = excluded.field_column,
+                     generation = excluded.generation,
+                     status = excluded.status,
+                     updated_at = excluded.updated_at,
+                     verified_at = excluded.verified_at,
+                     fresh_until = excluded.fresh_until,
+                     successes = 0,
+                     failures = 0,
+                     consecutive_failures = 0""",
+                (
+                    self._owner,
+                    mkey,
+                    start_digest,
+                    key_label,
+                    field_label,
+                    marks_json,
+                    schema_hash,
+                    header_count,
+                    key_column,
+                    field_column,
+                    new_generation,
+                    _ACTIVE,
+                    now,
+                    now,
+                    now,
+                    now + LAYOUT_TTL_SECONDS,
+                ),
+            )
+            return True
+
+    def record_lookup_method_check(self, start_url: str, method: LookupMethod, ok: bool) -> str:
+        """Record a live check of a specific learned generation of a parameterized lookup method.
+
+        Returns one of ``"applied"``, ``"retired"``, or ``"stale"`` (when the row was already
+        retired, expired, or superseded by another generation).
+        """
+        if not isinstance(ok, bool):
+            raise TypeError("ok must be a bool")
+        if not isinstance(method, LookupMethod):
+            raise TypeError("method must be a LookupMethod")
+        start_digest = _url_key(start_url)
+        expected_key = _lookup_method_key(start_digest, method.key_label, method.field_label)
+        if expected_key != method.method_key:
+            return "stale"
+        with self._lock, self._transaction():
+            self._backend.lock_layout("lookup_method:" + method.method_key, self._owner)
+            now = _now()
+            row = self._execute(
+                """SELECT * FROM compass_lookup_methods
+                   WHERE owner = ? AND method_key = ? AND status = ? AND fresh_until > ?""",
+                (self._owner, method.method_key, _ACTIVE, now),
+            ).fetchone()
+            if row is None:
+                return "stale"
+            if (int(row["generation"]) != method.generation
+                    or tuple(json.loads(row["route_marks"])) != method.route_marks
+                    or row["schema_hash"] != method.schema_hash
+                    or int(row["header_count"]) != method.header_count
+                    or int(row["key_column"]) != method.key_column
+                    or int(row["field_column"]) != method.field_column):
+                return "stale"
+            if ok:
+                self._execute(
+                    """UPDATE compass_lookup_methods
+                       SET successes = successes + 1, consecutive_failures = 0,
+                           verified_at = ?, updated_at = ?, fresh_until = ?
+                       WHERE owner = ? AND method_key = ?""",
+                    (now, now, now + LAYOUT_TTL_SECONDS, self._owner, method.method_key),
+                )
+                return "applied"
+            consecutive = int(row["consecutive_failures"]) + 1
+            retired = consecutive >= MAX_CONSECUTIVE_FAILURES
+            self._execute(
+                """UPDATE compass_lookup_methods
+                   SET failures = failures + 1, consecutive_failures = ?,
+                       status = ?, updated_at = ?
+                   WHERE owner = ? AND method_key = ?""",
+                (consecutive, _RETIRED if retired else _ACTIVE, now, self._owner, method.method_key),
+            )
+            return "retired" if retired else "applied"
+
+    @staticmethod
+    def _row_to_lookup_method(row: Any) -> LookupMethod | None:
+        try:
+            marks_raw = json.loads(row["route_marks"])
+        except (TypeError, json.JSONDecodeError):
+            return None
+        if not isinstance(marks_raw, list) or not all(isinstance(m, str) for m in marks_raw):
+            return None
+        header_count = int(row["header_count"])
+        key_column = int(row["key_column"])
+        field_column = int(row["field_column"])
+        generation = int(row["generation"])
+        if header_count < 2 or not (0 <= key_column < header_count) or not (0 <= field_column < header_count):
+            return None
+        if key_column == field_column or generation < 1:
+            return None
+        return LookupMethod(
+            method_key=str(row["method_key"]),
+            key_label=str(row["key_label"]),
+            field_label=str(row["field_label"]),
+            route_marks=tuple(marks_raw),
+            schema_hash=str(row["schema_hash"]),
+            header_count=header_count,
+            key_column=key_column,
+            field_column=field_column,
+            generation=generation,
+            successes=int(row["successes"]),
+            failures=int(row["failures"]),
+            consecutive_failures=int(row["consecutive_failures"]),
+        )
 
     def _latest_workflow(self, policy: str):
         if policy not in self._policies:
@@ -1075,4 +1348,6 @@ __all__ = [
     "LAYOUT_TTL_SECONDS",
     "MAX_CONSECUTIVE_FAILURES",
     "LayoutStore",
+    "LookupMethod",
+    "headers_schema_hash",
 ]

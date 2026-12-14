@@ -15,11 +15,15 @@ from atlas.compass.native_lookup import (
     NativeLookupResult,
     RankedBinding,
     TableBinding,
+    _check_quantity_and_context,
+    _classify_live_personalization,
     is_personalized_page,
     native_lookup,
     parse_strict_lookup_query,
 )
 from eval.native_lookup_bench import (
+    _IsolatedWorkerClient,
+    _enforce_zero_llm_runtime,
     _grade_task,
     _independent_ranked_reference,
     _independent_table_reference,
@@ -97,6 +101,9 @@ def test_strict_query_parser_supports_quoted_literals_and_rejects_aggregations_e
         "On https://docs.example.org/ref, what is the average Price for Name = Alice?",
         'On https://docs.example.org/ref, what is the average Price for Name = "Alice"?',
         'On https://docs.example.org/ref, what is the Price for total Name = "Alice"?',
+        'On https://docs.example.org/ref, what is the the Price for Name = "Alice"?',
+        'On https://docs.example.org/ref, what is the Field.Name for Name = "Alice"?',
+        'On https://docs.example.org/ref, what is the section--name for Name = "Alice"?',
         "On https://docs.example.org/ref, buy and return the Price for Name = Alice",
         "On https://docs.example.org/ref, what is the Name for Name = Alice?",
     ):
@@ -457,72 +464,469 @@ def test_ranked_physical_coordinates_with_hidden_leading_item(site):
     assert isinstance(res.binding, RankedBinding) and res.binding.item_index == 2
 
 
-def test_independent_grader_rejects_bogus_bindings_and_competitors():
+def test_independent_grader_rejects_every_single_field_corruption_and_competitor():
     url = "https://example.org/ref"
-    trace = LookupTrace(
+    good_trace = LookupTrace(
         url=url, final_url=url, http_status=200, document_bytes=200, route_volatility="low",
         resource_policy="test", stylesheets_requested=1, stylesheets_loaded=1, stylesheets_failed=0,
         candidate_tables=1, matching_tables=1, elapsed_ms=10.0, error_category=None, rejection_reason=None,
     )
 
-    # 1. Ranked binding lies about kind, ordinal, and item_index while answer string matches -> MUST NOT be correct!
+    # 1. Ranked single-field corruptions (each field mutated independently while answer matches!)
     ranked_html = (
         "<html><body><table>"
         + "".join(f'<tr><td>{i}.</td><td><a href="/s/{i}">Story {i}</a></td></tr>' for i in range(1, 7))
         + "</table></body></html>"
     ).encode("utf-8")
-    bogus_ranked = NativeLookupResult(
-        status="answer",
-        answer="Story 1",
-        binding=RankedBinding(
-            url=url, structure="ranked_list", series_kind="ol_list", series_length=6,
-            observed_ordinal="9.", item_index=8, answer="Story 1", route_volatility="high",
-            reusable=False, ax_verified=True, visibility_verified=True, stability_verified=True, captured_at=1.0,
-        ),
-        reason=None,
-        trace=trace,
+    good_cap_r = {"http_status": 200, "redirected": False, "response_url": url, "final_url": url, "mime": "text/html", "body": ranked_html}
+    task_r = {"url": url, "kind": "ranked_list", "key": "Rank", "value": "1", "field": "Title"}
+    good_r_fields = dict(
+        url=url, structure="ranked_list", series_kind="ranked_rows", root_index=0, series_length=6,
+        observed_ordinal="1.", item_index=0, answer="Story 1", route_volatility="high",
+        reusable=False, ax_verified=True, visibility_verified=True, stability_verified=True, captured_at=1.0,
     )
-    cap = {"http_status": 200, "redirected": False, "final_url": url, "body": ranked_html}
-    outcome_r, _, _ = _grade_task({"url": url, "kind": "ranked_list", "key": "Rank", "value": "1", "field": "Title"}, bogus_ranked, cap)
-    assert outcome_r == "wrong"
+    assert _grade_task(task_r, NativeLookupResult("answer", "Story 1", RankedBinding(**good_r_fields), None, good_trace), good_cap_r)[0] == "correct"
 
-    # 2. Table binding lies about headers / binding.answer while outer answer matches -> MUST NOT be correct!
+    for field_name, bad_val in (
+        ("structure", "bogus"),
+        ("series_kind", "ol_list"),
+        ("root_index", 1),
+        ("series_length", 1),
+        ("observed_ordinal", "9."),
+        ("item_index", 8),
+        ("item_index", False),
+        ("route_volatility", "bogus"),
+        ("reusable", True),
+        ("captured_at", 0),
+        ("answer", "Tampered"),
+    ):
+        mut = dict(good_r_fields)
+        mut[field_name] = bad_val
+        out_r = _grade_task(task_r, NativeLookupResult("answer", "Story 1", RankedBinding(**mut), None, good_trace), good_cap_r)[0]
+        assert out_r in {"wrong", "unverified"}, f"ranked single-field {field_name}={bad_val!r} should NOT be correct"
+
+    # 2. Table single-field corruptions (each field mutated independently, including False == 0 trap!)
     table_html = b"<html><body><table><tr><th>Code</th><th>Name</th></tr><tr><td>1</td><td>Alpha</td></tr></table></body></html>"
-    cap_t = {"http_status": 200, "redirected": False, "final_url": url, "body": table_html}
+    good_cap_t = {"http_status": 200, "redirected": False, "response_url": url, "final_url": url, "mime": "text/html", "body": table_html}
     task_t = {"url": url, "kind": "html_table", "key": "Code", "value": "1", "field": "Name"}
-
-    bad_hdr_res = NativeLookupResult(
-        status="answer",
-        answer="Alpha",
-        binding=TableBinding(
-            url=url, structure="html_table", headers=("Code", "WrongHeader"),
-            key_column=0, field_column=1, row_index=0, key_label="Code", key_value="1",
-            field_label="Name", answer="Alpha", route_volatility="low", reusable=True,
-            ax_verified=True, visibility_verified=True, stability_verified=True, captured_at=1.0,
-        ),
-        reason=None,
-        trace=trace,
+    good_t_fields = dict(
+        url=url, structure="html_table", table_index=0, headers=("Code", "Name"),
+        key_column=0, field_column=1, row_index=0, key_label="Code", key_value="1",
+        field_label="Name", answer="Alpha", route_volatility="low", reusable=True,
+        ax_verified=True, visibility_verified=True, stability_verified=True, captured_at=1.0,
     )
-    assert _grade_task(task_t, bad_hdr_res, cap_t)[0] == "wrong"
+    assert _grade_task(task_t, NativeLookupResult("answer", "Alpha", TableBinding(**good_t_fields), None, good_trace), good_cap_t)[0] == "correct"
 
-    bad_ans_res = NativeLookupResult(
-        status="answer",
-        answer="Alpha",
-        binding=TableBinding(
-            url=url, structure="html_table", headers=("Code", "Name"),
-            key_column=0, field_column=1, row_index=0, key_label="Code", key_value="1",
-            field_label="Name", answer="Tampered", route_volatility="low", reusable=True,
-            ax_verified=True, visibility_verified=True, stability_verified=True, captured_at=1.0,
-        ),
-        reason=None,
-        trace=trace,
-    )
-    assert _grade_task(task_t, bad_ans_res, cap_t)[0] == "unverified"
+    for field_name, bad_val in (
+        ("structure", "bogus"),
+        ("table_index", 2),
+        ("headers", ("Code", "WrongHeader")),
+        ("key_column", False),
+        ("row_index", False),
+        ("route_volatility", "high"),
+        ("reusable", False),
+        ("captured_at", 0),
+        ("answer", "Tampered"),
+    ):
+        mut = dict(good_t_fields)
+        mut[field_name] = bad_val
+        out_t = _grade_task(task_t, NativeLookupResult("answer", "Alpha", TableBinding(**mut), None, good_trace), good_cap_t)[0]
+        assert out_t in {"wrong", "unverified"}, f"table single-field {field_name}={bad_val!r} should NOT be correct"
 
-    # 3. Conflicting <td>-headed same-schema competitor -> reference parser MUST return None (unverified, NEVER correct!)
+    # Trace & capture single-field corruptions -> MUST be unverified!
+    for bad_trace in (
+        LookupTrace(**{**good_trace.__dict__, "http_status": 500}),
+        LookupTrace(**{**good_trace.__dict__, "error_category": "transport"}),
+    ):
+        assert _grade_task(task_t, NativeLookupResult("answer", "Alpha", TableBinding(**good_t_fields), None, bad_trace), good_cap_t)[0] == "unverified"
+    for bad_cap in (
+        {**good_cap_t, "response_url": "https://other.example/"},
+        {**good_cap_t, "mime": "text/plain"},
+    ):
+        assert _grade_task(task_t, NativeLookupResult("answer", "Alpha", TableBinding(**good_t_fields), None, good_trace), bad_cap)[0] == "unverified"
+
+    # 3. Inline-preserving text extraction (`<code>true</code>.` -> `true.`, `<p>A</p><p>B</p>` -> `A B`)
+    inline_html = b"<html><body><table><tr><th>Var</th><th>Desc</th></tr><tr><td>CI</td><td>Always set to <code>true</code>. Next.</td></tr><tr><td>B</td><td><p>Line 1</p><p>Line 2</p></td></tr></table></body></html>"
+    ref_ci = _independent_table_reference(inline_html, "Var", "CI", "Desc")
+    assert ref_ci is not None and ref_ci["answer"] == "Always set to true. Next."
+    ref_b = _independent_table_reference(inline_html, "Var", "B", "Desc")
+    assert ref_b is not None and ref_b["answer"] == "Line 1 Line 2"
+
+    # 4. Conflicting <td>-headed competitor AND 3-leading-empty-row competitor -> MUST return None!
     td_comp = table_html.replace(b"</body>", b"<table><tr><td>Code</td><td>Name</td></tr><tr><td>1</td><td>Beta</td></tr></table></body>")
     assert _independent_table_reference(td_comp, "Code", "1", "Name") is None
+    empty3_comp = table_html.replace(
+        b"</body>",
+        b"<table><tr></tr><tr></tr><tr></tr><tr><td>Code</td><td>Name</td></tr><tr><td>1</td><td>Beta</td></tr></table></body>",
+    )
+    assert _independent_table_reference(empty3_comp, "Code", "1", "Name") is None
 
-    # 4. Single stray ranked row is NOT a ranked series -> reference parser MUST return None!
+    # 5. Single stray ranked row & hidden leading <li> consistency
     single_row = b'<html><body><table><tr><td>1.</td><td><a href="/a">Only One</a></td></tr></table></body></html>'
     assert _independent_ranked_reference(single_row, "1") is None
+    hid_ol = (
+        '<html><body><ol><li style="display:none"><a href="/h">Hidden</a></li>'
+        + "".join(f'<li><a href="/p/{i}">Item {i}</a></li>' for i in range(1, 7))
+        + "</ol></body></html>"
+    ).encode("utf-8")
+    ref_hid_ol = _independent_ranked_reference(hid_ol, "2")
+    assert ref_hid_ol is not None and ref_hid_ol["item_index"] == 2 and ref_hid_ol["answer"] == "Item 2"
+
+    # 6. Control expected_reasons distinguishes intended refusal vs other refusal!
+    abstained_res = NativeLookupResult(
+        status="abstained", answer=None, binding=None, reason="malformed_table_structure", trace=good_trace,
+    )
+    ctrl_task = {"url": url, "kind": "control", "expect_abstain": True, "expected_reasons": ["ambiguous_competing_table"]}
+    assert _grade_task(ctrl_task, abstained_res, None)[0] == "control_abstained_other_reason"
+    ctrl_task_match = {"url": url, "kind": "control", "expect_abstain": True, "expected_reasons": ["malformed_table_structure"]}
+    assert _grade_task(ctrl_task_match, abstained_res, None)[0] == "control_abstained_ok"
+
+
+def test_v3_nested_visibility_split_headers_wrapper_context_empty_rows_and_prose(site):
+    # 1. Nested intervening span opacity/transform inside <td> -> MUST REJECT (P1 #7)
+    nested_op = """<html><body><table><thead><tr><th>K</th><th>V</th></tr></thead><tbody>
+      <tr><td>A</td><td><span style="opacity:0.4"><span style="opacity:0.4">Ghost</span></span></td></tr>
+    </tbody></table></body></html>"""
+    assert _ask(site.add("/v3-nested-op", nested_op), "V", "K", "A").reason == "hidden_or_occluded"
+
+    # 2. Split multi-level header competitor -> MUST REJECT as ambiguous_competing_table (P1 #8)
+    split_comp = """<html><body>
+      <table><thead><tr><th>Code</th><th>Enum Name</th></tr></thead><tbody><tr><td>200</td><td>OK</td></tr></tbody></table>
+      <table><thead><tr><th>Code</th><th>Info</th></tr><tr><th>Enum Name</th><th>Notes</th></tr></thead>
+        <tbody><tr><td>200</td><td>ALT</td></tr></tbody></table>
+    </body></html>"""
+    assert _ask(site.add("/v3-split-comp", split_comp), "Enum Name", "Code", "200").reason == "ambiguous_competing_table"
+
+    # 3. Wrapper-div post-table footnote ("USD millions") -> MUST REJECT (P1 #10)
+    wrap_note = """<html><body>
+      <div class="table-wrap"><table><thead><tr><th>Item</th><th>Price</th></tr></thead>
+        <tbody><tr><td>W1</td><td>$10</td></tr><tr><td>W2</td><td>$20</td></tr></tbody></table></div>
+      <p>All figures are reported in USD millions.</p>
+    </body></html>"""
+    assert _ask(site.add("/v3-wrap-note", wrap_note), "Price", "Item", "W1").reason == "quantity_or_context_qualifier"
+
+    # 4. Row-local obsoleted status does not veto active row, while querying obsoleted row STILL abstains!
+    iana_like = """<html><body><table><thead><tr><th>Value</th><th>Description</th></tr></thead><tbody>
+      <tr><td>201</td><td>Created</td></tr>
+      <tr><td>510</td><td>Not Extended (OBSOLETED)</td></tr>
+    </tbody></table></body></html>"""
+    u_iana = site.add("/v3-row-stale", iana_like)
+    assert _ask(u_iana, "Description", "Value", "201").answer == "Created"
+    assert _ask(u_iana, "Description", "Value", "510").reason == "stale_or_superseded_context"
+
+    # 5. Empty zero-cell <tr></tr> (MediaWiki pattern) -> succeeds with synced logical row_index!
+    wiki_empty = """<html><body><table><thead><tr><th>Symbol</th><th>Base quantity</th></tr></thead><tbody>
+      <tr></tr>
+      <tr><td>s</td><td>time</td></tr>
+      <tr></tr>
+      <tr><td>m</td><td>length</td></tr>
+    </tbody></table></body></html>"""
+    u_wiki = site.add("/v3-wiki-empty", wiki_empty)
+    res_w = _ask(u_wiki, "Base quantity", "Symbol", "m")
+    assert res_w.status == "answer" and res_w.answer == "length"
+    assert isinstance(res_w.binding, TableBinding) and res_w.binding.row_index == 1
+    ref_w = _independent_table_reference(wiki_empty.encode("utf-8"), "Symbol", "m", "Base quantity")
+    assert ref_w is not None and ref_w["row_index"] == 1 and ref_w["answer"] == "length"
+
+    # 6. Prose vs UI personalization: continuous technical prose allowed, UI/account ALWAYS vetoed!
+    prose_ok = """<html><body>
+      <p>To avoid cumulative round-off errors, half-float per component is recommended for internal storage and gives exact results for certain colors.</p>
+      <table><thead><tr><th>Name</th><th>CCT</th></tr></thead><tbody><tr><td>D65</td><td>6504K</td></tr></tbody></table>
+    </body></html>"""
+    assert _ask(site.add("/v3-prose-ok", prose_ok), "CCT", "Name", "D65").answer == "6504K"
+
+    for bad_name, snippet in (
+        ("nav-account", '<nav><a href="/account/">Your account</a></nav>'),
+        ("heading-results", "<h2>Results for D65</h2>"),
+        ("link-for-you", '<a href="/feed">For you</a>'),
+        ("prose-picked", "<p>These items were carefully picked for you based on your history.</p>"),
+    ):
+        bad_html = f"<html><body>{snippet}<table><thead><tr><th>Name</th><th>CCT</th></tr></thead><tbody><tr><td>D65</td><td>6504K</td></tr></tbody></table></body></html>"
+        r_bad = _ask(site.add(f"/v3-pers-{bad_name}", bad_html), "CCT", "Name", "D65")
+        assert r_bad.status == "abstained" and r_bad.reason == "personalized_page", bad_name
+
+
+def test_v3_scroll_synchronized_mutation_and_zero_llm_import_guard(site):
+    # Scroll-triggered mutation fires deterministically during snap1's scrollIntoView -> snap2 sees MUTATED!
+    sync_mut = """<html><body>
+      <div style="height:1400px">Tall spacer</div>
+      <table><thead><tr><th>Key</th><th>Val</th></tr></thead><tbody>
+        <tr><td>K1</td><td id="target">INITIAL</td></tr>
+      </tbody></table>
+      <script>
+        window.addEventListener('scroll', () => {
+          setTimeout(() => { document.getElementById('target').textContent = 'MUTATED_AFTER_SCROLL'; }, 10);
+        }, {once: true});
+      </script>
+    </body></html>"""
+    res = _ask(site.add("/v3-sync-scroll-mut", sync_mut), "Val", "Key", "K1", settle_ms=120)
+    assert res.status == "abstained" and res.reason in {"unstable_dom", "ax_mismatch"}
+
+    # Host-level zero-LLM import guard blocks forbidden imports
+    with _enforce_zero_llm_runtime():
+        with pytest.raises(RuntimeError, match="forbidden_llm_or_fallback_import"):
+            __import__("openai")
+
+
+def test_v4_astra_counterexamples_quantity_personalization_scroll_modal_and_worker(site):
+    # 1. ALL 6 Astra P0-F quantity counterexamples MUST reject!
+    for hdr, vals in (
+        ("Mass (lb)", ["12 kg", "13 kg"]),
+        ("Temperature", ["12 °C", "13 °F"]),
+        ("Mass", ["$12", "$13"]),
+        ("Price (CHF)", ["EUR 12", "EUR 13"]),
+        ("Price USD (EUR)", ["EUR 12", "EUR 13"]),
+        ("Weight", ["-12 lb", "-13 oz"]),
+    ):
+        err = _check_quantity_and_context(("Item", hdr), [("A", vals[0]), ("B", vals[1])], 1, 0, [])
+        assert err is not None, f"Quantity counterexample should reject: {hdr} / {vals}"
+
+    # 2. ALL 4 Astra P0-C personalization counterexamples MUST veto!
+    for bad_sent in (
+        "Here are the stories ready for you today.",
+        "Here are the top items recommended for alice.",
+        "Here are all the recent results for alice.",
+        "Here are the stories ready for you. for you",
+    ):
+        info = {"title": "Docs", "fullText": bad_sent, "unsafeUiHit": False, "proseBlocks": [{"blockText": bad_sent, "tooLong": False}]}
+        assert _classify_live_personalization(info) is True, f"Personalization counterexample missed: {bad_sent}"
+
+    # Paired technical prose positives (Sentry inline <code>, http.dev, HAProxy CPU acronym) -> ALLOWED!
+    for ok_sent in (
+        "The command automatically sets SENTRY_SPOTLIGHT for you, so leave this option unset.",
+        "Serving HTTP 200 risks the outage text reaching search results. Rate limiting returns 429.",
+        "High thread values are generally recommended for CPU intensive tasks such as TLS handshakes.",
+    ):
+        info = {"title": "Docs", "fullText": ok_sent, "unsafeUiHit": False, "proseBlocks": [{"blockText": ok_sent, "tooLong": False}]}
+        assert _classify_live_personalization(info) is False, f"Valid technical prose wrongly vetoed: {ok_sent}"
+
+    # 3. 3-leading-empty-row competitor MUST reject in live Chromium!
+    empty3_html = """<html><body>
+      <table><thead><tr><th>Code</th><th>Val</th></tr></thead><tbody><tr><td>1</td><td>OK</td></tr></tbody></table>
+      <table><tr></tr><tr></tr><tr></tr><tr><td>Code</td><td>Val</td></tr><tr><td>1</td><td>FAKE</td></tr></table>
+    </body></html>"""
+    assert _ask(site.add("/v4-empty3-comp", empty3_html), "Val", "Code", "1").reason == "ambiguous_competing_table"
+
+    # 4. Nested scroll container table -> SUCCEEDS (atomic geometry!), while swapped columns -> REJECTS!
+    scroll_rows = "".join(f"<tr><td>R{i}</td><td>V{i}</td></tr>" for i in range(1, 35))
+    scroll_ok = f"""<html><body>
+      <div style="height:180px;overflow-y:auto;border:1px solid #ccc;">
+        <table><thead><tr><th>Row</th><th>Val</th></tr></thead><tbody>{scroll_rows}</tbody></table>
+      </div></body></html>"""
+    assert _ask(site.add("/v4-nested-scroll", scroll_ok), "Val", "Row", "R28").answer == "V28"
+
+    # 5. Inline position:relative role="dialog" (MkDocs Material search box) -> SUCCEEDS, fixed role="dialog" -> REJECTS!
+    inline_dlg = """<html><body>
+      <header><div role="dialog" style="position:relative;width:180px;height:40px">Search</div></header>
+      <table><thead><tr><th>Key</th><th>Val</th></tr></thead><tbody><tr><td>K1</td><td>OK</td></tr></tbody></table>
+    </body></html>"""
+    assert _ask(site.add("/v4-inline-dlg", inline_dlg), "Val", "Key", "K1").answer == "OK"
+    fixed_dlg = inline_dlg.replace("position:relative", "position:fixed;top:0;left:0")
+    assert _ask(site.add("/v4-fixed-dlg", fixed_dlg), "Val", "Key", "K1").reason == "hidden_or_occluded"
+
+    # 6. Same-text DOM node replacement during settle_ms -> MUST ABSTAIN (backendDOMNodeId changes!)
+    replace_node = """<html><body><table><thead><tr><th>Key</th><th>Val</th></tr></thead>
+      <tbody><tr id="r"><td>K1</td><td id="c">SAME</td></tr></tbody></table>
+      <script>
+        setInterval(() => {
+          const oldTd = document.getElementById('c');
+          if (!oldTd) return;
+          const fresh = document.createElement('td');
+          fresh.id = 'c';
+          fresh.textContent = 'SAME';
+          oldTd.replaceWith(fresh);
+        }, 40);
+      </script></body></html>"""
+    res_rep = _ask(site.add("/v4-replace-node", replace_node), "Val", "Key", "K1", settle_ms=160)
+    assert res_rep.status == "abstained" and res_rep.reason == "unstable_dom"
+
+    # 7. Hidden ::marker presentation on <ol> -> MUST ABSTAIN!
+    hid_marker_ol = (
+        "<html><head><style>li::marker { color: transparent; }</style></head><body><ol>"
+        + "".join(f'<li><a href="/p/{i}">Item {i}</a></li>' for i in range(1, 7))
+        + "</ol></body></html>"
+    )
+    assert _ask(site.add("/v4-hid-marker", hid_marker_ol), "Title", "Rank", "2").reason == "hidden_or_occluded"
+
+    # 8. Table-wide archived notice inside an unrelated data row -> STILL ABSTAINS!
+    global_in_row = """<html><body><table><thead><tr><th>Code</th><th>Note</th></tr></thead><tbody>
+      <tr><td>200</td><td>OK</td></tr>
+      <tr><td>999</td><td>Warning: this is an archived table, no longer valid</td></tr>
+    </tbody></table></body></html>"""
+    assert _ask(site.add("/v4-global-row-stale", global_in_row), "Note", "Code", "200").reason == "stale_or_superseded_context"
+
+    # 9. Process-isolated worker runs real local lookup with stripped credentials & active pre-import blocker!
+    worker_url = site.add("/v4-worker-ok", "<html><body><table><tr><th>Key</th><th>Val</th></tr><tr><td>X</td><td>42</td></tr></table></body></html>")
+    worker = _IsolatedWorkerClient()
+    try:
+        w_res, w_cap, w_guards = worker.run_one(
+            f'On {worker_url}, what is the "Val" for "Key" = "X"?',
+            timeout_s=15.0,
+            allow_volatile_one_shot=False,
+            allow_local=True,
+        )
+        assert w_res.status == "answer" and w_res.answer == "42"
+        assert w_cap is not None and b"42" in w_cap["body"]
+        assert w_guards.get("credentials_stripped") is True
+        assert w_guards.get("pre_import_blocker_active") is True
+        assert w_guards.get("forbidden_modules_loaded") == []
+    finally:
+        worker.close()
+
+
+def test_v4_astra_dimension_ranked_series_and_strict_regrade_regressions(site, tmp_path):
+    """Covers Astra v4 audit findings: true physical-dimension matching, full ranked series digest, and strict regrade."""
+    from eval.native_lookup_bench import regrade_retained_report
+
+    # 1. Dimension-aware quantity counterexamples (Astra P1-1):
+    dim_cases = [
+        ("Mass", ("12 km", "15 km")),
+        ("Duration", ("10 kg", "20 kg")),
+        ("Mass (ms)", ("10 ms", "20 ms")),
+        ("Price USD EUR", ("USD 12", "USD 15")),
+        ("Mass m", ("12 kg", "15 kg")),
+        ("Duration g", ("10 ms", "20 ms")),
+        ("Mass g", ("12 kg", "15 kg")),
+        ("Price (USD EUR)", ("USD 12", "USD 15")),
+    ]
+    for idx, (hdr, (v1, v2)) in enumerate(dim_cases):
+        html = (
+            f"<html><body><table><thead><tr><th>Item</th><th>{hdr}</th></tr></thead>"
+            f"<tbody><tr><td>A</td><td>{v1}</td></tr><tr><td>B</td><td>{v2}</td></tr></tbody></table></body></html>"
+        )
+        res = _ask(site.add(f"/v4-dim-contra-{idx}", html), hdr, "Item", "A")
+        assert res.status == "abstained", f"Expected abstain for {hdr} -> {v1}, got {res}"
+
+    # Valid same-dimension cases MUST still pass:
+    ok_mass = (
+        "<html><body><table><thead><tr><th>Item</th><th>Mass (kg)</th></tr></thead>"
+        "<tbody><tr><td>A</td><td>12 kg</td></tr><tr><td>B</td><td>15 kg</td></tr></tbody></table></body></html>"
+    )
+    assert _ask(site.add("/v4-dim-ok-mass", ok_mass), "Mass (kg)", "Item", "A").answer == "12 kg"
+
+    # 2. Full bounded ranked-series digest (Astra P1-2): mutating item #12 during settle MUST trigger unstable_dom!
+    rows_html = "".join(
+        f'<tr><td>{i}.</td><td id="c{i}"><a href="/p/{i}">Story {i}</a></td></tr>'
+        for i in range(1, 15)
+    )
+    ranked_late_mut = (
+        f"<html><body><table><tbody>{rows_html}</tbody></table>"
+        "<script>setTimeout(() => { const el = document.querySelector('#c12 a'); if (el) el.textContent = 'Changed 12'; }, 50);</script>"
+        "</body></html>"
+    )
+    res_mut = _ask(site.add("/v4-ranked-late-mut", ranked_late_mut), "Title", "Rank", "1", settle_ms=160)
+    assert res_mut.status == "abstained" and res_mut.reason == "unstable_dom"
+
+    # 3. Strict regrade MUST NOT manufacture missing table_index from the reference parser (Astra P0-1)!
+    import hashlib
+    import json
+
+    ev_dir = tmp_path / "ev"
+    ev_dir.mkdir()
+    html_bytes = b"<html><body><table><thead><tr><th>Key</th><th>Val</th></tr></thead><tbody><tr><td>A</td><td>1</td></tr></tbody></table></body></html>"
+    doc_sha = hashlib.sha256(html_bytes).hexdigest()
+    (ev_dir / "t1.html").write_bytes(html_bytes)
+    (ev_dir / "t1.meta.json").write_text(
+        json.dumps({
+            "task_id": "t1", "url": "https://example.org/t", "response_url": "https://example.org/t",
+            "final_url": "https://example.org/t", "http_status": 200, "mime": "text/html",
+            "redirected": False, "document_sha256": doc_sha,
+        }),
+        encoding="utf-8",
+    )
+    manifest_path = tmp_path / "manifest.json"
+    manifest_bytes = json.dumps({
+        "tasks": [{
+            "id": "t1", "domain": "example.org", "url": "https://example.org/t",
+            "kind": "html_table", "field": "Val", "key": "Key", "value": "A",
+        }]
+    }).encode("utf-8")
+    manifest_path.write_bytes(manifest_bytes)
+    manifest_sha = hashlib.sha256(manifest_bytes).hexdigest()
+
+    report_path = tmp_path / "report.json"
+    report_path.write_text(
+        json.dumps({
+            "suite": "test",
+            "manifest_sha256": manifest_sha,
+            "evidence_dir": str(ev_dir),
+            "records": [{
+                "id": "t1", "domain": "example.org", "url": "https://example.org/t",
+                "kind": "html_table", "expect_abstain": False, "outcome": "correct",
+                "status": "answer", "answer": "1", "reason": None,
+                "host_elapsed_ms": 100.0,
+                "document_sha256": doc_sha,
+                "binding": {
+                    # Legacy v3 binding WITHOUT table_index: strict v4 regrade MUST mark unverified!
+                    "url": "https://example.org/t", "structure": "html_table",
+                    "headers": ["Key", "Val"], "key_column": 0, "field_column": 1, "row_index": 0,
+                    "key_label": "Key", "key_value": "A", "field_label": "Val", "answer": "1",
+                    "route_volatility": "low", "reusable": True,
+                    "ax_verified": True, "visibility_verified": True, "stability_verified": True,
+                    "captured_at": 1700000000.0,
+                },
+                "trace": {
+                    "url": "https://example.org/t", "final_url": "https://example.org/t",
+                    "http_status": 200, "document_bytes": len(html_bytes),
+                    "route_volatility": "low", "resource_policy": "same-origin-scripts+all-public-css",
+                    "stylesheets_requested": 0, "stylesheets_loaded": 0, "stylesheets_failed": 0,
+                    "candidate_tables": 1, "matching_tables": 1, "elapsed_ms": 100.0,
+                    "error_category": None, "rejection_reason": None,
+                },
+            }],
+        }),
+        encoding="utf-8",
+    )
+    regraded = regrade_retained_report(report_path, manifest_path)
+    assert regraded["records"][0]["outcome"] == "unverified"
+    assert regraded["records"][0]["audit_note"] == "missing_v4_binding_coordinate:table_index"
+    assert regraded["summary"]["positive_correct"] == 0
+
+    # Missing manifest_sha256 or missing document_sha256 must fail loudly (Astra P0-1).
+    no_msha_path = tmp_path / "no_msha.json"
+    orig_obj = json.loads(report_path.read_text(encoding="utf-8"))
+    no_msha_path.write_text(json.dumps({k: v for k, v in orig_obj.items() if k != "manifest_sha256"}), encoding="utf-8")
+    with pytest.raises(ValueError, match="manifest_sha256"):
+        regrade_retained_report(no_msha_path, manifest_path)
+
+    no_dsha_path = tmp_path / "no_dsha.json"
+    no_dsha_obj = json.loads(report_path.read_text(encoding="utf-8"))
+    no_dsha_obj["records"][0].pop("document_sha256", None)
+    no_dsha_path.write_text(json.dumps(no_dsha_obj), encoding="utf-8")
+    with pytest.raises(ValueError, match="document_sha256"):
+        regrade_retained_report(no_dsha_path, manifest_path)
+
+    # Negative-control answer missing table_index MUST grade as "wrong" (false positive),
+    # even when the record carries a stale expect_abstain=False flag (Astra P0-1)!
+    neg_manifest = tmp_path / "neg_manifest.json"
+    neg_mbytes = json.dumps({
+        "tasks": [{
+            "id": "t1", "domain": "example.org", "url": "https://example.org/t",
+            "kind": "html_table", "field": "Val", "key": "Key", "value": "A",
+            "expect_abstain": True, "expected_reasons": ["personalized_page"],
+        }]
+    }).encode("utf-8")
+    neg_manifest.write_bytes(neg_mbytes)
+    neg_report = tmp_path / "neg_report.json"
+    neg_obj = json.loads(report_path.read_text(encoding="utf-8"))
+    neg_obj["manifest_sha256"] = hashlib.sha256(neg_mbytes).hexdigest()
+    neg_obj["records"][0]["expect_abstain"] = False  # stale record flag; manifest says True!
+    neg_report.write_text(json.dumps(neg_obj), encoding="utf-8")
+    neg_regraded = regrade_retained_report(neg_report, neg_manifest)
+    assert neg_regraded["records"][0]["outcome"] == "wrong"
+    assert neg_regraded["records"][0]["expect_abstain"] is True
+    assert neg_regraded["summary"]["control_false_positives"] == 1
+
+    # Tampered HTML evidence must fail loudly even when metadata file is absent (Astra P0-1).
+    (ev_dir / "t1.meta.json").unlink()
+    # 1. Missing meta + retained HTML without document_sha256 -> raises
+    with pytest.raises(ValueError, match="document_sha256"):
+        regrade_retained_report(no_dsha_path, manifest_path)
+    # 2. Missing meta + tampered HTML -> raises
+    (ev_dir / "t1.html").write_bytes(html_bytes + b"<!--tampered-->")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        regrade_retained_report(report_path, manifest_path)
+    # 3. Missing meta + missing HTML while document_sha256 is declared -> raises
+    (ev_dir / "t1.html").unlink()
+    with pytest.raises(ValueError, match="retained HTML is missing"):
+        regrade_retained_report(report_path, manifest_path)

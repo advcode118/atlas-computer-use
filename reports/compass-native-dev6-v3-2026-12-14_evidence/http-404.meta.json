@@ -1,0 +1,60 @@
+{
+  "task_id": "http-404",
+  "url": "https://docs.python.org/3/library/http.html",
+  "response_url": "https://docs.python.org/3/library/http.html",
+  "final_url": "https://docs.python.org/3/library/http.html",
+  "http_status": 200,
+  "redirected": false,
+  "document_sha256": "11de31a92cd80d85a047a8319d765abf46c1f11a96c48c37feb582cdee0845dd",
+  "headers": {
+    "accept-ranges": "bytes",
+    "age": "2776",
+    "content-encoding": "gzip",
+    "content-length": "9385",
+    "content-type": "text/html",
+    "date": "Mon, 14 Dec 2026 16:53:29 GMT",
+    "etag": "\"6b2004c1-f823\"",
+    "last-modified": "Mon, 14 Dec 2026 15:01:21 GMT",
+    "server": "nginx",
+    "strict-transport-security": "max-age=315360000; includeSubDomains; preload",
+    "vary": "Accept-Encoding",
+    "via": "1.1 varnish, 1.1 varnish",
+    "x-cache": "HIT, HIT",
+    "x-cache-hits": "31, 2",
+    "x-clacks-overhead": "GNU Terry Pratchett, GNU Tim Peters",
+    "x-served-by": "cache-lga-kjfk8660026-LGA, cache-man-egcc8700043-MAN",
+    "x-timer": "S1797267209.027526,VS0,VE0"
+  },
+  "stylesheets": [
+    {
+      "url": "https://docs.python.org/3/_static/pygments.css?v=b86133f3",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.python.org/3/_static/classic.css?v=234b1a7c",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.python.org/3/_static/pydoctheme.css?v=48df1187",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.python.org/3/_static/basic.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.python.org/3/_static/pygments_dark.css?v=0fc419ee",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.python.org/3/_static/pydoctheme_dark.css",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

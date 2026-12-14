@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 from .capabilities import Capability, opens_documentation as opens_documentation
 from .connector import _blocked_control, _blocked_url
-from .pageweb import BrowserThread, Web
+from .pageweb import BrowserThread, Web, public_addresses
 from .volatility import _classify, _manual_sentence, volatility
 
 
@@ -157,6 +157,7 @@ class _Document:
     too_many: bool
     password: bool = False
     simple_title: str | None = None
+    has_table: bool = False
 
 
 def _document(tab, web: Web, url: str, dynamic: DynamicPage | None = None) -> _Document | None:
@@ -239,8 +240,9 @@ def _snapshot(tab, url: str, *, manual: bool = False) -> _Document | None:
                     h.checkVisibility({opacityProperty: true, visibilityProperty: true})) simpleTitle = h.innerText;
             }
         }
+        const hasTable = !!document.querySelector('table');
         return [[document.title, document.body.innerText, parts.join(' ')], anchors, possibleHeading, tooMany,
-            password, simpleTitle];
+            password, simpleTitle, hasTable];
     }""")
     if not sample:
         return None
@@ -500,6 +502,18 @@ class Visit:
     heading_only: bool = False
 
 
+@dataclass(frozen=True)
+class LookupVisit:
+    url: str
+    has_table: bool = False
+    links: tuple[Link, ...] = ()
+    changed: int | None = None
+    parent: tuple[Link, ...] = ()
+    parent_url: str = ""
+    replaced: bool = False
+    mismatch: bool = False
+
+
 def _next_link(links: list[Link], heading: str) -> Link | None:
     """Shortlist a route, not an answer. Never break a tie by DOM order."""
     if len(links) == 1:
@@ -637,3 +651,213 @@ def trace_route(route: RouteGoal, marks: tuple[str, ...], urls: frozenset[str], 
         return None
 
     return local.walk(inspect) if local else _browse(route.start, allow_local, inspect)
+
+
+def _styled_lookup_visit(
+    browser,
+    web: Web,
+    url: str,
+    *,
+    allow_local: bool,
+    urls: frozenset[str],
+    seen: set[str],
+    expected: str | None,
+    collect_links: bool,
+) -> tuple[_Document, list[Link]] | None:
+    """Render one lookup-navigation page with faithful external stylesheet loading.
+
+    Fails closed if the document fails, redirects, is personalized/volatile, or if ANY
+    requested stylesheet fails to return HTTP 200 text/css and finish transfer.
+    """
+    web._allowed(url)
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    is_local = allow_local and host in {"127.0.0.1", "localhost"}
+    if not is_local and parts.scheme != "https":
+        return None
+    origin = parts[:2]
+
+    context = browser.new_context(
+        viewport={"width": 1280, "height": 900},
+        java_script_enabled=False,
+        service_workers="block",
+        accept_downloads=False,
+    )
+    ss_req_ids: set[int] = set()
+    ss_loaded_req_by_root: dict[int, int] = {}
+    ss_finished_req_ids: set[int] = set()
+    ss_failed_ids: set[int] = set()
+
+    def root_req_id(req) -> int:
+        cur = req
+        while getattr(cur, "redirected_from", None) is not None:
+            cur = cur.redirected_from
+        return id(cur)
+
+    def stylesheet_transfer_complete() -> bool:
+        if ss_failed_ids:
+            return False
+        for rid in ss_req_ids:
+            final_req_id = ss_loaded_req_by_root.get(rid)
+            if final_req_id is None or final_req_id not in ss_finished_req_ids:
+                return False
+        return True
+
+    try:
+        def route_handler(route):
+            req = route.request
+            rurl = req.url
+            rparts = urlsplit(rurl)
+            if req.method != "GET":
+                return route.abort()
+            if req.resource_type == "document":
+                if rurl == url:
+                    return route.continue_()
+                return route.abort()
+            if req.resource_type == "stylesheet":
+                rid = root_req_id(req)
+                ss_req_ids.add(rid)
+                rhost = (rparts.hostname or "").lower()
+                if rparts.scheme in ("http", "https") and rhost:
+                    if is_local and rparts[:2] == origin:
+                        return route.continue_()
+                    try:
+                        if rparts.scheme == "https":
+                            public_addresses(rhost)
+                            return route.continue_()
+                    except Exception:
+                        pass
+                ss_failed_ids.add(rid)
+                return route.abort()
+            if req.resource_type == "font" and rparts[:2] == origin:
+                return route.continue_()
+            return route.abort()
+
+        context.route("**/*", route_handler)
+        context.route_web_socket("**/*", lambda ws: ws.close())
+        tab = context.new_page()
+
+        def on_response(resp):
+            req = resp.request
+            if req.resource_type == "stylesheet":
+                rid = root_req_id(req)
+                ss_req_ids.add(rid)
+                rmime = resp.headers.get("content-type", "").split(";")[0].strip().lower()
+                if resp.status == 200 and rmime == "text/css":
+                    ss_loaded_req_by_root[rid] = id(req)
+                elif resp.status >= 400 or (200 <= resp.status < 300 and rmime != "text/css"):
+                    ss_failed_ids.add(rid)
+
+        def on_finished(req):
+            if req.resource_type == "stylesheet":
+                ss_finished_req_ids.add(id(req))
+
+        def on_failed(req):
+            if req.resource_type == "stylesheet":
+                rid = root_req_id(req)
+                ss_req_ids.add(rid)
+                ss_failed_ids.add(rid)
+
+        tab.on("response", on_response)
+        tab.on("requestfinished", on_finished)
+        tab.on("requestfailed", on_failed)
+
+        response = tab.goto(url, wait_until="load", timeout=web._left(12) * 1000)
+        if response is None:
+            return None
+        mime = response.headers.get("content-type", "").split(";")[0].strip().lower()
+        try:
+            body = response.body()
+        except Exception:
+            return None
+        if (response.status != 200 or response.request.redirected_from is not None
+                or "refresh" in response.headers or response.url != url or tab.url != url
+                or mime != "text/html" or not body or len(body) > 2_000_000):
+            return None
+        if not stylesheet_transfer_complete():
+            return None
+        doc = _snapshot(tab, url)
+        if doc is None or doc.password:
+            return None
+        links: list[Link] = []
+        if collect_links and not doc.too_many:
+            links = _links(tab, doc, urls, seen, expected)
+        return doc, links
+    finally:
+        try:
+            context.close()
+        except Exception:
+            pass
+
+
+def walk_lookup_route(
+    start: str,
+    marks: tuple[str, ...],
+    urls: frozenset[str],
+    *,
+    allow_local: bool,
+    dynamic: dict[str, DynamicPage] | None = None,
+    siblings: bool = False,
+    verify_destination_links: bool = False,
+) -> LookupVisit | None:
+    """Reopen and live-verify every link hop from ``start`` along ``marks`` for a table lookup.
+
+    Each menu page is rendered with faithful external stylesheet loading (failing closed on
+    any stylesheet failure) so link visibility and accessibility match the site's actual
+    styled presentation. Never stores or jumps to a raw destination URL.
+    """
+    if len(marks) > 4:
+        return None
+    local = allow_local and urlsplit(start).hostname in {"127.0.0.1", "localhost"}
+    web = Web(start if local else "", read_only=True, deadline=time.monotonic() + 12)
+
+    def run_on_browser(browser):
+        url = start
+        seen: set[str] = set()
+        parent: tuple[Link, ...] = ()
+        parent_url = ""
+        for i, expected in enumerate(marks):
+            if dynamic and url in dynamic:
+                return None
+            seen.add(url)
+            step_res = _styled_lookup_visit(
+                browser, web, url, allow_local=allow_local, urls=urls, seen=seen,
+                expected=None if siblings and i == len(marks) - 1 else expected,
+                collect_links=True,
+            )
+            if step_res is None:
+                return None
+            doc, links = step_res
+            if doc.too_many:
+                return None
+            matched = [link for link in links if link.mark == expected]
+            if len(matched) != 1:
+                same = [link for link in links if link.mark[:64] == expected[:64]]
+                if len(same) == 1 and not any(link.mark[64:] == expected[64:] for link in links):
+                    return LookupVisit(url, links=tuple(same), changed=i)
+                return LookupVisit(url, mismatch=True)
+            parent, parent_url = tuple(links), url
+            url = matched[0].url
+        if marks and not verify_destination_links:
+            if url not in urls or url in seen or volatility(url) == "high" or _blocked_url(url):
+                return LookupVisit(url, mismatch=True)
+            return LookupVisit(url, parent=parent, parent_url=parent_url)
+        if dynamic and url in dynamic:
+            return None
+        seen.add(url)
+        final_res = _styled_lookup_visit(
+            browser, web, url, allow_local=allow_local, urls=urls, seen=seen,
+            expected=None, collect_links=len(marks) < 4,
+        )
+        if final_res is None:
+            return None
+        doc, links = final_res
+        return LookupVisit(url, has_table=doc.has_table, links=tuple(links), parent=parent, parent_url=parent_url)
+
+    thread = BrowserThread.shared()
+    try:
+        future = thread.submit(run_on_browser)
+        future.add_done_callback(lambda _: thread.done())
+        return future.result(timeout=web._left(12))
+    except Exception:
+        return None

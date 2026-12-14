@@ -1,0 +1,54 @@
+{
+  "task_id": "polars-bool",
+  "url": "https://docs.pola.rs/user-guide/concepts/data-types-and-structures/",
+  "response_url": "https://docs.pola.rs/user-guide/concepts/data-types-and-structures/",
+  "final_url": "https://docs.pola.rs/user-guide/concepts/data-types-and-structures/",
+  "http_status": 200,
+  "redirected": false,
+  "document_sha256": "19e8a1adec62efba5d75ae8281326621c2f50bc66cf6cacc75a6169092447d13",
+  "headers": {
+    "access-control-allow-origin": "*",
+    "age": "59",
+    "alt-svc": "h3=\":443\"; ma=86400",
+    "cache-control": "max-age=600",
+    "cf-cache-status": "DYNAMIC",
+    "cf-ray": "a69eb7eb7edfb3f6-MAN",
+    "content-encoding": "br",
+    "content-type": "text/html; charset=utf-8",
+    "date": "Mon, 14 Dec 2026 16:52:20 GMT",
+    "expires": "Mon, 14 Dec 2026 16:58:36 GMT",
+    "last-modified": "Mon, 14 Dec 2026 15:37:47 GMT",
+    "server": "cloudflare",
+    "server-timing": "cfCacheStatus;desc=\"DYNAMIC\"\ncfEdge;dur=7,cfOrigin;dur=4",
+    "speculation-rules": "\"/cdn-cgi/speculation\"",
+    "strict-transport-security": "max-age=2592000; includeSubDomains",
+    "vary": "Accept-Encoding",
+    "via": "1.1 varnish",
+    "x-cache": "HIT",
+    "x-cache-hits": "1",
+    "x-content-type-options": "nosniff",
+    "x-fastly-request-id": "f6756fc2784f555ff1b8b38a54a8d6b3605285c9",
+    "x-github-edge-region": "uksouth",
+    "x-github-request-id": "A7E0:38DF3E:620E0:67EB2:6B201DE2",
+    "x-proxy-cache": "MISS",
+    "x-served-by": "cache-man-egcc8700071-MAN",
+    "x-timer": "S1797267140.409036,VS0,VE1"
+  },
+  "stylesheets": [
+    {
+      "url": "https://docs.pola.rs/_build/css/extra.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.pola.rs/assets/stylesheets/modern/palette.812a03bb.min.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.pola.rs/assets/stylesheets/modern/main.10763589.min.css",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

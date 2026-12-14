@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>HTTP Status Codes explained</title>
+
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta charset="UTF-8">
+  <meta name="description" content="Complete HTTP status code reference: 1xx through 5xx classes explained. Meaning, usage, and correct implementation for every standard status code." />
+
+  <link rel="stylesheet" href="/css/app.min.css?v=5b4157c7">
+  <link type="text/plain" rel="author" href="https://http.dev/humans.txt" />
+  <link rel="canonical" href="https://http.dev/status" />
+
+  
+
+  <link rel="preconnect" href="https://a.http.dev">
+<script async src="https://a.http.dev/p.js"></script>
+<script>window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};plausible.init({endpoint:"https://a.http.dev/api/event"})</script>
+
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"HTTP Status Codes","datePublished":"2022-06-18T08:00:00","dateModified":"2026-11-03T12:00:00","author":{"@type":"Person","image":"https://fili.com/static/img/fili-wiese.jpg","name":"Fili","alternateName":"Fili Wiese","url":"https://fili.com/","sameAs":["http://linkedin.com/in/filiwiese","https://bsky.app/profile/seo.guru"],"brand":[{"@type":"Brand","name":"SearchBrothers","alternateName":["Search Brothers"]},{"@type":"Brand","name":"Fili"}],"alumniOf":[{"@type":"Organization","url":"https://www.google.com/","name":"Google Inc.","sameAs":["https://en.wikipedia.org/wiki/Google","https://www.google.com/webmasters/"]}]},"publisher":{"@type":"Organization","name":"http.dev","logo":"https://http.dev/static/img/logo.png"},"mainEntityOfPage":"https://http.dev/status","description":"Complete HTTP status code reference: 1xx through 5xx classes explained. Meaning, usage, and correct implementation for every standard status code.","image":"https://http.dev/img/social/status.png?v=5b4157c7"}</script>
+
+  
+    <meta content="HTTP Status Codes" name="title" />
+    <meta content="http.dev" property="og:site_name" />
+    <meta content="website" property="og:type" />
+    <meta content="https://http.dev/status" property="og:url" />
+    <meta content="HTTP Status Codes" property="og:title" />
+    <meta content="https://http.dev/img/social/status@2x1.png?v=5b4157c7" property="og:image" />
+    <meta content="summary_large_image" property="twitter:card" />
+    <meta content="https://http.dev/status" property="twitter:url" />
+    <meta content="HTTP Status Codes" property="twitter:title" />
+    <meta content="https://http.dev/img/social/status@2x1.png?v=5b4157c7" property="twitter:image" />
+    <meta content="HTTP Status Codes" property="twitter:image:alt" />
+    <meta content="@filiwiese" name="twitter:creator" />
+
+</head>
+<body>
+
+<header class="header">
+  <div class="container">
+    <div class="header__row">
+      <a href="https://http.dev/">
+        <div class="header__logo">
+          <div class="header__logo-left">http</div>
+          <div class="header__logo-right">.dev</div>
+        </div>
+      </a>
+      <nav class="header__nav">
+        <a href="/status" class="header__link header__link--yellow header__link--active">HTTP Status Codes</a>
+        <a href="/headers" class="header__link header__link--violet">HTTP Headers</a>
+        <a href="/methods" class="header__link header__link--light-green">HTTP Methods</a>
+        <a href="/tools" class="header__link header__link--orange">Testing Tools</a>
+      </nav>
+      <div class="header__buttons">
+        <a aria-label="menu button" class="header__menu-button" href="#footer">
+          <svg width="24" height="24" fill="none" stroke="white" xmlns="http://www.w3.org/2000/svg">
+            <use xlink:href="/svg/icons.svg#menu"></use>
+          </svg>
+        </a>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+<div class="container">
+  <div class="breadcrumbs"><nav><ul class="breadcrumbs__list" itemscope itemtype="https://schema.org/BreadcrumbList"><li class="breadcrumbs__item" itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a class="breadcrumbs__link" href="https://http.dev/" itemprop="item"><span itemprop="name">HTTP</span></a><meta content="1" itemprop="position"/><svg height="12" width="7" xmlns="http://www.w3.org/2000/svg"><use xlink:href="/svg/icons.svg#chevron-right"></use></svg></li><li class="breadcrumbs__item" itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><a class="breadcrumbs__link" href="https://http.dev/status" itemprop="item"><span itemprop="name">HTTP Status Codes</span></a><meta content="2" itemprop="position"/></li></ul></nav></div>
+
+  <h1 class="h1">HTTP Status Codes</h1>
+
+  <div class="row">
+    <div class="col-16 col-xl-11 text yellow enable-copy enable-external">
+      <p><mark>HTTP status codes</mark> are three-digit numbers
+returned by the server indicating the outcome of
+a client&#39;s request. The first digit defines the
+class of response. Clients act on the status code
+regardless of the response body content.</p>
+<p>The standard status codes each carry specific
+semantics: <a href="/200">200</a> confirms
+success, <a href="/301">301</a> signals a permanent
+<a href="/redirects">redirect</a>,
+<a href="/404">404</a> indicates a missing resource, and <a href="/500">500</a>
+reports a server failure.</p>
+<div class="toc"><span class="toctitle">Table of Contents</span><ul><li><a href="#how-status-code-classes-work" title="How status code classes work">How status code classes work</a></li><li><a href="#choosing-the-right-status-code" title="Choosing the right status code">Choosing the right status code</a></li><li><a href="#search-engines-and-status-codes" title="Search engines and status codes">Search engines and status codes</a></li><li><a href="#status-codes-outside-the-standard-set" title="Status codes outside the standard set">Status codes outside the standard set</a><ul><li><a href="#codes-above-the-valid-range" title="Codes above the valid range">Codes above the valid range</a></li></ul></li><li><a href="#1xx-informational" title="1xx: Informational">1xx: Informational</a></li><li><a href="#2xx-success" title="2xx: Success">2xx: Success</a></li><li><a href="#3xx-redirection" title="3xx: Redirection">3xx: Redirection</a></li><li><a href="#4xx-client-error" title="4xx: Client error">4xx: Client error</a></li><li><a href="#5xx-server-error" title="5xx: Server error">5xx: Server error</a></li><li><a href="#warning-header-codes" title="Warning header codes">Warning header codes</a></li><li><a href="#see-also" title="See also">See also</a></li></ul></div>
+<h2 id="how-status-code-classes-work">How status code classes work</h2>
+<p>The first digit sets the outcome and the remaining
+two digits narrow the reason. A client meeting an
+unfamiliar code falls back to the class, so an
+unrecognized 4xx gets handled as a generic client
+error and an unrecognized 5xx as a generic server
+error. Treating the class as the contract keeps
+clients working when servers return codes outside
+the standard set, which happens often behind CDNs
+and reverse proxies.</p>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Meaning</th>
+<th>Client action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1xx</td>
+<td>Request received, processing continues</td>
+<td>Wait for the final response</td>
+</tr>
+<tr>
+<td>2xx</td>
+<td>Request succeeded</td>
+<td>Use the response body</td>
+</tr>
+<tr>
+<td>3xx</td>
+<td>Further action required</td>
+<td>Follow the <a href="/location">Location</a> header</td>
+</tr>
+<tr>
+<td>4xx</td>
+<td>Problem in the request</td>
+<td>Change the request before retrying</td>
+</tr>
+<tr>
+<td>5xx</td>
+<td>Server failed a valid request</td>
+<td>Retry later or surface the failure</td>
+</tr>
+</tbody></table>
+<p>The split between 4xx and 5xx assigns
+responsibility. A 4xx response places the fault in
+the request, so repeating the same request usually
+produces the same answer. A 5xx response places the
+fault in the server, so an identical request often
+succeeds on a later attempt. Retry logic depends on
+the distinction: retrying an unchanged 4xx wastes
+requests, apart from <a href="/408">408</a>, <a href="/425">425</a> and <a href="/429">429</a>
+where the server invites a retry, and retrying a
+5xx with backoff usually clears.</p>
+<h2 id="choosing-the-right-status-code">Choosing the right status code</h2>
+<p>Status code choice follows the outcome the server
+needs to signal, and a handful of pairings account
+for most production mistakes. Clients and search
+engines act on the number rather than the words on
+the page, so an inaccurate code misleads both.</p>
+<p>Missing resources return <a href="/404">404</a> for an ordinary
+absence and <a href="/410">410</a> when the removal is deliberate
+and permanent. The two codes and how search engines
+treat them are compared in <a href="/404#404-vs-410">404</a>.</p>
+<p>Moved resources return <a href="/301">301</a> for a permanent move
+and <a href="/302">302</a> for a temporary one. Marking a permanent
+move as temporary keeps the old address as the
+indexed URL and delays consolidation onto the new
+one. Method preservation separates the older and
+newer <a href="/redirects">redirect</a> codes: <a href="/301">301</a> and
+<a href="/302">302</a> allow clients to turn a POST into a GET,
+while <a href="/307">307</a> and <a href="/308">308</a> preserve the original
+method and body.</p>
+<p>Planned maintenance returns <a href="/503">503</a> with a
+<a href="/retry-after">Retry-After</a> header. Serving <a href="/200">200</a>
+with a maintenance message leaves the page
+indexable and risks the outage text reaching search
+results.</p>
+<p>Rate limiting returns <a href="/429">429</a>. Substituting <a href="/403">403</a>
+hides the reason and prevents clients from backing
+off correctly. Authentication failures return
+<a href="/401">401</a> when credentials are missing or invalid,
+and <a href="/403">403</a> when valid credentials lack permission
+for the resource.</p>
+<h2 id="search-engines-and-status-codes">Search engines and status codes</h2>
+<p>Search engines act on the status code first, then
+on the page text. A <a href="/200">200</a> response carrying error
+text becomes a <a href="/soft404">soft 404</a>, and Google
+drops the address from the index while continuing to
+crawl the URL.</p>
+<p>2xx responses stay eligible for indexing. 3xx
+responses pass ranking signals to the target, with
+<a href="/301">301</a> and <a href="/308">308</a> consolidating permanently. 4xx
+responses remove the URL from the index, with
+<a href="/404">404</a> and <a href="/410">410</a> treated identically. 5xx
+responses hold the URL in the index for a period and
+reduce the crawl rate across the site, so a long
+outage costs crawl coverage. The full downtime
+playbook, including the <code>robots.txt</code> three-phase
+pattern, is covered under
+<a href="/503#crawlers-and-downtime">crawlers and downtime</a>.</p>
+<p><a href="/429">429</a> also reduces the crawl rate, alone among
+4xx codes. Returning
+<a href="/503">503</a> during planned maintenance protects rankings
+better than a <a href="/404">404</a> or <a href="/410">410</a>, which would
+de-index the affected URLs.</p>
+<h2 id="status-codes-outside-the-standard-set">Status codes outside the standard set</h2>
+<p>Infrastructure vendors define codes beyond the
+registered range, and the values collide across
+products. Reading an unexpected code starts with
+identifying the software returning the response.</p>
+<p>Unofficial codes carry real consequences in
+production even without IANA registration, and a
+response arriving with an unregistered number still
+needs a decision from the client.</p>
+<p>Cloudflare occupies 520 through 527, plus 530, for
+edge and origin failures, with <a href="/522">522</a> for a
+connection
+timeout and <a href="/524">524</a> for an origin taking too long
+to respond. nginx returns <a href="/444">444</a> to close a
+connection without a response, and uses 494 through
+497, plus 499, for oversized headers, TLS
+certificate problems, and clients disconnecting
+early.
+Microsoft products return <a href="/440">440</a> for session
+timeouts and <a href="/449">449</a> for retry signals, and Azure
+Application Insights returns <a href="/439">439</a> when a
+telemetry resource hits its daily cap. Edgio uses
+the Project codes from <a href="/531">531</a> upward for upstream
+and configuration failures, and Akamai Enterprise
+Application Access occupies much of the 545 to 562
+range for authentication and gateway problems.</p>
+<p>Collisions are common enough to matter. <a href="/530">530</a>
+carries separate meanings at Cloudflare, Pantheon,
+Shopify, and Edgio, and <a href="/562">562</a> means a credential
+error at Akamai and a JWKS request failure on an
+AWS Application Load Balancer. Identifying the
+software in front of the origin comes before
+interpreting the number.</p>
+<h3 id="codes-above-the-valid-range">Codes above the valid range</h3>
+<p>Three-digit numbers above 599 fall outside the
+<a href="/100">100</a> to <a href="/599">599</a> range and stay unregistered,
+appearing in vendor tooling and in responses from
+a small number of large platforms.</p>
+<p>Akamai applies <a href="/600">600</a> inside dashboards and log
+data for transactions with malformed headers. Edgio
+raises <a href="/893">893</a> when traffic for a single asset
+overwhelms the serving capacity of a point of
+presence. LinkedIn returns <a href="/999">999</a> to traffic
+identified as automated or scraping.</p>
+<ul>
+<li><a href="/600">600 Invalid Headers</a></li>
+<li><a href="/893">893 Load Balancing Overflow</a></li>
+<li><a href="/999">999 Request Denied</a></li>
+</ul>
+<p>The lists below separate codes registered with IANA
+from vendor and unofficial codes. A registered code
+carries the same meaning on every server. A vendor
+code means what one product says it means, and the
+same number often means something else elsewhere.</p>
+<h2 id="1xx-informational">1xx: Informational</h2>
+<p>Informational responses indicate the request was
+received and processing continues. The server
+sends a final response after the informational
+one. All five are registered, <a href="/104">104</a> under a
+temporary registration tied to the resumable upload
+draft.</p>
+<ul>
+<li><a href="/100">100 Continue</a></li>
+<li><a href="/101">101 Switching Protocols</a></li>
+<li><a href="/102">102 Processing</a></li>
+<li><a href="/103">103 Early Hints</a></li>
+<li><a href="/104">104 Upload Resumption Supported</a></li>
+</ul>
+<h2 id="2xx-success">2xx: Success</h2>
+<p>Success responses indicate the request was
+received, understood, and accepted.</p>
+<ul>
+<li><a href="/200">200 OK</a></li>
+<li><a href="/201">201 Created</a></li>
+<li><a href="/202">202 Accepted</a></li>
+<li><a href="/203">203 Non-Authoritative Information</a></li>
+<li><a href="/204">204 No Content</a></li>
+<li><a href="/205">205 Reset Content</a></li>
+<li><a href="/206">206 Partial Content</a></li>
+<li><a href="/207">207 Multi-Status</a></li>
+<li><a href="/208">208 Already Reported</a></li>
+<li><a href="/226">226 IM Used</a></li>
+</ul>
+<p>Unofficial in this class:</p>
+<ul>
+<li><a href="/218">218 This Is Fine</a></li>
+</ul>
+<h2 id="3xx-redirection">3xx: Redirection</h2>
+<p>Redirection responses indicate further action is
+needed to complete the request. The client
+follows the <a href="/location">Location</a> header to the
+new address. All nine are registered, with <a href="/305">305</a>
+deprecated and <a href="/306">306</a> registered as unused.</p>
+<ul>
+<li><a href="/300">300 Multiple Choices</a></li>
+<li><a href="/301">301 Moved Permanently</a></li>
+<li><a href="/302">302 Found</a></li>
+<li><a href="/303">303 See Other</a></li>
+<li><a href="/304">304 Not Modified</a></li>
+<li><a href="/305">305 Use Proxy</a></li>
+<li><a href="/306">306 Switch Proxy</a></li>
+<li><a href="/307">307 Temporary Redirect</a></li>
+<li><a href="/308">308 Permanent Redirect</a></li>
+</ul>
+<h2 id="4xx-client-error">4xx: Client error</h2>
+<p>Client error responses indicate the request
+contains a problem the server cannot process,
+such as malformed syntax, missing
+<a href="/authentication">Authentication</a>,
+or a non-existent resource. <a href="/418">418</a> is registered
+as unused, and its teapot meaning is folklore.</p>
+<ul>
+<li><a href="/400">400 Bad Request</a></li>
+<li><a href="/401">401 Unauthorized</a></li>
+<li><a href="/402">402 Payment Required</a></li>
+<li><a href="/403">403 Forbidden</a></li>
+<li><a href="/404">404 Not Found</a></li>
+<li><a href="/405">405 Method Not Allowed</a></li>
+<li><a href="/406">406 Not Acceptable</a></li>
+<li><a href="/407">407 Proxy Authentication Required</a></li>
+<li><a href="/408">408 Request Timeout</a></li>
+<li><a href="/409">409 Conflict</a></li>
+<li><a href="/410">410 Gone</a></li>
+<li><a href="/411">411 Length Required</a></li>
+<li><a href="/412">412 Precondition Failed</a></li>
+<li><a href="/413">413 Content Too Large</a></li>
+<li><a href="/414">414 URI Too Long</a></li>
+<li><a href="/415">415 Unsupported Media Type</a></li>
+<li><a href="/416">416 Range Not Satisfiable</a></li>
+<li><a href="/417">417 Expectation Failed</a></li>
+<li><a href="/418#39;m-a-teapot">418 I&#39;m a Teapot</a></li>
+<li><a href="/421">421 Misdirected Request</a></li>
+<li><a href="/422">422 Unprocessable Content</a></li>
+<li><a href="/423">423 Locked</a></li>
+<li><a href="/424">424 Failed Dependency</a></li>
+<li><a href="/425">425 Too Early</a></li>
+<li><a href="/426">426 Upgrade Required</a></li>
+<li><a href="/428">428 Precondition Required</a></li>
+<li><a href="/429">429 Too Many Requests</a></li>
+<li><a href="/431">431 Request Header Fields Too Large</a></li>
+<li><a href="/451">451 Unavailable for Legal Reasons</a></li>
+</ul>
+<p>Vendor and unofficial in this class:</p>
+<ul>
+<li><a href="/419">419 Page Expired</a></li>
+<li><a href="/420">420 Method Failure or Enhance Your Calm</a></li>
+<li><a href="/430">430 Security Rejection</a></li>
+<li><a href="/439">439 Daily Quota Exceeded</a></li>
+<li><a href="/440">440 Login Time-Out</a></li>
+<li><a href="/444">444 No Response</a></li>
+<li><a href="/449">449 Retry With</a></li>
+<li><a href="/450">450 Blocked by Windows Parental Controls</a></li>
+<li><a href="/460">460 Client Closed Connection Prematurely</a></li>
+<li><a href="/463">463 Too Many Forwarded IP Addresses</a></li>
+<li><a href="/464">464 Incompatible Protocol</a></li>
+<li><a href="/470">470 Request Denied</a></li>
+<li><a href="/492">492 User Access Forbidden</a></li>
+<li><a href="/493">493 Unsupported Browser</a></li>
+<li><a href="/494">494 Request Header Too Large</a></li>
+<li><a href="/495">495 SSL Certificate Error</a></li>
+<li><a href="/496">496 SSL Certificate Required</a></li>
+<li><a href="/497">497 HTTP Request Sent to HTTPS Port</a></li>
+<li><a href="/498">498 Invalid Token</a></li>
+<li><a href="/499">499 Client Closed Request or Token Required</a></li>
+</ul>
+<h2 id="5xx-server-error">5xx: Server error</h2>
+<p>Server error responses indicate the server
+recognized a valid request but failed to fulfill
+the request due to an internal problem. <a href="/510">510</a> is
+registered as obsoleted.</p>
+<ul>
+<li><a href="/500">500 Internal Server Error</a></li>
+<li><a href="/501">501 Not Implemented</a></li>
+<li><a href="/502">502 Bad Gateway</a></li>
+<li><a href="/503">503 Service Unavailable</a></li>
+<li><a href="/504">504 Gateway Timeout</a></li>
+<li><a href="/505">505 HTTP Version Not Supported</a></li>
+<li><a href="/506">506 Variant Also Negotiates</a></li>
+<li><a href="/507">507 Insufficient Storage</a></li>
+<li><a href="/508">508 Loop Detected</a></li>
+<li><a href="/510">510 Not Extended</a></li>
+<li><a href="/511">511 Network Authentication Required</a></li>
+</ul>
+<p>Vendor and unofficial in this class:</p>
+<ul>
+<li><a href="/509">509 Bandwidth Limit Exceeded</a></li>
+<li><a href="/520">520 Web Server Is Returning an Unknown Error</a></li>
+<li><a href="/521">521 Web Server Is Down</a></li>
+<li><a href="/522">522 Connection Timed Out</a></li>
+<li><a href="/523">523 Origin Is Unreachable</a></li>
+<li><a href="/524">524 a Timeout Occurred</a></li>
+<li><a href="/525">525 SSL Handshake Failed</a></li>
+<li><a href="/526">526 Invalid SSL Certificate</a></li>
+<li><a href="/527">527 Railgun Listener to Origin</a></li>
+<li><a href="/529">529 the Service Is Overloaded</a></li>
+<li><a href="/530">530 Site Frozen</a></li>
+<li><a href="/531">531 Project Upstream Connection Error</a></li>
+<li><a href="/532">532 Project Response Too Large</a></li>
+<li><a href="/533">533 Project Upstream TLS Error</a></li>
+<li><a href="/534">534 Project Error</a></li>
+<li><a href="/535">535 Unknown Project</a></li>
+<li><a href="/536">536 Project HTTP Response Timeout</a></li>
+<li><a href="/537">537 Project DNS Resolution Error</a></li>
+<li><a href="/538">538 Project Request Loop</a></li>
+<li><a href="/539">539 Project Timeout</a></li>
+<li><a href="/540">540 Temporarily Disabled</a></li>
+<li><a href="/541">541 Out of Workers</a></li>
+<li><a href="/542">542 Database Error / Project Header Overflow</a></li>
+<li><a href="/543">543 Communication Error / Upstream Timeout</a></li>
+<li><a href="/544">544 Management Error / Invalid Host Header</a></li>
+<li><a href="/545">545 Authentication Error / Component Not Ready</a></li>
+<li><a href="/546">546 Unknown Application / TLS Error</a></li>
+<li><a href="/547">547 Edgio Global POP No HTTP Response</a></li>
+<li><a href="/548">548 Invalid Response / DNS Resolution Error</a></li>
+<li><a href="/549">549 Authentication Gateway Error</a></li>
+<li><a href="/552">552 Application Unreachable</a></li>
+<li><a href="/553">553 Directory Service Error</a></li>
+<li><a href="/554">554 Authentication Token Error</a></li>
+<li><a href="/555">555 Application Does Not Support Kerberos</a></li>
+<li><a href="/556">556 Unexpected Authentication Challenge</a></li>
+<li><a href="/557">557 KDC Unreachable</a></li>
+<li><a href="/558">558 Connection Limit Stop</a></li>
+<li><a href="/559">559 Connection Limit Stop</a></li>
+<li><a href="/561">561 Unauthorized</a></li>
+<li><a href="/562">562 Credential Error</a></li>
+<li><a href="/598">598 Network Read Timeout Error</a></li>
+<li><a href="/599">599 Network Connect Timeout Error</a></li>
+</ul>
+<h2 id="warning-header-codes">Warning header codes</h2>
+<p>Warning codes traveled in the <a href="/warning">Warning</a>
+header rather than on the status line, attached by
+caches to describe the state of a stored response.
+The header has since been removed from the HTTP
+caching standard, and the codes survive in logs and
+older software. The numbers overlap the 1xx and 2xx status
+ranges while carrying separate meanings, so reading
+a warning code as a status code produces the wrong
+conclusion.</p>
+<ul>
+<li><a href="/110">110 Response Is Stale</a></li>
+<li><a href="/111">111 Revalidation Failed</a></li>
+<li><a href="/112">112 Disconnected Operation</a></li>
+<li><a href="/113">113 Heuristic Expiration</a></li>
+<li><a href="/199">199 Miscellaneous Warning</a></li>
+<li><a href="/214">214 Transformation Applied</a></li>
+<li><a href="/299">299 Miscellaneous Persistent Warning</a></li>
+</ul>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="https://datatracker.ietf.org/doc/html/rfc9110#section-15" target="_blank" rel="noopener">RFC 9110: HTTP Semantics -- Status Codes</a></li>
+<li><a href="https://www.iana.org/assignments/http-status-codes/http-status-codes.xhtml" target="_blank" rel="noopener">IANA HTTP Status Code Registry</a></li>
+<li><a href="/methods">HTTP methods</a></li>
+<li><a href="/headers">HTTP headers</a></li>
+<li><a href="/redirects">HTTP redirections</a></li>
+<li><a href="/soft404">Soft 404s</a></li>
+</ul>
+
+
+      
+      <div class="improve">
+        <div class="last-updated text--small">
+          Last updated: <span>November 3, 2026</span>
+        </div>
+      </div>
+      
+    </div>
+    <aside class="col-16 col-xl-4 offset-xl-1">
+<article class="tool-card tool-card--white tool-card--button">
+<h3 class="h3 tool-card__heading">HTTP Status Tester</h3>
+<div class="text text--medium"><p>Test live and from different countries the HTTP responses, redirect chains and status codes of one or multiple URLs.</p></div>
+<a class="button button--yellow button--small" href="https://http.app/?ref=http.dev" target="_blank" rel="noopener">Try it now!</a>
+</article>
+
+<article class="tool-card tool-card--white tool-card--button">
+<h3 class="h3 tool-card__heading">About the editor</h3>
+<img class="author-photo" src="/static/img/fili-wiese.png" alt="Fili Wiese" width="160" height="160" loading="lazy">
+<mark class="contact-card__heading button--small author-name">Fili</mark>
+<div class="text text--medium">
+<h5>Technical SEO Consultant</h5>
+<p>Fili is a <a href="https://fili.com/?ref=http.dev" class="external" target="_blank" rel="noopener">former Google Search Engineer</a>, and currently a Technical SEO Consultant at <strong>Search Brothers</strong></p>
+</div>
+</article>
+
+<aside></aside>
+</aside>
+  </div>
+</div>
+</main>
+<script>plausible("general",{ props: { path: document.location.pathname } });</script>
+<footer class="footer">
+  <span id="footer"></span>
+  <div class="footer__top">
+    <div class="container">
+      <nav>
+        <div class="row">
+          <div class="col-16 col-lg-4">
+            <h4 class="h4 footer__heading footer__heading--yellow">Status</h4>
+            <ul class="footer__list">
+              <li class="footer__item"><a class="footer__link" href="/status">HTTP Status Codes overview</a></li>
+              <li class="footer__item"><a class="footer__link" href="/100">100 Continue</a></li><li class="footer__item"><a class="footer__link" href="/101">101 Switching Protocols</a></li><li class="footer__item"><a class="footer__link" href="/102">102 Processing</a></li><li class="footer__item"><a class="footer__link" href="/103">103 Early Hints</a></li><li class="footer__item"><a class="footer__link" href="/104">104 Upload Resumption Supported</a></li><li class="footer__item"><a class="footer__link" href="/200">200 OK</a></li><li class="footer__item"><a class="footer__link" href="/201">201 Created</a></li><li class="footer__item"><a class="footer__link" href="/202">202 Accepted</a></li><li class="footer__item"><a class="footer__link" href="/203">203 Non-Authoritative Information</a></li><li class="footer__item"><a class="footer__link" href="/204">204 No Content</a></li><li class="footer__item"><a class="footer__link" href="/205">205 Reset Content</a></li><li class="footer__item"><a class="footer__link" href="/206">206 Partial Content</a></li><li class="footer__item"><a class="footer__link" href="/207">207 Multi-Status</a></li><li class="footer__item"><a class="footer__link" href="/208">208 Already Reported</a></li><li class="footer__item"><a class="footer__link" href="/218">218 This is fine</a></li><li class="footer__item"><a class="footer__link" href="/226">226 IM Used</a></li><li class="footer__item"><a class="footer__link" href="/300">300 Multiple Choices</a></li><li class="footer__item"><a class="footer__link" href="/301">301 Moved Permanently</a></li><li class="footer__item"><a class="footer__link" href="/302">302 Found</a></li><li class="footer__item"><a class="footer__link" href="/303">303 See Other</a></li><li class="footer__item"><a class="footer__link" href="/304">304 Not Modified</a></li><li class="footer__item"><a class="footer__link" href="/305">305 Use Proxy</a></li><li class="footer__item"><a class="footer__link" href="/306">306 Switch Proxy</a></li><li class="footer__item"><a class="footer__link" href="/307">307 Temporary Redirect</a></li><li class="footer__item"><a class="footer__link" href="/308">308 Permanent Redirect</a></li><li class="footer__item"><a class="footer__link" href="/400">400 Bad Request</a></li><li class="footer__item"><a class="footer__link" href="/401">401 Unauthorized</a></li><li class="footer__item"><a class="footer__link" href="/402">402 Payment Required</a></li><li class="footer__item"><a class="footer__link" href="/403">403 Forbidden</a></li><li class="footer__item"><a class="footer__link" href="/404">404 Not Found</a></li><li class="footer__item"><a class="footer__link" href="/405">405 Method Not Allowed</a></li><li class="footer__item"><a class="footer__link" href="/406">406 Not Acceptable</a></li><li class="footer__item"><a class="footer__link" href="/407">407 Proxy Authentication Required</a></li><li class="footer__item"><a class="footer__link" href="/408">408 Request Timeout</a></li><li class="footer__item"><a class="footer__link" href="/409">409 Conflict</a></li><li class="footer__item"><a class="footer__link" href="/410">410 Gone</a></li><li class="footer__item"><a class="footer__link" href="/411">411 Length Required</a></li><li class="footer__item"><a class="footer__link" href="/412">412 Precondition Failed</a></li><li class="footer__item"><a class="footer__link" href="/413">413 Content Too Large</a></li><li class="footer__item"><a class="footer__link" href="/414">414 URI Too Long</a></li><li class="footer__item"><a class="footer__link" href="/415">415 Unsupported Media Type</a></li><li class="footer__item"><a class="footer__link" href="/416">416 Range Not Satisfiable</a></li><li class="footer__item"><a class="footer__link" href="/417">417 Expectation Failed</a></li><li class="footer__item"><a class="footer__link" href="/418">418 I'm a teapot</a></li><li class="footer__item"><a class="footer__link" href="/419">419 Page Expired</a></li><li class="footer__item"><a class="footer__link" href="/420">420 Method Failure or Enhance your calm</a></li><li class="footer__item"><a class="footer__link" href="/421">421 Misdirected Request</a></li><li class="footer__item"><a class="footer__link" href="/422">422 Unprocessable Content</a></li><li class="footer__item"><a class="footer__link" href="/423">423 Locked</a></li><li class="footer__item"><a class="footer__link" href="/424">424 Failed Dependency</a></li><li class="footer__item"><a class="footer__link" href="/425">425 Too Early</a></li><li class="footer__item"><a class="footer__link" href="/426">426 Upgrade Required</a></li><li class="footer__item"><a class="footer__link" href="/428">428 Precondition Required</a></li><li class="footer__item"><a class="footer__link" href="/429">429 Too Many Requests</a></li><li class="footer__item"><a class="footer__link" href="/430">430 Security Rejection</a></li><li class="footer__item"><a class="footer__link" href="/431">431 Request Header Fields Too Large</a></li><li class="footer__item"><a class="footer__link" href="/439">439 Daily Quota Exceeded</a></li><li class="footer__item"><a class="footer__link" href="/440">440 Login Time-out</a></li><li class="footer__item"><a class="footer__link" href="/444">444 No Response</a></li><li class="footer__item"><a class="footer__link" href="/449">449 Retry With</a></li><li class="footer__item"><a class="footer__link" href="/450">450 Blocked by Windows Parental Controls</a></li><li class="footer__item"><a class="footer__link" href="/451">451 Unavailable For Legal Reasons</a></li><li class="footer__item"><a class="footer__link" href="/460">460 Client closed connection prematurely</a></li><li class="footer__item"><a class="footer__link" href="/463">463 Too many forwarded IP addresses</a></li><li class="footer__item"><a class="footer__link" href="/464">464 Incompatible protocol</a></li><li class="footer__item"><a class="footer__link" href="/470">470 Request Denied</a></li><li class="footer__item"><a class="footer__link" href="/492">492 User Access Forbidden</a></li><li class="footer__item"><a class="footer__link" href="/493">493 Unsupported Browser</a></li><li class="footer__item"><a class="footer__link" href="/494">494 Request header too large</a></li><li class="footer__item"><a class="footer__link" href="/495">495 SSL Certificate Error</a></li><li class="footer__item"><a class="footer__link" href="/496">496 SSL Certificate Required</a></li><li class="footer__item"><a class="footer__link" href="/497">497 HTTP Request Sent to HTTPS Port</a></li><li class="footer__item"><a class="footer__link" href="/498">498 Invalid Token</a></li><li class="footer__item"><a class="footer__link" href="/499">499 Client Closed Request or Token Required</a></li><li class="footer__item"><a class="footer__link" href="/500">500 Internal Server Error</a></li><li class="footer__item"><a class="footer__link" href="/501">501 Not Implemented</a></li><li class="footer__item"><a class="footer__link" href="/502">502 Bad Gateway</a></li><li class="footer__item"><a class="footer__link" href="/503">503 Service Unavailable</a></li><li class="footer__item"><a class="footer__link" href="/504">504 Gateway Timeout</a></li><li class="footer__item"><a class="footer__link" href="/505">505 HTTP Version Not Supported</a></li><li class="footer__item"><a class="footer__link" href="/506">506 Variant Also Negotiates</a></li><li class="footer__item"><a class="footer__link" href="/507">507 Insufficient Storage</a></li><li class="footer__item"><a class="footer__link" href="/508">508 Loop Detected</a></li><li class="footer__item"><a class="footer__link" href="/509">509 Bandwidth Limit Exceeded</a></li><li class="footer__item"><a class="footer__link" href="/510">510 Not Extended</a></li><li class="footer__item"><a class="footer__link" href="/511">511 Network Authentication Required</a></li><li class="footer__item"><a class="footer__link" href="/520">520 Web Server Is Returning an Unknown Error</a></li><li class="footer__item"><a class="footer__link" href="/521">521 Web Server Is Down</a></li><li class="footer__item"><a class="footer__link" href="/522">522 Connection Timed Out</a></li><li class="footer__item"><a class="footer__link" href="/523">523 Origin Is Unreachable</a></li><li class="footer__item"><a class="footer__link" href="/524">524 A Timeout Occurred</a></li><li class="footer__item"><a class="footer__link" href="/525">525 SSL Handshake Failed</a></li><li class="footer__item"><a class="footer__link" href="/526">526 Invalid SSL Certificate</a></li><li class="footer__item"><a class="footer__link" href="/527">527 Railgun Listener to Origin</a></li><li class="footer__item"><a class="footer__link" href="/529">529 The Service Is Overloaded</a></li><li class="footer__item"><a class="footer__link" href="/530">530 Site Frozen</a></li><li class="footer__item"><a class="footer__link" href="/531">531 Project Upstream Connection Error</a></li><li class="footer__item"><a class="footer__link" href="/532">532 Project Response Too Large</a></li><li class="footer__item"><a class="footer__link" href="/533">533 Project Upstream TLS Error</a></li><li class="footer__item"><a class="footer__link" href="/534">534 Project Error</a></li><li class="footer__item"><a class="footer__link" href="/535">535 Unknown Project</a></li><li class="footer__item"><a class="footer__link" href="/536">536 Project HTTP Response Timeout</a></li><li class="footer__item"><a class="footer__link" href="/537">537 Project DNS Resolution Error</a></li><li class="footer__item"><a class="footer__link" href="/538">538 Project Request Loop</a></li><li class="footer__item"><a class="footer__link" href="/539">539 Project Timeout</a></li><li class="footer__item"><a class="footer__link" href="/540">540 Temporarily Disabled</a></li><li class="footer__item"><a class="footer__link" href="/541">541 Out of Workers</a></li><li class="footer__item"><a class="footer__link" href="/542">542 Database Error / Project Header Overflow</a></li><li class="footer__item"><a class="footer__link" href="/543">543 Communication Error / Upstream Timeout</a></li><li class="footer__item"><a class="footer__link" href="/544">544 Management Error / Invalid Host Header</a></li><li class="footer__item"><a class="footer__link" href="/545">545 Authentication Error / Component Not Ready</a></li><li class="footer__item"><a class="footer__link" href="/546">546 Unknown Application / TLS Error</a></li><li class="footer__item"><a class="footer__link" href="/547">547 Edgio Global POP No HTTP Response</a></li><li class="footer__item"><a class="footer__link" href="/548">548 Invalid Response / DNS Resolution Error</a></li><li class="footer__item"><a class="footer__link" href="/549">549 Authentication Gateway Error</a></li><li class="footer__item"><a class="footer__link" href="/552">552 Application Unreachable</a></li><li class="footer__item"><a class="footer__link" href="/553">553 Directory Service Error</a></li><li class="footer__item"><a class="footer__link" href="/554">554 Authentication Token Error</a></li><li class="footer__item"><a class="footer__link" href="/555">555 Application Does Not Support Kerberos</a></li><li class="footer__item"><a class="footer__link" href="/556">556 Unexpected Authentication Challenge</a></li><li class="footer__item"><a class="footer__link" href="/557">557 KDC Unreachable</a></li><li class="footer__item"><a class="footer__link" href="/558">558 Connection Limit Stop</a></li><li class="footer__item"><a class="footer__link" href="/559">559 Connection Limit Stop</a></li><li class="footer__item"><a class="footer__link" href="/561">561 Unauthorized</a></li><li class="footer__item"><a class="footer__link" href="/562">562 Credential Error</a></li><li class="footer__item"><a class="footer__link" href="/598">598 Network Read Timeout Error</a></li><li class="footer__item"><a class="footer__link" href="/599">599 Network Connect Timeout Error</a></li><li class="footer__item"><a class="footer__link" href="/600">600 Invalid Headers</a></li><li class="footer__item"><a class="footer__link" href="/893">893 Load Balancing Overflow</a></li><li class="footer__item"><a class="footer__link" href="/999">999 Request Denied</a></li>
+            </ul>
+          </div>
+          <div class="col-16 col-lg-4">
+            <h4 class="h4 footer__heading footer__heading--violet">Headers</h4>
+            <ul class="footer__list">
+              <li class="footer__item"><a class="footer__link" href="/headers">HTTP Headers overview</a></li>
+              <li class="footer__item"><a class="footer__link" href="/a-im">A-IM</a></li><li class="footer__item"><a class="footer__link" href="/accept">Accept</a></li><li class="footer__item"><a class="footer__link" href="/accept-ch">Accept-CH</a></li><li class="footer__item"><a class="footer__link" href="/accept-ch-lifetime">Accept-CH-Lifetime</a></li><li class="footer__item"><a class="footer__link" href="/accept-charset">Accept-Charset</a></li><li class="footer__item"><a class="footer__link" href="/accept-datetime">Accept-Datetime</a></li><li class="footer__item"><a class="footer__link" href="/accept-encoding">Accept-Encoding</a></li><li class="footer__item"><a class="footer__link" href="/accept-language">Accept-Language</a></li><li class="footer__item"><a class="footer__link" href="/accept-patch">Accept-Patch</a></li><li class="footer__item"><a class="footer__link" href="/accept-post">Accept-Post</a></li><li class="footer__item"><a class="footer__link" href="/accept-query">Accept-Query</a></li><li class="footer__item"><a class="footer__link" href="/accept-ranges">Accept-Ranges</a></li><li class="footer__item"><a class="footer__link" href="/accept-signature">Accept-Signature</a></li><li class="footer__item"><a class="footer__link" href="/access-control-allow-credentials">Access-Control-Allow-Credentials</a></li><li class="footer__item"><a class="footer__link" href="/access-control-allow-headers">Access-Control-Allow-Headers</a></li><li class="footer__item"><a class="footer__link" href="/access-control-allow-methods">Access-Control-Allow-Methods</a></li><li class="footer__item"><a class="footer__link" href="/access-control-allow-origin">Access-Control-Allow-Origin</a></li><li class="footer__item"><a class="footer__link" href="/access-control-expose-headers">Access-Control-Expose-Headers</a></li><li class="footer__item"><a class="footer__link" href="/access-control-max-age">Access-Control-Max-Age</a></li><li class="footer__item"><a class="footer__link" href="/access-control-request-headers">Access-Control-Request-Headers</a></li><li class="footer__item"><a class="footer__link" href="/access-control-request-method">Access-Control-Request-Method</a></li><li class="footer__item"><a class="footer__link" href="/activate-storage-access">Activate-Storage-Access</a></li><li class="footer__item"><a class="footer__link" href="/age">Age</a></li><li class="footer__item"><a class="footer__link" href="/akamai-cache-status">Akamai-Cache-Status</a></li><li class="footer__item"><a class="footer__link" href="/akamai-grn">Akamai-GRN</a></li><li class="footer__item"><a class="footer__link" href="/allow">Allow</a></li><li class="footer__item"><a class="footer__link" href="/alpn-header">ALPN</a></li><li class="footer__item"><a class="footer__link" href="/alt-svc">Alt-Svc</a></li><li class="footer__item"><a class="footer__link" href="/alt-used">Alt-Used</a></li><li class="footer__item"><a class="footer__link" href="/amp-cache-transform">AMP-Cache-Transform</a></li><li class="footer__item"><a class="footer__link" href="/authentication-info">Authentication-Info</a></li><li class="footer__item"><a class="footer__link" href="/authorization">Authorization</a></li><li class="footer__item"><a class="footer__link" href="/available-dictionary">Available-Dictionary</a></li><li class="footer__item"><a class="footer__link" href="/cache-control">Cache-Control</a></li><li class="footer__item"><a class="footer__link" href="/cache-group-invalidation">Cache-Group-Invalidation</a></li><li class="footer__item"><a class="footer__link" href="/cache-groups">Cache-Groups</a></li><li class="footer__item"><a class="footer__link" href="/cache-status">Cache-Status</a></li><li class="footer__item"><a class="footer__link" href="/cache-tag">Cache-Tag</a></li><li class="footer__item"><a class="footer__link" href="/capsule-protocol">Capsule-Protocol</a></li><li class="footer__item"><a class="footer__link" href="/cdn-cache-control">CDN-Cache-Control</a></li><li class="footer__item"><a class="footer__link" href="/cdn-loop">CDN-Loop</a></li><li class="footer__item"><a class="footer__link" href="/cf-apo-via">Cf-Apo-Via</a></li><li class="footer__item"><a class="footer__link" href="/cf-cache-status">Cf-Cache-Status</a></li><li class="footer__item"><a class="footer__link" href="/cf-connecting-ip">CF-Connecting-IP</a></li><li class="footer__item"><a class="footer__link" href="/cf-edge-cache">Cf-Edge-Cache</a></li><li class="footer__item"><a class="footer__link" href="/cf-mitigated">Cf-Mitigated</a></li><li class="footer__item"><a class="footer__link" href="/cf-ray">Cf-Ray</a></li><li class="footer__item"><a class="footer__link" href="/clear-site-data">Clear-Site-Data</a></li><li class="footer__item"><a class="footer__link" href="/client-cert">Client-Cert</a></li><li class="footer__item"><a class="footer__link" href="/client-cert-chain">Client-Cert-Chain</a></li><li class="footer__item"><a class="footer__link" href="/cloudflare-cdn-cache-control">Cloudflare-CDN-Cache-Control</a></li><li class="footer__item"><a class="footer__link" href="/cmcd">CMCD</a></li><li class="footer__item"><a class="footer__link" href="/concealed-auth-export">Concealed-Auth-Export</a></li><li class="footer__item"><a class="footer__link" href="/connection">Connection</a></li><li class="footer__item"><a class="footer__link" href="/content-digest">Content-Digest</a></li><li class="footer__item"><a class="footer__link" href="/content-disposition">Content-Disposition</a></li><li class="footer__item"><a class="footer__link" href="/content-encoding">Content-Encoding</a></li><li class="footer__item"><a class="footer__link" href="/content-language">Content-Language</a></li><li class="footer__item"><a class="footer__link" href="/content-length">Content-Length</a></li><li class="footer__item"><a class="footer__link" href="/content-location">Content-Location</a></li><li class="footer__item"><a class="footer__link" href="/content-md5">Content-MD5</a></li><li class="footer__item"><a class="footer__link" href="/content-range">Content-Range</a></li><li class="footer__item"><a class="footer__link" href="/content-security-policy">Content-Security-Policy</a></li><li class="footer__item"><a class="footer__link" href="/content-security-policy-report-only">Content-Security-Policy-Report-Only</a></li><li class="footer__item"><a class="footer__link" href="/content-type">Content-Type</a></li><li class="footer__item"><a class="footer__link" href="/cookie">Cookie</a></li><li class="footer__item"><a class="footer__link" href="/critical-ch">Critical-CH</a></li><li class="footer__item"><a class="footer__link" href="/cross-origin-embedder-policy">Cross-Origin-Embedder-Policy</a></li><li class="footer__item"><a class="footer__link" href="/cross-origin-embedder-policy-report-only">Cross-Origin-Embedder-Policy-Report-Only</a></li><li class="footer__item"><a class="footer__link" href="/cross-origin-opener-policy">Cross-Origin-Opener-Policy</a></li><li class="footer__item"><a class="footer__link" href="/cross-origin-opener-policy-report-only">Cross-Origin-Opener-Policy-Report-Only</a></li><li class="footer__item"><a class="footer__link" href="/cross-origin-resource-policy">Cross-Origin-Resource-Policy</a></li><li class="footer__item"><a class="footer__link" href="/date">Date</a></li><li class="footer__item"><a class="footer__link" href="/delta-base">Delta-Base</a></li><li class="footer__item"><a class="footer__link" href="/deprecation">Deprecation</a></li><li class="footer__item"><a class="footer__link" href="/device-memory">Device-Memory</a></li><li class="footer__item"><a class="footer__link" href="/dictionary-id">Dictionary-ID</a></li><li class="footer__item"><a class="footer__link" href="/digest">Digest</a></li><li class="footer__item"><a class="footer__link" href="/dnt">DNT</a></li><li class="footer__item"><a class="footer__link" href="/document-isolation-policy">Document-Isolation-Policy</a></li><li class="footer__item"><a class="footer__link" href="/document-isolation-policy-report-only">Document-Isolation-Policy-Report-Only</a></li><li class="footer__item"><a class="footer__link" href="/document-policy">Document-Policy</a></li><li class="footer__item"><a class="footer__link" href="/downlink">Downlink</a></li><li class="footer__item"><a class="footer__link" href="/dpop">DPoP</a></li><li class="footer__item"><a class="footer__link" href="/dpop-nonce">DPoP-Nonce</a></li><li class="footer__item"><a class="footer__link" href="/early-data">Early-Data</a></li><li class="footer__item"><a class="footer__link" href="/ect">ECT</a></li><li class="footer__item"><a class="footer__link" href="/edge-cache-tag">Edge-Cache-Tag</a></li><li class="footer__item"><a class="footer__link" href="/edge-control">Edge-Control</a></li><li class="footer__item"><a class="footer__link" href="/etag">ETag</a></li><li class="footer__item"><a class="footer__link" href="/expect">Expect</a></li><li class="footer__item"><a class="footer__link" href="/expect-ct">Expect-CT</a></li><li class="footer__item"><a class="footer__link" href="/expires">Expires</a></li><li class="footer__item"><a class="footer__link" href="/feature-policy">Feature-Policy</a></li><li class="footer__item"><a class="footer__link" href="/forwarded">Forwarded</a></li><li class="footer__item"><a class="footer__link" href="/from">From</a></li><li class="footer__item"><a class="footer__link" href="/glb-x-seen-by">GLB-X-Seen-By</a></li><li class="footer__item"><a class="footer__link" href="/host">Host</a></li><li class="footer__item"><a class="footer__link" href="/host-header">Host-Header</a></li><li class="footer__item"><a class="footer__link" href="/http2-settings">HTTP2-Settings</a></li><li class="footer__item"><a class="footer__link" href="/idempotency-key">Idempotency-Key</a></li><li class="footer__item"><a class="footer__link" href="/if-match">If-Match</a></li><li class="footer__item"><a class="footer__link" href="/if-modified-since">If-Modified-Since</a></li><li class="footer__item"><a class="footer__link" href="/if-none-match">If-None-Match</a></li><li class="footer__item"><a class="footer__link" href="/if-range">If-Range</a></li><li class="footer__item"><a class="footer__link" href="/if-unmodified-since">If-Unmodified-Since</a></li><li class="footer__item"><a class="footer__link" href="/im">IM</a></li><li class="footer__item"><a class="footer__link" href="/incremental">Incremental</a></li><li class="footer__item"><a class="footer__link" href="/keep-alive">Keep-Alive</a></li><li class="footer__item"><a class="footer__link" href="/last-event-id">Last-Event-ID</a></li><li class="footer__item"><a class="footer__link" href="/last-modified">Last-Modified</a></li><li class="footer__item"><a class="footer__link" href="/link">Link</a></li><li class="footer__item"><a class="footer__link" href="/link-template">Link-Template</a></li><li class="footer__item"><a class="footer__link" href="/location">Location</a></li><li class="footer__item"><a class="footer__link" href="/max-forwards">Max-Forwards</a></li><li class="footer__item"><a class="footer__link" href="/memento-datetime">Memento-Datetime</a></li><li class="footer__item"><a class="footer__link" href="/mime-version">MIME-Version</a></li><li class="footer__item"><a class="footer__link" href="/nel">NEL</a></li><li class="footer__item"><a class="footer__link" href="/no-vary-search">No-Vary-Search</a></li><li class="footer__item"><a class="footer__link" href="/odata-version">OData-Version</a></li><li class="footer__item"><a class="footer__link" href="/onion-location">Onion-Location</a></li><li class="footer__item"><a class="footer__link" href="/origin">Origin</a></li><li class="footer__item"><a class="footer__link" href="/origin-agent-cluster">Origin-Agent-Cluster</a></li><li class="footer__item"><a class="footer__link" href="/origin-trial">Origin-Trial</a></li><li class="footer__item"><a class="footer__link" href="/p3p">P3P</a></li><li class="footer__item"><a class="footer__link" href="/panel">Panel</a></li><li class="footer__item"><a class="footer__link" href="/permissions-policy">Permissions-Policy</a></li><li class="footer__item"><a class="footer__link" href="/ping-from">Ping-From</a></li><li class="footer__item"><a class="footer__link" href="/ping-to">Ping-To</a></li><li class="footer__item"><a class="footer__link" href="/platform">Platform</a></li><li class="footer__item"><a class="footer__link" href="/powered-by">Powered-By</a></li><li class="footer__item"><a class="footer__link" href="/pragma">Pragma</a></li><li class="footer__item"><a class="footer__link" href="/prefer">Prefer</a></li><li class="footer__item"><a class="footer__link" href="/preference-applied">Preference-Applied</a></li><li class="footer__item"><a class="footer__link" href="/priority">Priority</a></li><li class="footer__item"><a class="footer__link" href="/proxy-authenticate">Proxy-Authenticate</a></li><li class="footer__item"><a class="footer__link" href="/proxy-authentication-info">Proxy-Authentication-Info</a></li><li class="footer__item"><a class="footer__link" href="/proxy-authorization">Proxy-Authorization</a></li><li class="footer__item"><a class="footer__link" href="/proxy-status">Proxy-Status</a></li><li class="footer__item"><a class="footer__link" href="/public-key-pins">Public-Key-Pins</a></li><li class="footer__item"><a class="footer__link" href="/public-key-pins-report-only">Public-Key-Pins-Report-Only</a></li><li class="footer__item"><a class="footer__link" href="/purpose">Purpose</a></li><li class="footer__item"><a class="footer__link" href="/range">Range</a></li><li class="footer__item"><a class="footer__link" href="/ratelimit">RateLimit</a></li><li class="footer__item"><a class="footer__link" href="/ratelimit-limit">RateLimit-Limit</a></li><li class="footer__item"><a class="footer__link" href="/ratelimit-policy">RateLimit-Policy</a></li><li class="footer__item"><a class="footer__link" href="/ratelimit-remaining">RateLimit-Remaining</a></li><li class="footer__item"><a class="footer__link" href="/ratelimit-reset">RateLimit-Reset</a></li><li class="footer__item"><a class="footer__link" href="/referer">Referer</a></li><li class="footer__item"><a class="footer__link" href="/referrer-policy">Referrer-Policy</a></li><li class="footer__item"><a class="footer__link" href="/refresh">Refresh</a></li><li class="footer__item"><a class="footer__link" href="/replay-nonce">Replay-Nonce</a></li><li class="footer__item"><a class="footer__link" href="/report-to">Report-To</a></li><li class="footer__item"><a class="footer__link" href="/reporting-endpoints">Reporting-Endpoints</a></li><li class="footer__item"><a class="footer__link" href="/repr-digest">Repr-Digest</a></li><li class="footer__item"><a class="footer__link" href="/request-context">Request-Context</a></li><li class="footer__item"><a class="footer__link" href="/retry-after">Retry-After</a></li><li class="footer__item"><a class="footer__link" href="/rtt">RTT</a></li><li class="footer__item"><a class="footer__link" href="/save-data">Save-Data</a></li><li class="footer__item"><a class="footer__link" href="/sec-ch-prefers-color-scheme">Sec-CH-Prefers-Color-Scheme</a></li><li class="footer__item"><a class="footer__link" href="/sec-ch-prefers-reduced-motion">Sec-CH-Prefers-Reduced-Motion</a></li><li class="footer__item"><a class="footer__link" href="/sec-ch-ua">Sec-CH-UA</a></li><li class="footer__item"><a class="footer__link" href="/sec-ch-ua-arch">Sec-CH-UA-Arch</a></li><li class="footer__item"><a class="footer__link" href="/sec-ch-ua-bitness">Sec-CH-UA-Bitness</a></li><li class="footer__item"><a class="footer__link" href="/sec-ch-ua-full-version-list">Sec-CH-UA-Full-Version-List</a></li><li class="footer__item"><a class="footer__link" href="/sec-ch-ua-mobile">Sec-CH-UA-Mobile</a></li>
+            </ul>
+          </div>
+          <div class="col-16 col-lg-4">
+            <h4 class="h4 footer__heading footer__heading--violet">Headers</h4>
+            <ul class="footer__list">
+              <li class="footer__item"><a class="footer__link" href="/sec-ch-ua-model">Sec-CH-UA-Model</a></li><li class="footer__item"><a class="footer__link" href="/sec-ch-ua-platform">Sec-CH-UA-Platform</a></li><li class="footer__item"><a class="footer__link" href="/sec-ch-ua-platform-version">Sec-CH-UA-Platform-Version</a></li><li class="footer__item"><a class="footer__link" href="/sec-fetch-dest">Sec-Fetch-Dest</a></li><li class="footer__item"><a class="footer__link" href="/sec-fetch-mode">Sec-Fetch-Mode</a></li><li class="footer__item"><a class="footer__link" href="/sec-fetch-site">Sec-Fetch-Site</a></li><li class="footer__item"><a class="footer__link" href="/sec-fetch-storage-access">Sec-Fetch-Storage-Access</a></li><li class="footer__item"><a class="footer__link" href="/sec-fetch-user">Sec-Fetch-User</a></li><li class="footer__item"><a class="footer__link" href="/sec-gpc">Sec-GPC</a></li><li class="footer__item"><a class="footer__link" href="/sec-purpose">Sec-Purpose</a></li><li class="footer__item"><a class="footer__link" href="/sec-speculation-tags">Sec-Speculation-Tags</a></li><li class="footer__item"><a class="footer__link" href="/sec-websocket-accept">Sec-WebSocket-Accept</a></li><li class="footer__item"><a class="footer__link" href="/sec-websocket-extensions">Sec-WebSocket-Extensions</a></li><li class="footer__item"><a class="footer__link" href="/sec-websocket-key">Sec-WebSocket-Key</a></li><li class="footer__item"><a class="footer__link" href="/sec-websocket-protocol">Sec-WebSocket-Protocol</a></li><li class="footer__item"><a class="footer__link" href="/sec-websocket-version">Sec-WebSocket-Version</a></li><li class="footer__item"><a class="footer__link" href="/server">Server</a></li><li class="footer__item"><a class="footer__link" href="/server-timing">Server-Timing</a></li><li class="footer__item"><a class="footer__link" href="/set-cookie">Set-Cookie</a></li><li class="footer__item"><a class="footer__link" href="/shopify-complexity-score">Shopify-Complexity-Score</a></li><li class="footer__item"><a class="footer__link" href="/signature">Signature</a></li><li class="footer__item"><a class="footer__link" href="/signature-agent">Signature-Agent</a></li><li class="footer__item"><a class="footer__link" href="/signature-input">Signature-Input</a></li><li class="footer__item"><a class="footer__link" href="/soapaction">SOAPAction</a></li><li class="footer__item"><a class="footer__link" href="/sourcemap">SourceMap</a></li><li class="footer__item"><a class="footer__link" href="/speculation-rules">Speculation-Rules</a></li><li class="footer__item"><a class="footer__link" href="/status-header">Status</a></li><li class="footer__item"><a class="footer__link" href="/strict-transport-security">Strict-Transport-Security</a></li><li class="footer__item"><a class="footer__link" href="/sunset">Sunset</a></li><li class="footer__item"><a class="footer__link" href="/supports-loading-mode">Supports-Loading-Mode</a></li><li class="footer__item"><a class="footer__link" href="/surrogate-capability">Surrogate-Capability</a></li><li class="footer__item"><a class="footer__link" href="/surrogate-control">Surrogate-Control</a></li><li class="footer__item"><a class="footer__link" href="/surrogate-key">Surrogate-Key</a></li><li class="footer__item"><a class="footer__link" href="/te">TE</a></li><li class="footer__item"><a class="footer__link" href="/timing-allow-origin">Timing-Allow-Origin</a></li><li class="footer__item"><a class="footer__link" href="/topic">Topic</a></li><li class="footer__item"><a class="footer__link" href="/traceparent">Traceparent</a></li><li class="footer__item"><a class="footer__link" href="/traceresponse">Traceresponse</a></li><li class="footer__item"><a class="footer__link" href="/tracestate">Tracestate</a></li><li class="footer__item"><a class="footer__link" href="/trailer">Trailer</a></li><li class="footer__item"><a class="footer__link" href="/transfer-encoding">Transfer-Encoding</a></li><li class="footer__item"><a class="footer__link" href="/ttl">TTL</a></li><li class="footer__item"><a class="footer__link" href="/unencoded-digest">Unencoded-Digest</a></li><li class="footer__item"><a class="footer__link" href="/upgrade">Upgrade</a></li><li class="footer__item"><a class="footer__link" href="/upgrade-insecure-requests">Upgrade-Insecure-Requests</a></li><li class="footer__item"><a class="footer__link" href="/upload-complete">Upload-Complete</a></li><li class="footer__item"><a class="footer__link" href="/upload-length">Upload-Length</a></li><li class="footer__item"><a class="footer__link" href="/upload-limit">Upload-Limit</a></li><li class="footer__item"><a class="footer__link" href="/upload-offset">Upload-Offset</a></li><li class="footer__item"><a class="footer__link" href="/urgency">Urgency</a></li><li class="footer__item"><a class="footer__link" href="/use-as-dictionary">Use-As-Dictionary</a></li><li class="footer__item"><a class="footer__link" href="/user-agent">User-Agent</a></li><li class="footer__item"><a class="footer__link" href="/vary">Vary</a></li><li class="footer__item"><a class="footer__link" href="/via">Via</a></li><li class="footer__item"><a class="footer__link" href="/want-content-digest">Want-Content-Digest</a></li><li class="footer__item"><a class="footer__link" href="/want-digest">Want-Digest</a></li><li class="footer__item"><a class="footer__link" href="/want-repr-digest">Want-Repr-Digest</a></li><li class="footer__item"><a class="footer__link" href="/want-unencoded-digest">Want-Unencoded-Digest</a></li><li class="footer__item"><a class="footer__link" href="/warning">Warning</a></li><li class="footer__item"><a class="footer__link" href="/www-authenticate">WWW-Authenticate</a></li><li class="footer__item"><a class="footer__link" href="/x-ac">X-AC</a></li><li class="footer__item"><a class="footer__link" href="/x-adblock-key">X-Adblock-Key</a></li><li class="footer__item"><a class="footer__link" href="/x-akamai-transformed">X-Akamai-Transformed</a></li><li class="footer__item"><a class="footer__link" href="/x-amz-cf-id">X-Amz-Cf-Id</a></li><li class="footer__item"><a class="footer__link" href="/x-amz-cf-pop">X-Amz-Cf-Pop</a></li><li class="footer__item"><a class="footer__link" href="/x-amz-id-2">X-Amz-Id-2</a></li><li class="footer__item"><a class="footer__link" href="/x-amz-request-id">X-Amz-Request-Id</a></li><li class="footer__item"><a class="footer__link" href="/x-amz-server-side-encryption">X-Amz-Server-Side-Encryption</a></li><li class="footer__item"><a class="footer__link" href="/x-amz-version-id">X-Amz-Version-Id</a></li><li class="footer__item"><a class="footer__link" href="/x-amzn-remapped">x-amzn-Remapped-*</a></li><li class="footer__item"><a class="footer__link" href="/x-amzn-requestid">X-Amzn-RequestId</a></li><li class="footer__item"><a class="footer__link" href="/x-amzn-trace-id">X-Amzn-Trace-Id</a></li><li class="footer__item"><a class="footer__link" href="/x-aspnet-version">X-AspNet-Version</a></li><li class="footer__item"><a class="footer__link" href="/x-aspnetmvc-version">X-AspNetMvc-Version</a></li><li class="footer__item"><a class="footer__link" href="/x-azure-ref">X-Azure-Ref</a></li><li class="footer__item"><a class="footer__link" href="/x-b3-traceid">X-B3-TraceId</a></li><li class="footer__item"><a class="footer__link" href="/x-cache">X-Cache</a></li><li class="footer__item"><a class="footer__link" href="/x-cache-group">X-Cache-Group</a></li><li class="footer__item"><a class="footer__link" href="/x-cache-hits">X-Cache-Hits</a></li><li class="footer__item"><a class="footer__link" href="/x-cache-miss-from">X-Cache-Miss-From</a></li><li class="footer__item"><a class="footer__link" href="/x-cache-status">X-Cache-Status</a></li><li class="footer__item"><a class="footer__link" href="/x-cacheable">X-Cacheable</a></li><li class="footer__item"><a class="footer__link" href="/x-cdn">X-CDN</a></li><li class="footer__item"><a class="footer__link" href="/x-clacks-overhead">X-Clacks-Overhead</a></li><li class="footer__item"><a class="footer__link" href="/x-cloud-trace-context">X-Cloud-Trace-Context</a></li><li class="footer__item"><a class="footer__link" href="/x-content-security-policy">X-Content-Security-Policy</a></li><li class="footer__item"><a class="footer__link" href="/x-content-type-options">X-Content-Type-Options</a></li><li class="footer__item"><a class="footer__link" href="/x-contextid">X-ContextId</a></li><li class="footer__item"><a class="footer__link" href="/x-correlation-id">X-Correlation-Id</a></li><li class="footer__item"><a class="footer__link" href="/x-dc">X-DC</a></li><li class="footer__item"><a class="footer__link" href="/x-dns-prefetch-control">X-DNS-Prefetch-Control</a></li><li class="footer__item"><a class="footer__link" href="/x-domain">X-Domain</a></li><li class="footer__item"><a class="footer__link" href="/x-download-options">X-Download-Options</a></li><li class="footer__item"><a class="footer__link" href="/x-drupal-cache">X-Drupal-Cache</a></li><li class="footer__item"><a class="footer__link" href="/x-drupal-dynamic-cache">X-Drupal-Dynamic-Cache</a></li><li class="footer__item"><a class="footer__link" href="/x-envoy-upstream-service-time">X-Envoy-Upstream-Service-Time</a></li><li class="footer__item"><a class="footer__link" href="/x-fastly-request-id">X-Fastly-Request-Id</a></li><li class="footer__item"><a class="footer__link" href="/x-fb-debug">X-FB-Debug</a></li><li class="footer__item"><a class="footer__link" href="/x-forwarded-for">X-Forwarded-For</a></li><li class="footer__item"><a class="footer__link" href="/x-forwarded-host">X-Forwarded-Host</a></li><li class="footer__item"><a class="footer__link" href="/x-forwarded-proto">X-Forwarded-Proto</a></li><li class="footer__item"><a class="footer__link" href="/x-frame-options">X-Frame-Options</a></li><li class="footer__item"><a class="footer__link" href="/x-gateway-cache-key">X-Gateway-Cache-Key</a></li><li class="footer__item"><a class="footer__link" href="/x-gateway-cache-status">X-Gateway-Cache-Status</a></li><li class="footer__item"><a class="footer__link" href="/x-gateway-request-id">X-Gateway-Request-ID</a></li><li class="footer__item"><a class="footer__link" href="/x-gateway-skip-cache">X-Gateway-Skip-Cache</a></li><li class="footer__item"><a class="footer__link" href="/x-generator">X-Generator</a></li><li class="footer__item"><a class="footer__link" href="/x-github-request-id">X-GitHub-Request-Id</a></li><li class="footer__item"><a class="footer__link" href="/x-hacker">X-Hacker</a></li><li class="footer__item"><a class="footer__link" href="/x-hcdn-cache-status">X-Hcdn-Cache-Status</a></li><li class="footer__item"><a class="footer__link" href="/x-hcdn-request-id">X-Hcdn-Request-ID</a></li><li class="footer__item"><a class="footer__link" href="/x-hcdn-upstream-rt">X-Hcdn-Upstream-Rt</a></li><li class="footer__item"><a class="footer__link" href="/x-host">X-Host</a></li><li class="footer__item"><a class="footer__link" href="/x-iinfo">X-IInfo</a></li><li class="footer__item"><a class="footer__link" href="/x-iplb-instance">X-IPLB-Instance</a></li><li class="footer__item"><a class="footer__link" href="/x-iplb-request-id">X-IPLB-Request-Id</a></li><li class="footer__item"><a class="footer__link" href="/x-litespeed-cache">X-LiteSpeed-Cache</a></li><li class="footer__item"><a class="footer__link" href="/x-litespeed-cache-control">X-LiteSpeed-Cache-Control</a></li><li class="footer__item"><a class="footer__link" href="/x-litespeed-tag">X-LiteSpeed-Tag</a></li><li class="footer__item"><a class="footer__link" href="/x-matched-path">X-Matched-Path</a></li><li class="footer__item"><a class="footer__link" href="/x-meta-site-id">X-Meta-Site-Id</a></li><li class="footer__item"><a class="footer__link" href="/x-middleware-rewrite">X-Middleware-Rewrite</a></li><li class="footer__item"><a class="footer__link" href="/x-ms-request-id">X-MS-Request-Id</a></li><li class="footer__item"><a class="footer__link" href="/x-nextjs-cache">X-Nextjs-Cache</a></li><li class="footer__item"><a class="footer__link" href="/x-nextjs-prerender">X-Nextjs-Prerender</a></li><li class="footer__item"><a class="footer__link" href="/x-nextjs-stale-time">X-Nextjs-Stale-Time</a></li><li class="footer__item"><a class="footer__link" href="/x-nf-request-id">X-Nf-Request-Id</a></li><li class="footer__item"><a class="footer__link" href="/x-openai-host-hash">X-OpenAI-Host-Hash</a></li><li class="footer__item"><a class="footer__link" href="/x-pcrew-blocked-reason">X-Pcrew-Blocked-Reason</a></li><li class="footer__item"><a class="footer__link" href="/x-pcrew-ip-organization">X-Pcrew-Ip-Organization</a></li><li class="footer__item"><a class="footer__link" href="/x-permitted-cross-domain-policies">X-Permitted-Cross-Domain-Policies</a></li><li class="footer__item"><a class="footer__link" href="/x-pingback">X-Pingback</a></li><li class="footer__item"><a class="footer__link" href="/x-powered-by">X-Powered-By</a></li><li class="footer__item"><a class="footer__link" href="/x-proxy-cache">X-Proxy-Cache</a></li><li class="footer__item"><a class="footer__link" href="/x-ratelimit-limit">X-RateLimit-Limit</a></li><li class="footer__item"><a class="footer__link" href="/x-ratelimit-remaining">X-RateLimit-Remaining</a></li><li class="footer__item"><a class="footer__link" href="/x-ratelimit-reset">X-RateLimit-Reset</a></li><li class="footer__item"><a class="footer__link" href="/x-real-ip">X-Real-IP</a></li><li class="footer__item"><a class="footer__link" href="/x-redirect">X-Redirect</a></li><li class="footer__item"><a class="footer__link" href="/x-redirect-by">X-Redirect-By</a></li><li class="footer__item"><a class="footer__link" href="/x-request-id">X-Request-ID</a></li><li class="footer__item"><a class="footer__link" href="/x-robots-tag">X-Robots-Tag</a></li><li class="footer__item"><a class="footer__link" href="/x-runtime">X-Runtime</a></li><li class="footer__item"><a class="footer__link" href="/x-seen-by">X-Seen-By</a></li><li class="footer__item"><a class="footer__link" href="/x-served-by">X-Served-By</a></li><li class="footer__item"><a class="footer__link" href="/x-shardid">X-ShardId</a></li><li class="footer__item"><a class="footer__link" href="/x-shopid">X-ShopId</a></li><li class="footer__item"><a class="footer__link" href="/x-siteid">X-SiteId</a></li><li class="footer__item"><a class="footer__link" href="/x-sorting-hat-podid">X-Sorting-Hat-PodId</a></li><li class="footer__item"><a class="footer__link" href="/x-sorting-hat-shopid">X-Sorting-Hat-ShopId</a></li><li class="footer__item"><a class="footer__link" href="/x-storefront-renderer-rendered">X-Storefront-Renderer-Rendered</a></li><li class="footer__item"><a class="footer__link" href="/x-sucuri-id">X-Sucuri-Id</a></li><li class="footer__item"><a class="footer__link" href="/x-timer">X-Timer</a></li><li class="footer__item"><a class="footer__link" href="/x-turbo-charged-by">X-Turbo-Charged-By</a></li><li class="footer__item"><a class="footer__link" href="/x-ua-compatible">X-UA-Compatible</a></li><li class="footer__item"><a class="footer__link" href="/x-varnish">X-Varnish</a></li><li class="footer__item"><a class="footer__link" href="/x-vercel-cache">X-Vercel-Cache</a></li><li class="footer__item"><a class="footer__link" href="/x-vercel-id">X-Vercel-Id</a></li><li class="footer__item"><a class="footer__link" href="/x-version">X-Version</a></li><li class="footer__item"><a class="footer__link" href="/x-webkit-csp">X-WebKit-CSP</a></li><li class="footer__item"><a class="footer__link" href="/x-wix-cache-control">X-Wix-Cache-Control</a></li><li class="footer__item"><a class="footer__link" href="/x-wix-request-id">X-Wix-Request-Id</a></li><li class="footer__item"><a class="footer__link" href="/x-ws-ratelimit-limit">X-WS-RateLimit-Limit</a></li><li class="footer__item"><a class="footer__link" href="/x-ws-ratelimit-remaining">X-WS-RateLimit-Remaining</a></li><li class="footer__item"><a class="footer__link" href="/x-xss-protection">X-XSS-Protection</a></li>
+            </ul>
+          </div>
+          <div class="col-16 col-lg-4">
+            <h4 class="h4 footer__heading footer__heading--light-green">Methods</h4>
+            <ul class="footer__list">
+              <li class="footer__item"><a class="footer__link" href="/methods">HTTP Methods overview</a></li>
+              <li class="footer__item"><a class="footer__link" href="/connect">CONNECT</a></li><li class="footer__item"><a class="footer__link" href="/delete">DELETE</a></li><li class="footer__item"><a class="footer__link" href="/get">GET</a></li><li class="footer__item"><a class="footer__link" href="/head">HEAD</a></li><li class="footer__item"><a class="footer__link" href="/options">OPTIONS</a></li><li class="footer__item"><a class="footer__link" href="/patch">PATCH</a></li><li class="footer__item"><a class="footer__link" href="/post">POST</a></li><li class="footer__item"><a class="footer__link" href="/pri">PRI</a></li><li class="footer__item"><a class="footer__link" href="/put">PUT</a></li><li class="footer__item"><a class="footer__link" href="/query">QUERY</a></li><li class="footer__item"><a class="footer__link" href="/trace">TRACE</a></li>
+            </ul>
+            <h4 class="h4 footer__heading footer__heading--orange">Testing Tools</h4>
+            <ul class="footer__list">
+              <li class="footer__item"><a class="footer__link" href="https://http.app/?ref=http.dev" target="_blank" rel="noopener">HTTP Status Tester</a></li>
+              <li class="footer__item"><a class="footer__link" href="https://httpcompression.com/?ref=http.dev" target="_blank" rel="noopener">HTTP Compression Check</a></li>
+              <li class="footer__item"><a class="footer__link" href="https://httpcaching.com/?ref=http.dev" target="_blank" rel="noopener">HTTP Caching Check</a></li>
+              <li class="footer__item"><a class="footer__link" href="https://http2test.com/?ref=http.dev" target="_blank" rel="noopener">HTTP/2 Check</a></li>
+              <li class="footer__item"><a class="footer__link" href="https://http3test.com/?ref=http.dev" target="_blank" rel="noopener">HTTP/3 Check</a></li>
+              <li class="footer__item"><a class="footer__link" href="https://http.codes/?ref=http.dev" target="_blank" rel="noopener">HTTP Response API</a></li>
+              <li class="footer__item"><a class="footer__link" href="https://urlparse.com/?ref=http.dev" target="_blank" rel="noopener">URL Parse API</a></li>
+              <li class="footer__item"><a class="footer__link" href="https://contenttype.net/?ref=http.dev" target="_blank" rel="noopener">Content-Type Check</a></li>
+            </ul>
+            <h4 class="h4 footer__heading footer__heading--brown">HTTP Specifications</h4>
+            <ul class="footer__list">
+              <li class="footer__item"><a class="footer__link" href="/0.9">HTTP/0.9</a></li><li class="footer__item"><a class="footer__link" href="/1.0">HTTP/1.0</a></li><li class="footer__item"><a class="footer__link" href="/1.1">HTTP/1.1</a></li><li class="footer__item"><a class="footer__link" href="/2">HTTP/2</a></li><li class="footer__item"><a class="footer__link" href="/3">HTTP/3</a></li><li class="footer__item"><a class="footer__link" href="/alpn">Application-Layer Protocol Negotiation (ALPN)</a></li><li class="footer__item"><a class="footer__link" href="/authentication">HTTP Authentication</a></li><li class="footer__item"><a class="footer__link" href="/bhttp">Binary HTTP</a></li><li class="footer__item"><a class="footer__link" href="/caching">HTTP Caching</a></li><li class="footer__item"><a class="footer__link" href="/canonical">Canonical URLs</a></li><li class="footer__item"><a class="footer__link" href="/client-hints">Client Hints</a></li><li class="footer__item"><a class="footer__link" href="/compression">HTTP Compression</a></li><li class="footer__item"><a class="footer__link" href="/conditional-requests">HTTP Conditional Requests</a></li><li class="footer__item"><a class="footer__link" href="/connect-tcp">CONNECT-TCP</a></li><li class="footer__item"><a class="footer__link" href="/content-negotiation">HTTP Content Negotiation</a></li><li class="footer__item"><a class="footer__link" href="/cookies">HTTP Cookies</a></li><li class="footer__item"><a class="footer__link" href="/cors">Cross-Origin Resource Sharing (CORS)</a></li><li class="footer__item"><a class="footer__link" href="/data-url">Data URLs</a></li><li class="footer__item"><a class="footer__link" href="/explained">HTTP Explained</a></li><li class="footer__item"><a class="footer__link" href="/hreflang">Hreflang</a></li><li class="footer__item"><a class="footer__link" href="/hsts">HTTP Strict Transport Security</a></li><li class="footer__item"><a class="footer__link" href="/http-connection">HTTP Connection Management</a></li><li class="footer__item"><a class="footer__link" href="/https">HyperText Transfer Protocol Secure (HTTPS)</a></li><li class="footer__item"><a class="footer__link" href="/">HyperText Transfer Protocol (HTTP)</a></li><li class="footer__item"><a class="footer__link" href="/masque">MASQUE</a></li><li class="footer__item"><a class="footer__link" href="/media-types">HTTP Media Types</a></li><li class="footer__item"><a class="footer__link" href="/ohttp">Oblivious HTTP</a></li><li class="footer__item"><a class="footer__link" href="/origins">Origins</a></li><li class="footer__item"><a class="footer__link" href="/percent-encoding">Percent-Encoding</a></li><li class="footer__item"><a class="footer__link" href="/privacy-pass">Privacy Pass</a></li><li class="footer__item"><a class="footer__link" href="/problem-details">Problem Details for HTTP APIs</a></li><li class="footer__item"><a class="footer__link" href="/protocol-upgrade">HTTP Protocol Upgrade Mechanism</a></li><li class="footer__item"><a class="footer__link" href="/punycode">Punycode</a></li><li class="footer__item"><a class="footer__link" href="/quic">QUIC</a></li><li class="footer__item"><a class="footer__link" href="/range-request">HTTP Range Requests</a></li><li class="footer__item"><a class="footer__link" href="/redirects">HTTP Redirections</a></li><li class="footer__item"><a class="footer__link" href="/request">HTTP Request</a></li><li class="footer__item"><a class="footer__link" href="/resource-hints">Resource Hints</a></li><li class="footer__item"><a class="footer__link" href="/response">HTTP Response</a></li><li class="footer__item"><a class="footer__link" href="/session">A Typical HTTP Session</a></li><li class="footer__item"><a class="footer__link" href="/soft404">Soft 404s</a></li><li class="footer__item"><a class="footer__link" href="/streaming">HTTP Streaming</a></li><li class="footer__item"><a class="footer__link" href="/structured-fields">HTTP Structured Fields</a></li><li class="footer__item"><a class="footer__link" href="/uri">Uniform Resource Identifier (URI)</a></li><li class="footer__item"><a class="footer__link" href="/url">Uniform Resource Locator (URL)</a></li><li class="footer__item"><a class="footer__link" href="/urn">Uniform Resource Name (URN)</a></li><li class="footer__item"><a class="footer__link" href="/webdav">WebDAV</a></li><li class="footer__item"><a class="footer__link" href="/webtransport">WebTransport</a></li><li class="footer__item"><a class="footer__link" href="/well-known-uris">Well-Known URIs</a></li><li class="footer__item"><a class="footer__link" href="/whep">WHEP (WebRTC-HTTP Egress Protocol)</a></li><li class="footer__item"><a class="footer__link" href="/whip">WHIP (WebRTC-HTTP Ingestion Protocol)</a></li><li class="footer__item"><a class="footer__link" href="/ws">WebSocket</a></li><li class="footer__item"><a class="footer__link" href="/wss">WebSocket Secure (wss://)</a></li>
+            </ul>
+          </div>
+        </div>
+      </nav>
+    </div>
+  </div>
+  <div class="footer__bottom">
+    <div class="container footer__bottom-container">
+      <a aria-label="Back to top" class="footer__to-top" href="#">
+        <svg width="14" height="8" stroke="white" xmlns="http://www.w3.org/2000/svg">
+          <use xlink:href="/svg/icons.svg#chevron-up-white"></use>
+        </svg>
+      </a>
+      <div class="text text--small">
+        <p>Made with <span class="footer__bottom-heart">&hearts;</span> by Technical SEO Consultant <a rel="noopener" href="https://fili.com/?ref=http.dev">Fili</a>
+        <span class="footer__bottom-text">© 2022 - 2026 Licensed under <a onclick="window.open('http://creativecommons.org/licenses/by-nc-nd/4.0/')">CC BY-NC-ND 4.0</a></span>
+        <span class="footer__bottom-text"><a href="/privacy">Privacy</a> &middot; <a href="/terms">Terms</a> &middot; <a href="/impressum">Impressum</a></span>
+        <span class="footer__bottom-load"></span></p>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script src="/js/clipboard.min.js" type="text/javascript" defer></script>
+<script src="/js/cb.min.js?v=5b4157c7" type="text/javascript" defer></script>
+<script src="/js/instantpage.min.js" type="text/javascript" defer></script>
+<script src="/js/app.min.js?v=5b4157c7" type="text/javascript" defer></script>
+<script type="text/javascript">
+window.addEventListener('load', () => { var loadTime = document.getElementsByClassName('footer__bottom-load'); window.performance = window.performance || window.mozPerformance || window.msPerformance || window.webkitPerformance || {}; var e = performance.timing || {}; var duration = (e.loadEventStart - e.navigationStart) / 1000;;[].forEach.call(loadTime, (el) => { el.innerText = `This page loaded in ${duration.toFixed(2)}s` }) })
+</script>
+<noscript>
+<style>
+    .status__expand,
+    .header__search-button,
+    .code-snippet .copy-btn,
+    .share-block .copy-btn,
+    .footer__bottom-load {
+        display: none;
+    }
+    .share-block .form-group input {
+        padding-right: 1rem;
+    }
+</style>
+</noscript>
+</body>
+</html>

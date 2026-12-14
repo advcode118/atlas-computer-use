@@ -1,0 +1,35 @@
+{
+  "task_id": "ctrl-v2-ambig-ascii",
+  "url": "https://www.ascii-code.com/",
+  "response_url": "https://www.ascii-code.com/",
+  "final_url": "https://www.ascii-code.com/",
+  "http_status": 200,
+  "redirected": false,
+  "document_sha256": "2d5a4016a5d740c9031c19ba537855d2fcc4f3b89c31024750fdd1de017f4776",
+  "headers": {
+    "accept-ranges": "bytes",
+    "age": "0",
+    "cache-control": "max-age=604800",
+    "content-encoding": "gzip",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Mon, 14 Dec 2026 16:52:52 GMT",
+    "expires": "Mon, 21 Dec 2026 16:52:52 GMT",
+    "server": "Apache",
+    "vary": "Accept-Encoding, x-is-ai-bot",
+    "via": "1.1 webcache1 (Varnish/trunk)",
+    "x-powered-by": "PHP/8.5.13",
+    "x-varnish": "11213062381"
+  },
+  "stylesheets": [
+    {
+      "url": "https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://www.ascii-code.com/css/custom.css?v=4.8",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

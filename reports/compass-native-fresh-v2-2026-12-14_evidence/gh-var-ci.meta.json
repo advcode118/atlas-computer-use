@@ -1,0 +1,63 @@
+{
+  "task_id": "gh-var-ci",
+  "url": "https://docs.github.com/en/actions/reference/workflows-and-actions/variables",
+  "response_url": "https://docs.github.com/en/actions/reference/workflows-and-actions/variables",
+  "final_url": "https://docs.github.com/en/actions/reference/workflows-and-actions/variables",
+  "http_status": 200,
+  "redirected": false,
+  "document_sha256": "2a03f36ba9d2ed89225e781c22ea933fdd87ea2214aa7bc98b7d1b2060e1fada",
+  "headers": {
+    "accept-ranges": "bytes",
+    "access-control-allow-origin": "*",
+    "age": "695",
+    "cache-control": "public, max-age=60",
+    "content-encoding": "br",
+    "content-length": "32794",
+    "content-security-policy": "default-src 'none';connect-src 'self' https://collector.githubapp.com;font-src 'self' data:;img-src 'self' github.com *.github.com *.githubusercontent.com *.githubassets.com data: placehold.it;object-src 'self';script-src 'self' github.com *.github.com *.githubusercontent.com *.githubassets.com 'self' 'sha256-U3LWw3Ab3GkeLl43emMGkOL69tCBBkGDB4UldMshHq0=';script-src-attr 'self';frame-src 'self' github.com *.github.com *.githubusercontent.com *.githubassets.com https://support.github.com;frame-ancestors 'self' github.com *.github.com *.githubusercontent.com *.githubassets.com;style-src 'self' github.com *.github.com *.githubusercontent.com *.githubassets.com 'self' 'unsafe-inline' data:;child-src 'self';manifest-src 'self';upgrade-insecure-requests;base-uri 'self';form-action 'self'",
+    "content-type": "text/html; charset=utf-8",
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-resource-policy": "same-origin",
+    "date": "Mon, 14 Dec 2026 16:52:20 GMT",
+    "origin-agent-cluster": "?1",
+    "referrer-policy": "no-referrer-when-downgrade",
+    "strict-transport-security": "max-age=31557600",
+    "vary": "x-user-version, accept, Accept-Encoding",
+    "via": "1.1 varnish, 1.1 varnish",
+    "x-cache": "HIT, MISS",
+    "x-cache-hits": "2, 0",
+    "x-content-type-options": "nosniff",
+    "x-dns-prefetch-control": "off",
+    "x-download-options": "noopen",
+    "x-frame-options": "SAMEORIGIN",
+    "x-github-backend": "Kubernetes",
+    "x-github-edge-region": "iad",
+    "x-github-request-id": "59C4:F025A:B51093:C237CA:6B201C0A",
+    "x-permitted-cross-domain-policies": "none",
+    "x-powered-by": "Next.js",
+    "x-served-by": "cache-iad-kcgs7200152-IAD, cache-man-egcc8700079-MAN",
+    "x-timer": "S1797267141.896593,VS0,VE82",
+    "x-xss-protection": "0"
+  },
+  "stylesheets": [
+    {
+      "url": "https://docs.github.com/_next/static/css/49e8bf23faa55f89.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.github.com/_next/static/css/1edc45af608e452f.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.github.com/_next/static/css/08f2a821ef12b703.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.github.com/_next/static/css/c7620276ebb4ef6f.css",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

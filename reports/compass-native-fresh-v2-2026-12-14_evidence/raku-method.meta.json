@@ -1,0 +1,164 @@
+{
+  "task_id": "raku-method",
+  "url": "https://docs.raku.org/language/operators",
+  "response_url": "https://docs.raku.org/language/operators",
+  "final_url": "https://docs.raku.org/language/operators",
+  "http_status": 200,
+  "redirected": false,
+  "document_sha256": "7a0ded64c2cde80591d276411777ff30ebe68595221421681ec54846b43bd1d0",
+  "headers": {
+    "alt-svc": "h3=\":443\"; ma=2592000",
+    "content-encoding": "gzip",
+    "content-type": "text/html; charset=utf-8",
+    "date": "Mon, 14 Dec 2026 16:52:31 GMT",
+    "etag": "\"dnk8cvhmszr4-dd8d-gzip\"",
+    "last-modified": "Mon, 14 Dec 2026 06:09:31 GMT",
+    "vary": "Accept-Encoding",
+    "via": "1.1 Caddy",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "x-xss-protection": "1; mode=block"
+  },
+  "stylesheets": [
+    {
+      "url": "https://docs.raku.org/assets/css/listf-styling-light.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/Website.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/css/options-search-light.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/css/options-search-dark.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/listf-styling-dark.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/all.min.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/css/page-styling-dark.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/css/chyronToggle-dark.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/css/page-styling-light.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/css/page-styling-main.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/css/chyronToggle-light.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/css/centreToggle-dark.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/css/centreToggle-light.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/tm-styling.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/tm-light.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/tm-dark.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/css/rainbow-dark.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/css/rainbow-light.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/typegraph-styling.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/typegraph-dark.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/typegraph-light.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/css/filtered-toc-dark.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://docs.raku.org/assets/css/css/filtered-toc-light.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://fonts.googleapis.com/css?family=Inter:400,700",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://fonts.googleapis.com/css?family=Lato:400,700",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-light.min.css",
+      "status": 200,
+      "mime": "text/css"
+    },
+    {
+      "url": "https://cdn.jsdelivr.net/npm/@tarekraafat/autocomplete.js@10.2.7/dist/css/autoComplete.min.css",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}

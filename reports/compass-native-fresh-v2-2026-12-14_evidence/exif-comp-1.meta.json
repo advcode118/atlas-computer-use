@@ -1,0 +1,28 @@
+{
+  "task_id": "exif-comp-1",
+  "url": "https://www.exiftool.org/TagNames/EXIF.html",
+  "response_url": "https://www.exiftool.org/TagNames/EXIF.html",
+  "final_url": "https://www.exiftool.org/TagNames/EXIF.html",
+  "http_status": 200,
+  "redirected": false,
+  "document_sha256": "bcabdfedf4e8572129b4e087699e73428bce9c3ed7b6adccbc87307eb3729bab",
+  "headers": {
+    "accept-ranges": "bytes",
+    "cache-control": "max-age=600",
+    "content-encoding": "gzip",
+    "content-type": "text/html",
+    "date": "Mon, 14 Dec 2026 16:52:46 GMT",
+    "etag": "\"20c50-660a02f4eef40-gzip\"",
+    "expires": "Mon, 14 Dec 2026 17:02:46 GMT",
+    "last-modified": "Thu, 19 Nov 2026 12:22:45 GMT",
+    "server": "Apache",
+    "vary": "Accept-Encoding,User-Agent"
+  },
+  "stylesheets": [
+    {
+      "url": "https://www.exiftool.org/TagNames/style.css",
+      "status": 200,
+      "mime": "text/css"
+    }
+  ]
+}
