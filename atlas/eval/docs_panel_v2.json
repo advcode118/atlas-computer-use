@@ -1,0 +1,243 @@
+{
+  "aiohttp": {
+    "eligible_links": 34,
+    "examined": 20,
+    "cases": []
+  },
+  "attrs": {
+    "eligible_links": 14,
+    "examined": 3,
+    "cases": [
+      [
+        "Extending",
+        "https://www.attrs.org/en/stable/extending.html",
+        "Extending"
+      ],
+      [
+        "License and Credits",
+        "https://www.attrs.org/en/stable/license.html",
+        "License and Credits"
+      ],
+      [
+        "On The Core API Names",
+        "https://www.attrs.org/en/stable/names.html",
+        "On The Core API Names"
+      ]
+    ]
+  },
+  "black": {
+    "eligible_links": 29,
+    "examined": 5,
+    "cases": [
+      [
+        "Getting Started",
+        "https://black.readthedocs.io/en/stable/getting_started.html",
+        "Getting Started"
+      ],
+      [
+        "Editor integration",
+        "https://black.readthedocs.io/en/stable/integrations/editors.html",
+        "Editor integration"
+      ],
+      [
+        "Integrations",
+        "https://black.readthedocs.io/en/stable/integrations/index.html",
+        "Integrations"
+      ]
+    ]
+  },
+  "celery": {
+    "eligible_links": 39,
+    "examined": 4,
+    "cases": [
+      [
+        "Community Resources",
+        "https://docs.celeryq.dev/en/stable/community.html",
+        "Community Resources"
+      ],
+      [
+        "Introduction to Celery",
+        "https://docs.celeryq.dev/en/stable/getting-started/introduction.html",
+        "Introduction to Celery"
+      ],
+      [
+        "API Reference",
+        "https://docs.celeryq.dev/en/stable/reference/index.html",
+        "API Reference"
+      ]
+    ]
+  },
+  "coverage": {
+    "eligible_links": 19,
+    "examined": 19,
+    "cases": []
+  },
+  "mypy": {
+    "eligible_links": 37,
+    "examined": 3,
+    "cases": [
+      [
+        "Additional features",
+        "https://mypy.readthedocs.io/en/stable/additional_features.html",
+        "Additional features"
+      ],
+      [
+        "Annotation issues at runtime",
+        "https://mypy.readthedocs.io/en/stable/runtime_troubles.html",
+        "Annotation issues at runtime"
+      ],
+      [
+        "Supported Python features",
+        "https://mypy.readthedocs.io/en/stable/supported_python_features.html",
+        "Supported Python features"
+      ]
+    ]
+  },
+  "pillow": {
+    "eligible_links": 132,
+    "examined": 3,
+    "cases": [
+      [
+        "Security",
+        "https://pillow.readthedocs.io/en/stable/handbook/security.html",
+        "Security"
+      ],
+      [
+        "3.2.0 (2016-04-01)",
+        "https://pillow.readthedocs.io/en/stable/releasenotes/3.2.0.html",
+        "3.2.0 (2016-04-01)"
+      ],
+      [
+        "7.1.1 (2020-04-02)",
+        "https://pillow.readthedocs.io/en/stable/releasenotes/7.1.1.html",
+        "7.1.1 (2020-04-02)"
+      ]
+    ]
+  },
+  "rich": {
+    "eligible_links": 64,
+    "examined": 20,
+    "cases": [
+      [
+        "Index",
+        "https://rich.readthedocs.io/en/stable/genindex.html",
+        "Index"
+      ]
+    ]
+  },
+  "scrapy": {
+    "eligible_links": 50,
+    "examined": 20,
+    "cases": []
+  },
+  "setuptools": {
+    "eligible_links": 46,
+    "examined": 4,
+    "cases": [
+      [
+        "Drawbacks of installing source distributions (sdist) and how to improve reproducibility",
+        "https://setuptools.pypa.io/en/latest/deprecated/sdist-reproducibility.html",
+        "Drawbacks of installing source distributions (sdist) and how to improve reproducibility"
+      ],
+      [
+        "Extending or Customizing Setuptools",
+        "https://setuptools.pypa.io/en/latest/userguide/extension.html",
+        "Extending or Customizing Setuptools"
+      ],
+      [
+        "Migrating to PEP 639 License Expressions",
+        "https://setuptools.pypa.io/en/latest/userguide/license_migration.html",
+        "Migrating to PEP 639 License Expressions"
+      ]
+    ]
+  },
+  "sqlalchemy": {
+    "eligible_links": 48,
+    "examined": 20,
+    "cases": []
+  },
+  "virtualenv": {
+    "eligible_links": 15,
+    "examined": 3,
+    "cases": [
+      [
+        "Your first plugin",
+        "https://virtualenv.pypa.io/en/latest/plugin/tutorial.html",
+        "Your first plugin"
+      ],
+      [
+        "Use virtualenv",
+        "https://virtualenv.pypa.io/en/latest/how-to/usage.html",
+        "Use virtualenv"
+      ],
+      [
+        "Getting started",
+        "https://virtualenv.pypa.io/en/latest/tutorial/getting-started.html",
+        "Getting started"
+      ]
+    ]
+  },
+  "werkzeug": {
+    "eligible_links": 39,
+    "examined": 3,
+    "cases": [
+      [
+        "Werkzeug Tutorial",
+        "https://werkzeug.palletsprojects.com/en/stable/tutorial/",
+        "Werkzeug Tutorial"
+      ],
+      [
+        "WSGI Helpers",
+        "https://werkzeug.palletsprojects.com/en/stable/wsgi/",
+        "WSGI Helpers"
+      ],
+      [
+        "URL Helpers",
+        "https://werkzeug.palletsprojects.com/en/stable/urls/",
+        "URL Helpers"
+      ]
+    ]
+  },
+  "wheel": {
+    "eligible_links": 12,
+    "examined": 3,
+    "cases": [
+      [
+        "Reference Guide",
+        "https://wheel.readthedocs.io/en/stable/reference/index.html",
+        "Reference Guide"
+      ],
+      [
+        "wheel pack",
+        "https://wheel.readthedocs.io/en/stable/reference/wheel_pack.html",
+        "wheel pack"
+      ],
+      [
+        "wheel unpack",
+        "https://wheel.readthedocs.io/en/stable/reference/wheel_unpack.html",
+        "wheel unpack"
+      ]
+    ]
+  },
+  "wtforms": {
+    "eligible_links": 16,
+    "examined": 3,
+    "cases": [
+      [
+        "What\u2019s New in WTForms 3",
+        "https://wtforms.readthedocs.io/en/stable/whats_new/",
+        "What\u2019s New in WTForms 3"
+      ],
+      [
+        "Crash Course",
+        "https://wtforms.readthedocs.io/en/stable/crash_course/",
+        "Crash Course"
+      ],
+      [
+        "Solving Specific Problems",
+        "https://wtforms.readthedocs.io/en/stable/specific_problems/",
+        "Solving Specific Problems"
+      ]
+    ]
+  }
+}
