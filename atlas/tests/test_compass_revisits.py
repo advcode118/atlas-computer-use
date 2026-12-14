@@ -135,6 +135,7 @@ def test_feed_claim_needs_current_rank_and_browser_evidence():
     case = study["CASES"]["news-1"]
     server = SimpleNamespace(counts=Counter(documents=1, calls=1, python_actions=1),
                              events=[("get", case[0]), ("agent", None)],
+                             lookup_observations=[],
                              lookup_html=b'<table><tr class="athing"><td class="rank">1.</td>'
                                          b'<td class="titleline"><a>New story</a></td></tr></table>')
     reply = {"stats": dict(fallback=True, agent_status="completed", verified=0, learning_submitted=0),
@@ -142,6 +143,8 @@ def test_feed_claim_needs_current_rank_and_browser_evidence():
     grade = study["_grade_fallback"]
     assert grade(case, reply, server) == "wrong"
     reply["result"]["value"] = "New story"
+    assert grade(case, reply, server) == "unverified"
+    server.lookup_observations.append("1. New story")
     assert grade(case, reply, server) == "correct"
     reply["result"]["visible"] = False
     assert grade(case, reply, server) == "unverified"

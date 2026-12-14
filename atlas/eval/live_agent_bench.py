@@ -192,6 +192,15 @@ class Gateway(BaseHTTPRequestHandler):
                     counts["image_inputs"] += 1
                 if all(p["type"] == "text" for p in message["content"]):
                     message["content"] = "\n".join(p["text"] for p in message["content"])
+        if getattr(self.server, "lookup", False) and messages and messages[-1]["role"] == "tool":
+            # Keep tool output only until host grading; never export page data.
+            content = messages[-1].get("content", "")
+            if isinstance(content, str) and content.strip():
+                if "Error: Traceback" in content:
+                    counts["tool_errors"] += 1
+                else:
+                    self.server.lookup_observations.append(content)
+                    counts["observations"] += 1
         if self.server.paid is not None:
             try:
                 response, usd = self.server.paid.complete(messages, params)

@@ -116,7 +116,9 @@ def _grade_fallback(case, reply, server):
         return "unverified"
     if result["value"] != expected:
         return "wrong"
-    return "correct" if result.get("visible") is True else "unverified"
+    if not result.get("visible") or not any(expected in text for text in server.lookup_observations):
+        return "unverified"
+    return "correct"
 
 
 def fallback_visit() -> dict:
@@ -130,14 +132,19 @@ def fallback_visit() -> dict:
         with pilot.isolated(url, model, False, 8, 2048) as (proc, server):
             version = pilot.receive(proc, "READY ")
             server.lookup, server.planning, server.events = True, False, []
+            server.lookup_observations = []
             print(json.dumps(["lookup", task, "ultrafast", False]), file=proc.stdin, flush=True)
             reply = json.loads(pilot.receive(proc, "ROW "))
             row = {"outcome": _grade_fallback(case, reply, server),
                    "fallback": reply.get("stats", {}).get("fallback", False),
+                   "agent_status": reply.get("stats", {}).get("agent_status"),
+                   "agent_ms": reply.get("stats", {}).get("ms"),
+                   "handoff_ms": reply.get("stats", {}).get("handed_off_ms"),
                    "trace": [kind for kind, _ in server.events], "counts": dict(server.counts)}
             if "error" in reply:
                 row["error"] = reply["error"]
             server.lookup_html = None
+            server.lookup_observations.clear()
         row["seconds"] = round(time.monotonic() - started, 6)
         rows[case_id] = row
     if datetime.now(timezone.utc).date() != day:
