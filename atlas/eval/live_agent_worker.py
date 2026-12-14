@@ -128,6 +128,9 @@ def measure(browser, run, tools, start, task, arm, vision, agent_mode, planning)
 
     def browse(task, start, visit):
         stats["fallback"] = True
+        if visit.page is None:
+            stats["fresh_context"] = True
+            return ordinary()
         stats["handoff_at_start"] = visit.page.url == start
         return read(visit.page)
 

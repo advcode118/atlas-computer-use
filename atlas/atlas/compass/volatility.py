@@ -25,7 +25,9 @@ def _manual_sentence(node: str, paragraph: str) -> int:
     """Only count inline, lower-case prose. A label or a recommendation is not prose."""
     if _PERSONAL.search(paragraph):
         return 0
-    return len(re.findall(r"\b(?:[\w'-]+\s+){5,}for you[.,;:](?=\s|$)", node))
+    # Require continuous prose before the phrase and either sentence
+    # punctuation or an infinitive clause, never a free-standing label.
+    return len(re.findall(r"\b(?:[\w'-]+\s+){5,}for you(?=[.,;:](?:\s|$)|\s+to\s+[a-z]+\b)", node))
 
 
 def volatility(url: str, visible: str = "") -> str:

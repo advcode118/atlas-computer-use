@@ -1668,7 +1668,8 @@ def test_manual_prose_cannot_mask_a_personalized_control_or_hidden_signal():
         task = "Open documentation for Threads"
         intro = "<title>Python manual</title><h1>Guide</h1>"
         menu = '<a href="/docs/threads">Threads</a>'
-        prose = "<p>The runtime releases this lock automatically for you.</p>"
+        prose = ("<p>The runtime releases this lock automatically for you.</p>"
+                 "<p>The details are also available for you to inspect offline.</p>")
         pages["/docs/threads"] = "<h1>Threads</h1>"
         browser = pw.chromium.launch()
         with discovery_tools(start) as tools:
@@ -1694,13 +1695,15 @@ def test_manual_title_words_and_punctuation_remain_part_of_the_live_identity():
         start = min(catalog, key=len)
         browser = pw.chromium.launch()
         with discovery_tools(start) as tools:
-            for name in ("Setup Reference", "Editor Documentation", "Build & Deploy", "Start Here!"):
+            for name in ("Setup Reference", "Editor Documentation", "Build & Deploy", "Start Here!",
+                         "Release 2.1 (2026-05-01)", "Developer's Guide", "What\u2019s New"):
                 task = f"Open documentation for {name}"
-                pages["/"] = f'<title>Product manual</title><a href="/chapter">{name}</a>'
-                pages["/chapter"] = f"<h1>{name}</h1>" + "x" * 9000
+                pages["/"] = ('<meta charset=utf-8><title>Product</title><link rel="index" href="/index">'
+                              f'<link rel="next" href="/chapter"><a href="/chapter">{name}</a>')
+                pages["/chapter"] = f"<meta charset=utf-8><h1>{name}</h1>" + "x" * 9000
                 result = tools.run_in_browser(browser, task, start, browse=lambda *_: {}, choose_link=lambda *_: None)
                 assert result["scope"] == "heading" and result["untrusted_text"] == name
-                pages["/chapter"] = f"<h1>{name[:-1]}</h1>{name}"
+                pages["/chapter"] = f"<meta charset=utf-8><h1>{name[:-1]}</h1>{name}"
                 assert tools.run_in_browser(browser, task, start, browse=lambda *_: "fallback") == "fallback"
         browser.close()
 

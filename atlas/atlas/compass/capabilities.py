@@ -11,8 +11,12 @@ from .volatility import volatility
 
 _PACKAGE = r"[a-z0-9](?:[a-z0-9._-]{0,78}[a-z0-9])?"
 _SUBJECT = r"[a-z0-9][a-z0-9 _.-]{0,78}[a-z0-9]|[a-z0-9]"
-_MANUAL_TITLE = r"[a-z0-9](?:[a-z0-9 _.-]| & ){0,78}[a-z0-9]!?|[a-z0-9]!?"
-_OPEN_MANUAL = re.compile(rf"(?:please )?open (?:the )?(?:documentation|docs|manual) for ({_MANUAL_TITLE})", re.I | re.ASCII)
+# A literal title has the same length bound as a visible menu label. Keep its
+# punctuation for exact matching; never parse it into a URL or an action.
+_OPEN_MANUAL = re.compile(
+    r"(?:please )?open (?:the )?(?:documentation|docs|manual) for "
+    r"([^\W_][\w .,'\u2019&()!\u2013\u2014-]{0,99})", re.I
+)
 _QUALIFIER = r"(?:latest|current|newest)(?: stable)?"
 _RELEASE = rf"(?:(?:{_QUALIFIER}|stable) )?(?:version|release)s?"
 _FAMILIES = {

@@ -139,7 +139,13 @@ class DiscoveryVisit(PublicVisit):
         target = next(iter(matches))
         if not (_DOC_CONTEXT.search(self._menu.title()) or _DOC_CONTEXT.search(urlsplit(self.start).path)
                 or (urlsplit(self.start).hostname or "").startswith("docs.")):
-            return None
+            # Generated manuals can expose their index and reading order as
+            # standard document relations instead of a title suffix.
+            relations = self._menu.locator("head link[rel=index], head link[rel=next]").evaluate_all(
+                "els => els.map(el => [el.rel, el.href])"
+            )
+            if {rel for rel, href in relations if public_link(self.start, href)} != {"index", "next"}:
+                return None
         # resolve_task also returns None when multiple plausible slots compete.
         # A label must never disambiguate such a collision.
         if any(_bind(self.start, frozenset({href}), "docs", subject) for href in urls if href != target):
