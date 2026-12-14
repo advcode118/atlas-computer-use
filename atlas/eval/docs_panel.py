@@ -57,6 +57,37 @@ EXTERNAL = {
 }
 SECOND = MANIFEST.with_name("docs_panel_v2.json")
 
+# Final confirmation cohort: same draw, distinct projects. Do not redraw it
+# or select a different cohort based on model performance.
+CONFIRMATION = {
+    "aiosqlite": "https://aiosqlite.omnilib.dev/en/stable/",
+    "alembic": "https://alembic.sqlalchemy.org/en/latest/",
+    "arrow": "https://arrow.readthedocs.io/en/latest/",
+    "babel": "https://babel.pocoo.org/en/latest/",
+    "blinker": "https://blinker.readthedocs.io/en/stable/",
+    "cachetools": "https://cachetools.readthedocs.io/en/latest/",
+    "charset_normalizer": "https://charset-normalizer.readthedocs.io/en/latest/",
+    "cryptography": "https://cryptography.io/en/latest/",
+    "dateutil": "https://dateutil.readthedocs.io/en/stable/",
+    "filelock": "https://py-filelock.readthedocs.io/en/latest/",
+    "h11": "https://h11.readthedocs.io/en/latest/",
+    "html5lib": "https://html5lib.readthedocs.io/en/latest/",
+    "hypothesis": "https://hypothesis.readthedocs.io/en/latest/",
+    "importlib_metadata": "https://importlib-metadata.readthedocs.io/en/latest/",
+    "more_itertools": "https://more-itertools.readthedocs.io/en/stable/",
+    "networkx": "https://networkx.org/documentation/stable/",
+    "paramiko": "https://docs.paramiko.org/en/stable/",
+    "pygments": "https://pygments.org/docs/",
+    "redis": "https://redis.readthedocs.io/en/stable/",
+    "tornado": "https://www.tornadoweb.org/en/stable/",
+    "traitlets": "https://traitlets.readthedocs.io/en/stable/",
+}
+PANELS = {
+    "v1": (ROOTS, MANIFEST),
+    "v2": (EXTERNAL, SECOND),
+    "v3": (CONFIRMATION, MANIFEST.with_name("docs_panel_v3.json")),
+}
+
 
 def html(url):
     client = _http_client()
@@ -99,8 +130,8 @@ def register(root):
     return {"eligible_links": len(links), "examined": examined, "cases": cases}
 
 
-def workload(*, external=False):
-    roots, path = (EXTERNAL, SECOND) if external else (ROOTS, MANIFEST)
+def workload(version="v1"):
+    roots, path = PANELS[version]
     manifest = json.loads(path.read_text(encoding="utf8"))
     ready = [name for name in manifest if len(manifest[name]["cases"]) == 3]
     if list(manifest) != list(roots)[:len(manifest)] or len(ready) != 10:
@@ -111,9 +142,9 @@ def workload(*, external=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--external", action="store_true")
+    parser.add_argument("--version", choices=PANELS, required=True)
     args = parser.parse_args()
-    roots, path = (EXTERNAL, SECOND) if args.external else (ROOTS, MANIFEST)
+    roots, path = PANELS[args.version]
     if path.exists():
         raise SystemExit("Panel already registered")
     panel = {}

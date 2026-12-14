@@ -394,7 +394,7 @@ def main():
     parser.add_argument("--ultrafast", action="store_true", help="Use native Browser Use AX helpers in both arms")
     parser.add_argument("--planner", action="store_true", help="Enable a cold structured planner only in Compass")
     parser.add_argument("--repeat", action="store_true", help="Isolate each task and repeat it with its own route memory")
-    parser.add_argument("--docs-panel", nargs="?", const="v1", choices=("v1", "v2"),
+    parser.add_argument("--docs-panel", nargs="?", const="v1", choices=("v1", "v2", "v3"),
                         help="Run an entire registered section panel")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -410,7 +410,7 @@ def main():
 def run(args, model, *, paid=None):
     rows = []
     panel = getattr(args, "docs_panel", False)
-    cases = list(importlib.import_module("eval.docs_panel").workload(external=panel == "v2")
+    cases = list(importlib.import_module("eval.docs_panel").workload(panel)
                  if panel else workload(args.expanded))
     steps, max_tokens = (10, 512) if args.expanded else (6, 256)
     report = {"development_only": True, "model": model, "sites": [s[0] for s in cases], "rows": rows,
