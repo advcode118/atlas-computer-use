@@ -1,0 +1,145 @@
+{
+  "day": "2026-12-14",
+  "sample": "9966aa55516794ffe9ca1d8e73d50d72d05e8cdf3fe61b16df947ddde0f27c54",
+  "mode": "fallback",
+  "model": "Qwen3.5-9B-Q4_K_M",
+  "browser_use": "1.0.12",
+  "rows": {
+    "http-200": {
+      "outcome": "correct",
+      "fallback": true,
+      "trace": [
+        "get",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent"
+      ],
+      "counts": {
+        "requests": 1,
+        "documents": 1,
+        "calls": 8,
+        "tokens": 38506,
+        "python_actions": 7
+      },
+      "seconds": 71.602033
+    },
+    "http-404": {
+      "outcome": "correct",
+      "fallback": true,
+      "trace": [
+        "get",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent"
+      ],
+      "counts": {
+        "requests": 1,
+        "documents": 1,
+        "calls": 8,
+        "tokens": 37266,
+        "python_actions": 7
+      },
+      "seconds": 50.128094
+    },
+    "company-1": {
+      "outcome": "correct",
+      "fallback": true,
+      "trace": [
+        "get",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent"
+      ],
+      "counts": {
+        "requests": 1,
+        "documents": 1,
+        "calls": 6,
+        "tokens": 20877,
+        "python_actions": 5
+      },
+      "seconds": 38.006114
+    },
+    "company-2": {
+      "outcome": "correct",
+      "fallback": true,
+      "trace": [
+        "get",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent"
+      ],
+      "counts": {
+        "requests": 1,
+        "documents": 1,
+        "calls": 8,
+        "tokens": 29984,
+        "python_actions": 7
+      },
+      "seconds": 41.194522
+    },
+    "news-1": {
+      "outcome": "correct",
+      "fallback": true,
+      "trace": [
+        "get",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent"
+      ],
+      "counts": {
+        "requests": 1,
+        "documents": 1,
+        "calls": 8,
+        "tokens": 36067,
+        "python_actions": 7
+      },
+      "seconds": 59.367211
+    },
+    "news-2": {
+      "outcome": "abstained",
+      "fallback": true,
+      "trace": [
+        "get",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent"
+      ],
+      "counts": {
+        "requests": 1,
+        "documents": 1,
+        "calls": 8,
+        "tokens": 26801,
+        "python_actions": 7
+      },
+      "seconds": 39.872752
+    }
+  }
+}
