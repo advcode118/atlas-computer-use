@@ -111,7 +111,13 @@ class Gateway(BaseHTTPRequestHandler):
         if parts.path == "/idle":
             return self.reply(b"", "text/plain")
         url = parse_qs(parts.query).get("url", [""])[0]
-        if parts.path not in ("/document", "/confirmation") or not public_link(self.server.root, url):
+        if getattr(self.server, "lookup", False):
+            # The public feed is readable only as a single anonymous lookup,
+            # never a discovery root, link target or route confirmation.
+            if (parts.path != "/document" or url != self.server.root or self.server.counts["requests"]
+                    or not (public_link(url, url) or url == "https://news.ycombinator.com/")):
+                return self.send_error(403)
+        elif parts.path not in ("/document", "/confirmation") or not public_link(self.server.root, url):
             return self.send_error(403)
         counts = self.server.counts
         counts["requests"] += 1
@@ -134,6 +140,8 @@ class Gateway(BaseHTTPRequestHandler):
                     if len(body) > 2_000_000:
                         return self.send_error(413)
                 counts["documents"] += 1
+                if getattr(self.server, "lookup", False):
+                    self.server.lookup_html = bytes(body)
                 self.server.events.append(("check" if parts.path == "/confirmation" else "get", url))
                 return self.reply(body, mime)
             finally:
