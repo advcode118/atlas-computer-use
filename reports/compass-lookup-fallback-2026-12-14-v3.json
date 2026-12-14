@@ -1,0 +1,163 @@
+{
+  "day": "2026-12-14",
+  "sample": "9966aa55516794ffe9ca1d8e73d50d72d05e8cdf3fe61b16df947ddde0f27c54",
+  "mode": "fallback",
+  "model": "Qwen3.5-9B-Q4_K_M",
+  "browser_use": "1.0.12",
+  "rows": {
+    "http-200": {
+      "outcome": "correct",
+      "fallback": true,
+      "agent_status": "completed",
+      "agent_ms": 39380.45,
+      "handoff_ms": 250.75,
+      "trace": [
+        "get",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent"
+      ],
+      "counts": {
+        "requests": 1,
+        "documents": 1,
+        "calls": 7,
+        "tokens": 29382,
+        "python_actions": 6,
+        "tool_errors": 3,
+        "observations": 3
+      },
+      "seconds": 52.171973
+    },
+    "http-404": {
+      "outcome": "correct",
+      "fallback": true,
+      "agent_status": "completed",
+      "agent_ms": 22650.46,
+      "handoff_ms": 193.3,
+      "trace": [
+        "get",
+        "agent",
+        "agent",
+        "agent",
+        "agent"
+      ],
+      "counts": {
+        "requests": 1,
+        "documents": 1,
+        "calls": 4,
+        "tokens": 14415,
+        "python_actions": 3,
+        "tool_errors": 2,
+        "observations": 1
+      },
+      "seconds": 35.605152
+    },
+    "company-1": {
+      "outcome": "correct",
+      "fallback": true,
+      "agent_status": "completed",
+      "agent_ms": 21123.59,
+      "handoff_ms": 442.3,
+      "trace": [
+        "get",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent"
+      ],
+      "counts": {
+        "requests": 1,
+        "documents": 1,
+        "calls": 5,
+        "tokens": 17292,
+        "python_actions": 4,
+        "tool_errors": 1,
+        "observations": 3
+      },
+      "seconds": 34.25521
+    },
+    "company-2": {
+      "outcome": "correct",
+      "fallback": true,
+      "agent_status": "completed",
+      "agent_ms": 40001.06,
+      "handoff_ms": 335.23,
+      "trace": [
+        "get",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent"
+      ],
+      "counts": {
+        "requests": 1,
+        "documents": 1,
+        "calls": 8,
+        "tokens": 36395,
+        "python_actions": 7,
+        "observations": 4,
+        "tool_errors": 2
+      },
+      "seconds": 53.685774
+    },
+    "news-1": {
+      "outcome": "correct",
+      "fallback": true,
+      "agent_status": "completed",
+      "agent_ms": 24411.22,
+      "handoff_ms": 764.63,
+      "trace": [
+        "get",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent"
+      ],
+      "counts": {
+        "requests": 1,
+        "documents": 1,
+        "calls": 5,
+        "tokens": 36091,
+        "python_actions": 4,
+        "observations": 3,
+        "tool_errors": 1
+      },
+      "seconds": 37.979233
+    },
+    "news-2": {
+      "outcome": "wrong",
+      "fallback": true,
+      "agent_status": "completed",
+      "agent_ms": 34714.97,
+      "handoff_ms": 716.83,
+      "trace": [
+        "get",
+        "agent",
+        "agent",
+        "agent",
+        "agent",
+        "agent"
+      ],
+      "counts": {
+        "requests": 1,
+        "documents": 1,
+        "calls": 5,
+        "tokens": 28353,
+        "python_actions": 4,
+        "tool_errors": 1,
+        "observations": 3
+      },
+      "seconds": 48.473558
+    }
+  }
+}
