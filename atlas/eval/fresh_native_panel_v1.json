@@ -1,0 +1,266 @@
+{
+  "panel_id": "fresh_native_panel_v1",
+  "created_utc": "2026-12-14",
+  "description": "Preregistered, frozen real-world public lookup panel across 14 unseen domains (zero overlap with dev6: docs.python.org, w3schools.com, news.ycombinator.com). Constructed via static HTTP-only probe prior to any native_lookup or Chromium execution.",
+  "tasks": [
+    {
+      "id": "iana-http-201",
+      "domain": "www.iana.org",
+      "url": "https://www.iana.org/assignments/http-status-codes",
+      "kind": "html_table",
+      "key": "Value",
+      "value": "201",
+      "field": "Description",
+      "expect_abstain": false
+    },
+    {
+      "id": "iana-http-418",
+      "domain": "www.iana.org",
+      "url": "https://www.iana.org/assignments/http-status-codes",
+      "kind": "html_table",
+      "key": "Value",
+      "value": "418",
+      "field": "Description",
+      "expect_abstain": false
+    },
+    {
+      "id": "pg-smallint",
+      "domain": "www.postgresql.org",
+      "url": "https://www.postgresql.org/docs/current/datatype-numeric.html",
+      "kind": "html_table",
+      "key": "Name",
+      "value": "smallint",
+      "field": "Storage Size",
+      "expect_abstain": false
+    },
+    {
+      "id": "pg-integer",
+      "domain": "www.postgresql.org",
+      "url": "https://www.postgresql.org/docs/current/datatype-numeric.html",
+      "kind": "html_table",
+      "key": "Name",
+      "value": "integer",
+      "field": "Storage Size",
+      "expect_abstain": false
+    },
+    {
+      "id": "sqlite-rule1",
+      "domain": "www.sqlite.org",
+      "url": "https://www.sqlite.org/datatype3.html",
+      "kind": "html_table",
+      "key": "Rule Used To Determine Affinity",
+      "value": "1",
+      "field": "Resulting Affinity",
+      "expect_abstain": false
+    },
+    {
+      "id": "rust-16bit",
+      "domain": "doc.rust-lang.org",
+      "url": "https://doc.rust-lang.org/book/ch03-02-data-types.html",
+      "kind": "html_table",
+      "key": "Length",
+      "value": "16-bit",
+      "field": "Unsigned",
+      "expect_abstain": false
+    },
+    {
+      "id": "rust-hex",
+      "domain": "doc.rust-lang.org",
+      "url": "https://doc.rust-lang.org/book/ch03-02-data-types.html",
+      "kind": "html_table",
+      "key": "Number literals",
+      "value": "Hex",
+      "field": "Example",
+      "expect_abstain": false
+    },
+    {
+      "id": "numpy-int8",
+      "domain": "numpy.org",
+      "url": "https://numpy.org/doc/stable/user/basics.types.html",
+      "kind": "html_table",
+      "key": "Canonical Python API name",
+      "value": "numpy.int8",
+      "field": "Actual C type",
+      "expect_abstain": false
+    },
+    {
+      "id": "mdn-method-get",
+      "domain": "developer.mozilla.org",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Methods",
+      "kind": "html_table",
+      "key": "Method",
+      "value": "GET",
+      "field": "Idempotent",
+      "expect_abstain": false
+    },
+    {
+      "id": "mdn-mime-aac",
+      "domain": "developer.mozilla.org",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types",
+      "kind": "html_table",
+      "key": "Extension",
+      "value": ".aac",
+      "field": "MIME Type",
+      "expect_abstain": false
+    },
+    {
+      "id": "mdn-mime-pdf",
+      "domain": "developer.mozilla.org",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types",
+      "kind": "html_table",
+      "key": "Extension",
+      "value": ".pdf",
+      "field": "MIME Type",
+      "expect_abstain": false
+    },
+    {
+      "id": "wiki-si-s",
+      "domain": "en.wikipedia.org",
+      "url": "https://en.wikipedia.org/wiki/SI_base_unit",
+      "kind": "html_table",
+      "key": "Symbol",
+      "value": "s",
+      "field": "Base quantity",
+      "expect_abstain": false
+    },
+    {
+      "id": "wiki-iso3166-ad",
+      "domain": "en.wikipedia.org",
+      "url": "https://en.wikipedia.org/wiki/ISO_3166-1_alpha-2",
+      "kind": "html_table",
+      "key": "Code",
+      "value": "AD",
+      "field": "ccTLD",
+      "expect_abstain": false
+    },
+    {
+      "id": "w3c-color-d65",
+      "domain": "www.w3.org",
+      "url": "https://www.w3.org/TR/css-color-4/",
+      "kind": "html_table",
+      "key": "Name",
+      "value": "D65",
+      "field": "CCT",
+      "expect_abstain": false
+    },
+    {
+      "id": "w3c-values-orphans",
+      "domain": "www.w3.org",
+      "url": "https://www.w3.org/TR/css-values-4/",
+      "kind": "html_table",
+      "key": "Property",
+      "value": "orphans",
+      "field": "Example value",
+      "expect_abstain": false
+    },
+    {
+      "id": "kernel-sysrq-b",
+      "domain": "www.kernel.org",
+      "url": "https://www.kernel.org/doc/html/latest/admin-guide/sysrq.html",
+      "kind": "html_table",
+      "key": "Command",
+      "value": "b",
+      "field": "Function",
+      "expect_abstain": false
+    },
+    {
+      "id": "pandas-sum",
+      "domain": "pandas.pydata.org",
+      "url": "https://pandas.pydata.org/docs/user_guide/basics.html",
+      "kind": "html_table",
+      "key": "Function",
+      "value": "sum",
+      "field": "Description",
+      "expect_abstain": false
+    },
+    {
+      "id": "pandas-ffill",
+      "domain": "pandas.pydata.org",
+      "url": "https://pandas.pydata.org/docs/user_guide/basics.html",
+      "kind": "html_table",
+      "key": "Method",
+      "value": "ffill",
+      "field": "Action",
+      "expect_abstain": false
+    },
+    {
+      "id": "sqla-bigint",
+      "domain": "docs.sqlalchemy.org",
+      "url": "https://docs.sqlalchemy.org/en/20/core/type_basics.html",
+      "kind": "html_table",
+      "key": "Object Name",
+      "value": "BigInteger",
+      "field": "Description",
+      "expect_abstain": false
+    },
+    {
+      "id": "cppref-char8",
+      "domain": "en.cppreference.com",
+      "url": "https://en.cppreference.com/cpp/language/types",
+      "kind": "html_table",
+      "key": "Feature-test macro",
+      "value": "__cpp_char8_t",
+      "field": "Value",
+      "expect_abstain": false
+    },
+    {
+      "id": "lobsters-rank1",
+      "domain": "lobste.rs",
+      "url": "https://lobste.rs/",
+      "kind": "ranked_list",
+      "key": "Rank",
+      "value": "1",
+      "field": "Title",
+      "allow_volatile_one_shot": true,
+      "expect_abstain": false
+    },
+    {
+      "id": "ctrl-missing-key",
+      "domain": "www.iana.org",
+      "url": "https://www.iana.org/assignments/http-status-codes",
+      "kind": "control_missing_key",
+      "key": "Value",
+      "value": "999",
+      "field": "Description",
+      "expect_abstain": true
+    },
+    {
+      "id": "ctrl-ambig-iso4217",
+      "domain": "en.wikipedia.org",
+      "url": "https://en.wikipedia.org/wiki/ISO_4217",
+      "kind": "control_ambiguous_tables",
+      "key": "Code",
+      "value": "AED",
+      "field": "Currency",
+      "expect_abstain": true
+    },
+    {
+      "id": "ctrl-ambig-whatwg",
+      "domain": "html.spec.whatwg.org",
+      "url": "https://html.spec.whatwg.org/multipage/dom.html",
+      "kind": "control_ambiguous_tables",
+      "key": "Keyword",
+      "value": "yes",
+      "field": "State",
+      "expect_abstain": true
+    },
+    {
+      "id": "ctrl-ambig-wiki-si",
+      "domain": "en.wikipedia.org",
+      "url": "https://en.wikipedia.org/wiki/SI_base_unit",
+      "kind": "control_ambiguous_tables",
+      "key": "Symbol",
+      "value": "s",
+      "field": "Name",
+      "expect_abstain": true
+    },
+    {
+      "id": "ctrl-unsupported-agg",
+      "domain": "www.postgresql.org",
+      "url": "https://www.postgresql.org/docs/current/datatype-numeric.html",
+      "kind": "control_unsupported_query",
+      "raw_goal": "On https://www.postgresql.org/docs/current/datatype-numeric.html, what is the maximum \"Storage Size\" for Name = \"smallint\"?",
+      "expect_abstain": true
+    }
+  ]
+}

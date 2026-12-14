@@ -1,0 +1,1953 @@
+{
+  "suite": "fresh_v1",
+  "started_utc": "2026-12-14T16:24:36.327185+00:00",
+  "finished_utc": "2026-12-14T16:25:16.017618+00:00",
+  "manifest_sha256": "a408ce5a9c42a87737b865c1348a2eac6b82af4a94b8a1db1565ca039f1c67f0",
+  "strict_default_volatility": false,
+  "anti_cheat_invariants": {
+    "model_calls": 0,
+    "browser_use_fallbacks": 0,
+    "api_spend_usd": 0.0,
+    "abstentions_count_as_failure": true,
+    "graded_on_exact_captured_response": true
+  },
+  "summary": {
+    "total_tasks": 26,
+    "positive_total": 21,
+    "positive_correct": 10,
+    "positive_wrong": 0,
+    "positive_unverified": 0,
+    "positive_abstained": 11,
+    "positive_runtime_error": 0,
+    "native_accuracy": 0.4762,
+    "wrong_rate": 0.0,
+    "abstain_rate": 0.5238,
+    "distinct_positive_domains": 13,
+    "macro_domain_accuracy": 0.4615,
+    "per_domain_accuracy": {
+      "developer.mozilla.org": 1.0,
+      "doc.rust-lang.org": 1.0,
+      "docs.sqlalchemy.org": 0.0,
+      "en.cppreference.com": 0.0,
+      "en.wikipedia.org": 0.0,
+      "lobste.rs": 0.0,
+      "numpy.org": 1.0,
+      "pandas.pydata.org": 1.0,
+      "www.iana.org": 0.0,
+      "www.kernel.org": 1.0,
+      "www.postgresql.org": 0.0,
+      "www.sqlite.org": 1.0,
+      "www.w3.org": 0.0
+    },
+    "control_total": 5,
+    "control_abstained_ok": 5,
+    "control_false_positives": 0,
+    "control_runtime_error": 0,
+    "wall_time_ms": {
+      "mean": 1491.44,
+      "median": 923.79,
+      "p90": 1904.31,
+      "min": 0.41,
+      "max": 8676.54
+    }
+  },
+  "records": [
+    {
+      "id": "iana-http-201",
+      "domain": "www.iana.org",
+      "url": "https://www.iana.org/assignments/http-status-codes",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.iana.org/assignments/http-status-codes, what is the \"Description\" for \"Value\" = \"201\"?",
+      "outcome": "abstained",
+      "audit_note": "stale_or_superseded_context",
+      "status": "abstained",
+      "answer": null,
+      "reason": "stale_or_superseded_context",
+      "host_elapsed_ms": 1532.52,
+      "document_sha256": "247b7f78b34be81ea9a0d50965b62380c14d245c676638d5336c5955d1d0b33a",
+      "binding": null,
+      "trace": {
+        "url": "https://www.iana.org/assignments/http-status-codes",
+        "final_url": "https://www.iana.org/assignments/http-status-codes",
+        "http_status": 200,
+        "document_bytes": 14981,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 1,
+        "stylesheets_loaded": 1,
+        "stylesheets_failed": 0,
+        "candidate_tables": 2,
+        "matching_tables": 1,
+        "elapsed_ms": 1525.57,
+        "error_category": null,
+        "rejection_reason": "stale_or_superseded_context"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://www.iana.org/static/css/iana_website.68dd615b61e5.css",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "iana-http-418",
+      "domain": "www.iana.org",
+      "url": "https://www.iana.org/assignments/http-status-codes",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.iana.org/assignments/http-status-codes, what is the \"Description\" for \"Value\" = \"418\"?",
+      "outcome": "abstained",
+      "audit_note": "stale_or_superseded_context",
+      "status": "abstained",
+      "answer": null,
+      "reason": "stale_or_superseded_context",
+      "host_elapsed_ms": 595.03,
+      "document_sha256": "247b7f78b34be81ea9a0d50965b62380c14d245c676638d5336c5955d1d0b33a",
+      "binding": null,
+      "trace": {
+        "url": "https://www.iana.org/assignments/http-status-codes",
+        "final_url": "https://www.iana.org/assignments/http-status-codes",
+        "http_status": 200,
+        "document_bytes": 14981,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 1,
+        "stylesheets_loaded": 1,
+        "stylesheets_failed": 0,
+        "candidate_tables": 2,
+        "matching_tables": 1,
+        "elapsed_ms": 589.34,
+        "error_category": null,
+        "rejection_reason": "stale_or_superseded_context"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://www.iana.org/static/css/iana_website.68dd615b61e5.css",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "pg-smallint",
+      "domain": "www.postgresql.org",
+      "url": "https://www.postgresql.org/docs/current/datatype-numeric.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.postgresql.org/docs/current/datatype-numeric.html, what is the \"Storage Size\" for \"Name\" = \"smallint\"?",
+      "outcome": "abstained",
+      "audit_note": "personalized_page",
+      "status": "abstained",
+      "answer": null,
+      "reason": "personalized_page",
+      "host_elapsed_ms": 853.21,
+      "document_sha256": "e9740c1a04372d16aa9c007cb9a586db8ea668e1850daa9c826fe2742806f794",
+      "binding": null,
+      "trace": {
+        "url": "https://www.postgresql.org/docs/current/datatype-numeric.html",
+        "final_url": "https://www.postgresql.org/docs/current/datatype-numeric.html",
+        "http_status": 200,
+        "document_bytes": 41321,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 5,
+        "stylesheets_loaded": 5,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 847.97,
+        "error_category": null,
+        "rejection_reason": "personalized_page"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://www.postgresql.org/media/css/fontawesome.css?5bdfcdac",
+          "status": 200
+        },
+        {
+          "url": "https://www.postgresql.org/media/css/bootstrap-4.4.1.min.css",
+          "status": 200
+        },
+        {
+          "url": "https://www.postgresql.org/dyncss/base.css?5bdfcdac",
+          "status": 200
+        },
+        {
+          "url": "https://www.postgresql.org/media/css/open-sans-woff.css",
+          "status": 200
+        },
+        {
+          "url": "https://www.postgresql.org/media/css/open-sans-woff2.css",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "pg-integer",
+      "domain": "www.postgresql.org",
+      "url": "https://www.postgresql.org/docs/current/datatype-numeric.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.postgresql.org/docs/current/datatype-numeric.html, what is the \"Storage Size\" for \"Name\" = \"integer\"?",
+      "outcome": "abstained",
+      "audit_note": "personalized_page",
+      "status": "abstained",
+      "answer": null,
+      "reason": "personalized_page",
+      "host_elapsed_ms": 720.67,
+      "document_sha256": "e9740c1a04372d16aa9c007cb9a586db8ea668e1850daa9c826fe2742806f794",
+      "binding": null,
+      "trace": {
+        "url": "https://www.postgresql.org/docs/current/datatype-numeric.html",
+        "final_url": "https://www.postgresql.org/docs/current/datatype-numeric.html",
+        "http_status": 200,
+        "document_bytes": 41321,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 5,
+        "stylesheets_loaded": 5,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 715.17,
+        "error_category": null,
+        "rejection_reason": "personalized_page"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://www.postgresql.org/media/css/fontawesome.css?5bdfcdac",
+          "status": 200
+        },
+        {
+          "url": "https://www.postgresql.org/media/css/bootstrap-4.4.1.min.css",
+          "status": 200
+        },
+        {
+          "url": "https://www.postgresql.org/dyncss/base.css?5bdfcdac",
+          "status": 200
+        },
+        {
+          "url": "https://www.postgresql.org/media/css/open-sans-woff.css",
+          "status": 200
+        },
+        {
+          "url": "https://www.postgresql.org/media/css/open-sans-woff2.css",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "sqlite-rule1",
+      "domain": "www.sqlite.org",
+      "url": "https://www.sqlite.org/datatype3.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.sqlite.org/datatype3.html, what is the \"Resulting Affinity\" for \"Rule Used To Determine Affinity\" = \"1\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "INTEGER",
+      "reason": null,
+      "host_elapsed_ms": 1358.41,
+      "document_sha256": "02f009fab6d9e8343213ef8565cd69812b1edfbd7cb42659282525aade63a90e",
+      "binding": {
+        "url": "https://www.sqlite.org/datatype3.html",
+        "structure": "html_table",
+        "headers": [
+          "Example Typenames From The CREATE TABLE Statement or CAST Expression",
+          "Resulting Affinity",
+          "Rule Used To Determine Affinity"
+        ],
+        "key_column": 2,
+        "field_column": 1,
+        "row_index": 0,
+        "key_label": "Rule Used To Determine Affinity",
+        "key_value": "1",
+        "field_label": "Resulting Affinity",
+        "answer": "INTEGER",
+        "route_volatility": "medium",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797265481.382245
+      },
+      "trace": {
+        "url": "https://www.sqlite.org/datatype3.html",
+        "final_url": "https://www.sqlite.org/datatype3.html",
+        "http_status": 200,
+        "document_bytes": 40086,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 1,
+        "stylesheets_loaded": 1,
+        "stylesheets_failed": 0,
+        "candidate_tables": 1,
+        "matching_tables": 1,
+        "elapsed_ms": 1353.27,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "headers": [
+          "Example Typenames From The CREATE TABLE Statement or CAST Expression",
+          "Resulting Affinity",
+          "Rule Used To Determine Affinity"
+        ],
+        "key_col": 2,
+        "field_col": 1,
+        "row_index": 0,
+        "answer": "INTEGER"
+      },
+      "stylesheets": [
+        {
+          "url": "https://www.sqlite.org/sqlite.css",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "rust-16bit",
+      "domain": "doc.rust-lang.org",
+      "url": "https://doc.rust-lang.org/book/ch03-02-data-types.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://doc.rust-lang.org/book/ch03-02-data-types.html, what is the \"Unsigned\" for \"Length\" = \"16-bit\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "u16",
+      "reason": null,
+      "host_elapsed_ms": 1203.03,
+      "document_sha256": "0fbe2bf88d8cf03446ddbcf956097b0e41c34def9e3c990b960b254438da22ea",
+      "binding": {
+        "url": "https://doc.rust-lang.org/book/ch03-02-data-types.html",
+        "structure": "html_table",
+        "headers": [
+          "Length",
+          "Signed",
+          "Unsigned"
+        ],
+        "key_column": 0,
+        "field_column": 2,
+        "row_index": 1,
+        "key_label": "Length",
+        "key_value": "16-bit",
+        "field_label": "Unsigned",
+        "answer": "u16",
+        "route_volatility": "medium",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797265482.5968096
+      },
+      "trace": {
+        "url": "https://doc.rust-lang.org/book/ch03-02-data-types.html",
+        "final_url": "https://doc.rust-lang.org/book/ch03-02-data-types.html",
+        "http_status": 200,
+        "document_bytes": 44699,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 12,
+        "stylesheets_loaded": 12,
+        "stylesheets_failed": 0,
+        "candidate_tables": 2,
+        "matching_tables": 1,
+        "elapsed_ms": 1198.01,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "headers": [
+          "Length",
+          "Signed",
+          "Unsigned"
+        ],
+        "key_col": 0,
+        "field_col": 2,
+        "row_index": 1,
+        "answer": "u16"
+      },
+      "stylesheets": [
+        {
+          "url": "https://doc.rust-lang.org/book/css/variables-8adf115d.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/css/general-e96d0476.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/css/chrome-d279d366.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/fonts/fonts-9644e21d.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/highlight-493f70e1.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/tomorrow-night-4c0ae647.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/ayu-highlight-3fdfc3ac.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/ferris-d33b75bf.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/theme/2018-edition-4e126c62.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/theme/semantic-notes-9b5766c0.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/theme/listing-cab26221.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/css/print-9e4910d8.css",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "rust-hex",
+      "domain": "doc.rust-lang.org",
+      "url": "https://doc.rust-lang.org/book/ch03-02-data-types.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://doc.rust-lang.org/book/ch03-02-data-types.html, what is the \"Example\" for \"Number literals\" = \"Hex\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "0xff",
+      "reason": null,
+      "host_elapsed_ms": 1106.75,
+      "document_sha256": "0fbe2bf88d8cf03446ddbcf956097b0e41c34def9e3c990b960b254438da22ea",
+      "binding": {
+        "url": "https://doc.rust-lang.org/book/ch03-02-data-types.html",
+        "structure": "html_table",
+        "headers": [
+          "Number literals",
+          "Example"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 1,
+        "key_label": "Number literals",
+        "key_value": "Hex",
+        "field_label": "Example",
+        "answer": "0xff",
+        "route_volatility": "medium",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797265483.718032
+      },
+      "trace": {
+        "url": "https://doc.rust-lang.org/book/ch03-02-data-types.html",
+        "final_url": "https://doc.rust-lang.org/book/ch03-02-data-types.html",
+        "http_status": 200,
+        "document_bytes": 44699,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 12,
+        "stylesheets_loaded": 12,
+        "stylesheets_failed": 0,
+        "candidate_tables": 2,
+        "matching_tables": 1,
+        "elapsed_ms": 1101.24,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "headers": [
+          "Number literals",
+          "Example"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 1,
+        "answer": "0xff"
+      },
+      "stylesheets": [
+        {
+          "url": "https://doc.rust-lang.org/book/css/variables-8adf115d.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/css/general-e96d0476.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/css/chrome-d279d366.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/fonts/fonts-9644e21d.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/highlight-493f70e1.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/tomorrow-night-4c0ae647.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/ayu-highlight-3fdfc3ac.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/ferris-d33b75bf.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/theme/2018-edition-4e126c62.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/theme/semantic-notes-9b5766c0.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/theme/listing-cab26221.css",
+          "status": 200
+        },
+        {
+          "url": "https://doc.rust-lang.org/book/css/print-9e4910d8.css",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "numpy-int8",
+      "domain": "numpy.org",
+      "url": "https://numpy.org/doc/stable/user/basics.types.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://numpy.org/doc/stable/user/basics.types.html, what is the \"Actual C type\" for \"Canonical Python API name\" = \"numpy.int8\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "signed char",
+      "reason": null,
+      "host_elapsed_ms": 1467.93,
+      "document_sha256": "3fbadf44d8481ac1d533f4f4b970e8cfd2bfee7224072dbb38d2d2b74fbd388d",
+      "binding": {
+        "url": "https://numpy.org/doc/stable/user/basics.types.html",
+        "structure": "html_table",
+        "headers": [
+          "Canonical Python API name",
+          "Python API \u201cC-like\u201d name",
+          "Actual C type",
+          "Description"
+        ],
+        "key_column": 0,
+        "field_column": 2,
+        "row_index": 1,
+        "key_label": "Canonical Python API name",
+        "key_value": "numpy.int8",
+        "field_label": "Actual C type",
+        "answer": "signed char",
+        "route_volatility": "medium",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797265485.1955252
+      },
+      "trace": {
+        "url": "https://numpy.org/doc/stable/user/basics.types.html",
+        "final_url": "https://numpy.org/doc/stable/user/basics.types.html",
+        "http_status": 200,
+        "document_bytes": 74231,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 12,
+        "stylesheets_loaded": 12,
+        "stylesheets_failed": 0,
+        "candidate_tables": 1,
+        "matching_tables": 1,
+        "elapsed_ms": 1457.86,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "headers": [
+          "Canonical Python API name",
+          "Python API \u201cC-like\u201d name",
+          "Actual C type",
+          "Description"
+        ],
+        "key_col": 0,
+        "field_col": 2,
+        "row_index": 1,
+        "answer": "signed char"
+      },
+      "stylesheets": [
+        {
+          "url": "https://numpy.org/doc/stable/_static/styles/theme.css?digest=55c26ed414f5f8a31ebb",
+          "status": 200
+        },
+        {
+          "url": "https://numpy.org/doc/stable/_static/styles/pydata-sphinx-theme.css?digest=55c26ed414f5f8a31ebb",
+          "status": 200
+        },
+        {
+          "url": "https://numpy.org/doc/stable/_static/jupyterlite_sphinx.css?v=8ee2c72c",
+          "status": 200
+        },
+        {
+          "url": "https://numpy.org/doc/stable/_static/pygments.css?v=8f2a1f02",
+          "status": 200
+        },
+        {
+          "url": "https://numpy.org/doc/stable/_static/graphviz.css?v=eafc0fe6",
+          "status": 200
+        },
+        {
+          "url": "https://numpy.org/doc/stable/_static/copybutton.css?v=76b2166b",
+          "status": 200
+        },
+        {
+          "url": "https://numpy.org/doc/stable/_static/sphinx-design.min.css?v=95c83b7e",
+          "status": 200
+        },
+        {
+          "url": "https://numpy.org/doc/stable/_static/numpy.css?v=7e165a8b",
+          "status": 200
+        },
+        {
+          "url": "https://numpy.org/doc/stable/_static/plot_directive.css",
+          "status": 200
+        },
+        {
+          "url": "https://numpy.org/doc/stable/_static/basic.css",
+          "status": 200
+        },
+        {
+          "url": "https://fonts.googleapis.com/css?family=Vibur",
+          "status": 200
+        },
+        {
+          "url": "https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;0,900;1,400;1,700;1,900&family=Open+Sans:ital,wght@0,400;0,600;1,400;1,600&display=swap",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "mdn-method-get",
+      "domain": "developer.mozilla.org",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Methods",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Methods, what is the \"Idempotent\" for \"Method\" = \"GET\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "Yes",
+      "reason": null,
+      "host_elapsed_ms": 994.37,
+      "document_sha256": "43d25219367a95ffa199f4c8e06dfd4eec43d223f7f6e02c3dda3ce1f19a68bc",
+      "binding": {
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Methods",
+        "structure": "html_table",
+        "headers": [
+          "Method",
+          "Safe",
+          "Idempotent",
+          "Cacheable"
+        ],
+        "key_column": 0,
+        "field_column": 2,
+        "row_index": 0,
+        "key_label": "Method",
+        "key_value": "GET",
+        "field_label": "Idempotent",
+        "answer": "Yes",
+        "route_volatility": "low",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797265486.2319329
+      },
+      "trace": {
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Methods",
+        "final_url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Methods",
+        "http_status": 200,
+        "document_bytes": 215373,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 17,
+        "stylesheets_loaded": 17,
+        "stylesheets_failed": 0,
+        "candidate_tables": 2,
+        "matching_tables": 1,
+        "elapsed_ms": 987.52,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "headers": [
+          "Method",
+          "Safe",
+          "Idempotent",
+          "Cacheable"
+        ],
+        "key_col": 0,
+        "field_col": 2,
+        "row_index": 0,
+        "answer": "Yes"
+      },
+      "stylesheets": [
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-global.11c9a1a9ee9d6692.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/270.c4deb27edf934078.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-reference-layout.632d2f3884f10ca3.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/9228.c46ef79d5582674d.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-content-section.352d0526fef383a2.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-heading-anchor.0eec5185ab9425b7.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-reference-toc.9b9bd019efd16b86.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-article-footer.81ae18c89fc527dc.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-left-sidebar.46e37af4d0b5c883.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-page-layout.5a4354f33e894319.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-a11y-menu.5796ee87cb69f93f.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-navigation.c3ebf384e65df345.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-logo.aea5ff6edf1b9cfb.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-menu.dda947eed04ea42d.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-breadcrumbs-bar.2d1bed1ab424b6b3.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-breadcrumbs.87eb742f4e711dc3.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-footer.66072dd619a4ef50.css",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "mdn-mime-aac",
+      "domain": "developer.mozilla.org",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types, what is the \"MIME Type\" for \"Extension\" = \".aac\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "audio/aac",
+      "reason": null,
+      "host_elapsed_ms": 1032.02,
+      "document_sha256": "20bfabb77dcdaeadcf9536f15e911e8ddc29659c5ef8186e6ff3557658e098b0",
+      "binding": {
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types",
+        "structure": "html_table",
+        "headers": [
+          "Extension",
+          "Kind of document",
+          "MIME Type"
+        ],
+        "key_column": 0,
+        "field_column": 2,
+        "row_index": 0,
+        "key_label": "Extension",
+        "key_value": ".aac",
+        "field_label": "MIME Type",
+        "answer": "audio/aac",
+        "route_volatility": "low",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797265487.319388
+      },
+      "trace": {
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types",
+        "final_url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types",
+        "http_status": 200,
+        "document_bytes": 218692,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 17,
+        "stylesheets_loaded": 17,
+        "stylesheets_failed": 0,
+        "candidate_tables": 1,
+        "matching_tables": 1,
+        "elapsed_ms": 1025.61,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "headers": [
+          "Extension",
+          "Kind of document",
+          "MIME Type"
+        ],
+        "key_col": 0,
+        "field_col": 2,
+        "row_index": 0,
+        "answer": "audio/aac"
+      },
+      "stylesheets": [
+        {
+          "url": "https://developer.mozilla.org/static/client/270.c4deb27edf934078.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-global.11c9a1a9ee9d6692.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-reference-layout.632d2f3884f10ca3.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/9228.c46ef79d5582674d.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-content-section.352d0526fef383a2.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-heading-anchor.0eec5185ab9425b7.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-reference-toc.9b9bd019efd16b86.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-left-sidebar.46e37af4d0b5c883.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-article-footer.81ae18c89fc527dc.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-page-layout.5a4354f33e894319.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-a11y-menu.5796ee87cb69f93f.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-navigation.c3ebf384e65df345.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-logo.aea5ff6edf1b9cfb.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-menu.dda947eed04ea42d.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-breadcrumbs-bar.2d1bed1ab424b6b3.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-breadcrumbs.87eb742f4e711dc3.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-footer.66072dd619a4ef50.css",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "mdn-mime-pdf",
+      "domain": "developer.mozilla.org",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types, what is the \"MIME Type\" for \"Extension\" = \".pdf\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "application/pdf",
+      "reason": null,
+      "host_elapsed_ms": 1140.78,
+      "document_sha256": "20bfabb77dcdaeadcf9536f15e911e8ddc29659c5ef8186e6ff3557658e098b0",
+      "binding": {
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types",
+        "structure": "html_table",
+        "headers": [
+          "Extension",
+          "Kind of document",
+          "MIME Type"
+        ],
+        "key_column": 0,
+        "field_column": 2,
+        "row_index": 46,
+        "key_label": "Extension",
+        "key_value": ".pdf",
+        "field_label": "MIME Type",
+        "answer": "application/pdf",
+        "route_volatility": "low",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797265488.5234113
+      },
+      "trace": {
+        "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types",
+        "final_url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/MIME_types/Common_types",
+        "http_status": 200,
+        "document_bytes": 218692,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 17,
+        "stylesheets_loaded": 17,
+        "stylesheets_failed": 0,
+        "candidate_tables": 1,
+        "matching_tables": 1,
+        "elapsed_ms": 1132.96,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "headers": [
+          "Extension",
+          "Kind of document",
+          "MIME Type"
+        ],
+        "key_col": 0,
+        "field_col": 2,
+        "row_index": 46,
+        "answer": "application/pdf"
+      },
+      "stylesheets": [
+        {
+          "url": "https://developer.mozilla.org/static/client/270.c4deb27edf934078.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-global.11c9a1a9ee9d6692.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-reference-layout.632d2f3884f10ca3.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/9228.c46ef79d5582674d.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-content-section.352d0526fef383a2.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-heading-anchor.0eec5185ab9425b7.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-reference-toc.9b9bd019efd16b86.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-article-footer.81ae18c89fc527dc.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-left-sidebar.46e37af4d0b5c883.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-page-layout.5a4354f33e894319.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-a11y-menu.5796ee87cb69f93f.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-navigation.c3ebf384e65df345.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-logo.aea5ff6edf1b9cfb.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-menu.dda947eed04ea42d.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-breadcrumbs-bar.2d1bed1ab424b6b3.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-breadcrumbs.87eb742f4e711dc3.css",
+          "status": 200
+        },
+        {
+          "url": "https://developer.mozilla.org/static/client/styles-footer.66072dd619a4ef50.css",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "wiki-si-s",
+      "domain": "en.wikipedia.org",
+      "url": "https://en.wikipedia.org/wiki/SI_base_unit",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://en.wikipedia.org/wiki/SI_base_unit, what is the \"Base quantity\" for \"Symbol\" = \"s\"?",
+      "outcome": "abstained",
+      "audit_note": "malformed_table_structure",
+      "status": "abstained",
+      "answer": null,
+      "reason": "malformed_table_structure",
+      "host_elapsed_ms": 799.66,
+      "document_sha256": "958fc7ebaebc428a180dfa660bf7b8aa42165db27d23af0922dc572af715916a",
+      "binding": null,
+      "trace": {
+        "url": "https://en.wikipedia.org/wiki/SI_base_unit",
+        "final_url": "https://en.wikipedia.org/wiki/SI_base_unit",
+        "http_status": 200,
+        "document_bytes": 179054,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 5,
+        "matching_tables": 1,
+        "elapsed_ms": 795.18,
+        "error_category": null,
+        "rejection_reason": "malformed_table_structure"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://en.wikipedia.org/w/load.php?lang=en&modules=ext.cite.parsoid.styles%7Cext.cite.styles%7Cext.math.styles%7Cext.readingLists.bookmark.icons%2Cstyles%7Cext.uls.interlanguage%7Cext.visualEditor.desktopArticleTarget.noscript%7Cext.wikimediaBadges%7Cext.wikimediaBadges.ulsV2%7Cext.wikimediamessages.styles%7Cjquery.makeCollapsible.styles%7Cjquery.tablesorter.styles%7Cskins.vector.icons%2Cstyles%7Cskins.vector.search.codex.styles%7Cwikibase.client.init&only=styles&skin=vector-2022",
+          "status": 200
+        },
+        {
+          "url": "https://en.wikipedia.org/w/load.php?lang=en&modules=site.styles&only=styles&skin=vector-2022",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "wiki-iso3166-ad",
+      "domain": "en.wikipedia.org",
+      "url": "https://en.wikipedia.org/wiki/ISO_3166-1_alpha-2",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://en.wikipedia.org/wiki/ISO_3166-1_alpha-2, what is the \"ccTLD\" for \"Code\" = \"AD\"?",
+      "outcome": "abstained",
+      "audit_note": "ambiguous_competing_table",
+      "status": "abstained",
+      "answer": null,
+      "reason": "ambiguous_competing_table",
+      "host_elapsed_ms": 682.82,
+      "document_sha256": "1affb3d348d396c1ca4be83e03d0909a35dea83f051dbec69739133321c65dc6",
+      "binding": null,
+      "trace": {
+        "url": "https://en.wikipedia.org/wiki/ISO_3166-1_alpha-2",
+        "final_url": "https://en.wikipedia.org/wiki/ISO_3166-1_alpha-2",
+        "http_status": 200,
+        "document_bytes": 1136533,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 13,
+        "matching_tables": 4,
+        "elapsed_ms": 677.0,
+        "error_category": null,
+        "rejection_reason": "ambiguous_competing_table"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://en.wikipedia.org/w/load.php?lang=en&modules=ext.cite.parsoid.styles%7Cext.cite.styles%7Cext.flaggedRevs.basic%7Cext.readingLists.bookmark.icons%2Cstyles%7Cext.uls.interlanguage%7Cext.visualEditor.desktopArticleTarget.noscript%7Cext.wikimediaBadges%7Cext.wikimediaBadges.ulsV2%7Cext.wikimediamessages.styles%7Cjquery.makeCollapsible.styles%7Cjquery.tablesorter.styles%7Cmediawiki.codex.messagebox.styles%7Cskins.vector.icons%2Cstyles%7Cskins.vector.search.codex.styles%7Cwikibase.client.init&only=styles&skin=vector-2022",
+          "status": 200
+        },
+        {
+          "url": "https://en.wikipedia.org/w/load.php?lang=en&modules=site.styles&only=styles&skin=vector-2022",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "w3c-color-d65",
+      "domain": "www.w3.org",
+      "url": "https://www.w3.org/TR/css-color-4/",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.w3.org/TR/css-color-4/, what is the \"CCT\" for \"Name\" = \"D65\"?",
+      "outcome": "abstained",
+      "audit_note": "personalized_page",
+      "status": "abstained",
+      "answer": null,
+      "reason": "personalized_page",
+      "host_elapsed_ms": 1118.9,
+      "document_sha256": "88108875a4ae288f165ed171be3523b939e5d376e56a4eb0923263aede5e2d31",
+      "binding": null,
+      "trace": {
+        "url": "https://www.w3.org/TR/css-color-4/",
+        "final_url": "https://www.w3.org/TR/css-color-4/",
+        "http_status": 200,
+        "document_bytes": 1294438,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 4,
+        "stylesheets_loaded": 4,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 1113.22,
+        "error_category": null,
+        "rejection_reason": "personalized_page"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://www.w3.org/StyleSheets/TR/2021/dark.css",
+          "status": 200
+        },
+        {
+          "url": "https://www.w3.org/TR/css-color-4/style.css",
+          "status": 200
+        },
+        {
+          "url": "https://www.w3.org/StyleSheets/TR/2021/W3C-CRD",
+          "status": 200
+        },
+        {
+          "url": "https://www.w3.org/StyleSheets/TR/2021/base.css",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "w3c-values-orphans",
+      "domain": "www.w3.org",
+      "url": "https://www.w3.org/TR/css-values-4/",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.w3.org/TR/css-values-4/, what is the \"Example value\" for \"Property\" = \"orphans\"?",
+      "outcome": "abstained",
+      "audit_note": "personalized_page",
+      "status": "abstained",
+      "answer": null,
+      "reason": "personalized_page",
+      "host_elapsed_ms": 755.92,
+      "document_sha256": "7b6b68c34d00d7f6945e66e4e2efa913266299f597d5825393cae85dac1cc78c",
+      "binding": null,
+      "trace": {
+        "url": "https://www.w3.org/TR/css-values-4/",
+        "final_url": "https://www.w3.org/TR/css-values-4/",
+        "http_status": 200,
+        "document_bytes": 823488,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 749.97,
+        "error_category": null,
+        "rejection_reason": "personalized_page"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://www.w3.org/StyleSheets/TR/2021/W3C-WD",
+          "status": 200
+        },
+        {
+          "url": "https://www.w3.org/StyleSheets/TR/2021/base.css",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "kernel-sysrq-b",
+      "domain": "www.kernel.org",
+      "url": "https://www.kernel.org/doc/html/latest/admin-guide/sysrq.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.kernel.org/doc/html/latest/admin-guide/sysrq.html, what is the \"Function\" for \"Command\" = \"b\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "Will immediately reboot the system without syncing or unmounting your disks.",
+      "reason": null,
+      "host_elapsed_ms": 783.4,
+      "document_sha256": "c9cbf518357bee624781e62a1c340822d950c6c47915d988c769e465f4fdba0b",
+      "binding": {
+        "url": "https://www.kernel.org/doc/html/latest/admin-guide/sysrq.html",
+        "structure": "html_table",
+        "headers": [
+          "Command",
+          "Function"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 0,
+        "key_label": "Command",
+        "key_value": "b",
+        "field_label": "Function",
+        "answer": "Will immediately reboot the system without syncing or unmounting your disks.",
+        "route_volatility": "medium",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797265492.731856
+      },
+      "trace": {
+        "url": "https://www.kernel.org/doc/html/latest/admin-guide/sysrq.html",
+        "final_url": "https://www.kernel.org/doc/html/latest/admin-guide/sysrq.html",
+        "http_status": 200,
+        "document_bytes": 34564,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 4,
+        "stylesheets_loaded": 4,
+        "stylesheets_failed": 0,
+        "candidate_tables": 1,
+        "matching_tables": 1,
+        "elapsed_ms": 779.72,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "headers": [
+          "Command",
+          "Function"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 0,
+        "answer": "Will immediately reboot the system without syncing or unmounting your disks."
+      },
+      "stylesheets": [
+        {
+          "url": "https://www.kernel.org/doc/html/latest/_static/pygments.css",
+          "status": 200
+        },
+        {
+          "url": "https://www.kernel.org/doc/html/latest/_static/alabaster.css",
+          "status": 200
+        },
+        {
+          "url": "https://www.kernel.org/doc/html/latest/_static/custom.css",
+          "status": 200
+        },
+        {
+          "url": "https://www.kernel.org/doc/html/latest/_static/basic.css",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "pandas-sum",
+      "domain": "pandas.pydata.org",
+      "url": "https://pandas.pydata.org/docs/user_guide/basics.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://pandas.pydata.org/docs/user_guide/basics.html, what is the \"Description\" for \"Function\" = \"sum\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "Sum of values",
+      "reason": null,
+      "host_elapsed_ms": 8676.54,
+      "document_sha256": "4e183d8e0d9490c7d26e96eed86d4bcb356472263ac828f380f4ad4f0b2ddb0e",
+      "binding": {
+        "url": "https://pandas.pydata.org/docs/user_guide/basics.html",
+        "structure": "html_table",
+        "headers": [
+          "Function",
+          "Description"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 1,
+        "key_label": "Function",
+        "key_value": "sum",
+        "field_label": "Description",
+        "answer": "Sum of values",
+        "route_volatility": "low",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797265501.4261377
+      },
+      "trace": {
+        "url": "https://pandas.pydata.org/docs/user_guide/basics.html",
+        "final_url": "https://pandas.pydata.org/docs/user_guide/basics.html",
+        "http_status": 200,
+        "document_bytes": 447783,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 9,
+        "stylesheets_loaded": 9,
+        "stylesheets_failed": 0,
+        "candidate_tables": 3,
+        "matching_tables": 1,
+        "elapsed_ms": 8670.96,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "headers": [
+          "Function",
+          "Description"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 1,
+        "answer": "Sum of values"
+      },
+      "stylesheets": [
+        {
+          "url": "https://pandas.pydata.org/docs/_static/pygments.css?v=03e43079",
+          "status": 200
+        },
+        {
+          "url": "https://pandas.pydata.org/docs/_static/sphinx-design.min.css?v=95c83b7e",
+          "status": 200
+        },
+        {
+          "url": "https://pandas.pydata.org/docs/_static/copybutton.css?v=76b2166b",
+          "status": 200
+        },
+        {
+          "url": "https://pandas.pydata.org/docs/_static/css/getting_started.css?v=1445d9b0",
+          "status": 200
+        },
+        {
+          "url": "https://pandas.pydata.org/docs/_static/css/pandas.css?v=4ee16f2b",
+          "status": 200
+        },
+        {
+          "url": "https://pandas.pydata.org/docs/_static/styles/theme.css?digest=90905a2f556bf617f1a9",
+          "status": 200
+        },
+        {
+          "url": "https://pandas.pydata.org/docs/_static/styles/pydata-sphinx-theme.css?digest=90905a2f556bf617f1a9",
+          "status": 200
+        },
+        {
+          "url": "https://pandas.pydata.org/docs/_static/plot_directive.css",
+          "status": 200
+        },
+        {
+          "url": "https://pandas.pydata.org/docs/_static/basic.css",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "pandas-ffill",
+      "domain": "pandas.pydata.org",
+      "url": "https://pandas.pydata.org/docs/user_guide/basics.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://pandas.pydata.org/docs/user_guide/basics.html, what is the \"Action\" for \"Method\" = \"ffill\"?",
+      "outcome": "correct",
+      "audit_note": null,
+      "status": "answer",
+      "answer": "Fill values forward",
+      "reason": null,
+      "host_elapsed_ms": 7567.14,
+      "document_sha256": "4e183d8e0d9490c7d26e96eed86d4bcb356472263ac828f380f4ad4f0b2ddb0e",
+      "binding": {
+        "url": "https://pandas.pydata.org/docs/user_guide/basics.html",
+        "structure": "html_table",
+        "headers": [
+          "Method",
+          "Action"
+        ],
+        "key_column": 0,
+        "field_column": 1,
+        "row_index": 0,
+        "key_label": "Method",
+        "key_value": "ffill",
+        "field_label": "Action",
+        "answer": "Fill values forward",
+        "route_volatility": "low",
+        "reusable": true,
+        "ax_verified": true,
+        "visibility_verified": true,
+        "stability_verified": true,
+        "captured_at": 1797265509.2971122
+      },
+      "trace": {
+        "url": "https://pandas.pydata.org/docs/user_guide/basics.html",
+        "final_url": "https://pandas.pydata.org/docs/user_guide/basics.html",
+        "http_status": 200,
+        "document_bytes": 447783,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 9,
+        "stylesheets_loaded": 9,
+        "stylesheets_failed": 0,
+        "candidate_tables": 3,
+        "matching_tables": 1,
+        "elapsed_ms": 7562.24,
+        "error_category": null,
+        "rejection_reason": null
+      },
+      "independent_reference": {
+        "headers": [
+          "Method",
+          "Action"
+        ],
+        "key_col": 0,
+        "field_col": 1,
+        "row_index": 0,
+        "answer": "Fill values forward"
+      },
+      "stylesheets": [
+        {
+          "url": "https://pandas.pydata.org/docs/_static/pygments.css?v=03e43079",
+          "status": 200
+        },
+        {
+          "url": "https://pandas.pydata.org/docs/_static/css/getting_started.css?v=1445d9b0",
+          "status": 200
+        },
+        {
+          "url": "https://pandas.pydata.org/docs/_static/sphinx-design.min.css?v=95c83b7e",
+          "status": 200
+        },
+        {
+          "url": "https://pandas.pydata.org/docs/_static/plot_directive.css",
+          "status": 200
+        },
+        {
+          "url": "https://pandas.pydata.org/docs/_static/styles/theme.css?digest=90905a2f556bf617f1a9",
+          "status": 200
+        },
+        {
+          "url": "https://pandas.pydata.org/docs/_static/styles/pydata-sphinx-theme.css?digest=90905a2f556bf617f1a9",
+          "status": 200
+        },
+        {
+          "url": "https://pandas.pydata.org/docs/_static/copybutton.css?v=76b2166b",
+          "status": 200
+        },
+        {
+          "url": "https://pandas.pydata.org/docs/_static/css/pandas.css?v=4ee16f2b",
+          "status": 200
+        },
+        {
+          "url": "https://pandas.pydata.org/docs/_static/basic.css",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "sqla-bigint",
+      "domain": "docs.sqlalchemy.org",
+      "url": "https://docs.sqlalchemy.org/en/20/core/type_basics.html",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://docs.sqlalchemy.org/en/20/core/type_basics.html, what is the \"Description\" for \"Object Name\" = \"BigInteger\"?",
+      "outcome": "abstained",
+      "audit_note": "ambiguous_competing_table",
+      "status": "abstained",
+      "answer": null,
+      "reason": "ambiguous_competing_table",
+      "host_elapsed_ms": 1345.78,
+      "document_sha256": "b954d8e4f08f7871d9c6eeccfade01a07a58f2560fdefe3d866c2573871f381e",
+      "binding": null,
+      "trace": {
+        "url": "https://docs.sqlalchemy.org/en/20/core/type_basics.html",
+        "final_url": "https://docs.sqlalchemy.org/en/20/core/type_basics.html",
+        "http_status": 200,
+        "document_bytes": 624588,
+        "route_volatility": "low",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 12,
+        "stylesheets_loaded": 12,
+        "stylesheets_failed": 0,
+        "candidate_tables": 35,
+        "matching_tables": 2,
+        "elapsed_ms": 1341.36,
+        "error_category": null,
+        "rejection_reason": "ambiguous_competing_table"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://www.sqlalchemy.org/css/site.css",
+          "status": 200
+        },
+        {
+          "url": "https://fonts.googleapis.com/css?family=Lato:400,700|Roboto+Slab:400,700",
+          "status": 200
+        },
+        {
+          "url": "https://www.sqlalchemy.org/css/bootstrap.min.css",
+          "status": 200
+        },
+        {
+          "url": "https://fonts.googleapis.com/css?family=Source+Sans+Pro:400,600,400italic",
+          "status": 200
+        },
+        {
+          "url": "https://docs.sqlalchemy.org/en/20/_static/sphinx_paramlinks.css",
+          "status": 200
+        },
+        {
+          "url": "https://docs.sqlalchemy.org/en/20/_static/docs.css",
+          "status": 200
+        },
+        {
+          "url": "https://docs.sqlalchemy.org/en/20/_static/changelog.css",
+          "status": 200
+        },
+        {
+          "url": "https://docs.sqlalchemy.org/en/20/_static/default.css",
+          "status": 302
+        },
+        {
+          "url": "https://docs.sqlalchemy.org/en/20/_static/copybutton.css",
+          "status": 200
+        },
+        {
+          "url": "https://www.sqlalchemy.org/docs/latest/notfound.html",
+          "status": 302
+        },
+        {
+          "url": "https://docs.sqlalchemy.org/en/20/_static/pygments.css",
+          "status": 200
+        },
+        {
+          "url": "https://www.sqlalchemy.org/css/sidebar_extra.css",
+          "status": 200
+        },
+        {
+          "url": "https://docs.sqlalchemy.org/21/notfound.html",
+          "status": 302
+        },
+        {
+          "url": "https://docs.sqlalchemy.org/en/21/notfound.html",
+          "status": 200
+        },
+        {
+          "url": "https://www.sqlalchemy.org/css/print.css",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "cppref-char8",
+      "domain": "en.cppreference.com",
+      "url": "https://en.cppreference.com/cpp/language/types",
+      "kind": "html_table",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://en.cppreference.com/cpp/language/types, what is the \"Value\" for \"Feature-test macro\" = \"__cpp_char8_t\"?",
+      "outcome": "abstained",
+      "audit_note": "malformed_table_structure",
+      "status": "abstained",
+      "answer": null,
+      "reason": "malformed_table_structure",
+      "host_elapsed_ms": 462.51,
+      "document_sha256": "9b0a0160beb752741ffa76547dbed34b70ef2eac888208ce3fd85c3777d74893",
+      "binding": null,
+      "trace": {
+        "url": "https://en.cppreference.com/cpp/language/types",
+        "final_url": "https://en.cppreference.com/cpp/language/types",
+        "http_status": 200,
+        "document_bytes": 180502,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 50,
+        "matching_tables": 1,
+        "elapsed_ms": 458.11,
+        "error_category": null,
+        "rejection_reason": "malformed_table_structure"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://en.cppreference.com/load.php?lang=en&modules=site.styles&only=styles&skin=cppreference2",
+          "status": 200
+        },
+        {
+          "url": "https://en.cppreference.com/load.php?lang=en&modules=ext.cite.styles%7Cext.pygments%7Cjquery.tablesorter.styles%7Cskins.cppreference2.styles&only=styles&skin=cppreference2",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "lobsters-rank1",
+      "domain": "lobste.rs",
+      "url": "https://lobste.rs/",
+      "kind": "ranked_list",
+      "expect_abstain": false,
+      "allow_volatile_one_shot": true,
+      "goal": "On https://lobste.rs/, what is the \"Title\" for \"Rank\" = \"1\"?",
+      "outcome": "abstained",
+      "audit_note": "unsupported_ranked_numbering",
+      "status": "abstained",
+      "answer": null,
+      "reason": "unsupported_ranked_numbering",
+      "host_elapsed_ms": 809.14,
+      "document_sha256": "ef18c5bcb028ee198fde0efa6dd8ca832638f6b5b62cb860c7457f66d075d5d4",
+      "binding": null,
+      "trace": {
+        "url": "https://lobste.rs/",
+        "final_url": "https://lobste.rs/",
+        "http_status": 200,
+        "document_bytes": 52683,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 6,
+        "stylesheets_loaded": 6,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 804.46,
+        "error_category": null,
+        "rejection_reason": "unsupported_ranked_numbering"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://lobste.rs/system-system.css",
+          "status": 200
+        },
+        {
+          "url": "https://lobste.rs/application.css",
+          "status": 200
+        },
+        {
+          "url": "https://lobste.rs/assets/light-normal-bf538ff1.css",
+          "status": 200
+        },
+        {
+          "url": "https://lobste.rs/assets/light-high-139615cb.css",
+          "status": 200
+        },
+        {
+          "url": "https://lobste.rs/assets/dark-normal-b6128952.css",
+          "status": 200
+        },
+        {
+          "url": "https://lobste.rs/assets/dark-high-dd12f301.css",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "ctrl-missing-key",
+      "domain": "www.iana.org",
+      "url": "https://www.iana.org/assignments/http-status-codes",
+      "kind": "control_missing_key",
+      "expect_abstain": true,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.iana.org/assignments/http-status-codes, what is the \"Description\" for \"Value\" = \"999\"?",
+      "outcome": "control_abstained_ok",
+      "audit_note": null,
+      "status": "abstained",
+      "answer": null,
+      "reason": "no_matching_row",
+      "host_elapsed_ms": 532.27,
+      "document_sha256": "247b7f78b34be81ea9a0d50965b62380c14d245c676638d5336c5955d1d0b33a",
+      "binding": null,
+      "trace": {
+        "url": "https://www.iana.org/assignments/http-status-codes",
+        "final_url": "https://www.iana.org/assignments/http-status-codes",
+        "http_status": 200,
+        "document_bytes": 14981,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 1,
+        "stylesheets_loaded": 1,
+        "stylesheets_failed": 0,
+        "candidate_tables": 2,
+        "matching_tables": 1,
+        "elapsed_ms": 527.34,
+        "error_category": null,
+        "rejection_reason": "no_matching_row"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://www.iana.org/static/css/iana_website.68dd615b61e5.css",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "ctrl-ambig-iso4217",
+      "domain": "en.wikipedia.org",
+      "url": "https://en.wikipedia.org/wiki/ISO_4217",
+      "kind": "control_ambiguous_tables",
+      "expect_abstain": true,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://en.wikipedia.org/wiki/ISO_4217, what is the \"Currency\" for \"Code\" = \"AED\"?",
+      "outcome": "control_abstained_ok",
+      "audit_note": null,
+      "status": "abstained",
+      "answer": null,
+      "reason": "ambiguous_competing_table",
+      "host_elapsed_ms": 773.82,
+      "document_sha256": "f537260d0b74245ead77aa49bad11816098629c7d2823189f2d2bf1d54387c72",
+      "binding": null,
+      "trace": {
+        "url": "https://en.wikipedia.org/wiki/ISO_4217",
+        "final_url": "https://en.wikipedia.org/wiki/ISO_4217",
+        "http_status": 200,
+        "document_bytes": 892896,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 6,
+        "matching_tables": 2,
+        "elapsed_ms": 767.35,
+        "error_category": null,
+        "rejection_reason": "ambiguous_competing_table"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://en.wikipedia.org/w/load.php?lang=en&modules=ext.cite.parsoid.styles%7Cext.cite.styles%7Cext.readingLists.bookmark.icons%2Cstyles%7Cext.uls.interlanguage%7Cext.visualEditor.desktopArticleTarget.noscript%7Cext.wikimediaBadges%7Cext.wikimediaBadges.ulsV2%7Cext.wikimediamessages.styles%7Cjquery.makeCollapsible.styles%7Cjquery.tablesorter.styles%7Cskins.vector.icons%2Cstyles%7Cskins.vector.search.codex.styles%7Cwikibase.client.init&only=styles&skin=vector-2022",
+          "status": 200
+        },
+        {
+          "url": "https://en.wikipedia.org/w/load.php?lang=en&modules=site.styles&only=styles&skin=vector-2022",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "ctrl-ambig-whatwg",
+      "domain": "html.spec.whatwg.org",
+      "url": "https://html.spec.whatwg.org/multipage/dom.html",
+      "kind": "control_ambiguous_tables",
+      "expect_abstain": true,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://html.spec.whatwg.org/multipage/dom.html, what is the \"State\" for \"Keyword\" = \"yes\"?",
+      "outcome": "control_abstained_ok",
+      "audit_note": null,
+      "status": "abstained",
+      "answer": null,
+      "reason": "ambiguous_competing_table",
+      "host_elapsed_ms": 1904.31,
+      "document_sha256": "b1bea39d14d25f18126320b3046ca3efdf32f67e8505ad98075fc86810374f68",
+      "binding": null,
+      "trace": {
+        "url": "https://html.spec.whatwg.org/multipage/dom.html",
+        "final_url": "https://html.spec.whatwg.org/multipage/dom.html",
+        "http_status": 200,
+        "document_bytes": 441139,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 4,
+        "stylesheets_loaded": 4,
+        "stylesheets_failed": 0,
+        "candidate_tables": 2,
+        "matching_tables": 2,
+        "elapsed_ms": 1899.46,
+        "error_category": null,
+        "rejection_reason": "ambiguous_competing_table"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://html.spec.whatwg.org/styles.css",
+          "status": 200
+        },
+        {
+          "url": "https://resources.whatwg.org/standard-shared-with-dev.css",
+          "status": 200
+        },
+        {
+          "url": "https://resources.whatwg.org/standard.css",
+          "status": 200
+        },
+        {
+          "url": "https://resources.whatwg.org/spec.css",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "ctrl-ambig-wiki-si",
+      "domain": "en.wikipedia.org",
+      "url": "https://en.wikipedia.org/wiki/SI_base_unit",
+      "kind": "control_ambiguous_tables",
+      "expect_abstain": true,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://en.wikipedia.org/wiki/SI_base_unit, what is the \"Name\" for \"Symbol\" = \"s\"?",
+      "outcome": "control_abstained_ok",
+      "audit_note": null,
+      "status": "abstained",
+      "answer": null,
+      "reason": "malformed_table_structure",
+      "host_elapsed_ms": 560.13,
+      "document_sha256": "958fc7ebaebc428a180dfa660bf7b8aa42165db27d23af0922dc572af715916a",
+      "binding": null,
+      "trace": {
+        "url": "https://en.wikipedia.org/wiki/SI_base_unit",
+        "final_url": "https://en.wikipedia.org/wiki/SI_base_unit",
+        "http_status": 200,
+        "document_bytes": 179054,
+        "route_volatility": "medium",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 2,
+        "stylesheets_loaded": 2,
+        "stylesheets_failed": 0,
+        "candidate_tables": 5,
+        "matching_tables": 2,
+        "elapsed_ms": 555.33,
+        "error_category": null,
+        "rejection_reason": "malformed_table_structure"
+      },
+      "independent_reference": null,
+      "stylesheets": [
+        {
+          "url": "https://en.wikipedia.org/w/load.php?lang=en&modules=ext.cite.parsoid.styles%7Cext.cite.styles%7Cext.math.styles%7Cext.readingLists.bookmark.icons%2Cstyles%7Cext.uls.interlanguage%7Cext.visualEditor.desktopArticleTarget.noscript%7Cext.wikimediaBadges%7Cext.wikimediaBadges.ulsV2%7Cext.wikimediamessages.styles%7Cjquery.makeCollapsible.styles%7Cjquery.tablesorter.styles%7Cskins.vector.icons%2Cstyles%7Cskins.vector.search.codex.styles%7Cwikibase.client.init&only=styles&skin=vector-2022",
+          "status": 200
+        },
+        {
+          "url": "https://en.wikipedia.org/w/load.php?lang=en&modules=site.styles&only=styles&skin=vector-2022",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "id": "ctrl-unsupported-agg",
+      "domain": "www.postgresql.org",
+      "url": "https://www.postgresql.org/docs/current/datatype-numeric.html",
+      "kind": "control_unsupported_query",
+      "expect_abstain": true,
+      "allow_volatile_one_shot": false,
+      "goal": "On https://www.postgresql.org/docs/current/datatype-numeric.html, what is the maximum \"Storage Size\" for Name = \"smallint\"?",
+      "outcome": "control_abstained_ok",
+      "audit_note": null,
+      "status": "abstained",
+      "answer": null,
+      "reason": "query_parse_failed",
+      "host_elapsed_ms": 0.41,
+      "document_sha256": null,
+      "binding": null,
+      "trace": {
+        "url": "",
+        "final_url": "",
+        "http_status": null,
+        "document_bytes": 0,
+        "route_volatility": "unknown",
+        "resource_policy": "same-origin-scripts+all-public-css",
+        "stylesheets_requested": 0,
+        "stylesheets_loaded": 0,
+        "stylesheets_failed": 0,
+        "candidate_tables": 0,
+        "matching_tables": 0,
+        "elapsed_ms": 0.39,
+        "error_category": null,
+        "rejection_reason": "query_parse_failed"
+      },
+      "independent_reference": null,
+      "stylesheets": null
+    }
+  ]
+}
