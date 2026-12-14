@@ -394,7 +394,8 @@ def main():
     parser.add_argument("--ultrafast", action="store_true", help="Use native Browser Use AX helpers in both arms")
     parser.add_argument("--planner", action="store_true", help="Enable a cold structured planner only in Compass")
     parser.add_argument("--repeat", action="store_true", help="Isolate each task and repeat it with its own route memory")
-    parser.add_argument("--docs-panel", action="store_true", help="Run the entire registered section panel")
+    parser.add_argument("--docs-panel", nargs="?", const="v1", choices=("v1", "v2"),
+                        help="Run an entire registered section panel")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.docs_panel:
@@ -409,7 +410,8 @@ def main():
 def run(args, model, *, paid=None):
     rows = []
     panel = getattr(args, "docs_panel", False)
-    cases = list(importlib.import_module("eval.docs_panel").workload() if panel else workload(args.expanded))
+    cases = list(importlib.import_module("eval.docs_panel").workload(external=panel == "v2")
+                 if panel else workload(args.expanded))
     steps, max_tokens = (10, 512) if args.expanded else (6, 256)
     report = {"development_only": True, "model": model, "sites": [s[0] for s in cases], "rows": rows,
               "agent_mode": "ultrafast" if args.ultrafast else "default", "planner": args.planner,
@@ -424,7 +426,7 @@ def run(args, model, *, paid=None):
     report["expected_pairs"] = sum(len(c[3]) for c in cases) * (2 if args.repeat else 1)
     report["complete"] = False
     if panel:
-        report["panel"] = "docs_panel_v1"
+        report["panel"] = f"docs_panel_{panel}"
         with httpx.Client(trust_env=False) as client:
             props = client.get(LOCAL + "/props").raise_for_status().json()
             report["context_tokens"] = props["default_generation_settings"]["n_ctx"]

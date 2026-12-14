@@ -8,6 +8,7 @@ Only public task definitions (not page contents) go in the host manifest.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -33,6 +34,28 @@ ROOTS = {
     "pydantic": "https://pydantic.dev/docs/validation/latest/get-started/",
 }
 MANIFEST = Path(__file__).with_name("docs_panel_v1.json")
+
+# Second, disjoint cohort. Stop after ten qualifying roots, in this order.
+# Retain the registration counts for every rejected index. No runtime outcome,
+# route availability, heading accessibility or site timing enters selection.
+EXTERNAL = {
+    "aiohttp": "https://docs.aiohttp.org/en/stable/",
+    "attrs": "https://www.attrs.org/en/stable/",
+    "black": "https://black.readthedocs.io/en/stable/",
+    "celery": "https://docs.celeryq.dev/en/stable/",
+    "coverage": "https://coverage.readthedocs.io/en/latest/",
+    "mypy": "https://mypy.readthedocs.io/en/stable/",
+    "pillow": "https://pillow.readthedocs.io/en/stable/",
+    "rich": "https://rich.readthedocs.io/en/stable/",
+    "scrapy": "https://docs.scrapy.org/en/latest/",
+    "setuptools": "https://setuptools.pypa.io/en/latest/",
+    "sqlalchemy": "https://docs.sqlalchemy.org/en/20/",
+    "virtualenv": "https://virtualenv.pypa.io/en/latest/",
+    "werkzeug": "https://werkzeug.palletsprojects.com/en/stable/",
+    "wheel": "https://wheel.readthedocs.io/en/stable/",
+    "wtforms": "https://wtforms.readthedocs.io/en/stable/",
+}
+SECOND = MANIFEST.with_name("docs_panel_v2.json")
 
 
 def html(url):
@@ -76,21 +99,29 @@ def register(root):
     return {"eligible_links": len(links), "examined": examined, "cases": cases}
 
 
-def workload():
-    manifest = json.loads(MANIFEST.read_text(encoding="utf8"))
-    if set(manifest) != set(ROOTS) or any(len(v["cases"]) != 3 for v in manifest.values()):
+def workload(*, external=False):
+    roots, path = (EXTERNAL, SECOND) if external else (ROOTS, MANIFEST)
+    manifest = json.loads(path.read_text(encoding="utf8"))
+    ready = [name for name in manifest if len(manifest[name]["cases"]) == 3]
+    if list(manifest) != list(roots)[:len(manifest)] or len(ready) != 10:
         raise ValueError("Incomplete registration: do not run a selected subset")
-    for name, root in ROOTS.items():
-        yield name, root, "Open documentation for {}", manifest[name]["cases"]
+    for name in ready:
+        yield name, roots[name], "Open documentation for {}", manifest[name]["cases"]
 
 
 if __name__ == "__main__":
-    if MANIFEST.exists():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--external", action="store_true")
+    args = parser.parse_args()
+    roots, path = (EXTERNAL, SECOND) if args.external else (ROOTS, MANIFEST)
+    if path.exists():
         raise SystemExit("Panel already registered")
     panel = {}
-    for site, root in ROOTS.items():
+    for site, root in roots.items():
         panel[site] = register(root)
         print(site, panel[site]["examined"], len(panel[site]["cases"]), flush=True)
-    with MANIFEST.open("x", encoding="utf8") as f:
+        if sum(len(v["cases"]) == 3 for v in panel.values()) == 10:
+            break
+    with path.open("x", encoding="utf8") as f:
         json.dump(panel, f, ensure_ascii=True, indent=2)
         f.write("\n")
