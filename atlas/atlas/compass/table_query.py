@@ -74,9 +74,10 @@ def browser_lookup_prompt(task: str) -> str:
         "and on each row.cells to return arrays of visible innerText strings and link labels. "
         "Never return DOM nodes or NodeLists to Python. In Python print only the exact matching "
         "row and its table's headers. "
-        "For a ranked list use the displayed rank, not a DOM index. Inspect individual elements "
-        "when a cell contains multiple values. Return only the exact requested field in the finish "
-        "result, preserving spelling and punctuation, without adjacent labels or metadata. "
+        "For a ranked list use the displayed rank, not a DOM index. A cell may contain multiple "
+        "fields. Inspect its links separately: a linked title is JUST the title link's visible "
+        "label, never the whole cell with a source domain, byline or other link appended. "
+        "Once the field is clear, finish immediately with only its exact text, preserving punctuation. "
         "If the page does not establish a unique answer, finish with success=false."
     )
 
