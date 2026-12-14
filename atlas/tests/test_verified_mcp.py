@@ -1391,6 +1391,26 @@ def test_truncated_handoff_and_router_cooldown_are_scoped_to_target(monkeypatch)
     asyncio.run(exercise_router())
 
 
+def test_local_lookup_hands_off_fresh_without_publishing_or_retrying():
+    with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        start = min(catalog, key=len)
+        task = f"On {start}, what is the Price for Name = Widget?"
+        with discovery_tools(start) as tools:
+            def browse(original, url, visit):
+                assert (original, url) == (task, start)
+                return visit.open(url).locator("td").last.inner_text(timeout=1000)
+
+            for price in ("$11", "$13"):
+                pages["/"] = f"<table><tr><td>Widget</td><td>{price}</td></tr></table>"
+                assert tools.run_in_browser(browser, task, start, browse=browse) == price
+            assert requests == ["/", "/"] and not browser.contexts
+            assert not tools.answers and not tools.learning_stats["submitted"]
+            for bad in (task.replace(start, start + "other"), "Buy Widget"):
+                assert tools.run_in_browser(browser, bad, start, browse=browse)["status"] == "unsure"
+        browser.close()
+
+
 def test_same_tab_handoff_keeps_the_last_live_menu_and_blocks_unapproved_requests():
     with local_journey() as (catalog, _, pages, requests), sync_playwright() as pw:
         browser = pw.chromium.launch()

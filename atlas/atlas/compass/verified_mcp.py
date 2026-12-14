@@ -221,7 +221,16 @@ class VerifiedTools:
         """Local only. An optional caller route restores the discovery start on a miss
         and serves untrackable public GETs under the caller's read-only policy."""
         if (not task.strip() or len(task) > 500 or external_commit_intent(task)
-                or not self._allowed(start_url) or volatility(start_url) == "high"):
+                or not self._allowed(start_url)):
+            return unsure("Expected an approved read-only request.")
+        if query := parse_table_query(task):
+            if query.url != start_url:
+                return unsure("Expected the original read-only lookup URL.")
+            # No discovery, replay or learning on this path. The caller can use
+            # its ordinary browser even when Compass cannot open a volatile page.
+            with closing(PublicVisit(browser, start_url, frozenset({start_url}), self.allow_local)) as tab:
+                return browse(task, start_url, tab)
+        if volatility(start_url) == "high":
             return unsure("Expected an approved read-only request.")
         if (start_url in self.discovery_roots and (intent := task_intent(task, start_url))
                 and not isinstance(resolve_task(task, start_url, self.urls), Capability)):

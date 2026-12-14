@@ -10,7 +10,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from .capabilities import Capability, resolve_task
+from .connector import _blocked_url
 from .safety import external_commit_intent
+from .table_query import parse_table_query
 from .volatility import volatility
 
 Chooser = Callable[[list[dict], bool], Awaitable[str | tuple[str, str] | None]]
@@ -96,6 +98,15 @@ class Compass:
         """Return a live observation, or hand the original request to the caller's browser."""
         if not task.strip() or len(task) > 500 or external_commit_intent(task):
             return {"status": "unsure", "reason": "Expected a read-only navigation request."}
+
+        # A page observation cannot answer a cell lookup. While native table
+        # proof is suspended, leave the answer and its verification to the caller.
+        if query := parse_table_query(task):
+            if query.url != start_url or _blocked_url(start_url):
+                return {"status": "unsure", "reason": "Expected the original read-only lookup URL."}
+            if self.browse is None:
+                return {"status": "unsure", "reason": "Lookup requires ordinary browsing.", "next": "Use normal browsing."}
+            return await self.browse(task, start_url)
 
         key = self.router.key(task, start_url) if self.router and self.browse else None
         began = time.monotonic()
