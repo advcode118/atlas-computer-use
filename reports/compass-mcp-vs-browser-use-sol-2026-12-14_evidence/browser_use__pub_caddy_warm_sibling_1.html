@@ -1,0 +1,967 @@
+<html class="dark"><head>
+		<title>Caddyfile Directives — Caddy Documentation</title>
+		
+		
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<link rel="icon" href="/resources/images/favicon.png?v=fef9d0c">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Gantari:wght@400..800&amp;family=Figtree:wght@300..900&amp;&amp;family=JetBrains+Mono:wght@400..600&amp;family=Inter:wght@400..600&amp;family=Poppins:wght@400;500;600;700;800&amp;family=Albert+Sans:wght@400..600&amp;display=swap" rel="stylesheet">
+
+<!-- Algolia DocSearch -->
+<link rel="preconnect" href="https://BH4D9OD16A-dsn.algolia.net" crossorigin="">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@docsearch/css@3">
+
+<link rel="stylesheet" href="/resources/css/common.css?v=fef9d0c">
+<link rel="stylesheet" href="/resources/css/chroma.css?v=fef9d0c">
+
+<script src="/resources/js/lib.js?v=fef9d0c"></script>
+<script src="/resources/js/common.js?v=fef9d0c"></script>
+
+<!-- General metatags -->
+<meta name="author" content="Caddy Web Server">
+<meta name="description" content="Caddy is a powerful, enterprise-ready, open source web server with automatic HTTPS written in Go">
+<meta name="theme-color" content="#1b3143">
+
+<!-- Open Graph tags -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="Caddy - The Ultimate Server with Automatic HTTPS">
+<meta property="og:site_name" content="Caddy Web Server">
+<meta property="og:url" content="https://caddyserver.com/docs/caddyfile/directives">
+<meta property="og:description" content="Caddy is a powerful, enterprise-ready, open source web server with automatic HTTPS written in Go">
+<meta property="og:image" content="https://caddyserver.com/resources/images/open-graph-square.png?v=fef9d0c">
+
+<!-- Global site tag (gtag.js) - Google Analytics (ZeroSSL) -->
+<script async="" src="https://www.googletagmanager.com/gtag/js?id=G-2DLB04LK4P"></script>
+<script>
+	window.dataLayer = window.dataLayer || [];
+	function gtag(){dataLayer.push(arguments);}
+	gtag('js', new Date());
+	gtag('config', 'G-2DLB04LK4P');
+</script>
+
+		<meta property="og:title" content="Caddyfile Directives - Caddy Documentation">
+		<meta name="twitter:title" value="Caddyfile Directives - Caddy Documentation">
+
+		<link rel="stylesheet" href="/resources/css/docs.css?v=fef9d0c">
+
+		<script src="/resources/js/vendor/marked-16.4.1.min.js?v=fef9d0c"></script>
+		<script src="/resources/js/docs.js?v=fef9d0c"></script>
+		<script src="/resources/js/docs-api.js?v=fef9d0c"></script>
+		<script src="/resources/js/json-docs.js?v=fef9d0c"></script>
+		<script src="/resources/js/module-docs.js?v=fef9d0c"></script>
+
+		
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+			
+		
+		<script type="text/javascript">window.CaddyfileDirectives = ["reverse_proxy","handle","uri","file_server","acme_server","import","vars","log_append","log_level","method","tracing","rewrite","intercept","handle_path","forward_auth","log_skip","redir","invoke","root","handle_errors","push","log_name","timeouts","metrics","abort","basic_auth","bind","templates","respond","php_fastcgi","log","error","request_header","tls","request_body","encode","header","route","fs","map","try_files"];</script>
+	</head>
+	<body class="docs-body">
+		<header class="">
+	<div class="topbar">
+		<div class="wrapper">
+			<a href="https://zerossl.com" id="zerossl-link">
+				 A <img src="/old/resources/images/zerossl-logo.svg" alt="ZeroSSL" id="zerossl-logo"> Project
+			</a>
+			<a href="https://store.caddyserver.com">
+				<svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-building-store" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+					<path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+					<path d="M3 21l18 0"></path>
+					<path d="M3 7v1a3 3 0 0 0 6 0v-1m0 1a3 3 0 0 0 6 0v-1m0 1a3 3 0 0 0 6 0v-1h-18l2 -4h14l2 4"></path>
+					<path d="M5 21l0 -10.15"></path>
+					<path d="M19 21l0 -10.15"></path>
+					<path d="M9 21v-4a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v4"></path>
+				</svg>
+				Store
+			</a>
+			<a href="https://caddy.community">
+				<svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-messages" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+					<path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+					<path d="M21 14l-3 -3h-7a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1h9a1 1 0 0 1 1 1v10"></path>
+					<path d="M14 15v2a1 1 0 0 1 -1 1h-7l-3 3v-10a1 1 0 0 1 1 -1h2"></path>
+				</svg>
+				Forum
+			</a>
+			<a href="https://github.com/caddyserver/caddy">
+				<svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-brand-github" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+					<path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+					<path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5">
+					</path>
+				</svg>
+				GitHub
+			</a>
+			<a href="javascript:nextTheme();">
+				<svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-brightness-half" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+					<path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+					<path d="M12 9a3 3 0 0 0 0 6v-6z"></path>
+					<path d="M6 6h3.5l2.5 -2.5l2.5 2.5h3.5v3.5l2.5 2.5l-2.5 2.5v3.5h-3.5l-2.5 2.5l-2.5 -2.5h-3.5v-3.5l-2.5 -2.5l2.5 -2.5z">
+					</path>
+				</svg>
+				<span>Theme: <span id="current-theme">system</span></span>
+			</a>
+		</div>
+	</div>
+	<div class="navbar wrapper">
+		<a href="/" class="logo-link">
+			<img src="/resources/images/logo-light.svg" class="logo" id="logo-light" alt="Caddy web server">
+			<img src="/resources/images/logo-dark.svg" class="logo" id="logo-dark" alt="Caddy web server">
+		</a>
+
+
+		<nav role="navigation">
+			<ul>
+				<li class="dropdown-trigger">
+					<a href="/docs/">Documentation</a>
+					<div class="dropdown">
+						<div class="row flatlinks">
+							<a href="/docs/install">
+								<b>
+									<svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-server-bolt" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+										<path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+										<path d="M3 4m0 3a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3z">
+										</path>
+										<path d="M15 20h-9a3 3 0 0 1 -3 -3v-2a3 3 0 0 1 3 -3h12"></path>
+										<path d="M7 8v.01"></path>
+										<path d="M7 16v.01"></path>
+										<path d="M20 15l-2 3h3l-2 3"></path>
+									</svg>
+									Install
+								</b>
+								How to install Caddy on your computer or server
+							</a>
+							<a href="/docs/caddyfile">
+								<b>
+									<svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-file-text" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+										<path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+										<path d="M14 3v4a1 1 0 0 0 1 1h4"></path>
+										<path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z">
+										</path>
+										<path d="M9 9l1 0"></path>
+										<path d="M9 13l6 0"></path>
+										<path d="M9 17l6 0"></path>
+									</svg>
+									Caddyfile
+								</b>
+								A simplified, human-friendly configuration format
+							</a>
+							<a href="/docs/json">
+								<b>
+									<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-braces">
+										<path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+										<path d="M7 4a2 2 0 0 0 -2 2v3a2 3 0 0 1 -2 3a2 3 0 0 1 2 3v3a2 2 0 0 0 2 2"></path>
+										<path d="M17 4a2 2 0 0 1 2 2v3a2 3 0 0 0 2 3a2 3 0 0 0 -2 3v3a2 2 0 0 1 -2 2"></path>
+									</svg>
+									JSON
+								</b>
+								Powerful and programmable native config format
+							</a>
+						</div>
+						<div class="row">
+							<div class="linkbox">
+								<div class="col">
+									<div class="links-header">Tutorials</div>
+									<a href="/docs/getting-started">Caddy basics</a>
+									<a href="/docs/quick-starts/static-files">Static files</a>
+									<a href="/docs/quick-starts/reverse-proxy">Reverse proxy</a>
+									<a href="/docs/troubleshooting">Troubleshooting</a>
+								</div>
+								<div class="col">
+									<div class="links-header">Reference</div>
+									<a href="/docs/command-line">Command line</a>
+									<a href="/docs/caddyfile">Caddyfile</a>
+									<a href="/docs/api">API</a>
+									<a href="/docs/json">JSON Config</a>
+									<a href="/docs/automatic-https">Auto HTTPS</a>
+								</div>
+								<!-- <div class="col">
+									<div class="links-header">Caddyfile</div>
+									<a href="/docs/">Directives</a>
+									<a href="/docs/">Request matchers</a>
+									<a href="/docs/">Global options</a>
+								</div> -->
+								<div class="col">
+									<div class="links-header">Develop</div>
+									<a href="/docs/architecture">Architecture</a>
+									<a href="https://github.com/caddyserver/caddy/pulls">Contribute</a>
+									<a href="/docs/extending-caddy">Write a module</a>
+								</div>
+								<div class="col">
+									<div class="links-header">Articles</div>
+									<a href="/docs/logging">Logging</a>
+									<a href="/docs/metrics">Monitoring</a>
+									<a href="/docs/running">Run as service</a>
+									<a href="/docs/profiling">Profiling</a>
+									<!-- <a href="/docs/security">Security</a>
+									<a href="/docs/">Custom domains</a> -->
+									<a href="/docs/">All articles...</a>
+								</div>
+							</div>
+							<!-- Make a new linkbox div for a separate section. -->
+						</div>
+						<div class="row featured">
+							<a href="/docs/examples">
+								<b>
+									<svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-atom-2" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+										<path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+										<path d="M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"></path>
+										<path d="M12 21l0 .01"></path>
+										<path d="M3 9l0 .01"></path>
+										<path d="M21 9l0 .01"></path>
+										<path d="M8 20.1a9 9 0 0 1 -5 -7.1"></path>
+										<path d="M16 20.1a9 9 0 0 0 5 -7.1"></path>
+										<path d="M6.2 5a9 9 0 0 1 11.4 0"></path>
+									</svg>
+									Examples
+								</b>
+								Learn from examples contributed by the community
+							</a>
+							<a href="/docs/faq">
+								<b>
+									<svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-message-circle-question" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+										<path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+										<path d="M15.02 19.52c-2.341 .736 -5 .606 -7.32 -.52l-4.7 1l1.3 -3.9c-2.324 -3.437 -1.426 -7.872 2.1 -10.374c3.526 -2.501 8.59 -2.296 11.845 .48c1.649 1.407 2.575 3.253 2.742 5.152">
+										</path>
+										<path d="M19 22v.01"></path>
+										<path d="M19 19a2.003 2.003 0 0 0 .914 -3.782a1.98 1.98 0 0 0 -2.414 .483">
+										</path>
+									</svg>
+									<!-- <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-help-hexagon" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+										<path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+										<path d="M19.875 6.27c.7 .398 1.13 1.143 1.125 1.948v7.284c0 .809 -.443 1.555 -1.158 1.948l-6.75 4.27a2.269 2.269 0 0 1 -2.184 0l-6.75 -4.27a2.225 2.225 0 0 1 -1.158 -1.948v-7.285c0 -.809 .443 -1.554 1.158 -1.947l6.75 -3.98a2.33 2.33 0 0 1 2.25 0l6.75 3.98h-.033z"></path>
+										<path d="M12 16v.01"></path>
+										<path d="M12 13a2 2 0 0 0 .914 -3.782a1.98 1.98 0 0 0 -2.414 .483"></path>
+									</svg> -->
+									FAQ
+								</b>
+								Get fast answers to common questions
+							</a>
+							<a href="/docs/modules">
+								<b>
+									<svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-hexagons" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+										<path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+										<path d="M4 18v-5l4 -2l4 2v5l-4 2z"></path>
+										<path d="M8 11v-5l4 -2l4 2v5"></path>
+										<path d="M12 13l4 -2l4 2v5l-4 2l-4 -2"></path>
+									</svg>
+									Modules
+								</b>
+								The official list of registered Caddy plugins
+							</a>
+						</div>
+						<div class="row">
+							<div class="plainbox">
+								<a href="/docs/">Documentation index</a>
+								<a href="https://caddy.community/c/wiki/13">Community wiki</a>
+								<a href="https://github.com/caddyserver/website">Contribute to docs</a>
+							</div>
+						</div>
+					</div>
+				</li>
+				<li>
+					<a href="/features">Features</a>
+				</li>
+				<li>
+					<a href="/account">Account</a>
+				</li>
+				<li>
+					<a href="/support">Support</a>
+				</li>
+			</ul>
+		</nav>
+
+		<div class="actions">
+			<div id="search"><button type="button" aria-label="Search (Ctrl+K)" class="DocSearch DocSearch-Button"><span class="DocSearch-Button-Container"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" class="DocSearch-Search-Icon"><path d="M14.386 14.386l4.0877 4.0877-4.0877-4.0877c-2.9418 2.9419-7.7115 2.9419-10.6533 0-2.9419-2.9418-2.9419-7.7115 0-10.6533 2.9418-2.9419 7.7115-2.9419 10.6533 0 2.9419 2.9418 2.9419 7.7115 0 10.6533z" stroke="currentColor" fill="none" fill-rule="evenodd" stroke-linecap="round" stroke-linejoin="round"></path></svg><span class="DocSearch-Button-Placeholder">Search</span></span><span class="DocSearch-Button-Keys"><kbd class="DocSearch-Button-Key"><svg width="15" height="15" class="DocSearch-Control-Key-Icon"><path d="M4.505 4.496h2M5.505 5.496v5M8.216 4.496l.055 5.993M10 7.5c.333.333.5.667.5 1v2M12.326 4.5v5.996M8.384 4.496c1.674 0 2.116 0 2.116 1.5s-.442 1.5-2.116 1.5M3.205 9.303c-.09.448-.277 1.21-1.241 1.203C1 10.5.5 9.513.5 8V7c0-1.57.5-2.5 1.464-2.494.964.006 1.134.598 1.24 1.342M12.553 10.5h1.953" stroke-width="1.2" stroke="currentColor" fill="none" stroke-linecap="square"></path></svg></kbd><kbd class="DocSearch-Button-Key">K</kbd></span></button></div>
+			
+			<a href="/download" class="button primary">
+				<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-download">
+					<path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+					<path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"></path>
+					<path d="M7 11l5 5l5 -5"></path>
+					<path d="M12 4l0 12"></path>
+				</svg>
+				Download
+			</a>
+			<a href="/sponsor" class="button purple">
+				<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-heart-handshake">
+					<path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+					<path d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572"></path>
+					<path d="M12 6l-3.293 3.293a1 1 0 0 0 0 1.414l.543 .543c.69 .69 1.81 .69 2.5 0l1 -1a3.182 3.182 0 0 1 4.5 0l2.25 2.25"></path>
+					<path d="M12.5 15.5l2 2"></path>
+					<path d="M15 13l2 2"></path>
+				</svg>
+				Sponsor
+			</a>
+		</div>
+	</div>
+</header>
+
+		<div id="autonav"></div>
+
+		<main>
+			<div class="docs wrapper">
+				<nav>
+					<div id="docs-menu">
+						<svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-menu-2" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+							<path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+							<path d="M4 6l16 0"></path>
+							<path d="M4 12l16 0"></path>
+							<path d="M4 18l16 0"></path>
+						</svg>
+						Pages
+					</div>
+					<div id="docs-menu-container">
+						<ul>
+							<li class="heading">Get Caddy</li>
+							<li><a href="/docs/install">Install</a></li>
+							<li><a href="/docs/build">Build from source</a></li>
+						</ul>
+						<ul>
+							<li class="heading">Tutorials</li>
+							<li><a href="/docs/getting-started">Getting Started</a></li>
+							<li>
+								<a href="/docs/quick-starts">Quick-starts</a>
+								<ul>
+									<li><a href="/docs/quick-starts/api">Using the API</a></li>
+									<li><a href="/docs/quick-starts/caddyfile">Using a Caddyfile</a></li>
+									<li><a href="/docs/quick-starts/static-files">Static files</a></li>
+									<li><a href="/docs/quick-starts/reverse-proxy">Reverse proxy</a></li>
+									<li><a href="/docs/quick-starts/https">HTTPS</a></li>
+									<li><a href="/docs/quick-starts/railway">Railway</a></li>
+								</ul>
+							</li>
+							<li><a href="/docs/api-tutorial">Caddy API</a></li>
+							<li><a href="/docs/caddyfile-tutorial">Caddyfile</a></li>
+						</ul>
+						<ul>
+							<li class="heading">Reference</li>
+							<li><a href="/docs/command-line">Command Line</a></li>
+							<li><a href="/docs/api">API</a></li>
+							<li>
+								<a href="/docs/caddyfile">Caddyfile</a>
+								<ul>
+									<li><a href="/docs/caddyfile/concepts">Concepts</a></li>
+									<li><a href="/docs/caddyfile/options">Global options</a></li>
+									<li><a href="/docs/caddyfile/directives" class="current">Directives</a></li>
+									<li><a href="/docs/caddyfile/matchers">Request matchers</a></li>
+									<li><a href="/docs/caddyfile/response-matchers">Response matchers</a></li>
+									<li><a href="/docs/caddyfile/patterns">Common patterns</a></li>
+								</ul>
+							</li>
+							<li><a href="/docs/modules">Modules</a></li>
+							<li><a href="/docs/json">JSON Config Structure</a></li>
+							<li><a href="/docs/automatic-https">Automatic HTTPS</a></li>
+						</ul>
+						<ul>
+							<li class="heading">Articles</li>
+							<li><a href="/docs/architecture">Caddy Architecture</a></li>
+							<li><a href="/docs/conventions">Conventions</a></li>
+							<li><a href="/docs/config-adapters">Config Adapters</a></li>
+							<li><a href="/docs/running">Keep Caddy Running</a></li>
+							<li><a href="/docs/logging">How Logging Works</a></li>
+							<li><a href="/docs/metrics">Monitoring Caddy</a></li>
+							<li><a href="/docs/profiling">Profiling Caddy</a></li>
+							<li><a href="/docs/signature-verification">Verifying Asset Signatures</a></li>
+							<li><a href="/docs/troubleshooting">Troubleshooting Strategies</a></li>
+					
+							<li class="heading">Developers</li>
+							<li>
+								<a href="/docs/extending-caddy">Extending Caddy</a>
+								<ul>
+									<li><a href="/docs/extending-caddy/caddyfile">Caddyfile Support</a></li>
+									<li><a href="/docs/extending-caddy/config-adapters">Config Adapters</a></li>
+									<li><a href="/docs/extending-caddy/placeholders">Placeholders</a></li>
+								</ul>
+							</li>
+							<li><a href="/docs/extending-caddy/namespaces">Module Namespaces</a></li>
+						</ul>
+
+						<!-- <ul>
+							<li class="heading">Get Caddy</li>
+							<li><a href="/docs/install">Install</a></li>
+							<li><a href="/docs/build">Build from source</a></li>
+						</ul>
+						
+						<ul>
+							<li class="heading">Tutorials</li>
+							<li><a href="/docs/basics">Caddy basics</a></li>
+							<li><a href="/docs/troubleshooting">How to fix problems</a></li>
+							<li><a href="/docs/static-files">Static files</a></li>
+							<li><a href="/docs/reverse-proxy">Reverse proxy</a></li>
+							<li><a href="/docs/reverse-proxy">Custom domains</a></li>
+							<li><a href="/docs/reverse-proxy">Automate mTLS</a></li>
+						</ul>
+
+						<ul>
+							<li class="heading">Reference</li>
+							<li><a href="/docs/command-line">Command line</a></li>
+							<li><a href="/docs/api">API</a></li>
+							<li><a href="/docs/json">JSON config</a></li>
+							<li>
+								<a href="/docs/caddyfile">Caddyfile</a>
+								<ul>
+									<li><a href="/docs/caddyfile/concepts">Concepts</a></li>
+									<li><a href="/docs/caddyfile/directives">Directives</a></li>
+									<li><a href="/docs/caddyfile/matchers">Request matchers</a></li>
+									<li><a href="/docs/caddyfile/options">Global options</a></li>
+									<li><a href="/docs/caddyfile/patterns">Common patterns</a></li>
+								</ul>
+							</li>
+							<li><a href="/docs/automatic-https">Automatic HTTPS</a></li>
+							<li><a href="/docs/automatic-https">Modules</a></li>
+						</ul>
+
+						<ul>
+							<li class="heading">Articles</li>
+							<li><a href="/docs/conventions">Conventions</a></li>
+							<li><a href="/docs/config-adapters">Config Adapters</a></li>
+							<li><a href="/docs/logging">How Logging Works</a></li>
+							<li><a href="/docs/metrics">Monitoring Caddy</a></li>
+							<li><a href="/docs/architecture">Caddy Architecture</a></li>
+							<li><a href="/docs/running">Keep Caddy Running</a></li>
+							<li><a href="/docs/signature-verification">Verifying Asset Signatures</a></li>
+						</ul>
+
+						<ul>
+							<li class="heading">Develop</li>
+							<li><a href="/docs/architecture">Caddy architecture</a></li>
+							<li><a href="/docs/contribute">Contribute</a></li>
+							<li><a href="/docs/extend">Write a module</a></li>
+						</ul>
+					</ul> -->
+				</div></nav>
+
+				<article>
+					<style>
+#directive-table table {
+	margin: 0 auto;
+	overflow: hidden;
+}
+
+#directive-table tr:hover {
+	background: rgba(109, 226, 255, 0.11);
+}
+
+#directive-table tr td:first-child {
+	position: relative;
+}
+
+#directive-table a:before {
+	content: '';
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	display: block;
+	width: 100vw;
+}
+</style>
+<h1 id="caddyfile-directives">Caddyfile Directives</h1>
+<p>Directives are functional keywords that appear within site <a href="/docs/caddyfile/concepts#blocks">blocks</a>. Sometimes, they may open blocks of their own which can contain <em>subdirectives</em>, but directives <strong>cannot</strong> be used within other directives unless noted. For example, you can't use <code>basic_auth</code> inside a <code>file_server</code> block, because <code>file_server</code> does not know how to do authentication. However, you <em>may</em> use some directives within special directive blocks like <code>handle</code> and <code>route</code> because they are specifically designed to group HTTP handler directives.</p>
+<ul>
+<li><a href="#syntax">Syntax</a></li>
+<li><a href="#directive-order">Directive Order</a></li>
+<li><a href="#sorting-algorithm">Sorting Algorithm</a></li>
+</ul>
+<p>The following directives come standard with Caddy, and can be used in the HTTP Caddyfile:</p>
+<div id="directive-table">
+<div class="table-wrapper"><table>
+<thead>
+<tr>
+<th>Directive</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/abort">abort</a></strong></td>
+<td>Aborts the HTTP request</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/acme_server">acme_server</a></strong></td>
+<td>An embedded ACME server</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/basic_auth">basic_auth</a></strong></td>
+<td>Enforces HTTP Basic Authentication</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/bind">bind</a></strong></td>
+<td>Customize the server's socket address</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/encode">encode</a></strong></td>
+<td>Encodes (usually compresses) responses</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/error">error</a></strong></td>
+<td>Trigger an error</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/file_server">file_server</a></strong></td>
+<td>Serve files from disk</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/forward_auth">forward_auth</a></strong></td>
+<td>Delegate authentication to an external service</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/fs">fs</a></strong></td>
+<td>Set the file system to use for file I/O</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/handle">handle</a></strong></td>
+<td>A mutually-exclusive group of directives</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/handle_errors">handle_errors</a></strong></td>
+<td>Defines routes for handling errors</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/handle_path">handle_path</a></strong></td>
+<td>Like handle, but strips path prefix</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/header">header</a></strong></td>
+<td>Sets or removes response headers</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/import">import</a></strong></td>
+<td>Include snippets or files</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/intercept">intercept</a></strong></td>
+<td>Intercept responses written by other handlers</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/invoke">invoke</a></strong></td>
+<td>Invoke a named route</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/log">log</a></strong></td>
+<td>Enables access/request logging</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/log_append">log_append</a></strong></td>
+<td>Append a field to the access log</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/log_skip">log_skip</a></strong></td>
+<td>Skip access logging for matched requests</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/log_name">log_name</a></strong></td>
+<td>Override the logger name(s) to write to</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/log_level">log_level</a></strong></td>
+<td>Override the access log level for matched requests</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/map">map</a></strong></td>
+<td>Maps an input value to one or more outputs</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/method">method</a></strong></td>
+<td>Change the HTTP method internally</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/metrics">metrics</a></strong></td>
+<td>Configures the Prometheus metrics exposition endpoint</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/php_fastcgi">php_fastcgi</a></strong></td>
+<td>Serve PHP sites over FastCGI</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/push">push</a></strong></td>
+<td>Push content to the client using HTTP/2 server push</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/redir">redir</a></strong></td>
+<td>Issues an HTTP redirect to the client</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/request_body">request_body</a></strong></td>
+<td>Manipulates request body</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/request_header">request_header</a></strong></td>
+<td>Manipulates request headers</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/respond">respond</a></strong></td>
+<td>Writes a hard-coded response to the client</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/reverse_proxy">reverse_proxy</a></strong></td>
+<td>A powerful and extensible reverse proxy</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/rewrite">rewrite</a></strong></td>
+<td>Rewrites the request internally</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/root">root</a></strong></td>
+<td>Set the path to the site root</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/route">route</a></strong></td>
+<td>A group of directives treated literally as single unit</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/templates">templates</a></strong></td>
+<td>Execute templates on the response</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/timeouts">timeouts</a></strong></td>
+<td>Set idle read and write timeouts</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/tls">tls</a></strong></td>
+<td>Customize TLS settings</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/tracing">tracing</a></strong></td>
+<td>Integration with OpenTelemetry tracing</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/try_files">try_files</a></strong></td>
+<td>Rewrite that depends on file existence</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/uri">uri</a></strong></td>
+<td>Manipulate the URI</td>
+</tr>
+<tr>
+<td><strong><a href="/docs/caddyfile/directives/vars">vars</a></strong></td>
+<td>Set arbitrary variables</td>
+</tr>
+</tbody>
+</table></div>
+</div>
+<h2 id="syntax">Syntax<a href="#syntax" class="anchor-link" title="Link to this section">🔗</a></h2>
+<p>The syntax of each directive will look something like this:</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="k">directive</span> <span class="nd"><a href="/docs/caddyfile/matchers#syntax" style="color: inherit;" title="Matcher token">[&lt;matcher&gt;]</a></span> <span class="s">&lt;args...&gt;</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="k">subdirective</span> <span class="p">[</span><span class="s">&lt;args...&gt;</span><span class="p">]</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>The <code>&lt;carets&gt;</code> indicate tokens to be substituted by actual values.</p>
+<p>The<code>[brackets]</code> indicate optional parameters.</p>
+<p>The ellipses <code>...</code> indicates a continuation, i.e. one or more parameters or lines.</p>
+<p>Subdirectives are typically optional unless documented otherwise, even though they don't appear in <code>[brackets]</code>.</p>
+<h3 id="matchers">Matchers<a href="#matchers" class="anchor-link" title="Link to this section">🔗</a></h3>
+<p>Most—but not all—directives accept <a href="/docs/caddyfile/matchers#syntax">matcher tokens</a>, which let you filter requests. Matcher tokens are usually optional. Directives support matchers if you see this in a directive's syntax:</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nd"><a href="/docs/caddyfile/matchers#syntax" style="color: inherit;" title="Matcher token">[&lt;matcher&gt;]</a></span>
+</span></span></code></pre><p>Because matcher tokens all work the same, the various possibilities for the matcher token will not be described on every page, to reduce duplication. Instead, refer to the <a href="/docs/caddyfile/matchers">matcher documentation</a> for a detailed explanation of the syntax.</p>
+<h2 id="directive-order">Directive order<a href="#directive-order" class="anchor-link" title="Link to this section">🔗</a></h2>
+<p>Many directives manipulate the HTTP handler chain. The order in which those directives are evaluated matters, so a default ordering is hard-coded into Caddy.</p>
+<p>You can override/customize this ordering by using the <a href="/docs/caddyfile/options#order"><code>order</code> global option</a> or the <a href="/docs/caddyfile/directives/route"><code>route</code> directive</a>.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/tracing" style="color: inherit;" title="Directive">tracing</a></span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/map" style="color: inherit;" title="Directive">map</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/vars" style="color: inherit;" title="Directive">vars</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/fs" style="color: inherit;" title="Directive">fs</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/root" style="color: inherit;" title="Directive">root</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/log_append" style="color: inherit;" title="Directive">log_append</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/log_skip" style="color: inherit;" title="Directive">log_skip</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/log_name" style="color: inherit;" title="Directive">log_name</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/log_level" style="color: inherit;" title="Directive">log_level</a></span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/header" style="color: inherit;" title="Directive">header</a></span>
+</span></span><span class="line"><span class="cl"><span class="k">copy_response_headers</span><span class="c1"> # only in reverse_proxy's handle_response block
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="k"><a href="/docs/caddyfile/directives/request_body" style="color: inherit;" title="Directive">request_body</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/timeouts" style="color: inherit;" title="Directive">timeouts</a></span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/redir" style="color: inherit;" title="Directive">redir</a></span><span class="c1">
+</span></span></span><span class="line"><span class="cl"><span class="c1">
+</span></span></span><span class="line"><span class="cl"><span class="c1"># incoming request manipulation
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="k"><a href="/docs/caddyfile/directives/method" style="color: inherit;" title="Directive">method</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/rewrite" style="color: inherit;" title="Directive">rewrite</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/uri" style="color: inherit;" title="Directive">uri</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/try_files" style="color: inherit;" title="Directive">try_files</a></span><span class="c1">
+</span></span></span><span class="line"><span class="cl"><span class="c1">
+</span></span></span><span class="line"><span class="cl"><span class="c1"># middleware handlers; some wrap responses
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="k"><a href="/docs/caddyfile/directives/basic_auth" style="color: inherit;" title="Directive">basic_auth</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/forward_auth" style="color: inherit;" title="Directive">forward_auth</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/request_header" style="color: inherit;" title="Directive">request_header</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/encode" style="color: inherit;" title="Directive">encode</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/push" style="color: inherit;" title="Directive">push</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/intercept" style="color: inherit;" title="Directive">intercept</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/templates" style="color: inherit;" title="Directive">templates</a></span><span class="c1">
+</span></span></span><span class="line"><span class="cl"><span class="c1">
+</span></span></span><span class="line"><span class="cl"><span class="c1"># special routing &amp; dispatching directives
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="k"><a href="/docs/caddyfile/directives/invoke" style="color: inherit;" title="Directive">invoke</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/handle" style="color: inherit;" title="Directive">handle</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/handle_path" style="color: inherit;" title="Directive">handle_path</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/route" style="color: inherit;" title="Directive">route</a></span><span class="c1">
+</span></span></span><span class="line"><span class="cl"><span class="c1">
+</span></span></span><span class="line"><span class="cl"><span class="c1"># handlers that typically respond to requests
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="k"><a href="/docs/caddyfile/directives/abort" style="color: inherit;" title="Directive">abort</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/error" style="color: inherit;" title="Directive">error</a></span>
+</span></span><span class="line"><span class="cl"><span class="k">copy_response</span><span class="c1"> # only in reverse_proxy's handle_response block
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="k"><a href="/docs/caddyfile/directives/respond" style="color: inherit;" title="Directive">respond</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/metrics" style="color: inherit;" title="Directive">metrics</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/reverse_proxy" style="color: inherit;" title="Directive">reverse_proxy</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/php_fastcgi" style="color: inherit;" title="Directive">php_fastcgi</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/file_server" style="color: inherit;" title="Directive">file_server</a></span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/acme_server" style="color: inherit;" title="Directive">acme_server</a></span>
+</span></span></code></pre><h2 id="sorting-algorithm">Sorting algorithm<a href="#sorting-algorithm" class="anchor-link" title="Link to this section">🔗</a></h2>
+<p>For ease of use, the Caddyfile adapter sorts directives according to the following rules:</p>
+<ul>
+<li>
+<p>Differently named directives are sorted by their position in the <a href="#directive-order">default order</a>. The default order can be overridden with the <a href="/docs/caddyfile/options"><code>order</code> global option</a>. Directives from plugins <em>do not</em> have an order, so the <a href="/docs/caddyfile/options"><code>order</code></a> global option or the <a href="/docs/caddyfile/directives/route"><code>route</code></a> directive should be used to set one.</p>
+</li>
+<li>
+<p>Same-named directives are sorted according to their <a href="/docs/caddyfile/matchers#syntax">matchers</a>.</p>
+<ul>
+<li>
+<p>A directive with a single <a href="/docs/caddyfile/matchers#path-matchers">path matcher</a> value, such as <code>/foo*</code>, is sorted by specificity relative to other directives with a single path, from most specific to least specific. This also applies to a <a href="/docs/caddyfile/matchers#named-matchers">named matcher</a> with a <code>path</code> matcher that has only one path.</p>
+<p>In general, this is performed by sorting by the length of the path, ignoring a trailing <code>*</code>. If the paths of the two matchers are otherwise the same, the matcher with no <code>*</code> is considered more specific and sorted higher. Paths of the same length are sorted alphabetically.</p>
+<p>For example:</p>
+<ul>
+<li><code>/foobar</code> is more specific than <code>/foo</code></li>
+<li><code>/foo</code> is more specific than <code>/foo*</code></li>
+<li><code>/foo/*</code> is more specific than <code>/foo*</code></li>
+</ul>
+</li>
+<li>
+<p>A directive with any other matcher, such as a named matcher or a path matcher with multiple values, keeps the order it appears in the Caddyfile. Directives with a single path are <em>not</em> sorted past it, so they are only sorted among the other single-path directives next to them.</p>
+<p>For example, these directives are not reordered at all, because the <code>@api</code> named matcher separates them:</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/respond" style="color: inherit;" title="Directive">respond</a></span> <span class="nd"><a href="/docs/caddyfile/matchers#syntax" style="color: inherit;" title="Matcher token">/a*</a></span>  <span class="s2">"1"</span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/respond" style="color: inherit;" title="Directive">respond</a></span> <span class="nd"><a href="/docs/caddyfile/matchers#syntax" style="color: inherit;" title="Matcher token">@api</a></span> <span class="s2">"2"</span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/respond" style="color: inherit;" title="Directive">respond</a></span> <span class="nd"><a href="/docs/caddyfile/matchers#syntax" style="color: inherit;" title="Matcher token">/a/b</a></span> <span class="s2">"3"</span>
+</span></span><span class="line"><span class="cl"><span class="k"><a href="/docs/caddyfile/directives/respond" style="color: inherit;" title="Directive">respond</a></span> <span class="nd"><a href="/docs/caddyfile/matchers#syntax" style="color: inherit;" title="Matcher token">/a</a></span>   <span class="s2">"4"</span>
+</span></span></code></pre></li>
+<li>
+<p>A directive with no matcher (i.e. matching all requests) is sorted last.</p>
+</li>
+</ul>
+<p>If the sorted order is not what you need, use the <a href="/docs/caddyfile/directives/route"><code>route</code></a> directive to set the order explicitly, or mutually exclusive <a href="/docs/caddyfile/directives/handle"><code>handle</code></a> blocks.</p>
+</li>
+<li>
+<p>The <a href="/docs/caddyfile/directives/vars"><code>vars</code></a> and <a href="/docs/caddyfile/directives/log_level"><code>log_level</code></a> directives have their ordering by matcher reversed, because they set values which can overwrite each other, so the most specific matcher should be evaluated last. That is, single-path directives are sorted from least to most specific, and a directive with no matcher is sorted first. Directives with any other matcher (e.g. a named matcher) still keep the order they appear in the Caddyfile, so if they set the same value, the later one wins.</p>
+</li>
+<li>
+<p>The contents of the <a href="/docs/caddyfile/directives/route"><code>route</code></a> directive ignores all the above rules, and preserves the order the directives appear within.</p>
+</li>
+</ul>
+
+
+					<!-- TODO: Playing with ideas for the new docs homepage -->
+					
+						<!-- <div class="box">
+							<h3>Getting Started</h3>
+							<p>
+								New here? Welcome! As usual, before running any server software, please make sure you:
+							</p>
+							<ul>
+								<li>know how to use your terminal / command line</li>
+								<li>are familiar with installing and using non-graphical software</li>
+								<li>can edit text files to configure programs</li>
+								<li>understand how your operating system's network stack and permissions model work</li>
+							</ul>
+							<p>
+								
+							</p>
+						</div>
+						<div class="box">
+							<h3>Caddyfile Directives</h3>
+							<p>
+								Quick access to all standard Caddyfile directives:
+							</p>
+							<ul>
+								<li><code><a href="/docs/caddyfile/directives/abort">abort</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/acme_server">acme_server</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/basicauth">basicauth</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/bind">bind</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/encode">encode</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/error">error</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/file_server">file_server</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/forward_auth">forward_auth</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/handle">handle</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/handle_errors">handle_errors</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/handle_path">handle_path</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/header">header</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/import">import</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/log">log</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/map">map</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/method">method</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/metrics">metrics</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/php_fastcgi">php_fastcgi</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/push">push</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/redir">redir</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/request_body">request_body</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/request_header">request_header</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/respond">respond</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/reverse_proxy">reverse_proxy</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/rewrite">rewrite</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/root">root</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/route">route</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/skip_log">skip_log</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/templates">templates</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/tls">tls</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/tracing">tracing</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/try_files">try_files</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/uri">uri</a></code></li>
+								<li><code><a href="/docs/caddyfile/directives/vars">vars</a></code></li>
+							</ul>
+						</div>
+						<div class="box">
+							<h3>Examples</h3>
+							<p>
+								
+							</p>
+						</div> -->
+					<!-- </div> -->
+				</article>
+
+				<nav id="pagenav">
+					<div class="heading" style="display: block;">On this page</div>
+				<a href="#syntax">Syntax</a><a href="#directive-order">Directive order</a><a href="#sorting-algorithm">Sorting algorithm</a></nav>
+			</div>
+		</main>
+
+		<footer>
+	<div class="wrapper">
+		<div class="logo-area">
+			<img src="/resources/images/logo-dark.svg" class="logo" alt="Caddy web server">
+			<p>
+				A free <a href="https://github.com/caddyserver/caddy">open source</a> project
+				that relies on <a href="/sponsor">sponsors</a>.
+			</p>
+			<p>
+				<a href="https://usefathom.com/ref/AUKNWU">Privacy-respecting analytics</a> by Fathom
+			</p>
+			<br>
+			<p>
+				© 2026 ZeroSSL. All rights reserved.
+			</p>
+		</div>
+		<div class="link-col">
+			<div class="col-header">Project</div>
+			<a href="/features">Features</a>
+			<a href="/download">Download</a>
+			<a href="/docs">Documentation</a>
+		</div>
+		<div class="link-col">
+			<div class="col-header">Business services</div>
+			<a href="/support">Support</a>
+			<a href="/sponsor">Sponsorships</a>
+		</div>
+		<div class="link-col">
+			<div class="col-header">Community</div>
+			<a href="https://caddy.community">Forum</a>
+			<a href="https://github.com/caddyserver">GitHub</a>
+			<a href="https://twitter.com/caddyserver">Twitter / X</a>
+			<a href="https://scholar.google.com/scholar?q=caddy+web+server">Research</a>
+		</div>
+	</div>
+	<div class="wrapper nostalgia">
+		<p>Caddy supports an open Web that promotes privacy, preserves data ownership, fosters innovation, freely allows varieties of client software, and safeguards human sanctity.</p>
+		<div class="nostalgia-badges">
+			<img src="/resources/images/nostalgia/get.gif" alt="" title="Honoring early Web clients">
+			<img src="/resources/images/nostalgia/microsoft-ie.gif" alt="" title="Honoring early Web clients">
+			<img src="/resources/images/nostalgia/now_anim.gif" alt="" title="Honoring early Web clients">
+			<img src="/resources/images/nostalgia/caddy.png" alt="" title="Powered by Caddy!">
+			<div class="w3c">
+				<img src="/resources/images/nostalgia/valid_html5_yellow.png" alt="" title="This site uses HTML 5">
+				<img src="/resources/images/nostalgia/valid_css3_blue.png" alt="" title="This site uses CSS 3">
+			</div>
+			<div title="Don't forget to sign our guestbook!"><img alt="0" title="Hit counter" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAVCAIAAADAXPmFAAABf2lDQ1BzUkdCIElFQzYxOTY2LTIuMQAAKJF1kc8rRFEUxz8GESPKjywsJg2rIUZNbJSZhJI0RhlsZp55M2rezOu9kWSrbKcosfFrwV/AVlkrRaRky5rYoOdco0Yy93bv+dzvPed07rngiqQ1w67oASOTs8IjQc9MdNZT9UitzGZa8Mc02xyanByn5Hi7oUzZqy6Vq7Tfv6N2IWFrUFYtPKiZVk54VHh8OWcq3hRu0lKxBeFjYZ8lBQpfKz1e4CfFyQJ/KLYi4RC4GoQ9yV8c/8VayjKE5eV4jfSS9lOPeok7kZmeEtsuqw2bMCME8TDGMCEC9DIge4Au/HTLiRLxPd/xE2QlVpPdZAWLRZKkyOETdUmyJ8TqoidkpllR/f/bV1vv8xeyu4NQ+eA4Lx1QtQGfecd533eczwMov4ezTDE+uwf9r6Lni5p3F+rX4OS8qMW34HQdWu/MmBX7lspluXQdno+gLgqNl1AzV+jZzz2HtxBZla+6gO0d6BT/+vkvdv5n7QE3vncAAAAJcEhZcwAADsQAAA7EAZUrDhsAAABpSURBVDiN1VNJEsAgCAtOP9iX8kQ8dKxA7Hbg0JyEJGZkEKiGzKO9EraplistIMCejDYqzhHHAlvgljnxikb8A+oN8Q1uGqFpoXJg9QFlwzk49uhoKhsokqk/jPVml3LCUo28YJ//Qz067YITxllUaOsAAAAASUVORK5CYII="><img alt="0" title="Hit counter" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAVCAIAAADAXPmFAAABf2lDQ1BzUkdCIElFQzYxOTY2LTIuMQAAKJF1kc8rRFEUxz8GESPKjywsJg2rIUZNbJSZhJI0RhlsZp55M2rezOu9kWSrbKcosfFrwV/AVlkrRaRky5rYoOdco0Yy93bv+dzvPed07rngiqQ1w67oASOTs8IjQc9MdNZT9UitzGZa8Mc02xyanByn5Hi7oUzZqy6Vq7Tfv6N2IWFrUFYtPKiZVk54VHh8OWcq3hRu0lKxBeFjYZ8lBQpfKz1e4CfFyQJ/KLYi4RC4GoQ9yV8c/8VayjKE5eV4jfSS9lOPeok7kZmeEtsuqw2bMCME8TDGMCEC9DIge4Au/HTLiRLxPd/xE2QlVpPdZAWLRZKkyOETdUmyJ8TqoidkpllR/f/bV1vv8xeyu4NQ+eA4Lx1QtQGfecd533eczwMov4ezTDE+uwf9r6Lni5p3F+rX4OS8qMW34HQdWu/MmBX7lspluXQdno+gLgqNl1AzV+jZzz2HtxBZla+6gO0d6BT/+vkvdv5n7QE3vncAAAAJcEhZcwAADsQAAA7EAZUrDhsAAABpSURBVDiN1VNJEsAgCAtOP9iX8kQ8dKxA7Hbg0JyEJGZkEKiGzKO9EraplistIMCejDYqzhHHAlvgljnxikb8A+oN8Q1uGqFpoXJg9QFlwzk49uhoKhsokqk/jPVml3LCUo28YJ//Qz067YITxllUaOsAAAAASUVORK5CYII="><img alt="1" title="Hit counter" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAVCAIAAADAXPmFAAABf2lDQ1BzUkdCIElFQzYxOTY2LTIuMQAAKJF1kc8rRFEUxz8GESPKjywsJg2rIUZNbJSZhJI0RhlsZp55M2rezOu9kWSrbKcosfFrwV/AVlkrRaRky5rYoOdco0Yy93bv+dzvPed07rngiqQ1w67oASOTs8IjQc9MdNZT9UitzGZa8Mc02xyanByn5Hi7oUzZqy6Vq7Tfv6N2IWFrUFYtPKiZVk54VHh8OWcq3hRu0lKxBeFjYZ8lBQpfKz1e4CfFyQJ/KLYi4RC4GoQ9yV8c/8VayjKE5eV4jfSS9lOPeok7kZmeEtsuqw2bMCME8TDGMCEC9DIge4Au/HTLiRLxPd/xE2QlVpPdZAWLRZKkyOETdUmyJ8TqoidkpllR/f/bV1vv8xeyu4NQ+eA4Lx1QtQGfecd533eczwMov4ezTDE+uwf9r6Lni5p3F+rX4OS8qMW34HQdWu/MmBX7lspluXQdno+gLgqNl1AzV+jZzz2HtxBZla+6gO0d6BT/+vkvdv5n7QE3vncAAAAJcEhZcwAADsQAAA7EAZUrDhsAAABlSURBVDiN5ZPBDsAgCEMfZj/Il/KJ7rJNmaLZgdN6QdM2SImQDWlHXQrtqqWpLdKCQX0ZFp5ODRyOm3qqu5WB3yDf4GewWbjixhDHRavokrgNGnd4YpXxST+JtWzUgLrwP/+HfJw/VBTTE/WQ8gAAAABJRU5ErkJggg=="><img alt="0" title="Hit counter" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAVCAIAAADAXPmFAAABf2lDQ1BzUkdCIElFQzYxOTY2LTIuMQAAKJF1kc8rRFEUxz8GESPKjywsJg2rIUZNbJSZhJI0RhlsZp55M2rezOu9kWSrbKcosfFrwV/AVlkrRaRky5rYoOdco0Yy93bv+dzvPed07rngiqQ1w67oASOTs8IjQc9MdNZT9UitzGZa8Mc02xyanByn5Hi7oUzZqy6Vq7Tfv6N2IWFrUFYtPKiZVk54VHh8OWcq3hRu0lKxBeFjYZ8lBQpfKz1e4CfFyQJ/KLYi4RC4GoQ9yV8c/8VayjKE5eV4jfSS9lOPeok7kZmeEtsuqw2bMCME8TDGMCEC9DIge4Au/HTLiRLxPd/xE2QlVpPdZAWLRZKkyOETdUmyJ8TqoidkpllR/f/bV1vv8xeyu4NQ+eA4Lx1QtQGfecd533eczwMov4ezTDE+uwf9r6Lni5p3F+rX4OS8qMW34HQdWu/MmBX7lspluXQdno+gLgqNl1AzV+jZzz2HtxBZla+6gO0d6BT/+vkvdv5n7QE3vncAAAAJcEhZcwAADsQAAA7EAZUrDhsAAABpSURBVDiN1VNJEsAgCAtOP9iX8kQ8dKxA7Hbg0JyEJGZkEKiGzKO9EraplistIMCejDYqzhHHAlvgljnxikb8A+oN8Q1uGqFpoXJg9QFlwzk49uhoKhsokqk/jPVml3LCUo28YJ//Qz067YITxllUaOsAAAAASUVORK5CYII="><img alt="8" title="Hit counter" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAVCAIAAADAXPmFAAABf2lDQ1BzUkdCIElFQzYxOTY2LTIuMQAAKJF1kc8rRFEUxz8GESPKjywsJg2rIUZNbJSZhJI0RhlsZp55M2rezOu9kWSrbKcosfFrwV/AVlkrRaRky5rYoOdco0Yy93bv+dzvPed07rngiqQ1w67oASOTs8IjQc9MdNZT9UitzGZa8Mc02xyanByn5Hi7oUzZqy6Vq7Tfv6N2IWFrUFYtPKiZVk54VHh8OWcq3hRu0lKxBeFjYZ8lBQpfKz1e4CfFyQJ/KLYi4RC4GoQ9yV8c/8VayjKE5eV4jfSS9lOPeok7kZmeEtsuqw2bMCME8TDGMCEC9DIge4Au/HTLiRLxPd/xE2QlVpPdZAWLRZKkyOETdUmyJ8TqoidkpllR/f/bV1vv8xeyu4NQ+eA4Lx1QtQGfecd533eczwMov4ezTDE+uwf9r6Lni5p3F+rX4OS8qMW34HQdWu/MmBX7lspluXQdno+gLgqNl1AzV+jZzz2HtxBZla+6gO0d6BT/+vkvdv5n7QE3vncAAAAJcEhZcwAADsQAAA7EAZUrDhsAAABWSURBVDiN5VNBDgAgCALX/79cR0fqqoOnODmFVFxAN+jhvCKas1lxAfpz5tlKQ2k+pJZqdFQL9QP6BboDM3M1qTtWp2AM50UHxpE+sdUObOxOPP+Hfiyb7BQlYsbtmgAAAABJRU5ErkJggg=="><img alt="3" title="Hit counter" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAVCAIAAADAXPmFAAABf2lDQ1BzUkdCIElFQzYxOTY2LTIuMQAAKJF1kc8rRFEUxz8GESPKjywsJg2rIUZNbJSZhJI0RhlsZp55M2rezOu9kWSrbKcosfFrwV/AVlkrRaRky5rYoOdco0Yy93bv+dzvPed07rngiqQ1w67oASOTs8IjQc9MdNZT9UitzGZa8Mc02xyanByn5Hi7oUzZqy6Vq7Tfv6N2IWFrUFYtPKiZVk54VHh8OWcq3hRu0lKxBeFjYZ8lBQpfKz1e4CfFyQJ/KLYi4RC4GoQ9yV8c/8VayjKE5eV4jfSS9lOPeok7kZmeEtsuqw2bMCME8TDGMCEC9DIge4Au/HTLiRLxPd/xE2QlVpPdZAWLRZKkyOETdUmyJ8TqoidkpllR/f/bV1vv8xeyu4NQ+eA4Lx1QtQGfecd533eczwMov4ezTDE+uwf9r6Lni5p3F+rX4OS8qMW34HQdWu/MmBX7lspluXQdno+gLgqNl1AzV+jZzz2HtxBZla+6gO0d6BT/+vkvdv5n7QE3vncAAAAJcEhZcwAADsQAAA7EAZUrDhsAAABgSURBVDiNY2CgNWBEMP8TpZAJSgei6MWiGmYcE0IUlx5GFMtZUOSw6kF1KhOGPAFAew2ofliPLXBRPY3qR1xRgaQKZkMgFsPQbWDEdNIICVYmAqoZGBj+o4QEyfmB9gAATEISzL9TOZkAAAAASUVORK5CYII="></div>
+		</div>
+	</div>
+</footer>
+
+<!-- Fathom - beautiful, simple website analytics -->
+<script src="https://cdn.usefathom.com/script.js" site="GVMGKAKP" honor-dnt="true" defer=""></script>
+<!-- / Fathom -->
+ 
+<!-- Algolia DocSearch -->
+<script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@docsearch/js@3"></script>
+
+	
+
+</body></html>

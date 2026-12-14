@@ -22,3 +22,6 @@ atlas/eval/compass_heldout_v10/authoring/* -text
 atlas/eval/fresh_native_panel_v3.json -text
 reports/compass-native-fresh-v3-2026-12-14.json -text
 reports/compass-native-fresh-v3-2026-12-14_evidence/* -text
+reports/compass-mcp-vs-browser-use-sol-2026-12-14.json -text
+reports/compass-mcp-vs-browser-use-sol-2026-12-14.restart-manifest.json -text
+reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/* -text

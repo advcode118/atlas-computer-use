@@ -1,0 +1,394 @@
+{
+  "manifest_version": 1,
+  "created_utc": "2026-12-14T23:11:28.231702+00:00",
+  "final_report_path": "reports/compass-mcp-vs-browser-use-sol-2026-12-14.json",
+  "final_report_sha256": "dae53caa4496ac02f652e957e1a99f4f8157ba531644b67988464c07c3ac9370",
+  "final_run_id": "compass-mcp-sol-20261214T230243Z",
+  "diagnostic_only": true,
+  "generalization_claim": false,
+  "five_x_claim_eligible": false,
+  "aborted_attempt": {
+    "run_id": "compass-mcp-sol-20261214T230022Z",
+    "metadata_source": "reconstructed_from_task_log_and_spend_ledger",
+    "status": "aborted_on_call_1_fail_closed",
+    "abort_call_id": "browser_use:ctrl_catalog:cold:0:browser_use:call-aaec113e2d5f",
+    "abort_reason": "PriceUnknown: Unrecognized non-zero usage detail fields: ['cache_write_tokens_details'] (resolved by switching _extract_usage_from_payload to bench.openai_client.normalize_usage before resume)",
+    "unpriced_reserve_usd": 1.0,
+    "aborted_wall_time_s": 94.0,
+    "aborted_evidence_valid_for_paired_use": false,
+    "aborted_evidence_note": "Resumed run reused report and evidence directory paths: 27 overlapping filenames were overwritten by the resumed run, and 7 leftover 39-byte empty aborted-run fallback HTML files (compass_fallback__ctrl_catalog_cold_0.html, compass_fallback__ctrl_catalog_warm_mutated_2.html, compass_fallback__ctrl_catalog_warm_sibling_1.html, compass_fallback__ctrl_releases_cold_0.html, compass_fallback__ctrl_releases_warm_mutated_2.html, compass_fallback__ctrl_releases_warm_sibling_1.html, compass_fallback__pub_actix_warm_sibling_1.html) were removed during packaging so the evidence directory contains exclusively the 34 verified resumed-run HTML artifacts. The aborted attempt is excluded from all paired metrics.",
+    "stale_files_removed_during_packaging": [
+      "compass_fallback__ctrl_catalog_cold_0.html",
+      "compass_fallback__ctrl_catalog_warm_mutated_2.html",
+      "compass_fallback__ctrl_catalog_warm_sibling_1.html",
+      "compass_fallback__ctrl_releases_cold_0.html",
+      "compass_fallback__ctrl_releases_warm_mutated_2.html",
+      "compass_fallback__ctrl_releases_warm_sibling_1.html",
+      "compass_fallback__pub_actix_warm_sibling_1.html"
+    ]
+  },
+  "resumed_attempt": {
+    "run_id": "compass-mcp-sol-20261214T230243Z",
+    "status": "completed",
+    "paired_complete": true,
+    "measured_paired_spend_usd": 0.349689,
+    "browser_use_measured_usd": 0.202141,
+    "compass_mcp_measured_usd": 0.147548,
+    "resumed_wall_time_s": 484.0,
+    "evidence_files_verified": 34,
+    "evidence_mismatches": 0
+  },
+  "spend_reconciliation": {
+    "ledger_path": "C:\\Users\\epicd\\.cu-optimisation\\openai-spend-20261117.json",
+    "ledger_recorded_extra_usd_unpriced_reserve": 1.0,
+    "ledger_settled_tasks_count": 134,
+    "ledger_settled_tasks_usd": 0.349689,
+    "ledger_running_total_usd": 1.349689,
+    "ledger_project_budget_usd": 15.0,
+    "ledger_aborted": false,
+    "note": "The $1.00 conservative unpriced reserve from aborted run compass-mcp-sol-20261214T230022Z is reported once here and preserved on the persistent ledger, separate from the $0.349689 measured paired spend of resumed run compass-mcp-sol-20261214T230243Z.",
+    "reserve_attribution_caveat": "The $1.00 unpriced reserve is preserved in ledger recorded_extra_usd (counted once in running_total_usd); its attribution to compass-mcp-sol-20261214T230022Z is reconstructed from task logs and the pre-resume ledger state rather than a separately keyed ledger transaction ID."
+  },
+  "evidence_files": [
+    {
+      "arm": "browser_use",
+      "track": "controlled",
+      "site_id": "ctrl_catalog",
+      "phase": "cold",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/browser_use__ctrl_catalog_cold_0.html",
+      "sha256": "d1e1173456358fd1dd0c97e3379c49f3414beaef9982cfd19f99c5323bebdca6",
+      "bytes": 429,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "browser_use",
+      "track": "controlled",
+      "site_id": "ctrl_catalog",
+      "phase": "warm_sibling",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/browser_use__ctrl_catalog_warm_sibling_1.html",
+      "sha256": "d1e1173456358fd1dd0c97e3379c49f3414beaef9982cfd19f99c5323bebdca6",
+      "bytes": 429,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "browser_use",
+      "track": "controlled",
+      "site_id": "ctrl_catalog",
+      "phase": "warm_mutated",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/browser_use__ctrl_catalog_warm_mutated_2.html",
+      "sha256": "2b6472fefac339eee472d30e6e75d281fc41c0609b1c2c28aa75d96d04ce5e5a",
+      "bytes": 429,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "compass_mcp",
+      "track": "controlled",
+      "site_id": "ctrl_catalog",
+      "phase": "cold",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/compass_mcp__ctrl_catalog_cold_0.html",
+      "sha256": "02a67cc327ba7a04f12841bb083d0957356a277820427ef3607ed832bd86adc6",
+      "bytes": 444,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "compass_mcp",
+      "track": "controlled",
+      "site_id": "ctrl_catalog",
+      "phase": "warm_sibling",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/compass_mcp__ctrl_catalog_warm_sibling_1.html",
+      "sha256": "02a67cc327ba7a04f12841bb083d0957356a277820427ef3607ed832bd86adc6",
+      "bytes": 444,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "compass_mcp",
+      "track": "controlled",
+      "site_id": "ctrl_catalog",
+      "phase": "warm_mutated",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/compass_mcp__ctrl_catalog_warm_mutated_2.html",
+      "sha256": "133bc00b6baa31139592139634d2a367e64da37f6b9b8350ab3995cb50591f0d",
+      "bytes": 444,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "compass_mcp",
+      "track": "controlled",
+      "site_id": "ctrl_cloud_2hop",
+      "phase": "cold",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/compass_fallback__ctrl_cloud_2hop_cold_0.html",
+      "sha256": "b21ad0b1ca228bc1bc1fe0a8ae9472e715083560b77074b32b32186c89e435be",
+      "bytes": 496,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "compass_mcp",
+      "track": "controlled",
+      "site_id": "ctrl_cloud_2hop",
+      "phase": "warm_sibling",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/compass_fallback__ctrl_cloud_2hop_warm_sibling_1.html",
+      "sha256": "b21ad0b1ca228bc1bc1fe0a8ae9472e715083560b77074b32b32186c89e435be",
+      "bytes": 496,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "compass_mcp",
+      "track": "controlled",
+      "site_id": "ctrl_cloud_2hop",
+      "phase": "warm_mutated",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/compass_fallback__ctrl_cloud_2hop_warm_mutated_2.html",
+      "sha256": "e47ee7ee3960a5c1cc6813505aecfcda504d1804cfb30b6a27e14a1f08122d43",
+      "bytes": 496,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "browser_use",
+      "track": "controlled",
+      "site_id": "ctrl_cloud_2hop",
+      "phase": "cold",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/browser_use__ctrl_cloud_2hop_cold_0.html",
+      "sha256": "b21ad0b1ca228bc1bc1fe0a8ae9472e715083560b77074b32b32186c89e435be",
+      "bytes": 496,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "browser_use",
+      "track": "controlled",
+      "site_id": "ctrl_cloud_2hop",
+      "phase": "warm_sibling",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/browser_use__ctrl_cloud_2hop_warm_sibling_1.html",
+      "sha256": "b21ad0b1ca228bc1bc1fe0a8ae9472e715083560b77074b32b32186c89e435be",
+      "bytes": 496,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "browser_use",
+      "track": "controlled",
+      "site_id": "ctrl_cloud_2hop",
+      "phase": "warm_mutated",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/browser_use__ctrl_cloud_2hop_warm_mutated_2.html",
+      "sha256": "e47ee7ee3960a5c1cc6813505aecfcda504d1804cfb30b6a27e14a1f08122d43",
+      "bytes": 496,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "browser_use",
+      "track": "controlled",
+      "site_id": "ctrl_releases",
+      "phase": "cold",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/browser_use__ctrl_releases_cold_0.html",
+      "sha256": "eebc53345ebf4407352576f9b1ac7a65060611002270b77ce18b231633fafb4f",
+      "bytes": 431,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "browser_use",
+      "track": "controlled",
+      "site_id": "ctrl_releases",
+      "phase": "warm_sibling",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/browser_use__ctrl_releases_warm_sibling_1.html",
+      "sha256": "eebc53345ebf4407352576f9b1ac7a65060611002270b77ce18b231633fafb4f",
+      "bytes": 431,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "browser_use",
+      "track": "controlled",
+      "site_id": "ctrl_releases",
+      "phase": "warm_mutated",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/browser_use__ctrl_releases_warm_mutated_2.html",
+      "sha256": "9947920be644b76abbbbd6f1e791fa969c722b350b7376c076a2519a3fc71451",
+      "bytes": 435,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "compass_mcp",
+      "track": "controlled",
+      "site_id": "ctrl_releases",
+      "phase": "cold",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/compass_mcp__ctrl_releases_cold_0.html",
+      "sha256": "6022b22bf96b911821ed3d2d35f771caf93a0f72fe8628e76d08bf5ab849454e",
+      "bytes": 446,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "compass_mcp",
+      "track": "controlled",
+      "site_id": "ctrl_releases",
+      "phase": "warm_sibling",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/compass_mcp__ctrl_releases_warm_sibling_1.html",
+      "sha256": "6022b22bf96b911821ed3d2d35f771caf93a0f72fe8628e76d08bf5ab849454e",
+      "bytes": 446,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "compass_mcp",
+      "track": "controlled",
+      "site_id": "ctrl_releases",
+      "phase": "warm_mutated",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/compass_mcp__ctrl_releases_warm_mutated_2.html",
+      "sha256": "c2bfe88ca8ffeae9691308f45a23d80eba41eb6a607e02843e358e761bf5bd3f",
+      "bytes": 450,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "compass_mcp",
+      "track": "public_live_dev",
+      "site_id": "pub_actix",
+      "phase": "cold",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/compass_fallback__pub_actix_cold_0.html",
+      "sha256": "64e5aac44511e0e9e4c3a0e9a8a15b5c824897f887096fca5e86dae68bfcd1d5",
+      "bytes": 209304,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "compass_mcp",
+      "track": "public_live_dev",
+      "site_id": "pub_actix",
+      "phase": "warm_sibling",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/compass_mcp__pub_actix_warm_sibling_1.html",
+      "sha256": "31224a315998c433ee872615e2765b02c76f6f756ecc19e3c879bb7a819a82e9",
+      "bytes": 170970,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "browser_use",
+      "track": "public_live_dev",
+      "site_id": "pub_actix",
+      "phase": "cold",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/browser_use__pub_actix_cold_0.html",
+      "sha256": "8519a1b6d9bce966991166ac0c5119e46090959e2a8eeaf0b2cc98acc8a01505",
+      "bytes": 209304,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "browser_use",
+      "track": "public_live_dev",
+      "site_id": "pub_actix",
+      "phase": "warm_sibling",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/browser_use__pub_actix_warm_sibling_1.html",
+      "sha256": "e425cfb88a9b7fcae0be562a73a1b7f270963d0bb6237a88bf2305cebadd024d",
+      "bytes": 209304,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "browser_use",
+      "track": "public_live_dev",
+      "site_id": "pub_liquidjs",
+      "phase": "cold",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/browser_use__pub_liquidjs_cold_0.html",
+      "sha256": "4ace8e531587444316b3dcd3b9c3f4dbdb782c028b387c5f538d5523d898d5ac",
+      "bytes": 23397,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "browser_use",
+      "track": "public_live_dev",
+      "site_id": "pub_liquidjs",
+      "phase": "warm_sibling",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/browser_use__pub_liquidjs_warm_sibling_1.html",
+      "sha256": "4ace8e531587444316b3dcd3b9c3f4dbdb782c028b387c5f538d5523d898d5ac",
+      "bytes": 23397,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "compass_mcp",
+      "track": "public_live_dev",
+      "site_id": "pub_liquidjs",
+      "phase": "cold",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/compass_fallback__pub_liquidjs_cold_0.html",
+      "sha256": "4ace8e531587444316b3dcd3b9c3f4dbdb782c028b387c5f538d5523d898d5ac",
+      "bytes": 23397,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "compass_mcp",
+      "track": "public_live_dev",
+      "site_id": "pub_liquidjs",
+      "phase": "warm_sibling",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/compass_fallback__pub_liquidjs_warm_sibling_1.html",
+      "sha256": "4ace8e531587444316b3dcd3b9c3f4dbdb782c028b387c5f538d5523d898d5ac",
+      "bytes": 23397,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "compass_mcp",
+      "track": "public_live_dev",
+      "site_id": "pub_caddy",
+      "phase": "cold",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/compass_fallback__pub_caddy_cold_0.html",
+      "sha256": "8cc8ddf36b611579d0a46d4f9b2ec88541212a0a7df07829e668fa738f85dae6",
+      "bytes": 56431,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "compass_mcp",
+      "track": "public_live_dev",
+      "site_id": "pub_caddy",
+      "phase": "warm_sibling",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/compass_fallback__pub_caddy_warm_sibling_1.html",
+      "sha256": "18c9c2378af2bbf66a6c9635cbd6724c9bf4986dcd755f185aa6b3ebf4f69878",
+      "bytes": 56411,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "browser_use",
+      "track": "public_live_dev",
+      "site_id": "pub_caddy",
+      "phase": "cold",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/browser_use__pub_caddy_cold_0.html",
+      "sha256": "51fc7cfa7f1bb7a853c47f248127283ea5032cb79784a4ac8166413603abbd17",
+      "bytes": 56423,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "browser_use",
+      "track": "public_live_dev",
+      "site_id": "pub_caddy",
+      "phase": "warm_sibling",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/browser_use__pub_caddy_warm_sibling_1.html",
+      "sha256": "07537512786462cb38af750f1c191c45196f5de693457ba304e6c11670c9ce09",
+      "bytes": 56403,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "browser_use",
+      "track": "public_live_dev",
+      "site_id": "pub_postgres",
+      "phase": "cold",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/browser_use__pub_postgres_cold_0.html",
+      "sha256": "9ff2e9286c76c8364a491871952d593f1fb44d2d1bdee0684b6aec6174eb9841",
+      "bytes": 37013,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "browser_use",
+      "track": "public_live_dev",
+      "site_id": "pub_postgres",
+      "phase": "warm_sibling",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/browser_use__pub_postgres_warm_sibling_1.html",
+      "sha256": "9ff2e9286c76c8364a491871952d593f1fb44d2d1bdee0684b6aec6174eb9841",
+      "bytes": 37013,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "compass_mcp",
+      "track": "public_live_dev",
+      "site_id": "pub_postgres",
+      "phase": "cold",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/compass_fallback__pub_postgres_cold_0.html",
+      "sha256": "9ff2e9286c76c8364a491871952d593f1fb44d2d1bdee0684b6aec6174eb9841",
+      "bytes": 37013,
+      "verified_match_with_report": true
+    },
+    {
+      "arm": "compass_mcp",
+      "track": "public_live_dev",
+      "site_id": "pub_postgres",
+      "phase": "warm_sibling",
+      "file": "reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/compass_fallback__pub_postgres_warm_sibling_1.html",
+      "sha256": "9ff2e9286c76c8364a491871952d593f1fb44d2d1bdee0684b6aec6174eb9841",
+      "bytes": 37013,
+      "verified_match_with_report": true
+    }
+  ]
+}
