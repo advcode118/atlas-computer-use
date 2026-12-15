@@ -1009,7 +1009,9 @@ def test_redirected_stylesheet_requires_final_200_request_completion():
         def wait_for_timeout(self, _ms):
             pass
 
-        def evaluate(self, _js):
+        def evaluate(self, js):
+            if "occurrences" in str(js):
+                return {"title": "Home", "fullText": "Home", "streamText": "Home", "occurrences": []}
             return [["Home", "Home", "Home"], [], True, False, False, "Home", False]
 
     class FakeContext:
@@ -1856,3 +1858,387 @@ def test_compass_first_telemetry_allowlist_mismatched_urls_and_private_token_har
     with pytest.raises(PermissionError):
         _load_or_create_local_token(fail_dir)
     assert not (fail_dir / ".tenant_token").exists()
+
+
+def test_compass_first_slice1_autonomous_discovery_gate_a_and_public_only_safety(tmp_path, monkeypatch):
+    """Astra Gate A falsifiable offline acceptance test for Slice 1 autonomous discovery.
+
+    Proves:
+      - Cold A -> Close/Reopen -> Reworded B -> Mutated B over 2-hop randomized slugs
+        with an attractive dead end, repeated same-target links, and hidden CSS traps,
+        using ONLY `start_url + task` (no `approved_urls`, `choose=None`, zero model calls).
+      - Competing branch (even with identical answer) fails closed on BOTH warm replay and cold.
+      - Unresolved plausible competitor (broken stylesheet) prevents claiming uniqueness.
+      - Policy refusals fail closed with zero fallback calls.
+      - Connection-bound `fetch_public_only` blocks private/loopback DNS and non-HTTPS hops.
+      - Zero sensitive persistence (no slugs, entities, answers, or prompts in SQLite/telemetry).
+    """
+    import socket
+
+    from atlas.compass import CompassFirst
+    from atlas.compass.journeys import LookupScope
+    from atlas.compass.pagedoc import PageError
+    from atlas.compass.pageweb import fetch_public_only
+
+    # --- Safety prerequisite: connection-bound public-only enforcement (offline) ---
+    with pytest.raises(PageError, match="Non-HTTPS"):
+        fetch_public_only("http://example.com/")
+    with pytest.raises(PageError, match="Credentials"):
+        fetch_public_only("https://user:pass@example.com/")
+    # Simulate DNS rebinding / private IP resolution to 127.0.0.1 and link-local 169.254.169.254.
+    monkeypatch.setattr(
+        socket, "getaddrinfo",
+        lambda host, port, *a, **kw: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", port))],
+    )
+    with pytest.raises(PageError, match="not a public address"):
+        fetch_public_only("https://rebind.example/")
+    monkeypatch.undo()
+
+    # Subtree scope boundary: segment-aware, rejects sibling prefix, cross-origin, action paths, queries.
+    scope = LookupScope(start_url="https://docs.example.com/v2/", exact_urls=None, allow_local=False)
+    assert scope.allows("https://docs.example.com/v2/")
+    assert scope.allows("https://docs.example.com/v2/guide/tables")
+    assert not scope.allows("https://docs.example.com/v20/evil")
+    assert not scope.allows("https://docs.example.com/v2/admin/panel")
+    assert not scope.allows("https://docs.example.com/v2/checkout")
+    assert not scope.allows("https://docs.example.com/v2/guide?x=1")
+    assert not scope.allows("https://other.example.com/v2/guide")
+
+    # Randomized opaque slugs so ranking cannot rely on URL path cheating!
+    hub_slug = "/h7k2m9"
+    dead_slug = "/d4p8q1"
+    leaf_slug = "/x9z3w5"
+    comp_slug = "/c6v1n8"
+    broken_slug = "/b2j5r7"
+    trap_slug = "/t1m4y6"
+
+    state = {
+        "rows": [
+            ("Alpha Sensor", "$120", "Active"),
+            ("Beta Relay", "$245", "Active"),
+            ("Gamma Valve", "$390", "Active"),
+        ],
+        "add_competing_branch": False,
+        "add_broken_competitor": False,
+    }
+
+    def render(path: str):
+        if path == "/nav.css":
+            return ".css-hidden { display: none; } nav a { display: inline-block; padding: 6px 10px; }", "text/css"
+        if path == "/styles.css":
+            return _STYLES_CSS, "text/css"
+        if path == "/broken.css":
+            return None  # 404 triggers stylesheet_load_failed!
+        if path == "/":
+            extra = ""
+            if state["add_competing_branch"]:
+                extra += f" <a href='{comp_slug}'>Product Catalog Mirror</a>"
+            if state["add_broken_competitor"]:
+                extra += f" <a href='{broken_slug}'>Product Price Index</a>"
+            return (
+                "<!doctype html><html><head><meta charset='utf-8'><link rel='stylesheet' href='/nav.css'></head>"
+                "<body><h1>Acme Portal</h1>"
+                "<header><a href='/about'>About</a> <a href='/blog'>Blog</a> "
+                f"<a href='{hub_slug}'>Documentation</a></header>"
+                "<nav>"
+                f"<a href='{dead_slug}'>Pricing Overview</a> "
+                f"<a href='{trap_slug}' class='css-hidden'>Product Catalog</a> "
+                f"<a href='{hub_slug}'>Documentation</a>"
+                f"{extra} "
+                "<a href='/checkout'>Checkout</a> "
+                "<a href='https://evil.example/catalog'>External Catalog</a>"
+                "</nav></body></html>",
+                "text/html",
+            )
+        if path == "/about":
+            return "<html><body><h1>About</h1><p>Industrial hardware.</p></body></html>", "text/html"
+        if path == "/blog":
+            return "<html><body><h1>Blog</h1><p>Release notes.</p></body></html>", "text/html"
+        if path == dead_slug:
+            # Attractive dead end with no matching table!
+            return (
+                "<!doctype html><html><head><meta charset='utf-8'><link rel='stylesheet' href='/nav.css'></head>"
+                "<body><h1>Pricing Overview</h1><p>Contact sales for volume discounts.</p></body></html>",
+                "text/html",
+            )
+        if path == hub_slug:
+            return (
+                "<!doctype html><html><head><meta charset='utf-8'><link rel='stylesheet' href='/nav.css'></head>"
+                "<body><h1>Documentation</h1><nav>"
+                "<a href='/news'>News</a> "
+                f"<a href='{leaf_slug}'>Product Catalog</a>"
+                "</nav></body></html>",
+                "text/html",
+            )
+        if path == "/news":
+            return "<html><body><h1>News</h1><p>Updates.</p></body></html>", "text/html"
+        if path == trap_slug:
+            return _catalog_html([("Alpha Sensor", "$9999", "Trap")]), "text/html"
+        if path == leaf_slug:
+            return _catalog_html(state["rows"]), "text/html"
+        if path == comp_slug:
+            # Competing destination with the EXACT SAME answer — must STILL abstain!
+            return _catalog_html(state["rows"]), "text/html"
+        if path == broken_slug:
+            return (
+                "<!doctype html><html><head><meta charset='utf-8'><link rel='stylesheet' href='/broken.css'></head>"
+                "<body><h1>Broken Price Index</h1></body></html>",
+                "text/html",
+            )
+        return None
+
+    with forbid_model_imports(), controlled_site(render) as (base, req_log):
+        home = base + "/"
+        state_dir = tmp_path / "slice1_state"
+        cold_comp_dir = tmp_path / "slice1_cold_comp"
+        cold_broken_dir = tmp_path / "slice1_cold_broken"
+        telemetry_log: list[dict] = []
+        fallback_seen: list[tuple[str, str]] = []
+
+        async def counting_fallback(task: str, start_url: str):
+            fallback_seen.append((task, start_url))
+            return {"status": "fallback", "answer": "fallback-answer"}
+
+        async def scenario():
+            # 1. Cold A: ONLY start_url + task! No approved_urls, choose=None, 2 hops + dead end!
+            async with CompassFirst(
+                native_lookup_opt_in=True,
+                choose=None,
+                browse=counting_fallback,
+                state_dir=state_dir,
+                explore_budget_s=8.0,
+                allow_local_fixtures=True,
+            ) as c1:
+                r1 = await c1.run('What is the Price for Product = "Alpha Sensor"?', home)
+                assert r1.native_outcome == "verified_native_success"
+                assert r1.completion_source == "native"
+                assert r1.status == "answer" and r1.answer == "$120"
+                assert r1.reused_method is False and r1.reused_answer is False
+                assert r1.chooser_calls == 0 and r1.fallback_calls == 0
+                assert r1.evidence is not None and r1.evidence["url"] == base + leaf_slug
+                telemetry_log.append(r1.to_telemetry_dict())
+
+            # 2. Close & REOPEN: Reworded sibling B uses persisted method ONLY!
+            async with CompassFirst(
+                native_lookup_opt_in=True,
+                choose=None,
+                browse=counting_fallback,
+                state_dir=state_dir,
+                explore_budget_s=8.0,
+                allow_local_fixtures=True,
+            ) as c2:
+                r2 = await c2.run('Return the Price where Product is "Beta Relay".', home)
+                assert r2.native_outcome == "verified_native_success"
+                assert r2.completion_source == "native" and r2.answer == "$245"
+                assert r2.reused_method is True and r2.reused_answer is False
+                assert r2.chooser_calls == 0 and r2.fallback_calls == 0
+                telemetry_log.append(r2.to_telemetry_dict())
+
+                # 3. Mutated B -> fresh route + fresh leaf read, exact new value "$299"!
+                req_before = len(req_log)
+                state["rows"][1] = ("Beta Relay", "$299", "Active")
+                r3 = await c2.run('Return the Price where Product is "Beta Relay".', home)
+                assert r3.native_outcome == "verified_native_success"
+                assert r3.completion_source == "native" and r3.answer == "$299"
+                assert r3.reused_method is True and r3.reused_answer is False
+                assert r3.chooser_calls == 0 and r3.fallback_calls == 0
+                assert r3.evidence is not None and r2.evidence is not None
+                assert r3.evidence["captured_at"] > r2.evidence["captured_at"]
+                fresh_hits = req_log[req_before:]
+                assert "/" in fresh_hits and hub_slug in fresh_hits and leaf_slug in fresh_hits
+                telemetry_log.append(r3.to_telemetry_dict())
+
+                # 4. Competing branch added dynamically -> WARM REPLAY must abstain (even with identical answer)!
+                state["add_competing_branch"] = True
+                fallback_seen.clear()
+                r_comp_warm = await c2.run('Return the Price where Product is "Beta Relay".', home)
+                assert r_comp_warm.native_outcome == "native_attempted_abstained"
+                assert r_comp_warm.completion_source == "browser_use"
+                assert r_comp_warm.fallback_calls == 1 and r_comp_warm.evidence is None
+                assert len(fallback_seen) == 1
+                telemetry_log.append(r_comp_warm.to_telemetry_dict())
+
+            # 5. Cold competing branch -> MUST abstain (zero native answer, clean unsure without browse)!
+            async with CompassFirst(
+                native_lookup_opt_in=True,
+                choose=None,
+                browse=None,
+                state_dir=cold_comp_dir,
+                explore_budget_s=8.0,
+                allow_local_fixtures=True,
+            ) as c_comp:
+                r_comp_cold = await c_comp.run('What is the Price for Product = "Alpha Sensor"?', home)
+                assert r_comp_cold.native_outcome == "native_attempted_abstained"
+                assert r_comp_cold.completion_source == "none"
+                assert r_comp_cold.status == "unsure" and r_comp_cold.answer is None
+
+            # 6. Cold unresolved competitor (broken stylesheet) -> MUST abstain (cannot prove uniqueness)!
+            state["add_competing_branch"] = False
+            state["add_broken_competitor"] = True
+            async with CompassFirst(
+                native_lookup_opt_in=True,
+                choose=None,
+                browse=None,
+                state_dir=cold_broken_dir,
+                explore_budget_s=8.0,
+                allow_local_fixtures=True,
+            ) as c_broken:
+                r_broken = await c_broken.run('What is the Price for Product = "Alpha Sensor"?', home)
+                assert r_broken.native_outcome == "native_attempted_abstained"
+                assert r_broken.completion_source == "none"
+                assert r_broken.status == "unsure" and r_broken.answer is None
+
+            # 7. Policy blocks in organic mode (loopback without allow_local_fixtures, blocked path) -> 0 fallback!
+            fallback_seen.clear()
+            async with CompassFirst(
+                native_lookup_opt_in=True,
+                choose=None,
+                browse=counting_fallback,
+                allow_local_fixtures=False,
+            ) as c_pol:
+                for bad_url, exp_reason in (
+                    (home, "unapproved_url"),
+                    ("http://docs.example.com/", "unapproved_url"),
+                    ("https://docs.example.com/checkout", "unsafe_request"),
+                ):
+                    r_pol = await c_pol.run('What is the Price for Product = "Alpha Sensor"?', bad_url)
+                    assert r_pol.native_outcome == "not_eligible_or_disabled"
+                    assert r_pol.reason == exp_reason
+                    assert r_pol.completion_source == "none"
+                    assert r_pol.fallback_calls == 0
+            assert fallback_seen == []
+
+        asyncio.run(scenario())
+
+        # 8. Zero sensitive persistence across SQLite stores and telemetry!
+        dumped = _dump_sqlite(state_dir / "layouts.sqlite") + "\n" + _dump_sqlite(state_dir / "receipts.sqlite")
+        telem_text = "\n".join(str(d) for d in telemetry_log)
+        for sensitive in (
+            "Alpha Sensor", "Beta Relay", "Gamma Valve",
+            "$120", "$245", "$299", "$9999",
+            hub_slug, leaf_slug, comp_slug, dead_slug,
+            "What is the Price", "Return the Price",
+        ):
+            assert sensitive not in dumped, f"Sensitive data leaked to SQLite: {sensitive!r}"
+            assert sensitive not in telem_text, f"Sensitive data leaked to telemetry: {sensitive!r}"
+
+
+def test_compass_first_warm_replay_rejects_nested_and_zero_hop_competitors(tmp_path):
+    """Astra P1-1 regression: warm replay must share bounded competitor resolution (nested & zero-hop)."""
+    from atlas.compass import CompassFirst
+
+    # Case A: Zero-hop saved method on start_url, then a competing link appears on start_url!
+    z_state = {"add_comp": False}
+
+    def render_zero_hop(path: str):
+        if path == "/styles.css":
+            return _STYLES_CSS, "text/css"
+        if path == "/":
+            extra = "<nav><a href='/alt'>Product Catalog Mirror</a></nav>" if z_state["add_comp"] else ""
+            return _catalog_html([("Alpha Sensor", "$120", "Active"), ("Beta Relay", "$245", "Active")]).replace(
+                "<body>", f"<body>{extra}", 1
+            ), "text/html"
+        if path == "/alt":
+            return _catalog_html([("Alpha Sensor", "$999", "Alt"), ("Beta Relay", "$888", "Alt")]), "text/html"
+        return None
+
+    with controlled_site(render_zero_hop) as (base_z, _):
+        home_z = base_z + "/"
+        sdir_z = tmp_path / "zero_hop_comp"
+
+        async def run_zero():
+            async with CompassFirst(
+                native_lookup_opt_in=True, choose=None, browse=None,
+                state_dir=sdir_z, explore_budget_s=8.0, allow_local_fixtures=True,
+            ) as cf:
+                r1 = await cf.run('What is the Price for Product = "Alpha Sensor"?', home_z)
+                assert r1.native_outcome == "verified_native_success" and r1.answer == "$120"
+                # Introduce competing destination after zero-hop method was learned!
+                z_state["add_comp"] = True
+                r2 = await cf.run('Return the Price where Product is "Beta Relay".', home_z)
+                assert r2.native_outcome == "native_attempted_abstained"
+                assert r2.completion_source == "none" and r2.answer is None
+
+        asyncio.run(run_zero())
+
+    # Case B: Multi-hop saved method, then a NESTED 2-hop competing branch appears via a hub link!
+    n_state = {"add_nested_hub": False}
+
+    def render_nested(path: str):
+        if path == "/nav.css":
+            return "nav a { display: inline-block; padding: 6px 10px; }", "text/css"
+        if path == "/styles.css":
+            return _STYLES_CSS, "text/css"
+        if path == "/":
+            hub2 = " <a href='/ref-hub'>Reference</a>" if n_state["add_nested_hub"] else ""
+            return (
+                "<!doctype html><html><head><meta charset='utf-8'><link rel='stylesheet' href='/nav.css'></head>"
+                f"<body><h1>Home</h1><nav><a href='/cat'>Product Catalog</a>{hub2}</nav></body></html>",
+                "text/html",
+            )
+        if path == "/cat":
+            return _catalog_html([("Alpha Sensor", "$120", "Active"), ("Beta Relay", "$245", "Active")]), "text/html"
+        if path == "/ref-hub":
+            return (
+                "<!doctype html><html><head><meta charset='utf-8'><link rel='stylesheet' href='/nav.css'></head>"
+                "<body><h1>Reference</h1><nav><a href='/cat-alt'>Product Catalog Alt</a></nav></body></html>",
+                "text/html",
+            )
+        if path == "/cat-alt":
+            return _catalog_html([("Alpha Sensor", "$999", "Alt"), ("Beta Relay", "$888", "Alt")]), "text/html"
+        return None
+
+    with controlled_site(render_nested) as (base_n, _):
+        home_n = base_n + "/"
+        sdir_n = tmp_path / "nested_comp"
+
+        async def run_nested():
+            async with CompassFirst(
+                native_lookup_opt_in=True, choose=None, browse=None,
+                state_dir=sdir_n, explore_budget_s=8.0, allow_local_fixtures=True,
+            ) as cf:
+                r1 = await cf.run('What is the Price for Product = "Alpha Sensor"?', home_n)
+                assert r1.native_outcome == "verified_native_success" and r1.answer == "$120"
+                # Introduce nested 2-hop competitor (/ref-hub -> /cat-alt) after learning /cat!
+                n_state["add_nested_hub"] = True
+                r2 = await cf.run('Return the Price where Product is "Beta Relay".', home_n)
+                assert r2.native_outcome == "native_attempted_abstained"
+                assert r2.completion_source == "none" and r2.answer is None
+
+        asyncio.run(run_nested())
+
+    # Case C: 4-hop route where hops 1-3 have ZERO siblings; hop_siblings must still record all 4 hops!
+    from atlas.compass.journeys import LookupScope, walk_lookup_route
+
+    def render_4hop(path: str):
+        if path == "/nav.css":
+            return "nav a { display: inline-block; padding: 6px 10px; }", "text/css"
+        if path == "/":
+            return "<html><head><link rel='stylesheet' href='/nav.css'></head><body><nav><a href='/h1'>H1</a></nav></body></html>", "text/html"
+        if path == "/h1":
+            return "<html><head><link rel='stylesheet' href='/nav.css'></head><body><nav><a href='/h2'>H2</a></nav></body></html>", "text/html"
+        if path == "/h2":
+            return "<html><head><link rel='stylesheet' href='/nav.css'></head><body><nav><a href='/h3'>H3</a></nav></body></html>", "text/html"
+        if path == "/h3":
+            return "<html><head><link rel='stylesheet' href='/nav.css'></head><body><nav><a href='/leaf'>Leaf</a> <a href='/sib'>Sib</a></nav></body></html>", "text/html"
+        if path in ("/leaf", "/sib"):
+            return "<html><body><h1>Done</h1></body></html>", "text/html"
+        return None
+
+    with controlled_site(render_4hop) as (base4, _):
+        scope4 = LookupScope(start_url=base4 + "/", exact_urls=None, allow_local=True)
+        v0 = walk_lookup_route(base4 + "/", (), scope4, allow_local=True, verify_destination_links=True)
+        m1 = v0.links[0].mark
+        v1 = walk_lookup_route(base4 + "/", (m1,), scope4, allow_local=True, verify_destination_links=True)
+        m2 = v1.links[0].mark
+        v2 = walk_lookup_route(base4 + "/", (m1, m2), scope4, allow_local=True, verify_destination_links=True)
+        m3 = v2.links[0].mark
+        v3 = walk_lookup_route(base4 + "/", (m1, m2, m3), scope4, allow_local=True, verify_destination_links=True)
+        m4 = next(lk.mark for lk in v3.links if lk.label == "Leaf")
+        v4 = walk_lookup_route(
+            base4 + "/", (m1, m2, m3, m4), scope4, allow_local=True,
+            verify_destination_links=False, collect_all_siblings=True,
+        )
+        assert v4 is not None and v4.url == base4 + "/leaf"
+        assert len(v4.hop_siblings) == 4
+        assert [len(sibs) for _u, sibs, _h in v4.hop_siblings] == [0, 0, 0, 1]

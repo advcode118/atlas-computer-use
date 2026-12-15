@@ -1038,3 +1038,134 @@ def test_sticky_header_and_stretched_link_positive_vs_adversarial_occlusion_nega
         assert r_bad.status == "abstained" and r_bad.reason == "hidden_or_occluded", (
             f"Expected hidden_or_occluded for {bad_url}, got {r_bad.status}:{r_bad.reason}"
         )
+
+
+def test_slice2_occurrence_level_personalization_and_slice3_css_transform_headers(site):
+    """Verify Slice 2 occurrence-level personalization attribution and Slice 3 CSS-transform headers."""
+    tbl = (
+        "<table><thead><tr><th>Item</th><th>Value</th></tr></thead>"
+        "<tbody><tr><td>Alpha</td><td>42</td></tr><tr><td>Beta</td><td>99</td></tr></tbody></table>"
+    )
+
+    # --- Slice 2 positives: exact per-occurrence attribution recovers technical prose & quoted code examples ---
+    for slug, extra in (
+        ("s2-link-sibling", '<p>Serving <a href="/503">HTTP 503</a> risks the outage text reaching search results. Rate limiting returns 429.</p>'),
+        ("s2-dup-para", '<p>Serving <a href="/503">HTTP 503</a> risks the outage text reaching search results. Rate limiting returns 429.</p><p>Serving <a href="/503">HTTP 503</a> risks the outage text reaching search results. Rate limiting returns 429.</p>'),
+        ("s2-cli-code", '<p><code>sentry local run -- &lt;your dev command&gt;</code> sets <code>SENTRY_SPOTLIGHT</code> for you, so leave this option unset.</p>'),
+        ("s2-haproxy-div", '<div>The default mode is recommended for public sites and better fairness.</div>'),
+        ("s2-code-welcome", '<pre><code>def greet():\n    return "Welcome back! Nice to see you again"</code></pre>'),
+    ):
+        u = site.add(f"/{slug}", f"<!doctype html><html><body><h1>Docs</h1>{extra}{tbl}</body></html>")
+        res = native_lookup(f'On {u}, what is the Value for Item = "Alpha"?', allowed_urls=frozenset({u}), allow_local=True)
+        assert res.status == "answer" and res.answer == "42", f"{slug} failed: {res.status}:{res.reason}"
+
+    # --- Slice 2 negatives: UI markers, account links, unquoted greetings, mixed quoted/unquoted, and personalized prose ALWAYS veto ---
+    for slug, bad_extra in (
+        ("s2-bad-nav-acct", '<nav><a href="/acct">Your account</a></nav>'),
+        ("s2-bad-link-sr", '<p>See <a href="/search">search results</a> for details.</p>'),
+        ("s2-bad-pre-unquoted", '<pre>Welcome back, Alice</pre>'),
+        ("s2-bad-pre-mixed-quote", '<pre><code>const msg = "Welcome back"; // Welcome back</code></pre>'),
+        ("s2-bad-pre-between-quotes", '<pre><code>const a = "ok"; Welcome back "later"</code></pre>'),
+        ("s2-bad-pre-long-prefix-quote", f'<pre><code>const a = "{"x" * 170}"; Welcome back "later"</code></pre>'),
+        ("s2-bad-pre-acct", '<pre><code>def f():\n    return "Your account"</code></pre>'),
+        ("s2-bad-prose-user", '<p>Here are your top items recommended for alice.</p>'),
+        ("s2-bad-signout", '<p>Click Sign out when finished.</p>'),
+    ):
+        u = site.add(f"/{slug}", f"<!doctype html><html><body><h1>Docs</h1>{bad_extra}{tbl}</body></html>")
+        res = native_lookup(f'On {u}, what is the Value for Item = "Alpha"?', allowed_urls=frozenset({u}), allow_local=True)
+        assert res.status == "abstained" and res.reason == "personalized_page", (
+            f"{slug} should veto as personalized_page, got {res.status}:{res.reason}"
+        )
+
+    # --- AX completeness regression: ignored wrapper nodes must NOT hide missing or dirty grandchildren ---
+    from atlas.compass.native_lookup import _ax_text_clean_and_exact
+
+    cell_ax = {
+        "nodeId": "c1",
+        "name": {"value": "Alpha", "sources": [{"type": "contents", "value": "Alpha"}]},
+        "childIds": ["ign1"],
+    }
+    ign_missing_grandchild = {
+        "c1": cell_ax,
+        "ign1": {"nodeId": "ign1", "ignored": True, "childIds": ["missing_gc"]},
+    }
+    assert _ax_text_clean_and_exact(cell_ax, ign_missing_grandchild, "Alpha") is False
+
+    ign_dirty_grandchild = {
+        "c1": cell_ax,
+        "ign1": {"nodeId": "ign1", "ignored": True, "childIds": ["gc1"]},
+        "gc1": {"nodeId": "gc1", "ignored": False, "description": {"value": "hidden note"}, "childIds": []},
+    }
+    assert _ax_text_clean_and_exact(cell_ax, ign_dirty_grandchild, "Alpha") is False
+
+    ign_clean_grandchild = {
+        "c1": cell_ax,
+        "ign1": {"nodeId": "ign1", "ignored": True, "childIds": ["gc1"]},
+        "gc1": {"nodeId": "gc1", "ignored": False, "name": {"value": "Alpha", "sources": [{"type": "contents", "value": "Alpha"}]}, "childIds": []},
+    }
+    assert _ax_text_clean_and_exact(cell_ax, ign_clean_grandchild, "Alpha") is True
+
+    # --- Slice 3 positives: uniform ASCII CSS text-transform (uppercase/lowercase) with exact semantic & AX proof ---
+    u_upper = site.add(
+        "/s3-upper",
+        "<!doctype html><html><head><style>th { text-transform: uppercase; }</style></head><body>"
+        "<table><thead><tr><th>Same app</th><th>JVM</th><th>Native</th></tr></thead>"
+        "<tbody><tr><td>Startup</td><td>235 ms</td><td>15 ms</td></tr></tbody></table></body></html>",
+    )
+    r_up = native_lookup(
+        f'On {u_upper}, what is the JVM for "Same app" = "Startup"?',
+        allowed_urls=frozenset({u_upper}), allow_local=True,
+    )
+    assert r_up.status == "answer" and r_up.answer == "235 ms"
+    assert r_up.binding is not None and r_up.binding.headers == ("Same app", "JVM", "Native")
+    assert r_up.binding.ax_verified is True and r_up.binding.visibility_verified is True
+
+    u_lower = site.add(
+        "/s3-lower",
+        "<!doctype html><html><head><style>th { text-transform: lowercase; }</style></head><body>"
+        "<table><thead><tr><th>Product</th><th>Price</th></tr></thead>"
+        "<tbody><tr><td>Alpha</td><td>$120</td></tr></tbody></table></body></html>",
+    )
+    r_low = native_lookup(
+        f'On {u_lower}, what is the Price for Product = "Alpha"?',
+        allowed_urls=frozenset({u_lower}), allow_local=True,
+    )
+    assert r_low.status == "answer" and r_low.answer == "$120"
+    assert r_low.binding is not None and r_low.binding.headers == ("Product", "Price")
+
+    # --- Slice 3 negatives: plain case mismatch (no CSS transform), capitalize, and hidden text in <th> MUST reject ---
+    u_plain_mismatch = site.add(
+        "/s3-bad-plain",
+        "<!doctype html><html><body>"
+        "<table><thead><tr><th>SAME APP</th><th>JVM</th></tr></thead>"
+        "<tbody><tr><td>Startup</td><td>235 ms</td></tr></tbody></table></body></html>",
+    )
+    r_pm = native_lookup(
+        f'On {u_plain_mismatch}, what is the JVM for "Same app" = "Startup"?',
+        allowed_urls=frozenset({u_plain_mismatch}), allow_local=True,
+    )
+    assert r_pm.status == "abstained" and r_pm.reason == "malformed_table_structure"
+
+    u_cap = site.add(
+        "/s3-bad-cap",
+        "<!doctype html><html><head><style>th { text-transform: capitalize; }</style></head><body>"
+        "<table><thead><tr><th>same app</th><th>jvm</th></tr></thead>"
+        "<tbody><tr><td>Startup</td><td>235 ms</td></tr></tbody></table></body></html>",
+    )
+    r_cap = native_lookup(
+        f'On {u_cap}, what is the jvm for "same app" = "Startup"?',
+        allowed_urls=frozenset({u_cap}), allow_local=True,
+    )
+    assert r_cap.status == "abstained" and r_cap.reason == "malformed_table_structure"
+
+    u_hidden_th = site.add(
+        "/s3-bad-hidden-th",
+        "<!doctype html><html><head><style>th { text-transform: uppercase; }</style></head><body>"
+        "<table><thead><tr><th>Same <span style='display:none'>secret</span>app</th><th>JVM</th></tr></thead>"
+        "<tbody><tr><td>Startup</td><td>235 ms</td></tr></tbody></table></body></html>",
+    )
+    r_hid = native_lookup(
+        f'On {u_hidden_th}, what is the JVM for "Same app" = "Startup"?',
+        allowed_urls=frozenset({u_hidden_th}), allow_local=True,
+    )
+    assert r_hid.status == "abstained" and r_hid.reason == "malformed_table_structure"

@@ -42,7 +42,7 @@ from .native_lookup_types import (
     VerifiedBinding,
 )
 from .pagedoc import squash
-from .pageweb import BrowserThread, Web, _placeholder_line, public_addresses
+from .pageweb import BrowserThread, Web, _placeholder_line, fetch_public_only
 from .safety import external_commit_intent
 from .table_query import TableQuery, parse_table_query, valid_table_query
 from .volatility import _FOR_YOU, _HIGH_PAGE, _PERSONAL, volatility
@@ -179,12 +179,18 @@ _SENTENCE_DISQUALIFIER_RE = re.compile(
     r"query|matching|filter(?:ed|ing)?|account|profile|inbox|feed|timeline)\b",
     re.I,
 )
-_PRE_FIVE_WORDS_RE = re.compile(r"(?:[A-Za-z0-9_'\"`-]+[,;:()]?\s+){5,}$")
-_FOR_YOU_POST_RE = re.compile(r"^(?:[.,;:](?:\s|$)|\s+to\s+[a-z]+\b)")
+_CLI_PLACEHOLDER_YOUR_RE = re.compile(r"<your\s+[a-z0-9 _-]{1,40}>", re.I)
+_PRE_PROSE_WORDS_RE = re.compile(r"(?:[A-Za-z0-9_'\"`<>./()-]+[,;:()]?\s+){3,}$")
+_PRE_RECOMMENDED_WORDS_RE = re.compile(r"(?:[A-Za-z0-9_'\"`<>./()-]+[,;:()]?\s+){2,}$")
+_FOR_YOU_POST_RE = re.compile(
+    r"^(?:[.,;:)](?:\s|$|\))|\s+to\s+[a-z]+\b|\s+automatically(?:[.,;:]|\s|$))"
+)
 _RECOMMENDED_PRE_RE = re.compile(r"\b(?:is|are|be|been|not|generally|especially|strongly|only|also)\s+$", re.I)
 _RECOMMENDED_POST_RE = re.compile(
     r"^\s+(?:[a-z]+ing\b|(?:internal|general|production|public|most|all|pure|simple|basic|small|large|"
-    r"high|low|long|short|new|old|use|usage|CPU|GPU|TCP|UDP|HTTP|TLS|SSL|SQL|API|JSON|XML)\b)"
+    r"high|low|long|short|new|old|use|usage|better|best|typical|standard|normal|default|common|regular|"
+    r"safe|secure|fast|faster|optimal|minimal|maximum|modern|legacy|dedicated|shared|local|remote|direct|"
+    r"static|dynamic|CPU|GPU|TCP|UDP|HTTP|TLS|SSL|SQL|API|JSON|XML)\b)"
 )
 _RESULTS_PRE_RE = re.compile(
     r"\b(?:exact|accurate|optimal|sub-optimal|different|same|expected|correct|incorrect|"
@@ -193,6 +199,9 @@ _RESULTS_PRE_RE = re.compile(
 )
 _RESULTS_POST_RE = re.compile(r"^\s+[a-z][a-z0-9'-]+\s+[a-z][a-z0-9'-]+")
 _SEARCH_RESULTS_POST_RE = re.compile(r"^[.,;:](?:\s|$)")
+_CODE_EXAMPLE_SYNTAX_RE = re.compile(
+    r"(?:\b(?:def|return|import|from|function|const|let|var|class|template|printf|console)\b|=>|\(\s*[\"'])"
+)
 
 
 def is_personalized_page(page_text: str) -> bool:
@@ -205,39 +214,247 @@ _LIVE_PERSONALIZATION_JS = r"""() => {
     const squash = s => String(s || '').replace(/\s+/g, ' ').trim();
     const title = squash(document.title || '');
     const fullText = squash((document.body ? document.body.innerText : '') || '');
+    const hardRe = /\b(?:your (?:feed|timeline|account)|personal(?:is|iz)ed|sign out|log out|welcome back|(?:recommended|just|picked|selected|tailored|curated)\s+for\s+you|based on your|your (?:interests|activity|history|preferences))\b/gi;
+    const softRe = /\b(?:for you|results for|recommended for|search results)\b/gi;
+    // Fast path: zero TreeWalker/visibility overhead when neither regex matches title or fullText.
+    const anyTitle = hardRe.test(title) || ((hardRe.lastIndex = 0), softRe.test(title));
+    hardRe.lastIndex = 0; softRe.lastIndex = 0;
+    const anyBody = hardRe.test(fullText) || ((hardRe.lastIndex = 0), softRe.test(fullText));
+    hardRe.lastIndex = 0; softRe.lastIndex = 0;
+    if (!anyTitle && !anyBody) {
+        return {title, fullText, streamText: fullText, occurrences: []};
+    }
+
     const uiDisallowed = 'nav, header, footer, aside, button, a, h1, h2, h3, h4, h5, h6, title, form, ' +
         '[role=navigation], [role=banner], [role=search], [role=alert], [role=menu], ' +
         '[role=heading], [role=feed], [role=listbox], [role=tab], [role=dialog]';
     const proseAllowed = 'p, li, td, dd, blockquote, pre';
-    const re = /\b(?:for you|results for|recommended for|search results)\b/gi;
-    const blocks = new Set();
-    const proseBlocks = [];
-    let unsafeUiHit = false;
+    const skipTags = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
+    const blockDisallowedKids = 'table, nav, header, footer, aside, form, dialog, ul, ol, h1, h2, h3, h4, h5, h6';
+
+    const visCache = new WeakMap();
+    const isVis = (el) => {
+        if (visCache.has(el)) return visCache.get(el);
+        const v = el.checkVisibility({opacityProperty: true, visibilityProperty: true});
+        visCache.set(el, v);
+        return v;
+    };
+    const rawTextCache = new WeakMap();
+    const getRawText = (el) => {
+        if (rawTextCache.has(el)) return rawTextCache.get(el);
+        const t = String(el.innerText || '');
+        rawTextCache.set(el, t);
+        return t;
+    };
+    const blockCache = new WeakMap();
+    const blockIds = new WeakMap();
+    let nextBlockId = 1;
+    const getBlockId = (el) => {
+        if (!el) return 0;
+        let id = blockIds.get(el);
+        if (!id) {
+            id = nextBlockId++;
+            blockIds.set(el, id);
+        }
+        return id;
+    };
+    const findProseBlock = (el) => {
+        if (blockCache.has(el)) return blockCache.get(el);
+        let res = el.closest(proseAllowed);
+        if (!res) {
+            const div = el.closest('div');
+            if (div && !div.closest(uiDisallowed) && !div.querySelector(blockDisallowedKids)) {
+                res = div;
+            }
+        }
+        blockCache.set(el, res);
+        return res;
+    };
+
+    const spans = [];
+    const chunks = [];
+    let offset = 0;
     if (document.body) {
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         while (walker.nextNode()) {
             const node = walker.currentNode;
+            const rawData = node.data || '';
+            if (!rawData.trim()) continue;
             const el = node.parentElement;
-            if (!el || !el.checkVisibility({opacityProperty: true, visibilityProperty: true})) continue;
-            const block = el.closest(proseAllowed);
-            const txt = squash(block ? block.innerText : (node.data || ''));
-            if (!txt || !re.test(txt)) { re.lastIndex = 0; continue; }
-            re.lastIndex = 0;
-            if (!block || el.closest(uiDisallowed)) {
-                unsafeUiHit = true;
-                continue;
+            if (!el) continue;
+            let p = el, skip = false;
+            while (p) {
+                if (skipTags.has(p.tagName)) { skip = true; break; }
+                p = p.parentElement;
             }
-            if (!blocks.has(block)) {
-                blocks.add(block);
-                const rawBlock = String(block.innerText || '');
-                proseBlocks.push({
-                    blockText: squash(rawBlock),
-                    tooLong: rawBlock.length > 10000,
-                });
+            if (skip || !isVis(el)) continue;
+            const norm = squash(rawData);
+            if (!norm) continue;
+            if (offset > 0) {
+                chunks.push(' ');
+                offset += 1;
             }
+            const start = offset;
+            chunks.push(norm);
+            offset += norm.length;
+            spans.push({start, end: offset, el, node, text: norm});
         }
     }
-    return {title, fullText, unsafeUiHit, proseBlocks};
+    const streamText = chunks.join('');
+    const occurrences = [];
+
+    const collect = (re, kind) => {
+        re.lastIndex = 0;
+        let m;
+        while ((m = re.exec(streamText)) !== null) {
+            const mStart = m.index;
+            const mEnd = mStart + m[0].length;
+            // Binary search for first span with end > mStart (O(log N) on large manuals!).
+            let lo = 0, hi = spans.length;
+            while (lo < hi) {
+                const mid = (lo + hi) >> 1;
+                if (spans[mid].end <= mStart) lo = mid + 1;
+                else hi = mid;
+            }
+            const contributors = [];
+            for (let k = lo; k < spans.length; k++) {
+                if (spans[k].start >= mEnd) break;
+                contributors.push(spans[k]);
+            }
+            if (!contributors.length) {
+                occurrences.push({
+                    kind, phrase: m[0], inUi: true, inPreCode: false,
+                    hasProseBlock: false, tooLong: false, blockId: 0,
+                    blockText: '', localStart: -1, localEnd: -1,
+                    rawLocalWindow: '', preText: '', inlineCodeTexts: [],
+                    windowText: '', winStart: -1, winEnd: -1,
+                });
+                continue;
+            }
+            const inUi = contributors.some(sp => !!sp.el.closest(uiDisallowed));
+            const preEls = contributors.map(sp => sp.el.closest('pre'));
+            const inPreCode = !inUi && preEls.every(pre => pre !== null && pre === preEls[0]);
+            const preEl = inPreCode ? preEls[0] : null;
+            const preText = preEl ? getRawText(preEl) : '';
+            const blocks = contributors.map(sp => findProseBlock(sp.el));
+            const sharedBlock = (!inUi && blocks[0] !== null && blocks.every(b => b === blocks[0])) ? blocks[0] : null;
+            const blockId = getBlockId(sharedBlock);
+            const rawBlock = sharedBlock ? getRawText(sharedBlock) : '';
+            const inlineCodeTexts = (sharedBlock && rawBlock.length <= 10000)
+                ? [...sharedBlock.querySelectorAll('code')].map(c => squash(c.innerText || '')).filter(Boolean)
+                : [];
+            let localWindow = '';
+            let localStart = -1;
+            let localEnd = -1;
+            if (sharedBlock) {
+                if (rawBlock.length <= 10000) {
+                    localWindow = rawBlock;
+                } else {
+                    // O(1) slice directly from rendered streamText around the exact occurrence offset.
+                    const locSliceStart = Math.max(0, mStart - 400);
+                    const locSliceEnd = Math.min(streamText.length, mEnd + 400);
+                    localWindow = streamText.slice(locSliceStart, locSliceEnd);
+                    localStart = mStart - locSliceStart;
+                    localEnd = mEnd - locSliceStart;
+                }
+            }
+            const winSliceStart = Math.max(0, mStart - 160);
+            const winSliceEnd = Math.min(streamText.length, mEnd + 160);
+            const windowText = streamText.slice(winSliceStart, winSliceEnd);
+            const winStart = mStart - winSliceStart;
+            const winEnd = mEnd - winSliceStart;
+            // For hard occurrences inside <pre>, compute exact column-0 line coordinates inside preEl
+            // so long strings before the occurrence can never truncate an opening quote and invert parity.
+            let preLineText = '';
+            let preLineStart = -1;
+            let preLineEnd = -1;
+            if (kind === 'hard' && inPreCode && preEl && preText.length <= 40000) {
+                const preWalker = document.createTreeWalker(preEl, NodeFilter.SHOW_TEXT);
+                const preChunks = [];
+                let preOff = 0;
+                let occAbsStart = -1;
+                let occAbsEnd = -1;
+                const firstNode = contributors[0].node;
+                const firstSp = contributors[0];
+                const relInFirst = Math.max(0, mStart - firstSp.start);
+                while (preWalker.nextNode()) {
+                    const pn = preWalker.currentNode;
+                    const pel = pn.parentElement;
+                    if (!pel) continue;
+                    let pp = pel, pskip = false;
+                    while (pp && pp !== preEl) {
+                        if (skipTags.has(pp.tagName)) { pskip = true; break; }
+                        pp = pp.parentElement;
+                    }
+                    if (pskip || !isVis(pel)) continue;
+                    const rawP = String(pn.data || '');
+                    if (pn === firstNode && occAbsStart === -1) {
+                        // Map squashed offset within firstNode back to rawP offset.
+                        let normPos = 0, rawIdx = 0;
+                        while (rawIdx < rawP.length && /\s/.test(rawP[rawIdx])) rawIdx++;
+                        let prevWs = false;
+                        while (rawIdx < rawP.length && normPos < relInFirst) {
+                            const isW = /\s/.test(rawP[rawIdx]);
+                            if (isW) {
+                                if (!prevWs) normPos++;
+                                prevWs = true;
+                            } else {
+                                normPos++;
+                                prevWs = false;
+                            }
+                            rawIdx++;
+                        }
+                        while (rawIdx < rawP.length && /\s/.test(rawP[rawIdx])) rawIdx++;
+                        occAbsStart = preOff + rawIdx;
+                    }
+                    preChunks.push(rawP);
+                    preOff += rawP.length;
+                }
+                const fullPreRaw = preChunks.join('');
+                if (occAbsStart >= 0) {
+                    const tail = fullPreRaw.slice(occAbsStart);
+                    const pm = tail.match(new RegExp('^' + m[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), 'i'));
+                    if (pm) {
+                        occAbsEnd = occAbsStart + pm[0].length;
+                        const lineStart = fullPreRaw.lastIndexOf('\n', Math.max(0, occAbsStart - 1)) + 1;
+                        let lineEnd = fullPreRaw.indexOf('\n', occAbsEnd);
+                        if (lineEnd === -1) lineEnd = fullPreRaw.length;
+                        if (lineEnd - lineStart <= 2000) {
+                            preLineText = fullPreRaw.slice(lineStart, lineEnd);
+                            preLineStart = occAbsStart - lineStart;
+                            preLineEnd = occAbsEnd - lineStart;
+                        }
+                    }
+                }
+            }
+            occurrences.push({
+                kind,
+                phrase: m[0],
+                inUi,
+                inPreCode,
+                preTooLong: preText.length > 40000,
+                preText: preText.slice(0, 4000),
+                preLineText,
+                preLineStart,
+                preLineEnd,
+                hasProseBlock: sharedBlock !== null,
+                tooLong: false,
+                blockId,
+                blockText: localStart >= 0 ? localWindow : squash(localWindow),
+                localStart,
+                localEnd,
+                rawLocalWindow: inPreCode ? preText.slice(0, 4000) : localWindow,
+                inlineCodeTexts,
+                windowText,
+                winStart,
+                winEnd,
+            });
+        }
+    };
+
+    collect(hardRe, 'hard');
+    collect(softRe, 'soft');
+    return {title, fullText, streamText, occurrences};
 }"""
 
 
@@ -256,17 +473,201 @@ def _sentence_slice(text: str, start: int, end: int) -> tuple[str, int, int]:
     return text[s_start:s_end], start - s_start, end - s_start
 
 
+def _is_safe_prose_occurrence(
+    phrase: str,
+    sent: str,
+    lstart: int,
+    lend: int,
+    inline_codes: list[str] | None = None,
+    *,
+    in_pre_code: bool = False,
+    raw_local_window: str = "",
+) -> bool:
+    if phrase != phrase.lower():
+        return False
+    prefix = sent[:lstart]
+    suffix = sent[lend:]
+    # Mask explicit angle-bracket CLI placeholders (e.g. `<your dev command>`) ONLY when
+    # that exact placeholder came from an inline <code> element inside the prose block.
+    sent_for_disq = sent
+    for code_txt in (inline_codes or ()):
+        if _CLI_PLACEHOLDER_YOUR_RE.search(code_txt) and code_txt in sent_for_disq:
+            masked_code = _CLI_PLACEHOLDER_YOUR_RE.sub("<cli_arg>", code_txt)
+            sent_for_disq = sent_for_disq.replace(code_txt, masked_code)
+    if _SENTENCE_DISQUALIFIER_RE.search(sent_for_disq):
+        return False
+    if phrase == "recommended for":
+        return bool(
+            _PRE_RECOMMENDED_WORDS_RE.search(prefix)
+            and _RECOMMENDED_PRE_RE.search(prefix)
+            and _RECOMMENDED_POST_RE.match(suffix)
+        )
+    if not _PRE_PROSE_WORDS_RE.search(prefix):
+        return False
+    if phrase == "for you":
+        if _PERSONAL.search(sent_for_disq):
+            return False
+        if _FOR_YOU_POST_RE.match(suffix):
+            return True
+        # Permit an inert end-of-line code comment (`// ... for you\n` or `# ... for you\n`) inside `<pre>`
+        # ONLY when the exact matched sentence prefix appears on that comment line.
+        if in_pre_code and raw_local_window:
+            prefix_tail = " ".join(prefix.split())[-24:]
+            for line in raw_local_window.splitlines():
+                stripped = line.strip()
+                norm_line = " ".join(stripped.split())
+                if (stripped.startswith(("//", "#", "/*", "*"))
+                        and re.search(r"\bfor you\s*$", stripped)
+                        and (not prefix_tail or prefix_tail in norm_line)):
+                    return True
+        return False
+    if phrase == "search results":
+        return bool(_SEARCH_RESULTS_POST_RE.match(suffix))
+    if phrase == "results for":
+        return bool(_RESULTS_PRE_RE.search(prefix) and _RESULTS_POST_RE.match(suffix))
+    return False
+
+
+def _exact_occurrence_is_quoted(window_text: str, win_start: int, win_end: int) -> bool:
+    """Verify the EXACT slice ``window_text[win_start:win_end]`` lies inside a matching string literal."""
+    if (
+        not isinstance(win_start, int) or not isinstance(win_end, int)
+        or win_start < 0 or win_end <= win_start or win_end > len(window_text)
+    ):
+        return False
+    # Track quote parity from the start of the window (resetting on line breaks) up to win_start.
+    active_quote: str | None = None
+    open_pos = -1
+    i = 0
+    while i < win_start:
+        ch = window_text[i]
+        if ch == "\n":
+            active_quote = None
+            open_pos = -1
+        elif active_quote is not None:
+            if ch == "\\" and i + 1 < win_start:
+                i += 2
+                continue
+            if ch == active_quote:
+                active_quote = None
+                open_pos = -1
+        elif ch in ('"', "'"):
+            # Do not treat an English apostrophe between letters (e.g. "don't") as a string delimiter.
+            prev_alnum = i > 0 and window_text[i - 1].isalnum()
+            next_alnum = i + 1 < len(window_text) and window_text[i + 1].isalnum()
+            if not (ch == "'" and prev_alnum and next_alnum):
+                active_quote = ch
+                open_pos = i
+        i += 1
+    if active_quote is None or win_start - open_pos > 80:
+        return False
+    # Ensure the phrase itself does not contain an unescaped closing quote or newline.
+    if active_quote in window_text[win_start:win_end] or "\n" in window_text[win_start:win_end]:
+        return False
+    # Must close with the matching quote within 80 chars on the same line.
+    limit = min(len(window_text), win_end + 80)
+    j = win_end
+    while j < limit:
+        ch = window_text[j]
+        if ch == "\n":
+            return False
+        if ch == "\\" and j + 1 < limit:
+            j += 2
+            continue
+        if ch == active_quote:
+            return True
+        j += 1
+    return False
+
+
+def _is_safe_pre_code_hard_occurrence(occ: dict[str, Any]) -> bool:
+    """Permit ONLY quoted `"welcome back"` string literals at the exact occurrence on its full `<pre>` line."""
+    if occ.get("inUi") or not occ.get("inPreCode") or occ.get("preTooLong"):
+        return False
+    phrase = (occ.get("phrase") or "").lower()
+    if phrase != "welcome back":
+        return False
+    pre_text = occ.get("preText") or ""
+    if not _CODE_EXAMPLE_SYNTAX_RE.search(pre_text):
+        return False
+    line_text = occ.get("preLineText") or ""
+    line_start = occ.get("preLineStart")
+    line_end = occ.get("preLineEnd")
+    if not line_text or not isinstance(line_start, int) or not isinstance(line_end, int):
+        return False
+    if " ".join(line_text[line_start:line_end].split()).lower() != phrase:
+        return False
+    return _exact_occurrence_is_quoted(line_text, line_start, line_end)
+
+
 def _classify_live_personalization(info: dict[str, Any]) -> bool:
-    """Pure Python per-occurrence classifier over DOM-extracted prose blocks (testable directly in unit tests)."""
+    """Pure Python per-occurrence classifier over DOM-extracted rendered occurrences (testable directly)."""
+    if not isinstance(info, dict):
+        return True
     title = info.get("title") or ""
     full_text = info.get("fullText") or ""
-    combined = f"{title}\n{full_text}"
 
-    # 1. Hard session/account/personalization markers are ALWAYS vetoed anywhere on the page!
+    # Title markers ALWAYS veto (never technical prose).
+    if _HARD_PERSONAL_RE.search(title) or _PROSE_SENSITIVE_RE.search(title):
+        return True
+
+    # New per-occurrence DOM-range attribution path.
+    if "occurrences" in info:
+        occurrences = info.get("occurrences") or []
+        expected_hard = len(_HARD_PERSONAL_RE.findall(full_text))
+        expected_soft = len(_PROSE_SENSITIVE_RE.findall(full_text))
+        hard_occs = [o for o in occurrences if o.get("kind") == "hard"]
+        soft_occs = [o for o in occurrences if o.get("kind") == "soft"]
+        # Invariant: every single occurrence in fullText must be accounted for in DOM occurrences.
+        if len(hard_occs) < expected_hard or len(soft_occs) < expected_soft:
+            return True
+
+        for occ in hard_occs:
+            if not _is_safe_pre_code_hard_occurrence(occ):
+                return True
+
+        # Track per-DOM-block cursors by `blockId` (never by text string!) and honor exact JS offsets.
+        block_cursors: dict[int, int] = {}
+        for occ in soft_occs:
+            if occ.get("inUi") or not occ.get("hasProseBlock") or occ.get("tooLong"):
+                return True
+            phrase = occ.get("phrase") or ""
+            block_text = occ.get("blockText") or ""
+            if not phrase or not block_text:
+                return True
+            loc_s = occ.get("localStart")
+            loc_e = occ.get("localEnd")
+            if (
+                isinstance(loc_s, int) and isinstance(loc_e, int)
+                and 0 <= loc_s < loc_e <= len(block_text)
+                and block_text[loc_s:loc_e] == phrase
+            ):
+                abs_start, abs_end = loc_s, loc_e
+            else:
+                block_id = occ.get("blockId")
+                if not isinstance(block_id, int) or block_id <= 0:
+                    return True
+                cursor = block_cursors.get(block_id, 0)
+                m = re.search(rf"\b{re.escape(phrase)}\b", block_text[cursor:])
+                if m is None:
+                    return True
+                abs_start = cursor + m.start()
+                abs_end = cursor + m.end()
+                block_cursors[block_id] = abs_end
+            sent, lstart, lend = _sentence_slice(block_text, abs_start, abs_end)
+            if not _is_safe_prose_occurrence(
+                phrase, sent, lstart, lend, occ.get("inlineCodeTexts"),
+                in_pre_code=bool(occ.get("inPreCode")),
+                raw_local_window=str(occ.get("rawLocalWindow") or ""),
+            ):
+                return True
+        return False
+
+    # Legacy unit-test shape (`proseBlocks` + `unsafeUiHit`) preserved cleanly.
+    combined = f"{title}\n{full_text}"
     if _HARD_PERSONAL_RE.search(combined):
         return True
-    # 2. Title or any non-prose UI container NEVER qualifies as technical prose
-    if _PROSE_SENSITIVE_RE.search(title) or info.get("unsafeUiHit"):
+    if info.get("unsafeUiHit"):
         return True
 
     total_hits = len(_PROSE_SENSITIVE_RE.findall(full_text))
@@ -278,31 +679,9 @@ def _classify_live_personalization(info: dict[str, Any]) -> bool:
         if blk.get("tooLong"):
             return True
         block_text = blk.get("blockText") or ""
-        # Evaluate EVERY single match individually at its OWN exact offset!
         for m in _PROSE_SENSITIVE_RE.finditer(block_text):
-            phrase = m.group(0)
-            if phrase != phrase.lower():
-                return True
             sent, lstart, lend = _sentence_slice(block_text, m.start(), m.end())
-            prefix = sent[:lstart]
-            suffix = sent[lend:]
-            if not _PRE_FIVE_WORDS_RE.search(prefix):
-                return True
-            if _SENTENCE_DISQUALIFIER_RE.search(sent):
-                return True
-            if phrase == "for you":
-                if _PERSONAL.search(sent) or not _FOR_YOU_POST_RE.match(suffix):
-                    return True
-            elif phrase == "search results":
-                if not _SEARCH_RESULTS_POST_RE.match(suffix):
-                    return True
-            elif phrase == "recommended for":
-                if not (_RECOMMENDED_PRE_RE.search(prefix) and _RECOMMENDED_POST_RE.match(suffix)):
-                    return True
-            elif phrase == "results for":
-                if not (_RESULTS_PRE_RE.search(prefix) and _RESULTS_POST_RE.match(suffix)):
-                    return True
-            else:
+            if not _is_safe_prose_occurrence(m.group(0), sent, lstart, lend):
                 return True
             safe_hits += 1
     return safe_hits < total_hits
@@ -931,16 +1310,73 @@ _DISCOVER_TABLE_JS = r"""([keyLabel, fieldLabel, keyValue]) => {
         if (!isSchemaCompetitor) continue;
 
         // Now apply STRICT eligibility checks to this confirmed schema competitor.
+        // Separate semantic header (original visible text) from displayed header (rendered innerText)
+        // ONLY when a uniform computed ASCII CSS text-transform ('uppercase' or 'lowercase') explains
+        // the entire difference with zero hidden contributing text nodes.
+        const resolveHeaderCell = (cell) => {
+            const disp = squash(cell.innerText);
+            if (!disp) return {semantic: null, displayed: disp};
+            const skipTags = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
+            const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+            const parts = [];
+            const transforms = new Set();
+            while (walker.nextNode()) {
+                const node = walker.currentNode;
+                const raw = node.data || '';
+                if (!raw.trim()) continue;
+                const el = node.parentElement;
+                if (!el) return {semantic: null, displayed: disp};
+                let p = el, ignored = false;
+                while (p && p !== cell) {
+                    if (skipTags.has(p.tagName)) { ignored = true; break; }
+                    p = p.parentElement;
+                }
+                if (ignored) continue;
+                const st = getComputedStyle(el);
+                const vis = el.checkVisibility({opacityProperty: true, visibilityProperty: true}) &&
+                            !el.closest('[hidden],[inert],[aria-hidden=true]') &&
+                            st.display !== 'none' && st.visibility !== 'hidden' &&
+                            parseFloat(st.opacity) >= 0.25;
+                if (!vis) {
+                    // Hidden contributing text inside header cell is rejected conservatively.
+                    return {semantic: null, displayed: disp};
+                }
+                parts.push(raw);
+                transforms.add((st.textTransform || 'none').toLowerCase());
+            }
+            const rawVis = squash(parts.join(''));
+            if (rawVis === disp) {
+                return {semantic: disp, displayed: disp};
+            }
+            if (transforms.size === 1 && /^[\x20-\x7e]+$/.test(rawVis)) {
+                const tf = [...transforms][0];
+                if (tf === 'uppercase' && rawVis.toUpperCase() === disp) {
+                    return {semantic: rawVis, displayed: disp};
+                }
+                if (tf === 'lowercase' && rawVis.toLowerCase() === disp) {
+                    return {semantic: rawVis, displayed: disp};
+                }
+            }
+            return {semantic: disp, displayed: disp};
+        };
+
         const headerEntry = nonEmptyRows[0];
         const headerCells = headerEntry.cells;
         const allTh = headerCells.length > 0 && headerCells.every(c => c.tagName === 'TH');
-        const headers = headerCells.map(c => squash(c.innerText));
+        const resolvedHeaders = headerCells.map(resolveHeaderCell);
+        const badHeaderText = resolvedHeaders.some(r => r.semantic === null || !r.displayed);
+        const headers = resolvedHeaders.map(r => r.semantic || '');
+        const displayedHeaders = resolvedHeaders.map(r => r.displayed || '');
         const lowerHeaders = headers.map(h => h.toLowerCase());
+        const lowerDisplayed = displayedHeaders.map(h => h.toLowerCase());
         const exactKeyIdx = headers.indexOf(keyLabel);
         const exactFieldIdx = headers.indexOf(fieldLabel);
 
-        const hasExact = allTh && exactKeyIdx !== -1 && exactFieldIdx !== -1;
-        const dupHeaders = new Set(lowerHeaders).size !== lowerHeaders.length;
+        const hasExact = allTh && !badHeaderText && exactKeyIdx !== -1 && exactFieldIdx !== -1;
+        const dupHeaders = (
+            new Set(lowerHeaders).size !== lowerHeaders.length ||
+            new Set(lowerDisplayed).size !== lowerDisplayed.length
+        );
         const hasNested = !!table.querySelector('table');
         const hasTfoot = !!table.querySelector('tfoot tr');
         const hasComplexHeaderAttr = !!table.querySelector('[headers], th[scope]:not([scope=col i])');
@@ -995,7 +1431,7 @@ _DISCOVER_TABLE_JS = r"""([keyLabel, fieldLabel, keyValue]) => {
             competingInvalid.push({tIdx, malformed, tableVis, hasExact});
         } else {
             matching.push({
-                tIdx, headerPhysIdx: headerEntry.physIdx, headers, keyCol: exactKeyIdx, fieldCol: exactFieldIdx,
+                tIdx, headerPhysIdx: headerEntry.physIdx, headers, displayedHeaders, keyCol: exactKeyIdx, fieldCol: exactFieldIdx,
                 rows: parsedRows.map(r => r.texts),
                 hiddenRows: parsedRows.filter(r => !r.rowVis).length,
                 visibleKeyMatches, hiddenKeyMatches,
@@ -1097,6 +1533,7 @@ _DISCOVER_TABLE_JS = r"""([keyLabel, fieldLabel, keyValue]) => {
         tableIndex: winner.tIdx,
         headerPhysIdx: winner.headerPhysIdx,
         headers: winner.headers,
+        displayedHeaders: winner.displayedHeaders,
         keyCol: winner.keyCol,
         fieldCol: winner.fieldCol,
         rowIndex: targetDataIdx,
@@ -1658,6 +2095,56 @@ def _verify_cdp_ax_ranked(tab, series_kind: str, root_idx: int, item_idx: int,
             pass
 
 
+def _fetch_ax_subgraph(
+    cdp,
+    backend_ids: tuple[int, ...],
+    expand_ids: tuple[int, ...] = (),
+) -> tuple[dict[int, dict], dict[str, dict]]:
+    """Fetch exact AX nodes, ancestor chains, and complete cell subtrees via scoped CDP calls.
+
+    Avoids full-document `Accessibility.getFullAXTree` stalls (>15s on 1-2 MB manuals) while
+    preserving 100% identical role, name, description, ancestor-ownership, and descendant checks.
+    """
+    by_backend: dict[int, dict] = {}
+    by_ax_id: dict[str, dict] = {}
+    cdp.send("Accessibility.enable")
+
+    def ingest(nodes: list[dict]) -> None:
+        for node in nodes:
+            nid = node.get("nodeId")
+            if nid is not None:
+                by_ax_id[nid] = node
+            bid = node.get("backendDOMNodeId")
+            if bid is not None and not node.get("ignored"):
+                by_backend[bid] = node
+
+    for bid in backend_ids:
+        part = cdp.send("Accessibility.getPartialAXTree", {"backendNodeId": bid, "fetchRelatives": True})
+        ingest(part.get("nodes", []))
+
+    # Expand all descendants ONLY for text-verified target cells so `_ax_text_clean_and_exact` sees EVERY child.
+    expanded: set[str] = set()
+    queue: list[tuple[str, int]] = [
+        (by_backend[bid]["nodeId"], 0) for bid in expand_ids if bid in by_backend
+    ]
+    while queue:
+        nid, depth = queue.pop()
+        if nid in expanded or depth > 16:
+            continue
+        expanded.add(nid)
+        node = by_ax_id.get(nid)
+        if not node:
+            continue
+        child_ids = node.get("childIds", [])
+        if any(cid not in by_ax_id for cid in child_ids):
+            sub = cdp.send("Accessibility.getChildAXNodes", {"id": nid})
+            ingest(sub.get("nodes", []))
+        for cid in child_ids:
+            if cid in by_ax_id:
+                queue.append((cid, depth + 1))
+    return by_backend, by_ax_id
+
+
 def _ax_text_clean_and_exact(ax: dict, by_ax_id: dict[str, dict], expected_text: str) -> bool:
     if ax.get("description", {}).get("value"):
         return False
@@ -1669,18 +2156,26 @@ def _ax_text_clean_and_exact(ax: dict, by_ax_id: dict[str, dict], expected_text:
             return False
     if squash(name_obj.get("value", "")) != expected_text:
         return False
+    seen_ids: set[str] = set()
     stack = list(ax.get("childIds", []))
     while stack:
         cid = stack.pop()
+        if cid in seen_ids:
+            continue
+        seen_ids.add(cid)
         child = by_ax_id.get(cid)
-        if not child or child.get("ignored"):
+        if not child:
+            # Fail closed if any descendant AX node could not be materialized.
+            return False
+        # Always traverse descendants even through ignored wrapper nodes!
+        stack.extend(child.get("childIds", []))
+        if child.get("ignored"):
             continue
         if child.get("description", {}).get("value"):
             return False
         for src in child.get("name", {}).get("sources", []):
             if src.get("type") != "contents" and "value" in src and not src.get("superseded"):
                 return False
-        stack.extend(child.get("childIds", []))
     return True
 
 
@@ -1711,14 +2206,10 @@ def _verify_cdp_ax_common(tab, js_node_array_expr: str,
             cdp.send("DOM.describeNode", {"objectId": by_index[idx]})["node"]["backendNodeId"]
             for idx in range(len(expected_specs))
         )
-        ax_nodes = cdp.send("Accessibility.getFullAXTree")["nodes"]
-        by_backend: dict[int, dict] = {}
-        by_ax_id: dict[str, dict] = {}
-        for node in ax_nodes:
-            by_ax_id[node["nodeId"]] = node
-            bid = node.get("backendDOMNodeId")
-            if bid is not None and not node.get("ignored"):
-                by_backend[bid] = node
+        expand_ids = tuple(
+            bid for bid, (_roles, txt) in zip(backend_ids, expected_specs, strict=True) if txt is not None
+        )
+        by_backend, by_ax_id = _fetch_ax_subgraph(cdp, backend_ids, expand_ids=expand_ids)
 
         matched_ax: list[dict] = []
         for bid, (allowed_roles, expected_text) in zip(backend_ids, expected_specs, strict=True):
@@ -1783,6 +2274,9 @@ def _capture_table_snapshot(
         return None, None, "high_volatility_table_route", cand_tables, match_tables
 
     headers = tuple(disc["headers"])
+    displayed_headers = tuple(disc.get("displayedHeaders", disc["headers"]))
+    if len(displayed_headers) != len(headers):
+        return None, None, "invalid_header_literal", cand_tables, match_tables
     rows = [tuple(r) for r in disc["rows"]]
     key_col = int(disc["keyCol"])
     field_col = int(disc["fieldCol"])
@@ -1796,8 +2290,10 @@ def _capture_table_snapshot(
         "\n".join("\t".join(r) for r in rows).encode("utf-8")
     ).hexdigest()
 
-    # Unified literal validation across ALL headers and ALL key-column cells!
+    # Unified literal validation across ALL semantic & displayed headers and ALL key-column cells!
     if any(_clean_literal(h) is None or len(h) > _MAX_HEADER_CHARS for h in headers):
+        return None, None, "invalid_header_literal", cand_tables, match_tables
+    if any(_clean_literal(h) is None or len(h) > _MAX_HEADER_CHARS for h in displayed_headers):
         return None, None, "invalid_header_literal", cand_tables, match_tables
     if any(_clean_literal(row[key_col]) is None for row in rows):
         return None, None, "invalid_key_literal", cand_tables, match_tables
@@ -1821,8 +2317,8 @@ def _capture_table_snapshot(
         return None, None, str(vis.get("reason", "hidden_or_occluded")), cand_tables, match_tables
     if (
         vis.get("url") != url
-        or vis["keyThText"] != headers[key_col]
-        or vis["fieldThText"] != headers[field_col]
+        or vis["keyThText"] != displayed_headers[key_col]
+        or vis["fieldThText"] != displayed_headers[field_col]
         or vis["keyTdText"] != clean_key
         or vis["fieldTdText"] != clean_ans
     ):
@@ -1855,7 +2351,10 @@ def _capture_table_snapshot(
         captured_at=0.0,
     )
     geom_sig = tuple(vis.get("geomSig", ()))
-    evidence_id = (loader_id, t_idx, header_phys_idx, phys_row_idx, len(rows), rows_hash, backend_ids, geom_sig, ctx_hash)
+    evidence_id = (
+        loader_id, t_idx, header_phys_idx, phys_row_idx, len(rows),
+        rows_hash, displayed_headers, backend_ids, geom_sig, ctx_hash,
+    )
     return binding, evidence_id, None, cand_tables, match_tables
 
 
@@ -2033,34 +2532,71 @@ def native_lookup(
                 observer_payload["stylesheets"] = list(ss_log)
 
         try:
+            doc_redirected = False
+
             def route_handler(route):
+                nonlocal doc_redirected
                 req = route.request
                 rurl = req.url
                 rparts = urlsplit(rurl)
                 if req.method != "GET":
                     return route.abort()
                 if req.resource_type == "document":
-                    if rurl == url:
+                    if rurl != url:
+                        return route.abort()
+                    if is_local:
                         return route.continue_()
-                    return route.abort()
+                    try:
+                        status, hdrs, body, final_u, redir = fetch_public_only(
+                            rurl, allow_redirects=False, max_bytes=_MAX_DOC_BYTES,
+                            timeout_s=web._left(timeout_s),
+                            accept="text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+                        )
+                        if redir or final_u != url:
+                            doc_redirected = True
+                            return route.abort()
+                        return route.fulfill(status=status, headers=hdrs, body=body)
+                    except Exception:
+                        return route.abort()
                 if req.resource_type == "stylesheet":
                     rid = root_req_id(req)
                     ss_req_ids.add(rid)
                     rhost = (rparts.hostname or "").lower()
                     if rparts.scheme in ("http", "https") and rhost:
-                        if is_local and rparts[:2] == origin:
-                            return route.continue_()
-                        try:
-                            if rparts.scheme == "https":
-                                public_addresses(rhost)
+                        if is_local:
+                            if rparts[:2] == origin:
                                 return route.continue_()
-                        except Exception:
-                            pass
+                        elif rparts.scheme == "https" and rparts.port in (None, 443):
+                            try:
+                                status, hdrs, body, _final_u, _redir = fetch_public_only(
+                                    rurl, allow_redirects=True, max_redirects=3,
+                                    max_bytes=2_000_000, timeout_s=web._left(timeout_s),
+                                    accept="text/css,*/*;q=0.1",
+                                )
+                                rmime = hdrs.get("content-type", "").split(";")[0].strip().lower()
+                                if status == 200 and rmime == "text/css":
+                                    return route.fulfill(status=status, headers=hdrs, body=body)
+                                ss_failed_ids.add(rid)
+                                ss_log.append({"url": rurl, "status": status, "mime": rmime})
+                                return route.abort()
+                            except Exception:
+                                pass
                     ss_failed_ids.add(rid)
                     ss_log.append({"url": rurl, "status": "aborted_by_policy"})
                     return route.abort()
                 if req.resource_type in ("font", "script") and rparts[:2] == origin:
-                    return route.continue_()
+                    if is_local:
+                        return route.continue_()
+                    try:
+                        status, hdrs, body, _final_u, _redir = fetch_public_only(
+                            rurl, allow_redirects=True, max_redirects=2,
+                            max_bytes=4_000_000, timeout_s=web._left(timeout_s),
+                        )
+                        if status == 200:
+                            return route.fulfill(status=status, headers=hdrs, body=body)
+                    except Exception:
+                        pass
+                    return route.abort()
                 return route.abort()
 
             context.route("**/*", route_handler)
@@ -2143,7 +2679,7 @@ def native_lookup(
                     ss_req=ss_req, ss_loaded=ss_loaded, ss_failed=ss_failed,
                     error_category="transport",
                 )
-            if (status_code != 200 or response.request.redirected_from is not None
+            if (doc_redirected or status_code != 200 or response.request.redirected_from is not None
                     or "refresh" in response.headers or response.url != url or final_url != url
                     or mime != "text/html"):
                 return abstain(

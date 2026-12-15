@@ -273,18 +273,20 @@ only on uncertainty — use `CompassFirst` from `atlas.compass`:
 from atlas.compass import CompassFirst
 
 async with CompassFirst(
-    approved_urls=["https://example.org/", "https://example.org/catalog"],
     native_lookup_opt_in=True,  # default False
-    choose=choose_link,
     browse=caller_browser_use_fallback,  # optional; never called on verified native hits
     state_dir="~/.atlas/compass-first",  # optional; in-memory private state by default
 ) as compass:
     res = await compass.run(
-        task="What is the Price for Product = Alpha Sensor?",
+        task='What is the Price for Product = "Alpha Sensor"?',
         start_url="https://example.org/",
     )
 ```
 
+Omitting `approved_urls` uses request-scoped same-origin public subtree discovery
+from `start_url` (passing explicit `approved_urls=[...]` preserves exact allowlist
+semantics). Omitting `choose` runs deterministic, zero-model bounded autonomous
+exploration (passing `choose=...` preserves the interactive chooser protocol).
 `CompassFirst.run()` returns a `CompassFirstResult` with an exhaustive
 `native_outcome` (`not_eligible_or_disabled`, `native_attempted_abstained`, or
 `verified_native_success`) and an independent `completion_source`
@@ -298,10 +300,8 @@ model provider or paid fallback:
 ```bash
 python -m atlas compass-first --native-lookup \
   --start-url https://example.org/ \
-  --approve-url https://example.org/ \
-  --approve-url https://example.org/catalog \
   --state-dir ~/.atlas/compass-first \
-  'What is the Price for Product = Alpha Sensor?'
+  'What is the Price for Product = "Alpha Sensor"?'
 ```
 
 ### Table navigation

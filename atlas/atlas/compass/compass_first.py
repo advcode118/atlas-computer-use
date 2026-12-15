@@ -144,26 +144,50 @@ class CompassFirstResult:
         }
 
 
+def _validate_single_url(raw: str, *, allow_local_fixtures: bool) -> str:
+    if not isinstance(raw, str) or not raw or len(raw) > 200 or any(ch.isspace() for ch in raw):
+        raise ValueError(f"Invalid approved URL: {raw!r}")
+    parts = urlsplit(raw)
+    if parts.username or parts.password or parts.query or parts.fragment or not parts.hostname:
+        raise ValueError(f"Approved URL must not contain credentials/query/fragment and must have a host: {raw!r}")
+    host = parts.hostname.lower()
+    is_local = host in {"127.0.0.1", "localhost"}
+    if is_local:
+        if not allow_local_fixtures or parts.scheme not in {"http", "https"}:
+            raise ValueError(f"Local URL requires explicit allow_local_fixtures=True: {raw!r}")
+    else:
+        if parts.scheme != "https" or parts.port not in (None, 443) or _blocked_url(raw):
+            raise ValueError(f"Approved public URL must be exact public HTTPS: {raw!r}")
+    return raw
+
+
 def _validate_approved_urls(urls: Iterable[str], *, allow_local_fixtures: bool) -> frozenset[str]:
     validated: set[str] = set()
     for raw in urls:
-        if not isinstance(raw, str) or not raw or len(raw) > 200 or any(ch.isspace() for ch in raw):
-            raise ValueError(f"Invalid approved URL: {raw!r}")
-        parts = urlsplit(raw)
-        if parts.query or parts.fragment or not parts.hostname:
-            raise ValueError(f"Approved URL must not contain query/fragment and must have a host: {raw!r}")
-        host = parts.hostname.lower()
-        is_local = host in {"127.0.0.1", "localhost"}
-        if is_local:
-            if not allow_local_fixtures or parts.scheme not in {"http", "https"}:
-                raise ValueError(f"Local URL requires explicit allow_local_fixtures=True: {raw!r}")
-        else:
-            if parts.scheme != "https" or parts.port not in (None, 443) or _blocked_url(raw):
-                raise ValueError(f"Approved public URL must be exact public HTTPS: {raw!r}")
-        validated.add(raw)
+        validated.add(_validate_single_url(raw, allow_local_fixtures=allow_local_fixtures))
     if not validated:
         raise ValueError("approved_urls must contain at least one explicitly approved URL")
     return frozenset(validated)
+
+
+def _start_url_policy_failure(start_url: str, *, allow_local_fixtures: bool) -> str | None:
+    """Validate ``start_url`` under local request-scoped discovery policy before classification."""
+    if not isinstance(start_url, str) or not start_url.strip() or len(start_url) > 200 or any(ch.isspace() for ch in start_url):
+        return "unsafe_request"
+    parts = urlsplit(start_url)
+    if parts.username or parts.password or parts.query or parts.fragment or not parts.hostname:
+        return "unsafe_request"
+    host = parts.hostname.lower()
+    is_local = host in {"127.0.0.1", "localhost"}
+    if is_local:
+        if not allow_local_fixtures or parts.scheme not in {"http", "https"}:
+            return "unapproved_url"
+        return None
+    if parts.scheme != "https" or parts.port not in (None, 443):
+        return "unapproved_url"
+    if _blocked_url(start_url):
+        return "unsafe_request"
+    return None
 
 
 def _windows_current_user_sid() -> str:
@@ -458,16 +482,21 @@ class CompassFirst:
     def __init__(
         self,
         *,
-        approved_urls: Iterable[str],
+        approved_urls: Iterable[str] | None = None,
         native_lookup_opt_in: bool = False,
         choose: Chooser | None = None,
         browse: Callable[[str, str], Awaitable[Any]] | None = None,
         state_dir: str | Path | None = None,
         tenant_key: str | None = None,
         native_timeout_s: float = 30.0,
+        explore_budget_s: float = 5.0,
         allow_local_fixtures: bool = False,
     ) -> None:
-        self.approved_urls = _validate_approved_urls(approved_urls, allow_local_fixtures=allow_local_fixtures)
+        self.approved_urls: frozenset[str] | None = (
+            _validate_approved_urls(approved_urls, allow_local_fixtures=allow_local_fixtures)
+            if approved_urls is not None
+            else None
+        )
         self.native_lookup_opt_in = bool(native_lookup_opt_in)
         self.choose = choose
         self.browse = browse
@@ -479,6 +508,9 @@ class CompassFirst:
         if not (0.5 <= float(native_timeout_s) <= 300.0):
             raise ValueError("native_timeout_s must be between 0.5 and 300.0 seconds")
         self.native_timeout_s = float(native_timeout_s)
+        if not (0.5 <= float(explore_budget_s) <= 30.0):
+            raise ValueError("explore_budget_s must be between 0.5 and 30.0 seconds")
+        self.explore_budget_s = min(float(explore_budget_s), self.native_timeout_s)
         self.allow_local_fixtures = bool(allow_local_fixtures)
 
         self._sync_stack: ExitStack | None = None
@@ -533,10 +565,13 @@ class CompassFirst:
             tools = VerifiedTools(
                 layouts,
                 traces,
-                urls=self.approved_urls,
+                urls=self.approved_urls if self.approved_urls is not None else frozenset(),
                 allow_local=self.allow_local_fixtures,
                 learn_journeys=True,
                 native_lookup_opt_in=True,
+                organic_discovery=(self.approved_urls is None),
+                autonomous_lookup=(self.choose is None),
+                explore_budget_s=self.explore_budget_s,
             )
             app = build_verified_app({owner: tools})
             mcp_url = sync_stack.enter_context(serving(app))
@@ -640,6 +675,17 @@ class CompassFirst:
             raise RuntimeError("Use `async with CompassFirst(...) as compass:` before calling run()")
         started = time.monotonic()
 
+        if self.approved_urls is None:
+            start_err = _start_url_policy_failure(start_url, allow_local_fixtures=self.allow_local_fixtures)
+            if start_err is not None:
+                return CompassFirstResult(
+                    native_outcome="not_eligible_or_disabled",
+                    reason=start_err,
+                    completion_source="none",
+                    status="unsure",
+                    wall_ms=round((time.monotonic() - started) * 1000.0, 2),
+                )
+
         cls = classify_lookup_request(
             task,
             start_url,
@@ -679,6 +725,26 @@ class CompassFirst:
                 fallback_result=None,
                 reused_method=bool(res["reused_method"]),
                 reused_answer=bool(res["reused_answer"]),
+                chooser_calls=attempt.chooser_calls,
+                chooser_ms=attempt.chooser_ms,
+                mcp_calls=attempt.mcp_calls,
+                fallback_calls=0,
+                native_ms=attempt.native_ms,
+                fallback_ms=0.0,
+                wall_ms=round((time.monotonic() - started) * 1000.0, 2),
+            )
+
+        if attempt.native_outcome == "not_eligible_or_disabled" and attempt.reason in _FAIL_CLOSED_REASONS:
+            return CompassFirstResult(
+                native_outcome="not_eligible_or_disabled",
+                reason=attempt.reason,
+                completion_source="none",
+                status="unsure",
+                answer=None,
+                evidence=None,
+                fallback_result=None,
+                reused_method=False,
+                reused_answer=False,
                 chooser_calls=attempt.chooser_calls,
                 chooser_ms=attempt.chooser_ms,
                 mcp_calls=attempt.mcp_calls,

@@ -361,6 +361,10 @@ class Compass:
             attempt = await self.attempt_native(task, start_url, classification=cls)
             if attempt.native_outcome == "verified_native_success" and attempt.result is not None:
                 return attempt.result
+            if attempt.native_outcome == "not_eligible_or_disabled" and attempt.reason in (
+                "unsafe_request", "mismatched_url", "unapproved_url", "volatile_route",
+            ):
+                return {"status": "unsure", "reason": "Request blocked by read-only policy."}
             if self.browse is None:
                 return {"status": "unsure", "reason": "No verified lookup result.", "next": "Use normal browsing."}
             return await self.browse(task, start_url)
@@ -498,6 +502,9 @@ async def _execute_native_structured(
             return "verified_native_success", "verified", result
         if result.get("status") == "answer":
             return "native_attempted_abstained", "invalid_evidence", None
+        policy_code = result.get("policy_code")
+        if policy_code in {"unsafe_request", "mismatched_url", "unapproved_url", "volatile_route"}:
+            return "not_eligible_or_disabled", policy_code, None
         return "native_attempted_abstained", "uncertain", None
 
     try:

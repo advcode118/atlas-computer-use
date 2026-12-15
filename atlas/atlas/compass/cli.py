@@ -139,9 +139,7 @@ def _interactive_human_chooser():
 
 def run_compass_first(args) -> int:
     """Execute one local opt-in ``atlas compass-first`` request (zero implicit model/API spend)."""
-    approved = list(args.approved_urls or [])
-    if not approved:
-        approved = [args.start_url]
+    approved = list(args.approved_urls or []) or None
 
     async def _go():
         async with CompassFirst(

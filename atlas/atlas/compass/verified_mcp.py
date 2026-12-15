@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import heapq
 import secrets
 import threading
 import time
@@ -23,7 +24,20 @@ from .connector import _blocked_url
 from .connector_server import RateLimiter, _http
 from .discovery import ChooseLink, DiscoveryVisit, public_link
 from .journey_client import NavigationRouter
-from .journeys import DynamicPage, Journey, PublicVisit, RouteGoal, Visit, trace_route, walk, walk_lookup_route
+from .journeys import (
+    DynamicPage,
+    Journey,
+    Link,
+    LookupScope,
+    PublicVisit,
+    RouteGoal,
+    Visit,
+    probe_lookup_page,
+    score_lookup_link,
+    trace_route,
+    walk,
+    walk_lookup_route,
+)
 from .layout_store import LookupMethod, SharedPath, headers_schema_hash
 from .native_lookup import TableBinding, native_lookup
 from .pageweb import BrowserThread
@@ -62,6 +76,19 @@ class LayoutMemory(Protocol):
 
 def unsure(reason: str) -> dict:
     return {"status": "unsure", "reason": reason, "next": "Use normal browsing."}
+
+
+def _policy_unsure(reason: str, policy_code: str) -> dict:
+    return {**unsure(reason), "policy_code": policy_code}
+
+
+_AUTO_MAX_DEPTH = 4
+_AUTO_MAX_DOCS = 6
+_AUTO_MAX_PLAUSIBLE_BRANCHES = 2
+_AUTO_MAX_TABLE_VERIFICATIONS = 2
+_CONCLUSIVE_NO_TABLE_REASONS = frozenset({"no_tables_on_page", "no_matching_table"})
+_PLAUSIBLE_COMPETITOR_SCORE = 2.0
+_REPLAY_COMPETITOR_SCORE = 3.0
 
 
 def _observation(route: RouteGoal, visit: Visit, steps: int, navigation: str) -> dict:
@@ -145,7 +172,8 @@ class VerifiedTools:
                  journeys: dict[str, Journey] | None = None, learn_journeys: bool = False,
                  dynamic_pages: dict[str, DynamicPage] | None = None, workflows: tuple[Workflow, ...] = (),
                  discovery_roots: frozenset[str] = frozenset(), background_learning: bool = False,
-                 native_lookup_opt_in: bool = False):
+                 native_lookup_opt_in: bool = False, organic_discovery: bool = False,
+                 autonomous_lookup: bool = False, explore_budget_s: float = 5.0):
         self.layouts, self.traces = layouts, traces
         self.urls, self.ttl_s = urls, ttl_s
         self.replay = table_evidence.RENDERED_PROOF_APPROVED and replay
@@ -154,7 +182,12 @@ class VerifiedTools:
         self.learn_journeys = learn_journeys
         if native_lookup_opt_in and not learn_journeys:
             raise ValueError("Native lookup integration requires journey learning")
+        if (organic_discovery or autonomous_lookup) and not native_lookup_opt_in:
+            raise ValueError("Organic discovery and autonomous lookup require explicit native_lookup_opt_in=True")
         self.native_lookup_opt_in = bool(native_lookup_opt_in)
+        self.organic_discovery = bool(organic_discovery)
+        self.autonomous_lookup = bool(autonomous_lookup)
+        self.explore_budget_s = max(0.5, min(30.0, float(explore_budget_s)))
         if discovery_roots and (not learn_journeys or any(
                 root not in urls or not root.endswith("/") or not public_link(root, root)
                 for root in discovery_roots)):
@@ -177,6 +210,23 @@ class VerifiedTools:
 
     def _allowed(self, url: str) -> bool:
         return bool(url and url in self.urls and not _blocked_url(url))
+
+    def _lookup_scope(self, start_url: str) -> LookupScope:
+        if self.organic_discovery:
+            return LookupScope(start_url=start_url, exact_urls=None, allow_local=self.allow_local)
+        return LookupScope(start_url=start_url, exact_urls=self.urls, allow_local=self.allow_local)
+
+    def _lookup_start_policy_error(self, start_url: str) -> tuple[str, str] | None:
+        if not isinstance(start_url, str) or not start_url.strip():
+            return "Expected an approved, stable start page.", "unsafe_request"
+        if _blocked_url(start_url):
+            return "Blocked start URL.", "unsafe_request"
+        if volatility(start_url) == "high":
+            return "Volatile start page requires normal browsing.", "volatile_route"
+        scope = self._lookup_scope(start_url)
+        if not scope.allows(start_url):
+            return "Start page is not in the approved read-only scope.", "unapproved_url"
+        return None
 
     def _read(self, goal: str, mode: Literal["task", "save", "skill"]) -> dict:
         if not table_evidence.RENDERED_PROOF_APPROVED:
@@ -432,15 +482,18 @@ class VerifiedTools:
         return not wait(jobs, timeout=timeout_s).not_done
 
     def _run(self, task: str, start_url: str, *, local: PublicVisit | None = None) -> dict:
-        if not self.learn_journeys or not self._allowed(start_url) or volatility(start_url) == "high":
+        if not self.learn_journeys:
             return unsure("Need an approved, stable start page.")
         if self.native_lookup_opt_in and local is None:
-            if external_commit_intent(task):
-                return unsure("Expected a read-only navigation request.")
+            if not isinstance(task, str) or not task.strip() or len(task) > 500 or external_commit_intent(task):
+                return _policy_unsure("Expected a read-only navigation request.", "unsafe_request")
             anchored = parse_table_query(task, allow_quoted_literals=True)
             if anchored is not None:
                 if anchored.url != start_url:
-                    return unsure("Expected the original read-only lookup URL.")
+                    return _policy_unsure("Expected the original read-only lookup URL.", "mismatched_url")
+                policy_err = self._lookup_start_policy_error(start_url)
+                if policy_err is not None:
+                    return _policy_unsure(*policy_err)
                 return self._run_native_lookup(
                     start_url, field=anchored.field, key=anchored.key, value=anchored.value,
                     raw_task=task, allow_navigation=False,
@@ -451,10 +504,15 @@ class VerifiedTools:
                 else None
             )
             if unanchored is not None:
+                policy_err = self._lookup_start_policy_error(start_url)
+                if policy_err is not None:
+                    return _policy_unsure(*policy_err)
                 return self._run_native_lookup(
                     start_url, field=unanchored.field, key=unanchored.key, value=unanchored.value,
                     raw_task=task, allow_navigation=True,
                 )
+        if not self._allowed(start_url) or volatility(start_url) == "high":
+            return unsure("Need an approved, stable start page.")
         bound = resolve_task(task, start_url, self.urls)
         if bound is None:
             return unsure("No unique approved destination for this read-only task.")
@@ -506,13 +564,90 @@ class VerifiedTools:
             elif (key is not None and key != prior.key_label) or field != prior.field_label:
                 return unsure("Saved lookup method uses a different key or field.")
         if prior is not None:
-            return self._replay_native_lookup(start_url, prior, value, raw_task, started)
+            return self._replay_native_lookup(
+                start_url, prior, value, raw_task, started, allow_navigation=allow_navigation,
+            )
         if key is None:
             return unsure("No current lookup method; specify the key column on first visit.")
         return self._guide_native_lookup(
             start_url, field=field, key=key, value=value, raw_task=raw_task,
             prior=None, marks=(), allow_navigation=allow_navigation, started=started,
         )
+
+    def _resolve_competing_frontier(
+        self,
+        scope: LookupScope,
+        *,
+        field: str,
+        key: str,
+        value: str,
+        raw_task: str,
+        frontier: list[tuple[float, int, int, str, tuple[str, ...]]],
+        visited: set[str],
+        enqueued: set[str],
+        docs_opened: int,
+        verifications_used: int,
+        deadline: float,
+        seq: int,
+    ) -> bool:
+        """Shared bounded competitor resolution for both cold exploration and warm replay.
+
+        Returns ``True`` if any plausible (``score > 0``) competing branch matches, fails
+        inconclusively, or cannot be ruled out within the shared doc/verification/time budget.
+        """
+        while frontier:
+            neg_sc, depth, _idx, url, marks = heapq.heappop(frontier)
+            sc = -neg_sc
+            if sc <= 0.0:
+                return False
+            if (
+                time.monotonic() >= deadline
+                or docs_opened >= _AUTO_MAX_DOCS
+                or verifications_used >= _AUTO_MAX_TABLE_VERIFICATIONS
+            ):
+                return True
+            probe = probe_lookup_page(
+                url, scope, visited, field=field, key=key,
+                allow_local=self.allow_local, dynamic=self.dynamic_pages, deadline=deadline,
+            )
+            visited.add(url)
+            docs_opened += 1
+            if probe is None:
+                return True
+            if probe.has_table:
+                rem = deadline - time.monotonic()
+                if rem <= 0.25:
+                    return True
+                comp_res = native_lookup(
+                    raw_task,
+                    parsed_query=TableQuery(url=url, field=field, key=key, value=value),
+                    allowed_urls=frozenset({url}),
+                    allow_local=self.allow_local,
+                    allow_ranked_list=False,
+                    allow_volatile_one_shot=False,
+                    timeout_s=max(1.0, rem),
+                )
+                verifications_used += 1
+                if comp_res.status == "answer" or comp_res.reason not in _CONCLUSIVE_NO_TABLE_REASONS:
+                    return True
+            if depth < _AUTO_MAX_DEPTH:
+                high_affinity = 0
+                for link in probe.links:
+                    if link.url in enqueued or not scope.allows(link.url):
+                        continue
+                    child_sc = score_lookup_link(
+                        link, field=field, key=key, value=value,
+                        heading=probe.link_headings.get(link.url, ""),
+                    )
+                    if child_sc >= _REPLAY_COMPETITOR_SCORE:
+                        high_affinity += 1
+                    if child_sc > 0.0:
+                        enqueued.add(link.url)
+                        seq += 1
+                        heapq.heappush(frontier, (-child_sc, depth + 1, seq, link.url, (*marks, link.mark)))
+                if high_affinity > _AUTO_MAX_PLAUSIBLE_BRANCHES:
+                    return True
+        return False
 
     def _replay_native_lookup(
         self,
@@ -521,16 +656,53 @@ class VerifiedTools:
         value: str,
         raw_task: str,
         started: float,
+        *,
+        allow_navigation: bool = True,
     ) -> dict[str, Any]:
+        scope = self._lookup_scope(start_url)
+        check_siblings = allow_navigation and (self.organic_discovery or self.autonomous_lookup)
+        comp_deadline = started + self.explore_budget_s
+        replay_frontier: list[tuple[float, int, int, str, tuple[str, ...]]] = []
+        replay_visited: set[str] = {start_url}
+        replay_enqueued: set[str] = {start_url}
+        replay_docs_opened = 0
+        replay_seq = 0
+        replay_high_affinity_overflow = False
+
+        def add_replay_siblings(depth: int, links: tuple[Link, ...], hdgs: dict[str, str]) -> None:
+            nonlocal replay_seq, replay_high_affinity_overflow
+            if depth > _AUTO_MAX_DEPTH:
+                return
+            high_aff = 0
+            for sib in links:
+                if sib.url in replay_enqueued or not scope.allows(sib.url):
+                    continue
+                sc = score_lookup_link(
+                    sib, field=prior.field_label, key=prior.key_label,
+                    value=value, heading=hdgs.get(sib.url, ""),
+                )
+                if sc >= _REPLAY_COMPETITOR_SCORE:
+                    high_aff += 1
+                if sc > 0.0:
+                    replay_enqueued.add(sib.url)
+                    replay_seq += 1
+                    heapq.heappush(replay_frontier, (-sc, depth, replay_seq, sib.url, (sib.mark,)))
+            if high_aff > _AUTO_MAX_PLAUSIBLE_BRANCHES:
+                replay_high_affinity_overflow = True
+
         if prior.route_marks:
             visit = walk_lookup_route(
-                start_url, prior.route_marks, self.urls,
+                start_url, prior.route_marks, scope,
                 allow_local=self.allow_local, dynamic=self.dynamic_pages,
                 verify_destination_links=False,
+                collect_all_siblings=check_siblings,
+                deadline=comp_deadline if check_siblings else None,
             )
             if visit is None:
                 return unsure("Saved lookup route unavailable.")
             if visit.changed is not None:
+                if self.autonomous_lookup:
+                    return unsure("Saved landmark changed; confirm or explore on a fresh visit.")
                 return self._offer_lookup_choices(
                     start_url, field=prior.field_label, key=prior.key_label, value=value,
                     raw_task=raw_task, prior=prior, marks=prior.route_marks,
@@ -543,15 +715,59 @@ class VerifiedTools:
                     return {**unsure("Repeated landmark mismatch. Learn again on a new visit."), "navigation": "retired"}
                 return unsure("Saved route no longer matches.")
             dest_url = visit.url
+            replay_visited.add(dest_url)
+            replay_enqueued.add(dest_url)
+            if check_siblings and visit.hop_siblings:
+                for hop_idx, (menu_u, sibs, hdgs) in enumerate(visit.hop_siblings):
+                    replay_visited.add(menu_u)
+                    replay_enqueued.add(menu_u)
+                    replay_docs_opened += 1
+                    add_replay_siblings(hop_idx + 1, sibs, hdgs)
         else:
             dest_url = start_url
-        if not self._allowed(dest_url) or volatility(dest_url) == "high":
-            return unsure("Destination is not an approved stable URL.")
+            if check_siblings:
+                start_probe = probe_lookup_page(
+                    start_url, scope, set(),
+                    field=prior.field_label, key=prior.key_label,
+                    allow_local=self.allow_local, dynamic=self.dynamic_pages,
+                    deadline=comp_deadline,
+                )
+                if start_probe is None:
+                    return unsure("Start page unavailable during replay.")
+                replay_docs_opened = 1
+                add_replay_siblings(1, start_probe.links, start_probe.link_headings)
+
+        if check_siblings and (
+            replay_high_affinity_overflow
+            or self._resolve_competing_frontier(
+                scope,
+                field=prior.field_label,
+                key=prior.key_label,
+                value=value,
+                raw_task=raw_task,
+                frontier=replay_frontier,
+                visited=replay_visited,
+                enqueued=replay_enqueued,
+                docs_opened=replay_docs_opened,
+                verifications_used=1,  # Reserve 1 verification slot for the saved destination itself.
+                deadline=comp_deadline,
+                seq=replay_seq,
+            )
+        ):
+            trace = self.traces.record(
+                status="unsure", reused=True,
+                elapsed_ms=round((time.monotonic() - started) * 1000),
+            )
+            return {**unsure("Competing or unresolved navigation branch detected during replay."), "trace_id": trace}
+        if not scope.allows(dest_url):
+            return _policy_unsure("Destination is outside the approved read-only scope.", "unapproved_url")
+        if volatility(dest_url) == "high":
+            return _policy_unsure("Destination is a volatile route.", "volatile_route")
         tq = TableQuery(url=dest_url, field=prior.field_label, key=prior.key_label, value=value)
         res = native_lookup(
             raw_task,
             parsed_query=tq,
-            allowed_urls=self.urls,
+            allowed_urls=frozenset({dest_url}),
             allow_local=self.allow_local,
             allow_ranked_list=False,
             allow_volatile_one_shot=False,
@@ -649,6 +865,167 @@ class VerifiedTools:
             "navigation": navigation,
         }
 
+    def _explore_native_lookup(
+        self,
+        start_url: str,
+        *,
+        field: str,
+        key: str,
+        value: str,
+        raw_task: str,
+        began: float,
+    ) -> dict[str, Any]:
+        """Bounded, deterministic, zero-model best-first autonomous exploration over organic edges.
+
+        Never caches answers, never skips full live verification, resolves plausible competing
+        branches before returning a winner, and revalidates the winning route from ``start_url``
+        before persisting a structural ``LookupMethod``.
+        """
+        scope = self._lookup_scope(start_url)
+        deadline = began + self.explore_budget_s
+        visited: set[str] = set()
+        enqueued: set[str] = {start_url}
+        docs_opened = 0
+        verifications_used = 0
+        winner: tuple[tuple[str, ...], str, TableBinding, float] | None = None
+        unresolved_competitor = False
+        # Max-heap via negated score: (-score, depth, tie_idx, url, marks)
+        frontier: list[tuple[float, int, int, str, tuple[str, ...]]] = []
+        seq = 0
+
+        def abstain(msg: str) -> dict[str, Any]:
+            trace = self.traces.record(
+                status="unsure", reused=False,
+                elapsed_ms=round((time.monotonic() - began) * 1000),
+            )
+            return {**unsure(msg), "trace_id": trace}
+
+        def enqueue_links(parent_marks: tuple[str, ...], links: tuple[Link, ...], hdgs: dict[str, str]) -> None:
+            nonlocal seq, unresolved_competitor
+            if len(parent_marks) >= _AUTO_MAX_DEPTH:
+                return
+            scored: list[tuple[float, Link]] = []
+            for link in links:
+                if link.url in enqueued or not scope.allows(link.url):
+                    continue
+                sc = score_lookup_link(
+                    link, field=field, key=key, value=value, heading=hdgs.get(link.url, ""),
+                )
+                scored.append((sc, link))
+            high_affinity = [pair for pair in scored if pair[0] >= _REPLAY_COMPETITOR_SCORE]
+            if len(high_affinity) > _AUTO_MAX_PLAUSIBLE_BRANCHES:
+                unresolved_competitor = True
+            for sc, link in scored:
+                if sc < 0.0:
+                    continue
+                enqueued.add(link.url)
+                seq += 1
+                heapq.heappush(frontier, (-sc, len(parent_marks) + 1, seq, link.url, (*parent_marks, link.mark)))
+
+        # Step 0: Probe start_url directly.
+        start_probe = probe_lookup_page(
+            start_url, scope, visited, field=field, key=key,
+            allow_local=self.allow_local, dynamic=self.dynamic_pages, deadline=deadline,
+        )
+        if start_probe is None:
+            return abstain("Start page unavailable.")
+        visited.add(start_url)
+        docs_opened += 1
+
+        if start_probe.has_table and start_probe.schema_hint:
+            rem = deadline - time.monotonic()
+            if rem <= 0.25:
+                return abstain("Autonomous exploration deadline exceeded.")
+            res = native_lookup(
+                raw_task,
+                parsed_query=TableQuery(url=start_url, field=field, key=key, value=value),
+                allowed_urls=frozenset({start_url}),
+                allow_local=self.allow_local,
+                allow_ranked_list=False,
+                allow_volatile_one_shot=False,
+                timeout_s=max(1.0, rem),
+            )
+            verifications_used += 1
+            if res.status == "answer" and isinstance(res.binding, TableBinding) and res.binding.reusable:
+                winner = ((), start_url, res.binding, 99.0)
+            elif res.reason not in _CONCLUSIVE_NO_TABLE_REASONS:
+                return abstain(f"Live verification refused ({res.reason}).")
+
+        enqueue_links((), start_probe.links, start_probe.link_headings)
+
+        # Best-first bounded exploration until a verified winner is found.
+        while frontier and winner is None:
+            neg_sc, depth, _idx, url, marks = heapq.heappop(frontier)
+            sc = -neg_sc
+            if time.monotonic() >= deadline or docs_opened >= _AUTO_MAX_DOCS:
+                break
+            probe = probe_lookup_page(
+                url, scope, visited, field=field, key=key,
+                allow_local=self.allow_local, dynamic=self.dynamic_pages, deadline=deadline,
+            )
+            visited.add(url)
+            docs_opened += 1
+            if probe is None:
+                if sc >= _PLAUSIBLE_COMPETITOR_SCORE:
+                    unresolved_competitor = True
+                continue
+            if probe.has_table and probe.schema_hint:
+                if verifications_used >= _AUTO_MAX_TABLE_VERIFICATIONS:
+                    unresolved_competitor = True
+                    break
+                rem = deadline - time.monotonic()
+                if rem <= 0.25:
+                    break
+                res = native_lookup(
+                    raw_task,
+                    parsed_query=TableQuery(url=url, field=field, key=key, value=value),
+                    allowed_urls=frozenset({url}),
+                    allow_local=self.allow_local,
+                    allow_ranked_list=False,
+                    allow_volatile_one_shot=False,
+                    timeout_s=max(1.0, rem),
+                )
+                verifications_used += 1
+                if res.status == "answer" and isinstance(res.binding, TableBinding) and res.binding.reusable:
+                    if unresolved_competitor:
+                        return abstain("Unresolved competing branch prevented unique verification.")
+                    winner = (marks, url, res.binding, sc)
+                    break
+                if res.reason not in _CONCLUSIVE_NO_TABLE_REASONS:
+                    return abstain(f"Live verification refused ({res.reason}).")
+            enqueue_links(marks, probe.links, probe.link_headings)
+
+        if winner is None or unresolved_competitor:
+            return abstain("Could not uniquely confirm one verified lookup route within autonomous budget.")
+
+        if self._resolve_competing_frontier(
+            scope,
+            field=field,
+            key=key,
+            value=value,
+            raw_task=raw_task,
+            frontier=frontier,
+            visited=visited,
+            enqueued=enqueued,
+            docs_opened=docs_opened,
+            verifications_used=verifications_used,
+            deadline=deadline,
+            seq=seq,
+        ):
+            return abstain("Could not uniquely confirm one verified lookup route within autonomous budget.")
+
+        win_marks, win_url, win_binding, _win_sc = winner
+        if win_marks:
+            recheck = walk_lookup_route(
+                start_url, win_marks, scope,
+                allow_local=self.allow_local, dynamic=self.dynamic_pages,
+                verify_destination_links=False,
+                deadline=deadline,
+            )
+            if recheck is None or recheck.mismatch or recheck.changed is not None or recheck.url != win_url:
+                return abstain("Winning route could not be confirmed on revalidation.")
+        return self._finalize_learned_lookup(start_url, win_marks, win_binding, prior=None, began=began)
+
     def _guide_native_lookup(
         self,
         start_url: str,
@@ -665,11 +1042,16 @@ class VerifiedTools:
         started: float | None = None,
     ) -> dict[str, Any]:
         began = started if started is not None else time.monotonic()
+        scope = self._lookup_scope(start_url)
+        if allow_navigation and prior is None and not marks and self.autonomous_lookup:
+            return self._explore_native_lookup(
+                start_url, field=field, key=key, value=value, raw_task=raw_task, began=began,
+            )
         repaired = previous is not None and previous.repaired
         siblings = bool(previous and not repaired and prior is None and len(previous.options) > 1)
         if not marks:
             visit = walk_lookup_route(
-                start_url, (), self.urls,
+                start_url, (), scope,
                 allow_local=self.allow_local, dynamic=self.dynamic_pages,
                 verify_destination_links=True,
             )
@@ -679,7 +1061,7 @@ class VerifiedTools:
                 res = native_lookup(
                     raw_task,
                     parsed_query=TableQuery(url=start_url, field=field, key=key, value=value),
-                    allowed_urls=self.urls,
+                    allowed_urls=frozenset({start_url}),
                     allow_local=self.allow_local,
                     allow_ranked_list=False,
                     allow_volatile_one_shot=False,
@@ -701,7 +1083,7 @@ class VerifiedTools:
             )
 
         visit = walk_lookup_route(
-            start_url, marks, self.urls,
+            start_url, marks, scope,
             allow_local=self.allow_local, dynamic=self.dynamic_pages,
             siblings=siblings, verify_destination_links=False,
         )
@@ -711,7 +1093,7 @@ class VerifiedTools:
         res = native_lookup(
             raw_task,
             parsed_query=TableQuery(url=dest_url, field=field, key=key, value=value),
-            allowed_urls=self.urls,
+            allowed_urls=frozenset({dest_url}),
             allow_local=self.allow_local,
             allow_ranked_list=False,
             allow_volatile_one_shot=False,
@@ -728,7 +1110,7 @@ class VerifiedTools:
         # menu or recovering from a dead end via backup / try_alternative.
         if res.reason in ("no_tables_on_page", "no_matching_table"):
             expanded = walk_lookup_route(
-                start_url, marks, self.urls,
+                start_url, marks, scope,
                 allow_local=self.allow_local, dynamic=self.dynamic_pages,
                 siblings=siblings, verify_destination_links=True,
             )
@@ -744,7 +1126,7 @@ class VerifiedTools:
                 if any(link.mark == backup and link.url != expanded.url for link in expanded.parent):
                     alt_marks = (*marks[:-1], backup)
                     alt_visit = walk_lookup_route(
-                        start_url, alt_marks, self.urls,
+                        start_url, alt_marks, scope,
                         allow_local=self.allow_local, dynamic=self.dynamic_pages,
                         verify_destination_links=False,
                     )
@@ -752,7 +1134,7 @@ class VerifiedTools:
                         alt_res = native_lookup(
                             raw_task,
                             parsed_query=TableQuery(url=alt_visit.url, field=field, key=key, value=value),
-                            allowed_urls=self.urls,
+                            allowed_urls=frozenset({alt_visit.url}),
                             allow_local=self.allow_local,
                             allow_ranked_list=False,
                             allow_volatile_one_shot=False,

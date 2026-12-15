@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 from .capabilities import Capability, opens_documentation as opens_documentation
 from .connector import _blocked_control, _blocked_url
-from .pageweb import BrowserThread, Web, public_addresses
+from .pageweb import BrowserThread, Web, fetch_public_only
 from .volatility import _classify, _manual_sentence, volatility
 
 
@@ -197,7 +197,7 @@ def _display(tab, web: Web, url: str, source: tuple[bytes, str], dynamic: Dynami
     return doc
 
 
-def _snapshot(tab, url: str, *, manual: bool = False) -> _Document | None:
+def _snapshot(tab, url: str, *, manual: bool = False, use_live_personalization: bool = False) -> _Document | None:
     # Adjacent inline controls can turn "Your feed" into "Your feedBrowse"
     # in innerText. Use rendered text-node boundaries for the veto, skipping
     # script/style/noscript/template elements that never render as page text.
@@ -266,6 +266,13 @@ def _snapshot(tab, url: str, *, manual: bool = False) -> _Document | None:
             return matches;
         }""")
         prose = sum(_manual_sentence(node, paragraph) for node, paragraph in paragraphs)
+    if use_live_personalization:
+        if volatility(url) == "high":
+            return None
+        from .native_lookup import _is_live_page_personalized
+        if _is_live_page_personalized(tab):
+            return None
+        return _Document(sample[0][1], *sample[1:])
     if (_classify(url, "\n".join(sample[0]), 2 * prose) == "high"
             or (prose and (_classify(url, rendered, prose) == "high" or _classify(url, nodes, prose) == "high"))):
         return None
@@ -427,7 +434,69 @@ class Link:
         return _digest(self.url) + _digest("link\0" + self.label)
 
 
-def _links(tab, doc: _Document, urls: frozenset[str], seen: set[str], expected: str | None,
+@dataclass(frozen=True)
+class LookupScope:
+    """Request-scoped URL authorization policy for verified lookup navigation.
+
+    When ``exact_urls`` is supplied, preserves exact operator allowlist semantics.
+    When ``exact_urls`` is ``None``, authorizes only organic same-origin subtree
+    edges via ``discovery.public_link()`` derived from ``start_url``.
+    """
+
+    start_url: str
+    exact_urls: frozenset[str] | None = None
+    allow_local: bool = False
+
+    @property
+    def dir_root(self) -> str:
+        parts = urlsplit(self.start_url)
+        path = parts.path or "/"
+        if not path.endswith("/"):
+            last_seg = path.rsplit("/", 1)[-1]
+            if "." in last_seg:
+                path = path.rsplit("/", 1)[0] + "/"
+            else:
+                path = path + "/"
+        return f"{parts.scheme}://{parts.netloc}{path}"
+
+    def allows(self, url: str) -> bool:
+        if not isinstance(url, str) or not url or len(url) > 512:
+            return False
+        if self.exact_urls is not None:
+            return (
+                url in self.exact_urls
+                and not _blocked_url(url)
+                and volatility(url) != "high"
+            )
+        parts = urlsplit(url)
+        start_parts = urlsplit(self.start_url)
+        if parts.username or parts.password or parts.query or parts.fragment:
+            return False
+        if parts[:2] != start_parts[:2]:
+            return False
+        host = (parts.hostname or "").lower()
+        is_local = host in {"127.0.0.1", "localhost"}
+        if is_local:
+            if not self.allow_local or parts.scheme not in {"http", "https"}:
+                return False
+        else:
+            if parts.scheme != "https" or parts.port not in (None, 443):
+                return False
+        if _blocked_url(url) or volatility(url) == "high":
+            return False
+        if url == self.start_url:
+            return True
+        from .discovery import public_link
+        return public_link(self.dir_root, url)
+
+
+def _url_in_scope(url: str, urls: frozenset[str] | LookupScope) -> bool:
+    if isinstance(urls, LookupScope):
+        return urls.allows(url)
+    return url in urls
+
+
+def _links(tab, doc: _Document, urls: frozenset[str] | LookupScope, seen: set[str], expected: str | None,
            capability: Capability | None = None, *, native_names: bool = False,
            allow_same_url: bool = False) -> list[Link]:
     # The document snapshot only shortlists candidates. Rebind each exact
@@ -438,7 +507,7 @@ def _links(tab, doc: _Document, urls: frozenset[str], seen: set[str], expected: 
         if not isinstance(url, str) or not isinstance(text, str):
             continue
         label = " ".join(text.split())
-        if not label or len(label) > 100 or url not in urls or url in seen or (url, label) in dedup:
+        if not label or len(label) > 100 or not _url_in_scope(url, urls) or url in seen or (url, label) in dedup:
             continue
         dedup.add((url, label))
         link = Link(url, label)
@@ -517,6 +586,7 @@ class LookupVisit:
     parent_url: str = ""
     replaced: bool = False
     mismatch: bool = False
+    hop_siblings: tuple[tuple[str, tuple[Link, ...], dict[str, str]], ...] = ()
 
 
 def _next_link(links: list[Link], heading: str) -> Link | None:
@@ -664,13 +734,17 @@ def _styled_lookup_visit(
     url: str,
     *,
     allow_local: bool,
-    urls: frozenset[str],
+    urls: frozenset[str] | LookupScope,
     seen: set[str],
     expected: str | None,
     collect_links: bool,
-) -> tuple[_Document, list[Link]] | None:
+    schema_hint_pair: tuple[str, str] | None = None,
+) -> tuple[_Document, list[Link], bool, dict[str, str]] | None:
     """Render one lookup-navigation page with faithful external stylesheet loading.
 
+    For public HTTPS pages, routes document, stylesheet, and same-origin font fetches
+    through connection-bound ``fetch_public_only()`` (``_PublicOnly``) so Chromium never
+    opens direct public sockets or bypasses public-address/redirect enforcement.
     Fails closed if the document fails, redirects, is personalized/volatile, or if ANY
     requested stylesheet fails to return HTTP 200 text/css and finish transfer.
     """
@@ -678,7 +752,7 @@ def _styled_lookup_visit(
     parts = urlsplit(url)
     host = (parts.hostname or "").lower()
     is_local = allow_local and host in {"127.0.0.1", "localhost"}
-    if not is_local and parts.scheme != "https":
+    if not is_local and (parts.scheme != "https" or parts.port not in (None, 443)):
         return None
     origin = parts[:2]
 
@@ -692,6 +766,7 @@ def _styled_lookup_visit(
     ss_loaded_req_by_root: dict[int, int] = {}
     ss_finished_req_ids: set[int] = set()
     ss_failed_ids: set[int] = set()
+    doc_redirected = False
 
     def root_req_id(req) -> int:
         cur = req
@@ -710,32 +785,63 @@ def _styled_lookup_visit(
 
     try:
         def route_handler(route):
+            nonlocal doc_redirected
             req = route.request
             rurl = req.url
             rparts = urlsplit(rurl)
             if req.method != "GET":
                 return route.abort()
             if req.resource_type == "document":
-                if rurl == url:
+                if rurl != url:
+                    return route.abort()
+                if is_local:
                     return route.continue_()
-                return route.abort()
+                try:
+                    status, hdrs, body, final_u, redir = fetch_public_only(
+                        rurl, allow_redirects=False, max_bytes=2_000_000, timeout_s=web._left(10),
+                        accept="text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+                    )
+                    if redir or final_u != url or status != 200:
+                        doc_redirected = True
+                        return route.abort()
+                    return route.fulfill(status=status, headers=hdrs, body=body)
+                except Exception:
+                    return route.abort()
             if req.resource_type == "stylesheet":
                 rid = root_req_id(req)
                 ss_req_ids.add(rid)
                 rhost = (rparts.hostname or "").lower()
                 if rparts.scheme in ("http", "https") and rhost:
-                    if is_local and rparts[:2] == origin:
-                        return route.continue_()
-                    try:
-                        if rparts.scheme == "https":
-                            public_addresses(rhost)
+                    if is_local:
+                        if rparts[:2] == origin:
                             return route.continue_()
-                    except Exception:
-                        pass
+                    elif rparts.scheme == "https" and rparts.port in (None, 443):
+                        try:
+                            status, hdrs, body, _final_u, _redir = fetch_public_only(
+                                rurl, allow_redirects=True, max_redirects=3,
+                                max_bytes=2_000_000, timeout_s=web._left(8),
+                                accept="text/css,*/*;q=0.1",
+                            )
+                            rmime = hdrs.get("content-type", "").split(";")[0].strip().lower()
+                            if status == 200 and rmime == "text/css":
+                                return route.fulfill(status=status, headers=hdrs, body=body)
+                        except Exception:
+                            pass
                 ss_failed_ids.add(rid)
                 return route.abort()
             if req.resource_type == "font" and rparts[:2] == origin:
-                return route.continue_()
+                if is_local:
+                    return route.continue_()
+                try:
+                    status, hdrs, body, _final_u, _redir = fetch_public_only(
+                        rurl, allow_redirects=True, max_redirects=2,
+                        max_bytes=2_000_000, timeout_s=web._left(5),
+                    )
+                    if status == 200:
+                        return route.fulfill(status=status, headers=hdrs, body=body)
+                except Exception:
+                    pass
+                return route.abort()
             return route.abort()
 
         context.route("**/*", route_handler)
@@ -768,7 +874,7 @@ def _styled_lookup_visit(
         tab.on("requestfailed", on_failed)
 
         response = tab.goto(url, wait_until="load", timeout=web._left(12) * 1000)
-        if response is None:
+        if response is None or doc_redirected:
             return None
         mime = response.headers.get("content-type", "").split(";")[0].strip().lower()
         try:
@@ -787,13 +893,54 @@ def _styled_lookup_visit(
             tab.wait_for_timeout(50)
         if not stylesheet_transfer_complete():
             return None
-        doc = _snapshot(tab, url)
+        doc = _snapshot(tab, url, use_live_personalization=True)
         if doc is None or doc.password:
             return None
         links: list[Link] = []
+        link_headings: dict[str, str] = {}
         if collect_links and not doc.too_many:
             links = _links(tab, doc, urls, seen, expected, allow_same_url=True)
-        return doc, links
+            if links:
+                link_headings = tab.evaluate("""() => {
+                    const out = {};
+                    for (const a of document.querySelectorAll('a[href]:not([download])')) {
+                        const href = a.href;
+                        if (!href || out[href]) continue;
+                        const box = a.getBoundingClientRect();
+                        if (box.width <= 0 || box.height <= 0 ||
+                            !a.checkVisibility({opacityProperty: true, visibilityProperty: true})) continue;
+                        const container = a.closest('nav, section, aside, article, main');
+                        let heading = '';
+                        if (container) {
+                            const aria = container.getAttribute('aria-label') || '';
+                            const h = container.querySelector('h1, h2, h3, h4');
+                            heading = (aria || (h ? h.innerText : '') || '').replace(/\\s+/g, ' ').trim().slice(0, 80);
+                        }
+                        if (heading) out[href] = heading;
+                    }
+                    return out;
+                }""") or {}
+        schema_hint = False
+        if doc.has_table and schema_hint_pair is not None:
+            want_k, want_f = schema_hint_pair[0].casefold(), schema_hint_pair[1].casefold()
+            schema_hint = bool(tab.evaluate("""([wk, wf]) => {
+                const sq = s => String(s || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+                for (const t of document.querySelectorAll('table')) {
+                    const rows = [...t.querySelectorAll('tr')].filter(r => r.closest('table') === t).slice(0, 5);
+                    const lbls = new Set();
+                    for (const r of rows) {
+                        for (const c of r.children) {
+                            if (c.tagName === 'TH' || c.tagName === 'TD') {
+                                const v = sq(c.innerText);
+                                if (v) lbls.add(v);
+                            }
+                        }
+                    }
+                    if (lbls.has(wk) && lbls.has(wf)) return true;
+                }
+                return false;
+            }""", [want_k, want_f]))
+        return doc, links, schema_hint, link_headings
     finally:
         try:
             context.close()
@@ -801,15 +948,156 @@ def _styled_lookup_visit(
             pass
 
 
+_RANK_STOP_WORDS = frozenset({
+    "the", "for", "and", "with", "from", "what", "where", "that", "this",
+    "are", "was", "has", "have", "page", "site", "info", "more", "view", "see",
+})
+_INFORMATIVE_NAV_TOKENS = frozenset({
+    "doc", "docs", "documentation", "reference", "catalog", "catalogue",
+    "price", "pricing", "plan", "plans", "limit", "limits", "rate", "rates",
+    "release", "releases", "guide", "manual", "spec", "specs", "specification",
+    "type", "types", "list", "index", "overview", "status", "table", "tables",
+    "feature", "features", "model", "models", "product", "products", "service",
+    "services", "directive", "directives", "filter", "filters", "option",
+    "options", "parameter", "parameters", "config", "configuration", "syntax",
+    "operator", "operators", "command", "commands", "extractor", "extractors",
+    "version", "versions", "matrix", "tier", "tiers", "quota", "quotas",
+})
+_GENERIC_PENALTY_TOKENS = frozenset({
+    "about", "blog", "news", "contact", "career", "careers", "job", "jobs",
+    "privacy", "term", "terms", "legal", "press", "company", "team", "community",
+    "event", "events", "home", "back", "changelog", "sponsor", "sponsors",
+})
+
+
+def _stem_token(tok: str) -> str:
+    if len(tok) >= 5 and tok.endswith("ies"):
+        return tok[:-3] + "y"
+    if len(tok) >= 5 and tok.endswith("es") and not tok.endswith(("ees", "ies")):
+        return tok[:-2]
+    if len(tok) >= 4 and tok.endswith("s") and not tok.endswith("ss"):
+        return tok[:-1]
+    return tok
+
+
+def _tokenize_rank(text: str) -> set[str]:
+    raw = re.findall(r"[a-z0-9]+", (text or "").casefold())
+    out: set[str] = set()
+    for w in raw:
+        if len(w) < 3 or w in _RANK_STOP_WORDS:
+            continue
+        out.add(w)
+        out.add(_stem_token(w))
+    return out
+
+
+def score_lookup_link(
+    link: Link,
+    *,
+    field: str,
+    key: str,
+    value: str = "",
+    heading: str = "",
+) -> float:
+    """Deterministic, zero-model ranking score for autonomous lookup link exploration.
+
+    Ranking determines inspection order only — never what to believe or persist.
+    """
+    field_toks = _tokenize_rank(field)
+    key_toks = _tokenize_rank(key)
+    value_toks = _tokenize_rank(value)
+    query_toks = field_toks | key_toks | value_toks
+
+    label_toks = _tokenize_rank(link.label)
+    path_toks = _tokenize_rank(urlsplit(link.url).path)
+    heading_toks = _tokenize_rank(heading)
+
+    score = 0.0
+    # Query-driven relevance (field + key describe the table schema; value is secondary).
+    score += 4.0 * len(label_toks & field_toks) + 3.0 * len(path_toks & field_toks) + 1.5 * len(heading_toks & field_toks)
+    score += 3.0 * len(label_toks & key_toks) + 2.0 * len(path_toks & key_toks) + 1.0 * len(heading_toks & key_toks)
+    score += 1.0 * len(label_toks & value_toks) + 0.5 * len(path_toks & value_toks)
+
+    # Bounded generic informative-navigation bonus so docs/reference/catalog hubs rank above fluff.
+    info_hits = len((label_toks | path_toks) & _INFORMATIVE_NAV_TOKENS)
+    score += min(2.0, 1.0 * info_hits)
+
+    # Penalize generic boilerplate links unless the query itself mentions that token.
+    if (label_toks & _GENERIC_PENALTY_TOKENS) and not (label_toks & query_toks):
+        score -= 2.0
+    return round(score, 3)
+
+
+@dataclass(frozen=True)
+class LookupPageProbe:
+    """Transient request-local observation of one page during bounded autonomous exploration."""
+
+    url: str
+    has_table: bool
+    schema_hint: bool
+    links: tuple[Link, ...]
+    link_headings: dict[str, str]
+
+
+def probe_lookup_page(
+    url: str,
+    scope: frozenset[str] | LookupScope,
+    seen: set[str],
+    *,
+    field: str,
+    key: str,
+    allow_local: bool,
+    dynamic: dict[str, DynamicPage] | None = None,
+    deadline: float | None = None,
+) -> LookupPageProbe | None:
+    """Inspect a single in-scope page once (no prefix re-walk) during autonomous lookup exploration."""
+    if not _url_in_scope(url, scope) or (dynamic and url in dynamic):
+        return None
+    local = allow_local and urlsplit(url).hostname in {"127.0.0.1", "localhost"}
+    eff_deadline = deadline if deadline is not None else time.monotonic() + 10.0
+    if eff_deadline - time.monotonic() <= 0.25:
+        return None
+    web = Web(url if local else "", read_only=True, deadline=eff_deadline)
+
+    def run_on_browser(browser):
+        step_res = _styled_lookup_visit(
+            browser, web, url, allow_local=allow_local, urls=scope,
+            seen=seen | {url}, expected=None, collect_links=True,
+            schema_hint_pair=(key, field),
+        )
+        if step_res is None:
+            return None
+        doc, links, schema_hint, link_headings = step_res
+        if doc.too_many:
+            return None
+        return LookupPageProbe(
+            url=url,
+            has_table=doc.has_table,
+            schema_hint=schema_hint,
+            links=tuple(links),
+            link_headings=link_headings,
+        )
+
+    thread = BrowserThread.shared()
+    try:
+        future = thread.submit(run_on_browser)
+        future.add_done_callback(lambda _: thread.done())
+        return future.result(timeout=max(0.5, web._left(10.0)))
+    except Exception:
+        return None
+
+
 def walk_lookup_route(
     start: str,
     marks: tuple[str, ...],
-    urls: frozenset[str],
+    urls: frozenset[str] | LookupScope,
     *,
     allow_local: bool,
     dynamic: dict[str, DynamicPage] | None = None,
     siblings: bool = False,
     verify_destination_links: bool = False,
+    collect_all_siblings: bool = False,
+    deadline: float | None = None,
 ) -> LookupVisit | None:
     """Reopen and live-verify every link hop from ``start`` along ``marks`` for a table lookup.
 
@@ -820,25 +1108,30 @@ def walk_lookup_route(
     if len(marks) > 4:
         return None
     local = allow_local and urlsplit(start).hostname in {"127.0.0.1", "localhost"}
-    web = Web(start if local else "", read_only=True, deadline=time.monotonic() + min(24, 12 + 4 * len(marks)))
+    default_dl = time.monotonic() + min(24, 12 + 4 * len(marks))
+    eff_deadline = min(deadline, default_dl) if deadline is not None else default_dl
+    if eff_deadline - time.monotonic() <= 0.25:
+        return None
+    web = Web(start if local else "", read_only=True, deadline=eff_deadline)
 
     def run_on_browser(browser):
         url = start
         seen: set[str] = set()
         parent: tuple[Link, ...] = ()
         parent_url = ""
+        hop_siblings: list[tuple[str, tuple[Link, ...], dict[str, str]]] = []
         for i, expected in enumerate(marks):
             if dynamic and url in dynamic:
                 return None
             seen.add(url)
             step_res = _styled_lookup_visit(
                 browser, web, url, allow_local=allow_local, urls=urls, seen=seen,
-                expected=None if siblings and i == len(marks) - 1 else expected,
+                expected=None if (collect_all_siblings or (siblings and i == len(marks) - 1)) else expected,
                 collect_links=True,
             )
             if step_res is None:
                 return None
-            doc, links = step_res
+            doc, links, _hint, hdgs = step_res
             if doc.too_many:
                 return None
             matched = [link for link in links if link.mark == expected]
@@ -847,12 +1140,17 @@ def walk_lookup_route(
                 if len(same) == 1 and not any(link.mark[64:] == expected[64:] for link in links):
                     return LookupVisit(url, links=tuple(same), changed=i)
                 return LookupVisit(url, mismatch=True)
+            if collect_all_siblings:
+                others = tuple(link for link in links if link.mark != expected)
+                hop_siblings.append((url, others, hdgs))
             parent, parent_url = tuple(links), url
             url = matched[0].url
         if marks and not verify_destination_links:
-            if url not in urls or url in seen or volatility(url) == "high" or _blocked_url(url):
+            if not _url_in_scope(url, urls) or url in seen or volatility(url) == "high" or _blocked_url(url):
                 return LookupVisit(url, mismatch=True)
-            return LookupVisit(url, parent=parent, parent_url=parent_url)
+            return LookupVisit(
+                url, parent=parent, parent_url=parent_url, hop_siblings=tuple(hop_siblings),
+            )
         if dynamic and url in dynamic:
             return None
         seen.add(url)
@@ -862,8 +1160,11 @@ def walk_lookup_route(
         )
         if final_res is None:
             return None
-        doc, links = final_res
-        return LookupVisit(url, has_table=doc.has_table, links=tuple(links), parent=parent, parent_url=parent_url)
+        doc, links, _hint, _hdgs = final_res
+        return LookupVisit(
+            url, has_table=doc.has_table, links=tuple(links), parent=parent,
+            parent_url=parent_url, hop_siblings=tuple(hop_siblings),
+        )
 
     thread = BrowserThread.shared()
     try:

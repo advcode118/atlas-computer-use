@@ -14,7 +14,7 @@ import socket
 import threading
 import time
 from concurrent.futures import Future
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import httpcore
 import httpx
@@ -92,8 +92,95 @@ def _http_client() -> httpx.Client:
 
 
 _CLIENT: httpx.Client | None = None
+_STRICT_PUBLIC_CLIENT: httpx.Client | None = None
 _CLIENT_LOCK = threading.Lock()
 _CACHE_LOCK = threading.Lock()
+
+
+def _strict_public_client() -> httpx.Client:
+    """Connection-bound public-only httpx client with redirects disabled for hop-by-hop enforcement."""
+    global _STRICT_PUBLIC_CLIENT
+    with _CLIENT_LOCK:
+        if _STRICT_PUBLIC_CLIENT is None:
+            transport = httpx.HTTPTransport(http2=True)
+            transport._pool = httpcore.ConnectionPool(
+                ssl_context=httpx.create_ssl_context(), http2=True, max_connections=64, max_keepalive_connections=64,
+                keepalive_expiry=120.0, network_backend=_PublicOnly())
+            _STRICT_PUBLIC_CLIENT = httpx.Client(
+                transport=transport,
+                follow_redirects=False, timeout=httpx.Timeout(12.0, connect=5.0),
+                headers={"User-Agent": UA, "Accept-Language": "en-GB,en;q=0.9"})
+        return _STRICT_PUBLIC_CLIENT
+
+
+def _validate_public_https_hop(url: str) -> str:
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "https" or not host or parts.port not in (None, 443):
+        raise PageError(f"Non-HTTPS or disallowed port in public fetch: {url[:200]}")
+    if parts.username or parts.password:
+        raise PageError("Credentials are not allowed in public fetch URLs")
+    return url
+
+
+def fetch_public_only(
+    url: str,
+    *,
+    allow_redirects: bool = False,
+    max_redirects: int = 3,
+    max_bytes: int = 4_000_000,
+    timeout_s: float = 10.0,
+    accept: str | None = None,
+) -> tuple[int, dict[str, str], bytes, str, bool]:
+    """Fetch a public HTTPS URL through connection-bound ``_PublicOnly`` TCP enforcement.
+
+    Returns ``(status_code, clean_headers, body_bytes, final_url, redirected)``.
+    Every connection and every redirect hop is validated against public IPv4 addresses
+    inside ``_PublicOnly.connect_tcp`` (never allowing private/loopback/DNS-rebind targets).
+    """
+    current = _validate_public_https_hop(url)
+    client = _strict_public_client()
+    prev_named = getattr(_NAMED, "hosts", frozenset())
+    _NAMED.hosts = frozenset()
+    redirected = False
+    headers_req = {"Accept": accept} if accept else None
+    try:
+        for _hop in range(max_redirects + 1):
+            with client.stream(
+                "GET",
+                current,
+                headers=headers_req,
+                timeout=httpx.Timeout(max(0.5, float(timeout_s)), connect=min(5.0, max(0.5, float(timeout_s)))),
+            ) as resp:
+                status = resp.status_code
+                if status in (301, 302, 303, 307, 308):
+                    loc = resp.headers.get("location")
+                    if not allow_redirects or not loc or _hop >= max_redirects:
+                        clean_hdrs = {
+                            k.lower(): v for k, v in resp.headers.items()
+                            if k.lower() not in {"content-encoding", "transfer-encoding", "content-length", "set-cookie"}
+                        }
+                        return status, clean_hdrs, b"", current, True
+                    current = _validate_public_https_hop(urljoin(current, loc.strip()))
+                    redirected = True
+                    continue
+                chunks: list[bytes] = []
+                total = 0
+                for chunk in resp.iter_bytes():
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise PageError(f"Public response exceeded {max_bytes} bytes")
+                    chunks.append(chunk)
+                clean_hdrs = {
+                    k.lower(): v for k, v in resp.headers.items()
+                    if k.lower() not in {"content-encoding", "transfer-encoding", "content-length", "set-cookie"}
+                }
+                return status, clean_hdrs, b"".join(chunks), current, redirected
+        raise PageError("Too many redirects in public fetch")
+    finally:
+        _NAMED.hosts = prev_named
 
 
 class BrowserThread:
