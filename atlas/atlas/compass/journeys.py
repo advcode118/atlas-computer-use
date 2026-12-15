@@ -428,7 +428,8 @@ class Link:
 
 
 def _links(tab, doc: _Document, urls: frozenset[str], seen: set[str], expected: str | None,
-           capability: Capability | None = None, *, native_names: bool = False) -> list[Link]:
+           capability: Capability | None = None, *, native_names: bool = False,
+           allow_same_url: bool = False) -> list[Link]:
     # The document snapshot only shortlists candidates. Rebind each exact
     # name against the complete accessibility role, including off-catalog links.
     links = []
@@ -457,13 +458,13 @@ def _links(tab, doc: _Document, urls: frozenset[str], seen: set[str], expected: 
             continue
         if native_names:
             matches = [href for href, text in doc.anchors if " ".join(text.split()) == label]
-            if matches == [url] or (capability and set(matches) == {url}):
+            if matches == [url] or ((capability is not None or allow_same_url) and set(matches) == {url}):
                 links.append(link)
             continue
         named = tab.get_by_role("link", name=label, exact=True)
-        # For typed capabilities (whose destination URL and live heading are
-        # independently verified), allow repeated visible links (e.g. sidebar +
-        # main list) only when every visible match points to the exact same URL.
+        # Allow repeated visible links (e.g. navbar + sidebar/footer) for typed capabilities
+        # and verified lookup navigation ONLY when every visible match is a regular link with
+        # the exact same visible text and exact same destination URL (conflicting URLs still fail).
         binding = named.evaluate_all("""(els, {allowSameUrl, wantLabel}) => {
             const visible = els.filter(el => {
                 const box = el.getBoundingClientRect();
@@ -477,11 +478,15 @@ def _links(tab, doc: _Document, urls: frozenset[str], seen: set[str], expected: 
                 if (!el.matches('a[href]:not([download])')) return null;
                 hrefs.add(el.href);
                 const text = el.innerText.trim().replace(/\\s+/g, ' ');
-                if (text === wantLabel) matchedLabel = text;
+                if (text === wantLabel) {
+                    matchedLabel = text;
+                } else if (text !== '') {
+                    return null;
+                }
             }
             if (hrefs.size !== 1 || matchedLabel === null) return null;
             return [visible[0].href, matchedLabel];
-        }""", {"allowSameUrl": capability is not None, "wantLabel": label})
+        }""", {"allowSameUrl": capability is not None or allow_same_url, "wantLabel": label})
         if binding == [url, label]:
             links.append(link)
     return links
@@ -774,6 +779,12 @@ def _styled_lookup_visit(
                 or "refresh" in response.headers or response.url != url or tab.url != url
                 or mime != "text/html" or not body or len(body) > 2_000_000):
             return None
+        # Bounded wait (up to 500ms) for Playwright's requestfinished queue to drain
+        # already-200 stylesheet transfers without relaxing failure checks.
+        for _ in range(10):
+            if ss_failed_ids or stylesheet_transfer_complete():
+                break
+            tab.wait_for_timeout(50)
         if not stylesheet_transfer_complete():
             return None
         doc = _snapshot(tab, url)
@@ -781,7 +792,7 @@ def _styled_lookup_visit(
             return None
         links: list[Link] = []
         if collect_links and not doc.too_many:
-            links = _links(tab, doc, urls, seen, expected)
+            links = _links(tab, doc, urls, seen, expected, allow_same_url=True)
         return doc, links
     finally:
         try:
@@ -809,7 +820,7 @@ def walk_lookup_route(
     if len(marks) > 4:
         return None
     local = allow_local and urlsplit(start).hostname in {"127.0.0.1", "localhost"}
-    web = Web(start if local else "", read_only=True, deadline=time.monotonic() + 12)
+    web = Web(start if local else "", read_only=True, deadline=time.monotonic() + min(24, 12 + 4 * len(marks)))
 
     def run_on_browser(browser):
         url = start

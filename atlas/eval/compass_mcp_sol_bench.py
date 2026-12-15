@@ -55,7 +55,6 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 import httpx2
-import openai
 from bs4 import BeautifulSoup
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
@@ -541,6 +540,7 @@ def _make_budgeted_chat_openai(chat_cls, *, api_key: str, gate: PersistentSpendG
 
     class _BudgetedChatOpenAI(chat_cls):
         def pydantic_model(self) -> Any:
+            import openai
             from pydantic_ai.models.openai import OpenAIResponsesModel
             from pydantic_ai.providers.openai import OpenAIProvider
 
@@ -736,6 +736,8 @@ async def _sol_choose_link(
         'Respond ONLY with valid JSON: {"index": <1-based integer or 0 if none>}.'
     )
     scope = RequestSpendScope(arm="compass_mcp", req_id=req_id, role="link_chooser")
+    import openai
+
     http_client = httpx.AsyncClient(
         transport=_BudgetedOpenAITransport(gate),
         timeout=httpx.Timeout(max(5.0, timeout_s), connect=15.0),

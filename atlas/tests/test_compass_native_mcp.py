@@ -110,16 +110,31 @@ th { background: #f2f2f2; color: #111; }
 """
 
 
+def _dump_sqlite(path) -> str:
+    if not path.exists():
+        return ""
+    conn = sqlite3.connect(str(path))
+    try:
+        tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+        parts: list[str] = []
+        for tbl in tables:
+            for row in conn.execute(f'SELECT * FROM "{tbl}"').fetchall():
+                parts.extend(str(c) for c in row if c is not None)
+        return "\n".join(parts)
+    finally:
+        conn.close()
+
+
 def _catalog_html(
-    rows: list[tuple[str, str, str]],
+    rows: list[tuple[str, ...]],
     *,
-    headers: tuple[str, str, str] = ("Product", "Price", "Status"),
+    headers: tuple[str, ...] = ("Product", "Price", "Status"),
     extra_html: str = "",
 ) -> str:
     th = "".join(f"<th>{h}</th>" for h in headers)
     tr = "".join(
-        f"<tr><td>{a}</td><td>{b}</td><td>{c}</td></tr>"
-        for a, b, c in rows
+        "<tr>" + "".join(f"<td>{c}</td>" for c in row) + "</tr>"
+        for row in rows
     )
     return (
         "<!doctype html><html><head><meta charset='utf-8'>"
@@ -991,6 +1006,9 @@ def test_redirected_stylesheet_requires_final_200_request_completion():
                     fn(req_200)
             return doc_resp
 
+        def wait_for_timeout(self, _ms):
+            pass
+
         def evaluate(self, _js):
             return [["Home", "Home", "Home"], [], True, False, False, "Home", False]
 
@@ -1121,3 +1139,247 @@ def test_backup_ref_ambiguous_implicit_key_expiry_and_generation_isolation(tmp_p
 
         with serving(build_verified_app({owner: tools})) as mcp_url:
             asyncio.run(scenario())
+
+
+def test_duplicate_visible_links_same_destination_vs_conflicting_destination(tmp_path):
+    """Generic duplicate visible links to the SAME URL succeed (with reworded/mutated warm reuse);
+    conflicting destinations or mismatched aria-label spoofs MUST still fail closed."""
+    state = {
+        "rows": [("Math", "plus, minus"), ("Date", "date, date_to_xmlschema")],
+        "conflict": False,
+        "aria_spoof": False,
+    }
+
+    def render(path: str):
+        if path == "/nav.css":
+            return ".css-hidden { display: none; } header a, footer a { display: inline-block; padding: 4px 8px; }", "text/css"
+        if path == "/styles.css":
+            return _STYLES_CSS, "text/css"
+        if path == "/":
+            second_href = "/other-filters" if state["conflict"] else "/filters"
+            second_link = (
+                f"<a href='{second_href}' aria-label='Filters'>Different Visible Text</a>"
+                if state["aria_spoof"]
+                else f"<a href='{second_href}'>Filters</a>"
+            )
+            return (
+                "<!doctype html><html><head><meta charset='utf-8'><link rel='stylesheet' href='/nav.css'></head>"
+                "<body><header><nav><a href='/about'>About</a> "
+                "<a href='/trap' class='css-hidden'>Filters</a> "
+                "<a href='/filters'>Filters</a></nav></header>"
+                f"<main><h1>Docs Home</h1></main><footer>{second_link}</footer></body></html>",
+                "text/html",
+            )
+        if path == "/about":
+            return "<html><body><h1>About</h1><p>Overview.</p></body></html>", "text/html"
+        if path in ("/other-filters", "/trap"):
+            return _catalog_html([("Math", "WRONG")], headers=("Categories", "Filters")), "text/html"
+        if path == "/filters":
+            return _catalog_html(state["rows"], headers=("Categories", "Filters")), "text/html"
+        return None
+
+    token = secrets.token_urlsafe(32)
+    owner = tenant_id(token)
+    with controlled_site(render) as (base, _):
+        home = base + "/"
+        urls = frozenset(base + p for p in ("/", "/about", "/trap", "/filters", "/other-filters"))
+        db_path = tmp_path / "dup_links.sqlite"
+        receipts_path = tmp_path / "dup_receipts.sqlite"
+        tools = VerifiedTools(
+            LayoutStore(str(db_path), owner),
+            PrivateTraces(owner, local=MemoryStore(receipts_path)),
+            urls=urls, allow_local=True, learn_journeys=True, native_lookup_opt_in=True,
+        )
+        choose_calls = 0
+
+        async def chooser(options, _rename):
+            nonlocal choose_calls
+            choose_calls += 1
+            for opt in options:
+                if opt["label"] == "Filters":
+                    return opt["ref"]
+            return None
+
+        async def scenario():
+            async with httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}) as hc:
+                async with Client(streamable_http_client(mcp_url, http_client=hc), cache=None) as client:
+                    compass = Compass(client, choose=chooser, native_lookup_opt_in=True)
+
+                    # 1. Cold A succeeds through duplicate visible same-target "Filters" links.
+                    r1 = await compass.run('What is the Filters for Categories = "Math"?', home)
+                    assert r1["status"] == "answer" and r1["answer"] == "plus, minus"
+                    assert r1["reused_method"] is False and r1["reused_answer"] is False
+                    assert choose_calls == 1
+
+                    # 2. Warm reworded sibling B reuses method with ZERO chooser calls!
+                    r2 = await compass.run('Return the Filters where Categories is "Date".', home)
+                    assert r2["status"] == "answer" and r2["answer"] == "date, date_to_xmlschema"
+                    assert r2["reused_method"] is True and r2["reused_answer"] is False
+                    assert choose_calls == 1
+
+                    # 3. Live mutation + implicit-key reworded repeat re-reads updated content with 0 chooser calls!
+                    state["rows"] = [("Math", "plus, minus"), ("Date", "date, date_iso8601")]
+                    r3 = await compass.run('Find the Filters for "Date".', home)
+                    assert r3["status"] == "answer" and r3["answer"] == "date, date_iso8601"
+                    assert r3["reused_method"] is True and r3["reused_answer"] is False
+                    assert choose_calls == 1
+
+                    # 4. Negative control: conflicting visible destinations for "Filters" MUST fail closed!
+                    state["conflict"] = True
+                    fallback_hit = False
+
+                    async def fallback(_t, _u):
+                        nonlocal fallback_hit
+                        fallback_hit = True
+                        return {"status": "fallback"}
+
+                    compass_fb = Compass(client, choose=chooser, browse=fallback, native_lookup_opt_in=True)
+                    r_conflict = await compass_fb.run('What is the Filters for Categories = "Math"?', home)
+                    assert fallback_hit is True and r_conflict == {"status": "fallback"}
+
+                    # 5. Negative control: mismatched aria-label spoof on same-URL link MUST fail closed!
+                    state["conflict"] = False
+                    state["aria_spoof"] = True
+                    fallback_hit = False
+                    r_spoof = await compass_fb.run('What is the Filters for Categories = "Math"?', home)
+                    assert fallback_hit is True and r_spoof == {"status": "fallback"}
+
+        with serving(build_verified_app({owner: tools})) as mcp_url:
+            asyncio.run(scenario())
+
+        # Verify ZERO entity values, answers, or raw destination URLs persisted in SQLite.
+        dumped = _dump_sqlite(db_path) + "\n" + _dump_sqlite(receipts_path)
+        for forbidden in ("Math", "Date", "plus, minus", "date_to_xmlschema", "date_iso8601", "/filters"):
+            assert forbidden not in dumped, f"Unexpected persistence of {forbidden!r}"
+
+
+def test_2hop_rate_limits_sticky_header_and_stretched_link_e2e_workflow(tmp_path):
+    """Complete read-only workflow through Compass.run/MCP combining 2-hop duplicate-link nav,
+    fixed sticky header, transparent same-row stretched link, rate units, rewording, and live mutation."""
+    state = {
+        "rows": [
+            ("Starter", "100 req/min", "Email"),
+            ("Growth", "2,500 req/min", "Chat"),
+            ("Enterprise", "10,000 req/min", "24/7"),
+        ],
+    }
+
+    def render(path: str):
+        if path == "/site.css":
+            return (
+                "body { margin: 0; padding-top: 84px; font-family: sans-serif; color: #111; background: #fff; }\n"
+                "header.sticky { position: fixed; top: 0; left: 0; right: 0; height: 72px; background: #1a1a1a; color: #fff; z-index: 100; padding: 16px; }\n"
+                "header.sticky a, nav a, footer a { color: #0a58ca; display: inline-block; padding: 4px 8px; }\n"
+                ".spacer { height: 700px; }\n"
+                "table { border-collapse: collapse; width: 680px; margin: 24px; }\n"
+                "th, td { border: 1px solid #444; padding: 10px 14px; text-align: left; }\n"
+                "th { background: #f2f2f2; color: #111; }\n"
+                "tr td:first-child { position: relative; }\n"
+                "tr td:first-child a::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 100vw; display: block; }\n"
+            ), "text/css"
+        if path == "/":
+            return (
+                "<!doctype html><html><head><meta charset='utf-8'><link rel='stylesheet' href='/site.css'></head>"
+                "<body><header class='sticky'><a href='/docs'>Documentation</a> <a href='/blog'>Blog</a></header>"
+                "<main><h1>Cloud Portal</h1></main>"
+                "<footer><a href='/docs'>Documentation</a></footer></body></html>",
+                "text/html",
+            )
+        if path == "/blog":
+            return "<html><body><h1>Blog</h1><p>News.</p></body></html>", "text/html"
+        if path == "/docs":
+            return (
+                "<!doctype html><html><head><meta charset='utf-8'><link rel='stylesheet' href='/site.css'></head>"
+                "<body><header class='sticky'><a href='/docs/limits'>Rate Limits</a></header>"
+                "<nav><a href='/docs/auth'>Authentication</a> <a href='/docs/limits'>Rate Limits</a></nav></body></html>",
+                "text/html",
+            )
+        if path == "/docs/auth":
+            return "<html><body><h1>Auth</h1><p>Tokens.</p></body></html>", "text/html"
+        if path == "/docs/limits":
+            tr_html = "".join(
+                f"<tr><td><a href='/docs/auth'>{plan}</a></td><td>{limit}</td><td>{sup}</td></tr>"
+                for plan, limit, sup in state["rows"]
+            )
+            return (
+                "<!doctype html><html><head><meta charset='utf-8'><link rel='stylesheet' href='/site.css'></head>"
+                "<body><header class='sticky'>Sticky Top Navbar</header>"
+                "<div class='spacer'>Intro docs section</div>"
+                "<h1>API Rate Limits</h1>"
+                "<table><thead><tr><th>Plan</th><th>Rate Limit</th><th>Support</th></tr></thead>"
+                f"<tbody>{tr_html}</tbody></table>"
+                "<div class='spacer'>Footer section</div></body></html>",
+                "text/html",
+            )
+        return None
+
+    token = secrets.token_urlsafe(32)
+    owner = tenant_id(token)
+    with controlled_site(render) as (base, _):
+        home = base + "/"
+        urls = frozenset(base + p for p in ("/", "/blog", "/docs", "/docs/auth", "/docs/limits"))
+        db_path = tmp_path / "rate2hop.sqlite"
+        receipts_path = tmp_path / "rate2hop_r.sqlite"
+        tools = VerifiedTools(
+            LayoutStore(str(db_path), owner),
+            PrivateTraces(owner, local=MemoryStore(receipts_path)),
+            urls=urls, allow_local=True, learn_journeys=True, native_lookup_opt_in=True,
+        )
+        choices: list[str] = []
+
+        async def chooser(options, _rename):
+            by_lbl = {o["label"]: o["ref"] for o in options}
+            for want in ("Documentation", "Rate Limits"):
+                if want in by_lbl:
+                    choices.append(want)
+                    return by_lbl[want]
+            return None
+
+        async def scenario():
+            async with httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}) as hc:
+                async with Client(streamable_http_client(mcp_url, http_client=hc), cache=None) as client:
+                    compass = Compass(client, choose=chooser, native_lookup_opt_in=True)
+
+                    # 1. Cold A: 2-hop nav + sticky header + stretched-link row + rate unit.
+                    r1 = await compass.run('What is the "Rate Limit" for Plan = "Starter"?', home)
+                    assert r1["status"] == "answer" and r1["answer"] == "100 req/min"
+                    assert r1["reused_method"] is False and r1["reused_answer"] is False
+                    assert r1["evidence"]["ax_verified"] is True
+                    assert r1["evidence"]["visibility_verified"] is True
+                    assert r1["evidence"]["stability_verified"] is True
+                    assert choices == ["Documentation", "Rate Limits"]
+
+                    # 2. Warm reworded sibling B: ZERO chooser calls!
+                    r2 = await compass.run('Return the "Rate Limit" where Plan is "Enterprise".', home)
+                    assert r2["status"] == "answer" and r2["answer"] == "10,000 req/min"
+                    assert r2["reused_method"] is True and r2["reused_answer"] is False
+                    assert choices == ["Documentation", "Rate Limits"]
+
+                    # 3. Live mutation + implicit-key repeat: re-reads changed live value with 0 chooser calls!
+                    state["rows"][2] = ("Enterprise", "25,000 req/min", "24/7")
+                    r3 = await compass.run('Find the "Rate Limit" for "Enterprise".', home)
+                    assert r3["status"] == "answer" and r3["answer"] == "25,000 req/min"
+                    assert r3["reused_method"] is True and r3["reused_answer"] is False
+                    assert choices == ["Documentation", "Rate Limits"]
+
+        with serving(build_verified_app({owner: tools})) as mcp_url:
+            asyncio.run(scenario())
+
+        dumped = _dump_sqlite(db_path) + "\n" + _dump_sqlite(receipts_path)
+        for forbidden in ("Starter", "Enterprise", "100 req/min", "10,000 req/min", "25,000 req/min", "/docs/limits"):
+            assert forbidden not in dumped, f"Unexpected persistence of {forbidden!r}"
+
+        # Regression: case-sensitive unit headers (MW vs mW) MUST NOT collide in LayoutStore!
+        unit_store = LayoutStore(str(tmp_path / "units_case.sqlite"), "tenant_u")
+        try:
+            m_a = "c" * 128
+            m_b = "d" * 128
+            assert unit_store.remember_lookup_method(home, "Device", "Power (MW)", (m_a,), ("Device", "Power (MW)"))
+            assert unit_store.remember_lookup_method(home, "Device", "Power (mW)", (m_b,), ("Device", "Power (mW)"))
+            mw_big = unit_store.lookup_method(home, "Power (MW)", "Device")
+            mw_small = unit_store.lookup_method(home, "Power (mW)", "Device")
+            assert mw_big is not None and mw_small is not None
+            assert mw_big.method_key != mw_small.method_key
+            assert mw_big.route_marks == (m_a,) and mw_small.route_marks == (m_b,)
+        finally:
+            unit_store.close()

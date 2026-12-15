@@ -68,16 +68,22 @@ _RANK_KEYS = frozenset({"rank", "position", "#"})
 _TITLE_FIELDS = frozenset({"title", "name", "headline"})
 
 _MONEY_HEADER = re.compile(
-    r"\b(?:price|pricing|cost|amount|fee|fare|msrp|tariff|rate|salary|budget|revenue)\b",
+    r"\b(?:price|pricing|cost|amount|fee|fare|msrp|tariff|rate(?!\s+limit\b)|salary|budget|revenue)\b",
+    re.I,
+)
+_RATE_HEADER = re.compile(
+    r"\b(?:rate\s+limit|throughput|qps|rps|rpm|requests?\s+per\s+(?:sec(?:ond)?|min(?:ute)?|hour))\b",
     re.I,
 )
 _MEASURE_HEADER = re.compile(
     r"\b(?:mass|weight|length|height|width|depth|distance|volume|area|speed|velocity|"
-    r"power|energy|temp|temperature|duration|latency|capacity|frequency|bandwidth)\b",
+    r"power|energy|temp|temperature|duration|latency|capacity|frequency|bandwidth|"
+    r"rate\s+limit|throughput|qps|rps|rpm)\b",
     re.I,
 )
 _SEMANTIC_HEADER_DIMS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("currency", _MONEY_HEADER),
+    ("rate", _RATE_HEADER),
     ("mass", re.compile(r"\b(?:mass|weight)\b", re.I)),
     ("length", re.compile(r"\b(?:length|height|width|depth|distance)\b", re.I)),
     ("time", re.compile(r"\b(?:duration|latency)\b", re.I)),
@@ -97,6 +103,12 @@ _KNOWN_UNIT_DIM = {
     "\u00a5": ("currency", "JPY"), "JPY": ("currency", "JPY"),
     "CAD": ("currency", "CAD"), "AUD": ("currency", "AUD"),
     "%": ("percent", "%"),
+    "req/s": ("rate", "req/s"), "req/sec": ("rate", "req/s"),
+    "req/min": ("rate", "req/min"), "req/hr": ("rate", "req/hr"), "req/h": ("rate", "req/hr"),
+    "requests/s": ("rate", "req/s"), "requests/sec": ("rate", "req/s"),
+    "requests/min": ("rate", "req/min"), "requests/hr": ("rate", "req/hr"),
+    "ops/s": ("rate", "ops/s"), "ops/sec": ("rate", "ops/s"), "ops/min": ("rate", "ops/min"),
+    "rps": ("rate", "rps"), "qps": ("rate", "qps"), "rpm": ("rate", "rpm"),
     "MW": ("power", "MW"), "mW": ("power", "mW"), "kW": ("power", "kW"), "GW": ("power", "GW"),
     "kg": ("mass", "kg"), "g": ("mass", "g"), "mg": ("mass", "mg"),
     "km": ("length", "km"), "m": ("length", "m"), "cm": ("length", "cm"), "mm": ("length", "mm"),
@@ -105,16 +117,26 @@ _KNOWN_UNIT_DIM = {
     "KB": ("data", "KB"), "MB": ("data", "MB"), "GB": ("data", "GB"), "TB": ("data", "TB"),
 }
 _HEADER_PAREN_ANY = re.compile(r"\(\s*([^()]{1,24})\s*\)")
+_RATE_UNITS_PAT = (
+    r"requests/sec|requests/min|requests/hr|requests/s|"
+    r"req/sec|req/min|req/hr|req/s|req/h|"
+    r"ops/sec|ops/min|ops/s|rps|qps|rpm"
+)
 _HEADER_UNIT_BARE = re.compile(
-    r"(?<![A-Za-z0-9])([$\u00a3\u20ac\u00a5]|USD|EUR|GBP|CAD|AUD|JPY|CHF|MW|mW|kW|GW|kg|mg|km|cm|mm|ms|Hz|kHz|MHz|GHz|KB|MB|GB|TB)(?![A-Za-z0-9])"
+    rf"(?<![A-Za-z0-9])([$\u00a3\u20ac\u00a5]|{_RATE_UNITS_PAT}|USD|EUR|GBP|CAD|AUD|JPY|CHF|MW|mW|kW|GW|kg|mg|km|cm|mm|ms|Hz|kHz|MHz|GHz|KB|MB|GB|TB)(?![A-Za-z0-9])"
 )
 _HEADER_UNIT_BARE_QTY = re.compile(
-    r"(?<![A-Za-z0-9])([$\u00a3\u20ac\u00a5]|USD|EUR|GBP|CAD|AUD|JPY|CHF|MW|mW|kW|GW|kg|mg|g|km|cm|mm|m|ms|s|Hz|kHz|MHz|GHz|KB|MB|GB|TB)(?![A-Za-z0-9])"
+    rf"(?<![A-Za-z0-9])([$\u00a3\u20ac\u00a5]|{_RATE_UNITS_PAT}|USD|EUR|GBP|CAD|AUD|JPY|CHF|MW|mW|kW|GW|kg|mg|g|km|cm|mm|m|ms|s|Hz|kHz|MHz|GHz|KB|MB|GB|TB)(?![A-Za-z0-9])"
+)
+_HEADER_RATE_PHRASE = (
+    (re.compile(r"\brequests?\s+per\s+sec(?:ond)?\b", re.I), ("rate", "req/s")),
+    (re.compile(r"\brequests?\s+per\s+min(?:ute)?\b", re.I), ("rate", "req/min")),
+    (re.compile(r"\brequests?\s+per\s+hour\b", re.I), ("rate", "req/hr")),
 )
 _QUANTITY_VAL = re.compile(
     r"^([+-]?)\s*([$\u00a3\u20ac\u00a5]|(?:USD|EUR|GBP|CAD|AUD|JPY)\s+)?"
     r"([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)"
-    r"(?:\s*(%|USD|EUR|GBP|CAD|AUD|JPY|MW|mW|kW|GW|kg|g|mg|km|m|cm|mm|ms|s|Hz|kHz|MHz|GHz|KB|MB|GB|TB))?$"
+    rf"(?:\s*(%|{_RATE_UNITS_PAT}|USD|EUR|GBP|CAD|AUD|JPY|MW|mW|kW|GW|kg|g|mg|km|m|cm|mm|ms|s|Hz|kHz|MHz|GHz|KB|MB|GB|TB))?$"
 )
 _UNKNOWN_NUM_UNIT = re.compile(
     r"^(?:[A-Za-z\u00b0\u00b5\u03bc\u03a9]{1,6}\s+[+-]?[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?|"
@@ -333,7 +355,7 @@ def _canonical_unit(prefix: str | None, suffix: str | None) -> tuple[str, str] |
     return _KNOWN_UNIT_DIM.get(tok, ("unknown", tok))
 
 
-def _extract_header_units(field_header: str) -> tuple[list[tuple[str, str]], bool]:
+def _extract_header_units(field_header: str, *, all_numeric_col: bool = False) -> tuple[list[tuple[str, str]], bool]:
     """Return (resolved_units, has_unresolved_unit) across ALL parenthesized and bare header unit tokens."""
     units: list[tuple[str, str]] = []
     unresolved = False
@@ -347,22 +369,36 @@ def _extract_header_units(field_header: str) -> tuple[list[tuple[str, str]], boo
         if tok in _KNOWN_UNIT_DIM:
             units.append(_KNOWN_UNIT_DIM[tok])
         else:
-            subtokens = [t for t in re.split(r"[\s/,|]+", tok) if t]
+            primary_tokens = [t for t in re.split(r"[\s,|]+", tok) if t]
+            subtokens: list[str] = []
+            for pt in primary_tokens:
+                if pt in _KNOWN_UNIT_DIM:
+                    subtokens.append(pt)
+                elif "/" in pt:
+                    subtokens.extend(s for s in pt.split("/") if s)
+                else:
+                    subtokens.append(pt)
             matched_any = False
+            treat_unknown_unit = is_qty_hdr or (all_numeric_col and "/" in tok)
             for sub in subtokens:
                 if sub in _KNOWN_UNIT_DIM:
                     units.append(_KNOWN_UNIT_DIM[sub])
                     matched_any = True
-                elif is_qty_hdr and re.fullmatch(
+                elif treat_unknown_unit and re.fullmatch(
                     r"[A-Za-z\u00b0\u00b5\u03bc\u03a9$\u20ac\u00a3\u00a5%][A-Za-z0-9\u00b0^_-]{0,11}", sub
                 ):
                     unresolved = True
                     matched_any = True
-            if not matched_any and is_qty_hdr and re.fullmatch(
+            if not matched_any and treat_unknown_unit and re.fullmatch(
                 r"[A-Za-z\u00b0\u00b5\u03bc\u03a9$\u20ac\u00a3\u00a5%][A-Za-z0-9\u00b0/^_-]{0,11}", tok
             ):
                 unresolved = True
         stripped = stripped.replace(m.group(0), " ")
+
+    # Recognize explicit spelled-out rate unit phrases (e.g. "Requests per second").
+    for pat, unit_dim in _HEADER_RATE_PHRASE:
+        if pat.search(stripped):
+            units.append(unit_dim)
 
     # Also inspect bare unit tokens outside parentheses (e.g. "Price USD EUR", "Mass m", "Duration g").
     for m in bare_pat.finditer(stripped):
@@ -402,10 +438,19 @@ def _check_quantity_and_context(
             if _SCALE_OR_UNIT_QUALIFIER.search(cell_txt):
                 return "quantity_or_context_qualifier"
 
+    # Classify the ENTIRE column before validating header/column unit compatibility!
+    non_empty_vals = [row[field_col] for row in rows if row[field_col] and not _placeholder_line(row[field_col])]
+    parsed_vals = [_QUANTITY_VAL.fullmatch(v) for v in non_empty_vals]
+    any_unit_bearing = any(m and (m[2] or m[4]) for m in parsed_vals)
+    any_unknown_unit = any(
+        m is None and _UNKNOWN_NUM_UNIT.fullmatch(v) for m, v in zip(parsed_vals, non_empty_vals, strict=True)
+    )
+    all_numeric = bool(non_empty_vals) and all(m is not None for m in parsed_vals)
+
     # Parse ALL header denominations / unit dimensions (independent of which row is queried!)
     is_money_header = bool(_MONEY_HEADER.search(field_header))
     is_measure_header = bool(_MEASURE_HEADER.search(field_header))
-    hdr_units, hdr_unresolved = _extract_header_units(field_header)
+    hdr_units, hdr_unresolved = _extract_header_units(field_header, all_numeric_col=all_numeric)
     if hdr_unresolved:
         return "unresolved_quantity_unit"
     if len(set(hdr_units)) > 1 or len(hdr_units) > 1:
@@ -416,15 +461,6 @@ def _check_quantity_and_context(
     has_scale_context = bool(
         _SCALE_OR_UNIT_QUALIFIER.search(joined_context) or _SCALE_OR_UNIT_QUALIFIER.search(header_blob)
     )
-
-    # Classify the ENTIRE column before validating the target row!
-    non_empty_vals = [row[field_col] for row in rows if row[field_col] and not _placeholder_line(row[field_col])]
-    parsed_vals = [_QUANTITY_VAL.fullmatch(v) for v in non_empty_vals]
-    any_unit_bearing = any(m and (m[2] or m[4]) for m in parsed_vals)
-    any_unknown_unit = any(
-        m is None and _UNKNOWN_NUM_UNIT.fullmatch(v) for m, v in zip(parsed_vals, non_empty_vals, strict=True)
-    )
-    all_numeric = bool(non_empty_vals) and all(m is not None for m in parsed_vals)
 
     # Reject unsupported unit-bearing cells (e.g., "12 lb", "12 °C", "-12 lb") in ANY quantity/measure/money column!
     if any_unknown_unit and (is_money_header or is_measure_header or hdr_unit is not None or any_unit_bearing):
@@ -562,6 +598,87 @@ const isPaintedAbove = (overlay, target) => {
     return Boolean(pos & Node.DOCUMENT_POSITION_FOLLOWING);
 };
 
+const hasVisibleBorderOrShadow = st => {
+    if (st.boxShadow && st.boxShadow !== 'none') return true;
+    for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+        const w = parseFloat(st['border' + side + 'Width']) || 0;
+        const style = st['border' + side + 'Style'];
+        if (w > 0 && style && style !== 'none' && style !== 'hidden') {
+            const [, , , a] = parseRGBA(st['border' + side + 'Color']);
+            if (a >= 0.05) return true;
+        }
+    }
+    return false;
+};
+
+const isTransparentPseudo = (node, pseudo) => {
+    const ps = getComputedStyle(node, pseudo);
+    const c = ps.content;
+    if (c && c !== 'none' && c !== 'normal' && c !== '""' && c !== "''") {
+        if (c.replace(/^["']|["']$/g, '').trim().length > 0) return false;
+    }
+    const [, , , bgA] = parseRGBA(ps.backgroundColor);
+    if (bgA >= 0.05) return false;
+    if (ps.backgroundImage && ps.backgroundImage !== 'none') return false;
+    if (ps.backdropFilter && ps.backdropFilter !== 'none') return false;
+    if (hasVisibleBorderOrShadow(ps)) return false;
+    return true;
+};
+
+const isTransparentSameRowStretchedLink = (node, targetEl, cx, cy) => {
+    if (!node || node.tagName !== 'A') return false;
+    const row = targetEl.closest('tr');
+    if (!row || node.closest('tr') !== row) return false;
+    const st = getComputedStyle(node);
+    const [, , , bgA] = parseRGBA(st.backgroundColor);
+    if (bgA >= 0.05) return false;
+    if (st.backgroundImage && st.backgroundImage !== 'none') return false;
+    if (st.backdropFilter && st.backdropFilter !== 'none') return false;
+    if (hasVisibleBorderOrShadow(st)) return false;
+    if (!isTransparentPseudo(node, '::before') || !isTransparentPseudo(node, '::after')) return false;
+    const w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) {
+        if (!w.currentNode.data.trim()) continue;
+        const rng = document.createRange();
+        rng.selectNodeContents(w.currentNode);
+        for (const tr of rng.getClientRects()) {
+            if (cx >= tr.left && cx <= tr.right && cy >= tr.top && cy <= tr.bottom) return false;
+        }
+    }
+    return true;
+};
+
+const clearStickyBar = target => {
+    const box = target.getBoundingClientRect();
+    if (box.width < 1 || box.height < 1) return;
+    const cx = Math.min(Math.max(box.left + box.width / 2, 1), window.innerWidth - 2);
+    const cy = Math.min(Math.max(box.top + box.height / 2, 1), window.innerHeight - 2);
+    const topHit = document.elementFromPoint(cx, cy);
+    if (!topHit || topHit.contains(target) || target.contains(topHit)) return;
+    let bar = topHit;
+    let fixedBar = null;
+    while (bar && bar.nodeType === 1 && bar !== document.documentElement) {
+        const bst = getComputedStyle(bar);
+        if (bst.position === 'fixed' || bst.position === 'sticky') {
+            const role = (bar.getAttribute('role') || '').toLowerCase();
+            if (bar.tagName === 'DIALOG' || role === 'dialog' ||
+                (bar.getAttribute('aria-modal') || '').toLowerCase() === 'true') {
+                return;
+            }
+            fixedBar = bar;
+            break;
+        }
+        bar = bar.parentElement;
+    }
+    if (!fixedBar) return;
+    const fb = fixedBar.getBoundingClientRect();
+    if (fb.top <= 4 && fb.bottom > 0 && fb.bottom < window.innerHeight * 0.4) {
+        window.scrollBy(0, -(fb.bottom - box.top + 16));
+    } else if (fb.bottom >= window.innerHeight - 4 && fb.top > window.innerHeight * 0.6) {
+        window.scrollBy(0, (box.bottom - fb.top + 16));
+    }
+};
+
 const FORBIDDEN_DESC = 'del, s, strike, input, textarea, select, button, svg, math, iframe, object, embed, video, audio, canvas, template, table';
 
 const verifyRenderedElement = (el, overlays, {forbidDesc = true, allowEmptyText = false} = {}) => {
@@ -578,6 +695,7 @@ const verifyRenderedElement = (el, overlays, {forbidDesc = true, allowEmptyText 
     if (hasPseudoText(el)) return {ok: false, reason: 'pseudo_content_or_formatting'};
 
     el.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
+    clearStickyBar(el);
 
     // Walk full ancestor chain with CUMULATIVE opacity and unsupported CSS checks
     let cur = el;
@@ -685,8 +803,19 @@ const verifyRenderedElement = (el, overlays, {forbidDesc = true, allowEmptyText 
             const cy = r.top + r.height / 2;
             for (const frac of [0.2, 0.5, 0.8]) {
                 const cx = r.left + r.width * frac;
-                const hit = document.elementFromPoint(cx, cy);
-                if (!hit || (!hit.contains(parent) && !parent.contains(hit))) {
+                const stack = document.elementsFromPoint(cx, cy);
+                let reachedParent = false;
+                for (const hit of stack) {
+                    if (hit.contains(parent) || parent.contains(hit)) {
+                        reachedParent = true;
+                        break;
+                    }
+                    if (isTransparentSameRowStretchedLink(hit, el, cx, cy)) {
+                        continue;
+                    }
+                    return {ok: false, reason: 'hidden_or_occluded'};
+                }
+                if (!reachedParent) {
                     return {ok: false, reason: 'hidden_or_occluded'};
                 }
                 for (const ov of overlays) {
@@ -1976,6 +2105,11 @@ def native_lookup(
                     break
                 tab.wait_for_timeout(50)
             ss_req, ss_loaded, ss_failed = ss_counts()
+            for _ in range(10):
+                if ss_failed > 0 or ss_loaded == ss_req:
+                    break
+                tab.wait_for_timeout(50)
+                ss_req, ss_loaded, ss_failed = ss_counts()
             if response is None:
                 return abstain("fetch_or_redirect_failed", url=url, route_vol=route_vol, error_category="transport")
 

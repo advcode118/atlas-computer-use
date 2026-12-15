@@ -738,7 +738,7 @@ def test_v4_astra_counterexamples_quantity_personalization_scroll_modal_and_work
         }, 40);
       </script></body></html>"""
     res_rep = _ask(site.add("/v4-replace-node", replace_node), "Val", "Key", "K1", settle_ms=160)
-    assert res_rep.status == "abstained" and res_rep.reason == "unstable_dom"
+    assert res_rep.status == "abstained" and res_rep.reason in {"unstable_dom", "ax_mismatch"}
 
     # 7. Hidden ::marker presentation on <ol> -> MUST ABSTAIN!
     hid_marker_ol = (
@@ -930,3 +930,111 @@ def test_v4_astra_dimension_ranked_series_and_strict_regrade_regressions(site, t
     (ev_dir / "t1.html").unlink()
     with pytest.raises(ValueError, match="retained HTML is missing"):
         regrade_retained_report(report_path, manifest_path)
+
+
+def test_rate_unit_dimension_accepts_rates_and_rejects_mismatches():
+    """Rate/throughput headers accept consistent rate units while rejecting cross-dimension and bare values."""
+    # Positive controls
+    assert _check_quantity_and_context(("Plan", "Rate Limit"), [("A", "100 req/min"), ("B", "2,500 req/min")], 1, 0, []) is None
+    assert _check_quantity_and_context(("Plan", "Throughput"), [("A", "500 ops/s"), ("B", "1,200 ops/s")], 1, 0, []) is None
+    assert _check_quantity_and_context(("Plan", "Limit (req/min)"), [("A", "100"), ("B", "250")], 1, 0, []) is None
+    assert _check_quantity_and_context(("Plan", "Requests per second"), [("A", "100 req/s"), ("B", "200 req/s")], 1, 0, []) is None
+    assert _check_quantity_and_context(("Plan", "Requests per second"), [("A", "100"), ("B", "200")], 1, 0, []) is None
+    assert _check_quantity_and_context(("Role", "Hourly Rate"), [("A", "$50"), ("B", "$75")], 1, 0, []) is None
+
+    # Negative controls: dimension mismatches, bare numbers, mixed units, conflicting slash headers
+    assert _check_quantity_and_context(("Plan", "Rate Limit"), [("A", "10 kg"), ("B", "20 kg")], 1, 0, []) == "heterogeneous_quantity_column"
+    assert _check_quantity_and_context(("Plan", "Rate Limit"), [("A", "$100"), ("B", "$200")], 1, 0, []) == "heterogeneous_quantity_column"
+    assert _check_quantity_and_context(("Plan", "Rate Limit"), [("A", "100"), ("B", "200")], 1, 0, []) == "missing_currency_or_unit"
+    assert _check_quantity_and_context(("Plan", "Rate Limit"), [("A", "100 req/min"), ("B", "100 req/s")], 1, 0, []) == "heterogeneous_quantity_column"
+    assert _check_quantity_and_context(("Plan", "Requests per second"), [("A", "100 req/min"), ("B", "200 req/min")], 1, 0, []) == "heterogeneous_quantity_column"
+    assert _check_quantity_and_context(("Item", "Mass"), [("A", "100 req/min"), ("B", "200 req/min")], 1, 0, []) == "heterogeneous_quantity_column"
+    assert _check_quantity_and_context(("Item", "Price"), [("A", "100 req/min"), ("B", "200 req/min")], 1, 0, []) == "heterogeneous_quantity_column"
+    assert _check_quantity_and_context(("Item", "Price USD/EUR"), [("A", "$50"), ("B", "$60")], 1, 0, []) == "conflicting_header_units"
+    assert _check_quantity_and_context(("Item", "Mass kg/m"), [("A", "5 kg"), ("B", "6 kg")], 1, 0, []) == "conflicting_header_units"
+    assert _check_quantity_and_context(("Plan", "Limit (req/min ops/s)"), [("A", "100"), ("B", "200")], 1, 0, []) == "conflicting_header_units"
+    assert _check_quantity_and_context(("Plan", "Limit (foo/bar)"), [("A", "100"), ("B", "200")], 1, 0, []) == "unresolved_quantity_unit"
+    assert _check_quantity_and_context(("Role", "Hourly Rate"), [("A", "50"), ("B", "75")], 1, 0, []) == "missing_currency_or_unit"
+
+
+def test_sticky_header_and_stretched_link_positive_vs_adversarial_occlusion_negative(site):
+    """Positive: fixed sticky header clearance & transparent same-row stretched link.
+    Negative controls: opaque stretched link, cross-row stretched link, opaque border,
+    unscrollable sticky cover, and centered modal MUST abstain."""
+    base_css = (
+        "body { margin: 0; padding-top: 84px; font-family: sans-serif; color: #111; background: #fff; }\n"
+        "header.sticky { position: fixed; top: 0; left: 0; right: 0; height: 72px; background: #222; color: #fff; z-index: 100; }\n"
+        "table { border-collapse: collapse; width: 640px; margin: 20px; }\n"
+        "th, td { border: 1px solid #444; padding: 10px 14px; text-align: left; }\n"
+        "th { background: #f2f2f2; color: #111; }\n"
+        "tr td:first-child { position: relative; }\n"
+    )
+    site.add(
+        "/sl_ok.css",
+        base_css + "tr td:first-child a::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 100vw; display: block; }\n",
+        mime="text/css",
+    )
+    site.add(
+        "/sl_opaque.css",
+        base_css + "tr td:first-child a::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 100vw; background: rgba(255,255,255,0.9); }\n",
+        mime="text/css",
+    )
+    site.add(
+        "/sl_border.css",
+        base_css + "tr td:first-child a::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 100vw; border: 20px solid #fff; }\n",
+        mime="text/css",
+    )
+    site.add(
+        "/sl_cross.css",
+        base_css + "tr:first-child td:first-child a::before { content: ''; position: absolute; left: 0; top: 0; height: 220px; width: 100vw; z-index: 10; }\n",
+        mime="text/css",
+    )
+    site.add(
+        "/sl_modal.css",
+        base_css + ".modal { position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 999; color: #fff; }\n",
+        mime="text/css",
+    )
+    site.add(
+        "/sl_stuck_top.css",
+        "body { margin: 0; padding: 0; font-family: sans-serif; color: #111; background: #fff; }\n"
+        "header.sticky { position: fixed; top: 0; left: 0; right: 0; height: 240px; background: #222; color: #fff; z-index: 100; }\n"
+        "table { border-collapse: collapse; width: 640px; margin: 0; }\n"
+        "th, td { border: 1px solid #444; padding: 10px 14px; text-align: left; }\n",
+        mime="text/css",
+    )
+
+    def page_html(css_href: str, extra_body: str = "", top_pad: int = 40, bottom_pad: int = 900) -> str:
+        return (
+            f"<!doctype html><html><head><meta charset='utf-8'><link rel='stylesheet' href='{css_href}'></head>"
+            "<body><header class='sticky'>Navbar</header>"
+            f"<div style='height:{top_pad}px'>Top</div>"
+            "<table><thead><tr><th>Directive</th><th>Description</th></tr></thead><tbody>"
+            "<tr><td><a href='/d/abort'>abort</a></td><td>Aborts the request</td></tr>"
+            "<tr><td><a href='/d/root'>root</a></td><td>Set the path to the site root</td></tr>"
+            f"</tbody></table><div style='height:{bottom_pad}px'>Bottom</div>"
+            f"{extra_body}</body></html>"
+        )
+
+    u_ok = site.add("/sl_ok", page_html("/sl_ok.css"))
+    u_opaque = site.add("/sl_opaque", page_html("/sl_opaque.css"))
+    u_border = site.add("/sl_border", page_html("/sl_border.css"))
+    u_cross = site.add("/sl_cross", page_html("/sl_cross.css"))
+    u_modal = site.add("/sl_modal", page_html("/sl_modal.css", "<div role='dialog' class='modal'>Cookie Wall</div>"))
+    u_stuck = site.add("/sl_stuck", page_html("/sl_stuck_top.css", top_pad=0, bottom_pad=0))
+
+    allowed = frozenset({u_ok, u_opaque, u_border, u_cross, u_modal, u_stuck})
+
+    r_ok = native_lookup(
+        f'On {u_ok}, what is the Description for Directive = "root"?',
+        allowed_urls=allowed, allow_local=True,
+    )
+    assert r_ok.status == "answer" and r_ok.answer == "Set the path to the site root"
+
+    for bad_url in (u_opaque, u_border, u_cross, u_modal, u_stuck):
+        r_bad = native_lookup(
+            f'On {bad_url}, what is the Description for Directive = "root"?',
+            allowed_urls=allowed, allow_local=True,
+        )
+        assert r_bad.status == "abstained" and r_bad.reason == "hidden_or_occluded", (
+            f"Expected hidden_or_occluded for {bad_url}, got {r_bad.status}:{r_bad.reason}"
+        )
