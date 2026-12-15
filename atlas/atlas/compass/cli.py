@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import sys
 from pathlib import Path
 
 from ..compass_defaults import DEFAULT_COMPASS_MODEL
+from .compass_first import CompassFirst
 from .engine import DEFAULT_MAX_PARALLEL, triage
 
 DEFAULT_LEAF_MODEL = "openai:gpt-6.1-sol@medium"
@@ -85,3 +87,80 @@ def run(args) -> int:
     if args.json_out:
         print(f"wrote {args.json_out}", file=sys.stderr)
     return 0 if result.status in ("completed", "abstained", "not_found", "approval_required") else 1
+
+
+def add_compass_first_parser(subparsers):
+    """Register the separate local opt-in ``compass-first`` read-only lookup subcommand."""
+    p = subparsers.add_parser(
+        "compass-first",
+        help="run one local read-only Compass-first lookup over authenticated loopback MCP (default off)",
+    )
+    p.add_argument("task", help="read-only lookup task")
+    p.add_argument("--start-url", required=True, help="approved start URL")
+    p.add_argument(
+        "--approve-url", dest="approved_urls", action="append", default=[],
+        help="explicitly approved URL (repeatable; include start and destination URLs)",
+    )
+    p.add_argument(
+        "--native-lookup", action="store_true",
+        help="explicitly opt in to verified native lookup and private method learning",
+    )
+    p.add_argument("--state-dir", default=None, help="private local directory for reusable method storage")
+    p.add_argument("--timeout-s", type=float, default=30.0, help="per-request native lookup timeout (seconds)")
+    p.add_argument(
+        "--allow-local-fixtures", action="store_true",
+        help="allow http://127.0.0.1 / localhost URLs for offline local fixture testing only",
+    )
+    p.add_argument("--json-out", default=None, help="optional path to write transient JSON result")
+    return p
+
+
+def _interactive_human_chooser():
+    """Prompt an interactive human terminal user on unresolved menu choices; abstain otherwise."""
+    if not sys.stdin.isatty():
+        return None
+
+    async def choose(options: list[dict], rename: bool) -> str | None:
+        header = "Confirm renamed link:" if rename else "Choose a link (0 to abstain):"
+        print(header, file=sys.stderr)
+        for idx, opt in enumerate(options, 1):
+            print(f"  [{idx}] {opt.get('label', '')}", file=sys.stderr)
+        try:
+            raw = input("Selection: ").strip()
+            pick = int(raw)
+        except (EOFError, KeyboardInterrupt, ValueError):
+            return None
+        if 1 <= pick <= len(options):
+            return options[pick - 1]["ref"]
+        return None
+
+    return choose
+
+
+def run_compass_first(args) -> int:
+    """Execute one local opt-in ``atlas compass-first`` request (zero implicit model/API spend)."""
+    approved = list(args.approved_urls or [])
+    if not approved:
+        approved = [args.start_url]
+
+    async def _go():
+        async with CompassFirst(
+            approved_urls=approved,
+            native_lookup_opt_in=bool(args.native_lookup),
+            choose=_interactive_human_chooser(),
+            browse=None,  # CLI never invokes an implicit paid model or Browser Use fallback.
+            state_dir=args.state_dir,
+            native_timeout_s=args.timeout_s,
+            allow_local_fixtures=bool(args.allow_local_fixtures),
+        ) as session:
+            return await session.run(args.task, args.start_url)
+
+    result = asyncio.run(_go())
+    payload = result.to_dict()
+    text = json.dumps(payload, ensure_ascii=False, indent=2)
+    if args.json_out:
+        out = Path(args.json_out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text + "\n", encoding="utf-8")
+    print(text)
+    return 0 if result.native_outcome == "verified_native_success" else 2

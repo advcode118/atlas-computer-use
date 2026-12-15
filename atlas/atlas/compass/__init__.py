@@ -30,6 +30,7 @@ The model-generated answer is never treated as provenance.
 """
 from __future__ import annotations
 
+from .compass_first import CompassFirst, CompassFirstResult
 from .diagnostics import Diagnostic, is_receipt_audit_clean_readonly
 from .engine import CompassEngine, TriagerEngine, run, triage
 from .journey_client import Compass, NavigationRouter
@@ -41,6 +42,8 @@ __all__ = [
     "Compass",
     "CompassAction",
     "CompassEngine",
+    "CompassFirst",
+    "CompassFirstResult",
     "CompassMCPPolicy",
     "CompassResult",
     "CompassSessionManager",

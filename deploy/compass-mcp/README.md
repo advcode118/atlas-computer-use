@@ -261,6 +261,49 @@ arm's two verification walks per published family. Add `--ambiguous` to test
 links without task-family nouns. Per-phase times exclude
 publication. A fresh observation is not a completed answer or real API spend.
 
+### Local opt-in `CompassFirst` entry point (distinct from the hosted pilot)
+
+The hosted `verified_server.py` service above keeps `native_lookup_opt_in=False`
+and its approval/catalog boundaries unchanged. For local read-only caller
+workflows that want an explicitly opted-in Compass-first path over authenticated
+loopback Streamable-HTTP MCP — with optional caller-owned Browser Use fallback
+only on uncertainty — use `CompassFirst` from `atlas.compass`:
+
+```python
+from atlas.compass import CompassFirst
+
+async with CompassFirst(
+    approved_urls=["https://example.org/", "https://example.org/catalog"],
+    native_lookup_opt_in=True,  # default False
+    choose=choose_link,
+    browse=caller_browser_use_fallback,  # optional; never called on verified native hits
+    state_dir="~/.atlas/compass-first",  # optional; in-memory private state by default
+) as compass:
+    res = await compass.run(
+        task="What is the Price for Product = Alpha Sensor?",
+        start_url="https://example.org/",
+    )
+```
+
+`CompassFirst.run()` returns a `CompassFirstResult` with an exhaustive
+`native_outcome` (`not_eligible_or_disabled`, `native_attempted_abstained`, or
+`verified_native_success`) and an independent `completion_source`
+(`native`, `browser_use`, or `none`). A successful fallback never upgrades
+`native_outcome` or populates native `evidence`. Unsafe, unapproved,
+mismatched, or volatile requests fail closed without invoking fallback.
+
+A separate local CLI command delegates to the same API without any implicit
+model provider or paid fallback:
+
+```bash
+python -m atlas compass-first --native-lookup \
+  --start-url https://example.org/ \
+  --approve-url https://example.org/ \
+  --approve-url https://example.org/catalog \
+  --state-dir ~/.atlas/compass-first \
+  'What is the Price for Product = Alpha Sensor?'
+```
+
 ### Table navigation
 
 For local navigation tests, set `COMPASS_TABLE_NAVIGATION=1` before startup.

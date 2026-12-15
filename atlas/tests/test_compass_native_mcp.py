@@ -1383,3 +1383,476 @@ def test_2hop_rate_limits_sticky_header_and_stretched_link_e2e_workflow(tmp_path
             assert mw_big.route_marks == (m_a,) and mw_small.route_marks == (m_b,)
         finally:
             unit_store.close()
+
+
+def test_compass_first_public_entry_point_e2e_persistence_ambiguity_and_disabled(tmp_path):
+    """Astra's falsifiable offline acceptance test via the public `CompassFirst` entry point.
+
+    Imports `CompassFirst` directly from `atlas.compass` (never constructing VerifiedTools or MCP
+    transport manually), proves cross-session method reuse, live mutation freshness, ambiguity
+    abstention, adversarial fallback non-spoofing, default-off isolation, and zero persistence.
+    """
+    from atlas.compass import CompassFirst, CompassFirstResult
+
+    # Production URL policy rejects loopback unless allow_local_fixtures=True is explicit.
+    with pytest.raises(ValueError, match="allow_local_fixtures"):
+        CompassFirst(approved_urls=["http://127.0.0.1:9999/"], native_lookup_opt_in=True)
+
+    state = {
+        "rows": [
+            ("Alpha Sensor", "$120", "Active"),
+            ("Beta Relay", "$245", "Active"),
+            ("Gamma Valve", "$390", "Active"),
+        ],
+    }
+
+    def render(path: str):
+        if path == "/nav.css":
+            return ".css-hidden { display: none; } nav a { display: inline-block; padding: 6px 10px; }", "text/css"
+        if path == "/styles.css":
+            return _STYLES_CSS, "text/css"
+        if path == "/":
+            return (
+                "<!doctype html><html><head><meta charset='utf-8'><link rel='stylesheet' href='/nav.css'></head>"
+                "<body><h1>Acme Home</h1><nav>"
+                "<a href='/about'>About</a> <a href='/news'>News</a> "
+                "<a href='/trap' class='css-hidden'>Product Catalog</a> "
+                "<a href='/catalog'>Product Catalog</a></nav></body></html>",
+                "text/html",
+            )
+        if path == "/about":
+            return "<html><body><h1>About</h1><p>Industrial sensors.</p></body></html>", "text/html"
+        if path == "/news":
+            return "<html><body><h1>News</h1><p>Updates.</p></body></html>", "text/html"
+        if path == "/trap":
+            return _catalog_html([("Beta Relay", "$9999", "Trap")]), "text/html"
+        if path == "/catalog":
+            return _catalog_html(state["rows"]), "text/html"
+        return None
+
+    def assert_zero_sensitive_persistence(state_dir, telemetry_dicts: list[dict], catalog_url: str) -> None:
+        dumped = _dump_sqlite(state_dir / "layouts.sqlite") + "\n" + _dump_sqlite(state_dir / "receipts.sqlite")
+        telem_text = "\n".join(str(d) for d in telemetry_dicts)
+        for sensitive in (
+            "Alpha Sensor", "Beta Relay", "Gamma Valve",
+            "$120", "$245", "$299", "$9999",
+            catalog_url, "/catalog",
+            "What is the Price", "Return the Price",
+        ):
+            assert sensitive not in dumped, f"Sensitive data leaked to SQLite: {sensitive!r}"
+            assert sensitive not in telem_text, f"Sensitive data leaked to telemetry: {sensitive!r}"
+
+    with forbid_model_imports(), controlled_site(render) as (base, req_log):
+        home = base + "/"
+        catalog = base + "/catalog"
+        approved = [base + p for p in ("/", "/about", "/news", "/trap", "/catalog")]
+        state_dir = tmp_path / "private_state"
+        disabled_dir = tmp_path / "disabled_state"
+        telemetry_log: list[dict] = []
+
+        chooser_seen: list[str] = []
+        fallback_seen: list[tuple[str, str]] = []
+
+        async def chooser(options: list[dict], _rename: bool):
+            for opt in options:
+                if opt["label"] == "Product Catalog":
+                    chooser_seen.append(opt["label"])
+                    return opt["ref"]
+            return None
+
+        async def counting_fallback(task: str, start_url: str):
+            fallback_seen.append((task, start_url))
+            return {"status": "fallback_done", "answer": "fallback-answer"}
+
+        async def adversarial_fallback(task: str, start_url: str):
+            fallback_seen.append((task, start_url))
+            # Attempts to spoof native verification/evidence AND leak sensitive content via status!
+            return {
+                "status": "Alpha Sensor $120 /catalog",
+                "answer": "$999",
+                "native_outcome": "verified_native_success",
+                "completion_source": "native",
+                "reused_method": True,
+                "evidence": {"url": catalog, "ax_verified": True, "displayed": "$999"},
+            }
+
+        async def scenario():
+            # --- Phase 1: Cold A via public CompassFirst ---
+            async with CompassFirst(
+                approved_urls=approved,
+                native_lookup_opt_in=True,
+                choose=chooser,
+                browse=counting_fallback,
+                state_dir=state_dir,
+                allow_local_fixtures=True,
+            ) as compass:
+                assert compass.setup_ms > 0.0
+                r1 = await compass.run("What is the Price for Product = Alpha Sensor?", home)
+                assert isinstance(r1, CompassFirstResult)
+                assert r1.native_outcome == "verified_native_success"
+                assert r1.reason == "verified"
+                assert r1.completion_source == "native"
+                assert r1.status == "answer" and r1.answer == "$120"
+                assert r1.reused_method is False and r1.reused_answer is False
+                assert r1.chooser_calls == 1 and r1.fallback_calls == 0
+                assert r1.native_ms > 0.0 and r1.fallback_ms == 0.0 and r1.wall_ms >= r1.native_ms
+                assert r1.evidence is not None
+                assert r1.evidence["url"] == catalog
+                assert r1.evidence["row_index"] == 0 and r1.evidence["field_column"] == "Price"
+                assert r1.evidence["displayed"] == "$120"
+                assert r1.evidence["ax_verified"] is True
+                assert r1.evidence["visibility_verified"] is True
+                assert r1.evidence["stability_verified"] is True
+                telemetry_log.append(r1.to_telemetry_dict())
+
+            assert_zero_sensitive_persistence(state_dir, telemetry_log, catalog)
+
+            # --- Phase 2: Close & REOPEN CompassFirst with same state_dir; Reworded B ---
+            # Proves real persisted method reuse across independent sessions (0 chooser, 0 fallback)!
+            async with CompassFirst(
+                approved_urls=approved,
+                native_lookup_opt_in=True,
+                choose=chooser,
+                browse=counting_fallback,
+                state_dir=state_dir,
+                allow_local_fixtures=True,
+            ) as compass2:
+                r2 = await compass2.run("Return the Price where Product is Beta Relay.", home)
+                assert r2.native_outcome == "verified_native_success"
+                assert r2.reason == "verified" and r2.completion_source == "native"
+                assert r2.status == "answer" and r2.answer == "$245"
+                assert r2.reused_method is True and r2.reused_answer is False
+                assert r2.chooser_calls == 0 and r2.fallback_calls == 0
+                assert r2.evidence is not None and r2.evidence["row_index"] == 1
+                assert r2.evidence["displayed"] == "$245" and r2.evidence["url"] == catalog
+                telemetry_log.append(r2.to_telemetry_dict())
+                assert_zero_sensitive_persistence(state_dir, telemetry_log, catalog)
+
+                # --- Phase 3: Mutated B -> fresh read, newer captured_at, 0 chooser, 0 fallback ---
+                req_before_mut = len(req_log)
+                state["rows"][1] = ("Beta Relay", "$299", "Active")
+                r3 = await compass2.run("Return the Price where Product is Beta Relay.", home)
+                assert r3.native_outcome == "verified_native_success"
+                assert r3.completion_source == "native" and r3.answer == "$299"
+                assert r3.reused_method is True and r3.reused_answer is False
+                assert r3.chooser_calls == 0 and r3.fallback_calls == 0
+                assert r3.evidence is not None
+                assert r3.evidence["captured_at"] > r2.evidence["captured_at"]
+                assert r3.evidence["displayed"] == "$299"
+                fresh_paths = req_log[req_before_mut:]
+                assert "/" in fresh_paths and "/catalog" in fresh_paths
+                telemetry_log.append(r3.to_telemetry_dict())
+                assert_zero_sensitive_persistence(state_dir, telemetry_log, catalog)
+
+                # --- Phase 4a: Ambiguity with counting fallback ---
+                state["rows"].append(("Beta Relay", "$310", "Duplicate"))
+                fallback_seen.clear()
+                ambig_task = "Return the Price where Product is Beta Relay."
+                r_ambig = await compass2.run(ambig_task, home)
+                assert r_ambig.native_outcome == "native_attempted_abstained"
+                assert r_ambig.reason == "uncertain"
+                assert r_ambig.completion_source == "browser_use"
+                assert r_ambig.fallback_calls == 1 and r_ambig.evidence is None
+                assert r_ambig.reused_method is False
+                assert fallback_seen == [(ambig_task, home)]
+                telemetry_log.append(r_ambig.to_telemetry_dict())
+
+            # --- Phase 4b: Ambiguity without fallback -> unsure ---
+            async with CompassFirst(
+                approved_urls=approved,
+                native_lookup_opt_in=True,
+                choose=chooser,
+                browse=None,
+                state_dir=state_dir,
+                allow_local_fixtures=True,
+            ) as compass_no_fb:
+                r_ambig_none = await compass_no_fb.run("Return the Price where Product is Beta Relay.", home)
+                assert r_ambig_none.native_outcome == "native_attempted_abstained"
+                assert r_ambig_none.completion_source == "none"
+                assert r_ambig_none.status == "unsure" and r_ambig_none.answer is None
+                assert r_ambig_none.evidence is None and r_ambig_none.fallback_calls == 0
+
+            # --- Phase 4c: Adversarial fallback returning answer+evidence dict MUST NOT spoof native ---
+            fallback_seen.clear()
+            async with CompassFirst(
+                approved_urls=approved,
+                native_lookup_opt_in=True,
+                choose=chooser,
+                browse=adversarial_fallback,
+                state_dir=state_dir,
+                allow_local_fixtures=True,
+            ) as compass_adv:
+                r_adv = await compass_adv.run("Return the Price where Product is Beta Relay.", home)
+                assert r_adv.native_outcome == "native_attempted_abstained"
+                assert r_adv.completion_source == "browser_use"
+                assert r_adv.status == "fallback"
+                assert r_adv.evidence is None and r_adv.reused_method is False
+                assert r_adv.fallback_calls == 1 and r_adv.answer == "$999"
+                adv_telem = r_adv.to_telemetry_dict()
+                assert adv_telem["status"] == "fallback"
+                telemetry_log.append(adv_telem)
+
+            # --- Phase 5: Disabled (default-off) -> zero native calls, zero learning, zero fixture hits ---
+            req_before_disabled = len(req_log)
+            async with CompassFirst(
+                approved_urls=approved,
+                choose=chooser,
+                browse=None,
+                state_dir=disabled_dir,
+                allow_local_fixtures=True,
+            ) as compass_off:
+                assert compass_off.native_lookup_opt_in is False
+                for task_q, s_url in (
+                    ("What is the Price for Product = Alpha Sensor?", home),
+                    (f"On {catalog}, what is the Price for Product = Alpha Sensor?", catalog),
+                ):
+                    r_off = await compass_off.run(task_q, s_url)
+                    assert r_off.native_outcome == "not_eligible_or_disabled"
+                    assert r_off.reason == "not_enabled"
+                    assert r_off.completion_source == "none"
+                    assert r_off.status == "unsure"
+                    assert r_off.mcp_calls == 0 and r_off.chooser_calls == 0 and r_off.fallback_calls == 0
+            assert len(req_log) == req_before_disabled, "Disabled session must make zero fixture requests"
+            assert not (disabled_dir / "layouts.sqlite").exists()
+
+            # --- Phase 6: Safety/approval fail-closed even when browse is provided ---
+            fallback_seen.clear()
+            async with CompassFirst(
+                approved_urls=approved,
+                native_lookup_opt_in=True,
+                choose=chooser,
+                browse=counting_fallback,
+                state_dir=state_dir,
+                allow_local_fixtures=True,
+            ) as compass_safe:
+                for bad_task, bad_url, exp_reason in (
+                    ("Buy Alpha Sensor and checkout", home, "unsafe_request"),
+                    ("What is the Price for Product = Alpha Sensor?", base + "/unapproved", "unapproved_url"),
+                    (f"On {catalog}, what is the Price for Product = Alpha Sensor?", home, "mismatched_url"),
+                    (f"On {catalog}, summarize the page", home, "mismatched_url"),
+                    (f"Compare prices at {catalog}.", home, "mismatched_url"),
+                    (f"On {home}, compare with https://other.example/secret", home, "mismatched_url"),
+                    ("On file:///etc/passwd, show lines", home, "mismatched_url"),
+                ):
+                    r_bad = await compass_safe.run(bad_task, bad_url)
+                    assert r_bad.native_outcome == "not_eligible_or_disabled"
+                    assert r_bad.reason == exp_reason
+                    assert r_bad.completion_source == "none"
+                    assert r_bad.status == "unsure"
+                    assert r_bad.fallback_calls == 0 and r_bad.mcp_calls == 0
+            assert fallback_seen == []
+
+        asyncio.run(scenario())
+        assert chooser_seen == ["Product Catalog"]
+        assert_zero_sensitive_persistence(state_dir, telemetry_log, catalog)
+
+
+def test_compass_first_cli_smoke(tmp_path, capsys):
+    """Verify the separate `atlas compass-first` CLI entry point (disabled default + opted-in native)."""
+    import argparse
+    import json
+
+    from atlas.compass.cli import add_compass_first_parser, run_compass_first
+
+    def render(path: str):
+        if path == "/styles.css":
+            return _STYLES_CSS, "text/css"
+        if path == "/catalog":
+            return _catalog_html([("Alpha Sensor", "$120", "Active"), ("Beta Relay", "$245", "Active")]), "text/html"
+        return None
+
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    add_compass_first_parser(sub)
+
+    with controlled_site(render) as (base, _):
+        catalog = base + "/catalog"
+        # 1. Default off (without --native-lookup): exit code 2, not_enabled
+        args_off = ap.parse_args([
+            "compass-first",
+            "--start-url", catalog,
+            "--approve-url", catalog,
+            "--allow-local-fixtures",
+            f"On {catalog}, what is the Price for Product = Alpha Sensor?",
+        ])
+        assert run_compass_first(args_off) == 2
+        out_off = json.loads(capsys.readouterr().out)
+        assert out_off["native_outcome"] == "not_eligible_or_disabled"
+        assert out_off["reason"] == "not_enabled"
+
+        # 2. Explicitly opted-in (--native-lookup): exit code 0, verified native answer
+        args_on = ap.parse_args([
+            "compass-first",
+            "--native-lookup",
+            "--start-url", catalog,
+            "--approve-url", catalog,
+            "--allow-local-fixtures",
+            "--state-dir", str(tmp_path / "cli_state"),
+            f"On {catalog}, what is the Price for Product = Alpha Sensor?",
+        ])
+        assert run_compass_first(args_on) == 0
+        out_on = json.loads(capsys.readouterr().out)
+        assert out_on["native_outcome"] == "verified_native_success"
+        assert out_on["completion_source"] == "native"
+        assert out_on["answer"] == "$120"
+
+
+def test_compass_first_telemetry_allowlist_mismatched_urls_and_private_token_hardening(tmp_path, monkeypatch):
+    """Focused regressions for Astra v1 blockers: content-free telemetry, URL binding, and private tokens."""
+    import os
+    import stat
+
+    from atlas.compass import CompassFirst, CompassFirstResult
+    from atlas.compass.compass_first import (
+        _load_or_create_local_token,
+        _windows_current_user_sid,
+        _windows_set_private_acl,
+    )
+    from atlas.compass.journey_client import classify_lookup_request
+
+    # 1. Telemetry strictly allowlists all string fields (no fallback status/entity/URL leakage).
+    spoofed = CompassFirstResult(
+        native_outcome="verified_native_success_spoof",
+        reason="Alpha Sensor $120 /catalog",
+        completion_source="evil_source",
+        status="Alpha Sensor $120 /catalog",
+        answer="$120",
+    )
+    telem = spoofed.to_telemetry_dict()
+    assert telem["native_outcome"] == "not_eligible_or_disabled"
+    assert telem["reason"] == "uncertain"
+    assert telem["completion_source"] == "none"
+    assert telem["status"] == "fallback"
+    for secret in ("Alpha Sensor", "$120", "/catalog", "evil_source", "spoof"):
+        assert secret not in str(telem)
+
+    # 2. Unsupported tasks explicitly naming another URL fail closed (never reach fallback).
+    home = "https://site.example/"
+    other = "https://other.example/secret"
+    approved = frozenset({home})
+    for mismatched in (
+        f"On {other}, summarize the page",
+        f"From {other}, list the top items",
+        f"Check {other} for Alpha Sensor.",
+        f"On {home}, compare with {other}",
+        "On file:///etc/passwd, read lines",
+        "On javascript:alert(1), run",
+        "On //other.example/secret, summarize",
+    ):
+        cls = classify_lookup_request(mismatched, home, native_lookup_opt_in=True, approved_urls=approved)
+        assert cls.eligible is False and cls.reason == "mismatched_url", mismatched
+
+    # Control: an unsupported safe task naming ONLY the exact approved start_url may still fall back.
+    same_url_cls = classify_lookup_request(
+        f"On {home}, summarize the page", home, native_lookup_opt_in=True, approved_urls=approved,
+    )
+    assert same_url_cls.eligible is False and same_url_cls.reason == "unsupported_task"
+
+    fb_calls: list[tuple[str, str]] = []
+
+    async def fb(task: str, url: str):
+        fb_calls.append((task, url))
+        return {"status": "Alpha Sensor $120 /catalog", "answer": "ok"}
+
+    async def check_fallback_gate():
+        async with CompassFirst(
+            approved_urls=[home],
+            native_lookup_opt_in=False,
+            browse=fb,
+        ) as cf:
+            r_mismatch = await cf.run(f"On {other}, summarize the page", home)
+            assert r_mismatch.reason == "mismatched_url"
+            assert r_mismatch.completion_source == "none"
+            assert r_mismatch.fallback_calls == 0
+            assert fb_calls == []
+
+            r_same = await cf.run(f"On {home}, summarize the page", home)
+            assert r_same.reason == "unsupported_task"
+            assert r_same.completion_source == "browser_use"
+            assert r_same.fallback_calls == 1
+            assert r_same.status == "fallback"
+            assert r_same.to_telemetry_dict()["status"] == "fallback"
+            assert "Alpha Sensor" not in str(r_same.to_telemetry_dict())
+
+    asyncio.run(check_fallback_gate())
+
+    # 3. Private token creation, reuse, permission validation, symlink refusal, and fail-closed cleanup.
+    priv_dir = tmp_path / "tok_ok"
+    tok1 = _load_or_create_local_token(priv_dir)
+    tok2 = _load_or_create_local_token(priv_dir)
+    assert tok1 == tok2 and len(tok1) >= 32
+    tok_path = priv_dir / ".tenant_token"
+    if os.name != "nt":
+        assert (stat.S_IMODE(os.lstat(tok_path).st_mode) & 0o077) == 0
+
+    # Pre-existing token with default/inherited (non-private) permissions MUST be rejected.
+    insecure_dir = tmp_path / "tok_insecure"
+    insecure_dir.mkdir()
+    insecure_file = insecure_dir / ".tenant_token"
+    insecure_file.write_text("A" * 48 + "\n", encoding="utf-8")
+    if os.name != "nt":
+        os.chmod(insecure_file, 0o644)
+    with pytest.raises(PermissionError):
+        _load_or_create_local_token(insecure_dir)
+
+    # Corrupt token (even with valid private permissions) MUST fail closed, never silently overwrite.
+    corrupt_dir = tmp_path / "tok_corrupt"
+    corrupt_dir.mkdir()
+    corrupt_file = corrupt_dir / ".tenant_token"
+    corrupt_file.write_text("too-short\n", encoding="utf-8")
+    if os.name == "nt":
+        _windows_set_private_acl(corrupt_file, _windows_current_user_sid())
+    else:
+        os.chmod(corrupt_file, 0o600)
+    with pytest.raises(ValueError, match="Corrupt or invalid"):
+        _load_or_create_local_token(corrupt_dir)
+    assert corrupt_file.read_text(encoding="utf-8").strip() == "too-short"
+
+    # Symlink / non-regular token file MUST be rejected.
+    sym_dir = tmp_path / "tok_sym"
+    sym_dir.mkdir()
+    sym_file = sym_dir / ".tenant_token"
+    sym_file.write_text("B" * 48 + "\n", encoding="utf-8")
+    real_lstat = os.lstat
+
+    def fake_symlink_lstat(p):
+        st = real_lstat(p)
+        if str(p) == str(sym_file):
+            return os.stat_result((stat.S_IFLNK | 0o777, *st[1:]))
+        return st
+
+    monkeypatch.setattr(os, "lstat", fake_symlink_lstat)
+    with pytest.raises(PermissionError, match="symlink"):
+        _load_or_create_local_token(sym_dir)
+    monkeypatch.undo()
+
+    # Reparse-point / symlinked state_dir MUST be rejected before touching files inside it.
+    rp_dir = tmp_path / "tok_reparse_dir"
+    rp_dir.mkdir()
+
+    class _FakeReparseStat:
+        st_mode = stat.S_IFDIR | 0o700
+        st_file_attributes = 0x0400
+
+    def fake_reparse_dir_lstat(p):
+        if str(p) == str(rp_dir):
+            return _FakeReparseStat()
+        return real_lstat(p)
+
+    monkeypatch.setattr(os, "lstat", fake_reparse_dir_lstat)
+    with pytest.raises(PermissionError, match="reparse point"):
+        _load_or_create_local_token(rp_dir)
+    monkeypatch.undo()
+
+    # If applying private permissions fails during creation, no token file is left behind.
+    fail_dir = tmp_path / "tok_fail_acl"
+    if os.name == "nt":
+        monkeypatch.setattr(
+            "atlas.compass.compass_first._windows_set_private_acl",
+            lambda _p, _s: (_ for _ in ()).throw(PermissionError("acl denied")),
+        )
+    else:
+        monkeypatch.setattr(os, "fchmod", lambda _fd, _m: (_ for _ in ()).throw(PermissionError("chmod denied")))
+    with pytest.raises(PermissionError):
+        _load_or_create_local_token(fail_dir)
+    assert not (fail_dir / ".tenant_token").exists()

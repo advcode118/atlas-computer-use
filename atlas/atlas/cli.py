@@ -46,8 +46,9 @@ def main(argv=None):
     a.add_argument("site")
     a.add_argument("version", type=int)
     a = sub.add_parser("spend")
-    from .compass.cli import add_parser as add_compass_parser
+    from .compass.cli import add_compass_first_parser, add_parser as add_compass_parser
     add_compass_parser(sub)
+    add_compass_first_parser(sub)
     from .compass.mcp_session import add_policy_arguments
     add_policy_arguments(sub.add_parser(
         "compass-mcp",
@@ -116,6 +117,9 @@ def main(argv=None):
     elif args.cmd == "compass":
         from .compass.cli import run as run_compass
         raise SystemExit(run_compass(args))
+    elif args.cmd == "compass-first":
+        from .compass.cli import run_compass_first
+        raise SystemExit(run_compass_first(args))
     elif args.cmd == "compass-mcp":
         from .compass.mcp_server import policy_from_args, run_stdio_server
         try:

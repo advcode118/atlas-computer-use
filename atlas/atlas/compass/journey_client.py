@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import math
+import re
 import time
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
@@ -152,6 +153,148 @@ def _valid_native_answer(
     )
 
 
+@dataclass(frozen=True)
+class LookupClassification:
+    """Authoritative pre-dispatch classification of a read-only table lookup request."""
+
+    eligible: bool
+    reason: str
+    is_lookup_intent: bool
+    anchored: bool = False
+    field: str | None = None
+    key: str | None = None
+    value: str | None = None
+
+
+@dataclass(frozen=True)
+class NativeAttempt:
+    """Structured outcome of a single native lookup attempt over MCP."""
+
+    native_outcome: str  # "verified_native_success" | "native_attempted_abstained"
+    reason: str
+    result: dict[str, Any] | None
+    chooser_calls: int
+    chooser_ms: float
+    mcp_calls: int
+    native_ms: float
+
+
+_EXPLICIT_URL_RE = re.compile(r"(?i)(?<![A-Za-z0-9+.-])([a-z][a-z0-9+.-]*://[^\s<>\"'`()\[\]{}]+)")
+_PREFIX_URI_RE = re.compile(r"(?i)^\s*(?:on|from)\s+((?:[a-z][a-z0-9+.-]*:|//)[^\s,]+)\s*,")
+
+
+def _has_mismatched_explicit_url(task: str, start_url: str) -> bool:
+    """Return True if ``task`` explicitly names any URL/URI that does not exactly match ``start_url``."""
+    found: list[str] = []
+    for match in _EXPLICIT_URL_RE.finditer(task):
+        candidate = match.group(1).rstrip(".,;:!?")
+        if candidate:
+            found.append(candidate)
+    prefix_match = _PREFIX_URI_RE.match(task)
+    if prefix_match:
+        candidate = prefix_match.group(1).rstrip(".,;:!?")
+        if candidate:
+            found.append(candidate)
+    return any(url != start_url for url in found)
+
+
+def classify_lookup_request(
+    task: str,
+    start_url: str,
+    *,
+    native_lookup_opt_in: bool,
+    approved_urls: frozenset[str] | None = None,
+) -> LookupClassification:
+    """Classify whether ``(task, start_url)`` is eligible for opted-in native lookup.
+
+    Enforces safety, URL-matching, approval, and volatility gates BEFORE checking
+    ``native_lookup_opt_in`` so unsafe or unauthorized requests fail closed even
+    when native lookup is disabled.
+    """
+    if not isinstance(task, str) or not task.strip() or len(task) > 500 or external_commit_intent(task):
+        return LookupClassification(eligible=False, reason="unsafe_request", is_lookup_intent=False)
+    if not isinstance(start_url, str) or not start_url.strip():
+        return LookupClassification(eligible=False, reason="unsafe_request", is_lookup_intent=False)
+
+    anchored = parse_table_query(task, allow_quoted_literals=True)
+    if anchored is not None:
+        if anchored.url != start_url or _has_mismatched_explicit_url(task, start_url):
+            return LookupClassification(
+                eligible=False, reason="mismatched_url", is_lookup_intent=True, anchored=True,
+                field=anchored.field, key=anchored.key, value=anchored.value,
+            )
+        if _blocked_url(start_url):
+            return LookupClassification(
+                eligible=False, reason="unsafe_request", is_lookup_intent=True, anchored=True,
+                field=anchored.field, key=anchored.key, value=anchored.value,
+            )
+        if approved_urls is not None and start_url not in approved_urls:
+            return LookupClassification(
+                eligible=False, reason="unapproved_url", is_lookup_intent=True, anchored=True,
+                field=anchored.field, key=anchored.key, value=anchored.value,
+            )
+        if volatility(start_url) == "high":
+            return LookupClassification(
+                eligible=False, reason="volatile_route", is_lookup_intent=True, anchored=True,
+                field=anchored.field, key=anchored.key, value=anchored.value,
+            )
+        if not native_lookup_opt_in:
+            return LookupClassification(
+                eligible=False, reason="not_enabled", is_lookup_intent=True, anchored=True,
+                field=anchored.field, key=anchored.key, value=anchored.value,
+            )
+        return LookupClassification(
+            eligible=True, reason="eligible", is_lookup_intent=True, anchored=True,
+            field=anchored.field, key=anchored.key, value=anchored.value,
+        )
+
+    unanchored = (
+        parse_unanchored_table_query(task, allow_quoted_literals=True)
+        if task_intent(task, start_url) is None
+        else None
+    )
+    if unanchored is not None:
+        if _has_mismatched_explicit_url(task, start_url):
+            return LookupClassification(
+                eligible=False, reason="mismatched_url", is_lookup_intent=True, anchored=False,
+                field=unanchored.field, key=unanchored.key, value=unanchored.value,
+            )
+        if _blocked_url(start_url):
+            return LookupClassification(
+                eligible=False, reason="unsafe_request", is_lookup_intent=True, anchored=False,
+                field=unanchored.field, key=unanchored.key, value=unanchored.value,
+            )
+        if approved_urls is not None and start_url not in approved_urls:
+            return LookupClassification(
+                eligible=False, reason="unapproved_url", is_lookup_intent=True, anchored=False,
+                field=unanchored.field, key=unanchored.key, value=unanchored.value,
+            )
+        if volatility(start_url) == "high":
+            return LookupClassification(
+                eligible=False, reason="volatile_route", is_lookup_intent=True, anchored=False,
+                field=unanchored.field, key=unanchored.key, value=unanchored.value,
+            )
+        if not native_lookup_opt_in:
+            return LookupClassification(
+                eligible=False, reason="not_enabled", is_lookup_intent=True, anchored=False,
+                field=unanchored.field, key=unanchored.key, value=unanchored.value,
+            )
+        return LookupClassification(
+            eligible=True, reason="eligible", is_lookup_intent=True, anchored=False,
+            field=unanchored.field, key=unanchored.key, value=unanchored.value,
+        )
+
+    if _has_mismatched_explicit_url(task, start_url):
+        return LookupClassification(eligible=False, reason="mismatched_url", is_lookup_intent=False)
+    if _blocked_url(start_url):
+        return LookupClassification(eligible=False, reason="unsafe_request", is_lookup_intent=False)
+    if approved_urls is not None and start_url not in approved_urls:
+        return LookupClassification(eligible=False, reason="unapproved_url", is_lookup_intent=False)
+    if volatility(start_url) == "high":
+        return LookupClassification(eligible=False, reason="volatile_route", is_lookup_intent=False)
+    return LookupClassification(eligible=False, reason="unsupported_task", is_lookup_intent=False)
+
+
 class Compass:
     """Read-only task client over an already connected, authenticated MCP transport."""
 
@@ -163,6 +306,35 @@ class Compass:
         self.router = router
         self.native_lookup_opt_in = bool(native_lookup_opt_in)
 
+    async def attempt_native(
+        self,
+        task: str,
+        start_url: str,
+        *,
+        classification: LookupClassification | None = None,
+    ) -> NativeAttempt:
+        """Execute one structured opted-in native lookup attempt without invoking fallback."""
+        cls = classification or classify_lookup_request(
+            task, start_url, native_lookup_opt_in=self.native_lookup_opt_in,
+        )
+        if not cls.eligible or cls.field is None or cls.value is None:
+            return NativeAttempt(
+                native_outcome="native_attempted_abstained",
+                reason="uncertain",
+                result=None,
+                chooser_calls=0,
+                chooser_ms=0.0,
+                mcp_calls=0,
+                native_ms=0.0,
+            )
+        return await _execute_native_structured(
+            self.client,
+            {"task": task, "start_url": start_url},
+            self.choose,
+            self.timeout_s,
+            native_expected=(start_url, cls.field, cls.key, cls.value, cls.anchored, time.time()),
+        )
+
     async def run(self, task: str, start_url: str) -> Any:
         """Return a live observation (or opt-in verified lookup answer), or hand off to the caller's browser."""
         if not task.strip() or len(task) > 500 or external_commit_intent(task):
@@ -172,39 +344,29 @@ class Compass:
         # answer and its verification to the caller unless explicitly opted in.
         # Recognize BOTH anchored and unanchored lookup intent before MCP dispatch so
         # a default client never triggers lookup or learning on an opted-in server.
-        anchored = parse_table_query(task, allow_quoted_literals=True)
-        if anchored is not None:
-            if anchored.url != start_url or _blocked_url(start_url):
+        cls = classify_lookup_request(task, start_url, native_lookup_opt_in=self.native_lookup_opt_in)
+        if cls.is_lookup_intent:
+            if cls.reason == "mismatched_url" or (cls.anchored and cls.reason == "unsafe_request"):
                 return {"status": "unsure", "reason": "Expected the original read-only lookup URL."}
-            if not self.native_lookup_opt_in:
+            if cls.reason == "unsafe_request":
+                return {"status": "unsure", "reason": "Expected a read-only lookup URL."}
+            if cls.reason == "not_enabled":
                 if self.browse is None:
                     return {"status": "unsure", "reason": "Lookup requires ordinary browsing.", "next": "Use normal browsing."}
                 return await self.browse(task, start_url)
-        unanchored = (
-            parse_unanchored_table_query(task, allow_quoted_literals=True)
-            if anchored is None and task_intent(task, start_url) is None
-            else None
-        )
-        if unanchored is not None and not self.native_lookup_opt_in:
-            if _blocked_url(start_url):
-                return {"status": "unsure", "reason": "Expected a read-only lookup URL."}
-            if self.browse is None:
-                return {"status": "unsure", "reason": "Lookup requires ordinary browsing.", "next": "Use normal browsing."}
-            return await self.browse(task, start_url)
-        if self.native_lookup_opt_in and (anchored is not None or unanchored is not None):
-            if _blocked_url(start_url) or volatility(start_url) == "high":
+            if cls.reason == "volatile_route":
+                if not self.native_lookup_opt_in and self.browse is not None:
+                    return await self.browse(task, start_url)
                 return {"status": "unsure", "reason": "Expected a stable read-only start URL."}
-            parsed = anchored or unanchored
-            result = await _execute(
-                self.client, "run", {"task": task, "start_url": start_url},
-                self.choose, self.timeout_s,
-                native_expected=(start_url, parsed.field, parsed.key, parsed.value, anchored is not None, time.time()),
-            )
-            if result is None:
-                if self.browse is None:
-                    return {"status": "unsure", "reason": "No verified lookup result.", "next": "Use normal browsing."}
-                return await self.browse(task, start_url)
-            return result
+            attempt = await self.attempt_native(task, start_url, classification=cls)
+            if attempt.native_outcome == "verified_native_success" and attempt.result is not None:
+                return attempt.result
+            if self.browse is None:
+                return {"status": "unsure", "reason": "No verified lookup result.", "next": "Use normal browsing."}
+            return await self.browse(task, start_url)
+
+        if cls.reason == "mismatched_url":
+            return {"status": "unsure", "reason": "Expected the original read-only URL."}
 
         key = self.router.key(task, start_url) if self.router and self.browse else None
         began = time.monotonic()
@@ -246,6 +408,114 @@ async def navigate_or_browse(
         goal["script_first"] = True
     observation = await _execute(client, "navigate_to", goal, choose, timeout_s)
     return observation if observation is not None else await browse()
+
+
+async def _execute_native_structured(
+    client,
+    goal: dict[str, Any],
+    choose: Chooser | None,
+    timeout_s: float,
+    *,
+    native_expected: tuple[str, str, str | None, str, bool, float],
+) -> NativeAttempt:
+    """Execute one native lookup workflow over MCP and preserve bounded refusal telemetry."""
+    started = time.monotonic()
+    chooser_calls = 0
+    chooser_ms = 0.0
+    mcp_calls = 0
+    transport_failed = False
+
+    async def call(name: str, **kwargs) -> dict[str, Any] | None:
+        nonlocal mcp_calls, transport_failed
+        mcp_calls += 1
+        try:
+            response = await client.call_tool(name, kwargs)
+        except Exception:
+            transport_failed = True
+            return None
+        if response.is_error or not isinstance(response.structured_content, dict):
+            transport_failed = True
+            return None
+        return response.structured_content
+
+    async def attempt() -> tuple[str, str, dict[str, Any] | None]:
+        nonlocal chooser_calls, chooser_ms
+        if volatility(goal["start_url"]) == "high":
+            return "native_attempted_abstained", "uncertain", None
+        result = await call("run", **goal)
+        if result is None:
+            return "native_attempted_abstained", "transport_error", None
+        repaired = False
+        for _ in range(5):  # Four links plus one replacement for a dead end.
+            if result.get("status") != "choose":
+                break
+            options = result.get("links")
+            if not isinstance(options, list) or not options:
+                return "native_attempted_abstained", "uncertain", None
+            rename = result.get("navigation") == "confirm_change"
+            repair = rename or result.get("navigation") == "try_alternative"
+            if repair and repaired:
+                return "native_attempted_abstained", "uncertain", None
+            repaired |= repair
+            offered = {item["ref"] for item in options if isinstance(item, dict) and "ref" in item}
+            if choose is None:
+                if "journey_id" in result:
+                    await call("page_act", session_id=result["journey_id"], action="close")
+                return "native_attempted_abstained", "chooser_refused", None
+            c0 = time.monotonic()
+            chooser_calls += 1
+            selection = await choose(options, rename)
+            chooser_ms += (time.monotonic() - c0) * 1000.0
+            refs = selection if isinstance(selection, tuple) else (selection,)
+            if (len(refs) not in (1, 2) or not all(ref in offered for ref in refs)
+                    or (len(refs) == 2 and (repaired or len(offered) != 2 or refs[0] == refs[1]))):
+                if "journey_id" in result:
+                    await call("page_act", session_id=result["journey_id"], action="close")
+                return "native_attempted_abstained", "chooser_refused", None
+            backup = {"backup_ref": refs[1]} if len(refs) == 2 else {}
+            result = await call("follow_link", journey_id=result["journey_id"], ref=refs[0], **backup)
+            if result is None:
+                return "native_attempted_abstained", "transport_error", None
+            if rename:
+                if result.get("navigation") == "shared_repaired":
+                    break
+                if result.get("status") != "unsure" or result.get("navigation") != "relearned":
+                    return "native_attempted_abstained", "uncertain", None
+                result = await call("run", **goal)
+                if result is None:
+                    return "native_attempted_abstained", "transport_error", None
+                break
+        if _valid_native_answer(
+            result,
+            start_url=native_expected[0],
+            expected_field=native_expected[1],
+            expected_key=native_expected[2],
+            expected_value=native_expected[3],
+            exact_url=native_expected[4],
+            min_captured_at=native_expected[5] - 5.0,
+            max_captured_at=time.time() + 5.0,
+        ):
+            return "verified_native_success", "verified", result
+        if result.get("status") == "answer":
+            return "native_attempted_abstained", "invalid_evidence", None
+        return "native_attempted_abstained", "uncertain", None
+
+    try:
+        outcome, reason, payload = await asyncio.wait_for(attempt(), timeout=timeout_s)
+    except asyncio.TimeoutError:
+        outcome, reason, payload = "native_attempted_abstained", "timeout", None
+    except Exception:
+        outcome, reason, payload = "native_attempted_abstained", "transport_error", None
+    elapsed_ms = round((time.monotonic() - started) * 1000.0, 2)
+    return NativeAttempt(
+        native_outcome=outcome,
+        reason=reason,
+        result=payload,
+        chooser_calls=chooser_calls,
+        chooser_ms=round(chooser_ms, 2),
+        mcp_calls=mcp_calls,
+        native_ms=elapsed_ms,
+    )
 
 
 async def _execute(
