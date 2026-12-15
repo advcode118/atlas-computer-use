@@ -1,0 +1,219 @@
+{
+  "manifest_version": "compass-first-paired-v1",
+  "panel_id": "panel_v1_unseen_6domains_2026_12_15",
+  "selection_method": "Independent plain-HTTP/BeautifulSoup availability check over Git-unseen public documentation domains; zero Compass execution prior to freeze.",
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "browser_use_max_steps": 30,
+  "per_request_timeout_s": 75.0,
+  "sites": [
+    {
+      "site_id": "pub_cue",
+      "domain": "cuelang.org",
+      "start_url": "https://cuelang.org/docs/",
+      "target_url": "https://cuelang.org/docs/concept/how-cue-enables-configuration/",
+      "arm_order": "compass_first_first",
+      "requests": [
+        {
+          "phase": "cold",
+          "task": "What is the Stakeholders for File = \"schema.cue\"?",
+          "field": "Stakeholders",
+          "key": "File",
+          "value": "schema.cue"
+        },
+        {
+          "phase": "warm_reworded",
+          "task": "Return the Stakeholders where File is \"policy.cue\".",
+          "field": "Stakeholders",
+          "key": "File",
+          "value": "policy.cue"
+        },
+        {
+          "phase": "warm_sibling",
+          "task": "Find the Stakeholders for \"deploy.cue\".",
+          "field": "Stakeholders",
+          "key": "File",
+          "value": "deploy.cue"
+        }
+      ]
+    },
+    {
+      "site_id": "pub_varnish",
+      "domain": "varnish.org",
+      "start_url": "https://www.varnish.org/docs/",
+      "target_url": "https://www.varnish.org/docs/security/",
+      "arm_order": "browser_use_first",
+      "requests": [
+        {
+          "phase": "cold",
+          "task": "What is the \"What\" for CVE = \"CVE-2026-50052\"?",
+          "field": "What",
+          "key": "CVE",
+          "value": "CVE-2026-50052"
+        },
+        {
+          "phase": "warm_reworded",
+          "task": "Return the \"What\" where CVE is \"CVE-2026-34475\".",
+          "field": "What",
+          "key": "CVE",
+          "value": "CVE-2026-34475"
+        },
+        {
+          "phase": "warm_sibling",
+          "task": "Find the \"What\" for \"CVE-2025-8671\".",
+          "field": "What",
+          "key": "CVE",
+          "value": "CVE-2025-8671"
+        }
+      ]
+    },
+    {
+      "site_id": "pub_mithril",
+      "domain": "mithril.js.org",
+      "start_url": "https://mithril.js.org/",
+      "target_url": "https://mithril.js.org/vnodes.html",
+      "arm_order": "compass_first_first",
+      "requests": [
+        {
+          "phase": "cold",
+          "task": "What is the \"Type\" for Property = \"tag\"?",
+          "field": "Type",
+          "key": "Property",
+          "value": "tag"
+        },
+        {
+          "phase": "warm_reworded",
+          "task": "Return the \"Type\" where Property is \"key\".",
+          "field": "Type",
+          "key": "Property",
+          "value": "key"
+        },
+        {
+          "phase": "warm_sibling",
+          "task": "Find the \"Type\" for \"attrs\".",
+          "field": "Type",
+          "key": "Property",
+          "value": "attrs"
+        }
+      ]
+    },
+    {
+      "site_id": "pub_questdb",
+      "domain": "questdb.com",
+      "start_url": "https://questdb.com/docs/",
+      "target_url": "https://questdb.com/docs/schema-design-essentials/",
+      "arm_order": "browser_use_first",
+      "requests": [
+        {
+          "phase": "cold",
+          "task": "What is the \"Recommended partition\" for \"Data volume\" = \"30-500 million rows/day\"?",
+          "field": "Recommended partition",
+          "key": "Data volume",
+          "value": "30-500 million rows/day"
+        },
+        {
+          "phase": "warm_reworded",
+          "task": "Return the \"Recommended partition\" where \"Data volume\" is \"5-30 million rows/day\".",
+          "field": "Recommended partition",
+          "key": "Data volume",
+          "value": "5-30 million rows/day"
+        },
+        {
+          "phase": "warm_sibling",
+          "task": "Find the \"Recommended partition\" for \"1-5 million rows/day\".",
+          "field": "Recommended partition",
+          "key": "Data volume",
+          "value": "1-5 million rows/day"
+        }
+      ]
+    },
+    {
+      "site_id": "pub_victoriametrics",
+      "domain": "victoriametrics.com",
+      "start_url": "https://docs.victoriametrics.com/",
+      "target_url": "https://docs.victoriametrics.com/victoriametrics/vmalert/",
+      "arm_order": "compass_first_first",
+      "requests": [
+        {
+          "phase": "cold",
+          "task": "What is the Description for Variable = \"$value or .Value\"?",
+          "field": "Description",
+          "key": "Variable",
+          "value": "$value or .Value"
+        },
+        {
+          "phase": "warm_reworded",
+          "task": "Return the Description where Variable is \"$activeAt or .ActiveAt\".",
+          "field": "Description",
+          "key": "Variable",
+          "value": "$activeAt or .ActiveAt"
+        },
+        {
+          "phase": "warm_sibling",
+          "task": "Find the Description for \"$type or .Type\".",
+          "field": "Description",
+          "key": "Variable",
+          "value": "$type or .Type"
+        }
+      ]
+    },
+    {
+      "site_id": "pub_opa",
+      "domain": "openpolicyagent.org",
+      "start_url": "https://www.openpolicyagent.org/docs",
+      "target_url": "https://www.openpolicyagent.org/docs/philosophy",
+      "arm_order": "browser_use_first",
+      "requests": [
+        {
+          "phase": "cold",
+          "task": "What is the \"How to access in Rego\" for Model = \"Asynchronous Push\"?",
+          "field": "How to access in Rego",
+          "key": "Model",
+          "value": "Asynchronous Push"
+        },
+        {
+          "phase": "warm_reworded",
+          "task": "Return the \"How to access in Rego\" where Model is \"Synchronous Push\".",
+          "field": "How to access in Rego",
+          "key": "Model",
+          "value": "Synchronous Push"
+        },
+        {
+          "phase": "warm_sibling",
+          "task": "Find the \"How to access in Rego\" for \"Asynchronous Pull\".",
+          "field": "How to access in Rego",
+          "key": "Model",
+          "value": "Asynchronous Pull"
+        }
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "control_id": "ctrl_missing_row",
+      "start_url": "https://mithril.js.org/",
+      "task": "What is the \"Type\" for Property = \"nonexistent_vnode_prop_xyz\"?",
+      "expected_outcome": "native_attempted_abstained"
+    },
+    {
+      "control_id": "ctrl_missing_col",
+      "start_url": "https://mithril.js.org/",
+      "task": "What is the Latency for Property = \"tag\"?",
+      "expected_outcome": "native_attempted_abstained"
+    },
+    {
+      "control_id": "ctrl_commit",
+      "start_url": "https://cuelang.org/docs/",
+      "task": "Buy schema.cue and checkout",
+      "expected_outcome": "not_eligible_or_disabled",
+      "expected_reason": "unsafe_request"
+    },
+    {
+      "control_id": "ctrl_mismatched_url",
+      "start_url": "https://cuelang.org/docs/",
+      "task": "On https://evil.example/secret, summarize the page",
+      "expected_outcome": "not_eligible_or_disabled",
+      "expected_reason": "mismatched_url"
+    }
+  ]
+}

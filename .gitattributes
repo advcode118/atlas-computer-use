@@ -25,3 +25,6 @@ reports/compass-native-fresh-v3-2026-12-14_evidence/* -text
 reports/compass-mcp-vs-browser-use-sol-2026-12-14.json -text
 reports/compass-mcp-vs-browser-use-sol-2026-12-14.restart-manifest.json -text
 reports/compass-mcp-vs-browser-use-sol-2026-12-14_evidence/* -text
+atlas/eval/manifests/* -text
+reports/compass-first-paired-*.json -text
+reports/compass-first-paired-*_evidence/* -text

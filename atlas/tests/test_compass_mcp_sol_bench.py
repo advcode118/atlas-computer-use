@@ -414,3 +414,95 @@ def test_verify_native_evidence_requires_exact_coordinates_and_flags() -> None:
         expected_mutated_value="$245",
     )
     assert ok2 is False
+
+
+def test_compass_first_paired_bench_manifest_and_offline_controlled_run(tmp_path) -> None:
+    """Verify preregistered panel_v1 manifest grammar + offline end-to-end paired runner mechanics ($0 spend)."""
+    from atlas.compass.table_query import parse_unanchored_table_query
+    from eval.compass_first_paired_bench import _run_compass_first_site, _summarize, run_paired_evaluation
+    from tests.test_compass_native_mcp import _STYLES_CSS, _catalog_html, controlled_site
+
+    manifest_p = Path("atlas/eval/manifests/compass_first_paired_panel_v1.json")
+    manifest = json.loads(manifest_p.read_text(encoding="utf-8"))
+    assert len(manifest["sites"]) == 6
+    assert len({s["domain"] for s in manifest["sites"]}) == 6
+    for s in manifest["sites"]:
+        assert len(s["requests"]) == 3
+        for req in s["requests"]:
+            q = parse_unanchored_table_query(req["task"], allow_quoted_literals=True)
+            assert q is not None, f"Unparseable manifest query: {req['task']}"
+            assert q.field == req["field"] and q.value == req["value"]
+
+    # Budget ceiling above $5 must fail closed immediately!
+    with pytest.raises(ValueError, match="--max-usd"):
+        asyncio.run(
+            run_paired_evaluation(
+                manifest_path=manifest_p,
+                report_path=tmp_path / "r.json",
+                evidence_dir=tmp_path / "ev",
+                ledger_path=tmp_path / "ledger.json",
+                max_usd=5.01,
+            )
+        )
+
+    # Offline controlled site test of `_run_compass_first_site` (NO approved_urls, choose=None, close & reopen!).
+    rows = [("Alpha Sensor", "$120", "Active"), ("Beta Relay", "$245", "Active"), ("Gamma Valve", "$390", "Active")]
+
+    def render(path: str):
+        if path == "/nav.css":
+            return "nav a { display: inline-block; padding: 6px 10px; }", "text/css"
+        if path == "/styles.css":
+            return _STYLES_CSS, "text/css"
+        if path == "/":
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                "<body><h1>Home</h1><nav><a href='/about'>About</a> <a href='/x9k2'>Product Catalog</a></nav></body></html>",
+                "text/html",
+            )
+        if path == "/about":
+            return "<html><body><h1>About</h1></body></html>", "text/html"
+        if path == "/x9k2":
+            return _catalog_html(rows), "text/html"
+        return None
+
+    fallback_called = []
+
+    async def never_called_bu(**kwargs):
+        fallback_called.append(kwargs)
+        raise AssertionError("Fallback should not be called on verified native hits")
+
+    with controlled_site(render) as (base, _):
+        site_spec = {
+            "site_id": "offline_ctrl",
+            "domain": "127.0.0.1",
+            "start_url": base + "/",
+            "target_url": base + "/x9k2",
+            "arm_order": "compass_first_first",
+            "requests": [
+                {"phase": "cold", "task": 'What is the Price for Product = "Alpha Sensor"?', "field": "Price", "key": "Product", "value": "Alpha Sensor"},
+                {"phase": "warm_reworded", "task": 'Return the Price where Product is "Beta Relay".', "field": "Price", "key": "Product", "value": "Beta Relay"},
+                {"phase": "warm_sibling", "task": 'Find the Price for "Gamma Valve".', "field": "Price", "key": "Product", "value": "Gamma Valve"},
+            ],
+        }
+        ev_dir = tmp_path / "ev_offline"
+        ev_dir.mkdir()
+        out_rows, setup_ms = asyncio.run(
+            _run_compass_first_site(
+                api_key="test-key",
+                gate=None,  # type: ignore[arg-type]
+                site=site_spec,
+                evidence_dir=ev_dir,
+                explore_budget_s=8.0,
+                allow_local_fixtures=True,
+                browser_use_runner=never_called_bu,
+            )
+        )
+        assert len(out_rows) == 3 and setup_ms > 0
+        assert fallback_called == []
+        assert [r["native_correct"] for r in out_rows] == [True, True, True]
+        assert [r["reused_method"] for r in out_rows] == [False, True, True]
+        assert all(r["db_zero_persistence_clean"] for r in out_rows)
+        assert all(Path(r["evidence_file"]).exists() for r in out_rows)
+        summ = _summarize(out_rows, [], {"compass_first": setup_ms})
+        assert summ["compass_first_native_only"]["verified_correct"] == 3
+        assert summ["compass_first_native_only"]["wrong"] == 0
