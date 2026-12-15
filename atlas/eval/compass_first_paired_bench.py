@@ -51,6 +51,7 @@ from eval.compass_mcp_sol_bench import (  # noqa: E402
     _build_forbidden_strings,
     _check_zero_persistence,
     _load_openai_key,
+    _norm_url_for_match,
     _observe_native_documents,
     _run_browser_use_one,
     _safe_filename,
@@ -99,6 +100,8 @@ async def _run_compass_first_site(
     explore_budget_s: float = 10.0,
     allow_local_fixtures: bool = False,
     browser_use_runner=_run_browser_use_one,
+    on_record=None,
+    on_setup_ms=None,
 ) -> tuple[list[dict[str, Any]], float]:
     site_id = site["site_id"]
     start_url = site["start_url"]
@@ -134,10 +137,12 @@ async def _run_compass_first_site(
                 allow_local_fixtures=allow_local_fixtures,
             ) as compass:
                 setup_ms_total += compass.setup_ms
+                if on_setup_ms is not None:
+                    on_setup_ms(compass.setup_ms)
 
                 for idx, spec in batch:
                     req_id = f"{site_id}:{spec['phase']}:{idx}"
-                    req_metrics = {"calls": 0, "input_tokens": 0, "output_tokens": 0, "cached_tokens": 0, "usd": 0.0}
+                    req_metrics = {"calls": 0, "input_tokens": 0, "output_tokens": 0, "cached_tokens": 0, "usd": 0.0, "fb_ms": 0.0}
                     fallback_record: dict[str, Any] | None = None
                     t0 = time.monotonic()
                     deadline = t0 + PER_REQUEST_TIMEOUT_S
@@ -152,21 +157,25 @@ async def _run_compass_first_site(
                     ):
                         nonlocal fallback_record
                         rem = max(0.0, _dl - time.monotonic())
-                        bu = await browser_use_runner(
-                            api_key=api_key,
-                            gate=gate,
-                            arm="compass_first_fallback",
-                            req_id=_rid,
-                            task=task,
-                            start_url=s_url,
-                            target_url=target_url,
-                            key_col=_spec["key"],
-                            key_val=_spec["value"],
-                            field_col=_spec["field"],
-                            expected_mutated_value=None,
-                            timeout_s=rem,
-                            evidence_dir=evidence_dir,
-                        )
+                        t_fb = time.monotonic()
+                        try:
+                            bu = await browser_use_runner(
+                                api_key=api_key,
+                                gate=gate,
+                                arm="compass_first_fallback",
+                                req_id=_rid,
+                                task=task,
+                                start_url=s_url,
+                                target_url=target_url,
+                                key_col=_spec["key"],
+                                key_val=_spec["value"],
+                                field_col=_spec["field"],
+                                expected_mutated_value=None,
+                                timeout_s=rem,
+                                evidence_dir=evidence_dir,
+                            )
+                        finally:
+                            _m["fb_ms"] = round(_m["fb_ms"] + (time.monotonic() - t_fb) * 1000.0, 1)
                         fallback_record = bu
                         _m["calls"] += bu["model_calls"]
                         _m["input_tokens"] += bu["input_tokens"]
@@ -196,7 +205,13 @@ async def _run_compass_first_site(
                     used_fallback = fallback_record is not None
 
                     if res is None:
-                        rows_out.append({
+                        err_clean, err_viol = _check_zero_persistence(
+                            (state_dir / "layouts.sqlite", state_dir / "receipts.sqlite"),
+                            forbidden_strings=forbidden,
+                        )
+                        fb_ms_err = float(req_metrics["fb_ms"])
+                        nat_ms_err = round(max(0.0, wall_ms - fb_ms_err), 1)
+                        err_row = {
                             "site_id": site_id,
                             "domain": site["domain"],
                             "phase": spec["phase"],
@@ -217,23 +232,26 @@ async def _run_compass_first_site(
                             "correct": False,
                             "native_correct": False,
                             "e2e_correct": False,
-                            "used_fallback": used_fallback,
+                            "used_fallback": used_fallback or fb_ms_err > 0.0,
                             "wrong": False,
                             "native_wrong": False,
                             "reused_method": False,
                             "reused_answer": False,
-                            "native_ms": wall_ms,
-                            "fallback_ms": 0.0,
+                            "native_ms": nat_ms_err,
+                            "fallback_ms": fb_ms_err,
                             "wall_ms": wall_ms,
                             "model_calls": req_metrics["calls"],
                             "input_tokens": req_metrics["input_tokens"],
                             "output_tokens": req_metrics["output_tokens"],
                             "cached_tokens": req_metrics["cached_tokens"],
                             "usd": req_metrics["usd"],
-                            "db_zero_persistence_clean": True,
-                            "db_persistence_violations": [],
+                            "db_zero_persistence_clean": err_clean,
+                            "db_persistence_violations": err_viol,
                             "error": error_str,
-                        })
+                        }
+                        rows_out.append(err_row)
+                        if on_record is not None:
+                            on_record(err_row)
                         continue
 
                     if used_fallback and fallback_record is not None:
@@ -246,12 +264,22 @@ async def _run_compass_first_site(
                         native_correct = False
                         native_wrong = False
                     else:
+                        ev_url = (res.evidence or {}).get("url") if isinstance(res.evidence, dict) else None
                         observed_body = b""
-                        for payload in reversed(observed_docs):
-                            body = payload.get("body")
-                            if isinstance(body, (bytes, bytearray)) and body:
-                                observed_body = bytes(body)
-                                break
+                        if ev_url:
+                            want_norm = _norm_url_for_match(ev_url)
+                            for payload in reversed(observed_docs):
+                                body = payload.get("body")
+                                p_url = str(payload.get("final_url") or payload.get("url") or "")
+                                if isinstance(body, (bytes, bytearray)) and body and _norm_url_for_match(p_url) == want_norm:
+                                    observed_body = bytes(body)
+                                    break
+                        else:
+                            for payload in reversed(observed_docs):
+                                body = payload.get("body")
+                                if isinstance(body, (bytes, bytearray)) and body:
+                                    observed_body = bytes(body)
+                                    break
                         ev_path = evidence_dir / f"compass_first__{_safe_filename(req_id)}.html"
                         ev_path.write_bytes(observed_body)
                         ev_file = str(ev_path)
@@ -283,7 +311,7 @@ async def _run_compass_first_site(
                     final_native_correct = native_correct and clean_db
                     wrong_flag = (res.status in ("answer", "fallback") and res.answer is not None and not final_correct)
 
-                    rows_out.append({
+                    ok_row = {
                         "site_id": site_id,
                         "domain": site["domain"],
                         "phase": spec["phase"],
@@ -320,7 +348,10 @@ async def _run_compass_first_site(
                         "db_zero_persistence_clean": clean_db,
                         "db_persistence_violations": violations,
                         "error": error_str,
-                    })
+                    }
+                    rows_out.append(ok_row)
+                    if on_record is not None:
+                        on_record(ok_row)
 
     return rows_out, round(setup_ms_total, 1)
 
@@ -380,12 +411,21 @@ def _summarize(records: list[dict[str, Any]], controls: list[dict[str, Any]], se
         wrong = sum(1 for r in rows if (r.get("native_wrong") if native_only else r.get("wrong")))
         fallbacks = sum(1 for r in rows if r.get("used_fallback"))
         reused = sum(1 for r in rows if r.get("reused_method"))
-        req_wall = round(sum(float(r.get("wall_ms", 0.0)) for r in rows), 1)
+        if native_only:
+            # Isolated native stage only (zero fallback wall/calls/USD conflated in!).
+            wall_vals = [float(r.get("native_ms", 0.0)) for r in rows]
+            cold_vals = [float(r.get("native_ms", 0.0)) for r in rows if r.get("phase") == "cold"]
+            warm_vals = [float(r.get("native_ms", 0.0)) for r in rows if r.get("phase") != "cold"]
+            usd = 0.0
+            calls = 0
+        else:
+            wall_vals = [float(r.get("wall_ms", 0.0)) for r in rows]
+            cold_vals = [float(r["wall_ms"]) for r in rows if r.get("phase") == "cold"]
+            warm_vals = [float(r["wall_ms"]) for r in rows if r.get("phase") != "cold"]
+            usd = round(sum(float(r.get("usd", 0.0)) for r in rows), 6)
+            calls = sum(int(r.get("model_calls", 0)) for r in rows)
+        req_wall = round(sum(wall_vals), 1)
         tot_wall = round(req_wall + setup_ms, 1)
-        usd = round(sum(float(r.get("usd", 0.0)) for r in rows), 6)
-        calls = sum(int(r.get("model_calls", 0)) for r in rows)
-        cold_vals = [float(r["wall_ms"]) for r in rows if r.get("phase") == "cold"]
-        warm_vals = [float(r["wall_ms"]) for r in rows if r.get("phase") != "cold"]
         return {
             "total": total,
             "verified_correct": correct,
@@ -400,7 +440,7 @@ def _summarize(records: list[dict[str, Any]], controls: list[dict[str, Any]], se
             "setup_wall_ms_total": round(setup_ms, 1),
             "total_wall_ms_including_setup": tot_wall,
             "wall_ms_per_verified_completion": round(tot_wall / correct, 1) if correct else None,
-            "wall_ms_all": _wall_stats([float(r["wall_ms"]) for r in rows]),
+            "wall_ms_all": _wall_stats(wall_vals),
             "wall_ms_cold": _wall_stats(cold_vals),
             "wall_ms_warm": _wall_stats(warm_vals),
         }
@@ -452,105 +492,128 @@ async def run_paired_evaluation(
     gate = PersistentSpendGate(ledger_path, max_run_usd=max_usd, run_id=run_id)
 
     all_records: list[dict[str, Any]] = []
+    controls_out: list[dict[str, Any]] = []
     setup_ms_by_arm = {"browser_use": 0.0, "compass_first": 0.0}
+    aborted_err: str | None = None
+    git_sha = _git_head_sha()
 
-    for site in manifest["sites"]:
-        arm_order = site["arm_order"]
+    def write_checkpoint(completed: bool) -> dict[str, Any]:
+        summary = _summarize(all_records, controls_out, setup_ms_by_arm)
+        rep = {
+            "benchmark": "compass_first_paired_live_v1",
+            "panel_id": manifest["panel_id"],
+            "manifest_path": str(manifest_path),
+            "manifest_sha256": manifest_sha,
+            "git_head_sha": git_sha,
+            "model": MODEL,
+            "effort": EFFORT,
+            "browser_use_max_steps": BROWSER_USE_MAX_STEPS,
+            "per_request_timeout_s": PER_REQUEST_TIMEOUT_S,
+            "explore_budget_s": explore_budget_s,
+            "oracle_target_url_injection": False,
+            "llm_link_chooser": False,
+            "run_id": run_id,
+            "completed": completed,
+            "aborted_error": aborted_err,
+            "finished_utc": datetime.now(timezone.utc).isoformat(),
+            "spend_ledger": str(ledger_path),
+            "run_max_usd": max_usd,
+            "run_spend_usd": round(gate.run_spend_usd, 6),
+            "ledger_running_total_usd": round(gate.ledger.running_total_usd, 6),
+            "ledger_project_budget_usd": gate.ledger.project_budget_usd,
+            "evidence_dir": str(evidence_dir),
+            "setup_wall_ms_by_arm": setup_ms_by_arm,
+            "summary": summary,
+            "controls": controls_out,
+            "records": all_records,
+        }
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = report_path.with_suffix(report_path.suffix + ".tmp")
+        tmp_path.write_text(json.dumps(rep, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        tmp_path.replace(report_path)
+        return rep
 
-        async def do_browser_use(s=site):
-            for idx, spec in enumerate(s["requests"]):
-                req_id = f"{s['site_id']}:{spec['phase']}:{idx}"
-                bu = await _run_browser_use_one(
+    try:
+        for site in manifest["sites"]:
+            arm_order = site["arm_order"]
+
+            async def do_browser_use(s=site):
+                for idx, spec in enumerate(s["requests"]):
+                    req_id = f"{s['site_id']}:{spec['phase']}:{idx}"
+                    bu = await _run_browser_use_one(
+                        api_key=api_key,
+                        gate=gate,
+                        arm="browser_use",
+                        req_id=req_id,
+                        task=spec["task"],
+                        start_url=s["start_url"],
+                        target_url=s["target_url"],
+                        key_col=spec["key"],
+                        key_val=spec["value"],
+                        field_col=spec["field"],
+                        expected_mutated_value=None,
+                        timeout_s=PER_REQUEST_TIMEOUT_S,
+                        evidence_dir=evidence_dir,
+                    )
+                    all_records.append({
+                        "site_id": s["site_id"],
+                        "domain": s["domain"],
+                        "phase": spec["phase"],
+                        "task": spec["task"],
+                        "start_url": s["start_url"],
+                        "target_url": s["target_url"],
+                        "arm": "browser_use",
+                        "arm_order": s["arm_order"],
+                        **bu,
+                    })
+                    print(
+                        f"[BU] {s['site_id']} {spec['phase']}: correct={bu['correct']} "
+                        f"wall={bu['wall_ms']}ms calls={bu['model_calls']} usd=${bu['usd']:.5f}",
+                        flush=True,
+                    )
+                    write_checkpoint(completed=False)
+
+            async def do_compass_first(s=site):
+                def _on_cf_record(r: dict[str, Any]) -> None:
+                    all_records.append(r)
+                    print(
+                        f"[CF] {s['site_id']} {r['phase']}: native={r['native_correct']} e2e={r['e2e_correct']} "
+                        f"outcome={r['native_outcome']}({r['reason']}) reused={r['reused_method']} "
+                        f"wall={r['wall_ms']}ms calls={r['model_calls']} usd=${r['usd']:.5f}",
+                        flush=True,
+                    )
+                    write_checkpoint(completed=False)
+
+                def _on_setup(ms: float) -> None:
+                    setup_ms_by_arm["compass_first"] = round(setup_ms_by_arm["compass_first"] + ms, 1)
+
+                await _run_compass_first_site(
                     api_key=api_key,
                     gate=gate,
-                    arm="browser_use",
-                    req_id=req_id,
-                    task=spec["task"],
-                    start_url=s["start_url"],
-                    target_url=s["target_url"],
-                    key_col=spec["key"],
-                    key_val=spec["value"],
-                    field_col=spec["field"],
-                    expected_mutated_value=None,
-                    timeout_s=PER_REQUEST_TIMEOUT_S,
+                    site=s,
                     evidence_dir=evidence_dir,
+                    explore_budget_s=explore_budget_s,
+                    on_record=_on_cf_record,
+                    on_setup_ms=_on_setup,
                 )
-                all_records.append({
-                    "site_id": s["site_id"],
-                    "domain": s["domain"],
-                    "phase": spec["phase"],
-                    "task": spec["task"],
-                    "start_url": s["start_url"],
-                    "target_url": s["target_url"],
-                    "arm": "browser_use",
-                    "arm_order": s["arm_order"],
-                    **bu,
-                })
-                print(
-                    f"[BU] {s['site_id']} {spec['phase']}: correct={bu['correct']} "
-                    f"wall={bu['wall_ms']}ms calls={bu['model_calls']} usd=${bu['usd']:.5f}",
-                    flush=True,
-                )
+                write_checkpoint(completed=False)
 
-        async def do_compass_first(s=site):
-            rows, setup_ms = await _run_compass_first_site(
-                api_key=api_key,
-                gate=gate,
-                site=s,
-                evidence_dir=evidence_dir,
-                explore_budget_s=explore_budget_s,
-            )
-            setup_ms_by_arm["compass_first"] = round(setup_ms_by_arm["compass_first"] + setup_ms, 1)
-            all_records.extend(rows)
-            for r in rows:
-                print(
-                    f"[CF] {s['site_id']} {r['phase']}: native={r['native_correct']} e2e={r['e2e_correct']} "
-                    f"outcome={r['native_outcome']}({r['reason']}) reused={r['reused_method']} "
-                    f"wall={r['wall_ms']}ms calls={r['model_calls']} usd=${r['usd']:.5f}",
-                    flush=True,
-                )
+            if arm_order == "browser_use_first":
+                await do_browser_use()
+                await do_compass_first()
+            else:
+                await do_compass_first()
+                await do_browser_use()
 
-        if arm_order == "browser_use_first":
-            await do_browser_use()
-            await do_compass_first()
-        else:
-            await do_compass_first()
-            await do_browser_use()
+        controls_out = await _run_controls(manifest.get("controls", []), explore_budget_s=explore_budget_s)
+        for c in controls_out:
+            print(f"[CTRL] {c['control_id']}: fp={c['false_positive']} outcome={c['native_outcome']}({c['reason']})", flush=True)
+    except BaseException as exc:
+        aborted_err = f"{type(exc).__name__}: {exc}"
+        write_checkpoint(completed=False)
+        raise
 
-    controls_out = await _run_controls(manifest.get("controls", []), explore_budget_s=explore_budget_s)
-    for c in controls_out:
-        print(f"[CTRL] {c['control_id']}: fp={c['false_positive']} outcome={c['native_outcome']}({c['reason']})", flush=True)
-
-    summary = _summarize(all_records, controls_out, setup_ms_by_arm)
-    report = {
-        "benchmark": "compass_first_paired_live_v1",
-        "panel_id": manifest["panel_id"],
-        "manifest_path": str(manifest_path),
-        "manifest_sha256": manifest_sha,
-        "git_head_sha": _git_head_sha(),
-        "model": MODEL,
-        "effort": EFFORT,
-        "browser_use_max_steps": BROWSER_USE_MAX_STEPS,
-        "per_request_timeout_s": PER_REQUEST_TIMEOUT_S,
-        "explore_budget_s": explore_budget_s,
-        "oracle_target_url_injection": False,
-        "llm_link_chooser": False,
-        "run_id": run_id,
-        "finished_utc": datetime.now(timezone.utc).isoformat(),
-        "spend_ledger": str(ledger_path),
-        "run_max_usd": max_usd,
-        "run_spend_usd": round(gate.run_spend_usd, 6),
-        "ledger_running_total_usd": round(gate.ledger.running_total_usd, 6),
-        "ledger_project_budget_usd": gate.ledger.project_budget_usd,
-        "evidence_dir": str(evidence_dir),
-        "setup_wall_ms_by_arm": setup_ms_by_arm,
-        "summary": summary,
-        "controls": controls_out,
-        "records": all_records,
-    }
-    report_path.parent.mkdir(parents=True, exist_ok=True)
-    report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    return report
+    return write_checkpoint(completed=True)
 
 
 def main() -> int:

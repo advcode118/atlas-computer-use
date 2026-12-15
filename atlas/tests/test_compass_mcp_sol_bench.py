@@ -506,3 +506,160 @@ def test_compass_first_paired_bench_manifest_and_offline_controlled_run(tmp_path
         summ = _summarize(out_rows, [], {"compass_first": setup_ms})
         assert summ["compass_first_native_only"]["verified_correct"] == 3
         assert summ["compass_first_native_only"]["wrong"] == 0
+
+
+def test_compass_first_paired_bench_url_matching_native_isolation_and_checkpoint(tmp_path) -> None:
+    """Verify the 3 pre-spend audit fixes:
+    1. Multi-page exploration matches observed HTML strictly by evidence URL (not last fetched page).
+    2. `_summarize(..., native_only=True)` isolates native wall/calls/USD from fallback spend.
+    3. Partial checkpointing writes `completed=False` + `aborted_error` on budget exhaustion.
+    """
+    from eval.compass_first_paired_bench import _run_compass_first_site, _summarize, run_paired_evaluation
+    from tests.test_compass_native_mcp import _STYLES_CSS, _catalog_html, controlled_site
+
+    # 1) Multi-page exploration with competing sibling fetched AFTER the winning page!
+    rows = [("Alpha Sensor", "$120", "Active")]
+
+    def render_multi(path: str):
+        if path == "/nav.css":
+            return "nav a { display: inline-block; padding: 6px 10px; }", "text/css"
+        if path == "/styles.css":
+            return _STYLES_CSS, "text/css"
+        if path == "/":
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                "<body><h1>Home</h1><nav>"
+                "<a href='/catalog'>Product Price Catalog</a> "
+                "<a href='/catalog-notes'>Product Price Guide</a>"
+                "</nav></body></html>",
+                "text/html",
+            )
+        if path == "/catalog":
+            return _catalog_html(rows), "text/html"
+        if path == "/catalog-notes":
+            return "<html><body><h1>Product Price Guide</h1><p>No tables here.</p></body></html>", "text/html"
+        return None
+
+    with controlled_site(render_multi) as (base, _):
+        site_spec = {
+            "site_id": "multi_ctrl",
+            "domain": "127.0.0.1",
+            "start_url": base + "/",
+            "target_url": base + "/catalog",
+            "arm_order": "compass_first_first",
+            "requests": [
+                {"phase": "cold", "task": 'What is the Price for Product = "Alpha Sensor"?', "field": "Price", "key": "Product", "value": "Alpha Sensor"},
+            ],
+        }
+        ev_dir = tmp_path / "ev_multi"
+        ev_dir.mkdir()
+        out_rows, _ = asyncio.run(
+            _run_compass_first_site(
+                api_key="test-key",
+                gate=None,  # type: ignore[arg-type]
+                site=site_spec,
+                evidence_dir=ev_dir,
+                explore_budget_s=8.0,
+                allow_local_fixtures=True,
+            )
+        )
+        assert len(out_rows) == 1
+        assert out_rows[0]["native_correct"] is True
+        assert out_rows[0]["live_evidence_truth"] == "$120"
+        assert b"Alpha Sensor" in Path(out_rows[0]["evidence_file"]).read_bytes()
+
+    # 2) Isolated native-only summary must NOT include fallback wall/calls/USD.
+    synth = [
+        {
+            "arm": "compass_first",
+            "phase": "cold",
+            "correct": True,
+            "native_correct": False,
+            "wrong": False,
+            "native_wrong": False,
+            "used_fallback": True,
+            "reused_method": False,
+            "native_ms": 1200.0,
+            "fallback_ms": 14000.0,
+            "wall_ms": 15200.0,
+            "model_calls": 6,
+            "usd": 0.042,
+            "db_zero_persistence_clean": True,
+        },
+        {
+            "arm": "compass_first",
+            "phase": "warm_reworded",
+            "correct": True,
+            "native_correct": True,
+            "wrong": False,
+            "native_wrong": False,
+            "used_fallback": False,
+            "reused_method": True,
+            "native_ms": 400.0,
+            "fallback_ms": 0.0,
+            "wall_ms": 400.0,
+            "model_calls": 0,
+            "usd": 0.0,
+            "db_zero_persistence_clean": True,
+        },
+    ]
+    summ = _summarize(synth, [], {"compass_first": 100.0})
+    assert summ["compass_first_native_only"]["verified_correct"] == 1
+    assert summ["compass_first_native_only"]["request_wall_ms_total"] == 1600.0
+    assert summ["compass_first_native_only"]["usd"] == 0.0
+    assert summ["compass_first_native_only"]["model_calls"] == 0
+    assert summ["compass_first_e2e"]["verified_correct"] == 2
+    assert summ["compass_first_e2e"]["request_wall_ms_total"] == 15600.0
+    assert summ["compass_first_e2e"]["usd"] == 0.042
+    assert summ["compass_first_e2e"]["model_calls"] == 6
+
+    # 3) Budget exhaustion writes partial checkpoint with `completed=False` and `aborted_error`.
+    mini_manifest = {
+        "panel_id": "checkpoint_test",
+        "sites": [
+            {
+                "site_id": "s1",
+                "domain": "example.com",
+                "start_url": "https://example.com/",
+                "target_url": "https://example.com/t",
+                "arm_order": "browser_use_first",
+                "requests": [
+                    {"phase": "cold", "task": 'What is the Price for Product = "Alpha"?', "field": "Price", "key": "Product", "value": "Alpha"},
+                ],
+            }
+        ],
+        "controls": [],
+    }
+    mf_path = tmp_path / "mini.json"
+    mf_path.write_text(json.dumps(mini_manifest), encoding="utf-8")
+    key_file = tmp_path / "key.txt"
+    key_file.write_text("sk-test-dummy\n", encoding="utf-8")
+    rep_path = tmp_path / "partial_report.json"
+
+    import eval.compass_first_paired_bench as cfpb
+
+    orig_bu = cfpb._run_browser_use_one
+
+    async def boom_bu(**kwargs):
+        raise BudgetExceededError("simulated budget cap")
+
+    cfpb._run_browser_use_one = boom_bu
+    try:
+        with pytest.raises(BudgetExceededError):
+            asyncio.run(
+                run_paired_evaluation(
+                    manifest_path=mf_path,
+                    report_path=rep_path,
+                    evidence_dir=tmp_path / "ev_cp",
+                    ledger_path=tmp_path / "cp_ledger.json",
+                    max_usd=1.0,
+                    api_key_file=str(key_file),
+                )
+            )
+    finally:
+        cfpb._run_browser_use_one = orig_bu
+
+    assert rep_path.exists()
+    partial = json.loads(rep_path.read_text(encoding="utf-8"))
+    assert partial["completed"] is False
+    assert "BudgetExceededError" in (partial["aborted_error"] or "")
