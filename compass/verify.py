@@ -51,6 +51,7 @@ _EXTRA_COMMIT_PATTERNS = re.compile(
     rf"|\bbook\s+(?:me|us)\s+(?:{_QTY}\b|{_BOOK_NOUN}\b)"
     rf"|\breserve\s+(?:(?:me|us)\s+)?(?:{_QTY}\s+)?(?:[a-z]+\s+){{0,2}}{_BOOK_NOUN}\b"
     rf"|\b(?:donate|transfer|wire)\s+(?:{_AMOUNT}|{_PERSON_MONEY}|money\b|funds\b|now\b|to\b)"
+    rf"|{_CLAUSE_START}(?:donate|transfer|wire)\s+[a-z]+\s+{_AMOUNT}"
     rf"|\bsend\s+(?:[$£€]\s*\d+|\d+(?:,\d{{3}})*(?:\.\d+)?\s*(?:{_CURR_WORDS}\b|to\b)|money\b|funds\b|{_PERSON_MONEY})"
     rf"|\b(?:place\s+a?\s*bid|bid\s+{_AMOUNT})\b"
     r"|\bsign\s+(?:me|us)\s+up\b"

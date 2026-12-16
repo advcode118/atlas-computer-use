@@ -1041,6 +1041,9 @@ def test_opus_round4_popup_and_safety(tmp_path: Path):
         "Your job is to sign up for the newsletter",
         "Use my budget to book 2 rooms",
         "Use the total amount to donate 25",
+        "Wire Bob 500",
+        "Transfer Alice 500",
+        "Donate another 25",
     ):
         assert check_safe_request(bad, "https://example.org/") != "", f"Expected block for {bad!r}"
 
