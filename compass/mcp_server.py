@@ -23,6 +23,30 @@ from atlas.compass.memory_store import MemoryStore
 from compass.store import CompassStore, default_db_path
 
 
+INSTRUCTIONS = """Compass remembers HOW to look something up on a website, never the answer.
+Use it for any read-only lookup on a public site.
+
+1. Call find_skill(site, intent) first. If a returned skill fits, call run_skill with its inputs.
+   The answer is read from the live page with evidence. If it says unsure, continue at step 2.
+2. Otherwise session_open the page and read `text`. Prefer direct URLs. On a long page use
+   page_read(session_id, find="phrase").
+3. After you have the answer, call save_skill once so the next lookup on this site is one call.
+   Put everything that changes between tasks in {{slots}}. Then call run_skill with the same inputs:
+   it must return the answer you found. If it does not, fix the steps and save again with skill_id.
+"""
+
+STEPS_HELP = (
+    "Ordered steps. First a goto, last a read. Ops: "
+    "{op:'goto',url}, {op:'click',role,name}, {op:'type',role,name,text}, {op:'select',role,name,option}, "
+    "{op:'wait',text}, {op:'read_match',pattern} (Python regex on the page text; capture group 1 is the answer), "
+    "{op:'read_text',role,name} (text of one element), {op:'count',selector}. "
+    "Use {{slot}} in any url, name, text or pattern. Example: "
+    "[{op:'goto',url:'https://pypi.org/project/{{package}}/'},"
+    "{op:'read_match',pattern:'pip install [^\\n]+\\s+([0-9][^ \\n]*)'}]. "
+    "Never put the answer itself in a step."
+)
+
+
 def _default_mcp_memory_path(db_path: Path) -> Path:
     return db_path.with_name(f"{db_path.stem}-mcp.sqlite")
 
@@ -38,11 +62,11 @@ def build_mcp(
     try:
         from mcp.server.mcpserver import MCPServer
 
-        mcp = MCPServer("Compass")
+        mcp = MCPServer("Compass", instructions=INSTRUCTIONS)
     except ImportError:
         from mcp.server.fastmcp import FastMCP  # type: ignore[import-not-found]
 
-        mcp = FastMCP("Compass")
+        mcp = FastMCP("Compass", instructions=INSTRUCTIONS)
 
     def _safe(fn, *args, **kwargs) -> dict[str, Any]:
         try:
@@ -52,13 +76,16 @@ def build_mcp(
 
     @mcp.tool(structured_output=True)
     def session_open(url: Annotated[str, Field(description="Public HTTP(S) URL to open in a browser session")]) -> dict[str, Any]:
-        """Open a public read-only page and return a compact view with clickable element refs."""
+        """Open a public page. Returns its visible `text` plus a `view` of clickable refs. Call find_skill first."""
         return _safe(connector.session_open, url)
 
     @mcp.tool(structured_output=True)
-    def page_read(session_id: Annotated[str, Field(description="Active session_id from session_open")]) -> dict[str, Any]:
-        """Read the current live state of an open browser session."""
-        return _safe(connector.page_read, session_id)
+    def page_read(
+        session_id: Annotated[str, Field(description="Active session_id from session_open")],
+        find: Annotated[str, Field(description="Optional phrase: return only the text around it (for long pages)")] = "",
+    ) -> dict[str, Any]:
+        """Re-read the open page: visible `text` plus a `view` of clickable refs."""
+        return _safe(connector.page_read, session_id, find)
 
     @mcp.tool(structured_output=True)
     def page_act(
@@ -77,19 +104,22 @@ def build_mcp(
         session_id: Annotated[str, Field(description="Active session_id on the target site")],
         name: Annotated[str, Field(description="Short skill name")],
         intent: Annotated[str, Field(description="What this skill looks up (never store answers)")],
-        inputs: Annotated[list[dict[str, Any]], Field(description="Parameter slot definitions")],
-        steps: Annotated[list[dict[str, Any]], Field(description="Replayable step list using {{slot}} templates")],
+        inputs: Annotated[list[dict[str, Any]], Field(description="One {name: 'slot'} per {{slot}} used in the steps")],
+        steps: Annotated[list[dict[str, Any]], Field(description=STEPS_HELP)],
         skill_id: Annotated[str, Field(description="Optional existing skill_id to version")] = "",
     ) -> dict[str, Any]:
-        """Save a reusable, versioned site skill to local SQLite memory (stores steps/slots, never answers)."""
-        return _safe(connector.save_skill, session_id, name, intent, inputs, steps, skill_id=skill_id)
+        """Save how you just found an answer, so the next lookup on this site is one run_skill call. Never store the answer."""
+        return _safe(
+            connector.save_skill, session_id=session_id, name=name, intent=intent,
+            inputs=inputs, steps=steps, skill_id=skill_id,
+        )
 
     @mcp.tool(structured_output=True)
     def find_skill(
         site: Annotated[str, Field(description="Site hostname, e.g. rubygems.org")],
         intent: Annotated[str, Field(description="Task or lookup intent to match")],
     ) -> dict[str, Any]:
-        """Find saved reusable skills for a site ranked by relevance."""
+        """Call this FIRST for any website lookup: returns saved skills for the site, with their inputs."""
         return _safe(connector.find_skill, site, intent)
 
     @mcp.tool(structured_output=True)
@@ -121,8 +151,8 @@ def build_mcp(
 
     @mcp.tool(structured_output=True)
     def compass_stats() -> dict[str, Any]:
-        """Return Compass local reuse hits, learned skills count, and estimated time & cost saved."""
-        return {"ok": True, **store.stats()}
+        """Skills saved and replayed through this MCP server (`mcp`), plus Python/CLI engine stats."""
+        return {"ok": True, "mcp": connector.store.counts(), **store.stats()}
 
     if enable_llm:
         @mcp.tool(structured_output=True)

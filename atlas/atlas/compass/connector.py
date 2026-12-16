@@ -21,12 +21,18 @@ from .safety import external_commit_intent, validate_start_url
 
 VIEW_CAP = 6000
 TEXT_CAP = 20000
+# Page text sent to the client. The refs list alone hides most answers (a version in a <span>).
+READ_CAP = 4000
+NO_BROWSER = (
+    "Compass found no browser. Install Chrome, or run: "
+    "uvx playwright install chromium (pip installs: playwright install chromium)"
+)
 NAME_CAP = 80
 MAX_NODES = 40
 _SLOT = re.compile(r"\{\{([A-Za-z][A-Za-z0-9_]*)\}\}")
 _SELECTOR = re.compile(r"^[A-Za-z0-9_#.\[\]=\"'\-\s,>*:+()]+$")
-# A group that itself contains a quantifier, then is quantified again: (a+)+ and the like.
-_NESTED_QUANTIFIER = re.compile(r"\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)(?:[+*?]|\{)")
+# A group that itself contains a quantifier, then repeats: (a+)+ and the like. (a+)? runs at most once, so it is fine.
+_NESTED_QUANTIFIER = re.compile(r"\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)(?:[+*]|\{)")
 _SIDE = re.compile(
     r"\b(buy|purchase|checkout|check out|place order|pay now|add to cart|add to bag|add to basket|"
     r"book now|complete purchase|confirm booking|confirm payment|proceed to (?:payment|checkout)|"
@@ -164,7 +170,17 @@ class PlaywrightPort:
         from playwright.sync_api import sync_playwright
 
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True)
+            browser = None
+            for channel in (None, "chrome", "msedge"):  # bundled Chromium, else an installed browser
+                try:
+                    browser = pw.chromium.launch(headless=True, channel=channel)
+                    break
+                except Exception:  # noqa: BLE001 - try the next browser, report below
+                    continue
+            if browser is None:
+                while (item := self._jobs.get()) is not None:
+                    item[1].set_exception(RuntimeError(NO_BROWSER))
+                return
             pages: dict[str, Any] = {}
             touched: dict[str, float] = {}
             while True:
@@ -358,9 +374,9 @@ class Connector:
         except Exception as exc:  # noqa: BLE001 - tool result, not a crash
             return {"ok": False, "error": _short(exc)}
 
-    def page_read(self, session_id: str) -> dict[str, Any]:
+    def page_read(self, session_id: str, find: str = "") -> dict[str, Any]:
         try:
-            return self._view(session_id, record_map=True)
+            return self._view(session_id, record_map=True, find=find)
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "error": _short(exc)}
 
@@ -423,6 +439,14 @@ class Connector:
         for step in steps:
             if not isinstance(step, dict) or step.get("op") not in {"goto", "click", "type", "select", "wait", "count", "read_text", "read_match"}:
                 return {"ok": False, "error": "a step op is not allowed"}
+            if step["op"] == "read_match":
+                try:
+                    compile_step_pattern(_SLOT.sub("x", str(step.get("pattern") or "")))
+                except (ValueError, re.error) as exc:
+                    return {"ok": False, "error": (
+                        f"read_match pattern rejected ({_short(exc)}). It must be a valid Python regex of 1-200 characters "
+                        "with no repeated group that contains + or *, such as (a+)+"
+                    )}
             prepared.append({key: step[key] for key in step if key in {"op", "url", "role", "name", "text", "option", "selector", "nth", "pattern"}})
         page_hash = content_hash(snap.get("text") or "")
         saved = self.store.save_skill(
@@ -581,7 +605,7 @@ class Connector:
             "evidence": {"url": url, "excerpt": excerpt},
         }
 
-    def _view(self, session_id: str, *, record_map: bool) -> dict[str, Any]:
+    def _view(self, session_id: str, *, record_map: bool, find: str = "") -> dict[str, Any]:
         snap = self.pages.snapshot(session_id)
         view, refs = format_view(snap["url"], snap.get("title") or "", snap.get("nodes") or [])
         with self._lock:
@@ -600,7 +624,12 @@ class Connector:
                 content_hash=content_hash(text[:2000]),
                 provenance=provenance(session_id),
             )
-        return {"ok": True, "session_id": session_id, "url": snap["url"], "view": view}
+        page_text = snap.get("text") or ""
+        return {
+            "ok": True, "session_id": session_id, "url": snap["url"], "view": view,
+            "text": _around(page_text, find) if find.strip() else page_text[:READ_CAP],
+            "text_truncated": len(page_text) > READ_CAP,
+        }
 
     def _ref(self, session_id: str, ref: str) -> dict[str, Any] | None:
         with self._lock:
@@ -653,6 +682,20 @@ def _excerpt(page_text: str, answer: str) -> str:
             start = max(0, at - 80)
             return hay[start:start + 240]
     return hay[:240]
+
+
+def _around(page_text: str, phrase: str, *, limit: int = 5) -> str:
+    """Up to `limit` excerpts of the live page around a phrase, for pages longer than READ_CAP."""
+    parts: list[str] = []
+    end = 0
+    for hit in re.finditer(re.escape(phrase.strip()), page_text, re.IGNORECASE):
+        if hit.start() < end:
+            continue
+        end = hit.end() + 300
+        parts.append(page_text[max(0, hit.start() - 150):end].strip())
+        if len(parts) == limit:
+            break
+    return "\n...\n".join(parts) or f"{phrase!r} is not in the page text"
 
 
 def _short(exc: BaseException) -> str:

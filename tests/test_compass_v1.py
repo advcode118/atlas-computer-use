@@ -1129,3 +1129,65 @@ def test_opus_round4_popup_and_safety(tmp_path: Path):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_mcp_client_can_learn_then_replay_through_the_tools(tmp_path: Path):
+    """v1.0.0 failed every save_skill call and never showed page text; go through the real tool layer."""
+    import asyncio
+
+    from atlas.compass.connector import Connector
+    from atlas.compass.memory_store import MemoryStore
+
+    class _Port:
+        pages = {"https://example.com/p/ring": "ring\nCurrent version 1.15.6", "https://example.com/p/hiccup": "hiccup\nCurrent version 2.0.0"}
+
+        def __init__(self):
+            self.url = ""
+
+        def open(self, url: str):
+            self.url = url
+            return "sess-1"
+
+        goto = lambda self, sid, url: setattr(self, "url", url)  # noqa: E731
+
+        def snapshot(self, sid: str):
+            return {"url": self.url, "title": "Pkg", "text": self.pages[self.url], "nodes": []}
+
+        def sweep(self, ttl_s: float):
+            return []
+
+        def close(self, sid: str):
+            pass
+
+    store = CompassStore(tmp_path / "c.db")
+    mcp = build_mcp(Connector(MemoryStore(tmp_path / "m.db"), _Port()), store)  # type: ignore[arg-type]
+
+    def call(tool: str, **args):
+        out = asyncio.run(mcp.call_tool(tool, args))
+        body = getattr(out, "structured_content", None) or (out[1] if isinstance(out, tuple) else None)
+        return body if body is not None else json.loads(out.content[0].text)
+
+    try:
+        assert "find_skill" in (mcp.instructions or "")
+        opened = call("session_open", url="https://example.com/p/ring")
+        assert "1.15.6" in opened["text"]
+        assert "1.15.6" in call("page_read", session_id="sess-1", find="current version")["text"]
+        saved = call(
+            "save_skill", session_id="sess-1", name="version", intent="current version of a package",
+            inputs=[{"name": "package"}],
+            steps=[{"op": "goto", "url": "https://example.com/p/{{package}}"},
+                   {"op": "read_match", "pattern": r"Current version (\S+)"}],
+        )
+        assert saved["ok"], saved
+        bad = call(
+            "save_skill", session_id="sess-1", name="bad", intent="x", inputs=[],
+            steps=[{"op": "goto", "url": "https://example.com/p/ring"}, {"op": "read_match", "pattern": r"(\d+)+$"}],
+        )
+        assert not bad["ok"] and "pattern rejected" in bad["error"]
+        found = call("find_skill", site="example.com", intent="version of hiccup")["skills"]
+        assert found and found[0]["skill_id"] == saved["skill_id"]
+        replay = call("run_skill", skill_id=saved["skill_id"], inputs={"package": "hiccup"})
+        assert replay["status"] == "answer" and replay["answer"] == "2.0.0", replay
+        assert call("compass_stats")["mcp"] == {"skills": 1, "replays": 1, "unsure": 0}
+    finally:
+        store.close()

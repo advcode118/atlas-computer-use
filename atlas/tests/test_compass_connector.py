@@ -350,15 +350,21 @@ def test_a_nested_quantifier_is_refused_and_a_page_pattern_is_kept():
 
 
 def test_a_nested_pattern_does_not_run_on_the_page(tmp_path):
-    connector, pages, _store = _connector(tmp_path)
+    connector, pages, store = _connector(tmp_path)
     opened = connector.session_open("https://quotes.toscrape.com/")
     pages.pages[opened["session_id"]]["text"] = "a" * 10000
-    saved = connector.save_skill(
-        session_id=opened["session_id"], name="nested", intent="match a run of letters",
-        inputs=[], steps=[
-            {"op": "goto", "url": "https://quotes.toscrape.com/"},
-            {"op": "read_match", "pattern": "(a+)+b"},
-        ],
+    steps = [
+        {"op": "goto", "url": "https://quotes.toscrape.com/"},
+        {"op": "read_match", "pattern": "(a+)+b"},
+    ]
+    refused = connector.save_skill(
+        session_id=opened["session_id"], name="nested", intent="match a run of letters", inputs=[], steps=steps,
+    )
+    assert refused["ok"] is False and "pattern rejected" in refused["error"]
+    # A skill saved before the save-time check existed is still refused when it runs.
+    saved = store.save_skill(
+        site="quotes.toscrape.com", name="nested", intent="match a run of letters", inputs=[], steps=steps,
+        check={}, provenance={}, content_hash="x",
     )
     result = connector.run_skill(saved["skill_id"], {})
     assert result["status"] == "unsure"
