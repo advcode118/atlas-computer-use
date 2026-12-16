@@ -11,7 +11,19 @@ There are two ways to use it:
 | **MCP server** | No API key. Your agent does the thinking. | Claude Code, Cursor, Codex, VS Code, Claude Desktop, Antigravity, Devin and other MCP clients |
 | **Python package** | An OpenAI key | Your own scripts, the command line, or as a replacement for Browser Use's `Agent` |
 
-<!-- RESULTS -->
+## Results
+
+400 paired lookups on 20 websites Compass hadn't been tuned on, against Browser Use 1.0.12 with the same model. One pair is left out because the right answer couldn't be fetched (Compass ran out of time on it, Browser Use answered).
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right answers | 397 of 399 | 397 of 399 |
+| Average time on a saved route (268 lookups) | 2.3s | 11.3s |
+| Average time learning a route (131 lookups) | 23.8s | 10.9s |
+| Average time, everything | 9.4s | 11.2s |
+| Cost, everything | $3.30 | $4.37 |
+
+After the first question on each site, Compass was 1.4 times faster on average. That missed the target of 3 we set beforehand. It pays off when you come back to a site with similar questions. These numbers are for the Python version. [Tasks, rules and every result](benchmarks/blind_v3).
 
 ## Add it to your agent
 

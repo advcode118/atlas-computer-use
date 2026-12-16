@@ -161,15 +161,6 @@ def build(path: Path) -> dict:
     def right(xs, arm):
         return sum(x[arm]["grade"] == "correct" for x in xs)
 
-    def usd(v: float) -> str:
-        return f"${v:.2f}" if v >= 0.005 else f"${v:.3f}"
-
-    def tr(name, xs):
-        cells = [("Lookups", len(xs)), ("Compass right", right(xs, 1)), ("Browser Use right", right(xs, 2)),
-                 ("Compass average", f"{mean(secs(xs, 1)):.1f}s"), ("Browser Use average", f"{mean(secs(xs, 2)):.1f}s"),
-                 ("Compass cost", usd(sum(x[1]["usd"] for x in xs))), ("Browser Use cost", usd(sum(x[2]["usd"] for x in xs)))]
-        return f"<tr><td>{name}</td>" + "".join(f'<td data-l="{k}">{v}</td>' for k, v in cells) + "</tr>"
-
     def label(t):
         return f"{t['site_host']}: {t['oracle']['field'].replace('_', ' ')} of {t['oracle']['key']}"
 
@@ -216,8 +207,7 @@ def build(path: Path) -> dict:
         + line("Cost of 100 lookups, everything", per100(rows, 1), per100(rows, 2), money))
     facts["reuse_mean"] = [mean(secs(reused, 1)), mean(secs(reused, 2))]
     facts["counts"] = [len(reused), len(rows), len(learned)]
-    return {"facts": facts, "groups": groups, "max": min(120, int(longest // 15 + 1) * 15),
-            "rows": tr("Followed a saved route", reused) + tr("Learned a new route", learned) + tr("Everything", rows)}
+    return {"facts": facts, "groups": groups, "max": min(120, int(longest // 15 + 1) * 15)}
 
 
 def curly(page: str) -> str:
@@ -247,7 +237,7 @@ def main() -> None:
         "{1}={0}".format(*p.strip().split(" as ")) for p in m.group(1).split(",")) + ";", pretext)
     med = f["med"]
     fill = {
-        "TABS": "".join(tabs), "PANELS": "".join(panels), "CLAUDE_CMD": e(CLAUDE), "ROWS": b["rows"],
+        "TABS": "".join(tabs), "PANELS": "".join(panels), "CLAUDE_CMD": e(CLAUDE),
         "FAQ": "".join(f"<details><summary>{q}</summary><div><p>{a}</p></div></details>" for q, a in FAQ),
         "FAQ_LD": json.dumps(ld).replace("</", "<\\/"),
         "BU_MED": f"{med['bu']:.1f}", "REUSE_MED": f"{med['reuse']:.1f}", "LEARN_MED": f"{med['learn']:.1f}",
@@ -255,21 +245,21 @@ def main() -> None:
         "REUSE_MEAN": f"{f['reuse_mean'][0]:.1f}", "REUSE_BU_MEAN": f"{f['reuse_mean'][1]:.1f}",
         "ALL_MEAN": f"{f['overall_mean'][0]:.1f}", "ALL_BU_MEAN": f"{f['overall_mean'][1]:.1f}",
         **{k: str(v) for k, v in zip(("N_REUSE", "N_ALL", "N_LEARN"), f["counts"])},
+        "LATER_X": f"{f['later_mean'][1] / f['later_mean'][0]:.1f}",
         "LEARN_USD": f"${f['learn_usd']:.2f}",
         "PLOT_ALT": f"Time per lookup. Following a saved route: typically {med['reuse']:.1f} seconds. Browser Use: {med['bu']:.1f}. Learning a route: {med['learn']:.1f}.",
         "DATA": json.dumps({"med": {k: round(v, 1) for k, v in med.items()}, "groups": b["groups"], "max": b["max"]}, separators=(",", ":")).replace("</", "<\\/"),
         "PRETEXT": pretext, **copy, "REPO": REPO, "REF": REF, "VERSION": VERSION,
     }
     (WEB / "dist").mkdir(exist_ok=True)
-    for src_html, dest in (("template.html", "index.html"), ("template-v2.html", "v2.html")):
-        out = (WEB / src_html).read_text(encoding="utf-8")
-        for _ in range(2):  # copy may itself contain placeholders
-            for k, v in fill.items():
-                out = out.replace("{{" + k + "}}", v)
-        left = re.findall(r"\{\{[A-Z_]+\}\}", out)
-        if left:
-            raise SystemExit(f"unfilled placeholders: {left}")
-        (WEB / "dist" / dest).write_text(curly(out), encoding="utf-8", newline="\n")
+    out = (WEB / "template.html").read_text(encoding="utf-8")
+    for _ in range(2):  # copy may itself contain placeholders
+        for k, v in fill.items():
+            out = out.replace("{{" + k + "}}", v)
+    left = re.findall(r"\{\{[A-Z_]+\}\}", out)
+    if left:
+        raise SystemExit(f"unfilled placeholders: {left}")
+    (WEB / "dist" / "index.html").write_text(curly(out), encoding="utf-8", newline="\n")
     print(json.dumps(f, indent=1, ensure_ascii=False))
     print(f"built {WEB / 'dist'} from {src.name}")
 
