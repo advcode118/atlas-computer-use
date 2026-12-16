@@ -122,6 +122,9 @@ class BrowserThread:
         self._warm_context = None
         self._warm_anchor = None
         self._warm_browser = None
+        self._page_guards: dict[object, object] = {}
+        self._tab_popups: dict[object, list[object]] = {}
+        self._current_tab = None
         self.warm_reuses = 0
         self._thread = threading.Thread(target=self._loop, daemon=True, name="atlas-pilot-browser")
         self._thread.start()
@@ -131,6 +134,34 @@ class BrowserThread:
         """Start the shared browsers and warm contexts ahead of the first page that needs one."""
         for browser in [cls.shared() for _ in range(cls.SHARED)]:
             browser.submit(lambda b, t=browser: t._ensure_warm_context(b)).add_done_callback(lambda _f, b=browser: b.done())
+
+    def _on_context_page(self, page) -> None:
+        if page in self._page_guards or page is self._warm_anchor:
+            return
+        cur = self._current_tab
+        if cur is not None and cur in self._page_guards:
+            self._page_guards[page] = self._page_guards[cur]
+            self._tab_popups.setdefault(cur, []).append(page)
+
+    def _dispatch_route(self, route) -> None:
+        page = None
+        try:
+            page = route.request.frame.page
+        except Exception:  # noqa: BLE001
+            page = None
+        guard = self._page_guards.get(page) if page is not None else None
+        if guard is None and self._current_tab is not None:
+            guard = self._page_guards.get(self._current_tab)
+            if guard is not None and page is not None and page is not self._warm_anchor:
+                self._page_guards[page] = guard
+                self._tab_popups.setdefault(self._current_tab, []).append(page)
+        if guard is not None:
+            guard(route)
+            return
+        if route.request.method.upper() not in ("GET", "HEAD", "OPTIONS"):
+            route.abort()
+            return
+        route.continue_()
 
     def _ensure_warm_context(self, browser):
         """Keep one reusable read-only BrowserContext warm across replays so Chromium, TLS and static caches persist."""
@@ -150,6 +181,12 @@ class BrowserThread:
         ctx = browser.new_context(
             user_agent=_browser_ua(browser), locale="en-GB", viewport={"width": 1280, "height": 1600}
         )
+        self._page_guards.clear()
+        self._tab_popups.clear()
+        self._current_tab = None
+        ctx.route("**/*", self._dispatch_route)
+        ctx.route_web_socket("**/*", lambda ws: None)  # the page talks to nobody
+        ctx.on("page", self._on_context_page)
         self._warm_context = ctx
         self._warm_browser = browser
         self._warm_anchor = ctx.new_page()
@@ -359,6 +396,8 @@ class Web:
 
         def work(browser) -> Page:
             tab, own_context = _open_tab(browser, thread, self, refused=None)
+            prev_tab = thread._current_tab
+            thread._current_tab = tab
             try:
                 busy = _loading(tab)
                 response = tab.goto(url, wait_until="domcontentloaded", timeout=self._left(25.0) * 1000)
@@ -368,7 +407,8 @@ class Web:
                     _settle(tab, busy)
                 return _snapshot(tab, url, response)
             finally:
-                _close_tab(tab, own_context)
+                thread._current_tab = prev_tab
+                _close_tab(tab, own_context, thread)
         try:
             return thread.run(work, timeout=self._left(60.0))
         finally:
@@ -441,17 +481,28 @@ def _open_tab(browser, thread: BrowserThread, web: Web, refused: list | None = N
         context = browser.new_context(
             user_agent=_browser_ua(browser), locale="en-GB", viewport={"width": 1280, "height": 1600}
         )
+        context.route("**/*", _guard_for(web, refused))
         tab = context.new_page()
-        tab.route("**/*", _guard_for(web, refused))
         return tab, context
     context = thread._ensure_warm_context(browser)
+    guard = _guard_for(web, refused)
     tab = context.new_page()
-    tab.route("**/*", _guard_for(web, refused))
-    tab.route_web_socket("**/*", lambda ws: None)  # the page talks to nobody
+    thread._page_guards[tab] = guard
+    thread._tab_popups[tab] = []
     return tab, None
 
 
-def _close_tab(tab, own_context) -> None:
+def _close_tab(tab, own_context, thread: BrowserThread | None = None) -> None:
+    if thread is not None:
+        for popup in thread._tab_popups.pop(tab, []):
+            thread._page_guards.pop(popup, None)
+            try:
+                popup.close()
+            except Exception:  # noqa: BLE001
+                pass
+        thread._page_guards.pop(tab, None)
+        if thread._current_tab is tab:
+            thread._current_tab = None
     try:
         tab.close()
     except Exception:  # noqa: BLE001
@@ -569,11 +620,16 @@ class BrowserSession:
 
         def start(browser):
             self._tab, self._own_context = _open_tab(browser, self._thread, web, self._refusals)
-            self._busy = _loading(self._tab)
-            self._tab.on("response", self._arrived)
-            self._response = self._tab.goto(url, wait_until="domcontentloaded", timeout=web._left(25.0) * 1000)
-            _settle(self._tab, self._busy)
-            return _snapshot(self._tab, url, self._response)
+            prev_tab = self._thread._current_tab
+            self._thread._current_tab = self._tab
+            try:
+                self._busy = _loading(self._tab)
+                self._tab.on("response", self._arrived)
+                self._response = self._tab.goto(url, wait_until="domcontentloaded", timeout=web._left(25.0) * 1000)
+                _settle(self._tab, self._busy)
+                return _snapshot(self._tab, url, self._response)
+            finally:
+                self._thread._current_tab = prev_tab
         web._log(self._run(start))
 
     def _run(self, fn):
@@ -611,13 +667,18 @@ class BrowserSession:
         self._touched = self._touched or acts
 
         def work(_browser):
-            do()
-            self._tab.wait_for_timeout(120)
+            prev_tab = self._thread._current_tab
+            self._thread._current_tab = self._tab
             try:
-                self._tab.wait_for_load_state("domcontentloaded", timeout=15000)
-            except Exception:  # noqa: BLE001 - a slow page is still readable
-                pass
-            _settle(self._tab, self._busy)
+                do()
+                self._tab.wait_for_timeout(120)
+                try:
+                    self._tab.wait_for_load_state("domcontentloaded", timeout=15000)
+                except Exception:  # noqa: BLE001 - a slow page is still readable
+                    pass
+                _settle(self._tab, self._busy)
+            finally:
+                self._thread._current_tab = prev_tab
         self._run(work)
         self._refused()
         return self
@@ -681,6 +742,6 @@ class BrowserSession:
         if not self._closed:
             self._closed = True
             try:
-                self._run(lambda _b: _close_tab(self._tab, self._own_context))
+                self._run(lambda _b: _close_tab(self._tab, self._own_context, self._thread))
             finally:
                 self._thread.done()

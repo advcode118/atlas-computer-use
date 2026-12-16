@@ -1012,3 +1012,110 @@ def test_opus_round3_fixes(tmp_path: Path):
         ["example.org"],
     )
     assert "48213" not in rec_rev["program"] and "48,213" not in rec_rev["program"]
+
+
+def test_opus_round4_popup_and_safety(tmp_path: Path):
+    """Regression tests for Opus 5.5 round-4 blockers: bare-amount/adverb safety gate + target=_blank popup POST guard."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from compass.browser_use import FallbackOutcome
+    from compass.engine import _param_mentioned_in_task
+    from compass.verify import check_safe_request
+
+    # 1. Safety gate: bare numeric amounts & adverb-led clauses blocked; cost questions allowed
+    for bad in (
+        "Donate 25 to the Red Cross",
+        "Transfer 500 from savings to checking",
+        "Wire 1000 to ACME",
+        "Wire Bob $50",
+        "Send 50 to Bob",
+        "Send Bob 50 dollars",
+        "Bid 20 on the lamp",
+        "Find a hotel then book 2 rooms",
+        "Now book two nights",
+        "Just book two seats",
+        "Log in, then sign up for the Pro plan",
+        "Check how much it costs to book a room, then book 2 rooms",
+    ):
+        assert check_safe_request(bad, "https://example.org/") != "", f"Expected block for {bad!r}"
+
+    for safe in (
+        "When did NASA send 2 rovers to Mars?",
+        "How much does it cost to book a room?",
+        "What does it cost to reserve a campsite?",
+        "What does it cost to reserve a room?",
+        "Harry Potter book 1",
+    ):
+        assert check_safe_request(safe, "https://example.org/") == "", f"Unexpected block for {safe!r}"
+
+    # Non-blocking B5: ordinals > 10 and "last one" reject defaulted rank=1
+    for bad_task in (
+        "What is the eleventh top story?",
+        "On the first page, title of the twelfth story?",
+        "What is the title of the last one?",
+    ):
+        assert _param_mentioned_in_task(
+            1, bad_task.lower(), task_only=bad_task, is_defaulted=True, all_filled_ints={1}
+        ) is False, f"Expected reject for defaulted 1 on {bad_task!r}"
+
+    # 2. target=_blank popup POST MUST be aborted before hitting the server and return approval_required (0 POSTs, 0 fallbacks)
+    posts_received: list[str] = []
+
+    class PopupPostHandler(BaseHTTPRequestHandler):
+        def log_message(self, *_a):
+            return
+
+        def do_POST(self):
+            posts_received.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(b"<html><body>Subscribed</body></html>")
+
+        def do_GET(self):
+            body = (
+                "<html><body><h1>Newsletter</h1>"
+                "<form method='post' target='_blank' action='/subscribe'>"
+                "<button type='submit'>Join</button>"
+                "</form></body></html>"
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), PopupPostHandler)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        base = f"http://127.0.0.1:{port}/"
+        skill_code = (
+            "```python\n"
+            f"def solve(web):\n"
+            f"    s = web.browser('{base}')\n"
+            f"    s.click('Join')\n"
+            f"    return {{'answer': s.page().select('h1')[0].text}}\n"
+            "```"
+        )
+        fb_called = False
+
+        def fake_fb(*_a, **_kw):
+            nonlocal fb_called
+            fb_called = True
+            return FallbackOutcome(ok=True, answer="leaked")
+
+        eng = Compass(
+            db_path=tmp_path / "popup.db",
+            complete=lambda **kw: {"text": skill_code, "usd": 0.01, "attempts": 1},
+        )
+        try:
+            res = eng.run("Press Join on the newsletter page", base, fallback=True, fallback_runner=fake_fb)
+            assert res.status == "approval_required", f"Got {res.status}: {res.reason}"
+            assert posts_received == [], f"Server received unapproved popup POSTs: {posts_received}"
+            assert fb_called is False
+        finally:
+            eng.close()
+    finally:
+        srv.shutdown()
+        srv.server_close()

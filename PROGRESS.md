@@ -18,7 +18,8 @@ Integration branch: `compass/v1` (Draft PR [#291](https://github.com/advcode118/
 - [x] **M6: Independent adversarial review passes (Claude Opus 5.5) & hardening** — Fixed all Round 1 findings (C1–C4, H1–H9, M1–M5), all Round 2 merge-readiness blockers (Blockers 1–9 + polish), and all Round 3 final sign-off blockers:
   - Defaulted int rejection when task mentions competing numbers/ordinals (B5),
   - Clause-scoped booking/reserve/send/sign-up safety patterns blocking real actions without blocking read-only questions (`"Harry Potter book 1"`, `"sign up fee"`, `"NASA send 2 rovers"`),
-  - Separated interactive `web.refused` from passive `web.blocked` in `pageweb.py` / `progrun.py` / `engine.py` so background page POSTs & scroll feeds succeed while caught `NeedsApproval` still blocks Browser Use fallback (B6),
+  - Separated interactive `web.refused` from passive `web.blocked` in `pageweb.py` / `progrun.py` / `engine.py` and added a context-level route guard on the shared warm `BrowserContext` so background page POSTs & scroll feeds succeed while caught `NeedsApproval` and `<form target=_blank>` popup POSTs abort with 0 server POSTs and never reach Browser Use (B6),
+  - Bare-number payment & adverb-clause safety checks plus cost-question exemptions (`"How much does it cost to book a room?"`) and ordinals 11–20 / `"last"` checks,
   - Comma-formatted numbers, UTF-8 byte->char AST offsets, class docstrings, bare strings, `\f`/`\u2028`, and double-space scrubbing (B8).
   *(Transparency note: `blind_v2` 385/385 & 5.42× numbers were measured at `68b4e352` prior to the hardening passes.)*
 

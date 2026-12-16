@@ -31,7 +31,8 @@ _BLOCKED_URL_PATH = re.compile(
 )
 _CLAUSE_START = (
     r"(?:^|[.!?;,:\n]\s*|\b(?:please|can\s+you|could\s+you|would\s+you|"
-    r"go\s+ahead\s+and|help\s+me|want\s+to|like\s+to|need\s+to|to|and)\s+)"
+    r"go\s+ahead\s+and|help\s+me|want\s+to|like\s+to|need\s+to|"
+    r"and|then|now|just|first|next|also)\s+)"
 )
 _QTY = (
     r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
@@ -42,18 +43,21 @@ _BOOK_NOUN = (
     r"(?:flights?|hotels?|rooms?|tickets?|seats?|tables?|nights?|days?|stays?|"
     r"cars?|appointments?|spots?|places?|passes?)"
 )
+_CURR_WORDS = r"(?:dollars?|usd|gbp|eur|pounds?|euros?)"
+_AMOUNT = rf"(?:[$£€]\s*\d+(?:,\d{{3}})*(?:\.\d+)?|\d+(?:,\d{{3}})*(?:\.\d+)?(?:\s*{_CURR_WORDS}\b)?)"
 _EXTRA_COMMIT_PATTERNS = re.compile(
     rf"{_CLAUSE_START}(?:reserve|book)\s+(?:(?:me|us)\s+)?(?:{_QTY}\b|{_BOOK_NOUN}\b)"
     rf"|\bbook\s+(?:me|us)\s+(?:{_QTY}\b|{_BOOK_NOUN}\b)"
     rf"|\breserve\s+(?:(?:me|us)\s+)?(?:{_QTY}\s+)?(?:[a-z]+\s+){{0,2}}{_BOOK_NOUN}\b"
-    r"|\b(?:donate|transfer|wire)\s+(?:[$£€]\s*\d+|\d+\s*(?:dollars?|usd|gbp|eur|pounds?|euros?)|money|funds|now|to\b)"
-    r"|\bsend\s+(?:(?:[$£€]\s*\d+|\d+\s*(?:dollars?|usd|gbp|eur|pounds?|euros?)|money|funds)|\w+\s+[$£€]\s*\d+)"
-    r"|\b(?:place\s+a?\s*bid|bid\s+[$£€]\s*\d+)\b"
+    rf"|\b(?:donate|transfer|wire)\s+(?:(?:[a-z]+\s+)?{_AMOUNT}|money\b|funds\b|now\b|to\b)"
+    rf"|\bsend\s+(?:[$£€]\s*\d+|\d+(?:,\d{{3}})*(?:\.\d+)?\s*(?:{_CURR_WORDS}\b|to\b)|money\b|funds\b|\w+\s+(?:[$£€]\s*\d+|\d+(?:,\d{{3}})*(?:\.\d+)?\s*{_CURR_WORDS}\b))"
+    rf"|\b(?:place\s+a?\s*bid|bid\s+{_AMOUNT})\b"
     r"|\bsign\s+(?:me|us)\s+up\b"
     rf"|{_CLAUSE_START}sign\s+up\b"
     r"|\b(?:finish|complete|submit|confirm|finalize)\s+(?:the\s+|my\s+)?(?:purchase|checkout|order|booking|payment|reservation)(?:\s+flow)?\b",
     re.I,
 )
+_COST_QUESTION_PREFIX = re.compile(r"\b(?:cost|costs|price|fee|total|amount|budget)\b\W+(?:of|for|to)\W*$", re.I)
 
 _EMPTY_WORDS = frozenset({
     "", "none", "null", "n/a", "na", "unsure", "unknown", "cannot answer", "unable to determine",
@@ -149,8 +153,10 @@ def check_safe_request(task: str, start_url: str = "", *, commit_approved: bool 
     why = external_commit_intent(task or "")
     if why:
         return f"APPROVAL_REQUIRED: {why}"
-    m = _EXTRA_COMMIT_PATTERNS.search(task or "")
-    if m:
+    text = task or ""
+    for m in _EXTRA_COMMIT_PATTERNS.finditer(text):
+        if _COST_QUESTION_PREFIX.search(text[: m.start()]):
+            continue
         return f"APPROVAL_REQUIRED: task appears to request an irreversible action ({m.group(0)})"
     return ""
 

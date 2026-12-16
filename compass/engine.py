@@ -666,8 +666,19 @@ _INT_WORDS: dict[int, tuple[str, ...]] = {
     8: ("eighth", "8th", "eight"),
     9: ("ninth", "9th", "nine"),
     10: ("tenth", "10th", "ten"),
+    11: ("eleventh", "11th", "eleven"),
+    12: ("twelfth", "12th", "twelve"),
+    13: ("thirteenth", "13th", "thirteen"),
+    14: ("fourteenth", "14th", "fourteen"),
+    15: ("fifteenth", "15th", "fifteen"),
+    16: ("sixteenth", "16th", "sixteen"),
+    17: ("seventeenth", "17th", "seventeen"),
+    18: ("eighteenth", "18th", "eighteen"),
+    19: ("nineteenth", "19th", "nineteen"),
+    20: ("twentieth", "20th", "twenty"),
 }
 _WORD_TO_INT: dict[str, int] = {w: n for n, ws in _INT_WORDS.items() for w in ws}
+_COMPETING_POSITION_WORDS = ("last", "final", "bottom", "previous", "next")
 
 
 def _extract_task_ints(task_low: str) -> set[int]:
@@ -705,6 +716,8 @@ def _param_mentioned_in_task(
         if val in task_ints or _token_bounded_in(str(val), task_ctx) or f"#{val}" in task_ctx:
             return True
         if val == 1 and not other_ints and not task_ints:
+            if any(_token_bounded_in(w, t_low) for w in _COMPETING_POSITION_WORDS):
+                return False
             if _token_bounded_in("top", t_low) or _token_bounded_in("one", t_low):
                 return True
         return False
