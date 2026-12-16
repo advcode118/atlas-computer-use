@@ -196,6 +196,26 @@ def build(path: Path) -> dict:
         "learn_usd": mean([x[1]["usd"] for x in learned]), "reuse_usd": mean([x[1]["usd"] for x in reused]),
         "wrong": [(n, t["id"], r["answer"], r["expected"]) for n, t, r in wrong],
     }
+    def cell(v, best):
+        return f'<td class="best">{v}</td>' if best else f"<td>{v}</td>"
+
+    def line(name, c, b, show, low=True):
+        a, z = show(c), show(b)
+        return f'<tr><th scope="row">{name}</th>{cell(a, a != z and (c < b) == low)}{cell(z, a != z and (b < c) == low)}</tr>'
+
+    def per100(xs, arm):
+        return 100 * mean([x[arm]["usd"] for x in xs])
+
+    time, money = (lambda v: f"{v:.1f}s"), (lambda v: f"${v:.2f}")
+    facts["score"] = (
+        line("Right answers", right(rows, 1), right(rows, 2), lambda v: f"{v} of {len(rows)}", low=False)
+        + line("Average time on a saved route", mean(secs(reused, 1)), mean(secs(reused, 2)), time)
+        + line("Average time learning a route", mean(secs(learned, 1)), mean(secs(learned, 2)), time)
+        + line("Average time, everything", mean(secs(rows, 1)), mean(secs(rows, 2)), time)
+        + line("Cost of 100 lookups on saved routes", per100(reused, 1), per100(reused, 2), money)
+        + line("Cost of 100 lookups, everything", per100(rows, 1), per100(rows, 2), money))
+    facts["reuse_mean"] = [mean(secs(reused, 1)), mean(secs(reused, 2))]
+    facts["counts"] = [len(reused), len(rows), len(learned)]
     return {"facts": facts, "groups": groups, "max": min(120, int(longest // 15 + 1) * 15),
             "rows": tr("Followed a saved route", reused) + tr("Learned a new route", learned) + tr("Everything", rows)}
 
@@ -204,7 +224,8 @@ def curly(page: str) -> str:
     """Typographic quotes in prose only; code, scripts and attributes keep straight ones."""
     parts = re.split(r"(<(script|style|pre|code)\b.*?</\2>|<[^>]+>)", page, flags=re.S)
     for i in range(0, len(parts), 3):
-        parts[i] = re.sub(r'(^|[\s(])"', "\\1\u201c", parts[i].replace("'", "\u2019")).replace('"', "\u201d")
+        for straight, left, right in (('"', "\u201c", "\u201d"), ("'", "\u2018", "\u2019")):
+            parts[i] = re.sub(rf"(^|[\s(]){straight}", rf"\1{left}", parts[i]).replace(straight, right)
     return "".join(p for i, p in enumerate(parts) if p and i % 3 != 2)
 
 
@@ -230,23 +251,27 @@ def main() -> None:
         "FAQ": "".join(f"<details><summary>{q}</summary><div><p>{a}</p></div></details>" for q, a in FAQ),
         "FAQ_LD": json.dumps(ld).replace("</", "<\\/"),
         "BU_MED": f"{med['bu']:.1f}", "REUSE_MED": f"{med['reuse']:.1f}", "LEARN_MED": f"{med['learn']:.1f}",
+        "SCORE": f.pop("score"), "SPEEDUP": f"{f['reuse_speedup_mean']:.1f}", "SITES": str(f["sites"]),
+        "REUSE_MEAN": f"{f['reuse_mean'][0]:.1f}", "REUSE_BU_MEAN": f"{f['reuse_mean'][1]:.1f}",
+        "ALL_MEAN": f"{f['overall_mean'][0]:.1f}", "ALL_BU_MEAN": f"{f['overall_mean'][1]:.1f}",
+        **{k: str(v) for k, v in zip(("N_REUSE", "N_ALL", "N_LEARN"), f["counts"])},
         "LEARN_USD": f"${f['learn_usd']:.2f}",
         "PLOT_ALT": f"Time per lookup. Following a saved route: typically {med['reuse']:.1f} seconds. Browser Use: {med['bu']:.1f}. Learning a route: {med['learn']:.1f}.",
         "DATA": json.dumps({"med": {k: round(v, 1) for k, v in med.items()}, "groups": b["groups"], "max": b["max"]}, separators=(",", ":")).replace("</", "<\\/"),
         "PRETEXT": pretext, **copy, "REPO": REPO, "REF": REF, "VERSION": VERSION,
     }
-    out = (WEB / "template.html").read_text(encoding="utf-8")
-    for _ in range(2):  # copy may itself contain placeholders
-        for k, v in fill.items():
-            out = out.replace("{{" + k + "}}", v)
-    left = re.findall(r"\{\{[A-Z_]+\}\}", out)
-    if left:
-        raise SystemExit(f"unfilled placeholders: {left}")
-    out = curly(out)
     (WEB / "dist").mkdir(exist_ok=True)
-    (WEB / "dist" / "index.html").write_text(out, encoding="utf-8", newline="\n")
+    for src_html, dest in (("template.html", "index.html"), ("template-v2.html", "v2.html")):
+        out = (WEB / src_html).read_text(encoding="utf-8")
+        for _ in range(2):  # copy may itself contain placeholders
+            for k, v in fill.items():
+                out = out.replace("{{" + k + "}}", v)
+        left = re.findall(r"\{\{[A-Z_]+\}\}", out)
+        if left:
+            raise SystemExit(f"unfilled placeholders: {left}")
+        (WEB / "dist" / dest).write_text(curly(out), encoding="utf-8", newline="\n")
     print(json.dumps(f, indent=1, ensure_ascii=False))
-    print(f"built {WEB / 'dist' / 'index.html'} ({len(out) // 1024} KB) from {src.name}")
+    print(f"built {WEB / 'dist'} from {src.name}")
 
 
 if __name__ == "__main__":

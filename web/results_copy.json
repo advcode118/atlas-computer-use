@@ -1,1 +1,6 @@
-{"RESULT_H2": "DRAFT", "RESULT_P": "DRAFT", "METHOD": "DRAFT", "WRONG": "DRAFT"}
+{
+  "RESULT_H2": "{{SPEEDUP}} times faster once it knows the way",
+  "RESULT_P": "We gave Compass and Browser Use the same questions on {{SITES}} websites. On a saved route, Compass averaged {{REUSE_MEAN}}s against {{REUSE_BU_MEAN}}s. Learning a route is slower, so across everything they were close: {{ALL_MEAN}}s against {{ALL_BU_MEAN}}s.",
+  "METHOD": "We fixed the questions and the marking before the first run, on websites we hadn't used to tune Compass. Both used the same OpenAI model with a two-minute limit, and took turns going first. Compass started each site with nothing saved, and we ran the whole set twice.",
+  "WRONG": "Each got the same one question wrong both times. Compass read a development build of a Lua package instead of its latest release. Browser Use gave an early test version of a Clojure library instead of the stable one."
+}
