@@ -20,7 +20,7 @@ There are two ways to use it:
 2. Download Compass once. A slow first download can make an agent give up waiting.
 
    ```bash
-   uvx --from "compass-browser[mcp] @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.0.1/compass_browser-1.0.1-py3-none-any.whl" python -m compass.mcp_server --help
+   uvx --from "compass-browser[mcp]" compass-mcp --help
    ```
 
 3. Add it to your agent.
@@ -28,7 +28,7 @@ There are two ways to use it:
    **Claude Code**
 
    ```bash
-   claude mcp add compass --scope user -- uvx --from "compass-browser[mcp] @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.0.1/compass_browser-1.0.1-py3-none-any.whl" python -m compass.mcp_server
+   claude mcp add compass --scope user -- uvx --from "compass-browser[mcp]" compass-mcp
    ```
 
    **Cursor** (`~/.cursor/mcp.json`), **Claude Desktop** and most other clients. VS Code uses `"servers"` instead of `"mcpServers"`.
@@ -40,10 +40,8 @@ There are two ways to use it:
          "command": "uvx",
          "args": [
            "--from",
-           "compass-browser[mcp] @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.0.1/compass_browser-1.0.1-py3-none-any.whl",
-           "python",
-           "-m",
-           "compass.mcp_server"
+           "compass-browser[mcp]",
+           "compass-mcp"
          ]
        }
      }
@@ -55,7 +53,7 @@ There are two ways to use it:
    ```toml
    [mcp_servers.compass]
    command = "uvx"
-   args = ["--from", "compass-browser[mcp] @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.0.1/compass_browser-1.0.1-py3-none-any.whl", "python", "-m", "compass.mcp_server"]
+   args = ["--from", "compass-browser[mcp]", "compass-mcp"]
    startup_timeout_sec = 60
    ```
 
@@ -70,7 +68,7 @@ Compass uses its own Chromium, or Chrome or Edge if you have them. If you have n
 You need Python 3.11 or newer.
 
 ```bash
-pip install "compass-browser[all] @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.0.1/compass_browser-1.0.1-py3-none-any.whl"
+pip install "compass-browser[all]"
 playwright install chromium
 export OPENAI_API_KEY="your-key"   # PowerShell: $env:OPENAI_API_KEY="your-key"
 ```

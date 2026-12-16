@@ -18,11 +18,10 @@ BENCH = ROOT / "benchmarks" / "blind_v3"
 REPO = "https://github.com/advcode118/atlas-computer-use"
 VERSION = re.search(r'^version = "(.+)"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M).group(1)
 REF = f"v{VERSION}"
-WHEEL = f"{REPO}/releases/download/{REF}/compass_browser-{VERSION}-py3-none-any.whl"  # no Git needed, unlike git+https
-SPEC = f"compass-browser[mcp] @ {WHEEL}"
-RUN = f'uvx --from "{SPEC}" python -m compass.mcp_server'
+SPEC = "compass-browser[mcp]"
+RUN = f'uvx --from "{SPEC}" compass-mcp'
 CLAUDE = f"claude mcp add compass --scope user -- {RUN}"
-ARGS = ["--from", SPEC, "python", "-m", "compass.mcp_server"]
+ARGS = ["--from", SPEC, "compass-mcp"]
 e = html.escape
 
 
@@ -64,7 +63,7 @@ command = "uvx"
 args = {json.dumps(ARGS)}
 startup_timeout_sec = 60"""
 
-PIP = f'pip install "compass-browser[all] @ {WHEEL}"\nplaywright install chromium'
+PIP = 'pip install "compass-browser[all]"\nplaywright install chromium'
 KEY = step(
     "Set your OpenAI key. Learning a route costs about {{LEARN_USD}} in our test. Following one costs almost nothing.", OS,
     f'<div class="unix">{cmd("export OPENAI_API_KEY=your-key")}</div>',
