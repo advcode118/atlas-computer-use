@@ -14,7 +14,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff==0.17.5"]
-browser_use = ["browser-use==1.0.6"]
+browser_use = ["browser-use==1.0.12"]
 mcp = ["mcp>=2.0,<3.0", "uvicorn>=0.34,<1", "starlette>=0.40"]
 all = ["browser-use==1.0.12", "openai>=1.60", "mcp>=2.0,<3.0", "uvicorn>=0.34,<1", "starlette>=0.40"]
 
