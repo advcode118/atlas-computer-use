@@ -169,20 +169,22 @@ def test_cold_learn_zero_answer_storage_and_changing_page_exact_replay(tmp_path:
 
 def test_sibling_replay_and_entity_leak_rejection(tmp_path: Path, local_site):
     db = tmp_path / "compass.db"
+    route_calls = 0
 
     def fake_complete(*, tag: str, **kwargs: Any) -> dict[str, Any]:
+        nonlocal route_calls
         if tag == "compass_cold":
             return {"text": _good_item_skill(local_site.url, "apple"), "usd": 0.01, "attempts": 1}
         if tag == "compass_audit":
             return {"text": '{"verdict":"pass","reason":"ok"}', "json": {"verdict": "pass", "reason": "ok"}, "usd": 0.001, "attempts": 1}
         if tag == "compass_route":
-            # Pick the first skill from SQLite
+            route_calls += 1
             skills = eng.store.all_skills()
             decision = {
                 "decision": "replay",
                 "skill_id": skills[0]["skill_id"],
                 "confidence": "high",
-                "params": [{"name": "item", "value_json": '"banana"'}],
+                "params": [{"name": "item", "value_json": '"cherry"'}],
                 "key_map": [],
                 "format_rules": [],
                 "select_keys": [],
@@ -197,23 +199,53 @@ def test_sibling_replay_and_entity_leak_rejection(tmp_path: Path, local_site):
         r1 = eng.run("What is the price of apple?", local_site.url, fallback=False)
         assert r1.ok and r1.answer == "$1.50"
 
-        # Sibling task ("banana") hits router -> replays live -> $0.95
+        # Same-pattern sibling ("banana") hits zero-LLM template fast-path -> 0 model calls, $0!
         r2 = eng.run("What is the price of banana?", local_site.url, fallback=False)
         assert r2.ok
         assert r2.answer == "$0.95"
         assert r2.source == "sibling_replay"
         assert r2.reused is True
-        assert r2.model_calls == 1
+        assert r2.model_calls == 0
+        assert r2.usd == 0.0
+        assert route_calls == 0
 
-        # Verify stats recorded reuse hit!
+        # Reworded sibling ("cherry") uses 1-call LLM router -> 1 model call!
+        r3 = eng.run("How much does cherry cost on Fresh Market?", local_site.url, fallback=False)
+        assert r3.ok
+        assert r3.answer == "$4.20"
+        assert r3.source == "sibling_replay"
+        assert r3.reused is True
+        assert r3.model_calls == 1
+        assert route_calls == 1
+
+        # Verify stats recorded both reuse hits!
         st = eng.stats()
-        assert st["total_runs"] == 2
-        assert st["reuse_hits"] == 1
+        assert st["total_runs"] == 3
+        assert st["reuse_hits"] == 2
         assert st["skills_learned"] == 1
         formatted = compass.format_stats(st)
-        assert "1 reuse hits" in formatted
+        assert "2 reuse hits" in formatted
     finally:
         eng.close()
+
+
+def test_template_derivation_and_json_unwrap_edge_cases():
+    from compass.engine import _derive_task_template, _match_skill_template, _unwrap_single_answer
+
+    tpl = _derive_task_template(
+        "On peps.python.org, what is the exact title of PEP 8 (without the 'PEP 8 –' prefix)?",
+        {"pep": 8},
+    )
+    assert tpl
+    sk = {"has_params": True, "templates": [tpl], "example_params": {"pep": 8}}
+    assert _match_skill_template(
+        "On peps.python.org, what is the exact title of PEP 695 (without the 'PEP 695 –' prefix)?", sk
+    ) == {"pep": 695}
+    assert _match_skill_template("What is the author of PEP 695?", sk) is None
+
+    # Package names containing "Json" must NOT suppress unwrapping {'answer': ...}
+    assert _unwrap_single_answer({"answer": "13.0.4"}, task="Latest stable version of Newtonsoft.Json") == "13.0.4"
+    assert _unwrap_single_answer({"answer": "13.0.4"}, task="Return JSON with keys: answer") == {"answer": "13.0.4"}
 
 
 def test_hardcoded_sibling_entity_leak_is_rejected(tmp_path: Path, local_site):

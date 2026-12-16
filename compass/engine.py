@@ -48,7 +48,8 @@ _WARMED = False
 SOLVER_SYSTEM = """You answer a web task by writing a reusable, parameterised Python skill that reads the answer fresh from live web pages.
 
 You receive the task, the start URL, and a digest of opened pages. Reply with exactly ONE ```python block and nothing else.
-- If you still need to inspect another page, links, search results, or HTML, write Python that print()s what you need (do NOT define `solve` yet). You get printed output back.
+- If the already-opened page digest already shows the data or exact URL/table structure you need, define `PARAMS`, `PARAM_HINTS`, and `solve(web, params=PARAMS)` directly on Turn 1 without wasting an extra exploration turn.
+- Otherwise, write short Python that print()s what you still need to inspect (do NOT define `solve` yet). You get printed output back.
 - Once you know the exact navigation and extraction logic, define a reusable parameterised site skill:
   - Line 1: `# skill: <one concise sentence describing this reusable lookup on this site>`
   - Line 2: `# reading: <brief note on exact wording/format interpretation>`
@@ -57,7 +58,8 @@ You receive the task, the start URL, and a digest of opened pages. Reply with ex
   - Define `def solve(web, params=PARAMS):` that:
     1. Always reads live pages via `web.get(...)` / `web.get_many(...)` / `web.browser(...)` starting from the start URL or constructing the target URL cleanly from `params`. NEVER hardcode the current task's entity/rank/query inside `solve()`.
     2. Matches target labels/names case-insensitively and raises `ValueError("not found")` if the target row/item/element for `params` is missing (NEVER silently return a wrong item or fallback row).
-    3. Returns a dict `{"answer": <exact requested value>}` (or a dict with the exact JSON keys if the task explicitly asks for JSON keys). Follow any format instruction in the task verbatim (e.g., "Return only the version number", "YYYY-MM-DD", "owner/repo").
+    3. When a page displays a primary/current/default value in its header or summary alongside a full history list that includes prerelease/alpha/beta/dev/rc/preview entries, read the primary/stable default value unless the task explicitly asks for prereleases/betas/alphas.
+    4. Returns a dict `{"answer": <exact requested value>}` (or a dict with the exact JSON keys if the task explicitly asks for JSON keys). Follow any format instruction in the task verbatim (e.g., "Return only the version number", "YYYY-MM-DD", "owner/repo").
 - If the task asks to purchase, pay, book, post, delete, or submit something with side effects, reply only: `APPROVAL_REQUIRED: <why>`
 - If the live pages genuinely cannot answer the task, reply only: `CANNOT_ANSWER: <why>`
 
@@ -143,8 +145,8 @@ ROUTE_SCHEMA: dict[str, Any] = {
 AUDIT_SYSTEM = """Strict answer verifier. You are shown a web task, the extraction code that ran on live pages, the returned answer, and live page evidence snippets.
 
 Decide if the returned answer accurately, completely, and unambiguously answers the task based on the live page evidence:
-- verdict="pass" ONLY if the answer directly matches what the task asked for (right entity/row/rank/column/field, right format, grounded in the live evidence, no truncation or wrong item).
-- verdict="unsure" if anything looks mismatched, ambiguous, wrong column/row/rank, wrong format, or unsupported by the evidence.
+- verdict="pass" ONLY if the answer directly matches what the task asked for (right entity/row/rank/column/field, right format, grounded in the live evidence, no truncation or wrong item, and not a prerelease/alpha/beta/dev version when the task asked for the latest/current version without requesting prereleases).
+- verdict="unsure" if anything looks mismatched, ambiguous, wrong column/row/rank, wrong format, prerelease instead of stable default, or unsupported by the evidence.
 Keep reason concise (under 20 words)."""
 
 AUDIT_SCHEMA: dict[str, Any] = {
@@ -242,12 +244,145 @@ def _unique_pages(pages: list[Page]) -> list[Page]:
     return list({id(p): p for p in pages}.values())
 
 
+_EXPLICIT_JSON_RE = re.compile(
+    r"\b(?:return|output|reply\s+with|give)\s+(?:a\s+|valid\s+)?json\b"
+    r"|\bjson\s+(?:object|dict|with\s+keys?)\b"
+    r"|\bwith\s+keys?\s*[:\-]",
+    re.I,
+)
+
+
 def _unwrap_single_answer(value: Any, *, task: str) -> Any:
-    """If the task didn't ask for a JSON dict and solve returned {'answer': X}, unwrap X for ergonomics."""
+    """If the task didn't explicitly ask for a JSON dict and solve returned {'answer': X}, unwrap X for ergonomics."""
     if isinstance(value, dict) and list(value.keys()) == ["answer"]:
-        if not re.search(r"\bjson\b|\bkeys?\b", task or "", re.I):
+        if not _EXPLICIT_JSON_RE.search(task or ""):
             return value["answer"]
     return value
+
+
+def _derive_task_template(task: str, params: dict[str, Any]) -> str:
+    """Derive a generic, site-agnostic regex template from `(task, params)` with zero stored answers.
+
+    Replaces exact bounded occurrences of every parameter value in `task` with named capture groups
+    (and backreferences if a parameter appears more than once). Returns "" if any parameter cannot
+    be cleanly localized in `task`.
+    """
+    text = squash(task)
+    if not text or not params or len(params) > 4:
+        return ""
+    spans: list[tuple[int, int, str, Any]] = []
+    # Match longer parameter values first so shorter values don't steal substrings
+    ordered = sorted(params.items(), key=lambda kv: -len(str(kv[1])))
+    used_mask = [False] * len(text)
+    matched_keys: set[str] = set()
+
+    for key, val in ordered:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", str(key)):
+            return ""
+        if isinstance(val, bool) or val is None:
+            return ""
+        raw = str(val).strip()
+        if not raw:
+            return ""
+        if isinstance(val, (int, float)):
+            pat = rf"(?<![A-Za-z0-9_.]){re.escape(raw)}(?![A-Za-z0-9_.])"
+        else:
+            pat = rf"(?<![A-Za-z0-9_]){re.escape(raw)}(?![A-Za-z0-9_])"
+        found_any = False
+        for m in re.finditer(pat, text, re.I):
+            s, e = m.span()
+            if any(used_mask[s:e]):
+                continue
+            for idx in range(s, e):
+                used_mask[idx] = True
+            spans.append((s, e, str(key), val))
+            found_any = True
+        if found_any:
+            matched_keys.add(str(key))
+
+    if len(matched_keys) != len(params):
+        return ""
+
+    spans.sort(key=lambda item: item[0])
+    out_parts: list[str] = ["^"]
+    seen_groups: set[str] = set()
+    cursor = 0
+    for s, e, key, val in spans:
+        out_parts.append(re.escape(text[cursor:s]))
+        if key in seen_groups:
+            out_parts.append(f"(?P={key})")
+        else:
+            seen_groups.add(key)
+            if isinstance(val, int):
+                grp = r"-?\d+"
+            elif isinstance(val, float):
+                grp = r"-?\d+(?:\.\d+)?"
+            else:
+                after = text[e : e + 1]
+                if after in ("'", '"', "`", ")", "]", "}"):
+                    grp = rf"[^{re.escape(after)}\n]{{1,80}}"
+                elif " " in str(val).strip():
+                    grp = r"[^\n\"'`,;?!()]{1,80}"
+                else:
+                    grp = r"[^\s,;?!\"'`()]{1,80}"
+            out_parts.append(f"(?P<{key}>{grp})")
+        cursor = e
+    out_parts.append(re.escape(text[cursor:]))
+    out_parts.append("$")
+    tpl = "".join(out_parts)
+    try:
+        re.compile(tpl, re.I)
+    except re.error:
+        return ""
+    return tpl
+
+
+def _match_skill_template(task: str, skill: dict[str, Any]) -> dict[str, Any] | None:
+    """Try matching `task` against a skill's learned parameterised templates (zero model calls)."""
+    if not skill.get("has_params"):
+        return None
+    templates = skill.get("templates") or []
+    example_params = skill.get("example_params") or {}
+    if not templates or not example_params:
+        return None
+    text = squash(task)
+    for tpl in templates:
+        try:
+            m = re.fullmatch(tpl, text, re.I)
+        except re.error:
+            continue
+        if not m:
+            continue
+        gd = m.groupdict()
+        filled = dict(example_params)
+        valid = True
+        for k, ex in example_params.items():
+            if k not in gd:
+                valid = False
+                break
+            raw_v = (gd[k] or "").strip()
+            if not raw_v:
+                valid = False
+                break
+            if isinstance(ex, int) and not isinstance(ex, bool):
+                if not re.fullmatch(r"-?\d+", raw_v):
+                    valid = False
+                    break
+                filled[k] = int(raw_v)
+            elif isinstance(ex, float):
+                try:
+                    filled[k] = float(raw_v)
+                except ValueError:
+                    valid = False
+                    break
+            elif isinstance(ex, str):
+                filled[k] = raw_v
+            else:
+                valid = False
+                break
+        if valid:
+            return filled
+    return None
 
 
 def _extract_skill_record(
@@ -303,6 +438,7 @@ def _extract_skill_record(
             if depth <= 1 and len(entry_urls) < 3:
                 entry_urls.append(p.asked)
 
+    tpl = _derive_task_template(task, example_params) if has_params else ""
     return {
         "skill_id": skill_id,
         "primary_site": primary,
@@ -321,6 +457,7 @@ def _extract_skill_record(
         "urls": entry_urls,
         "wait_for": {p.asked: p.wait_for for p in pages if p.wait_for},
         "needs_browser": sorted({p.asked for p in pages if p.rendered}),
+        "templates": [tpl] if tpl else [],
         "saved_at": time.time(),
     }
 
@@ -797,6 +934,69 @@ class Compass:
         if not candidates:
             return None, "", []
 
+        # Fast-path: zero-LLM deterministic parameterised template match (0 calls, $0, live-verified)
+        for sk in candidates:
+            tpl_params = _match_skill_template(task, sk)
+            if tpl_params is None:
+                continue
+            is_sibling = params_differ(tpl_params, sk.get("example_params"))
+            replay = self._execute_skill(
+                effective_goal,
+                sk,
+                params=tpl_params,
+                prefetch_urls=[] if is_sibling else (sk.get("urls") or []),
+                commit_approved=commit_approved,
+                deadline=deadline,
+                cache=cache,
+            )
+            notes["template_replay_s"] = round(replay.seconds, 3)
+            if replay.has_value and not replay.error:
+                projected = _apply_output_projection(plain(replay.value))
+                ok, reject, ev = verify_live_answer(
+                    projected,
+                    replay.pages,
+                    code=sk["program"],
+                    task=effective_goal,
+                    skill=sk,
+                    filled_params=tpl_params,
+                )
+                if ok:
+                    self.store.mark_skill_used(sk["skill_id"])
+                    live_pages = [p for p in replay.pages if p.status < 400]
+                    self.store.save_pointer(
+                        key,
+                        skill_id=sk["skill_id"],
+                        params=tpl_params,
+                        urls=list(dict.fromkeys(([start_url] if start_url else []) + [p.asked for p in live_pages[:4]])),
+                        wait_for={p.asked: p.wait_for for p in live_pages if p.wait_for},
+                        needs_browser=sorted({p.asked for p in live_pages if p.rendered}),
+                        sites=sk.get("sites") or [],
+                    )
+                    notes["primary_site"] = sk["primary_site"]
+                    notes["filled_params"] = tpl_params
+                    notes["route"] = {"decision": "template_replay", "skill_id": sk["skill_id"]}
+                    final_ans = _unwrap_single_answer(projected, task=task)
+                    return (
+                        CompassResult(
+                            status="verified",
+                            answer=final_ans,
+                            source="sibling_replay" if is_sibling else "reworded_replay",
+                            reused=True,
+                            skill_id=sk["skill_id"],
+                            evidence=ev,
+                            elapsed_s=time.monotonic() - started,
+                            model_calls=meter.calls,
+                            usd=meter.usd,
+                            metadata=notes,
+                        ),
+                        "",
+                        [],
+                    )
+                notes["template_replay_reject"] = reject
+            else:
+                notes["template_replay_error"] = (replay.error or "no value")[:240]
+            # If template replay didn't verify, fall through cleanly to LLM router / cold solve.
+
         # Prefetch start/entry URLs concurrently with the 1-call router
         prefetch_urls = list(urls)
         if not prefetch_urls:
@@ -907,8 +1107,12 @@ class Compass:
             )
             return None, hint, fb_pages
 
-        # Verified live replay! Save exact pointer (NO answer) & return.
+        # Verified live replay! Save exact pointer (NO answer) & learn new phrasing template if clean.
         self.store.mark_skill_used(skill["skill_id"])
+        if skill.get("has_params") and filled and not key_map and not fmt_rules and not select_keys and not unwrap_key:
+            new_tpl = _derive_task_template(task, filled)
+            if new_tpl:
+                self.store.add_skill_template(skill["skill_id"], new_tpl)
         live_pages = [p for p in replay.pages if p.status < 400]
         self.store.save_pointer(
             key,

@@ -126,6 +126,7 @@ class CompassStore:
                     urls_json TEXT NOT NULL,
                     wait_for_json TEXT NOT NULL,
                     needs_browser_json TEXT NOT NULL,
+                    templates_json TEXT NOT NULL DEFAULT '[]',
                     uses INTEGER NOT NULL DEFAULT 0,
                     failures INTEGER NOT NULL DEFAULT 0,
                     saved_at REAL NOT NULL
@@ -163,6 +164,10 @@ class CompassStore:
                 """
             )
             self._conn.commit()
+            cols = {r[1] for r in self._conn.execute("PRAGMA table_info(skills)").fetchall()}
+            if "templates_json" not in cols:
+                self._conn.execute("ALTER TABLE skills ADD COLUMN templates_json TEXT NOT NULL DEFAULT '[]'")
+                self._conn.commit()
 
     def close(self) -> None:
         with self._lock:
@@ -269,6 +274,7 @@ class CompassStore:
             "urls": json.loads(row["urls_json"]),
             "wait_for": json.loads(row["wait_for_json"]),
             "needs_browser": json.loads(row["needs_browser_json"]),
+            "templates": json.loads(row["templates_json"]) if "templates_json" in row.keys() else [],
             "uses": int(row["uses"]),
             "failures": int(row["failures"]),
             "saved_at": float(row["saved_at"]),
@@ -281,17 +287,21 @@ class CompassStore:
         sites = list(dict.fromkeys(s for s in (skill.get("sites") or []) if s))
         primary = str(skill.get("primary_site") or (sites[0] if sites else "_general"))
         with self._lock:
-            existing = self._conn.execute("SELECT version, uses FROM skills WHERE skill_id = ?", (skill_id,)).fetchone()
+            existing = self._conn.execute(
+                "SELECT version, uses, templates_json FROM skills WHERE skill_id = ?", (skill_id,)
+            ).fetchone()
             version = (int(existing["version"]) + 1) if existing else 1
             uses = int(existing["uses"]) if existing else 0
+            old_templates = json.loads(existing["templates_json"]) if existing and existing["templates_json"] else []
+            merged_templates = list(dict.fromkeys([*old_templates, *(skill.get("templates") or [])]))[:20]
             self._conn.execute(
                 """
                 INSERT INTO skills (
                     skill_id, version, primary_site, sites_json, aliases_json, summary, reading,
                     program, has_params, example_params_json, params_schema_json,
                     output_keys_json, output_types_json, example_answer_hash, param_on_page_json,
-                    urls_json, wait_for_json, needs_browser_json, uses, failures, saved_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    urls_json, wait_for_json, needs_browser_json, templates_json, uses, failures, saved_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(skill_id) DO UPDATE SET
                     version=excluded.version,
                     primary_site=excluded.primary_site,
@@ -310,6 +320,7 @@ class CompassStore:
                     urls_json=excluded.urls_json,
                     wait_for_json=excluded.wait_for_json,
                     needs_browser_json=excluded.needs_browser_json,
+                    templates_json=excluded.templates_json,
                     failures=0,
                     saved_at=excluded.saved_at
                 """,
@@ -332,12 +343,29 @@ class CompassStore:
                     json.dumps(skill.get("urls") or [], ensure_ascii=False),
                     json.dumps(skill.get("wait_for") or {}, ensure_ascii=False),
                     json.dumps(skill.get("needs_browser") or [], ensure_ascii=False),
+                    json.dumps(merged_templates, ensure_ascii=False),
                     uses,
                     0,
                     float(skill.get("saved_at") or time.time()),
                 ),
             )
             self._conn.commit()
+
+    def add_skill_template(self, skill_id: str, template_regex: str) -> None:
+        if not skill_id or not template_regex:
+            return
+        with self._lock:
+            row = self._conn.execute("SELECT templates_json FROM skills WHERE skill_id = ?", (skill_id,)).fetchone()
+            if row is None:
+                return
+            existing = json.loads(row["templates_json"]) if row["templates_json"] else []
+            if template_regex not in existing:
+                existing = (existing + [template_regex])[-20:]
+                self._conn.execute(
+                    "UPDATE skills SET templates_json = ? WHERE skill_id = ?",
+                    (json.dumps(existing, ensure_ascii=False), skill_id),
+                )
+                self._conn.commit()
 
     def load_skill(self, skill_id: str) -> dict[str, Any] | None:
         if not skill_id:
