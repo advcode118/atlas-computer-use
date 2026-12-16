@@ -20,14 +20,29 @@ from atlas.compass.pageweb import Page, squash
 from atlas.compass.safety import external_commit_intent
 from compass.store import hash_answer
 
+_BLOCKED_URL_HOST = re.compile(
+    r"(?:^|\.)(?:checkout|buy|pay|payments|billing|cart|basket|booking|order)\.",
+    re.I,
+)
 _BLOCKED_URL_PATH = re.compile(
-    r"(?:^|/)(?:checkout|check-out|payment|payments|cart|basket|booking|bookings|purchase|purchases|pay)(?:/|$|\?|\.)",
+    r"(?:^|/)(?:checkouts?|check-out|payments?|cart|add-to-cart|basket|bookings?|purchases?|pay|billing|donate|subscribe)(?:/|$|\?|\.)"
+    r"|/order/(?:confirm|submit|complete|place)",
+    re.I,
+)
+_EXTRA_COMMIT_PATTERNS = re.compile(
+    r"\b(?:reserve|book)\s+(?:\d+|a|an|the|my|our|flights?|hotels?|rooms?|tickets?|seats?|tables?|nights?)\b"
+    r"|\bdonate\s+(?:[$£€]?\d+|money|now|to\b)"
+    r"|\b(?:place\s+a?\s*bid|bid\s+[$£€]?\d+)\b"
+    r"|\bsign\s+(?:me|us)\s+up\b"
+    r"|\b(?:finish|complete|submit|confirm|finalize)\s+(?:the\s+|my\s+)?(?:purchase|checkout|order|booking|payment|reservation)(?:\s+flow)?\b",
     re.I,
 )
 
 _EMPTY_WORDS = frozenset({
     "", "none", "null", "n/a", "na", "unsure", "unknown", "cannot answer", "unable to determine",
 })
+
+_NEGATION_WORDS = frozenset({"not", "no", "never", "none", "without", "non", "cannot", "cant", "unable", "unavailable"})
 
 _DATE_FORMATS = (
     "%Y-%m-%d",
@@ -75,6 +90,31 @@ def fold(text: str) -> str:
     return squash(s).casefold()
 
 
+def normalize_start_url(url: str) -> str:
+    """Normalize a start URL (scheme + host + path, no fragment or trailing slash)."""
+    raw = (url or "").strip()
+    if not raw:
+        return ""
+    parts = urlsplit(raw)
+    host = (parts.hostname or "").lower()
+    if not host:
+        return raw.rstrip("/")
+    port = f":{parts.port}" if parts.port and parts.port not in (80, 443) else ""
+    path = parts.path.rstrip("/") or "/"
+    query = f"?{parts.query}" if parts.query else ""
+    return f"{parts.scheme.lower() or 'https'}://{host}{port}{path}{query}"
+
+
+def _multi_unquote(text: str, rounds: int = 3) -> str:
+    cur = text
+    for _ in range(rounds):
+        nxt = unquote(cur)
+        if nxt == cur:
+            break
+        cur = nxt
+    return cur
+
+
 def check_safe_request(task: str, start_url: str = "", *, commit_approved: bool = False) -> str:
     """Return an empty string if safe to proceed, else an approval-required reason."""
     if commit_approved:
@@ -83,17 +123,23 @@ def check_safe_request(task: str, start_url: str = "", *, commit_approved: bool 
         if not url:
             continue
         parts = urlsplit(url)
-        decoded = unquote(f"{parts.path}?{parts.query}#{parts.fragment}")
+        host = (parts.hostname or "").lower()
+        if host and _BLOCKED_URL_HOST.search(host):
+            return f"APPROVAL_REQUIRED: URL host appears to involve checkout, payment, or booking ({host})"
+        decoded = _multi_unquote(f"{parts.path}?{parts.query}#{parts.fragment}")
         if _BLOCKED_URL_PATH.search(decoded):
             return f"APPROVAL_REQUIRED: URL path appears to involve checkout, payment, or booking ({parts.path})"
     why = external_commit_intent(task or "")
     if why:
         return f"APPROVAL_REQUIRED: {why}"
+    m = _EXTRA_COMMIT_PATTERNS.search(task or "")
+    if m:
+        return f"APPROVAL_REQUIRED: task appears to request an irreversible action ({m.group(0)})"
     return ""
 
 
 def skill_uses_params(code: str, param_keys: list[str]) -> bool:
-    """Verify that when PARAMS has keys, `def solve(...)` actually references `params`."""
+    """Verify that EVERY key in `param_keys` is referenced inside `def solve(...)`."""
     if not param_keys:
         return True
     try:
@@ -107,25 +153,69 @@ def skill_uses_params(code: str, param_keys: list[str]) -> bool:
     if len(arg_names) < 2 and "params" not in arg_names:
         return False
     param_var = "params" if "params" in arg_names else arg_names[1]
+
+    referenced_keys: set[str] = set()
+    dynamic_access = False
     for node in ast.walk(fn):
-        if isinstance(node, ast.Name) and node.id == param_var and isinstance(node.ctx, ast.Load):
+        # params['k']
+        if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == param_var:
+            if isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str):
+                referenced_keys.add(node.slice.value)
+            else:
+                dynamic_access = True
+        # params.get('k', ...) or params.items() / values() / keys()
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            if isinstance(node.func.value, ast.Name) and node.func.value.id == param_var:
+                if node.func.attr == "get" and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+                    referenced_keys.add(node.args[0].value)
+                elif node.func.attr in ("items", "values", "keys", "copy"):
+                    dynamic_access = True
+        # **params unpacking
+        elif isinstance(node, ast.keyword) and node.arg is None and isinstance(node.value, ast.Name) and node.value.id == param_var:
+            dynamic_access = True
+
+    if dynamic_access:
+        return True
+    return all(str(k) in referenced_keys for k in param_keys)
+
+
+def is_empty_answer(value: Any) -> bool:
+    """Recursively check whether an answer (including nested dict/list) is empty or unsure."""
+    if value is None:
+        return True
+    if isinstance(value, str):
+        return fold(value) in _EMPTY_WORDS
+    if isinstance(value, dict):
+        if not value:
             return True
+        return all(is_empty_answer(v) for v in value.values())
+    if isinstance(value, (list, tuple)):
+        if not value:
+            return True
+        return all(is_empty_answer(v) for v in value)
     return False
 
 
-def _iter_strings(value: Any) -> list[str]:
-    out: list[str] = []
+def _iter_scalars(value: Any) -> tuple[list[str], list[int | float]]:
+    strs: list[str] = []
+    nums: list[int | float] = []
     if isinstance(value, str):
         s = squash(value)
         if s:
-            out.append(s)
+            strs.append(s)
+    elif isinstance(value, (int, float)) and not isinstance(value, bool):
+        nums.append(value)
     elif isinstance(value, dict):
         for v in value.values():
-            out.extend(_iter_strings(v))
+            s2, n2 = _iter_scalars(v)
+            strs.extend(s2)
+            nums.extend(n2)
     elif isinstance(value, (list, tuple)):
         for item in value:
-            out.extend(_iter_strings(item))
-    return out
+            s2, n2 = _iter_scalars(item)
+            strs.extend(s2)
+            nums.extend(n2)
+    return strs, nums
 
 
 def _date_variants(val: str) -> list[str]:
@@ -148,81 +238,120 @@ def _date_variants(val: str) -> list[str]:
     return []
 
 
-def _page_haystack(page: Page) -> str:
-    parts = [page.url or "", page.title or "", page.text or ""]
-    if page.is_html and page.html:
-        # Also include normalized text from raw text nodes in case formatting differed slightly.
-        parts.append(page.url.replace("%20", " "))
+def _page_haystack(page: Page, *, include_url: bool = False) -> str:
+    """Fold visible page text and title (exclude URL by default so path slugs cannot fake grounding)."""
+    parts = [page.title or "", page.text or ""]
+    if include_url and page.url:
+        parts.append(page.url)
     return fold("\n".join(parts))
 
 
-def _value_in_haystack(val: str, haystack: str, raw_lines: list[str]) -> str | None:
-    """Return a matching snippet from raw_lines if `val` is grounded in the live page, else None."""
+def _token_bounded_in(needle: str, haystack: str) -> bool:
+    """Check if `needle` appears in `haystack` without being glued inside a larger word/number/version token."""
+    if not needle:
+        return False
+    left = r"(?<![a-z0-9._/-])" if re.match(r"^[a-z0-9]", needle) else ""
+    right = r"(?![a-z0-9._/-])" if re.search(r"[a-z0-9]$", needle) else ""
+    return re.search(left + re.escape(needle) + right, haystack) is not None
+
+
+def _value_in_haystack(val: str, haystack: str, raw_lines: list[str], *, page_url: str = "") -> str | None:
+    """Return a matching snippet from raw_lines if `val` is strictly grounded in the live page, else None."""
     fv = fold(val)
-    if len(fv) < 2:
-        return raw_lines[0][:240] if raw_lines else ""
+    if not fv:
+        return None
 
-    # 1. Direct normalized substring match
-    if fv in haystack:
-        return _find_snippet(fv, raw_lines)
+    # Allow explicit URL answers to ground against page_url
+    if re.match(r"^https?://", fv) and page_url and fv in fold(page_url):
+        return page_url[:240]
 
-    # 2. Trailing punctuation stripped
+    # 1. Exact token-bounded match in visible text/title
+    if _token_bounded_in(fv, haystack):
+        return _find_snippet(fv, raw_lines, token_bounded=True)
+
+    # 2. Trailing punctuation stripped, still token-bounded
     fv_clean = fv.strip(" .\"'`")
-    if len(fv_clean) >= 2 and fv_clean in haystack:
-        return _find_snippet(fv_clean, raw_lines)
+    if fv_clean and _token_bounded_in(fv_clean, haystack):
+        return _find_snippet(fv_clean, raw_lines, token_bounded=True)
 
     # 3. Slash-spaced repo/path names (e.g. "owner/repo" rendered as "owner / repo")
     if "/" in fv_clean:
         spaced = re.sub(r"\s*/\s*", " / ", fv_clean)
         compact = re.sub(r"\s*/\s*", "/", fv_clean)
         for cand in (spaced, compact):
-            if cand in haystack:
-                return _find_snippet(cand, raw_lines)
+            if _token_bounded_in(cand, haystack):
+                return _find_snippet(cand, raw_lines, token_bounded=True)
 
-    # 4. Number formatting (e.g. "1234.5" vs "1,234.5" or leading/trailing zeros)
+    # 4. Number formatting (e.g. "1234.5" vs "1,234.5"), strictly token-bounded
     if re.fullmatch(r"-?[\d,]+(?:\.\d+)?", fv_clean):
         plain_num = fv_clean.replace(",", "")
-        if plain_num in haystack.replace(",", ""):
-            return _find_snippet(plain_num, raw_lines, strip_commas=True)
+        if _token_bounded_in(plain_num, haystack.replace(",", "")):
+            return _find_snippet(plain_num, raw_lines, strip_commas=True, token_bounded=True)
 
-    # 5. Date format equivalence (e.g. "2024-01-15" vs "15 January 2024" or "05-Jul-2001")
+    # 5. Date format equivalence (e.g. "2024-01-15" vs "15 January 2024"), strictly token-bounded
     for dv in _date_variants(val):
-        if dv in haystack:
-            return _find_snippet(dv, raw_lines)
+        if _token_bounded_in(dv, haystack):
+            return _find_snippet(dv, raw_lines, token_bounded=True)
 
-    # 6. Punctuation-stripped match (e.g. "Jane Austen" vs "Austen, Jane")
-    words = [w for w in re.findall(r"[a-z0-9]+", fv_clean) if len(w) >= 2]
-    if 2 <= len(words) <= 8:
-        for line in raw_lines:
-            fl = fold(line)
-            if all(w in fl for w in words):
-                return squash(line)[:280]
+    # 6. Pure alphabetic name permutation ONLY (e.g. "Jane Austen" <-> "Austen, Jane"):
+    #    NEVER allowed if string contains digits, currency/score symbols, or negation words!
+    if not re.search(r"[\d$£€%+\-=/]", fv_clean):
+        words = re.findall(r"[a-z]+", fv_clean)
+        if 2 <= len(words) <= 4 and not (set(words) & _NEGATION_WORDS):
+            if all(len(w) >= 2 for w in words):
+                for line in raw_lines:
+                    fl = fold(line)
+                    if all(_token_bounded_in(w, fl) for w in words):
+                        return squash(line)[:280]
 
     return None
 
 
-def _find_snippet(needle: str, raw_lines: list[str], *, strip_commas: bool = False) -> str:
+def _number_in_haystack(num: int | float, haystack: str) -> bool:
+    """Verify non-trivial numeric answers appear on the live page (allow small counts 0..12)."""
+    if isinstance(num, int) and 0 <= num <= 12:
+        return True
+    if isinstance(num, float) and num.is_integer() and 0 <= int(num) <= 12:
+        return True
+    no_comma = haystack.replace(",", "")
+    cands = {str(num)}
+    if isinstance(num, float) and num.is_integer():
+        cands.add(str(int(num)))
+    return any(_token_bounded_in(c.casefold(), no_comma) for c in cands)
+
+
+def _find_snippet(
+    needle: str,
+    raw_lines: list[str],
+    *,
+    strip_commas: bool = False,
+    token_bounded: bool = False,
+) -> str:
     for line in raw_lines:
         fl = fold(line)
         if strip_commas:
             fl = fl.replace(",", "")
-        if needle in fl:
+        matched = _token_bounded_in(needle, fl) if token_bounded else (needle in fl)
+        if matched:
             return squash(line)[:280]
     return squash(raw_lines[0])[:240] if raw_lines else ""
 
 
 def compute_param_on_page(params: dict[str, Any], pages: list[Page]) -> dict[str, bool]:
-    """Record which string params appeared on the live pages opened during learning."""
+    """Record which params (strings len>=3 or numbers >=100 like years/IDs) appeared on live learned pages."""
     live = [p for p in pages if p.status < 400]
-    hay = "\n".join(_page_haystack(p) for p in live)
+    hay = "\n".join(_page_haystack(p, include_url=True) for p in live)
     result: dict[str, bool] = {}
     for k, v in (params or {}).items():
         if isinstance(v, str) and len(v.strip()) >= 3:
             fv = fold(v)
-            if fv in hay or fv.replace("-", " ") in hay or fv.replace("_", " ") in hay:
-                result[str(k)] = True
-            else:
-                result[str(k)] = False
+            result[str(k)] = any(
+                _token_bounded_in(var, hay)
+                for var in (fv, fv.replace("-", " "), fv.replace("_", " "), fv.lstrip("."))
+                if var
+            )
+        elif isinstance(v, int) and not isinstance(v, bool) and abs(v) >= 100:
+            result[str(k)] = _token_bounded_in(str(v), hay)
     return result
 
 
@@ -243,9 +372,7 @@ def verify_live_answer(
     unwrap_key: str = "",
 ) -> tuple[bool, str, list[PageEvidence]]:
     """Strictly verify that `answer` is non-empty, not hardcoded, and grounded in live opened pages."""
-    if answer is None or answer == {} or answer == []:
-        return False, "answer is empty", []
-    if isinstance(answer, str) and fold(answer) in _EMPTY_WORDS:
+    if is_empty_answer(answer):
         return False, "answer is empty or unsure", []
 
     live_pages = [p for p in pages if p.status < 400]
@@ -257,58 +384,54 @@ def verify_live_answer(
         if typed:
             return False, f"answer values were typed into code instead of read from page: {typed[:4]}", []
 
-    # Ground every non-trivial string value in live pages
-    strings = _iter_strings(answer)
-    page_data = [(p, _page_haystack(p), [ln for ln in (p.text or "").splitlines() if ln.strip()]) for p in live_pages]
+    strings, numbers = _iter_scalars(answer)
+    page_data = [
+        (p, _page_haystack(p, include_url=False), [ln for ln in (p.text or "").splitlines() if ln.strip()])
+        for p in live_pages
+    ]
     evidences: list[PageEvidence] = []
     seen_urls: set[str] = set()
     now = time.time()
 
-    if strings:
-        for s in strings:
-            if len(fold(s)) < 2:
-                continue
-            matched_page = None
-            matched_snippet = ""
-            for p, hay, lines in page_data:
-                snip = _value_in_haystack(s, hay, lines)
-                if snip is not None:
-                    matched_page = p
-                    matched_snippet = snip
-                    break
-            if matched_page is None:
-                return False, f"answer value {s[:80]!r} is not grounded in any live opened page", []
-            if matched_page.url not in seen_urls:
-                seen_urls.add(matched_page.url)
-                evidences.append(
-                    PageEvidence(
-                        url=matched_page.url,
-                        title=matched_page.title or "",
-                        status=int(matched_page.status),
-                        opened_with="browser" if matched_page.rendered else "http",
-                        snippet=matched_snippet,
-                        captured_at=now,
-                    )
+    # Ground EVERY string value (including 1-character strings!) in live page text/title
+    for s in strings:
+        matched_page = None
+        matched_snippet = ""
+        for p, hay, lines in page_data:
+            snip = _value_in_haystack(s, hay, lines, page_url=p.url)
+            if snip is not None:
+                matched_page = p
+                matched_snippet = snip
+                break
+        if matched_page is None:
+            return False, f"answer value {s[:80]!r} is not grounded in any live opened page", []
+        if matched_page.url not in seen_urls:
+            seen_urls.add(matched_page.url)
+            evidences.append(
+                PageEvidence(
+                    url=matched_page.url,
+                    title=matched_page.title or "",
+                    status=int(matched_page.status),
+                    opened_with="browser" if matched_page.rendered else "http",
+                    snippet=matched_snippet,
+                    captured_at=now,
                 )
-    else:
-        # Purely numeric/boolean answer (e.g. count): require non-empty live page text
+            )
+
+    # Ground EVERY non-trivial numeric value (>12 or negative or float) in live page text
+    all_text_hay = "\n".join(hay for _, hay, _ in page_data)
+    for num in numbers:
+        if not _number_in_haystack(num, all_text_hay):
+            return False, f"numeric answer {num!r} is not grounded in any live opened page", []
+
+    if not evidences:
+        # Purely small-count/boolean answer: require non-empty live page AND no 404/error pages as sole target
+        if any(p.status >= 400 for p in pages):
+            return False, "error (>=400) page encountered for ungrounded numeric/boolean answer", []
         non_empty = [p for p in live_pages if squash(p.text)]
         if not non_empty:
             return False, "live pages had no readable text for numeric/boolean answer", []
         p = non_empty[-1]
-        evidences.append(
-            PageEvidence(
-                url=p.url,
-                title=p.title or "",
-                status=int(p.status),
-                opened_with="browser" if p.rendered else "http",
-                snippet=squash(p.text)[:240],
-                captured_at=now,
-            )
-        )
-
-    if not evidences:
-        p = live_pages[-1]
         evidences.append(
             PageEvidence(
                 url=p.url,
@@ -339,35 +462,33 @@ def verify_live_answer(
 
         ex_params = skill.get("example_params") or {}
         if filled_params is not None and params_differ(filled_params, ex_params):
-            # 1. Fingerprint check against learned example (without storing the answer!)
+            # 1. Salted fingerprint check against learned example (rejects ANY identical non-boolean sibling answer!)
             ex_hash = skill.get("example_answer_hash") or ""
-            if ex_hash and hash_answer(answer) == ex_hash:
-                is_nontrivial = (
-                    (isinstance(answer, dict) and len(answer) >= 2)
-                    or any(len(s) >= 4 for s in strings)
-                )
-                if is_nontrivial:
-                    return False, "sibling replay returned identical answer fingerprint to learned example", evidences
+            salt = skill.get("answer_salt") or ""
+            if ex_hash and not isinstance(answer, bool) and hash_answer(answer, salt=salt) == ex_hash:
+                return False, "sibling replay returned identical answer fingerprint to learned example", evidences
 
-            # 2. Target entity presence check on live replayed pages
+            # 2. Contiguous target-entity presence check on live replayed pages (no scattered word-bag!)
             param_on_page = skill.get("param_on_page") or {}
-            all_hay = "\n".join(hay for _, hay, _ in page_data)
+            all_hay_with_url = "\n".join(_page_haystack(p, include_url=True) for p in live_pages)
             for k, v in filled_params.items():
                 if not param_on_page.get(k):
                     continue
-                if not isinstance(v, str) or len(v.strip()) < 3:
-                    continue
-                fv = fold(v)
-                variants = {fv, fv.replace("-", " "), fv.replace("_", " "), fv.lstrip(".")}
-                toks = [t for t in re.findall(r"[a-z0-9]{3,}", fv)]
-                found = any(var in all_hay for var in variants if var) or (
-                    len(toks) >= 2 and all(t in all_hay for t in toks)
-                )
-                if not found:
-                    return (
-                        False,
-                        f"sibling target param {k}={v!r} not found on any live replayed page",
-                        evidences,
-                    )
+                if isinstance(v, str) and len(v.strip()) >= 3:
+                    fv = fold(v)
+                    variants = {fv, fv.replace("-", " "), fv.replace("_", " "), fv.lstrip(".")}
+                    if not any(_token_bounded_in(var, all_hay_with_url) for var in variants if var):
+                        return (
+                            False,
+                            f"sibling target param {k}={v!r} not found contiguously on any live replayed page",
+                            evidences,
+                        )
+                elif isinstance(v, int) and not isinstance(v, bool) and abs(v) >= 100:
+                    if not _token_bounded_in(str(v), all_hay_with_url):
+                        return (
+                            False,
+                            f"sibling numeric param {k}={v!r} not found on any live replayed page",
+                            evidences,
+                        )
 
     return True, "", evidences

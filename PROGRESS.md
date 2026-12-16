@@ -7,18 +7,29 @@ Integration branch: `compass/v1` (Draft PR [#291](https://github.com/advcode118/
 - [x] **M0: Audit verification & branch setup** — Verified clean fast-forward lineage from `main` -> `v10-freeze` -> `v11-freeze` (without #191) -> PR #198 (`080e9b1e`); baseline pilot tests 80/80 green.
 - [x] **M1: Pre-register & hash `blind_v1` (baseline)** — 20 sites × 10 tasks = 200 tasks hashed before any Compass v1 code.
 - [x] **M2–M3: Unified Compass v1 engine, SQLite store, Browser Use wrapper, MCP server & README** — Pip-installable `compass-browser 1.0.0`, single cold solver + evidence auditor, zero stored answers, PR #205 model-free MCP (stdio + HTTP), PR #288 `pagedoc` & `typed_in` hardening.
-- [x] **M4: Offline tests, lint & dev smoke checks** — 44 passed / 1 skipped offline + ruff clean; live non-blind PyPI smoke #2: cold `12.25s`, sibling **`0.09s` ($0)**, reworded `3.41s`, next reworded sibling **`0.14s` ($0)**.
-- [x] **M5a: `blind_v1` baseline diagnostic (retired)** — Stopped early at 182/800 rows (`$1.88` incl. conservative cancelled reserves). 10/11 sites scored 100% (0 wrong, 98.6% reuse), but `s07_nuget` had +4 wrong (prereleases returned for "latest version") and learned+sibling speedup was `2.33×` (<3× bar due to 2.8s router call on every sibling). Permanently retired `blind_v1` as dev/baseline evidence.
-- [ ] **M5b: Fresh pre-registered `blind_v2` paired benchmark (×2 replicates)** — 20 completely unseen real-world public sites (zero overlap with `blind_v1`, `v10–v12`, `pypi.org`, or sealed `heldout4`), SHA-256 hashed before running.
-- [ ] **M6: Independent adversarial review pass & final shipping report** — One different-model review aimed at forcing a wrong verified answer, final fixes, final PR update & report.
+- [x] **M4: Offline tests, lint & dev smoke checks** — Offline suite + ruff clean; live non-blind PyPI smoke verified cold, sibling (`0.09s`, `$0`), reworded (`2.90s`), exact (`0.13s`, `$0`), and stock Browser Use fallback.
+- [x] **M5a: `blind_v1` baseline diagnostic (retired)** — Stopped early at 182/800 rows (`$1.88` incl. conservative cancelled reserves). Retired after +4 wrong on `s07_nuget` prereleases and 2.33× speedup (<3× bar).
+- [x] **M5b: Fresh pre-registered `blind_v2` paired benchmark (×2 replicates)** — 20 unseen public read-only sites (17 real-world + 3 practice catalogs; 9 live-changing; zero overlap with `blind_v1`, `v10–v12`, `pypi.org`, or sealed `heldout4`), hashed in `benchmarks/blind_v2/MANIFEST.sha256`. **All 6 proof bars passed** (summary in `benchmarks/blind_v2/results/paired_20261216_165703.summary.json`):
+  - Overall (385 paired non-outage tasks/arm + 15 transparent `man.openbsd.org` outage rows): Compass **385/385 (100%, 0 wrong, 0 unsure)** vs Browser Use **381/385** (4 verbose Markdown rows on `fed_h10`); **3.23×** faster overall (`2.65s` vs `8.55s`), **3.56×** cheaper (`$0.89` vs `$3.14`).
+  - Cold first task per site: Compass **39/39** (`12.15s` mean, `18.12s` p90, `$0.52`, incl. 3 fallbacks that succeeded and learned) vs Browser Use **39/39** (`8.51s` mean, `11.49s` p90, `$0.31`).
+  - Learned + Sibling: Compass **346/346 (100%, 0 wrong)**, **`1.58s` mean / `3.50s` p90**, **`5.42×` faster** than Browser Use (`8.56s` mean / `12.39s` p90), **`7.64×` cheaper** (`$0.38` vs `$2.83`), **`97.69%` reuse**.
+  - Sibling-only phase: Compass **190/190 (100%, 0 wrong)**, **`2.14s` mean / `3.75s` p90**, **`4.14×` faster**, **`99.47%` sibling reuse** (bar: ≥60%).
+  - 17 real-world sites only (excluding 3 practice sites): **325/325 (0 wrong)**, **5.39×** learned+sibling speedup (`1.60s` vs `8.63s`), **99.38%** sibling reuse.
+- [x] **M6: Independent adversarial review pass (Claude Opus 5.5) & hardening** — Fixed all 4 Critical (C1–C4), 9 High (H1–H9), and 5 Medium (M1–M5) findings with dedicated regression tests (`49 passed, 1 skipped`, ruff clean) and verified live post-hardening on non-blind `pypi.org`.
 
 ## Log
 
-### 2026-12-16 — `blind_v1` diagnostic -> general upgrades -> `blind_v2`
-- `blind_v1` interim baseline (retired): Compass `77/82` (5 wrong, all `s07_nuget` prereleases) vs Browser Use `81/82` (1 wrong, also `s07_nuget` prerelease); learned+sibling reuse `98.61%` (sibling-only `100%`), speedup `2.33×` (`3.75s` vs `8.73s`).
-- Root causes fixed generally (zero site-specific hacks):
-  1. Added zero-LLM deterministic parameterised task-template fast-path (`compass/store.py`, `compass/engine.py`) with automatic reworded-phrasing learning, keeping full live execution and strict verification.
-  2. Fixed `_unwrap_single_answer` regex (`Newtonsoft.Json` previously triggered `\bjson\b`).
-  3. Added general primary/default stable-version guidance and Turn-1 `solve()` guidance to `SOLVER_SYSTEM` and `AUDIT_SYSTEM`.
-- Verified on non-blind `pypi.org`: sibling dropped from `3.50s` -> **`0.09s` ($0)**; cold dropped `25.35s` -> **`12.25s`**.
-- Next: freeze `benchmarks/blind_v2/MANIFEST.sha256` and run full 20-site × 10-task × 2-replicate paired `blind_v2` untouched.
+### 2026-12-16 — `blind_v2` complete + Opus 5.5 adversarial hardening complete
+- Finalized `blind_v2` (`800` rows, `all_bars_passed: true`, `$6.108832 / $100.00` total project spend).
+- Ran independent adversarial review by Claude Opus 5.5 aimed at forcing a wrong verified answer. Fixed every finding:
+  - **C1**: Program hash included in `skill_id` (zero skill collisions/overwrites).
+  - **C2**: Normalized `start_url` pinned on skills and checked on template & zero-param replay.
+  - **C3**: `run.needs_approval` immediately returns `approval_required` on all paths without calling Browser Use.
+  - **C4**: `skill_uses_params` requires every param key to be accessed; salted sibling answer fingerprint rejects identical non-boolean answers; numeric params checked on page.
+  - **H1–H3**: Router rejects omitted default string params missing from new task; multi-word template rejects swallowed qualifiers/years; `_answers_roughly_match` requires normalized equality or token-bounded prose wrap (no prefix truncation).
+  - **H4–H6**: Token-bounded grounding excluding URLs, word-bag restricted to pure alphabetic names without digits/negation, numeric & 1-char grounding enforced, recursive empty-answer rejection.
+  - **H7**: Aliases no longer read live page titles; comments/`PARAM_HINTS` scrubbed of answer values; salted answer hash; shallow entry URLs only; MCP `connector.py` traces no longer persist answers.
+  - **H8**: Expanded commit-intent & URL host/path safety checks (including double-encoded paths, Stripe/Shopify checkouts, bids/donations/bookings).
+  - **H9**: Wired Starlette inner lifespan for `mcp 2.3.0` HTTP `/mcp` mode (verified HTTP 200 via `TestClient`).
+  - **M1–M5**: Isolated prefetch cache from `web.opened` evidence; invalid `unwrap_key` fails cleanly; Browser Use refusal phrases detected; `CompassAgent` passes `commit_approved`, closes DB, and bypasses cleanly on `output_model_schema`/`sensitive_data`.
+- All 49 offline tests + ruff clean; post-hardening live check on `pypi.org` verified.

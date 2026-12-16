@@ -72,6 +72,14 @@ def _make_budgeted_chat_openai(
     return _MeteredChatOpenAI(model, **kwargs)
 
 
+_REFUSAL_RE = re.compile(
+    r"^(?:i\s+(?:could(?:n't| not)|can(?:'t|not)|was unable to)|unable to|could not|cannot\s+(?:find|verify|answer|determine)|failed to|error:|timed out)",
+    re.I,
+)
+
+
+def _looks_like_failure(text: str | None) -> bool:
+    return not text or bool(_REFUSAL_RE.search(text.strip()))
 def _extract_current_url(browser: Any) -> str:
     """Best-effort read of Browser Use's current tab URL before closing the browser."""
     try:
@@ -181,7 +189,9 @@ async def run_browser_use_async(
             if final_url and final_url not in visited:
                 visited.append(final_url)
             steps = int(history.number_of_steps()) if callable(getattr(history, "number_of_steps", None)) else 0
-            ok = bool(answer) and not bool(getattr(history, "has_errors", lambda: False)() and not answer)
+            is_succ = getattr(history, "is_successful", None)
+            explicit_fail = (is_succ() is False) if callable(is_succ) else False
+            ok = bool(answer) and not explicit_fail and not _looks_like_failure(answer)
             return FallbackOutcome(
                 ok=ok,
                 answer=answer,
@@ -316,6 +326,7 @@ class CompassAgent:
         effort: str = "medium",
         api_key: str | None = None,
         learn: bool = True,
+        commit_approved: bool = False,
         **kwargs: Any,
     ):
         self.task = task
@@ -327,11 +338,38 @@ class CompassAgent:
         self.effort = effort
         self.api_key = api_key
         self.learn = learn
+        self.commit_approved = commit_approved
         self.extra_kwargs = kwargs
         self.last_result: Any = None
 
     async def run(self, max_steps: int = 30, timeout: float = 180.0, **kwargs: Any) -> CompassHistory:
-        from compass.engine import Compass
+        from compass.engine import Compass, CompassResult
+
+        # Bypass Compass directly to stock Browser Use when structured schema or sensitive credentials are supplied.
+        if self.extra_kwargs.get("output_model_schema") or self.extra_kwargs.get("sensitive_data"):
+            outcome = await run_browser_use_async(
+                self.task,
+                self.start_url,
+                model=str(self.model),
+                effort=self.effort,
+                api_key=self.api_key,
+                max_steps=max_steps,
+                timeout_s=timeout,
+                llm=self.llm,
+                browser=self.browser,
+                extra_agent_kwargs={**self.extra_kwargs, **kwargs},
+            )
+            res = CompassResult(
+                status="fallback" if outcome.ok else "unsure",
+                answer=outcome.answer,
+                source="browser_use_fallback",
+                elapsed_s=outcome.elapsed_s,
+                model_calls=outcome.model_calls,
+                usd=outcome.usd,
+                reason=outcome.error or None,
+            )
+            self.last_result = res
+            return CompassHistory(res, raw_history=outcome.raw_history)
 
         engine = Compass(
             db_path=self.db_path,
@@ -357,15 +395,19 @@ class CompassAgent:
             raw_holder["history"] = outcome.raw_history
             return outcome
 
-        result = await asyncio.to_thread(
-            engine.run,
-            self.task,
-            self.start_url,
-            fallback=True,
-            learn=self.learn,
-            max_time_s=timeout,
-            fallback_runner=_custom_fallback,
-        )
+        try:
+            result = await asyncio.to_thread(
+                engine.run,
+                self.task,
+                self.start_url,
+                fallback=True,
+                learn=self.learn,
+                commit_approved=self.commit_approved,
+                max_time_s=timeout,
+                fallback_runner=_custom_fallback,
+            )
+        finally:
+            engine.close()
         self.last_result = result
         return CompassHistory(result, raw_history=raw_holder.get("history"))
 

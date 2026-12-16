@@ -481,7 +481,7 @@ class Connector:
                 return self._unsure(record, "the live page did not contain the checked answer", snap["url"], page_text)
             self.store.note_skill_check(skill_id, "pass", page_hash)
             trace_id = self.store.add_trace("skill_run", {
-                "skill_id": skill_id, "version": record["version"], "url": snap["url"], "answer": answer,
+                "skill_id": skill_id, "version": record["version"], "status": "ok", "kind": kind, "grounded": True,
             })
             excerpt = _excerpt(page_text, answer)
             return {

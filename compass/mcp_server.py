@@ -4,8 +4,7 @@ Model-free by default (zero LLM calls inside the server, no API keys required):
 - Exposes PR #205's 9 browser + SQLite skill connector tools (`session_open`, `page_read`,
   `page_act`, `save_skill`, `find_skill`, `run_skill`, `get_site_map`, `report_failure`,
   `trace_get`).
-- Also exposes `compass_stats` and `compass_replay` (zero-LLM exact replay of skills
-  learned by `compass.run`), plus optional `compass_run` when `--enable-llm` is passed.
+- Also exposes `compass_stats`, plus optional `compass_run` when `--enable-llm` is passed.
 - Runs over stdio by default (`compass-mcp`), or streamable HTTP with bearer auth and
   rate limiting (`compass-mcp --http --port 8765`).
 """
@@ -151,6 +150,8 @@ def build_http_app(
     model: str = "gpt-6.1-sol",
 ):
     """Build Starlette streamable-HTTP app with bearer auth & rate limiting (PR #205)."""
+    from contextlib import asynccontextmanager
+
     from starlette.applications import Starlette
     from starlette.responses import JSONResponse
     from starlette.routing import Mount, Route
@@ -161,10 +162,15 @@ def build_http_app(
     mcp_app = mcp.streamable_http_app(streamable_http_path="/mcp", json_response=True, stateless_http=True)
     guarded = BearerGate(mcp_app, token, RateLimiter(per_minute))
 
+    @asynccontextmanager
+    async def lifespan(_app):
+        async with mcp_app.router.lifespan_context(mcp_app):
+            yield
+
     async def health(_request):
         return JSONResponse({"ok": True, "service": "compass-v1-mcp", "llm_enabled": enable_llm})
 
-    return Starlette(routes=[Route("/health", health), Mount("/", app=guarded)])
+    return Starlette(routes=[Route("/health", health), Mount("/", app=guarded)], lifespan=lifespan)
 
 
 def main(argv: list[str] | None = None) -> None:

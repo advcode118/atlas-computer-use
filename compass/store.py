@@ -74,8 +74,8 @@ def goal_key(task: str, start_url: str = "", commit_approved: bool = False) -> s
     return hashlib.sha256(json.dumps(payload, ensure_ascii=False).encode("utf-8")).hexdigest()[:32]
 
 
-def hash_answer(value: Any) -> str:
-    """One-way SHA-256 fingerprint of a normalized answer (for sibling entity-leak checks without storing answers)."""
+def hash_answer(value: Any, *, salt: str = "") -> str:
+    """Salted one-way SHA-256 fingerprint of a normalized answer (for sibling entity-leak checks without storing answers)."""
     def _norm(v: Any) -> Any:
         if isinstance(v, dict):
             return {str(k): _norm(val) for k, val in sorted(v.items())}
@@ -87,7 +87,7 @@ def hash_answer(value: Any) -> str:
             return round(float(v), 6)
         return squash(str(v)).casefold()
 
-    raw = json.dumps(_norm(value), ensure_ascii=False, sort_keys=True).encode("utf-8")
+    raw = (salt + "|" + json.dumps(_norm(value), ensure_ascii=False, sort_keys=True)).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
 
 
@@ -122,6 +122,8 @@ class CompassStore:
                     output_keys_json TEXT NOT NULL,
                     output_types_json TEXT NOT NULL,
                     example_answer_hash TEXT NOT NULL DEFAULT '',
+                    answer_salt TEXT NOT NULL DEFAULT '',
+                    start_url TEXT NOT NULL DEFAULT '',
                     param_on_page_json TEXT NOT NULL DEFAULT '{}',
                     urls_json TEXT NOT NULL,
                     wait_for_json TEXT NOT NULL,
@@ -165,9 +167,14 @@ class CompassStore:
             )
             self._conn.commit()
             cols = {r[1] for r in self._conn.execute("PRAGMA table_info(skills)").fetchall()}
-            if "templates_json" not in cols:
-                self._conn.execute("ALTER TABLE skills ADD COLUMN templates_json TEXT NOT NULL DEFAULT '[]'")
-                self._conn.commit()
+            for col_name, col_def in (
+                ("templates_json", "TEXT NOT NULL DEFAULT '[]'"),
+                ("answer_salt", "TEXT NOT NULL DEFAULT ''"),
+                ("start_url", "TEXT NOT NULL DEFAULT ''"),
+            ):
+                if col_name not in cols:
+                    self._conn.execute(f"ALTER TABLE skills ADD COLUMN {col_name} {col_def}")
+            self._conn.commit()
 
     def close(self) -> None:
         with self._lock:
@@ -270,6 +277,8 @@ class CompassStore:
             "output_keys": json.loads(row["output_keys_json"]),
             "output_types": json.loads(row["output_types_json"]),
             "example_answer_hash": row["example_answer_hash"],
+            "answer_salt": row["answer_salt"] if "answer_salt" in row.keys() else "",
+            "start_url": row["start_url"] if "start_url" in row.keys() else "",
             "param_on_page": json.loads(row["param_on_page_json"]),
             "urls": json.loads(row["urls_json"]),
             "wait_for": json.loads(row["wait_for_json"]),
@@ -299,9 +308,10 @@ class CompassStore:
                 INSERT INTO skills (
                     skill_id, version, primary_site, sites_json, aliases_json, summary, reading,
                     program, has_params, example_params_json, params_schema_json,
-                    output_keys_json, output_types_json, example_answer_hash, param_on_page_json,
-                    urls_json, wait_for_json, needs_browser_json, templates_json, uses, failures, saved_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    output_keys_json, output_types_json, example_answer_hash, answer_salt, start_url,
+                    param_on_page_json, urls_json, wait_for_json, needs_browser_json, templates_json,
+                    uses, failures, saved_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(skill_id) DO UPDATE SET
                     version=excluded.version,
                     primary_site=excluded.primary_site,
@@ -316,6 +326,8 @@ class CompassStore:
                     output_keys_json=excluded.output_keys_json,
                     output_types_json=excluded.output_types_json,
                     example_answer_hash=excluded.example_answer_hash,
+                    answer_salt=excluded.answer_salt,
+                    start_url=excluded.start_url,
                     param_on_page_json=excluded.param_on_page_json,
                     urls_json=excluded.urls_json,
                     wait_for_json=excluded.wait_for_json,
@@ -339,6 +351,8 @@ class CompassStore:
                     json.dumps(skill.get("output_keys") or [], ensure_ascii=False),
                     json.dumps(skill.get("output_types") or {}, ensure_ascii=False),
                     str(skill.get("example_answer_hash") or ""),
+                    str(skill.get("answer_salt") or ""),
+                    str(skill.get("start_url") or ""),
                     json.dumps(skill.get("param_on_page") or {}, ensure_ascii=False),
                     json.dumps(skill.get("urls") or [], ensure_ascii=False),
                     json.dumps(skill.get("wait_for") or {}, ensure_ascii=False),

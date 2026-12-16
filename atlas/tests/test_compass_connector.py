@@ -148,7 +148,7 @@ def test_run_skill_answers_a_sibling_and_says_unsure_when_the_page_is_empty(tmp_
     assert "answer" not in missed
     assert store.skill(saved["skill_id"])["stale"] is True
     trace = connector.trace_get(sibling["trace_id"])
-    assert trace["ok"] is True and trace["body"]["answer"] == "3"
+    assert trace["ok"] is True and trace["body"]["status"] == "ok" and "answer" not in trace["body"]
 
 
 def test_a_purchase_control_is_not_clicked(tmp_path):

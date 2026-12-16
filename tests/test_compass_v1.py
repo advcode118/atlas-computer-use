@@ -497,3 +497,212 @@ def test_blind_v1_manifest_integrity():
             expected_sha, fname = line.split()
             actual_sha = hashlib.sha256((root / fname).read_bytes()).hexdigest()
             assert actual_sha == expected_sha, f"Blind benchmark {name}/{fname} was modified after hashing!"
+
+
+# ---- Adversarial review regression tests (C1-C4, H1-H9, M2-M3) ------------------------------------------------
+
+def test_c1_skill_id_no_collision_on_same_summary(tmp_path: Path, local_site):
+    """C1: Two distinct programs with identical summary must NEVER collide or overwrite each other."""
+    db = tmp_path / "c1.db"
+    prog_a = (
+        "```python\n# skill: Read the current price shown on the page\nPARAMS = {}\nPARAM_HINTS = {}\n"
+        f"def solve(web, params=PARAMS):\n    return {{'answer': web.get('{local_site.url}item/apple').soup.select_one('.price').get_text(strip=True)}}\n```"
+    )
+    prog_b = (
+        "```python\n# skill: Read the current price shown on the page\nPARAMS = {}\nPARAM_HINTS = {}\n"
+        f"def solve(web, params=PARAMS):\n    return {{'answer': web.get('{local_site.url}item/banana').soup.select_one('.price').get_text(strip=True)}}\n```"
+    )
+    cold_i = 0
+
+    def fake(*, tag: str, **kwargs: Any):
+        nonlocal cold_i
+        if tag == "compass_cold":
+            cold_i += 1
+            return {"text": prog_a if cold_i == 1 else prog_b, "usd": 0.01, "attempts": 1}
+        if tag == "compass_audit":
+            return {"text": '{"verdict":"pass","reason":"ok"}', "json": {"verdict": "pass", "reason": "ok"}, "usd": 0.001, "attempts": 1}
+        return {"text": '{"decision":"cold","skill_id":"","confidence":"low","params":[],"key_map":[],"format_rules":[],"select_keys":[],"unwrap_key":"","reason":"diff"}',
+                "json": {"decision": "cold", "skill_id": "", "confidence": "low", "params": [], "key_map": [], "format_rules": [], "select_keys": [], "unwrap_key": "", "reason": "diff"},
+                "usd": 0.001, "attempts": 1}
+
+    eng = Compass(db_path=db, complete=fake)
+    try:
+        ra = eng.run("Read page A", f"{local_site.url}item/apple", fallback=False)
+        rb = eng.run("Read page B", f"{local_site.url}item/banana", fallback=False)
+        assert ra.ok and "$1.50" in str(ra.answer)
+        assert rb.ok and "$0.95" in str(rb.answer)
+        assert ra.skill_id != rb.skill_id
+        ra2 = eng.run("Read page A", f"{local_site.url}item/apple", fallback=False)
+        assert ra2.ok and ra2.source == "exact_replay" and "$1.50" in str(ra2.answer)
+    finally:
+        eng.close()
+
+
+def test_c2_template_replay_respects_start_url():
+    """C2: Template learned on /us/ must NEVER match a request for /uk/."""
+    from compass.engine import _derive_task_template, _match_skill_template
+
+    tpl = _derive_task_template("What is the listed price of 'apple'?", {"item": "apple"})
+    sk = {"has_params": True, "templates": [tpl], "example_params": {"item": "apple"}, "start_url": "https://shop.example/us"}
+    assert _match_skill_template("What is the listed price of 'banana'?", sk, start_url="https://shop.example/us/") == {"item": "banana"}
+    assert _match_skill_template("What is the listed price of 'banana'?", sk, start_url="https://shop.example/uk/") is None
+
+
+def test_c3_needs_approval_stops_without_browser_use_fallback(tmp_path: Path, local_site, monkeypatch):
+    """C3: run.needs_approval must immediately return approval_required and NEVER invoke fallback."""
+    from atlas.compass import progrun
+
+    fb_called = False
+
+    def fake_fb(*_a, **_kw):
+        nonlocal fb_called
+        fb_called = True
+        return FallbackOutcome(ok=True, answer="should not run")
+
+    def fake_run(*_a, **_kw):
+        r = progrun.Run()
+        r.needs_approval = True
+        r.error = "POST submission blocked"
+        return r
+
+    monkeypatch.setattr(progrun, "run", fake_run)
+
+    def fake_complete(*, tag: str, **kwargs: Any):
+        return {"text": _headline_skill(local_site.url), "usd": 0.01, "attempts": 1}
+
+    eng = Compass(db_path=tmp_path / "c3.db", complete=fake_complete)
+    try:
+        res = eng.run("Press Go on the page", local_site.url, fallback=True, fallback_runner=fake_fb)
+        assert res.status == "approval_required"
+        assert res.answer is None
+        assert not fb_called
+    finally:
+        eng.close()
+
+
+def test_c4_h1_h2_h3_h4_h5_h6_h7_h8_m2_m3_adversarial_guards(tmp_path: Path):
+    """Regression suite covering C4, H1-H8, M2-M3."""
+    from atlas.compass.pagedoc import Page
+    from compass.browser_use import _looks_like_failure
+    from compass.engine import (
+        _answers_roughly_match,
+        _apply_output_projection,
+        _derive_task_template,
+        _extract_skill_record,
+        _match_skill_template,
+    )
+    from compass.verify import verify_live_answer
+
+    # C4: skill_uses_params must require EVERY key to be accessed
+    partial = "PARAMS = {'user': 'bob', 'year': 2023}\ndef solve(web, params=PARAMS):\n    return {'answer': params['user']}\n"
+    assert skill_uses_params(partial, ["user", "year"]) is False
+    full = "PARAMS = {'user': 'bob', 'year': 2023}\ndef solve(web, params=PARAMS):\n    return {'answer': f\"{params['user']}-{params['year']}\"}\n"
+    assert skill_uses_params(full, ["user", "year"]) is True
+
+    # H2: multi-word template must reject extra temporal/prepositional qualifiers
+    tpl = _derive_task_template("What is the population of New Orleans?", {"city": "New Orleans"})
+    sk = {"has_params": True, "templates": [tpl], "example_params": {"city": "New Orleans"}, "start_url": "https://example.org/"}
+    assert _match_skill_template("What is the population of New York?", sk, start_url="https://example.org/") == {"city": "New York"}
+    assert _match_skill_template("What is the population of New York in 1990?", sk, start_url="https://example.org/") is None
+
+    # H3: _answers_roughly_match must reject truncated version prefixes
+    assert _answers_roughly_match("8.0", "8.0.1") is False
+    assert _answers_roughly_match("8.0.1", "The latest version is 8.0.1.") is True
+
+    # H4 & H5 & H6: strict live grounding
+    def mkpage(text: str, url: str = "https://example.org/requests", title: str = "Test") -> Page:
+        return Page(url, url, 200, "text/html", f"<html><head><title>{title}</title></head><body><p>{text}</p></body></html>")
+
+    for bad_ans, page_txt in [
+        ("January 5, 2024", "January 9, 2024"),
+        ("$4.99 GBP", "£7.99 GBP"),
+        ("Arsenal 3-1 Chelsea", "Chelsea 5-0 Arsenal"),
+        ("not supported", "supported, do not worry"),
+        ("available", "unavailable"),
+        ("8.0", "18.0.1"),
+        ("10", "2010"),
+        ("requests", "completely empty content"),  # URL must not ground body!
+        ({"name": "bob", "count": 99999}, "bob 5"),  # H5 ungrounded number
+        (["7"], "nope"),  # H5 1-char string
+        ({"answer": ""}, "hello world"),  # H6 nested empty str
+        ({"answer": None}, "hello world"),  # H6 nested None
+        ({"answer": []}, "hello world"),  # H6 nested empty list
+    ]:
+        ok, _why, _ev = verify_live_answer(bad_ans, [mkpage(page_txt)])
+        assert ok is False, f"Expected rejection for {bad_ans!r} against {page_txt!r}"
+
+    # Pure alphabetic name swap (legitimate case) still passes
+    ok, _why, _ev = verify_live_answer("Jane Austen", [mkpage("Author: Austen, Jane, 1775-1817")])
+    assert ok is True
+
+    # H7: Page title with live answer must NOT leak into site_aliases or comments/hints in SQLite
+    p_live = mkpage("rails 8.0.1", url="https://rubygems.org/gems/rails", title="rails 8.0.1 | RubyGems")
+    rec = _extract_skill_record(
+        "# skill: Read version 8.0.1 on rubygems\nPARAMS = {'gem': 'rails'}\nPARAM_HINTS = {'gem': 'e.g. 8.0.1'}\ndef solve(web, params=PARAMS):\n    return {'answer': params['gem']}\n",
+        "What is the latest version of rails?",
+        "https://rubygems.org/",
+        {"answer": "8.0.1"},
+        [p_live],
+        ["rubygems.org"],
+    )
+    assert "8.0.1" not in json.dumps(rec["site_aliases"])
+    assert "8.0.1" not in rec["summary"]
+    assert "8.0.1" not in rec["program"]
+    assert rec["answer_salt"] and len(rec["answer_salt"]) >= 16
+
+    # H8: expanded safety checks
+    for unsafe_task, unsafe_url in [
+        ("Reserve 2 seats for Hamlet", "https://example.org/"),
+        ("Book 2 nights at the Hilton", "https://example.org/"),
+        ("Book flights from LHR to JFK", "https://example.org/"),
+        ("Donate $5 to Wikipedia", "https://example.org/"),
+        ("Place a bid of $50 on item 3", "https://example.org/"),
+        ("Sign me up for the Pro plan", "https://example.org/"),
+        ("Finish the purchase flow", "https://example.org/"),
+        ("Check status", "https://checkout.stripe.com/c/pay/123"),
+        ("Check status", "https://shop.example/checkouts/cn/1"),
+        ("Check status", "https://shop.example/%2563heckout"),
+        ("Check status", "https://shop.example/add-to-cart?id=1"),
+    ]:
+        assert check_safe_request(unsafe_task, unsafe_url) != "", f"Expected block for {unsafe_task!r} / {unsafe_url!r}"
+
+    # M2: invalid unwrap_key returns None instead of full dict
+    assert _apply_output_projection({"a": "1", "b": "2"}, unwrap_key="missing") is None
+    # M3: failure prose detected as not-ok
+    assert _looks_like_failure("Unable to verify: page timed out") is True
+    assert _looks_like_failure("3.1.3") is False
+
+
+def test_h9_mcp_http_app_handles_authorized_request(tmp_path: Path):
+    """H9: MCP HTTP app starts inner lifespan cleanly and handles POST /mcp without HTTP 500."""
+    from starlette.testclient import TestClient
+
+    from atlas.compass.connector import Connector
+    from atlas.compass.memory_store import MemoryStore
+
+    class _DummyPort:
+        def open(self, url: str):
+            return {"url": url, "title": "t", "text": "", "nodes": []}
+
+        def close(self, sid: str):
+            pass
+
+        def shutdown(self):
+            pass
+
+    store = CompassStore(tmp_path / "c.db")
+    mem = MemoryStore(tmp_path / "m.db")
+    conn = Connector(_DummyPort(), mem)  # type: ignore[arg-type]
+    try:
+        app = build_http_app(conn, store, token="secret-tok")
+        with TestClient(app, base_url="http://127.0.0.1:8765") as client:
+            h = client.get("/health")
+            assert h.status_code == 200
+            r = client.post(
+                "/mcp",
+                headers={"Authorization": "Bearer secret-tok", "Accept": "application/json, text/event-stream"},
+                json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "test", "version": "1.0"}}},
+            )
+            assert r.status_code == 200, f"Expected 200, got {r.status_code}: {r.text[:200]}"
+    finally:
+        store.close()

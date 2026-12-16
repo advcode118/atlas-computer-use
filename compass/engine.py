@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import threading
 import time
 from dataclasses import dataclass, field
@@ -32,9 +33,12 @@ from compass.spend import AuthenticationError, BudgetExceeded, SpendLedger, defa
 from compass.store import CompassStore, goal_key, hash_answer
 from compass.verify import (
     PageEvidence,
+    _iter_scalars,
+    _token_bounded_in,
     check_safe_request,
     compute_param_on_page,
     fold,
+    normalize_start_url,
     params_differ,
     skill_uses_params,
     verify_live_answer,
@@ -337,9 +341,21 @@ def _derive_task_template(task: str, params: dict[str, Any]) -> str:
     return tpl
 
 
-def _match_skill_template(task: str, skill: dict[str, Any]) -> dict[str, Any] | None:
+_QUALIFIER_RE = re.compile(
+    r"\b(?:in|on|at|from|during|before|after|since|for|between|when|where|with|without|as of|versus|vs)\b"
+    r"|\b(?:19|20)\d{2}\b",
+    re.I,
+)
+
+
+def _match_skill_template(task: str, skill: dict[str, Any], *, start_url: str = "") -> dict[str, Any] | None:
     """Try matching `task` against a skill's learned parameterised templates (zero model calls)."""
     if not skill.get("has_params"):
+        return None
+    # C2: Never apply a template learned on a different start URL (e.g. /us/ vs /uk/, v1 vs v2 docs)
+    sk_start = normalize_start_url(skill.get("start_url") or "")
+    cur_start = normalize_start_url(start_url)
+    if sk_start and cur_start and sk_start != cur_start:
         return None
     templates = skill.get("templates") or []
     example_params = skill.get("example_params") or {}
@@ -376,6 +392,15 @@ def _match_skill_template(task: str, skill: dict[str, Any]) -> dict[str, Any] | 
                     valid = False
                     break
             elif isinstance(ex, str):
+                # H2: Reject multi-word captures that swallow extra temporal/prepositional qualifiers
+                ex_words = ex.split()
+                cap_words = raw_v.split()
+                if len(cap_words) > max(3, len(ex_words) + 2):
+                    valid = False
+                    break
+                if len(cap_words) > len(ex_words) and _QUALIFIER_RE.search(raw_v) and not _QUALIFIER_RE.search(ex):
+                    valid = False
+                    break
                 filled[k] = raw_v
             else:
                 valid = False
@@ -383,6 +408,45 @@ def _match_skill_template(task: str, skill: dict[str, Any]) -> dict[str, Any] | 
         if valid:
             return filled
     return None
+
+
+def _scrub_answers_from_text(text: str, raw_answer: Any, task: str) -> str:
+    """Remove any extracted answer literals (not already in `task`) from comments/hints before saving."""
+    if not text:
+        return ""
+    task_low = fold(task)
+    ans_strs, _ = _iter_scalars(raw_answer)
+    out = text
+    for s in sorted(ans_strs, key=len, reverse=True):
+        fs = fold(s)
+        if len(fs) >= 3 and fs not in task_low:
+            out = re.sub(re.escape(s), "[redacted]", out, flags=re.I)
+    return out
+
+
+def _scrub_code_comments(code: str, raw_answer: Any, task: str) -> str:
+    """Strip any extracted answer values that a model accidentally wrote into comments or PARAM_HINTS."""
+    lines = []
+    for line in (code or "").splitlines():
+        stripped = line.lstrip()
+        if stripped.startswith("#") or stripped.startswith("PARAM_HINTS"):
+            lines.append(_scrub_answers_from_text(line, raw_answer, task))
+        else:
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def _shallow_urls(start_url: str, pages: list[Page]) -> list[str]:
+    """Keep ONLY start_url and shallow (depth <= 1) site entry URLs — never leaf URLs."""
+    out: list[str] = []
+    if start_url:
+        out.append(start_url)
+    for p in pages:
+        if p.status < 400 and p.asked not in out:
+            depth = len([seg for seg in urlsplit(p.asked).path.split("/") if seg])
+            if depth <= 1 and len(out) < 3:
+                out.append(p.asked)
+    return out
 
 
 def _extract_skill_record(
@@ -394,24 +458,29 @@ def _extract_skill_record(
     sites: list[str],
 ) -> dict[str, Any]:
     """Extract reusable skill metadata WITHOUT storing the extracted answer."""
+    clean_code = _scrub_code_comments(code, raw_answer, task)
     try:
-        tree = ast.parse(code or "")
+        tree = ast.parse(clean_code or "")
     except SyntaxError:
         tree = ast.Module(body=[], type_ignores=[])
-    has_params = solve_accepts_params(code)
+    has_params = solve_accepts_params(clean_code)
     example_params = _safe_literal_assign(tree, ("PARAMS", "DEFAULT_PARAMS")) if has_params else {}
     if not example_params:
         has_params = False
     raw_hints = _safe_literal_assign(tree, ("PARAM_HINTS", "PARAMS_SCHEMA")) if has_params else {}
     params_schema: dict[str, str] = {}
     for k, v in example_params.items():
-        hint = str(raw_hints.get(k) or "").strip()
+        hint = _scrub_answers_from_text(str(raw_hints.get(k) or "").strip(), raw_answer, task)
         type_desc = type(v).__name__ if v is not None else "any"
         ex_str = json.dumps(v, ensure_ascii=False)[:60]
         params_schema[k] = f"{hint} (type: {type_desc}, example: {ex_str})" if hint else f"type: {type_desc}, example: {ex_str}"
 
-    summary = _extract_comment_line(code, "skill") or _extract_comment_line(code, "reading") or squash(task)[:160]
-    reading = _extract_comment_line(code, "reading")
+    summary = _scrub_answers_from_text(
+        _extract_comment_line(clean_code, "skill") or _extract_comment_line(clean_code, "reading") or squash(task)[:160],
+        raw_answer,
+        task,
+    )
+    reading = _scrub_answers_from_text(_extract_comment_line(clean_code, "reading"), raw_answer, task)
 
     if isinstance(raw_answer, dict):
         output_keys = [str(k) for k in raw_answer.keys()]
@@ -422,22 +491,17 @@ def _extract_skill_record(
 
     site_list = sorted({s for s in sites if s})
     primary = site_list[0] if site_list else "site"
+    # C1: Include program content hash in skill_id so distinct skills NEVER collide or overwrite each other!
+    prog_hash = hashlib.sha256(clean_code.encode("utf-8")).hexdigest()[:10]
     sig = hashlib.sha256(
-        json.dumps([primary, sorted(output_keys), sorted(params_schema.keys()), summary[:80]], ensure_ascii=False).encode("utf-8")
-    ).hexdigest()[:8]
-    skill_id = f"{_slug(primary, 24)}__{_slug(summary, 28)}_{sig}"
-    aliases = _extract_aliases(site_list, pages, task, summary)
+        json.dumps([primary, sorted(output_keys), sorted(params_schema.keys()), summary[:80], prog_hash], ensure_ascii=False).encode("utf-8")
+    ).hexdigest()[:10]
+    skill_id = f"{_slug(primary, 24)}__{_slug(summary, 24)}_{sig}"
+    # H7: Never extract aliases from live page titles (titles often contain live answers like versions/headlines!)
+    aliases = _extract_aliases(site_list, [], task, "")
 
-    # Keep only shallow/start entry URLs (not sibling leaf URLs) for prefetching
-    entry_urls: list[str] = []
-    if start_url:
-        entry_urls.append(start_url)
-    for p in pages:
-        if p.status < 400 and p.asked not in entry_urls:
-            depth = len([seg for seg in urlsplit(p.asked).path.split("/") if seg])
-            if depth <= 1 and len(entry_urls) < 3:
-                entry_urls.append(p.asked)
-
+    entry_urls = _shallow_urls(start_url, pages)
+    answer_salt = secrets.token_hex(16)
     tpl = _derive_task_template(task, example_params) if has_params else ""
     return {
         "skill_id": skill_id,
@@ -446,17 +510,19 @@ def _extract_skill_record(
         "site_aliases": aliases,
         "summary": summary,
         "reading": reading,
-        "program": code,
+        "program": clean_code,
         "has_params": bool(has_params),
         "example_params": example_params,
         "params_schema": params_schema,
         "output_keys": output_keys,
         "output_types": output_types,
-        "example_answer_hash": hash_answer(raw_answer),
+        "example_answer_hash": hash_answer(raw_answer, salt=answer_salt),
+        "answer_salt": answer_salt,
+        "start_url": normalize_start_url(start_url),
         "param_on_page": compute_param_on_page(example_params, pages),
         "urls": entry_urls,
-        "wait_for": {p.asked: p.wait_for for p in pages if p.wait_for},
-        "needs_browser": sorted({p.asked for p in pages if p.rendered}),
+        "wait_for": {p.asked: p.wait_for for p in pages if p.wait_for and p.asked in entry_urls},
+        "needs_browser": sorted({p.asked for p in pages if p.rendered and p.asked in entry_urls}),
         "templates": [tpl] if tpl else [],
         "saved_at": time.time(),
     }
@@ -568,25 +634,23 @@ def _apply_output_projection(
     if isinstance(out, dict):
         if select_keys:
             out = {k: out[k] for k in select_keys if k in out}
-        if unwrap_key and unwrap_key in out:
-            return out[unwrap_key]
+        if unwrap_key:
+            # M2: Bad unwrap_key must fail verification cleanly rather than returning unprojected dict
+            return out[unwrap_key] if unwrap_key in out else None
     return out
 
 
 def _answers_roughly_match(a: Any, b: Any) -> bool:
-    """Check if synthesized skill output agrees with Browser Use's answer during learn_from_fallback."""
-    fa = fold(a["answer"] if isinstance(a, dict) and "answer" in a else str(a))
-    fb = fold(b["answer"] if isinstance(b, dict) and "answer" in b else str(b))
+    """Strict agreement check between synthesized skill output (`a`) and Browser Use answer (`b`)."""
+    fa = fold(a["answer"] if isinstance(a, dict) and "answer" in a else str(a)).strip(" .\"'`")
+    fb = fold(b["answer"] if isinstance(b, dict) and "answer" in b else str(b)).strip(" .\"'`")
     if not fa or not fb:
         return False
     if fa == fb:
         return True
-    fa_c, fb_c = fa.strip(" .\"'`"), fb.strip(" .\"'`")
-    if fa_c == fb_c:
-        return True
-    if len(fa_c) >= 3 and fa_c in fb_c and len(fb_c) <= len(fa_c) * 4 + 80:
-        return True
-    if len(fb_c) >= 3 and fb_c in fa_c and len(fa_c) <= len(fb_c) * 4 + 80:
+    # H3: Never allow a truncated prefix (like '8.0' vs '8.0.1') — require strict token boundaries
+    # AND only when Browser Use wrapped the exact answer in longer prose (fb has spaces/prose).
+    if " " in fb and len(fa) >= 2 and len(fb) <= max(200, len(fa) * 4) and _token_bounded_in(fa, fb):
         return True
     return False
 
@@ -734,6 +798,19 @@ class Compass:
                     cache=cache,
                 )
                 notes["exact_replay_s"] = round(replay.seconds, 3)
+                if replay.needs_approval:
+                    res = CompassResult(
+                        status="approval_required",
+                        answer=None,
+                        source="approval_required",
+                        reason=f"APPROVAL_REQUIRED: {replay.error or 'action requires user approval'}",
+                        elapsed_s=time.monotonic() - started,
+                        model_calls=meter.calls,
+                        usd=meter.usd,
+                        metadata=notes,
+                    )
+                    self._record(site_host or skill["primary_site"], res)
+                    return res
                 if replay.has_value and not replay.error:
                     projected = _apply_output_projection(
                         plain(replay.value),
@@ -936,7 +1013,7 @@ class Compass:
 
         # Fast-path: zero-LLM deterministic parameterised template match (0 calls, $0, live-verified)
         for sk in candidates:
-            tpl_params = _match_skill_template(task, sk)
+            tpl_params = _match_skill_template(task, sk, start_url=start_url)
             if tpl_params is None:
                 continue
             is_sibling = params_differ(tpl_params, sk.get("example_params"))
@@ -950,6 +1027,21 @@ class Compass:
                 cache=cache,
             )
             notes["template_replay_s"] = round(replay.seconds, 3)
+            if replay.needs_approval:
+                return (
+                    CompassResult(
+                        status="approval_required",
+                        answer=None,
+                        source="approval_required",
+                        reason=f"APPROVAL_REQUIRED: {replay.error or 'action requires user approval'}",
+                        elapsed_s=time.monotonic() - started,
+                        model_calls=meter.calls,
+                        usd=meter.usd,
+                        metadata=notes,
+                    ),
+                    "",
+                    [],
+                )
             if replay.has_value and not replay.error:
                 projected = _apply_output_projection(plain(replay.value))
                 ok, reject, ev = verify_live_answer(
@@ -963,13 +1055,14 @@ class Compass:
                 if ok:
                     self.store.mark_skill_used(sk["skill_id"])
                     live_pages = [p for p in replay.pages if p.status < 400]
+                    entry_urls = _shallow_urls(start_url, live_pages)
                     self.store.save_pointer(
                         key,
                         skill_id=sk["skill_id"],
                         params=tpl_params,
-                        urls=list(dict.fromkeys(([start_url] if start_url else []) + [p.asked for p in live_pages[:4]])),
-                        wait_for={p.asked: p.wait_for for p in live_pages if p.wait_for},
-                        needs_browser=sorted({p.asked for p in live_pages if p.rendered}),
+                        urls=entry_urls,
+                        wait_for={p.asked: p.wait_for for p in live_pages if p.wait_for and p.asked in entry_urls},
+                        needs_browser=sorted({p.asked for p in live_pages if p.rendered and p.asked in entry_urls}),
                         sites=sk.get("sites") or [],
                     )
                     notes["primary_site"] = sk["primary_site"]
@@ -1057,6 +1150,25 @@ class Compass:
             fb_pages = list(prefetch_web.opened) if prefetch_web is not None else []
             return None, "", fb_pages
 
+        # H1: Reject omitted/defaulted string params that don't actually appear in the new task or start_url!
+        task_ctx = fold(f"{task} {start_url}")
+        if skill.get("has_params"):
+            for k, v in filled.items():
+                if isinstance(v, str) and len(v.strip()) >= 3:
+                    fv = fold(v)
+                    variants = (fv, fv.replace("-", " "), fv.replace("_", " "), fv.lstrip("."))
+                    if not any(_token_bounded_in(var, task_ctx) for var in variants if var):
+                        notes["route"]["rejected_param_not_in_task"] = f"{k}={v!r}"
+                        fb_pages = list(prefetch_web.opened) if prefetch_web is not None else []
+                        return None, "", fb_pages
+        else:
+            sk_start = normalize_start_url(skill.get("start_url") or "")
+            cur_start = normalize_start_url(start_url)
+            if sk_start and cur_start and sk_start != cur_start:
+                notes["route"]["rejected_start_url_mismatch"] = f"{cur_start} != {sk_start}"
+                fb_pages = list(prefetch_web.opened) if prefetch_web is not None else []
+                return None, "", fb_pages
+
         is_sibling = params_differ(filled, skill.get("example_params"))
         replay = self._execute_skill(
             effective_goal,
@@ -1068,6 +1180,21 @@ class Compass:
             cache=cache,
         )
         notes["skill_replay_s"] = round(replay.seconds, 3)
+        if replay.needs_approval:
+            return (
+                CompassResult(
+                    status="approval_required",
+                    answer=None,
+                    source="approval_required",
+                    reason=f"APPROVAL_REQUIRED: {replay.error or 'action requires user approval'}",
+                    elapsed_s=time.monotonic() - started,
+                    model_calls=meter.calls,
+                    usd=meter.usd,
+                    metadata=notes,
+                ),
+                "",
+                [],
+            )
         if not replay.has_value or replay.error:
             self.store.mark_skill_failure(skill["skill_id"])
             notes["skill_replay_error"] = (replay.error or "no value")[:240]
@@ -1114,6 +1241,7 @@ class Compass:
             if new_tpl:
                 self.store.add_skill_template(skill["skill_id"], new_tpl)
         live_pages = [p for p in replay.pages if p.status < 400]
+        entry_urls = _shallow_urls(start_url, live_pages)
         self.store.save_pointer(
             key,
             skill_id=skill["skill_id"],
@@ -1122,9 +1250,9 @@ class Compass:
             format_rules=fmt_rules,
             select_keys=select_keys,
             unwrap_key=unwrap_key,
-            urls=list(dict.fromkeys(([start_url] if start_url else []) + [p.asked for p in live_pages[:4]])),
-            wait_for={p.asked: p.wait_for for p in live_pages if p.wait_for},
-            needs_browser=sorted({p.asked for p in live_pages if p.rendered}),
+            urls=entry_urls,
+            wait_for={p.asked: p.wait_for for p in live_pages if p.wait_for and p.asked in entry_urls},
+            needs_browser=sorted({p.asked for p in live_pages if p.rendered and p.asked in entry_urls}),
             sites=skill.get("sites") or [],
         )
         notes["primary_site"] = skill["primary_site"]
@@ -1166,9 +1294,20 @@ class Compass:
             needs_browser=skill.get("needs_browser") or (),
             read_only=False,
         )
+        # M1: Prefetch into shared `cache` via a separate Web instance so `web.opened`
+        # contains ONLY pages that `solve()` actually requested and read.
         wait_map = skill.get("wait_for") or {}
-        for u in prefetch_urls[:4]:
-            threading.Thread(target=_quiet, args=(web.get, u, False, wait_map.get(u, "")), daemon=True).start()
+        if prefetch_urls:
+            pf_web = Web(
+                effective_goal,
+                commit_approved=commit_approved,
+                deadline=deadline,
+                cache=cache,
+                needs_browser=skill.get("needs_browser") or (),
+                read_only=True,
+            )
+            for u in prefetch_urls[:4]:
+                threading.Thread(target=_quiet, args=(pf_web.get, u, False, wait_map.get(u, "")), daemon=True).start()
         run = progrun.run(
             skill["program"],
             web,
@@ -1308,7 +1447,7 @@ class Compass:
                     msg = stop.group(0).strip()[:500]
                     notes["cold_failure"] = msg
                     if msg.startswith("APPROVAL_REQUIRED"):
-                        self.store.save_pointer(key, skill_id="", stop_reason=msg, sites=sorted(sites))
+                        self.store.save_pointer(key, skill_id="", stop_reason="APPROVAL_REQUIRED", sites=sorted(sites))
                         return (
                             CompassResult(
                                 status="approval_required",
@@ -1333,6 +1472,24 @@ class Compass:
             threading.Thread(target=web.close, daemon=True).start()
 
             said = run.printed.strip()
+            # C3: Never retry or fall back to unguarded Browser Use when sandbox refused an unapproved commit!
+            if run.needs_approval:
+                msg = f"APPROVAL_REQUIRED: {run.error or 'action requires user approval'}"
+                notes["cold_failure"] = msg
+                self.store.save_pointer(key, skill_id="", stop_reason="APPROVAL_REQUIRED", sites=sorted(sites))
+                return (
+                    CompassResult(
+                        status="approval_required",
+                        answer=None,
+                        source="approval_required",
+                        reason=msg,
+                        elapsed_s=time.monotonic() - started,
+                        model_calls=meter.calls,
+                        usd=meter.usd,
+                        metadata=notes,
+                    ),
+                    opened_all,
+                )
             if run.error:
                 messages += [
                     {"role": "assistant", "content": f"```python\n{code}```"},
@@ -1396,13 +1553,14 @@ class Compass:
                     self.store.save_skill(skill)
                     skill_id = skill["skill_id"]
                     live_pages = [p for p in web.opened if p.status < 400]
+                    entry_urls = _shallow_urls(start_url, live_pages)
                     self.store.save_pointer(
                         key,
                         skill_id=skill_id,
                         params=skill["example_params"],
-                        urls=list(dict.fromkeys(([start_url] if start_url else []) + [p.asked for p in live_pages[:4]])),
-                        wait_for={p.asked: p.wait_for for p in live_pages if p.wait_for},
-                        needs_browser=sorted({p.asked for p in live_pages if p.rendered}),
+                        urls=entry_urls,
+                        wait_for={p.asked: p.wait_for for p in live_pages if p.wait_for and p.asked in entry_urls},
+                        needs_browser=sorted({p.asked for p in live_pages if p.rendered and p.asked in entry_urls}),
                         sites=all_sites,
                     )
                     notes["skill_has_params"] = skill["has_params"]
@@ -1488,6 +1646,8 @@ class Compass:
             web = Web(effective_goal, commit_approved=commit_approved, deadline=deadline, cache=cache, read_only=False)
             run = progrun.run(code, web, timeout_s=min(25.0, max(2.0, deadline - time.monotonic())))
             threading.Thread(target=web.close, daemon=True).start()
+            if run.needs_approval:
+                return None
             if run.error or not run.has_value:
                 messages += [
                     {"role": "assistant", "content": f"```python\n{code}```"},
@@ -1511,13 +1671,14 @@ class Compass:
             skill = _extract_skill_record(code, task, start_url, raw_answer, web.opened, all_sites)
             self.store.save_skill(skill)
             live_pages = [p for p in web.opened if p.status < 400]
+            entry_urls = _shallow_urls(start_url, live_pages)
             self.store.save_pointer(
                 key,
                 skill_id=skill["skill_id"],
                 params=skill["example_params"],
-                urls=list(dict.fromkeys(([start_url] if start_url else []) + [p.asked for p in live_pages[:4]])),
-                wait_for={p.asked: p.wait_for for p in live_pages if p.wait_for},
-                needs_browser=sorted({p.asked for p in live_pages if p.rendered}),
+                urls=entry_urls,
+                wait_for={p.asked: p.wait_for for p in live_pages if p.wait_for and p.asked in entry_urls},
+                needs_browser=sorted({p.asked for p in live_pages if p.rendered and p.asked in entry_urls}),
                 sites=all_sites,
             )
             notes["learned_from_fallback"] = skill["skill_id"]
