@@ -1021,7 +1021,7 @@ def test_opus_round4_popup_and_safety(tmp_path: Path):
     from compass.engine import _param_mentioned_in_task
     from compass.verify import check_safe_request
 
-    # 1. Safety gate: bare numeric amounts & adverb-led clauses blocked; cost questions allowed
+    # 1. Safety gate: bare numeric amounts & adverb/to-led clauses blocked; cost questions allowed
     for bad in (
         "Donate 25 to the Red Cross",
         "Transfer 500 from savings to checking",
@@ -1035,6 +1035,12 @@ def test_opus_round4_popup_and_safety(tmp_path: Path):
         "Just book two seats",
         "Log in, then sign up for the Pro plan",
         "Check how much it costs to book a room, then book 2 rooms",
+        "I want you to book 2 rooms",
+        "I'd like you to book two seats",
+        "I want you to sign up for the newsletter",
+        "Your job is to sign up for the newsletter",
+        "Use my budget to book 2 rooms",
+        "Use the total amount to donate 25",
     ):
         assert check_safe_request(bad, "https://example.org/") != "", f"Expected block for {bad!r}"
 
@@ -1044,6 +1050,7 @@ def test_opus_round4_popup_and_safety(tmp_path: Path):
         "What does it cost to reserve a campsite?",
         "What does it cost to reserve a room?",
         "Harry Potter book 1",
+        "Title of the wire story 3?",
     ):
         assert check_safe_request(safe, "https://example.org/") == "", f"Unexpected block for {safe!r}"
 

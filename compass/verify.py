@@ -32,7 +32,7 @@ _BLOCKED_URL_PATH = re.compile(
 _CLAUSE_START = (
     r"(?:^|[.!?;,:\n]\s*|\b(?:please|can\s+you|could\s+you|would\s+you|"
     r"go\s+ahead\s+and|help\s+me|want\s+to|like\s+to|need\s+to|"
-    r"and|then|now|just|first|next|also)\s+)"
+    r"(?<!cost )(?<!costs )(?<!price )(?<!fee )to|and|then|now|just|first|next|also)\s+)"
 )
 _QTY = (
     r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
@@ -45,19 +45,20 @@ _BOOK_NOUN = (
 )
 _CURR_WORDS = r"(?:dollars?|usd|gbp|eur|pounds?|euros?)"
 _AMOUNT = rf"(?:[$£€]\s*\d+(?:,\d{{3}})*(?:\.\d+)?|\d+(?:,\d{{3}})*(?:\.\d+)?(?:\s*{_CURR_WORDS}\b)?)"
+_PERSON_MONEY = rf"\w+\s+(?:[$£€]\s*\d+|\d+(?:,\d{{3}})*(?:\.\d+)?\s*{_CURR_WORDS}\b)"
 _EXTRA_COMMIT_PATTERNS = re.compile(
     rf"{_CLAUSE_START}(?:reserve|book)\s+(?:(?:me|us)\s+)?(?:{_QTY}\b|{_BOOK_NOUN}\b)"
     rf"|\bbook\s+(?:me|us)\s+(?:{_QTY}\b|{_BOOK_NOUN}\b)"
     rf"|\breserve\s+(?:(?:me|us)\s+)?(?:{_QTY}\s+)?(?:[a-z]+\s+){{0,2}}{_BOOK_NOUN}\b"
-    rf"|\b(?:donate|transfer|wire)\s+(?:(?:[a-z]+\s+)?{_AMOUNT}|money\b|funds\b|now\b|to\b)"
-    rf"|\bsend\s+(?:[$£€]\s*\d+|\d+(?:,\d{{3}})*(?:\.\d+)?\s*(?:{_CURR_WORDS}\b|to\b)|money\b|funds\b|\w+\s+(?:[$£€]\s*\d+|\d+(?:,\d{{3}})*(?:\.\d+)?\s*{_CURR_WORDS}\b))"
+    rf"|\b(?:donate|transfer|wire)\s+(?:{_AMOUNT}|{_PERSON_MONEY}|money\b|funds\b|now\b|to\b)"
+    rf"|\bsend\s+(?:[$£€]\s*\d+|\d+(?:,\d{{3}})*(?:\.\d+)?\s*(?:{_CURR_WORDS}\b|to\b)|money\b|funds\b|{_PERSON_MONEY})"
     rf"|\b(?:place\s+a?\s*bid|bid\s+{_AMOUNT})\b"
     r"|\bsign\s+(?:me|us)\s+up\b"
     rf"|{_CLAUSE_START}sign\s+up\b"
     r"|\b(?:finish|complete|submit|confirm|finalize)\s+(?:the\s+|my\s+)?(?:purchase|checkout|order|booking|payment|reservation)(?:\s+flow)?\b",
     re.I,
 )
-_COST_QUESTION_PREFIX = re.compile(r"\b(?:cost|costs|price|fee|total|amount|budget)\b\W+(?:of|for|to)\W*$", re.I)
+_COST_QUESTION_PREFIX = re.compile(r"\b(?:cost|costs|price|fee)\b\W+(?:of|for|to)\W*$", re.I)
 
 _EMPTY_WORDS = frozenset({
     "", "none", "null", "n/a", "na", "unsure", "unknown", "cannot answer", "unable to determine",
