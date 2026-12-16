@@ -19,7 +19,7 @@ from .auth import ctx_kwargs
 from .codegen import classify
 from .crawl import DIGEST_JS, UA, json_shape, visit, Recorder
 from .nollm_map import read_only_eligible
-from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS
+from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS, launch_chromium
 from .sites import safe_site_filename, same_host
 from .verify import Settle
 
@@ -236,7 +236,7 @@ def _check(site: str, templates: list[str] | None = None, log=print) -> dict:
     t0 = time.perf_counter()
     res = []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
+        browser = launch_chromium(pw)
         ctx = browser.new_context(user_agent=UA, **ctx_kwargs())
         sim = simulate.install(ctx)
         page = ctx.new_page()
@@ -286,7 +286,7 @@ def _heal(site: str, report: dict, model: str = "gpt-6.1-sol", log=print) -> dic
     log(f"re-visiting {len(redo)} pages of {broken}")
     pages = []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
+        browser = launch_chromium(pw)
         for p in cached["pages"]:
             if p["url"] in redo:
                 ctx = browser.new_context(user_agent=UA, **ctx_kwargs())

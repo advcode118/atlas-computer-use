@@ -202,6 +202,7 @@ def test_round14_claude_postlaunch_io_failure_keeps_reservation(monkeypatch, tmp
 
 
 def test_round14_deadline_covers_worker_acquisition_and_reaches_executor(monkeypatch):
+    monkeypatch.setenv("ATLAS_WORKERS", "1")
     pool = runtime._Pool()
     worker = object()
     pool.workers = [worker]
@@ -225,13 +226,13 @@ def test_round14_deadline_covers_worker_acquisition_and_reaches_executor(monkeyp
 
 
 def test_round14_evidence_dedupe_uses_exported_excerpt():
-    hidden = "Z" * 20000 + " Unique Exported Title"
+    hidden = "Z" * contract.FINAL_TEXT_EXPORT_CHARS + " Unique Exported Title"
     run = {"final_url": "https://shop.test/item/1", "final_text": hidden,
            "final_attributes": ["Unique Exported Title"],
            "final_attribute_details": [["a", "title", "Unique Exported Title"]]}
     rows = contract.answer_page_evidence_excerpts({"title": "Unique Exported Title"}, run)
     assert rows == [{"url": run["final_url"], "excerpt": "Unique Exported Title", "source": "attribute"}]
-    visible = dict(run, final_text="Unique Exported Title" + "Z" * 20000)
+    visible = dict(run, final_text="Unique Exported Title" + "Z" * contract.FINAL_TEXT_EXPORT_CHARS)
     assert contract.answer_page_evidence_excerpts({"title": "Unique Exported Title"}, visible) == []
 
 

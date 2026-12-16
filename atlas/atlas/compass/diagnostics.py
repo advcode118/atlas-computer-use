@@ -78,6 +78,7 @@ _FINISH_KINDS = frozenset({
     "no_ok_leaf",
     "ungrounded_literal",
     "subject_mismatch",
+    "membership_mismatch",
     "bad_sources",
 })
 
@@ -285,10 +286,11 @@ def diagnose_finish_refusal(
             fast_fail_external=False,
             summary="finish result contains literal or ungrounded values",
             repair_hint=(
-                f"Replace raw literal(s) at {path_text} with @<step>.output... refs or a compute action over "
-                "verified outputs. Derive conditional labels/winners/branches in compute via a ternary "
-                "(e.g. a['name'] if x > y else b['name'], or 'label_a' if cond else 'label_b' using verbatim "
-                f"goal labels) and reference @calc.output. Available refs: {refs_text}."
+                f"At {path_text}, use @<step>.output... or compute derived labels/values from verified outputs; "
+                "never retype literals. Reference @calc.output in finish.result. Use grounded IfExp (ternary) "
+                "('label_a' if cond else 'label_b', exact goal-quoted labels), date_iso(x), "
+                "re_extract(x, pattern), ascii_hex(x), or split(x, ' ')[0]. "
+                f"Refs: {refs_text}."
             ),
             details=details,
         )
@@ -304,6 +306,21 @@ def diagnose_finish_refusal(
             repair_hint=(
                 "Fix the @ref path in the finish result so it points at a successful verified leaf output or "
                 f"grounded compute result. Available refs: {refs_text}."
+            ),
+            details=details,
+        )
+
+    if kind == "membership_mismatch":
+        return Diagnostic(
+            failure_class="finish_wiring",
+            recoverable=True,
+            auto_retry_readonly=False,
+            fast_fail_external=False,
+            summary="finish result depends on wrong-category collection rows",
+            repair_hint=(
+                "Filter collection rows to the category named by the original goal in a compute step "
+                "before aggregation. Do not aggregate rows whose explicit kind is outside that category; "
+                f"wrong-category row(s): {', '.join(paths) if paths else 'unknown'}."
             ),
             details=details,
         )

@@ -145,7 +145,7 @@ def test_persistent_session_preserves_state_isolates_sessions_and_close_destroys
         }}
     """)
 
-    first = runtime.run_script(step_one, session_id="main-session")
+    first = runtime.run_script(step_one, session_id="main-session", allowed_hosts=[session_server.url])
     assert first["error"] is None and first["answer"] == "step-one"
     assert first["session_alive"] is True and first["session_id"] == "main-session"
 
@@ -157,7 +157,7 @@ def test_persistent_session_preserves_state_isolates_sessions_and_close_destroys
     assert "manual=one" in chained["answer"]["cookies"]
     assert "fixture_cookie=base" in chained["answer"]["cookies"]
 
-    isolated = runtime.run_script(fresh_read, session_id="other-session")
+    isolated = runtime.run_script(fresh_read, session_id="other-session", allowed_hosts=[session_server.url])
     assert isolated["error"] is None and isolated["answer"]["dom"] == "initial"
     assert isolated["answer"]["storage"] is None
     assert "manual=one" not in isolated["answer"]["cookies"]
@@ -484,7 +484,7 @@ def test_warm_worker_download_uses_shared_trusted_state_and_cleans_sandbox(tmp_p
     monkeypatch.setenv("ATLAS_WORKERS", "1")
     pool = runtime._Pool(factory=lambda: runtime._Worker(str(launcher)))
     try:
-        result = pool.run(download, {}, 20)
+        result = pool.run(download, {}, 20, allowed_hosts=[session_server.url])
     finally:
         pool.kill()
     assert result["error"] is None

@@ -862,7 +862,8 @@ def test_planner_receives_remaining_physical_call_allowance_as_max_attempts():
         return {"json": response, "text": "", "usd": 0.0, "latency_s": 0.0, "attempts": 1}
 
     result = triage("read one.test and return the price", max_turns=5, complete=complete,
-                    solve_step=lambda spec, model, **kw: receipt(spec, {"price": 5}), plan_reuse=False)
+                    solve_step=lambda spec, model, **kw: receipt(spec, {"price": 5}), plan_reuse=False,
+                    max_abstain_audits=0)
 
     assert result.status == "abstained"
     assert seen == [5, 4]

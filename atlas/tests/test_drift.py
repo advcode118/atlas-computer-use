@@ -424,14 +424,15 @@ def test_exact_repeat_end_to_end_is_zero_call_and_case_sensitive(world):
     A case-changed wording is never an exact hit (it may only go through shape reuse and its verifier)."""
     first = sg.solve_script(world.task(EX), "fake", reuse=True)
     assert first["verified"] and first["reuse"] is None and first["llm_calls"] >= 2
-    assert store.indexed_task(SITE, EX) is not None
+    start_url = world.task(EX)["start_url"]
+    assert store.indexed_task(SITE, EX, start_url=start_url) is not None
 
     calls_before = len(world.calls)
     again = sg.solve_script(world.task(EX), "fake", reuse=True)
     assert again["verified"] and again["reuse"] == "exact" and again["answer"] == "£47.82"
     assert again["llm_calls"] == 0 and len(world.calls) == calls_before
 
-    assert store.indexed_task(SITE, EX.upper()) is None
+    assert store.indexed_task(SITE, EX.upper(), start_url=start_url) is None
     variant = sg.solve_script(world.task(EX.upper()), "fake", reuse=True)
     assert variant["reuse"] != "exact"
 

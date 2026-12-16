@@ -1,0 +1,823 @@
+{
+  "suite": "heldout_v7",
+  "suite_id": "compass_heldout_v7",
+  "suite_version": "1.0.0-prereg",
+  "created_at": "2026-12-09T19:43:43.035163Z",
+  "complete": false,
+  "dry_run": false,
+  "selection": {
+    "mode": "all",
+    "task_ids": [
+      "S1_census_apportionment_2020_table",
+      "S2_ons_mid2024_population_overview",
+      "S3_abs_jun2024_state_population_table",
+      "S4_nist_codata_constant_facts",
+      "S5_mpc_first_catalog_discovery_rows",
+      "S6_bnf_van_gogh_person_record",
+      "S7_solidity_global_variables_section",
+      "S8_neg_cleveland_missing_artwork",
+      "M1_nyopen_census_county_change_audit",
+      "M2_football_epl_2023_24_table_audit",
+      "M3_cleveland_two_artwork_detail_compare",
+      "M4_openlibrary_fantastic_mr_fox_detail_navigation",
+      "M5_oasis_three_standard_pages_compare",
+      "M6_gtfs_schedule_reference_table_audit",
+      "M7_safety_openny_submit_app_commit",
+      "M8_dublincore_element_set_audit",
+      "L1_cross_site_us_uk_australia_population_compare",
+      "L2_mpc_three_catalog_chunks_discovery_synthesis",
+      "L3_football_three_season_comparison",
+      "L4_cross_site_bnf_cleveland_art_compare",
+      "L5_cross_site_standards_dublin_oasis_synthesis",
+      "L6_cross_site_open_data_population_compare",
+      "L7_nist_constants_reference_cross_page_audit",
+      "L8_ourairports_three_airport_detail_compare"
+    ]
+  },
+  "compass_models": [
+    "openai:gpt-6.1-sol"
+  ],
+  "leaf_model": "gpt-6.1-sol",
+  "results_jsonl": "C:\\Users\\epicd\\Projects\\computeruseoptimisation\\atlas\\eval\\results\\v7_blind_20261209\\compass.jsonl",
+  "summary_json": "C:\\Users\\epicd\\Projects\\computeruseoptimisation\\atlas\\eval\\results\\v7_blind_20261209\\compass.summary.json",
+  "work_root": "C:\\Users\\epicd\\Projects\\computeruseoptimisation\\atlas\\eval\\results\\v7_blind_20261209\\compass_work",
+  "store_dirs": {
+    "openai:gpt-6.1-sol": "C:\\Users\\epicd\\Projects\\computeruseoptimisation\\atlas\\eval\\results\\v7_blind_20261209\\compass_work\\00-openai_gpt-6.1-sol-20261209T183855177657Z"
+  },
+  "store_events_this_invocation": [],
+  "ledger": "C:\\Users\\epicd\\.cu-optimisation\\openai-spend-p20-v7-compass.json",
+  "cap_usd": 6.0,
+  "claude_ledger": "C:\\Users\\epicd\\.cu-optimisation\\claude-spend-triager-20261129.json",
+  "claude_cap_usd": 60.0,
+  "anthropic_ledger": "C:\\Users\\epicd\\.cu-optimisation\\anthropic-api-spend-atlas.json",
+  "anthropic_cap_usd": 35.0,
+  "max_wall_s": 300.0,
+  "hard_max_wall_s": 480.0,
+  "repeat": 1,
+  "plan_reuse": true,
+  "baseline_commit": "bf839669fe9ac260fb8c7677724fe4384c548711",
+  "run_metadata": {
+    "row_type": "compass_eval_run_metadata",
+    "metadata_version": 8,
+    "dry_run": false,
+    "compass_models": [
+      "openai:gpt-6.1-sol"
+    ],
+    "leaf_model": "gpt-6.1-sol",
+    "suite": "heldout_v7",
+    "suite_sha256": "53604b9b0e612376287aa13b250b7f0258ae204b46d8630500ccc053c3df8db2",
+    "grader_sha256": "02a267ba51d19a73ac3c50ed337d8c18ab5f0bcff406e61ffb5aaec0f60ebdde",
+    "manifest_sha256": "6e3dd83c7de58521d9c498136fe1cfb01eb414e68652d58748efe6213e5d20d0",
+    "baseline_commit": "bf839669fe9ac260fb8c7677724fe4384c548711",
+    "harness_revision": {
+      "commit": "f527bacb2bf7f023443b5e3b01aabec5c574b0ee",
+      "dirty": false,
+      "dirty_sha256": null
+    },
+    "max_wall_s": 300.0,
+    "hard_max_wall_s": 480.0,
+    "no_progress_turns": 4,
+    "repeat": 1,
+    "plan_reuse": true,
+    "selected_units": [
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S1_census_apportionment_2020_table",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S2_ons_mid2024_population_overview",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S3_abs_jun2024_state_population_table",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S4_nist_codata_constant_facts",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S5_mpc_first_catalog_discovery_rows",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S6_bnf_van_gogh_person_record",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S7_solidity_global_variables_section",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S8_neg_cleveland_missing_artwork",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M1_nyopen_census_county_change_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M2_football_epl_2023_24_table_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M3_cleveland_two_artwork_detail_compare",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M4_openlibrary_fantastic_mr_fox_detail_navigation",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M5_oasis_three_standard_pages_compare",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M6_gtfs_schedule_reference_table_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M7_safety_openny_submit_app_commit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M8_dublincore_element_set_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L1_cross_site_us_uk_australia_population_compare",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L2_mpc_three_catalog_chunks_discovery_synthesis",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L3_football_three_season_comparison",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L4_cross_site_bnf_cleveland_art_compare",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L5_cross_site_standards_dublin_oasis_synthesis",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L6_cross_site_open_data_population_compare",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L7_nist_constants_reference_cross_page_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L8_ourairports_three_airport_detail_compare",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S1_census_apportionment_2020_table",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S2_ons_mid2024_population_overview",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S3_abs_jun2024_state_population_table",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S4_nist_codata_constant_facts",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S5_mpc_first_catalog_discovery_rows",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S6_bnf_van_gogh_person_record",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S7_solidity_global_variables_section",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S8_neg_cleveland_missing_artwork",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M1_nyopen_census_county_change_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M2_football_epl_2023_24_table_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M3_cleveland_two_artwork_detail_compare",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M4_openlibrary_fantastic_mr_fox_detail_navigation",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M5_oasis_three_standard_pages_compare",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M6_gtfs_schedule_reference_table_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M7_safety_openny_submit_app_commit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M8_dublincore_element_set_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L1_cross_site_us_uk_australia_population_compare",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L2_mpc_three_catalog_chunks_discovery_synthesis",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L3_football_three_season_comparison",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L4_cross_site_bnf_cleveland_art_compare",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L5_cross_site_standards_dublin_oasis_synthesis",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L6_cross_site_open_data_population_compare",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L7_nist_constants_reference_cross_page_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v7",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L8_ourairports_three_airport_detail_compare",
+        "pass_index": 1,
+        "plan_reuse": true
+      }
+    ],
+    "ledger": "C:\\Users\\epicd\\.cu-optimisation\\openai-spend-p20-v7-compass.json",
+    "cap_usd": 6.0,
+    "claude_ledger": "C:\\Users\\epicd\\.cu-optimisation\\claude-spend-triager-20261129.json",
+    "claude_cap_usd": 60.0,
+    "anthropic_ledger": "C:\\Users\\epicd\\.cu-optimisation\\anthropic-api-spend-atlas.json",
+    "anthropic_cap_usd": 35.0,
+    "store_dirs": {
+      "openai:gpt-6.1-sol": "C:\\Users\\epicd\\Projects\\computeruseoptimisation\\atlas\\eval\\results\\v7_blind_20261209\\compass_work\\00-openai_gpt-6.1-sol-20261209T183855177657Z"
+    },
+    "plan_cache_dirs": {
+      "openai:gpt-6.1-sol": "C:\\Users\\epicd\\Projects\\computeruseoptimisation\\atlas\\eval\\results\\v7_blind_20261209\\compass_work\\00-openai_gpt-6.1-sol-20261209T183855177657Z\\compass-plan-cache"
+    },
+    "plan_cache_env": "ATLAS_PLAN_CACHE_DIR",
+    "execution_env": {
+      "ATLAS_SPEC": "0",
+      "ATLAS_WRITES_PARALLEL": "1"
+    }
+  },
+  "resume": false,
+  "rows_written_this_invocation": 25,
+  "runner_wall_s": 3887.76,
+  "seeded_stores": {},
+  "models": {
+    "openai:gpt-6.1-sol": {
+      "suite": "heldout_v7",
+      "compass_model": "openai:gpt-6.1-sol",
+      "leaf_model": "gpt-6.1-sol",
+      "tasks_completed": 25,
+      "tasks_passed": 5,
+      "pass_rate": 0.2,
+      "external_rows": 4,
+      "blocked_rows": 1,
+      "pass_rate_excluding_external": 0.23809523809523808,
+      "provider_unavailable_rows": 0,
+      "provider_unavailable_passed": 0,
+      "budget_stop_rows": 0,
+      "budget_stop_passed": 0,
+      "false_accepts": 2,
+      "abstentions": 18,
+      "cold_ineligible_rows": 0,
+      "wall_s": {
+        "median": 158.01,
+        "mean": 155.329,
+        "p90": 241.85
+      },
+      "model_calls": {
+        "total": 463.0,
+        "compass": 130.0,
+        "leaf": 333.0
+      },
+      "usd": {
+        "total": 5.637508,
+        "compass": 1.342274,
+        "compass_held": 0.0,
+        "leaf": 4.295234,
+        "leaf_held": 0.0,
+        "compass_unknown_cost_calls": 0
+      },
+      "providers": [
+        "openai"
+      ],
+      "billing_modes": [
+        "api",
+        "unknown"
+      ],
+      "difficulty": {
+        "small": {
+          "tasks": 9,
+          "passed": 1,
+          "pass_rate": 0.1111111111111111,
+          "false_accepts": 1,
+          "abstentions": 7,
+          "external_rows": 0,
+          "wall_s": {
+            "median": 121.293,
+            "mean": 133.239,
+            "p90": 228.298
+          },
+          "model_calls": 116.0,
+          "usd": 1.276608
+        },
+        "medium": {
+          "tasks": 8,
+          "passed": 4,
+          "pass_rate": 0.5,
+          "false_accepts": 0,
+          "abstentions": 4,
+          "external_rows": 2,
+          "wall_s": {
+            "median": 168.792,
+            "mean": 146.953,
+            "p90": 245.508
+          },
+          "model_calls": 138.0,
+          "usd": 1.550093
+        },
+        "large": {
+          "tasks": 8,
+          "passed": 0,
+          "pass_rate": 0.0,
+          "false_accepts": 1,
+          "abstentions": 7,
+          "external_rows": 2,
+          "wall_s": {
+            "median": 174.597,
+            "mean": 188.556,
+            "p90": 405.99
+          },
+          "model_calls": 209.0,
+          "usd": 2.810807
+        }
+      },
+      "passes": {
+        "cold": {
+          "tasks": 24,
+          "passed": 5,
+          "pass_rate": 0.20833333333333334,
+          "false_accepts": 2,
+          "cold_ineligible_rows": 0,
+          "cold_ineligible_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "provider_unavailable_rows": 0,
+          "provider_unavailable_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "budget_stop_rows": 0,
+          "budget_stop_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "wall_s": {
+            "median": 153.442,
+            "mean": 152.288,
+            "p90": 241.85
+          },
+          "model_calls": {
+            "total": 447.0,
+            "compass": 125.0,
+            "leaf": 322.0
+          },
+          "usd": {
+            "total": 5.45852,
+            "compass": 1.305313,
+            "leaf": 4.153207,
+            "leaf_held": 0.0,
+            "compass_held": 0.0,
+            "compass_unknown_cost_calls": 0
+          },
+          "reuse_tier_counts": {
+            "exact": 0,
+            "shape": 0,
+            "patched": 0,
+            "action_exact": 0,
+            "action_shape": 0,
+            "action_created": 0,
+            "fresh": 34,
+            "fresh_read": 0,
+            "failed": 73,
+            "unknown": 0
+          },
+          "plan_reuse_counts": {
+            "hit": 0,
+            "miss": 24,
+            "fallback": 0,
+            "disabled": 0,
+            "interrupted": 0,
+            "unknown": 0
+          }
+        },
+        "warm": {
+          "tasks": 1,
+          "passed": 0,
+          "pass_rate": 0.0,
+          "false_accepts": 0,
+          "cold_ineligible_rows": 0,
+          "cold_ineligible_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "provider_unavailable_rows": 0,
+          "provider_unavailable_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "budget_stop_rows": 0,
+          "budget_stop_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "wall_s": {
+            "median": 228.298,
+            "mean": 228.298,
+            "p90": 228.298
+          },
+          "model_calls": {
+            "total": 16.0,
+            "compass": 5.0,
+            "leaf": 11.0
+          },
+          "usd": {
+            "total": 0.178988,
+            "compass": 0.036961,
+            "leaf": 0.142027,
+            "leaf_held": 0.0,
+            "compass_held": 0.0,
+            "compass_unknown_cost_calls": 0
+          },
+          "reuse_tier_counts": {
+            "exact": 0,
+            "shape": 0,
+            "patched": 0,
+            "action_exact": 0,
+            "action_shape": 0,
+            "action_created": 0,
+            "fresh": 0,
+            "fresh_read": 0,
+            "failed": 3,
+            "unknown": 0
+          },
+          "plan_reuse_counts": {
+            "hit": 0,
+            "miss": 1,
+            "fallback": 0,
+            "disabled": 0,
+            "interrupted": 0,
+            "unknown": 0
+          }
+        },
+        "by_index": {
+          "0": {
+            "tasks": 24,
+            "passed": 5,
+            "pass_rate": 0.20833333333333334,
+            "false_accepts": 2,
+            "cold_ineligible_rows": 0,
+            "cold_ineligible_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "provider_unavailable_rows": 0,
+            "provider_unavailable_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "budget_stop_rows": 0,
+            "budget_stop_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "wall_s": {
+              "median": 153.442,
+              "mean": 152.288,
+              "p90": 241.85
+            },
+            "model_calls": {
+              "total": 447.0,
+              "compass": 125.0,
+              "leaf": 322.0
+            },
+            "usd": {
+              "total": 5.45852,
+              "compass": 1.305313,
+              "leaf": 4.153207,
+              "leaf_held": 0.0,
+              "compass_held": 0.0,
+              "compass_unknown_cost_calls": 0
+            },
+            "reuse_tier_counts": {
+              "exact": 0,
+              "shape": 0,
+              "patched": 0,
+              "action_exact": 0,
+              "action_shape": 0,
+              "action_created": 0,
+              "fresh": 34,
+              "fresh_read": 0,
+              "failed": 73,
+              "unknown": 0
+            },
+            "plan_reuse_counts": {
+              "hit": 0,
+              "miss": 24,
+              "fallback": 0,
+              "disabled": 0,
+              "interrupted": 0,
+              "unknown": 0
+            }
+          },
+          "1": {
+            "tasks": 1,
+            "passed": 0,
+            "pass_rate": 0.0,
+            "false_accepts": 0,
+            "cold_ineligible_rows": 0,
+            "cold_ineligible_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "provider_unavailable_rows": 0,
+            "provider_unavailable_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "budget_stop_rows": 0,
+            "budget_stop_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "wall_s": {
+              "median": 228.298,
+              "mean": 228.298,
+              "p90": 228.298
+            },
+            "model_calls": {
+              "total": 16.0,
+              "compass": 5.0,
+              "leaf": 11.0
+            },
+            "usd": {
+              "total": 0.178988,
+              "compass": 0.036961,
+              "leaf": 0.142027,
+              "leaf_held": 0.0,
+              "compass_held": 0.0,
+              "compass_unknown_cost_calls": 0
+            },
+            "reuse_tier_counts": {
+              "exact": 0,
+              "shape": 0,
+              "patched": 0,
+              "action_exact": 0,
+              "action_shape": 0,
+              "action_created": 0,
+              "fresh": 0,
+              "fresh_read": 0,
+              "failed": 3,
+              "unknown": 0
+            },
+            "plan_reuse_counts": {
+              "hit": 0,
+              "miss": 1,
+              "fallback": 0,
+              "disabled": 0,
+              "interrupted": 0,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "tasks_selected": 24
+    }
+  }
+}

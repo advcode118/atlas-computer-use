@@ -183,13 +183,16 @@ def test_mapper_digest_is_bounded():
         "headings": [{"tag": "h1", "text": "H" * 150}] + [
             {"tag": "h2", "text": f"heading {i}"} for i in range(30)],
         "links": [{"text": f"link {i}", "href": f"https://example.test/{i}"} for i in range(40)],
-        "tables": [{"headers": ["a", "b"], "sample_rows": [[str(i), "x"]] } for i in range(8)],
+        "tables": [{"sel": f"table:nth-of-type({i + 1})", "row_count": i + 2,
+                    "headers": ["a", "b"], "sample_rows": [[str(i), "x"]]} for i in range(9)],
         "text_preview": "x" * 4000,
     }
     digest = mapper._compact_page_digest(page)
     assert len(digest["headings"]) == 20
     assert all(len(h) <= 100 for h in digest["headings"])
     assert len(digest["links"]) == 25
-    assert len(digest["tables"]) == 4
+    assert len(digest["tables"]) == 8
+    assert digest["tables"][0]["sel"] == "table:nth-of-type(1)"
+    assert digest["tables"][0]["row_count"] == 2
     assert all(len(t["sample_rows"]) <= 3 for t in digest["tables"])
     assert len(digest["text_preview"]) == 2800

@@ -1,19 +1,29 @@
 [project]
-name = "computer-use-loop"
-version = "0.1.0"
-description = "Benchmark harness for the script_first to browser_use cascade."
+name = "compass-browser"
+version = "1.0.0"
+description = "Compass v1: make browser agents faster and cheaper on websites they've seen before, without adding wrong answers."
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["playwright>=1.49", "httpx>=0.28"]
+dependencies = [
+    "playwright>=1.49",
+    "httpx[http2,brotli]>=0.28",
+    "beautifulsoup4>=4.12",
+    "lxml>=5",
+    "pydantic>=2.0",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff==0.17.5"]
 browser_use = ["browser-use==1.0.6"]
-mcp = ["mcp>=2.0,<3.0"]
+mcp = ["mcp>=2.0,<3.0", "uvicorn>=0.34,<1", "starlette>=0.40"]
+all = ["browser-use==1.0.12", "openai>=1.60", "mcp>=2.0,<3.0", "uvicorn>=0.34,<1", "starlette>=0.40"]
 
 [project.scripts]
+compass = "compass.cli:main"
+compass-mcp = "compass.mcp_server:main"
 atlas = "atlas.cli:main"
 atlas-mcp = "atlas.compass.mcp_server:main"
+atlas-compass-remote = "atlas.compass.connector_server:main"
 
 [build-system]
 requires = ["setuptools>=61"]
@@ -21,7 +31,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = [".", "atlas"]
-include = ["proxy*", "atlas*"]
+include = ["compass*", "proxy*", "atlas*"]
 namespaces = false
 
 [tool.setuptools.package-data]
@@ -29,17 +39,13 @@ atlas = ["digest.js"]
 
 [tool.ruff]
 target-version = "py311"
-# The atlas/ stack was developed on t3/* branches outside this CI and follows its own
-# style; lint it separately when it lands rather than rewriting ~1200 pre-existing lines.
 extend-exclude = ["docs", "atlas"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F"]
 
 [tool.ruff.lint.per-file-ignores]
-# Scripts put the repo root on sys.path before importing bench.
 "tools/*.py" = ["E402"]
-# Cascade files under a live experiment; clean these up once it lands.
 "bench/script_first.py" = ["E402"]
 "bench/probe.py" = ["F401"]
 

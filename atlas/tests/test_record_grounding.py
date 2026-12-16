@@ -184,6 +184,168 @@ def result_res(answer, **overrides):
     return res
 
 
+def value_spec(schema):
+    return StepSpec.from_task({
+        "task": "Extract airport facts", "site": "example.test", "start_url": "https://example.test/",
+        "id": "facts", "task_kind": "extract_value", "output_schema": schema,
+    })
+
+
+def nested_runway_schema():
+    return {
+        "type": "object",
+        "required": ["airport_name", "runways"],
+        "properties": {
+            "airport_name": {"type": "string"},
+            "runways": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["runway", "length_ft", "width_ft"],
+                    "additionalProperties": False,
+                    "properties": {
+                        "runway": {"type": "string"},
+                        "length_ft": {"type": "number"},
+                        "width_ft": {"type": "number"},
+                    },
+                },
+            },
+        },
+    }
+
+
+def nested_runway_answer():
+    return {
+        "airport_name": "John F Kennedy International Airport",
+        "runways": [
+            {"runway": "13R/31L", "length_ft": 14511, "width_ft": 200},
+            {"runway": "4L/22R", "length_ft": 12079, "width_ft": 200},
+        ],
+    }
+
+
+def nested_runway_page():
+    return "\n".join([
+        "John F Kennedy International Airport",
+        "Runway 13R/31L Dimensions: 14511 x 200 ft.",
+        "Runway 4L/22R Dimensions: 12079 x 200 ft.",
+    ])
+
+
+def test_numeric_object_scalar_is_grounded_like_record_numeric_fields():
+    schema = {"fields": ["elevation_ft"], "field_types": {"elevation_ft": "number"}}
+    res = result_res({"elevation_ft": 13}, final_text="Elevation: 13 ft. / 4.0 m (surveyed)", full_text="")
+    assert sg.grounding(res, "example.test", value_spec(schema)) is None
+
+    res = result_res({"elevation_ft": 9999}, final_text="Elevation: 13 ft. / 4.0 m (surveyed)", full_text="")
+    why = sg.grounding(res, "example.test", value_spec(schema))
+    assert why and "elevation_ft" in why and "not verbatim" in why
+
+
+def test_nested_record_list_field_is_grounded_like_records():
+    res = result_res(nested_runway_answer(), final_text=nested_runway_page(), full_text="")
+    assert sg.grounding(res, "example.test", value_spec(nested_runway_schema())) is None
+
+
+def test_nested_record_list_uses_compact_nested_item_schema():
+    schema = {
+        "fields": ["elevation_ft", "runways"],
+        "field_types": {"elevation_ft": "number", "runways": "list"},
+        "runways": {
+            "fields": ["designator", "length_ft", "width_ft"],
+            "field_types": {"length_ft": "integer", "width_ft": "integer"},
+        },
+    }
+    answer = {"elevation_ft": 13, "runways": [
+        {"designator": "13R/31L", "length_ft": 14511, "width_ft": 200},
+    ]}
+    page = "Elevation: 13 ft.\nRunway 13R/31L Dimensions: 14511 x 200 ft."
+    res = result_res(answer, final_text=page, full_text="")
+    assert sg.grounding(res, "example.test", value_spec(schema)) is None
+
+    bad = {"elevation_ft": 13, "runways": [
+        {"designator": "13R/31L", "length_ft": "14511 x 200 ft.", "width_ft": 200},
+    ]}
+    res = result_res(bad, final_text=page, full_text="")
+    why = sg.grounding(res, "example.test", value_spec(schema))
+    assert why and "runways" in why and "schema type" in why
+
+
+def test_nested_record_list_field_accepts_null_but_not_as_only_row_content():
+    answer = nested_runway_answer()
+    answer["runways"][0]["width_ft"] = None
+    res = result_res(answer, final_text=nested_runway_page(), full_text="")
+    assert sg.grounding(res, "example.test", value_spec(nested_runway_schema())) is None
+
+    answer = nested_runway_answer()
+    answer["runways"][0] = {"runway": None, "length_ft": None, "width_ft": None}
+    res = result_res(answer, final_text=nested_runway_page(), full_text="")
+    why = sg.grounding(res, "example.test", value_spec(nested_runway_schema()))
+    assert why and "runways" in why and "no non-null scalar" in why
+
+
+def test_declared_nested_record_list_is_not_empty_unless_schema_allows_it():
+    answer = nested_runway_answer()
+    answer["runways"] = []
+    res = result_res(answer, final_text=nested_runway_page(), full_text="")
+    why = sg.grounding(res, "example.test", value_spec(nested_runway_schema()))
+    assert why and "runways" in why and "needs 1-" in why
+
+    schema = nested_runway_schema()
+    schema["properties"]["runways"]["minItems"] = 0
+    res = result_res(answer, final_text=nested_runway_page(), full_text="")
+    assert sg.grounding(res, "example.test", value_spec(schema)) is None
+
+
+def test_nested_record_list_field_rejects_fabricated_values():
+    answer = nested_runway_answer()
+    answer["runways"][0]["length_ft"] = 99999
+    res = result_res(answer, final_text=nested_runway_page(), full_text="")
+    why = sg.grounding(res, "example.test", value_spec(nested_runway_schema()))
+    assert why and "runways" in why and "not grounded verbatim" in why
+
+
+def test_nested_record_list_field_uses_item_schema_types_and_strict_keys():
+    answer = nested_runway_answer()
+    answer["runways"][0]["runway"], answer["runways"][0]["length_ft"] = (
+        answer["runways"][0]["length_ft"], answer["runways"][0]["runway"])
+    res = result_res(answer, final_text=nested_runway_page(), full_text="")
+    why = sg.grounding(res, "example.test", value_spec(nested_runway_schema()))
+    assert why and "runways" in why and "schema type" in why
+
+    answer = nested_runway_answer()
+    answer["runways"][0]["surface"] = "concrete"
+    page = nested_runway_page() + "\nSurface: concrete"
+    res = result_res(answer, final_text=page, full_text="")
+    why = sg.grounding(res, "example.test", value_spec(nested_runway_schema()))
+    assert why and "runways" in why and "not allowed by strict_fields" in why
+
+
+def test_nested_record_list_field_rejects_mixed_or_deep_items():
+    answer = nested_runway_answer()
+    answer["runways"][0] = "13R/31L"
+    res = result_res(answer, final_text=nested_runway_page(), full_text="")
+    why = sg.grounding(res, "example.test", value_spec(nested_runway_schema()))
+    assert why and "mixed scalar and record items" in why
+
+    answer = nested_runway_answer()
+    answer["runways"][0]["width_ft"] = {"value": 200}
+    res = result_res(answer, final_text=nested_runway_page(), full_text="")
+    why = sg.grounding(res, "example.test", value_spec(nested_runway_schema()))
+    assert why and "flat scalar" in why
+
+
+def test_plain_scalar_list_field_shape_is_unchanged():
+    schema = {"fields": ["airport_name", "runways"], "field_types": {"runways": "list"}}
+    answer = {"airport_name": "John F Kennedy International Airport", "runways": ["13R/31L", "4L/22R"]}
+    res = result_res(answer, final_text=nested_runway_page(), full_text="")
+    assert sg.grounding(res, "example.test", value_spec(schema)) is None
+
+    empty_answer = {"airport_name": "John F Kennedy International Airport", "runways": []}
+    res = result_res(empty_answer, final_text=nested_runway_page(), full_text="")
+    assert sg.grounding(res, "example.test", value_spec(schema)) is None
+
+
 def test_solver_grounding_requires_native_boolean_row_value_evidence():
     schema = {"fields": ["name", "in_stock"], "field_types": {"in_stock": "boolean"}}
     res = result_res([{"name": "Alpha", "in_stock": True}], final_text="Alpha status unknown", full_text="")
@@ -276,7 +438,7 @@ def test_runtime_captures_visited_page_snapshots_used_by_grounding(tmp_path, rec
         goto(page, {record_server.final!r})
         return 'done'
     """)
-    res = runtime.run_script(script)
+    res = runtime.run_script(script, start_url=record_server.first)
     assert res["error"] is None
     assert res["visited_urls"] == [record_server.first, record_server.final]
     snapshots = {snap["url"]: snap for snap in res.get("page_snapshots") or []}
@@ -299,7 +461,7 @@ def test_runtime_click_navigation_captures_the_intermediate_page(tmp_path, recor
         goto(page, {record_server.final!r})
         return 'done'
     """)
-    res = runtime.run_script(script)
+    res = runtime.run_script(script, start_url=record_server.first)
     assert res["error"] is None
     snapshots = {snap["url"]: snap for snap in res.get("page_snapshots") or []}
     assert record_server.intermediate in snapshots
@@ -316,10 +478,24 @@ def test_runtime_grounding_still_rejects_values_from_an_unvisited_localhost_page
         goto(page, {record_server.final!r})
         return 'done'
     """)
-    res = runtime.run_script(script)
+    res = runtime.run_script(script, start_url=record_server.first)
     assert res["error"] is None
     res["answer"] = [{"title": "Other Page Value"}]
     spec = record_spec({"fields": ["title"]})
     host = urlparse(res["final_url"]).netloc
     why = sg.grounding(res, host, spec)
     assert why and "not grounded verbatim" in why
+
+
+def test_declared_list_field_may_be_empty_on_a_row_when_a_sibling_row_has_items():
+    schema = {"fields": ["event", "links"], "field_types": {"event": "string", "links": "list"}}
+    page = "slalom, women downhill, men four, men"
+    records = [{"event": "Slalom, Women", "links": ["Four, Men"]}, {"event": "Downhill, Men", "links": []}]
+    assert validate_records_grounding(records, page, schema=schema) is None
+
+
+def test_declared_list_field_empty_on_every_row_is_still_refused():
+    schema = {"fields": ["event", "links"], "field_types": {"event": "string", "links": "list"}}
+    page = "slalom, women downhill, men"
+    records = [{"event": "Slalom, Women", "links": []}, {"event": "Downhill, Men", "links": []}]
+    assert "list must contain" in (validate_records_grounding(records, page, schema=schema) or "")

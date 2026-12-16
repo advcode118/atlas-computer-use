@@ -14,8 +14,10 @@ from urllib.robotparser import RobotFileParser
 from playwright.sync_api import sync_playwright
 
 from .auth import ctx_kwargs, logged_out
+from .sandbox_proxy import www_apex_twin
 from .siteprobe import host_allowed, normalize_allowed_hosts
 from .sites import is_plain_text_url, same_host, seed_denied, spa_url_key
+from .rt import launch_chromium
 
 DIGEST_JS = (Path(__file__).parent / "digest.js").read_text(encoding="utf-8")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"  # browser tier = plain Chrome UA, same as the CU harness
@@ -31,6 +33,31 @@ TERMINAL_EXT = re.compile(
     r"\.(?:pdf|zip|tar|gz|tgz|bz2|xz|7z|rar|csv|tsv|xls|xlsx|doc|docx|ppt|pptx|mp3|mp4|avi|mov|iso|dmg|exe|msi)$",
     re.I,
 )
+
+
+def expand_allowed_host_aliases(allowed_hosts) -> tuple[str, ...] | None:
+    """Canonical operator envelope plus exact public www./apex twins, never wildcard or subdomain widening."""
+    envelope = normalize_allowed_hosts(allowed_hosts)
+    if envelope is None:
+        return None
+    expanded = []
+    for entry in envelope:
+        if entry not in expanded:
+            expanded.append(entry)
+        if entry.startswith("*."):
+            continue  # a wildcard already covers descendants; it must not gain the apex through aliasing
+        try:
+            parsed = urlparse("//" + entry)
+            port = parsed.port
+        except ValueError:
+            continue
+        host = (parsed.hostname or "").lower().rstrip(".")
+        twin = www_apex_twin(host)
+        if twin:
+            alias = twin + (f":{port}" if port is not None else "")
+            if alias not in expanded:
+                expanded.append(alias)
+    return tuple(sorted(expanded))
 
 
 def substitute_probe_term(url: str, term: str, slot: str = "query", input_name: str | None = None) -> tuple[str, bool]:
@@ -403,6 +430,62 @@ def response_redirect_chain(resp) -> list[str]:
             break
     chain.reverse()
     return chain
+
+
+
+class CrawlRequestAudit:
+    """Complete dispatched-request audit for one browser crawl, fail-closed on listener/capture gaps."""
+
+    LIMIT = 5000
+    READ_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+    def __init__(self, site_url=""):
+        self.site_url = site_url
+        self.total_requests = 0
+        self.write_requests = 0
+        self.requests = []
+        self.write_samples = []
+        self.truncated = False
+        self.error = ""
+
+    @staticmethod
+    def _telemetry(url, site_url):
+        try:
+            from .contract import url_is_third_party_tracker
+            return bool(url_is_third_party_tracker(url, site_url))
+        except Exception:
+            return False
+
+    def attach(self, ctx):
+        ctx.on("request", self._on_request)
+
+    def _on_request(self, req):
+        try:
+            method = str(getattr(req, "method", "") or "").upper()
+            url = str(getattr(req, "url", "") or "")
+            self.total_requests += 1
+            if len(self.requests) < self.LIMIT:
+                self.requests.append({"method": method, "url": url})
+            else:
+                self.truncated = True
+            if method and method not in self.READ_METHODS and not self._telemetry(url, self.site_url):
+                self.write_requests += 1
+                if len(self.write_samples) < 20:
+                    self.write_samples.append({"method": method, "url": url})
+        except Exception as e:  # noqa: BLE001
+            self.error = f"{type(e).__name__}: {str(e)[:120]}"
+
+    def summary(self):
+        out = {"complete": not self.truncated and not self.error,
+               "total_requests": self.total_requests, "write_requests": self.write_requests,
+               "requests": list(self.requests)}
+        if self.truncated:
+            out["truncated"] = True
+        if self.error:
+            out["error"] = self.error
+        if self.write_samples:
+            out["write_samples"] = list(self.write_samples)
+        return out
 
 
 class Recorder:
@@ -813,6 +896,7 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
     last_navigation_by_origin: dict[str, float] = {}
     last_navigation_at = None
     current_navigation_start = None
+    request_audit = CrawlRequestAudit(root_url)
 
     def _budget_left():
         return max(0.0, end_deadline - time.monotonic())
@@ -1056,7 +1140,7 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
         return DocumentNavigationGuard(page, _guard_navigation)
 
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
+        browser = launch_chromium(pw)
         ctx = page = None
         navigation_guards = []
 
@@ -1065,6 +1149,7 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
                                     **ctx_kwargs(anonymous=anonymous))
             if block_media:
                 install_block_media(c)
+            request_audit.attach(c)
             return c
 
         while queue and len(pages) < max_pages:
@@ -1294,7 +1379,8 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
            "robot_delays_by_origin": dict(delays_by_origin),
            "last_navigation_monotonic": last_navigation_at,
            "last_navigation_by_origin": dict(last_navigation_by_origin),
-           "crawl_s": round(time.perf_counter() - t0, 1)}
+           "crawl_s": round(time.perf_counter() - t0, 1),
+           "crawl_audit": request_audit.summary()}
     if budget_cut:
         out["truncated"] = "budget"
     return out

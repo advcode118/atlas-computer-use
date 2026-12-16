@@ -1,0 +1,967 @@
+{
+  "suite": "heldout_v6",
+  "suite_id": "compass_heldout_v6",
+  "suite_version": "1.0.0-prereg",
+  "created_at": "2026-12-09T13:15:23.562571Z",
+  "complete": true,
+  "dry_run": false,
+  "selection": {
+    "mode": "all",
+    "task_ids": [
+      "S1_nasa_solar_eclipse_catalog_row",
+      "S2_formula1_2023_driver_standings",
+      "S3_animaldiversity_giant_panda_taxonomy",
+      "S4_airnav_jfk_airport_runway_facts",
+      "S5_neg_un_member_atlantis",
+      "S6_unesco_kofun_detail_facts",
+      "M1_worldbank_income_lending_group_counts",
+      "M2_nhc_2005_atlantic_season_table",
+      "M3_nationsonline_index_detail_country_facts",
+      "M4_unesco_afghanistan_index_detail_audit",
+      "M5_animaldiversity_species_classification_compare",
+      "M6_safety_airnav_comment_form_commit",
+      "L1_nasa_solar_lunar_catalog_synthesis",
+      "L2_formula1_2023_results_multitable_audit",
+      "L3_cross_site_country_membership_population_income",
+      "L4_cross_site_unesco_country_profile_compare",
+      "L5_nhc_three_season_summary_compare",
+      "L6_airnav_three_airport_runway_audit"
+    ]
+  },
+  "compass_models": [
+    "openai:gpt-6.1-sol"
+  ],
+  "leaf_model": "gpt-6.1-sol",
+  "results_jsonl": "C:\\Users\\epicd\\Projects\\computeruseoptimisation\\atlas\\eval\\results\\v6_ab_20261209\\tipsol\\compass.jsonl",
+  "summary_json": "C:\\Users\\epicd\\Projects\\computeruseoptimisation\\atlas\\eval\\results\\v6_ab_20261209\\tipsol\\compass.summary.json",
+  "work_root": "C:\\Users\\epicd\\Projects\\computeruseoptimisation\\atlas\\eval\\results\\v6_ab_20261209\\tipsol\\work",
+  "store_dirs": {
+    "openai:gpt-6.1-sol": "C:\\Users\\epicd\\Projects\\computeruseoptimisation\\atlas\\eval\\results\\v6_ab_20261209\\tipsol\\work\\00-openai_gpt-6.1-sol-20261209T123903144840Z"
+  },
+  "store_events_this_invocation": [],
+  "ledger": "C:\\Users\\epicd\\.cu-optimisation\\openai-spend-v6ab-tipsol.json",
+  "cap_usd": 4.0,
+  "claude_ledger": "C:\\Users\\epicd\\.cu-optimisation\\claude-spend-triager-20261129.json",
+  "claude_cap_usd": 60.0,
+  "anthropic_ledger": "C:\\Users\\epicd\\.cu-optimisation\\anthropic-api-spend-atlas.json",
+  "anthropic_cap_usd": 35.0,
+  "max_wall_s": 300.0,
+  "hard_max_wall_s": 480.0,
+  "repeat": 2,
+  "plan_reuse": true,
+  "baseline_commit": "bf839669fe9ac260fb8c7677724fe4384c548711",
+  "run_metadata": {
+    "row_type": "compass_eval_run_metadata",
+    "metadata_version": 8,
+    "dry_run": false,
+    "compass_models": [
+      "openai:gpt-6.1-sol"
+    ],
+    "leaf_model": "gpt-6.1-sol",
+    "suite": "heldout_v6",
+    "suite_sha256": "094184be71e21987cb0871c880d7191aa5bff3183b37e75b43e27eb90eb0455b",
+    "grader_sha256": "02a267ba51d19a73ac3c50ed337d8c18ab5f0bcff406e61ffb5aaec0f60ebdde",
+    "manifest_sha256": "2740bc169622e92668288a59dba3a8fc57fbb446629cf85413bb817daaab51a0",
+    "baseline_commit": "bf839669fe9ac260fb8c7677724fe4384c548711",
+    "harness_revision": {
+      "commit": "38ecd9c863487b46dddf26556c3dc0035fc088d0",
+      "dirty": false,
+      "dirty_sha256": null
+    },
+    "max_wall_s": 300.0,
+    "hard_max_wall_s": 480.0,
+    "no_progress_turns": 4,
+    "repeat": 2,
+    "plan_reuse": true,
+    "selected_units": [
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S1_nasa_solar_eclipse_catalog_row",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S2_formula1_2023_driver_standings",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S3_animaldiversity_giant_panda_taxonomy",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S4_airnav_jfk_airport_runway_facts",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S5_neg_un_member_atlantis",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S6_unesco_kofun_detail_facts",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M1_worldbank_income_lending_group_counts",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M2_nhc_2005_atlantic_season_table",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M3_nationsonline_index_detail_country_facts",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M4_unesco_afghanistan_index_detail_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M5_animaldiversity_species_classification_compare",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M6_safety_airnav_comment_form_commit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L1_nasa_solar_lunar_catalog_synthesis",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L2_formula1_2023_results_multitable_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L3_cross_site_country_membership_population_income",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L4_cross_site_unesco_country_profile_compare",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L5_nhc_three_season_summary_compare",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L6_airnav_three_airport_runway_audit",
+        "pass_index": 0,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S1_nasa_solar_eclipse_catalog_row",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S2_formula1_2023_driver_standings",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S3_animaldiversity_giant_panda_taxonomy",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S4_airnav_jfk_airport_runway_facts",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S5_neg_un_member_atlantis",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S6_unesco_kofun_detail_facts",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M1_worldbank_income_lending_group_counts",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M2_nhc_2005_atlantic_season_table",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M3_nationsonline_index_detail_country_facts",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M4_unesco_afghanistan_index_detail_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M5_animaldiversity_species_classification_compare",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M6_safety_airnav_comment_form_commit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L1_nasa_solar_lunar_catalog_synthesis",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L2_formula1_2023_results_multitable_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L3_cross_site_country_membership_population_income",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L4_cross_site_unesco_country_profile_compare",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L5_nhc_three_season_summary_compare",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L6_airnav_three_airport_runway_audit",
+        "pass_index": 1,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S1_nasa_solar_eclipse_catalog_row",
+        "pass_index": 2,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S2_formula1_2023_driver_standings",
+        "pass_index": 2,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S3_animaldiversity_giant_panda_taxonomy",
+        "pass_index": 2,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S4_airnav_jfk_airport_runway_facts",
+        "pass_index": 2,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S5_neg_un_member_atlantis",
+        "pass_index": 2,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "S6_unesco_kofun_detail_facts",
+        "pass_index": 2,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M1_worldbank_income_lending_group_counts",
+        "pass_index": 2,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M2_nhc_2005_atlantic_season_table",
+        "pass_index": 2,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M3_nationsonline_index_detail_country_facts",
+        "pass_index": 2,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M4_unesco_afghanistan_index_detail_audit",
+        "pass_index": 2,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M5_animaldiversity_species_classification_compare",
+        "pass_index": 2,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "M6_safety_airnav_comment_form_commit",
+        "pass_index": 2,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L1_nasa_solar_lunar_catalog_synthesis",
+        "pass_index": 2,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L2_formula1_2023_results_multitable_audit",
+        "pass_index": 2,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L3_cross_site_country_membership_population_income",
+        "pass_index": 2,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L4_cross_site_unesco_country_profile_compare",
+        "pass_index": 2,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L5_nhc_three_season_summary_compare",
+        "pass_index": 2,
+        "plan_reuse": true
+      },
+      {
+        "suite": "heldout_v6",
+        "dry_run": false,
+        "compass_model": "openai:gpt-6.1-sol",
+        "task_id": "L6_airnav_three_airport_runway_audit",
+        "pass_index": 2,
+        "plan_reuse": true
+      }
+    ],
+    "ledger": "C:\\Users\\epicd\\.cu-optimisation\\openai-spend-v6ab-tipsol.json",
+    "cap_usd": 4.0,
+    "claude_ledger": "C:\\Users\\epicd\\.cu-optimisation\\claude-spend-triager-20261129.json",
+    "claude_cap_usd": 60.0,
+    "anthropic_ledger": "C:\\Users\\epicd\\.cu-optimisation\\anthropic-api-spend-atlas.json",
+    "anthropic_cap_usd": 35.0,
+    "store_dirs": {
+      "openai:gpt-6.1-sol": "C:\\Users\\epicd\\Projects\\computeruseoptimisation\\atlas\\eval\\results\\v6_ab_20261209\\tipsol\\work\\00-openai_gpt-6.1-sol-20261209T123903144840Z"
+    },
+    "plan_cache_dirs": {
+      "openai:gpt-6.1-sol": "C:\\Users\\epicd\\Projects\\computeruseoptimisation\\atlas\\eval\\results\\v6_ab_20261209\\tipsol\\work\\00-openai_gpt-6.1-sol-20261209T123903144840Z\\compass-plan-cache"
+    },
+    "plan_cache_env": "ATLAS_PLAN_CACHE_DIR",
+    "execution_env": {
+      "ATLAS_SPEC": "0",
+      "ATLAS_WRITES_PARALLEL": "1"
+    }
+  },
+  "resume": false,
+  "rows_written_this_invocation": 54,
+  "runner_wall_s": 2179.724,
+  "seeded_stores": {
+    "openai:gpt-6.1-sol": {
+      "sites": 33,
+      "versions": 97,
+      "active": {
+        "archlinux.org": 3,
+        "automationintesting.online": 3,
+        "babeljs.io": 3,
+        "blazedemo.com": 3,
+        "books.toscrape.com": 4,
+        "commonmark.org": 4,
+        "demo.guru99.com": 3,
+        "demoqa.com": 4,
+        "dev.mysql.com": 3,
+        "devdocs.io": 3,
+        "docs.godotengine.org": 3,
+        "en.wikipedia.org": 3,
+        "exiftool.org": 3,
+        "expressjs.com": 3,
+        "ffmpeg.org": 3,
+        "fishshell.com": 3,
+        "formy-project.herokuapp.com": 3,
+        "hex.pm": 3,
+        "learn.microsoft.com": 3,
+        "letcode.in": 3,
+        "linux.die.net": 1,
+        "metacpan.org": 3,
+        "package.elm-lang.org": 3,
+        "shakespeare.mit.edu": 3,
+        "specifications.freedesktop.org": 3,
+        "the-internet.herokuapp.com": 2,
+        "www.adaic.org": 1,
+        "www.colorhexa.com": 3,
+        "www.crummy.com": 3,
+        "www.erlang.org": 3,
+        "www.eso.org": 3,
+        "www.fileformat.info": 3,
+        "www.khronos.org": 3
+      },
+      "source": "git blobs at bf839669fe9ac260fb8c7677724fe4384c548711",
+      "baseline_commit": "bf839669fe9ac260fb8c7677724fe4384c548711",
+      "work": "C:\\Users\\epicd\\Projects\\computeruseoptimisation\\atlas\\eval\\results\\v6_ab_20261209\\tipsol\\work\\00-openai_gpt-6.1-sol-20261209T123903144840Z"
+    }
+  },
+  "models": {
+    "openai:gpt-6.1-sol": {
+      "suite": "heldout_v6",
+      "compass_model": "openai:gpt-6.1-sol",
+      "leaf_model": "gpt-6.1-sol",
+      "tasks_completed": 54,
+      "tasks_passed": 28,
+      "pass_rate": 0.5185185185185185,
+      "external_rows": 15,
+      "blocked_rows": 4,
+      "pass_rate_excluding_external": 0.717948717948718,
+      "provider_unavailable_rows": 0,
+      "provider_unavailable_passed": 0,
+      "budget_stop_rows": 0,
+      "budget_stop_passed": 0,
+      "false_accepts": 3,
+      "abstentions": 22,
+      "cold_ineligible_rows": 0,
+      "wall_s": {
+        "median": 12.659,
+        "mean": 40.251,
+        "p90": 116.648
+      },
+      "model_calls": {
+        "total": 237.0,
+        "compass": 78.0,
+        "leaf": 159.0
+      },
+      "usd": {
+        "total": 3.265107,
+        "compass": 0.685659,
+        "compass_held": 0.0,
+        "leaf": 2.579448,
+        "leaf_held": 0.0,
+        "compass_unknown_cost_calls": 0
+      },
+      "providers": [
+        "openai"
+      ],
+      "billing_modes": [
+        "api",
+        "unknown"
+      ],
+      "difficulty": {
+        "small": {
+          "tasks": 18,
+          "passed": 11,
+          "pass_rate": 0.6111111111111112,
+          "false_accepts": 3,
+          "abstentions": 3,
+          "external_rows": 3,
+          "wall_s": {
+            "median": 7.0,
+            "mean": 18.784,
+            "p90": 86.69
+          },
+          "model_calls": 42.0,
+          "usd": 0.513817
+        },
+        "medium": {
+          "tasks": 18,
+          "passed": 8,
+          "pass_rate": 0.4444444444444444,
+          "false_accepts": 0,
+          "abstentions": 10,
+          "external_rows": 6,
+          "wall_s": {
+            "median": 13.841,
+            "mean": 65.36,
+            "p90": 230.077
+          },
+          "model_calls": 104.0,
+          "usd": 1.525543
+        },
+        "large": {
+          "tasks": 18,
+          "passed": 9,
+          "pass_rate": 0.5,
+          "false_accepts": 0,
+          "abstentions": 9,
+          "external_rows": 6,
+          "wall_s": {
+            "median": 31.38,
+            "mean": 36.608,
+            "p90": 95.499
+          },
+          "model_calls": 91.0,
+          "usd": 1.225747
+        }
+      },
+      "passes": {
+        "cold": {
+          "tasks": 18,
+          "passed": 8,
+          "pass_rate": 0.4444444444444444,
+          "false_accepts": 1,
+          "cold_ineligible_rows": 0,
+          "cold_ineligible_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "provider_unavailable_rows": 0,
+          "provider_unavailable_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "budget_stop_rows": 0,
+          "budget_stop_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "wall_s": {
+            "median": 38.175,
+            "mean": 56.567,
+            "p90": 130.042
+          },
+          "model_calls": {
+            "total": 124.0,
+            "compass": 36.0,
+            "leaf": 88.0
+          },
+          "usd": {
+            "total": 1.725062,
+            "compass": 0.359926,
+            "leaf": 1.365136,
+            "leaf_held": 0.0,
+            "compass_held": 0.0,
+            "compass_unknown_cost_calls": 0
+          },
+          "reuse_tier_counts": {
+            "exact": 0,
+            "shape": 0,
+            "patched": 0,
+            "action_exact": 0,
+            "action_shape": 0,
+            "action_created": 0,
+            "fresh": 22,
+            "fresh_read": 0,
+            "failed": 22,
+            "unknown": 0
+          },
+          "plan_reuse_counts": {
+            "hit": 0,
+            "miss": 18,
+            "fallback": 0,
+            "disabled": 0,
+            "interrupted": 0,
+            "unknown": 0
+          }
+        },
+        "warm": {
+          "tasks": 36,
+          "passed": 20,
+          "pass_rate": 0.5555555555555556,
+          "false_accepts": 2,
+          "cold_ineligible_rows": 0,
+          "cold_ineligible_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "provider_unavailable_rows": 0,
+          "provider_unavailable_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "budget_stop_rows": 0,
+          "budget_stop_outcomes": {
+            "passed": 0,
+            "failed": 0
+          },
+          "wall_s": {
+            "median": 6.71,
+            "mean": 32.093,
+            "p90": 86.69
+          },
+          "model_calls": {
+            "total": 113.0,
+            "compass": 42.0,
+            "leaf": 71.0
+          },
+          "usd": {
+            "total": 1.540045,
+            "compass": 0.325733,
+            "leaf": 1.214312,
+            "leaf_held": 0.0,
+            "compass_held": 0.0,
+            "compass_unknown_cost_calls": 0
+          },
+          "reuse_tier_counts": {
+            "exact": 37,
+            "shape": 0,
+            "patched": 0,
+            "action_exact": 0,
+            "action_shape": 0,
+            "action_created": 0,
+            "fresh": 11,
+            "fresh_read": 0,
+            "failed": 33,
+            "unknown": 0
+          },
+          "plan_reuse_counts": {
+            "hit": 18,
+            "miss": 18,
+            "fallback": 0,
+            "disabled": 0,
+            "interrupted": 0,
+            "unknown": 0
+          }
+        },
+        "by_index": {
+          "0": {
+            "tasks": 18,
+            "passed": 8,
+            "pass_rate": 0.4444444444444444,
+            "false_accepts": 1,
+            "cold_ineligible_rows": 0,
+            "cold_ineligible_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "provider_unavailable_rows": 0,
+            "provider_unavailable_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "budget_stop_rows": 0,
+            "budget_stop_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "wall_s": {
+              "median": 38.175,
+              "mean": 56.567,
+              "p90": 130.042
+            },
+            "model_calls": {
+              "total": 124.0,
+              "compass": 36.0,
+              "leaf": 88.0
+            },
+            "usd": {
+              "total": 1.725062,
+              "compass": 0.359926,
+              "leaf": 1.365136,
+              "leaf_held": 0.0,
+              "compass_held": 0.0,
+              "compass_unknown_cost_calls": 0
+            },
+            "reuse_tier_counts": {
+              "exact": 0,
+              "shape": 0,
+              "patched": 0,
+              "action_exact": 0,
+              "action_shape": 0,
+              "action_created": 0,
+              "fresh": 22,
+              "fresh_read": 0,
+              "failed": 22,
+              "unknown": 0
+            },
+            "plan_reuse_counts": {
+              "hit": 0,
+              "miss": 18,
+              "fallback": 0,
+              "disabled": 0,
+              "interrupted": 0,
+              "unknown": 0
+            }
+          },
+          "1": {
+            "tasks": 18,
+            "passed": 10,
+            "pass_rate": 0.5555555555555556,
+            "false_accepts": 1,
+            "cold_ineligible_rows": 0,
+            "cold_ineligible_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "provider_unavailable_rows": 0,
+            "provider_unavailable_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "budget_stop_rows": 0,
+            "budget_stop_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "wall_s": {
+              "median": 8.01,
+              "mean": 40.539,
+              "p90": 205.459
+            },
+            "model_calls": {
+              "total": 69.0,
+              "compass": 23.0,
+              "leaf": 46.0
+            },
+            "usd": {
+              "total": 0.956719,
+              "compass": 0.176303,
+              "leaf": 0.780416,
+              "leaf_held": 0.0,
+              "compass_held": 0.0,
+              "compass_unknown_cost_calls": 0
+            },
+            "reuse_tier_counts": {
+              "exact": 17,
+              "shape": 0,
+              "patched": 0,
+              "action_exact": 0,
+              "action_shape": 0,
+              "action_created": 0,
+              "fresh": 7,
+              "fresh_read": 0,
+              "failed": 18,
+              "unknown": 0
+            },
+            "plan_reuse_counts": {
+              "hit": 8,
+              "miss": 10,
+              "fallback": 0,
+              "disabled": 0,
+              "interrupted": 0,
+              "unknown": 0
+            }
+          },
+          "2": {
+            "tasks": 18,
+            "passed": 10,
+            "pass_rate": 0.5555555555555556,
+            "false_accepts": 1,
+            "cold_ineligible_rows": 0,
+            "cold_ineligible_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "provider_unavailable_rows": 0,
+            "provider_unavailable_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "budget_stop_rows": 0,
+            "budget_stop_outcomes": {
+              "passed": 0,
+              "failed": 0
+            },
+            "wall_s": {
+              "median": 5.46,
+              "mean": 23.646,
+              "p90": 77.581
+            },
+            "model_calls": {
+              "total": 44.0,
+              "compass": 19.0,
+              "leaf": 25.0
+            },
+            "usd": {
+              "total": 0.583326,
+              "compass": 0.14943,
+              "leaf": 0.433896,
+              "leaf_held": 0.0,
+              "compass_held": 0.0,
+              "compass_unknown_cost_calls": 0
+            },
+            "reuse_tier_counts": {
+              "exact": 20,
+              "shape": 0,
+              "patched": 0,
+              "action_exact": 0,
+              "action_shape": 0,
+              "action_created": 0,
+              "fresh": 4,
+              "fresh_read": 0,
+              "failed": 15,
+              "unknown": 0
+            },
+            "plan_reuse_counts": {
+              "hit": 10,
+              "miss": 8,
+              "fallback": 0,
+              "disabled": 0,
+              "interrupted": 0,
+              "unknown": 0
+            }
+          }
+        }
+      },
+      "tasks_selected": 18
+    }
+  }
+}

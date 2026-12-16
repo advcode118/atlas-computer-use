@@ -48,7 +48,8 @@ def reusable_now(task: dict) -> bool:
     from .scriptgen import template_fill
     site = site_of(task)
     contract_key = contract.output_contract_key(task)
-    ix = store.indexed_task(site, task["task"], contract_key=contract_key)
+    ix = store.indexed_task(site, task["task"], contract_key=contract_key,
+                            start_url=task.get("start_url") or "")
     if ix and Path(ix["path"]).exists():
         return True
     shapes = [s for s in store.shapes_for(site) if Path(s["path"]).exists()]

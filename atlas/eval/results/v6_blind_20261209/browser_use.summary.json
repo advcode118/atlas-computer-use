@@ -1,0 +1,18 @@
+{
+  "arm": "browser_use",
+  "model": "gpt-6.1-sol",
+  "tasks": 18,
+  "passed": 11,
+  "pass_rate": 0.6111,
+  "pass_rate_excluding_external": 0.8462,
+  "answer_correct": 11,
+  "false_accepts": 1,
+  "external_rows": 5,
+  "wall_s": {
+    "median": 14.436,
+    "mean": 17.96,
+    "p90": 28.44
+  },
+  "llm_calls": 73,
+  "usd_total": 0.363289
+}

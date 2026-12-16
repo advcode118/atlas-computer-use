@@ -7,7 +7,8 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from ..contract import ExecutionReceipt
+from ..contract import FINAL_TEXT_EXPORT_CHARS, ExecutionReceipt
+from . import plan_cache
 
 ACTION_TYPES = (
     "inspect_site",
@@ -56,6 +57,7 @@ class GoalSpec:
     plan_reuse: bool = True
     approved_commit_count: int = 1
     max_finish_repairs: int = 2
+    max_abstain_audits: int = 1
 
     def __post_init__(self) -> None:
         if not isinstance(self.goal, str) or not self.goal.strip():
@@ -90,6 +92,10 @@ class GoalSpec:
             raise TypeError("max_finish_repairs must be an integer")
         if self.max_finish_repairs < 0:
             raise ValueError("max_finish_repairs must be at least 0")
+        if isinstance(self.max_abstain_audits, bool) or not isinstance(self.max_abstain_audits, int):
+            raise TypeError("max_abstain_audits must be an integer")
+        if self.max_abstain_audits < 0:
+            raise ValueError("max_abstain_audits must be at least 0")
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -522,18 +528,54 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
     requests = _request_entries(evidence.get("requests"))
     request_audit_malformed = "requests" in evidence and not _request_entries_audit_complete(evidence.get("requests"))
     redirects = _url_entries(evidence.get("redirect_chain"))
+    operator_scope_violations = _url_entries(evidence.get("operator_scope_violation_urls"))
     network: list[str] = []
     for url in _url_entries(evidence.get("network_urls")) + _url_entries(requests) + redirects:
         if url not in network:
             network.append(url)
     page_evidence = _page_evidence(evidence)
     quotes = _verifier_quotes(page_evidence)
+    # Preserve typed external-block gate summary and explicit boolean challenge flags separately
+    # from untrusted page evidence so Compass never loses typed bot_challenge/sign-in gates or
+    # guesses from arbitrary error text.
+    challenge_flags = {
+        key: True
+        for key in ("captcha_detected", "turnstile_detected", "human_verification_required")
+        if evidence.get(key) is True
+    }
+    raw_ext_block = evidence.get("external_block")
+    if isinstance(raw_ext_block, dict) and raw_ext_block.get("kind"):
+        external_block_gate = {
+            "kind": str(raw_ext_block.get("kind") or ""),
+            "status": raw_ext_block.get("status"),
+            "reason": str(raw_ext_block.get("reason") or "")[:240],
+            **challenge_flags,
+        }
+    elif challenge_flags:
+        external_block_gate = {
+            "kind": "bot_challenge",
+            "status": evidence.get("external_status"),
+            "reason": ", ".join(key.replace("_", " ") for key in sorted(challenge_flags)),
+            **challenge_flags,
+        }
+    else:
+        external_block_gate = None
     # Network/request data lives only in the dedicated safety fields, not in the raw contract copy.
     base["evidence"] = dict(page_evidence)
+    if external_block_gate is not None:
+        base["external_block_gate"] = dict(external_block_gate)
+    record_identity = plan_cache.receipt_record_identity(receipt)
+    if record_identity is not None:
+        # This is a leaf-owned execution contract, not untrusted page evidence.  Keep it as a
+        # dedicated receipt field and never fold it into ``evidence``/provenance.
+        base["record_identity"] = dict(record_identity)
+    else:
+        base.pop("record_identity", None)
     held = receipt_usd_held(receipt)
     if held:
         base["usd_held"] = held
     final_text = receipt.final_text or ""
+    page_excerpt = export_page_excerpt(final_text, receipt.output)
     status, verified, errors = receipt.status, receipt.verified, list(receipt.errors or [])
     if evidence.get("requests_truncated"):
         # An incomplete request audit cannot show the step stayed within its effect class.
@@ -557,10 +599,13 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
         "network_urls": network,
         "requests": requests,
         "redirect_chain": redirects,
-        "page_excerpt": final_text[:4000],
-        "page_text_excerpt": final_text[:20000],
+        "operator_scope_violation_urls": operator_scope_violations,
+        "page_excerpt": page_excerpt,
+        "page_text_excerpt": page_excerpt,
         "verifier_quote": " | ".join(quotes) or None,
         "evidence": page_evidence,
+        "external_block_gate": external_block_gate,
+        "record_identity": record_identity,
         "side_effects": receipt.side_effects,
         "script_actions": receipt.script_actions,
         "script_opaque_calls": receipt.script_opaque_calls,
@@ -576,6 +621,51 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
         "request_audit_malformed": request_audit_malformed,
         "raw_contract": base,
     }
+
+
+_CITATION_MAX_CHARS = 12000
+_CITATION_MAX_VALUES = 400
+
+
+def _output_scalars(value: Any, out: list[str]) -> None:
+    if len(out) >= _CITATION_MAX_VALUES:
+        return
+    if isinstance(value, dict):
+        for child in value.values():
+            _output_scalars(child, out)
+    elif isinstance(value, (list, tuple)):
+        for child in value:
+            _output_scalars(child, out)
+    elif isinstance(value, (str, int, float)) and not isinstance(value, bool):
+        text = str(value).strip()
+        if len(text) >= 3:
+            out.append(text)
+
+
+def export_page_excerpt(final_text: str, output: Any) -> str:
+    """The exported page text: the first FINAL_TEXT_EXPORT_CHARS, plus cited tail lines on longer pages.
+
+    A long listing can put the extracted rows past the cap; the page lines that contain an extracted value
+    are appended (verbatim, in page order, bounded) so the receipt still cites where each value came from.
+    """
+    head = final_text[:FINAL_TEXT_EXPORT_CHARS]
+    if len(final_text) <= FINAL_TEXT_EXPORT_CHARS:
+        return head
+    values: list[str] = []
+    _output_scalars(output, values)
+    needles = {v.casefold() for v in values}
+    if not needles:
+        return head
+    cited: list[str] = []
+    used = 0
+    for line in final_text[FINAL_TEXT_EXPORT_CHARS:].splitlines():
+        folded = line.casefold()
+        if line.strip() and any(n in folded for n in needles):
+            if used + len(line) + 1 > _CITATION_MAX_CHARS:
+                break
+            cited.append(line)
+            used += len(line) + 1
+    return head + ("\n[cited page lines]\n" + "\n".join(cited) if cited else "")
 
 
 TriagerAction = CompassAction

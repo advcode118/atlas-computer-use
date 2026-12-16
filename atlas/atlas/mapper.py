@@ -18,6 +18,7 @@ from . import auth, agents, cluster, store
 from .crawl import _origin, crawl, html_content_type, substitute_probe_term
 from .sites import SITES, safe_site_filename, same_host, spa_url_key
 from .verify import verify_template as _REAL_VERIFY_TEMPLATE
+from .rt import launch_chromium
 
 DATA = Path(os.environ.get("ATLAS_DATA") or str(Path(__file__).resolve().parent.parent / "data"))
 
@@ -555,7 +556,7 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
                 verified = verify_all()  # deadline exhausted or every template can reuse crawl evidence: no Chromium
             elif accepts_browser:
                 with sync_playwright() as pw:
-                    browser = pw.chromium.launch(headless=True)
+                    browser = launch_chromium(pw)
                     try:
                         verified = verify_all(browser=browser)
                     finally:
@@ -603,11 +604,24 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
     final.sort(key=lambda t: -max(cluster.specificity(p) for p in t["patterns"]))
     # Sum this run's own calls (a ledger delta would include other processes running at the same time).
     cost = sum(labels[t["id"]]["usd"] for t in todo) + sa.get("usd", 0.0)
+    crawl_audit = crawl_data.get("crawl_audit") if isinstance(crawl_data, dict) else None
+    crawl_audit_clean = bool(
+        isinstance(crawl_audit, dict)
+        and crawl_audit.get("complete") is True
+        and int(crawl_audit.get("write_requests") or 0) == 0
+    )
+    verify_audits = [verified[t["id"]].get("verify_audit") for t in todo]
+    verify_audit_complete = all(isinstance(a, dict) and a.get("complete") is True for a in verify_audits)
+    verify_write_requests = sum(int(a.get("write_requests") or 0) for a in verify_audits if isinstance(a, dict))
+    verify_audit_clean = verify_audit_complete and verify_write_requests == 0
+    readonly_audit_clean = crawl_audit_clean and verify_audit_clean
     m = {"schema": "atlas/0.1", "site": site, "base_url": cfg["base_url"], "created_at": store.now(),
          **({"auth": {"state": auth.split(site)[1], "private": True}} if auth.SEP in site else {}),
          "mapper": {"model": model, "crawl_pages": len(crawl_data["pages"]), "cost_usd": round(cost, 4),
                     "timing_s": {"crawl": round(t_crawl, 1), "label": round(t_label, 1), "verify": round(t_verify, 1)},
-                    "partial": only or None},
+                    "partial": only or None,
+                    "verify_audit": {"complete": verify_audit_complete, "write_requests": verify_write_requests,
+                                     "clean": verify_audit_clean}},
          "templates": final, "connectors": conns, "site_actions": sa["actions"],
          "probes": [{"input": p.get("input_sel"), "landed": p.get("landed_url"),
                      "endpoints": [r["url"] for r in p.get("typing_requests", []) if "shape" in r]} for p in crawl_data.get("probes", [])]}
@@ -636,7 +650,10 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
     log(f"saved {site} v{v} ({'active' if activate and ok else 'candidate'}), {len(final)} templates, "
         f"{sum(len(t['fields']) + len(t['lists']) + len(t['kv']) for t in final)} elements, {len(conns)} connectors, "
         f"{len(m['site_actions'])} site actions, ${cost:.4f}, {len(notes)} notes")
-    return {"version": v, "map": m, "notes": notes, "cost": cost, "active": activate and ok}
+    return {"version": v, "map": m, "notes": notes, "cost": cost, "active": activate and ok,
+            "readonly_audit_clean": readonly_audit_clean,
+            "verify_audit": {"complete": verify_audit_complete, "write_requests": verify_write_requests,
+                             "clean": verify_audit_clean}}
 
 
 def clean_terminal_artifact(artifact: dict) -> dict | None:
@@ -676,7 +693,7 @@ def terminal_artifact_index(crawl_data: dict) -> list[dict]:
 DIGEST_MAX_HEADINGS = 20
 DIGEST_HEADING_CHARS = 100
 DIGEST_MAX_LINKS = 25
-DIGEST_MAX_TABLES = 4
+DIGEST_MAX_TABLES = 8
 DIGEST_TABLE_SAMPLE_ROWS = 3
 DIGEST_TEXT_PREVIEW_CHARS = 2800
 
@@ -685,11 +702,16 @@ def _compact_page_digest(page: dict) -> dict:
     """Bounded per-page digest persisted in m['pages'][i]['digest'] for Shot 1 visibility."""
     title = str(page.get("title") or "").strip()[:120]
     headings: list[str] = []
+    heading_details: list[dict] = []
     for h in page.get("headings") or []:
         text = (h.get("text") if isinstance(h, dict) else str(h)) or ""
         text = " ".join(str(text).split())[:DIGEST_HEADING_CHARS]
         if text:
             headings.append(text)
+            detail = {"text": text}
+            if isinstance(h, dict) and h.get("sel"):
+                detail["sel"] = str(h["sel"])[:180]
+            heading_details.append(detail)
             if len(headings) >= DIGEST_MAX_HEADINGS:
                 break
 
@@ -742,7 +764,12 @@ def _compact_page_digest(page: dict) -> dict:
             if isinstance(row, (list, tuple)):
                 sample_rows.append([" ".join(str(c or "").split())[:80] for c in row[:12]])
         if any(headers) or sample_rows:
-            tables.append({"headers": headers, "sample_rows": sample_rows})
+            entry = {"headers": headers, "sample_rows": sample_rows}
+            if tbl.get("sel"):
+                entry["sel"] = str(tbl["sel"])[:180]
+            if isinstance(tbl.get("row_count"), int):
+                entry["row_count"] = tbl["row_count"]
+            tables.append(entry)
     if not tables:
         for grp in page.get("item_groups") or []:
             if not isinstance(grp, dict) or not grp.get("table_headers") or len(tables) >= DIGEST_MAX_TABLES:
@@ -765,6 +792,51 @@ def _compact_page_digest(page: dict) -> dict:
                                  " ".join(str(row[1] or "").split())[:80]])
             if rows:
                 tables.append({"headers": [], "sample_rows": rows})
+
+    kv_tables: list[dict] = []
+    for kv in page.get("kv_tables") or []:
+        if not isinstance(kv, dict) or len(kv_tables) >= 4:
+            continue
+        rows = []
+        for row in (kv.get("rows") or [])[:14]:
+            if isinstance(row, (list, tuple)) and len(row) >= 2:
+                rows.append([" ".join(str(row[0] or "").split())[:60],
+                             " ".join(str(row[1] or "").split())[:100]])
+        if rows:
+            entry = {"rows": rows, "n_rows": kv.get("n_rows", len(rows))}
+            if kv.get("sel"):
+                entry["sel"] = str(kv["sel"])[:180]
+            kv_tables.append(entry)
+
+    item_groups: list[dict] = []
+    for grp in page.get("item_groups") or []:
+        if not isinstance(grp, dict) or len(item_groups) >= 6:
+            continue
+        fields = []
+        for field in (grp.get("fields") or [])[:8]:
+            if not isinstance(field, dict) or not field.get("rel"):
+                continue
+            compact = {"rel": str(field.get("rel"))[:100]}
+            for key in ("name", "header", "tag"):
+                if field.get(key):
+                    compact[key] = " ".join(str(field[key]).split())[:60]
+            fields.append(compact)
+        entry = {"item_sel": str(grp.get("item_sel") or "")[:180], "count": grp.get("count", 0), "fields": fields}
+        if grp.get("table_headers"):
+            entry["table_headers"] = [" ".join(str(h or "").split())[:60]
+                                      for h in (grp.get("table_headers") or [])[:12]]
+        item_groups.append(entry)
+
+    pre_blocks: list[dict] = []
+    for pre in page.get("pre_blocks") or []:
+        if not isinstance(pre, dict) or len(pre_blocks) >= 3:
+            continue
+        lines = [str(line)[:220] for line in (pre.get("lines") or [])[:40]]
+        if lines:
+            entry = {"lines": lines, "line_count": pre.get("line_count", len(lines)), "first_line": 1}
+            if pre.get("sel"):
+                entry["sel"] = str(pre["sel"])[:180]
+            pre_blocks.append(entry)
 
     raw_preview = str(page.get("text_preview") or "").strip()
     if raw_preview:
@@ -789,8 +861,12 @@ def _compact_page_digest(page: dict) -> dict:
     return {
         "title": title,
         "headings": headings,
+        "heading_details": heading_details,
         "links": links,
         "tables": tables,
+        "kv_tables": kv_tables,
+        "item_groups": item_groups,
+        "pre_blocks": pre_blocks,
         "text_preview": text_preview,
     }
 

@@ -411,9 +411,18 @@
       if (cells.some(Boolean)) sample_rows.push(cells.slice(0, 12));
     }
     if (headers.some(Boolean) || sample_rows.length) {
-      out.tables.push({ headers: headers.slice(0, 12), sample_rows });
+      out.tables.push({ sel: uniq(t), row_count: t.querySelectorAll('tr').length,
+                        headers: headers.slice(0, 12), sample_rows });
     }
-    if (out.tables.length >= 4) break;
+    if (out.tables.length >= 8) break;
+  }
+  out.pre_blocks = [];
+  for (const p of main.querySelectorAll('pre')) {
+    if (!vis(p) || chrome(p)) continue;
+    const raw = (p.textContent || '').replace(/\r\n?/g, '\n').replace(/^\n+|\n+$/g, '');
+    const lines = raw ? raw.split('\n') : [];
+    if (lines.length) out.pre_blocks.push({ sel: uniq(p), line_count: lines.length, lines: lines.slice(0, 40), first_line: 1 });
+    if (out.pre_blocks.length >= 3) break;
   }
   out.text_preview = txt(main).slice(0, 3000);
   return out;

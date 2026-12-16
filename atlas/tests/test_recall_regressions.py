@@ -73,7 +73,11 @@ def test_list_and_joined_author_fields_ground_per_element():
     assert bad and "Tim Peters" in bad
     assert sg.grounding(pep_res({"created": "05-Jul-2001", "authors": "Guido van Rossum, Tim Peters"}),
                         "peps.python.org", spec)
-    assert sg.grounding(pep_res({"created": "05-Jul-2001", "authors": []}), "peps.python.org", spec)
+    # Optional empty list fields are allowed (f777ce40); an explicit minItems >= 1 still rejects [].
+    required = contract.StepSpec.from_task({"task": "t", "output_schema": {
+        "type": "object", "properties": {"created": {"type": "string"},
+                                         "authors": {"type": "array", "items": {"type": "string"}, "minItems": 1}}}})
+    assert sg.grounding(pep_res({"created": "05-Jul-2001", "authors": []}), "peps.python.org", required)
     # A verified list field keeps a list form on reuse.
     sig = sg.answer_sig({"created": "05-Jul-2001", "authors": names})
     assert sg.sig_mismatch(sig, {"created": "19-Aug-2004", "authors": ["Tim Peters"]}, exact=False) is None

@@ -258,7 +258,8 @@ def test_same_url_reextraction_without_new_required_field_does_not_count_as_prog
         return receipt(spec, {"noise": spec.id})
 
     result = triage("read the page. Return JSON with keys: answer (number), other (number).",
-                    complete=planner(responses), solve_step=solve, plan_reuse=False, no_progress_turns=2)
+                    complete=planner(responses), solve_step=solve, plan_reuse=False, no_progress_turns=2,
+                    max_abstain_audits=0)
     assert result.status == "abstained"
     assert result.reason == "no progress"
     assert result.planner_calls == 3

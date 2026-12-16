@@ -25,12 +25,14 @@ from eval.pretriager_gate.grade import (
     is_false_accept,
 )
 from eval.pretriager_gate.report import evaluate_gates, gate1_leaf_rows, generate_report, render_scorecard
+from registered_paths import paths_at
 
 HERE = Path(__file__).resolve().parents[1]
 REPO_ROOT = HERE.parent
 TASKS_PATH = HERE / "eval" / "pretriager_gate" / "tasks.json"
 TASKS = json.loads(TASKS_PATH.read_text(encoding="utf-8"))
 
+REGISTERED_AT = "5d9d20fc"  # last commit that changed this suite's tasks.json
 SCAN_DIRS = ("docs", "atlas/eval", "atlas/maps", "atlas/data", "atlas/docs", "data")
 SCAN_SUFFIXES = {".md", ".json", ".jsonl", ".py", ".txt", ".html"}
 URL_RE = re.compile(r"https?://[^\s<>\"')\]\}]+", re.IGNORECASE)
@@ -103,6 +105,7 @@ def scan_repository_hosts(root: Path = REPO_ROOT) -> tuple[set[str], set[str]]:
     suite being reviewed and this test file; every file under the pre-triager suite is new evidence,
     not historical contamination.
     """
+    registered = paths_at(root, REGISTERED_AT) if root == REPO_ROOT else None
     hosts: set[str] = set()
     domains: set[str] = set()
     for dirname in SCAN_DIRS:
@@ -113,6 +116,8 @@ def scan_repository_hosts(root: Path = REPO_ROOT) -> tuple[set[str], set[str]]:
             if not path.is_file() or path.suffix.casefold() not in SCAN_SUFFIXES:
                 continue
             relative = path.relative_to(root).as_posix().casefold()
+            if registered is not None and relative not in registered:
+                continue  # added after this suite was registered
             if relative.startswith("atlas/eval/pretriager_gate/"):
                 continue
             if relative == "atlas/tests/test_pretriager_gate.py":

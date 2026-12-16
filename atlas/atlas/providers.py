@@ -701,7 +701,7 @@ def _complete_openai(spec: ModelSpec, system: str, prompt: str, json_schema: dic
     if max_attempts is not None:
         kwargs["max_attempts"] = max_attempts
     try:
-        r = llm.call(spec.model, system, prompt, effort=spec.effort or "medium", json_schema=json_schema,
+        r = llm.call(spec.model, system, prompt, effort=spec.effort or "medium", json_schema=json_schema, tag="plan:compass",
                      timeout=timeout_s, deadline=deadline, **kwargs)
     except FileNotFoundError as e:
         raise ProviderUnavailable("openai API key file is missing") from e

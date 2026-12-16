@@ -8,6 +8,7 @@ import pytest
 from atlas import automap, store
 from atlas.compass.compute import evaluate, evaluate_with_provenance
 from atlas.compass.engine import CompassEngine, triage
+from atlas.compass.models import GoalSpec
 from atlas.compass.site_registry import SiteRegistry
 from atlas.contract import ExecutionReceipt, StepSpec
 
@@ -168,7 +169,7 @@ def test_turn_one_prompt_contains_preinjected_site_inventory():
         return planner_response([{"type": "abstain", "id": "stop", "result": None, "reason": "enough evidence"}])
 
     engine = CompassEngine(complete=complete, solve_step=lambda *a, **k: None, registry=Registry())
-    result = engine.run("check example.com")
+    result = engine.run(GoalSpec("check example.com", max_abstain_audits=0))
 
     assert result.status == "abstained"
     assert len(prompts) == 1
@@ -201,7 +202,7 @@ def test_clean_automap_first_contact_plan_is_saved_and_replayed(isolated_store, 
 
     def fake_automap(site, start_url, mapper=None, log=lambda *a: None, force=False, allowed_hosts=None):
         mapped.append(site)
-        return {"version": 1, "host": site}, {"mapped": True, "map_version": 1, "cost": 0.0}
+        return {"version": 1, "host": site}, {"mapped": True, "map_version": 1, "cost": 0.0, "readonly_audit_clean": True}
 
     monkeypatch.setattr(automap, "ensure_map", fake_automap)
     plan = {"actions": [
@@ -294,3 +295,24 @@ def test_replay_rejects_changed_leaf_output_when_cached_step_embeds_stale_litera
     assert second.metadata["plan_reuse"] == "fallback"
     assert "output changed" in second.metadata["plan_reuse_fallback_reason"]
     assert planner_calls["count"] == 2
+
+
+def test_read_target_identity_separates_different_requested_fields_but_not_rephrasings():
+    engine = CompassEngine(complete=lambda *a, **k: None, solve_step=lambda *a, **k: None, registry=MappedRegistry())
+
+    def spec(task, fields):
+        return StepSpec(id="facts", task=task, site="one.test", start_url="http://one.test/airport/KJFK",
+                        task_kind="extract_value", effect_class="read_only",
+                        output_schema={"type": "object", "properties": {f: {"type": "string"} for f in fields}})
+
+    full = engine._read_target_key(spec("extract all airport facts", ["name", "elevation", "runways"]))
+    rephrased = engine._read_target_key(spec("read every airport fact on the page", ["runways", "elevation", "name"]))
+    smaller = engine._read_target_key(spec("extract the airport elevation", ["elevation"]))
+    assert full == rephrased
+    assert smaller != full
+
+
+def test_year_first_english_dates_parse():
+    from atlas.compass.compute import date_iso
+    assert date_iso("2024 Apr 08") == "2024-04-08"
+    assert date_iso("2017 August 21") == "2017-08-21"

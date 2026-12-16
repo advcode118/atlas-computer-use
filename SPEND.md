@@ -1,0 +1,26 @@
+# Compass v1 Spend Ledger
+
+- **Budget cap:** $100.00 OpenAI API credits (hard stop enforced in code via `~/.cu-optimisation/openai-spend-compass-v1.json`)
+- **Anthropic API spend:** $0.00 (prohibited; never used; Claude Opus 5.5 adversarial review ran on subscription via T3 `claudeAgent`)
+- **AGY inside Compass loops:** none (prohibited; never used)
+
+## Summary
+
+| Metric | Amount |
+|---|---:|
+| Cap | $100.000000 |
+| Spent to date | $6.108832 |
+| Remaining | $93.891168 |
+
+## Run Log
+
+| Timestamp (UTC) | Run | Model(s) | Calls | USD | Cumulative USD | Notes |
+|---|---|---|---:|---:|---:|---|
+| 2026-12-16 | Initialization | — | 0 | $0.000000 | $0.000000 | Dedicated ledger initialized |
+| 2026-12-16 | Live dev smoke #1 (non-blind PyPI ×4 Compass + ×1 BU) | `gpt-6.1-sol` | 8 | $0.020772 | $0.020772 | Cold 25.35s, sibling 3.50s, reworded 3.03s, exact 0.11s; BU 8.72s |
+| 2026-12-16 | Effort support probe (`gpt-6.1-sol`) | `gpt-6.1-sol` | 1 | $0.000190 | $0.020962 | Confirmed `low` is fastest supported effort on `gpt-6.1-sol` |
+| 2026-12-16 | `blind_v1` interim baseline (stopped at 182/800 rows, retired) | `gpt-6.1-sol` | 342 | $1.029331 | $1.050293 | Stopped early after +4 wrong on `s07_nuget` prereleases & 2.33× speedup (<3× bar) |
+| 2026-12-16 | Conservative settlement of cancelled `blind_v1` in-flight reserves | `gpt-6.1-sol` | 0 | $0.827244 | $1.877537 | Counted conservatively against $100 cap |
+| 2026-12-16 | Live dev smoke #2 (non-blind PyPI after template fast-path) | `gpt-6.1-sol` | 4 | $0.012850 | $1.890387 | Cold 12.25s, sibling **0.09s ($0)**, reworded 3.41s, 2nd reworded sibling **0.14s ($0)** |
+| 2026-12-16 | `blind_v2` full paired benchmark (20 sites × 10 tasks × 2 reps = 800 rows, incl. conservative cancelled reserves) | `gpt-6.1-sol` | 1,490 | $4.204815 | $6.095202 | Compass `$0.892` vs BU `$3.142` (+ conservative cancelled reserves on `man.openbsd.org` outage); all 6 proof bars passed |
+| 2026-12-16 | Post-adversarial-review live sanity check (non-blind PyPI) | `gpt-6.1-sol` | 4 | $0.013630 | $6.108832 | Cold 13.98s, sibling **0.09s ($0)**, reworded 2.90s, exact 0.13s ($0); zero answers in SQLite |

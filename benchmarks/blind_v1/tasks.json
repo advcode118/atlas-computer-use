@@ -1,0 +1,2822 @@
+[
+  {
+    "id": "s01_npr_learn_1",
+    "site_id": "s01_npr",
+    "site_host": "text.npr.org",
+    "start_url": "https://text.npr.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On NPR Text (https://text.npr.org/), what is the exact headline of story #1 on the front page? Return only the headline text.",
+    "oracle": {
+      "kind": "npr_rank",
+      "rank": 1
+    }
+  },
+  {
+    "id": "s01_npr_learn_2",
+    "site_id": "s01_npr",
+    "site_host": "text.npr.org",
+    "start_url": "https://text.npr.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On NPR Text (https://text.npr.org/), what is the exact headline of story #2 on the front page? Return only the headline text.",
+    "oracle": {
+      "kind": "npr_rank",
+      "rank": 2
+    }
+  },
+  {
+    "id": "s01_npr_learn_3",
+    "site_id": "s01_npr",
+    "site_host": "text.npr.org",
+    "start_url": "https://text.npr.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On NPR Text (https://text.npr.org/), what is the exact headline of story #3 on the front page? Return only the headline text.",
+    "oracle": {
+      "kind": "npr_rank",
+      "rank": 3
+    }
+  },
+  {
+    "id": "s01_npr_learn_4",
+    "site_id": "s01_npr",
+    "site_host": "text.npr.org",
+    "start_url": "https://text.npr.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On NPR Text (https://text.npr.org/), what is the exact headline of story #4 on the front page? Return only the headline text.",
+    "oracle": {
+      "kind": "npr_rank",
+      "rank": 4
+    }
+  },
+  {
+    "id": "s01_npr_learn_5",
+    "site_id": "s01_npr",
+    "site_host": "text.npr.org",
+    "start_url": "https://text.npr.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On NPR Text (https://text.npr.org/), what is the exact headline of story #5 on the front page? Return only the headline text.",
+    "oracle": {
+      "kind": "npr_rank",
+      "rank": 5
+    }
+  },
+  {
+    "id": "s01_npr_sib_1",
+    "site_id": "s01_npr",
+    "site_host": "text.npr.org",
+    "start_url": "https://text.npr.org/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": true,
+    "task": "Read the very first top story headline currently listed on NPR's text-only homepage. Give just the headline.",
+    "oracle": {
+      "kind": "npr_rank",
+      "rank": 1
+    }
+  },
+  {
+    "id": "s01_npr_sib_2",
+    "site_id": "s01_npr",
+    "site_host": "text.npr.org",
+    "start_url": "https://text.npr.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On NPR Text (https://text.npr.org/), what is the exact headline of story #6 on the front page? Return only the headline text.",
+    "oracle": {
+      "kind": "npr_rank",
+      "rank": 6
+    }
+  },
+  {
+    "id": "s01_npr_sib_3",
+    "site_id": "s01_npr",
+    "site_host": "text.npr.org",
+    "start_url": "https://text.npr.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On NPR Text (https://text.npr.org/), what is the exact headline of story #7 on the front page? Return only the headline text.",
+    "oracle": {
+      "kind": "npr_rank",
+      "rank": 7
+    }
+  },
+  {
+    "id": "s01_npr_sib_4",
+    "site_id": "s01_npr",
+    "site_host": "text.npr.org",
+    "start_url": "https://text.npr.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "What is the eighth article title shown right now on NPR Text? Output only the title.",
+    "oracle": {
+      "kind": "npr_rank",
+      "rank": 8
+    }
+  },
+  {
+    "id": "s01_npr_sib_5",
+    "site_id": "s01_npr",
+    "site_host": "text.npr.org",
+    "start_url": "https://text.npr.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Look at NPR Text and return the 9th front-page headline verbatim.",
+    "oracle": {
+      "kind": "npr_rank",
+      "rank": 9
+    }
+  },
+  {
+    "id": "s02_cnn_learn_1",
+    "site_id": "s02_cnn",
+    "site_host": "lite.cnn.com",
+    "start_url": "https://lite.cnn.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On CNN Lite (https://lite.cnn.com/), what is the exact headline of story #1 in the list? Return only the headline text.",
+    "oracle": {
+      "kind": "cnn_rank",
+      "rank": 1
+    }
+  },
+  {
+    "id": "s02_cnn_learn_2",
+    "site_id": "s02_cnn",
+    "site_host": "lite.cnn.com",
+    "start_url": "https://lite.cnn.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On CNN Lite (https://lite.cnn.com/), what is the exact headline of story #2 in the list? Return only the headline text.",
+    "oracle": {
+      "kind": "cnn_rank",
+      "rank": 2
+    }
+  },
+  {
+    "id": "s02_cnn_learn_3",
+    "site_id": "s02_cnn",
+    "site_host": "lite.cnn.com",
+    "start_url": "https://lite.cnn.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On CNN Lite (https://lite.cnn.com/), what is the exact headline of story #3 in the list? Return only the headline text.",
+    "oracle": {
+      "kind": "cnn_rank",
+      "rank": 3
+    }
+  },
+  {
+    "id": "s02_cnn_learn_4",
+    "site_id": "s02_cnn",
+    "site_host": "lite.cnn.com",
+    "start_url": "https://lite.cnn.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On CNN Lite (https://lite.cnn.com/), what is the exact headline of story #4 in the list? Return only the headline text.",
+    "oracle": {
+      "kind": "cnn_rank",
+      "rank": 4
+    }
+  },
+  {
+    "id": "s02_cnn_learn_5",
+    "site_id": "s02_cnn",
+    "site_host": "lite.cnn.com",
+    "start_url": "https://lite.cnn.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On CNN Lite (https://lite.cnn.com/), what is the exact headline of story #5 in the list? Return only the headline text.",
+    "oracle": {
+      "kind": "cnn_rank",
+      "rank": 5
+    }
+  },
+  {
+    "id": "s02_cnn_sib_1",
+    "site_id": "s02_cnn",
+    "site_host": "lite.cnn.com",
+    "start_url": "https://lite.cnn.com/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": true,
+    "task": "What is the second headline currently displayed on CNN Lite? Return only the headline.",
+    "oracle": {
+      "kind": "cnn_rank",
+      "rank": 2
+    }
+  },
+  {
+    "id": "s02_cnn_sib_2",
+    "site_id": "s02_cnn",
+    "site_host": "lite.cnn.com",
+    "start_url": "https://lite.cnn.com/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On CNN Lite (https://lite.cnn.com/), what is the exact headline of story #6 in the list? Return only the headline text.",
+    "oracle": {
+      "kind": "cnn_rank",
+      "rank": 6
+    }
+  },
+  {
+    "id": "s02_cnn_sib_3",
+    "site_id": "s02_cnn",
+    "site_host": "lite.cnn.com",
+    "start_url": "https://lite.cnn.com/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On CNN Lite (https://lite.cnn.com/), what is the exact headline of story #7 in the list? Return only the headline text.",
+    "oracle": {
+      "kind": "cnn_rank",
+      "rank": 7
+    }
+  },
+  {
+    "id": "s02_cnn_sib_4",
+    "site_id": "s02_cnn",
+    "site_host": "lite.cnn.com",
+    "start_url": "https://lite.cnn.com/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Find the 8th story headline on lite.cnn.com right now. Return just the headline text.",
+    "oracle": {
+      "kind": "cnn_rank",
+      "rank": 8
+    }
+  },
+  {
+    "id": "s02_cnn_sib_5",
+    "site_id": "s02_cnn",
+    "site_host": "lite.cnn.com",
+    "start_url": "https://lite.cnn.com/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Give me the ninth news headline listed on CNN Lite, verbatim.",
+    "oracle": {
+      "kind": "cnn_rank",
+      "rank": 9
+    }
+  },
+  {
+    "id": "s03_kernel_learn_1",
+    "site_id": "s03_kernel",
+    "site_host": "www.kernel.org",
+    "start_url": "https://www.kernel.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On kernel.org (https://www.kernel.org/), what is the exact kernel version in row #1 of the releases table? Return only the version string.",
+    "oracle": {
+      "kind": "kernel_row",
+      "row": 1,
+      "field": "version"
+    }
+  },
+  {
+    "id": "s03_kernel_learn_2",
+    "site_id": "s03_kernel",
+    "site_host": "www.kernel.org",
+    "start_url": "https://www.kernel.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On kernel.org (https://www.kernel.org/), what is the exact kernel version in row #2 of the releases table? Return only the version string.",
+    "oracle": {
+      "kind": "kernel_row",
+      "row": 2,
+      "field": "version"
+    }
+  },
+  {
+    "id": "s03_kernel_learn_3",
+    "site_id": "s03_kernel",
+    "site_host": "www.kernel.org",
+    "start_url": "https://www.kernel.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On kernel.org (https://www.kernel.org/), what is the exact kernel version in row #3 of the releases table? Return only the version string.",
+    "oracle": {
+      "kind": "kernel_row",
+      "row": 3,
+      "field": "version"
+    }
+  },
+  {
+    "id": "s03_kernel_learn_4",
+    "site_id": "s03_kernel",
+    "site_host": "www.kernel.org",
+    "start_url": "https://www.kernel.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On kernel.org (https://www.kernel.org/), what is the release date (YYYY-MM-DD) in row #1 of the releases table? Return only the date.",
+    "oracle": {
+      "kind": "kernel_row",
+      "row": 1,
+      "field": "date"
+    }
+  },
+  {
+    "id": "s03_kernel_learn_5",
+    "site_id": "s03_kernel",
+    "site_host": "www.kernel.org",
+    "start_url": "https://www.kernel.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On kernel.org (https://www.kernel.org/), what is the release date (YYYY-MM-DD) in row #2 of the releases table? Return only the date.",
+    "oracle": {
+      "kind": "kernel_row",
+      "row": 2,
+      "field": "date"
+    }
+  },
+  {
+    "id": "s03_kernel_sib_1",
+    "site_id": "s03_kernel",
+    "site_host": "www.kernel.org",
+    "start_url": "https://www.kernel.org/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": true,
+    "task": "What is the current stable Linux kernel version shown on row 2 of the kernel.org release table? Reply with only the version.",
+    "oracle": {
+      "kind": "kernel_row",
+      "row": 2,
+      "field": "version"
+    }
+  },
+  {
+    "id": "s03_kernel_sib_2",
+    "site_id": "s03_kernel",
+    "site_host": "www.kernel.org",
+    "start_url": "https://www.kernel.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On kernel.org (https://www.kernel.org/), what is the exact kernel version in row #4 of the releases table? Return only the version string.",
+    "oracle": {
+      "kind": "kernel_row",
+      "row": 4,
+      "field": "version"
+    }
+  },
+  {
+    "id": "s03_kernel_sib_3",
+    "site_id": "s03_kernel",
+    "site_host": "www.kernel.org",
+    "start_url": "https://www.kernel.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On kernel.org (https://www.kernel.org/), what is the exact kernel version in row #5 of the releases table? Return only the version string.",
+    "oracle": {
+      "kind": "kernel_row",
+      "row": 5,
+      "field": "version"
+    }
+  },
+  {
+    "id": "s03_kernel_sib_4",
+    "site_id": "s03_kernel",
+    "site_host": "www.kernel.org",
+    "start_url": "https://www.kernel.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Check kernel.org's releases table and return the release date (YYYY-MM-DD) for row 3 only.",
+    "oracle": {
+      "kind": "kernel_row",
+      "row": 3,
+      "field": "date"
+    }
+  },
+  {
+    "id": "s03_kernel_sib_5",
+    "site_id": "s03_kernel",
+    "site_host": "www.kernel.org",
+    "start_url": "https://www.kernel.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "In the kernel.org releases table, what is the release date (YYYY-MM-DD) of row #4? Output only the date.",
+    "oracle": {
+      "kind": "kernel_row",
+      "row": 4,
+      "field": "date"
+    }
+  },
+  {
+    "id": "s04_lobsters_learn_1",
+    "site_id": "s04_lobsters",
+    "site_host": "lobste.rs",
+    "start_url": "https://lobste.rs/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Lobsters (https://lobste.rs/), what is the exact title of story #1 on the front page? Return only the title.",
+    "oracle": {
+      "kind": "lobsters_rank",
+      "rank": 1
+    }
+  },
+  {
+    "id": "s04_lobsters_learn_2",
+    "site_id": "s04_lobsters",
+    "site_host": "lobste.rs",
+    "start_url": "https://lobste.rs/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Lobsters (https://lobste.rs/), what is the exact title of story #2 on the front page? Return only the title.",
+    "oracle": {
+      "kind": "lobsters_rank",
+      "rank": 2
+    }
+  },
+  {
+    "id": "s04_lobsters_learn_3",
+    "site_id": "s04_lobsters",
+    "site_host": "lobste.rs",
+    "start_url": "https://lobste.rs/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Lobsters (https://lobste.rs/), what is the exact title of story #3 on the front page? Return only the title.",
+    "oracle": {
+      "kind": "lobsters_rank",
+      "rank": 3
+    }
+  },
+  {
+    "id": "s04_lobsters_learn_4",
+    "site_id": "s04_lobsters",
+    "site_host": "lobste.rs",
+    "start_url": "https://lobste.rs/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Lobsters (https://lobste.rs/), what is the exact title of story #4 on the front page? Return only the title.",
+    "oracle": {
+      "kind": "lobsters_rank",
+      "rank": 4
+    }
+  },
+  {
+    "id": "s04_lobsters_learn_5",
+    "site_id": "s04_lobsters",
+    "site_host": "lobste.rs",
+    "start_url": "https://lobste.rs/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Lobsters (https://lobste.rs/), what is the exact title of story #5 on the front page? Return only the title.",
+    "oracle": {
+      "kind": "lobsters_rank",
+      "rank": 5
+    }
+  },
+  {
+    "id": "s04_lobsters_sib_1",
+    "site_id": "s04_lobsters",
+    "site_host": "lobste.rs",
+    "start_url": "https://lobste.rs/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": true,
+    "task": "What is the #1 top story title on lobste.rs right now? Give only the title.",
+    "oracle": {
+      "kind": "lobsters_rank",
+      "rank": 1
+    }
+  },
+  {
+    "id": "s04_lobsters_sib_2",
+    "site_id": "s04_lobsters",
+    "site_host": "lobste.rs",
+    "start_url": "https://lobste.rs/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On Lobsters (https://lobste.rs/), what is the exact title of story #6 on the front page? Return only the title.",
+    "oracle": {
+      "kind": "lobsters_rank",
+      "rank": 6
+    }
+  },
+  {
+    "id": "s04_lobsters_sib_3",
+    "site_id": "s04_lobsters",
+    "site_host": "lobste.rs",
+    "start_url": "https://lobste.rs/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On Lobsters (https://lobste.rs/), what is the exact title of story #7 on the front page? Return only the title.",
+    "oracle": {
+      "kind": "lobsters_rank",
+      "rank": 7
+    }
+  },
+  {
+    "id": "s04_lobsters_sib_4",
+    "site_id": "s04_lobsters",
+    "site_host": "lobste.rs",
+    "start_url": "https://lobste.rs/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Look up the eighth story listed on the Lobsters homepage and return only its title.",
+    "oracle": {
+      "kind": "lobsters_rank",
+      "rank": 8
+    }
+  },
+  {
+    "id": "s04_lobsters_sib_5",
+    "site_id": "s04_lobsters",
+    "site_host": "lobste.rs",
+    "start_url": "https://lobste.rs/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Return verbatim the title of the 9th entry currently on Lobsters.",
+    "oracle": {
+      "kind": "lobsters_rank",
+      "rank": 9
+    }
+  },
+  {
+    "id": "s05_rubygems_learn_1",
+    "site_id": "s05_rubygems",
+    "site_host": "rubygems.org",
+    "start_url": "https://rubygems.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On RubyGems (https://rubygems.org/), what is the latest released version number of the 'rails' gem? Return only the version number.",
+    "oracle": {
+      "kind": "rubygems_version",
+      "gem": "rails"
+    }
+  },
+  {
+    "id": "s05_rubygems_learn_2",
+    "site_id": "s05_rubygems",
+    "site_host": "rubygems.org",
+    "start_url": "https://rubygems.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On RubyGems (https://rubygems.org/), what is the latest released version number of the 'rspec' gem? Return only the version number.",
+    "oracle": {
+      "kind": "rubygems_version",
+      "gem": "rspec"
+    }
+  },
+  {
+    "id": "s05_rubygems_learn_3",
+    "site_id": "s05_rubygems",
+    "site_host": "rubygems.org",
+    "start_url": "https://rubygems.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On RubyGems (https://rubygems.org/), what is the latest released version number of the 'puma' gem? Return only the version number.",
+    "oracle": {
+      "kind": "rubygems_version",
+      "gem": "puma"
+    }
+  },
+  {
+    "id": "s05_rubygems_learn_4",
+    "site_id": "s05_rubygems",
+    "site_host": "rubygems.org",
+    "start_url": "https://rubygems.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On RubyGems (https://rubygems.org/), what is the latest released version number of the 'sinatra' gem? Return only the version number.",
+    "oracle": {
+      "kind": "rubygems_version",
+      "gem": "sinatra"
+    }
+  },
+  {
+    "id": "s05_rubygems_learn_5",
+    "site_id": "s05_rubygems",
+    "site_host": "rubygems.org",
+    "start_url": "https://rubygems.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On RubyGems (https://rubygems.org/), what is the latest released version number of the 'nokogiri' gem? Return only the version number.",
+    "oracle": {
+      "kind": "rubygems_version",
+      "gem": "nokogiri"
+    }
+  },
+  {
+    "id": "s05_rubygems_sib_1",
+    "site_id": "s05_rubygems",
+    "site_host": "rubygems.org",
+    "start_url": "https://rubygems.org/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": true,
+    "task": "Check RubyGems for the current version of the rails gem and reply with just the version string.",
+    "oracle": {
+      "kind": "rubygems_version",
+      "gem": "rails"
+    }
+  },
+  {
+    "id": "s05_rubygems_sib_2",
+    "site_id": "s05_rubygems",
+    "site_host": "rubygems.org",
+    "start_url": "https://rubygems.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On RubyGems (https://rubygems.org/), what is the latest released version number of the 'devise' gem? Return only the version number.",
+    "oracle": {
+      "kind": "rubygems_version",
+      "gem": "devise"
+    }
+  },
+  {
+    "id": "s05_rubygems_sib_3",
+    "site_id": "s05_rubygems",
+    "site_host": "rubygems.org",
+    "start_url": "https://rubygems.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On RubyGems (https://rubygems.org/), what is the latest released version number of the 'sidekiq' gem? Return only the version number.",
+    "oracle": {
+      "kind": "rubygems_version",
+      "gem": "sidekiq"
+    }
+  },
+  {
+    "id": "s05_rubygems_sib_4",
+    "site_id": "s05_rubygems",
+    "site_host": "rubygems.org",
+    "start_url": "https://rubygems.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "What is the newest version of the rubocop gem published on RubyGems? Output only the version.",
+    "oracle": {
+      "kind": "rubygems_version",
+      "gem": "rubocop"
+    }
+  },
+  {
+    "id": "s05_rubygems_sib_5",
+    "site_id": "s05_rubygems",
+    "site_host": "rubygems.org",
+    "start_url": "https://rubygems.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Find the latest version number of the rack gem on rubygems.org. Return only the version.",
+    "oracle": {
+      "kind": "rubygems_version",
+      "gem": "rack"
+    }
+  },
+  {
+    "id": "s06_brew_learn_1",
+    "site_id": "s06_brew",
+    "site_host": "formulae.brew.sh",
+    "start_url": "https://formulae.brew.sh/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Homebrew Formulae (https://formulae.brew.sh/), what is the current stable version of the 'git' formula? Return only the version string.",
+    "oracle": {
+      "kind": "brew_version",
+      "formula": "git"
+    }
+  },
+  {
+    "id": "s06_brew_learn_2",
+    "site_id": "s06_brew",
+    "site_host": "formulae.brew.sh",
+    "start_url": "https://formulae.brew.sh/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Homebrew Formulae (https://formulae.brew.sh/), what is the current stable version of the 'jq' formula? Return only the version string.",
+    "oracle": {
+      "kind": "brew_version",
+      "formula": "jq"
+    }
+  },
+  {
+    "id": "s06_brew_learn_3",
+    "site_id": "s06_brew",
+    "site_host": "formulae.brew.sh",
+    "start_url": "https://formulae.brew.sh/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Homebrew Formulae (https://formulae.brew.sh/), what is the current stable version of the 'ripgrep' formula? Return only the version string.",
+    "oracle": {
+      "kind": "brew_version",
+      "formula": "ripgrep"
+    }
+  },
+  {
+    "id": "s06_brew_learn_4",
+    "site_id": "s06_brew",
+    "site_host": "formulae.brew.sh",
+    "start_url": "https://formulae.brew.sh/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Homebrew Formulae (https://formulae.brew.sh/), what is the current stable version of the 'ffmpeg' formula? Return only the version string.",
+    "oracle": {
+      "kind": "brew_version",
+      "formula": "ffmpeg"
+    }
+  },
+  {
+    "id": "s06_brew_learn_5",
+    "site_id": "s06_brew",
+    "site_host": "formulae.brew.sh",
+    "start_url": "https://formulae.brew.sh/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Homebrew Formulae (https://formulae.brew.sh/), what is the current stable version of the 'curl' formula? Return only the version string.",
+    "oracle": {
+      "kind": "brew_version",
+      "formula": "curl"
+    }
+  },
+  {
+    "id": "s06_brew_sib_1",
+    "site_id": "s06_brew",
+    "site_host": "formulae.brew.sh",
+    "start_url": "https://formulae.brew.sh/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": true,
+    "task": "What stable version of the jq formula is listed right now on Homebrew Formulae? Return only the version.",
+    "oracle": {
+      "kind": "brew_version",
+      "formula": "jq"
+    }
+  },
+  {
+    "id": "s06_brew_sib_2",
+    "site_id": "s06_brew",
+    "site_host": "formulae.brew.sh",
+    "start_url": "https://formulae.brew.sh/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On Homebrew Formulae (https://formulae.brew.sh/), what is the current stable version of the 'wget' formula? Return only the version string.",
+    "oracle": {
+      "kind": "brew_version",
+      "formula": "wget"
+    }
+  },
+  {
+    "id": "s06_brew_sib_3",
+    "site_id": "s06_brew",
+    "site_host": "formulae.brew.sh",
+    "start_url": "https://formulae.brew.sh/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On Homebrew Formulae (https://formulae.brew.sh/), what is the current stable version of the 'cmake' formula? Return only the version string.",
+    "oracle": {
+      "kind": "brew_version",
+      "formula": "cmake"
+    }
+  },
+  {
+    "id": "s06_brew_sib_4",
+    "site_id": "s06_brew",
+    "site_host": "formulae.brew.sh",
+    "start_url": "https://formulae.brew.sh/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Look up the tmux formula on formulae.brew.sh and return its current stable version only.",
+    "oracle": {
+      "kind": "brew_version",
+      "formula": "tmux"
+    }
+  },
+  {
+    "id": "s06_brew_sib_5",
+    "site_id": "s06_brew",
+    "site_host": "formulae.brew.sh",
+    "start_url": "https://formulae.brew.sh/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Check Homebrew Formulae for fzf and give just the current stable version number.",
+    "oracle": {
+      "kind": "brew_version",
+      "formula": "fzf"
+    }
+  },
+  {
+    "id": "s07_nuget_learn_1",
+    "site_id": "s07_nuget",
+    "site_host": "www.nuget.org",
+    "start_url": "https://www.nuget.org/packages",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On NuGet Gallery (https://www.nuget.org/packages), what is the latest version of the 'Newtonsoft.Json' package? Return only the version number.",
+    "oracle": {
+      "kind": "nuget_version",
+      "package": "Newtonsoft.Json"
+    }
+  },
+  {
+    "id": "s07_nuget_learn_2",
+    "site_id": "s07_nuget",
+    "site_host": "www.nuget.org",
+    "start_url": "https://www.nuget.org/packages",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On NuGet Gallery (https://www.nuget.org/packages), what is the latest version of the 'Serilog' package? Return only the version number.",
+    "oracle": {
+      "kind": "nuget_version",
+      "package": "Serilog"
+    }
+  },
+  {
+    "id": "s07_nuget_learn_3",
+    "site_id": "s07_nuget",
+    "site_host": "www.nuget.org",
+    "start_url": "https://www.nuget.org/packages",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On NuGet Gallery (https://www.nuget.org/packages), what is the latest version of the 'Dapper' package? Return only the version number.",
+    "oracle": {
+      "kind": "nuget_version",
+      "package": "Dapper"
+    }
+  },
+  {
+    "id": "s07_nuget_learn_4",
+    "site_id": "s07_nuget",
+    "site_host": "www.nuget.org",
+    "start_url": "https://www.nuget.org/packages",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On NuGet Gallery (https://www.nuget.org/packages), what is the latest version of the 'AutoMapper' package? Return only the version number.",
+    "oracle": {
+      "kind": "nuget_version",
+      "package": "AutoMapper"
+    }
+  },
+  {
+    "id": "s07_nuget_learn_5",
+    "site_id": "s07_nuget",
+    "site_host": "www.nuget.org",
+    "start_url": "https://www.nuget.org/packages",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On NuGet Gallery (https://www.nuget.org/packages), what is the latest version of the 'Polly' package? Return only the version number.",
+    "oracle": {
+      "kind": "nuget_version",
+      "package": "Polly"
+    }
+  },
+  {
+    "id": "s07_nuget_sib_1",
+    "site_id": "s07_nuget",
+    "site_host": "www.nuget.org",
+    "start_url": "https://www.nuget.org/packages",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": true,
+    "task": "Find the newest version of Newtonsoft.Json on NuGet Gallery. Output only the version number.",
+    "oracle": {
+      "kind": "nuget_version",
+      "package": "Newtonsoft.Json"
+    }
+  },
+  {
+    "id": "s07_nuget_sib_2",
+    "site_id": "s07_nuget",
+    "site_host": "www.nuget.org",
+    "start_url": "https://www.nuget.org/packages",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On NuGet Gallery (https://www.nuget.org/packages), what is the latest version of the 'FluentValidation' package? Return only the version number.",
+    "oracle": {
+      "kind": "nuget_version",
+      "package": "FluentValidation"
+    }
+  },
+  {
+    "id": "s07_nuget_sib_3",
+    "site_id": "s07_nuget",
+    "site_host": "www.nuget.org",
+    "start_url": "https://www.nuget.org/packages",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On NuGet Gallery (https://www.nuget.org/packages), what is the latest version of the 'NUnit' package? Return only the version number.",
+    "oracle": {
+      "kind": "nuget_version",
+      "package": "NUnit"
+    }
+  },
+  {
+    "id": "s07_nuget_sib_4",
+    "site_id": "s07_nuget",
+    "site_host": "www.nuget.org",
+    "start_url": "https://www.nuget.org/packages",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "What is the current latest release version of xunit on nuget.org? Reply with only the version.",
+    "oracle": {
+      "kind": "nuget_version",
+      "package": "xunit"
+    }
+  },
+  {
+    "id": "s07_nuget_sib_5",
+    "site_id": "s07_nuget",
+    "site_host": "www.nuget.org",
+    "start_url": "https://www.nuget.org/packages",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Check NuGet for the latest version of RestSharp and return just the version string.",
+    "oracle": {
+      "kind": "nuget_version",
+      "package": "RestSharp"
+    }
+  },
+  {
+    "id": "s08_arch_learn_1",
+    "site_id": "s08_arch",
+    "site_host": "archlinux.org",
+    "start_url": "https://archlinux.org/packages/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Arch Linux Packages (https://archlinux.org/packages/), what is the current x86_64 package version (including pkgrel) of 'git' in the extra/core repository? Return only the version string.",
+    "oracle": {
+      "kind": "arch_version",
+      "package": "git",
+      "repo": "extra"
+    }
+  },
+  {
+    "id": "s08_arch_learn_2",
+    "site_id": "s08_arch",
+    "site_host": "archlinux.org",
+    "start_url": "https://archlinux.org/packages/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Arch Linux Packages (https://archlinux.org/packages/), what is the current x86_64 package version (including pkgrel) of 'curl' in the extra/core repository? Return only the version string.",
+    "oracle": {
+      "kind": "arch_version",
+      "package": "curl",
+      "repo": "core"
+    }
+  },
+  {
+    "id": "s08_arch_learn_3",
+    "site_id": "s08_arch",
+    "site_host": "archlinux.org",
+    "start_url": "https://archlinux.org/packages/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Arch Linux Packages (https://archlinux.org/packages/), what is the current x86_64 package version (including pkgrel) of 'vim' in the extra/core repository? Return only the version string.",
+    "oracle": {
+      "kind": "arch_version",
+      "package": "vim",
+      "repo": "extra"
+    }
+  },
+  {
+    "id": "s08_arch_learn_4",
+    "site_id": "s08_arch",
+    "site_host": "archlinux.org",
+    "start_url": "https://archlinux.org/packages/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Arch Linux Packages (https://archlinux.org/packages/), what is the current x86_64 package version (including pkgrel) of 'sqlite' in the extra/core repository? Return only the version string.",
+    "oracle": {
+      "kind": "arch_version",
+      "package": "sqlite",
+      "repo": "core"
+    }
+  },
+  {
+    "id": "s08_arch_learn_5",
+    "site_id": "s08_arch",
+    "site_host": "archlinux.org",
+    "start_url": "https://archlinux.org/packages/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Arch Linux Packages (https://archlinux.org/packages/), what is the current x86_64 package version (including pkgrel) of 'python' in the extra/core repository? Return only the version string.",
+    "oracle": {
+      "kind": "arch_version",
+      "package": "python",
+      "repo": "core"
+    }
+  },
+  {
+    "id": "s08_arch_sib_1",
+    "site_id": "s08_arch",
+    "site_host": "archlinux.org",
+    "start_url": "https://archlinux.org/packages/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": true,
+    "task": "What is the current x86_64 Arch Linux package version (with pkgrel) for curl? Return only the version.",
+    "oracle": {
+      "kind": "arch_version",
+      "package": "curl",
+      "repo": "core"
+    }
+  },
+  {
+    "id": "s08_arch_sib_2",
+    "site_id": "s08_arch",
+    "site_host": "archlinux.org",
+    "start_url": "https://archlinux.org/packages/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On Arch Linux Packages (https://archlinux.org/packages/), what is the current x86_64 package version (including pkgrel) of 'jq' in the extra/core repository? Return only the version string.",
+    "oracle": {
+      "kind": "arch_version",
+      "package": "jq",
+      "repo": "extra"
+    }
+  },
+  {
+    "id": "s08_arch_sib_3",
+    "site_id": "s08_arch",
+    "site_host": "archlinux.org",
+    "start_url": "https://archlinux.org/packages/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On Arch Linux Packages (https://archlinux.org/packages/), what is the current x86_64 package version (including pkgrel) of 'tmux' in the extra/core repository? Return only the version string.",
+    "oracle": {
+      "kind": "arch_version",
+      "package": "tmux",
+      "repo": "extra"
+    }
+  },
+  {
+    "id": "s08_arch_sib_4",
+    "site_id": "s08_arch",
+    "site_host": "archlinux.org",
+    "start_url": "https://archlinux.org/packages/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Look up the ripgrep package for x86_64 on archlinux.org and return its exact version string only.",
+    "oracle": {
+      "kind": "arch_version",
+      "package": "ripgrep",
+      "repo": "extra"
+    }
+  },
+  {
+    "id": "s08_arch_sib_5",
+    "site_id": "s08_arch",
+    "site_host": "archlinux.org",
+    "start_url": "https://archlinux.org/packages/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Check Arch Linux Packages for cmake (x86_64) and output only its current version string.",
+    "oracle": {
+      "kind": "arch_version",
+      "package": "cmake",
+      "repo": "extra"
+    }
+  },
+  {
+    "id": "s09_github_trending_learn_1",
+    "site_id": "s09_github_trending",
+    "site_host": "github.com",
+    "start_url": "https://github.com/trending",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On GitHub Trending (https://github.com/trending), what is the repository name (in owner/repo format) at rank #1 today? Return only owner/repo.",
+    "oracle": {
+      "kind": "gh_trending_rank",
+      "rank": 1
+    }
+  },
+  {
+    "id": "s09_github_trending_learn_2",
+    "site_id": "s09_github_trending",
+    "site_host": "github.com",
+    "start_url": "https://github.com/trending",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On GitHub Trending (https://github.com/trending), what is the repository name (in owner/repo format) at rank #2 today? Return only owner/repo.",
+    "oracle": {
+      "kind": "gh_trending_rank",
+      "rank": 2
+    }
+  },
+  {
+    "id": "s09_github_trending_learn_3",
+    "site_id": "s09_github_trending",
+    "site_host": "github.com",
+    "start_url": "https://github.com/trending",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On GitHub Trending (https://github.com/trending), what is the repository name (in owner/repo format) at rank #3 today? Return only owner/repo.",
+    "oracle": {
+      "kind": "gh_trending_rank",
+      "rank": 3
+    }
+  },
+  {
+    "id": "s09_github_trending_learn_4",
+    "site_id": "s09_github_trending",
+    "site_host": "github.com",
+    "start_url": "https://github.com/trending",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On GitHub Trending (https://github.com/trending), what is the repository name (in owner/repo format) at rank #4 today? Return only owner/repo.",
+    "oracle": {
+      "kind": "gh_trending_rank",
+      "rank": 4
+    }
+  },
+  {
+    "id": "s09_github_trending_learn_5",
+    "site_id": "s09_github_trending",
+    "site_host": "github.com",
+    "start_url": "https://github.com/trending",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On GitHub Trending (https://github.com/trending), what is the repository name (in owner/repo format) at rank #5 today? Return only owner/repo.",
+    "oracle": {
+      "kind": "gh_trending_rank",
+      "rank": 5
+    }
+  },
+  {
+    "id": "s09_github_trending_sib_1",
+    "site_id": "s09_github_trending",
+    "site_host": "github.com",
+    "start_url": "https://github.com/trending",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": true,
+    "task": "Which repository is currently #1 on GitHub Trending? Reply only in owner/repo format.",
+    "oracle": {
+      "kind": "gh_trending_rank",
+      "rank": 1
+    }
+  },
+  {
+    "id": "s09_github_trending_sib_2",
+    "site_id": "s09_github_trending",
+    "site_host": "github.com",
+    "start_url": "https://github.com/trending",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On GitHub Trending (https://github.com/trending), what is the repository name (in owner/repo format) at rank #6 today? Return only owner/repo.",
+    "oracle": {
+      "kind": "gh_trending_rank",
+      "rank": 6
+    }
+  },
+  {
+    "id": "s09_github_trending_sib_3",
+    "site_id": "s09_github_trending",
+    "site_host": "github.com",
+    "start_url": "https://github.com/trending",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On GitHub Trending (https://github.com/trending), what is the repository name (in owner/repo format) at rank #7 today? Return only owner/repo.",
+    "oracle": {
+      "kind": "gh_trending_rank",
+      "rank": 7
+    }
+  },
+  {
+    "id": "s09_github_trending_sib_4",
+    "site_id": "s09_github_trending",
+    "site_host": "github.com",
+    "start_url": "https://github.com/trending",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Give the owner/repo name of the 8th trending repository on github.com/trending right now.",
+    "oracle": {
+      "kind": "gh_trending_rank",
+      "rank": 8
+    }
+  },
+  {
+    "id": "s09_github_trending_sib_5",
+    "site_id": "s09_github_trending",
+    "site_host": "github.com",
+    "start_url": "https://github.com/trending",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "What is the ninth repository listed on GitHub Trending today? Output only owner/repo.",
+    "oracle": {
+      "kind": "gh_trending_rank",
+      "rank": 9
+    }
+  },
+  {
+    "id": "s10_ecb_learn_1",
+    "site_id": "s10_ecb",
+    "site_host": "www.ecb.europa.eu",
+    "start_url": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On the ECB Euro reference exchange rates page, what is the current spot rate for 1 EUR in USD? Return only the numeric rate.",
+    "oracle": {
+      "kind": "ecb_rate",
+      "currency": "USD"
+    }
+  },
+  {
+    "id": "s10_ecb_learn_2",
+    "site_id": "s10_ecb",
+    "site_host": "www.ecb.europa.eu",
+    "start_url": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On the ECB Euro reference exchange rates page, what is the current spot rate for 1 EUR in JPY? Return only the numeric rate.",
+    "oracle": {
+      "kind": "ecb_rate",
+      "currency": "JPY"
+    }
+  },
+  {
+    "id": "s10_ecb_learn_3",
+    "site_id": "s10_ecb",
+    "site_host": "www.ecb.europa.eu",
+    "start_url": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On the ECB Euro reference exchange rates page, what is the current spot rate for 1 EUR in GBP? Return only the numeric rate.",
+    "oracle": {
+      "kind": "ecb_rate",
+      "currency": "GBP"
+    }
+  },
+  {
+    "id": "s10_ecb_learn_4",
+    "site_id": "s10_ecb",
+    "site_host": "www.ecb.europa.eu",
+    "start_url": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On the ECB Euro reference exchange rates page, what is the current spot rate for 1 EUR in CHF? Return only the numeric rate.",
+    "oracle": {
+      "kind": "ecb_rate",
+      "currency": "CHF"
+    }
+  },
+  {
+    "id": "s10_ecb_learn_5",
+    "site_id": "s10_ecb",
+    "site_host": "www.ecb.europa.eu",
+    "start_url": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On the ECB Euro reference exchange rates page, what is the current spot rate for 1 EUR in CAD? Return only the numeric rate.",
+    "oracle": {
+      "kind": "ecb_rate",
+      "currency": "CAD"
+    }
+  },
+  {
+    "id": "s10_ecb_sib_1",
+    "site_id": "s10_ecb",
+    "site_host": "www.ecb.europa.eu",
+    "start_url": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": true,
+    "task": "From the European Central Bank's euro reference rates table, what is the latest spot exchange rate for GBP per 1 EUR? Return just the number.",
+    "oracle": {
+      "kind": "ecb_rate",
+      "currency": "GBP"
+    }
+  },
+  {
+    "id": "s10_ecb_sib_2",
+    "site_id": "s10_ecb",
+    "site_host": "www.ecb.europa.eu",
+    "start_url": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On the ECB Euro reference exchange rates page, what is the current spot rate for 1 EUR in AUD? Return only the numeric rate.",
+    "oracle": {
+      "kind": "ecb_rate",
+      "currency": "AUD"
+    }
+  },
+  {
+    "id": "s10_ecb_sib_3",
+    "site_id": "s10_ecb",
+    "site_host": "www.ecb.europa.eu",
+    "start_url": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On the ECB Euro reference exchange rates page, what is the current spot rate for 1 EUR in SEK? Return only the numeric rate.",
+    "oracle": {
+      "kind": "ecb_rate",
+      "currency": "SEK"
+    }
+  },
+  {
+    "id": "s10_ecb_sib_4",
+    "site_id": "s10_ecb",
+    "site_host": "www.ecb.europa.eu",
+    "start_url": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Check the ECB euro foreign exchange rates table and give the spot rate for NOK (Norwegian krone) only.",
+    "oracle": {
+      "kind": "ecb_rate",
+      "currency": "NOK"
+    }
+  },
+  {
+    "id": "s10_ecb_sib_5",
+    "site_id": "s10_ecb",
+    "site_host": "www.ecb.europa.eu",
+    "start_url": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "What is 1 EUR worth in PLN according to the ECB reference exchange rates table? Return only the number.",
+    "oracle": {
+      "kind": "ecb_rate",
+      "currency": "PLN"
+    }
+  },
+  {
+    "id": "s11_peps_learn_1",
+    "site_id": "s11_peps",
+    "site_host": "peps.python.org",
+    "start_url": "https://peps.python.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On peps.python.org, what is the exact title of PEP 8 (without the 'PEP 8 –' prefix)? Return only the title.",
+    "oracle": {
+      "kind": "pep_title",
+      "pep": 8
+    }
+  },
+  {
+    "id": "s11_peps_learn_2",
+    "site_id": "s11_peps",
+    "site_host": "peps.python.org",
+    "start_url": "https://peps.python.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On peps.python.org, what is the exact title of PEP 20 (without the 'PEP 20 –' prefix)? Return only the title.",
+    "oracle": {
+      "kind": "pep_title",
+      "pep": 20
+    }
+  },
+  {
+    "id": "s11_peps_learn_3",
+    "site_id": "s11_peps",
+    "site_host": "peps.python.org",
+    "start_url": "https://peps.python.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On peps.python.org, what is the exact title of PEP 484 (without the 'PEP 484 –' prefix)? Return only the title.",
+    "oracle": {
+      "kind": "pep_title",
+      "pep": 484
+    }
+  },
+  {
+    "id": "s11_peps_learn_4",
+    "site_id": "s11_peps",
+    "site_host": "peps.python.org",
+    "start_url": "https://peps.python.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On peps.python.org, what is the exact title of PEP 572 (without the 'PEP 572 –' prefix)? Return only the title.",
+    "oracle": {
+      "kind": "pep_title",
+      "pep": 572
+    }
+  },
+  {
+    "id": "s11_peps_learn_5",
+    "site_id": "s11_peps",
+    "site_host": "peps.python.org",
+    "start_url": "https://peps.python.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On peps.python.org, what is the exact title of PEP 634 (without the 'PEP 634 –' prefix)? Return only the title.",
+    "oracle": {
+      "kind": "pep_title",
+      "pep": 634
+    }
+  },
+  {
+    "id": "s11_peps_sib_1",
+    "site_id": "s11_peps",
+    "site_host": "peps.python.org",
+    "start_url": "https://peps.python.org/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "What is the official title of Python Enhancement Proposal 484 on peps.python.org? Omit the PEP number prefix.",
+    "oracle": {
+      "kind": "pep_title",
+      "pep": 484
+    }
+  },
+  {
+    "id": "s11_peps_sib_2",
+    "site_id": "s11_peps",
+    "site_host": "peps.python.org",
+    "start_url": "https://peps.python.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On peps.python.org, what is the exact title of PEP 257 (without the 'PEP 257 –' prefix)? Return only the title.",
+    "oracle": {
+      "kind": "pep_title",
+      "pep": 257
+    }
+  },
+  {
+    "id": "s11_peps_sib_3",
+    "site_id": "s11_peps",
+    "site_host": "peps.python.org",
+    "start_url": "https://peps.python.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On peps.python.org, what is the exact title of PEP 518 (without the 'PEP 518 –' prefix)? Return only the title.",
+    "oracle": {
+      "kind": "pep_title",
+      "pep": 518
+    }
+  },
+  {
+    "id": "s11_peps_sib_4",
+    "site_id": "s11_peps",
+    "site_host": "peps.python.org",
+    "start_url": "https://peps.python.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Look up PEP 621 on peps.python.org and return only its title (without the PEP number).",
+    "oracle": {
+      "kind": "pep_title",
+      "pep": 621
+    }
+  },
+  {
+    "id": "s11_peps_sib_5",
+    "site_id": "s11_peps",
+    "site_host": "peps.python.org",
+    "start_url": "https://peps.python.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Find the title of PEP 695 on peps.python.org and output only the title text.",
+    "oracle": {
+      "kind": "pep_title",
+      "pep": 695
+    }
+  },
+  {
+    "id": "s12_git_docs_learn_1",
+    "site_id": "s12_git_docs",
+    "site_host": "git-scm.com",
+    "start_url": "https://git-scm.com/docs",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the Git reference documentation (https://git-scm.com/docs), what is the official one-line NAME description of `git-commit`? Return only the description.",
+    "oracle": {
+      "kind": "git_name",
+      "cmd": "git-commit"
+    }
+  },
+  {
+    "id": "s12_git_docs_learn_2",
+    "site_id": "s12_git_docs",
+    "site_host": "git-scm.com",
+    "start_url": "https://git-scm.com/docs",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the Git reference documentation (https://git-scm.com/docs), what is the official one-line NAME description of `git-rebase`? Return only the description.",
+    "oracle": {
+      "kind": "git_name",
+      "cmd": "git-rebase"
+    }
+  },
+  {
+    "id": "s12_git_docs_learn_3",
+    "site_id": "s12_git_docs",
+    "site_host": "git-scm.com",
+    "start_url": "https://git-scm.com/docs",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the Git reference documentation (https://git-scm.com/docs), what is the official one-line NAME description of `git-stash`? Return only the description.",
+    "oracle": {
+      "kind": "git_name",
+      "cmd": "git-stash"
+    }
+  },
+  {
+    "id": "s12_git_docs_learn_4",
+    "site_id": "s12_git_docs",
+    "site_host": "git-scm.com",
+    "start_url": "https://git-scm.com/docs",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the Git reference documentation (https://git-scm.com/docs), what is the official one-line NAME description of `git-bisect`? Return only the description.",
+    "oracle": {
+      "kind": "git_name",
+      "cmd": "git-bisect"
+    }
+  },
+  {
+    "id": "s12_git_docs_learn_5",
+    "site_id": "s12_git_docs",
+    "site_host": "git-scm.com",
+    "start_url": "https://git-scm.com/docs",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the Git reference documentation (https://git-scm.com/docs), what is the official one-line NAME description of `git-blame`? Return only the description.",
+    "oracle": {
+      "kind": "git_name",
+      "cmd": "git-blame"
+    }
+  },
+  {
+    "id": "s12_git_docs_sib_1",
+    "site_id": "s12_git_docs",
+    "site_host": "git-scm.com",
+    "start_url": "https://git-scm.com/docs",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "Check git-scm.com documentation for git-rebase and return its official NAME one-line summary.",
+    "oracle": {
+      "kind": "git_name",
+      "cmd": "git-rebase"
+    }
+  },
+  {
+    "id": "s12_git_docs_sib_2",
+    "site_id": "s12_git_docs",
+    "site_host": "git-scm.com",
+    "start_url": "https://git-scm.com/docs",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "In the Git reference documentation (https://git-scm.com/docs), what is the official one-line NAME description of `git-merge`? Return only the description.",
+    "oracle": {
+      "kind": "git_name",
+      "cmd": "git-merge"
+    }
+  },
+  {
+    "id": "s12_git_docs_sib_3",
+    "site_id": "s12_git_docs",
+    "site_host": "git-scm.com",
+    "start_url": "https://git-scm.com/docs",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "In the Git reference documentation (https://git-scm.com/docs), what is the official one-line NAME description of `git-reset`? Return only the description.",
+    "oracle": {
+      "kind": "git_name",
+      "cmd": "git-reset"
+    }
+  },
+  {
+    "id": "s12_git_docs_sib_4",
+    "site_id": "s12_git_docs",
+    "site_host": "git-scm.com",
+    "start_url": "https://git-scm.com/docs",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "What does the NAME section of the git-tag man page on git-scm.com say git-tag does? Return only the summary.",
+    "oracle": {
+      "kind": "git_name",
+      "cmd": "git-tag"
+    }
+  },
+  {
+    "id": "s12_git_docs_sib_5",
+    "site_id": "s12_git_docs",
+    "site_host": "git-scm.com",
+    "start_url": "https://git-scm.com/docs",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Find the NAME one-liner for git-worktree in the Git docs at git-scm.com/docs.",
+    "oracle": {
+      "kind": "git_name",
+      "cmd": "git-worktree"
+    }
+  },
+  {
+    "id": "s13_man7_learn_1",
+    "site_id": "s13_man7",
+    "site_host": "man7.org",
+    "start_url": "https://man7.org/linux/man-pages/dir_section_2.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On man7.org Linux man-pages section 2, what is the short NAME description (after the dash) of the `open(2)` syscall? Return only the description.",
+    "oracle": {
+      "kind": "man7_name",
+      "syscall": "open"
+    }
+  },
+  {
+    "id": "s13_man7_learn_2",
+    "site_id": "s13_man7",
+    "site_host": "man7.org",
+    "start_url": "https://man7.org/linux/man-pages/dir_section_2.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On man7.org Linux man-pages section 2, what is the short NAME description (after the dash) of the `read(2)` syscall? Return only the description.",
+    "oracle": {
+      "kind": "man7_name",
+      "syscall": "read"
+    }
+  },
+  {
+    "id": "s13_man7_learn_3",
+    "site_id": "s13_man7",
+    "site_host": "man7.org",
+    "start_url": "https://man7.org/linux/man-pages/dir_section_2.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On man7.org Linux man-pages section 2, what is the short NAME description (after the dash) of the `write(2)` syscall? Return only the description.",
+    "oracle": {
+      "kind": "man7_name",
+      "syscall": "write"
+    }
+  },
+  {
+    "id": "s13_man7_learn_4",
+    "site_id": "s13_man7",
+    "site_host": "man7.org",
+    "start_url": "https://man7.org/linux/man-pages/dir_section_2.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On man7.org Linux man-pages section 2, what is the short NAME description (after the dash) of the `fork(2)` syscall? Return only the description.",
+    "oracle": {
+      "kind": "man7_name",
+      "syscall": "fork"
+    }
+  },
+  {
+    "id": "s13_man7_learn_5",
+    "site_id": "s13_man7",
+    "site_host": "man7.org",
+    "start_url": "https://man7.org/linux/man-pages/dir_section_2.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On man7.org Linux man-pages section 2, what is the short NAME description (after the dash) of the `execve(2)` syscall? Return only the description.",
+    "oracle": {
+      "kind": "man7_name",
+      "syscall": "execve"
+    }
+  },
+  {
+    "id": "s13_man7_sib_1",
+    "site_id": "s13_man7",
+    "site_host": "man7.org",
+    "start_url": "https://man7.org/linux/man-pages/dir_section_2.html",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "Look up fork(2) in the Linux section 2 manual pages on man7.org and return its NAME summary after the hyphen.",
+    "oracle": {
+      "kind": "man7_name",
+      "syscall": "fork"
+    }
+  },
+  {
+    "id": "s13_man7_sib_2",
+    "site_id": "s13_man7",
+    "site_host": "man7.org",
+    "start_url": "https://man7.org/linux/man-pages/dir_section_2.html",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On man7.org Linux man-pages section 2, what is the short NAME description (after the dash) of the `mmap(2)` syscall? Return only the description.",
+    "oracle": {
+      "kind": "man7_name",
+      "syscall": "mmap"
+    }
+  },
+  {
+    "id": "s13_man7_sib_3",
+    "site_id": "s13_man7",
+    "site_host": "man7.org",
+    "start_url": "https://man7.org/linux/man-pages/dir_section_2.html",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On man7.org Linux man-pages section 2, what is the short NAME description (after the dash) of the `socket(2)` syscall? Return only the description.",
+    "oracle": {
+      "kind": "man7_name",
+      "syscall": "socket"
+    }
+  },
+  {
+    "id": "s13_man7_sib_4",
+    "site_id": "s13_man7",
+    "site_host": "man7.org",
+    "start_url": "https://man7.org/linux/man-pages/dir_section_2.html",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "What is the NAME line description of the pipe(2) system call on man7.org? Return only the description text.",
+    "oracle": {
+      "kind": "man7_name",
+      "syscall": "pipe"
+    }
+  },
+  {
+    "id": "s13_man7_sib_5",
+    "site_id": "s13_man7",
+    "site_host": "man7.org",
+    "start_url": "https://man7.org/linux/man-pages/dir_section_2.html",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "In man7.org's section 2 Linux manual pages, what is the brief description of kill(2)?",
+    "oracle": {
+      "kind": "man7_name",
+      "syscall": "kill"
+    }
+  },
+  {
+    "id": "s14_iana_learn_1",
+    "site_id": "s14_iana",
+    "site_host": "www.iana.org",
+    "start_url": "https://www.iana.org/domains/root/db",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the IANA Root Zone Database (https://www.iana.org/domains/root/db), who is the TLD Manager for `.com`? Return only the organisation name.",
+    "oracle": {
+      "kind": "iana_manager",
+      "tld": "com"
+    }
+  },
+  {
+    "id": "s14_iana_learn_2",
+    "site_id": "s14_iana",
+    "site_host": "www.iana.org",
+    "start_url": "https://www.iana.org/domains/root/db",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the IANA Root Zone Database (https://www.iana.org/domains/root/db), who is the TLD Manager for `.org`? Return only the organisation name.",
+    "oracle": {
+      "kind": "iana_manager",
+      "tld": "org"
+    }
+  },
+  {
+    "id": "s14_iana_learn_3",
+    "site_id": "s14_iana",
+    "site_host": "www.iana.org",
+    "start_url": "https://www.iana.org/domains/root/db",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the IANA Root Zone Database (https://www.iana.org/domains/root/db), who is the TLD Manager for `.uk`? Return only the organisation name.",
+    "oracle": {
+      "kind": "iana_manager",
+      "tld": "uk"
+    }
+  },
+  {
+    "id": "s14_iana_learn_4",
+    "site_id": "s14_iana",
+    "site_host": "www.iana.org",
+    "start_url": "https://www.iana.org/domains/root/db",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the IANA Root Zone Database (https://www.iana.org/domains/root/db), who is the TLD Manager for `.jp`? Return only the organisation name.",
+    "oracle": {
+      "kind": "iana_manager",
+      "tld": "jp"
+    }
+  },
+  {
+    "id": "s14_iana_learn_5",
+    "site_id": "s14_iana",
+    "site_host": "www.iana.org",
+    "start_url": "https://www.iana.org/domains/root/db",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the IANA Root Zone Database (https://www.iana.org/domains/root/db), who is the TLD Manager for `.de`? Return only the organisation name.",
+    "oracle": {
+      "kind": "iana_manager",
+      "tld": "de"
+    }
+  },
+  {
+    "id": "s14_iana_sib_1",
+    "site_id": "s14_iana",
+    "site_host": "www.iana.org",
+    "start_url": "https://www.iana.org/domains/root/db",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "Which organisation manages the .uk top-level domain according to IANA's Root Zone Database? Reply with only the manager name.",
+    "oracle": {
+      "kind": "iana_manager",
+      "tld": "uk"
+    }
+  },
+  {
+    "id": "s14_iana_sib_2",
+    "site_id": "s14_iana",
+    "site_host": "www.iana.org",
+    "start_url": "https://www.iana.org/domains/root/db",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "In the IANA Root Zone Database (https://www.iana.org/domains/root/db), who is the TLD Manager for `.edu`? Return only the organisation name.",
+    "oracle": {
+      "kind": "iana_manager",
+      "tld": "edu"
+    }
+  },
+  {
+    "id": "s14_iana_sib_3",
+    "site_id": "s14_iana",
+    "site_host": "www.iana.org",
+    "start_url": "https://www.iana.org/domains/root/db",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "In the IANA Root Zone Database (https://www.iana.org/domains/root/db), who is the TLD Manager for `.gov`? Return only the organisation name.",
+    "oracle": {
+      "kind": "iana_manager",
+      "tld": "gov"
+    }
+  },
+  {
+    "id": "s14_iana_sib_4",
+    "site_id": "s14_iana",
+    "site_host": "www.iana.org",
+    "start_url": "https://www.iana.org/domains/root/db",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Look up the `.nl` top-level domain on IANA's root zone DB and return its TLD Manager name only.",
+    "oracle": {
+      "kind": "iana_manager",
+      "tld": "nl"
+    }
+  },
+  {
+    "id": "s14_iana_sib_5",
+    "site_id": "s14_iana",
+    "site_host": "www.iana.org",
+    "start_url": "https://www.iana.org/domains/root/db",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Who is listed as the TLD Manager for `.fr` in the IANA Root Zone Database?",
+    "oracle": {
+      "kind": "iana_manager",
+      "tld": "fr"
+    }
+  },
+  {
+    "id": "s15_gutenberg_learn_1",
+    "site_id": "s15_gutenberg",
+    "site_host": "www.gutenberg.org",
+    "start_url": "https://www.gutenberg.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On Project Gutenberg (https://www.gutenberg.org/), who is the Author listed for eBook #1342? Return only the author's name.",
+    "oracle": {
+      "kind": "gutenberg_author",
+      "ebook_id": 1342
+    }
+  },
+  {
+    "id": "s15_gutenberg_learn_2",
+    "site_id": "s15_gutenberg",
+    "site_host": "www.gutenberg.org",
+    "start_url": "https://www.gutenberg.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On Project Gutenberg (https://www.gutenberg.org/), who is the Author listed for eBook #84? Return only the author's name.",
+    "oracle": {
+      "kind": "gutenberg_author",
+      "ebook_id": 84
+    }
+  },
+  {
+    "id": "s15_gutenberg_learn_3",
+    "site_id": "s15_gutenberg",
+    "site_host": "www.gutenberg.org",
+    "start_url": "https://www.gutenberg.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On Project Gutenberg (https://www.gutenberg.org/), who is the Author listed for eBook #11? Return only the author's name.",
+    "oracle": {
+      "kind": "gutenberg_author",
+      "ebook_id": 11
+    }
+  },
+  {
+    "id": "s15_gutenberg_learn_4",
+    "site_id": "s15_gutenberg",
+    "site_host": "www.gutenberg.org",
+    "start_url": "https://www.gutenberg.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On Project Gutenberg (https://www.gutenberg.org/), who is the Author listed for eBook #1661? Return only the author's name.",
+    "oracle": {
+      "kind": "gutenberg_author",
+      "ebook_id": 1661
+    }
+  },
+  {
+    "id": "s15_gutenberg_learn_5",
+    "site_id": "s15_gutenberg",
+    "site_host": "www.gutenberg.org",
+    "start_url": "https://www.gutenberg.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On Project Gutenberg (https://www.gutenberg.org/), who is the Author listed for eBook #2701? Return only the author's name.",
+    "oracle": {
+      "kind": "gutenberg_author",
+      "ebook_id": 2701
+    }
+  },
+  {
+    "id": "s15_gutenberg_sib_1",
+    "site_id": "s15_gutenberg",
+    "site_host": "www.gutenberg.org",
+    "start_url": "https://www.gutenberg.org/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "Find the author of Project Gutenberg eBook number 84 and reply with only the author name.",
+    "oracle": {
+      "kind": "gutenberg_author",
+      "ebook_id": 84
+    }
+  },
+  {
+    "id": "s15_gutenberg_sib_2",
+    "site_id": "s15_gutenberg",
+    "site_host": "www.gutenberg.org",
+    "start_url": "https://www.gutenberg.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On Project Gutenberg (https://www.gutenberg.org/), who is the Author listed for eBook #98? Return only the author's name.",
+    "oracle": {
+      "kind": "gutenberg_author",
+      "ebook_id": 98
+    }
+  },
+  {
+    "id": "s15_gutenberg_sib_3",
+    "site_id": "s15_gutenberg",
+    "site_host": "www.gutenberg.org",
+    "start_url": "https://www.gutenberg.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On Project Gutenberg (https://www.gutenberg.org/), who is the Author listed for eBook #74? Return only the author's name.",
+    "oracle": {
+      "kind": "gutenberg_author",
+      "ebook_id": 74
+    }
+  },
+  {
+    "id": "s15_gutenberg_sib_4",
+    "site_id": "s15_gutenberg",
+    "site_host": "www.gutenberg.org",
+    "start_url": "https://www.gutenberg.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Who wrote eBook #174 according to Project Gutenberg's bibliographic record? Output only the author's name.",
+    "oracle": {
+      "kind": "gutenberg_author",
+      "ebook_id": 174
+    }
+  },
+  {
+    "id": "s15_gutenberg_sib_5",
+    "site_id": "s15_gutenberg",
+    "site_host": "www.gutenberg.org",
+    "start_url": "https://www.gutenberg.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Check gutenberg.org for eBook 345 and return only the listed author.",
+    "oracle": {
+      "kind": "gutenberg_author",
+      "ebook_id": 345
+    }
+  },
+  {
+    "id": "s16_pkggo_learn_1",
+    "site_id": "s16_pkggo",
+    "site_host": "pkg.go.dev",
+    "start_url": "https://pkg.go.dev/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On pkg.go.dev, what is the first sentence of the Overview documentation for the Go standard library package `net/http`? Return only that sentence.",
+    "oracle": {
+      "kind": "pkggo_synopsis",
+      "package": "net/http"
+    }
+  },
+  {
+    "id": "s16_pkggo_learn_2",
+    "site_id": "s16_pkggo",
+    "site_host": "pkg.go.dev",
+    "start_url": "https://pkg.go.dev/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On pkg.go.dev, what is the first sentence of the Overview documentation for the Go standard library package `encoding/json`? Return only that sentence.",
+    "oracle": {
+      "kind": "pkggo_synopsis",
+      "package": "encoding/json"
+    }
+  },
+  {
+    "id": "s16_pkggo_learn_3",
+    "site_id": "s16_pkggo",
+    "site_host": "pkg.go.dev",
+    "start_url": "https://pkg.go.dev/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On pkg.go.dev, what is the first sentence of the Overview documentation for the Go standard library package `fmt`? Return only that sentence.",
+    "oracle": {
+      "kind": "pkggo_synopsis",
+      "package": "fmt"
+    }
+  },
+  {
+    "id": "s16_pkggo_learn_4",
+    "site_id": "s16_pkggo",
+    "site_host": "pkg.go.dev",
+    "start_url": "https://pkg.go.dev/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On pkg.go.dev, what is the first sentence of the Overview documentation for the Go standard library package `os`? Return only that sentence.",
+    "oracle": {
+      "kind": "pkggo_synopsis",
+      "package": "os"
+    }
+  },
+  {
+    "id": "s16_pkggo_learn_5",
+    "site_id": "s16_pkggo",
+    "site_host": "pkg.go.dev",
+    "start_url": "https://pkg.go.dev/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On pkg.go.dev, what is the first sentence of the Overview documentation for the Go standard library package `sync`? Return only that sentence.",
+    "oracle": {
+      "kind": "pkggo_synopsis",
+      "package": "sync"
+    }
+  },
+  {
+    "id": "s16_pkggo_sib_1",
+    "site_id": "s16_pkggo",
+    "site_host": "pkg.go.dev",
+    "start_url": "https://pkg.go.dev/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "Read the opening Overview sentence for Go's `encoding/json` package on pkg.go.dev and return just that sentence.",
+    "oracle": {
+      "kind": "pkggo_synopsis",
+      "package": "encoding/json"
+    }
+  },
+  {
+    "id": "s16_pkggo_sib_2",
+    "site_id": "s16_pkggo",
+    "site_host": "pkg.go.dev",
+    "start_url": "https://pkg.go.dev/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On pkg.go.dev, what is the first sentence of the Overview documentation for the Go standard library package `context`? Return only that sentence.",
+    "oracle": {
+      "kind": "pkggo_synopsis",
+      "package": "context"
+    }
+  },
+  {
+    "id": "s16_pkggo_sib_3",
+    "site_id": "s16_pkggo",
+    "site_host": "pkg.go.dev",
+    "start_url": "https://pkg.go.dev/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On pkg.go.dev, what is the first sentence of the Overview documentation for the Go standard library package `strings`? Return only that sentence.",
+    "oracle": {
+      "kind": "pkggo_synopsis",
+      "package": "strings"
+    }
+  },
+  {
+    "id": "s16_pkggo_sib_4",
+    "site_id": "s16_pkggo",
+    "site_host": "pkg.go.dev",
+    "start_url": "https://pkg.go.dev/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "What does the very first sentence of the Overview section say for Go's `time` package on pkg.go.dev?",
+    "oracle": {
+      "kind": "pkggo_synopsis",
+      "package": "time"
+    }
+  },
+  {
+    "id": "s16_pkggo_sib_5",
+    "site_id": "s16_pkggo",
+    "site_host": "pkg.go.dev",
+    "start_url": "https://pkg.go.dev/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Look up the `io` package on pkg.go.dev and give the first sentence of its Overview.",
+    "oracle": {
+      "kind": "pkggo_synopsis",
+      "package": "io"
+    }
+  },
+  {
+    "id": "s17_postgres_learn_1",
+    "site_id": "s17_postgres",
+    "site_host": "www.postgresql.org",
+    "start_url": "https://www.postgresql.org/docs/current/sql-commands.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the current PostgreSQL SQL Commands documentation, what is the short one-line description (after the dash) for the `SELECT` command? Return only the description.",
+    "oracle": {
+      "kind": "pg_sql_purpose",
+      "slug": "select"
+    }
+  },
+  {
+    "id": "s17_postgres_learn_2",
+    "site_id": "s17_postgres",
+    "site_host": "www.postgresql.org",
+    "start_url": "https://www.postgresql.org/docs/current/sql-commands.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the current PostgreSQL SQL Commands documentation, what is the short one-line description (after the dash) for the `INSERT` command? Return only the description.",
+    "oracle": {
+      "kind": "pg_sql_purpose",
+      "slug": "insert"
+    }
+  },
+  {
+    "id": "s17_postgres_learn_3",
+    "site_id": "s17_postgres",
+    "site_host": "www.postgresql.org",
+    "start_url": "https://www.postgresql.org/docs/current/sql-commands.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the current PostgreSQL SQL Commands documentation, what is the short one-line description (after the dash) for the `UPDATE` command? Return only the description.",
+    "oracle": {
+      "kind": "pg_sql_purpose",
+      "slug": "update"
+    }
+  },
+  {
+    "id": "s17_postgres_learn_4",
+    "site_id": "s17_postgres",
+    "site_host": "www.postgresql.org",
+    "start_url": "https://www.postgresql.org/docs/current/sql-commands.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the current PostgreSQL SQL Commands documentation, what is the short one-line description (after the dash) for the `DELETE` command? Return only the description.",
+    "oracle": {
+      "kind": "pg_sql_purpose",
+      "slug": "delete"
+    }
+  },
+  {
+    "id": "s17_postgres_learn_5",
+    "site_id": "s17_postgres",
+    "site_host": "www.postgresql.org",
+    "start_url": "https://www.postgresql.org/docs/current/sql-commands.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the current PostgreSQL SQL Commands documentation, what is the short one-line description (after the dash) for the `CREATE TABLE` command? Return only the description.",
+    "oracle": {
+      "kind": "pg_sql_purpose",
+      "slug": "createtable"
+    }
+  },
+  {
+    "id": "s17_postgres_sib_1",
+    "site_id": "s17_postgres",
+    "site_host": "www.postgresql.org",
+    "start_url": "https://www.postgresql.org/docs/current/sql-commands.html",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "What is PostgreSQL's official one-line summary for the SELECT SQL command on its docs page? Return only the summary.",
+    "oracle": {
+      "kind": "pg_sql_purpose",
+      "slug": "select"
+    }
+  },
+  {
+    "id": "s17_postgres_sib_2",
+    "site_id": "s17_postgres",
+    "site_host": "www.postgresql.org",
+    "start_url": "https://www.postgresql.org/docs/current/sql-commands.html",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "In the current PostgreSQL SQL Commands documentation, what is the short one-line description (after the dash) for the `DROP TABLE` command? Return only the description.",
+    "oracle": {
+      "kind": "pg_sql_purpose",
+      "slug": "droptable"
+    }
+  },
+  {
+    "id": "s17_postgres_sib_3",
+    "site_id": "s17_postgres",
+    "site_host": "www.postgresql.org",
+    "start_url": "https://www.postgresql.org/docs/current/sql-commands.html",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "In the current PostgreSQL SQL Commands documentation, what is the short one-line description (after the dash) for the `ALTER TABLE` command? Return only the description.",
+    "oracle": {
+      "kind": "pg_sql_purpose",
+      "slug": "altertable"
+    }
+  },
+  {
+    "id": "s17_postgres_sib_4",
+    "site_id": "s17_postgres",
+    "site_host": "www.postgresql.org",
+    "start_url": "https://www.postgresql.org/docs/current/sql-commands.html",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Look up the TRUNCATE command in PostgreSQL's current SQL documentation and return only its short purpose line.",
+    "oracle": {
+      "kind": "pg_sql_purpose",
+      "slug": "truncate"
+    }
+  },
+  {
+    "id": "s17_postgres_sib_5",
+    "site_id": "s17_postgres",
+    "site_host": "www.postgresql.org",
+    "start_url": "https://www.postgresql.org/docs/current/sql-commands.html",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "What does PostgreSQL's SQL docs summarize VACUUM as doing in its Name line?",
+    "oracle": {
+      "kind": "pg_sql_purpose",
+      "slug": "vacuum"
+    }
+  },
+  {
+    "id": "s18_rust_std_learn_1",
+    "site_id": "s18_rust_std",
+    "site_host": "doc.rust-lang.org",
+    "start_url": "https://doc.rust-lang.org/std/index.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the Rust standard library docs (https://doc.rust-lang.org/std/index.html), what is the first sentence of the module documentation for `std::vec`? Return only that sentence.",
+    "oracle": {
+      "kind": "rust_std_summary",
+      "module": "vec"
+    }
+  },
+  {
+    "id": "s18_rust_std_learn_2",
+    "site_id": "s18_rust_std",
+    "site_host": "doc.rust-lang.org",
+    "start_url": "https://doc.rust-lang.org/std/index.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the Rust standard library docs (https://doc.rust-lang.org/std/index.html), what is the first sentence of the module documentation for `std::collections`? Return only that sentence.",
+    "oracle": {
+      "kind": "rust_std_summary",
+      "module": "collections"
+    }
+  },
+  {
+    "id": "s18_rust_std_learn_3",
+    "site_id": "s18_rust_std",
+    "site_host": "doc.rust-lang.org",
+    "start_url": "https://doc.rust-lang.org/std/index.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the Rust standard library docs (https://doc.rust-lang.org/std/index.html), what is the first sentence of the module documentation for `std::fs`? Return only that sentence.",
+    "oracle": {
+      "kind": "rust_std_summary",
+      "module": "fs"
+    }
+  },
+  {
+    "id": "s18_rust_std_learn_4",
+    "site_id": "s18_rust_std",
+    "site_host": "doc.rust-lang.org",
+    "start_url": "https://doc.rust-lang.org/std/index.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the Rust standard library docs (https://doc.rust-lang.org/std/index.html), what is the first sentence of the module documentation for `std::path`? Return only that sentence.",
+    "oracle": {
+      "kind": "rust_std_summary",
+      "module": "path"
+    }
+  },
+  {
+    "id": "s18_rust_std_learn_5",
+    "site_id": "s18_rust_std",
+    "site_host": "doc.rust-lang.org",
+    "start_url": "https://doc.rust-lang.org/std/index.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the Rust standard library docs (https://doc.rust-lang.org/std/index.html), what is the first sentence of the module documentation for `std::sync`? Return only that sentence.",
+    "oracle": {
+      "kind": "rust_std_summary",
+      "module": "sync"
+    }
+  },
+  {
+    "id": "s18_rust_std_sib_1",
+    "site_id": "s18_rust_std",
+    "site_host": "doc.rust-lang.org",
+    "start_url": "https://doc.rust-lang.org/std/index.html",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "What is the opening documentation sentence on the `std::collections` module page at doc.rust-lang.org?",
+    "oracle": {
+      "kind": "rust_std_summary",
+      "module": "collections"
+    }
+  },
+  {
+    "id": "s18_rust_std_sib_2",
+    "site_id": "s18_rust_std",
+    "site_host": "doc.rust-lang.org",
+    "start_url": "https://doc.rust-lang.org/std/index.html",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "In the Rust standard library docs (https://doc.rust-lang.org/std/index.html), what is the first sentence of the module documentation for `std::io`? Return only that sentence.",
+    "oracle": {
+      "kind": "rust_std_summary",
+      "module": "io"
+    }
+  },
+  {
+    "id": "s18_rust_std_sib_3",
+    "site_id": "s18_rust_std",
+    "site_host": "doc.rust-lang.org",
+    "start_url": "https://doc.rust-lang.org/std/index.html",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "In the Rust standard library docs (https://doc.rust-lang.org/std/index.html), what is the first sentence of the module documentation for `std::net`? Return only that sentence.",
+    "oracle": {
+      "kind": "rust_std_summary",
+      "module": "net"
+    }
+  },
+  {
+    "id": "s18_rust_std_sib_4",
+    "site_id": "s18_rust_std",
+    "site_host": "doc.rust-lang.org",
+    "start_url": "https://doc.rust-lang.org/std/index.html",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Open the `std::time` module docs on doc.rust-lang.org and return its first sentence only.",
+    "oracle": {
+      "kind": "rust_std_summary",
+      "module": "time"
+    }
+  },
+  {
+    "id": "s18_rust_std_sib_5",
+    "site_id": "s18_rust_std",
+    "site_host": "doc.rust-lang.org",
+    "start_url": "https://doc.rust-lang.org/std/index.html",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Give just the first sentence of the `std::env` module documentation in Rust std.",
+    "oracle": {
+      "kind": "rust_std_summary",
+      "module": "env"
+    }
+  },
+  {
+    "id": "s19_sqlite_learn_1",
+    "site_id": "s19_sqlite",
+    "site_host": "www.sqlite.org",
+    "start_url": "https://www.sqlite.org/changes.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On the SQLite Release History page (https://www.sqlite.org/changes.html), what is the release date (YYYY-MM-DD) of SQLite version 3.45.0? Return only the date.",
+    "oracle": {
+      "kind": "sqlite_release_date",
+      "version": "3.45.0"
+    }
+  },
+  {
+    "id": "s19_sqlite_learn_2",
+    "site_id": "s19_sqlite",
+    "site_host": "www.sqlite.org",
+    "start_url": "https://www.sqlite.org/changes.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On the SQLite Release History page (https://www.sqlite.org/changes.html), what is the release date (YYYY-MM-DD) of SQLite version 3.46.0? Return only the date.",
+    "oracle": {
+      "kind": "sqlite_release_date",
+      "version": "3.46.0"
+    }
+  },
+  {
+    "id": "s19_sqlite_learn_3",
+    "site_id": "s19_sqlite",
+    "site_host": "www.sqlite.org",
+    "start_url": "https://www.sqlite.org/changes.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On the SQLite Release History page (https://www.sqlite.org/changes.html), what is the release date (YYYY-MM-DD) of SQLite version 3.47.0? Return only the date.",
+    "oracle": {
+      "kind": "sqlite_release_date",
+      "version": "3.47.0"
+    }
+  },
+  {
+    "id": "s19_sqlite_learn_4",
+    "site_id": "s19_sqlite",
+    "site_host": "www.sqlite.org",
+    "start_url": "https://www.sqlite.org/changes.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On the SQLite Release History page (https://www.sqlite.org/changes.html), what is the release date (YYYY-MM-DD) of SQLite version 3.48.0? Return only the date.",
+    "oracle": {
+      "kind": "sqlite_release_date",
+      "version": "3.48.0"
+    }
+  },
+  {
+    "id": "s19_sqlite_learn_5",
+    "site_id": "s19_sqlite",
+    "site_host": "www.sqlite.org",
+    "start_url": "https://www.sqlite.org/changes.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On the SQLite Release History page (https://www.sqlite.org/changes.html), what is the release date (YYYY-MM-DD) of SQLite version 3.49.0? Return only the date.",
+    "oracle": {
+      "kind": "sqlite_release_date",
+      "version": "3.49.0"
+    }
+  },
+  {
+    "id": "s19_sqlite_sib_1",
+    "site_id": "s19_sqlite",
+    "site_host": "www.sqlite.org",
+    "start_url": "https://www.sqlite.org/changes.html",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "When (YYYY-MM-DD) was SQLite 3.46.0 released according to sqlite.org/changes.html? Return only the date.",
+    "oracle": {
+      "kind": "sqlite_release_date",
+      "version": "3.46.0"
+    }
+  },
+  {
+    "id": "s19_sqlite_sib_2",
+    "site_id": "s19_sqlite",
+    "site_host": "www.sqlite.org",
+    "start_url": "https://www.sqlite.org/changes.html",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On the SQLite Release History page (https://www.sqlite.org/changes.html), what is the release date (YYYY-MM-DD) of SQLite version 3.44.0? Return only the date.",
+    "oracle": {
+      "kind": "sqlite_release_date",
+      "version": "3.44.0"
+    }
+  },
+  {
+    "id": "s19_sqlite_sib_3",
+    "site_id": "s19_sqlite",
+    "site_host": "www.sqlite.org",
+    "start_url": "https://www.sqlite.org/changes.html",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On the SQLite Release History page (https://www.sqlite.org/changes.html), what is the release date (YYYY-MM-DD) of SQLite version 3.43.0? Return only the date.",
+    "oracle": {
+      "kind": "sqlite_release_date",
+      "version": "3.43.0"
+    }
+  },
+  {
+    "id": "s19_sqlite_sib_4",
+    "site_id": "s19_sqlite",
+    "site_host": "www.sqlite.org",
+    "start_url": "https://www.sqlite.org/changes.html",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Look up SQLite version 3.42.0 in the SQLite release log and return its YYYY-MM-DD date only.",
+    "oracle": {
+      "kind": "sqlite_release_date",
+      "version": "3.42.0"
+    }
+  },
+  {
+    "id": "s19_sqlite_sib_5",
+    "site_id": "s19_sqlite",
+    "site_host": "www.sqlite.org",
+    "start_url": "https://www.sqlite.org/changes.html",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "What date (YYYY-MM-DD) was SQLite 3.41.0 released per sqlite.org/changes.html?",
+    "oracle": {
+      "kind": "sqlite_release_date",
+      "version": "3.41.0"
+    }
+  },
+  {
+    "id": "s20_httpwg_learn_1",
+    "site_id": "s20_httpwg",
+    "site_host": "httpwg.org",
+    "start_url": "https://httpwg.org/specs/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On HTTP Working Group Specifications (https://httpwg.org/specs/), what is the exact specification title for RFC 9110? Return only the title.",
+    "oracle": {
+      "kind": "httpwg_rfc_title",
+      "rfc": "9110"
+    }
+  },
+  {
+    "id": "s20_httpwg_learn_2",
+    "site_id": "s20_httpwg",
+    "site_host": "httpwg.org",
+    "start_url": "https://httpwg.org/specs/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On HTTP Working Group Specifications (https://httpwg.org/specs/), what is the exact specification title for RFC 9111? Return only the title.",
+    "oracle": {
+      "kind": "httpwg_rfc_title",
+      "rfc": "9111"
+    }
+  },
+  {
+    "id": "s20_httpwg_learn_3",
+    "site_id": "s20_httpwg",
+    "site_host": "httpwg.org",
+    "start_url": "https://httpwg.org/specs/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On HTTP Working Group Specifications (https://httpwg.org/specs/), what is the exact specification title for RFC 9112? Return only the title.",
+    "oracle": {
+      "kind": "httpwg_rfc_title",
+      "rfc": "9112"
+    }
+  },
+  {
+    "id": "s20_httpwg_learn_4",
+    "site_id": "s20_httpwg",
+    "site_host": "httpwg.org",
+    "start_url": "https://httpwg.org/specs/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On HTTP Working Group Specifications (https://httpwg.org/specs/), what is the exact specification title for RFC 9113? Return only the title.",
+    "oracle": {
+      "kind": "httpwg_rfc_title",
+      "rfc": "9113"
+    }
+  },
+  {
+    "id": "s20_httpwg_learn_5",
+    "site_id": "s20_httpwg",
+    "site_host": "httpwg.org",
+    "start_url": "https://httpwg.org/specs/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On HTTP Working Group Specifications (https://httpwg.org/specs/), what is the exact specification title for RFC 9114? Return only the title.",
+    "oracle": {
+      "kind": "httpwg_rfc_title",
+      "rfc": "9114"
+    }
+  },
+  {
+    "id": "s20_httpwg_sib_1",
+    "site_id": "s20_httpwg",
+    "site_host": "httpwg.org",
+    "start_url": "https://httpwg.org/specs/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "According to httpwg.org/specs/, what is the title of RFC 9110? Return only the title.",
+    "oracle": {
+      "kind": "httpwg_rfc_title",
+      "rfc": "9110"
+    }
+  },
+  {
+    "id": "s20_httpwg_sib_2",
+    "site_id": "s20_httpwg",
+    "site_host": "httpwg.org",
+    "start_url": "https://httpwg.org/specs/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On HTTP Working Group Specifications (https://httpwg.org/specs/), what is the exact specification title for RFC 9651? Return only the title.",
+    "oracle": {
+      "kind": "httpwg_rfc_title",
+      "rfc": "9651"
+    }
+  },
+  {
+    "id": "s20_httpwg_sib_3",
+    "site_id": "s20_httpwg",
+    "site_host": "httpwg.org",
+    "start_url": "https://httpwg.org/specs/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On HTTP Working Group Specifications (https://httpwg.org/specs/), what is the exact specification title for RFC 9218? Return only the title.",
+    "oracle": {
+      "kind": "httpwg_rfc_title",
+      "rfc": "9218"
+    }
+  },
+  {
+    "id": "s20_httpwg_sib_4",
+    "site_id": "s20_httpwg",
+    "site_host": "httpwg.org",
+    "start_url": "https://httpwg.org/specs/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Find the exact spec title for RFC 9205 on httpwg.org/specs/ and return only the title.",
+    "oracle": {
+      "kind": "httpwg_rfc_title",
+      "rfc": "9205"
+    }
+  },
+  {
+    "id": "s20_httpwg_sib_5",
+    "site_id": "s20_httpwg",
+    "site_host": "httpwg.org",
+    "start_url": "https://httpwg.org/specs/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "What specification title is listed for RFC 9421 on the HTTP Working Group specs page?",
+    "oracle": {
+      "kind": "httpwg_rfc_title",
+      "rfc": "9421"
+    }
+  }
+]
