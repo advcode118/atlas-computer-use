@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compass: saved routes for browser agents</title>
+<meta name="description" content="Compass remembers how your AI agent found something on a website, then follows the same route next time and reads the answer fresh from the live page. Works with Claude Code, Cursor, Codex, VS Code and Python.">
+<meta property="og:title" content="Compass: saved routes for browser agents">
+<meta property="og:description" content="Your agent shouldn't get lost on the same site twice. Runs on your own computer, with no API key needed for Claude Code, Cursor or Codex.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11181d" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 2h28v28H2z' fill='%23fff' stroke='%2316181d' stroke-width='3'/%3E%3Cpath d='M30 2v28H2z' fill='%23f26419'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400..700&family=Spline+Sans+Mono:wght@400..600&display=swap">
+<script type="application/ld+json">{{FAQ_LD}}</script>
+<style>
+:root{color-scheme:light dark;
+--paper:light-dark(#fff,#11181d);--ink:light-dark(#16181d,#edf1f3);--soft:light-dark(#535a63,#a7b2b9);
+--line:light-dark(#16181d,#5d6b74);--hair:light-dark(#d5d8dc,#2c3942);
+--open:light-dark(#ffc94d,#5b4a1c);--forest:light-dark(#d3ebc0,#1c3328);--thicket:light-dark(#93cf86,#24503a);
+--water:light-dark(#9bdaf5,#15455a);--shore:light-dark(#0081b3,#3fa6d0);--contour:light-dark(#c98350,#6e5238);
+--course:light-dark(#a3168f,#e566d1);--first:light-dark(#b8651b,#d08a45);--flag:#f26419;
+--code:light-dark(#f3f4f2,#1a242b);
+--sans:"Familjen Grotesk",system-ui,sans-serif;--mono:"Spline Sans Mono",ui-monospace,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:80px;-webkit-text-size-adjust:100%}
+html{overflow-x:clip}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 17px/1.55 var(--sans);overflow-x:clip}
+.in{max-width:1240px;margin:auto;padding-inline:20px}
+h1,h2,h3{font-weight:700;text-wrap:balance;margin:0;letter-spacing:-.015em}
+h1{font-size:clamp(34px,4.4vw,56px);line-height:1.04;letter-spacing:-.025em}
+h2{font-size:clamp(28px,3.2vw,40px);line-height:1.1}
+h3{font-size:20px;line-height:1.3}
+p{margin:0;text-wrap:pretty;max-width:66ch}
+a{color:inherit;text-underline-offset:3px}a:hover{color:var(--course)}
+:focus-visible{outline:3px solid var(--course);outline-offset:2px}
+button{font:600 16px/1 var(--sans);color:inherit;cursor:pointer}
+code,pre{font-family:var(--mono);font-size:15px}
+pre{margin:0;overflow-x:auto;line-height:1.6}
+.skip{position:absolute;left:16px;top:-80px;background:var(--ink);color:var(--paper);padding:12px 16px;z-index:9}.skip:focus{top:12px}
+
+.top{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1.5px solid var(--line)}
+.top .in{display:flex;align-items:center;gap:28px;height:64px}
+.mark{display:flex;align-items:center;gap:8px;font-weight:700;font-size:21px;text-decoration:none;letter-spacing:-.02em;min-height:44px}
+.mark svg{width:24px;height:24px;display:block}
+nav{display:flex;gap:4px;margin-left:auto}
+nav a{padding:8px 12px;min-height:44px;text-decoration:none;font-weight:500;display:flex;align-items:center}nav a:hover{text-decoration:underline}
+
+.hero{position:relative;border-bottom:1.5px solid var(--line);isolation:isolate;overflow:hidden;background:var(--forest)}
+.hero canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.hero .in{min-height:min(700px,calc(100dvh - 64px));display:flex;align-items:flex-end;padding-block:40px}
+.sheet{position:relative;background:var(--paper);border:1.5px solid var(--line);padding:32px;width:min(560px,100%);display:grid;gap:20px}
+.sheet p{font-size:19px;line-height:1.45}
+.sheet>a{justify-self:start;padding-block:4px}
+.cmd{display:grid;grid-template-columns:minmax(0,1fr) auto;border:1.5px solid var(--line);background:var(--code)}
+.cmd pre{padding:16px;align-self:center;white-space:pre;scrollbar-width:thin}
+.copy{border:0;border-left:1.5px solid var(--line);background:var(--paper);min-width:96px;min-height:48px;padding:0 20px;transition:background .15s}
+.copy:hover{background:var(--open)}button:active{transform:translateY(1px)}
+.copy.main{background:var(--course);color:light-dark(#fff,#11181d)}.copy.main:hover{background:var(--ink);color:var(--paper)}
+#course{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
+#course text{font:600 15px var(--sans);fill:var(--ink);paint-order:stroke;stroke:var(--paper);stroke-width:5px;stroke-linejoin:round}
+.key{position:absolute;right:max(20px,calc((100vw - 1240px)/2 + 20px));bottom:40px;background:var(--paper);border:1.5px solid var(--line);width:340px}
+.key div{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:baseline;padding:12px 16px;border-bottom:1.5px solid var(--line);line-height:1.25}
+.key b{font-size:28px;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.key div:nth-child(2) b{color:var(--course)}
+.key p{padding:12px 16px;font-size:14px;line-height:1.4;color:var(--soft)}
+.key button{width:100%;min-height:44px;border:0;border-top:1.5px solid var(--line);background:none}.key button:hover{background:var(--open)}
+
+section{padding-block:clamp(56px,7vw,96px)}
+section>.in{display:grid;gap:32px}
+.lede{font-size:19px;color:var(--soft)}
+
+.install{background:var(--open)}
+.install .lede{color:var(--ink)}
+.board{display:grid;grid-template-columns:260px minmax(0,1fr);border:1.5px solid var(--line);background:var(--paper)}
+.tabs{display:grid;align-content:start;border-right:1.5px solid var(--line)}
+.tabs button{background:none;border:0;border-bottom:1.5px solid var(--line);text-align:left;padding:0 20px;min-height:50px;font-weight:500}
+.tabs button:hover{background:var(--code)}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--paper);font-weight:700}
+.panel{padding:28px 32px 32px;display:grid;gap:24px;align-content:start}
+.panel[hidden]{display:none}
+.panel ol{margin:0;padding:0;list-style:none;display:grid;gap:24px;counter-reset:s}
+.panel li{display:grid;gap:12px;grid-template-columns:44px minmax(0,1fr);counter-increment:s}
+.panel li::before{content:counter(s);width:32px;height:32px;border:2.5px solid var(--course);border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:16px;color:var(--course);line-height:1}
+.panel li>div{display:grid;gap:12px}
+.panel li p{padding-top:4px}
+.note{color:var(--soft);font-size:16px}
+.os{display:inline-flex;border:1.5px solid var(--line);justify-self:start}
+.os button{border:0;background:none;min-height:44px;padding:0 16px}.os button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+html[data-os=win] .unix,html:not([data-os=win]) .win{display:none}
+
+.talk{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1.5px solid var(--line)}
+.talk>div{padding:28px;display:grid;gap:20px;align-content:start}
+.talk>div+div{border-left:1.5px solid var(--line)}
+.talk h3{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.talk h3 span{font-variant-numeric:tabular-nums;font-weight:500;color:var(--soft);font-size:17px}
+.bub{background:var(--ink);color:var(--paper);padding:12px 16px;border-radius:14px 14px 3px 14px;justify-self:end;max-width:88%}
+.steps{list-style:none;margin:0;padding:0;display:grid}
+.steps li{position:relative;padding:0 0 20px 36px;line-height:1.4}
+.steps li::before{content:"";position:absolute;left:2px;top:3px;width:18px;height:18px;border:2.5px solid var(--mk,var(--first));border-radius:50%;background:var(--paper);z-index:1}
+.steps li:not(:last-child)::after{content:"";position:absolute;left:10px;top:18px;bottom:-4px;width:2.5px;background:var(--mk,var(--first))}
+.talk>div+div .steps{--mk:var(--course)}
+.steps code{display:block;color:var(--soft);font-size:14px;overflow-wrap:anywhere;margin-top:2px}
+.ans{border-top:1.5px solid var(--hair);padding-top:16px}
+.route{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:40px;align-items:center}
+.route>div{display:grid;gap:12px}
+.route pre{background:var(--code);border:1.5px solid var(--line);padding:20px;font-size:14px}
+.route mark{background:var(--open);color:inherit;padding:0 4px}
+
+.proof{background:var(--forest)}
+.proof .lede{color:var(--ink)}
+.plot{background:var(--paper);border:1.5px solid var(--line);padding:24px 24px 16px;position:relative}
+.plot svg{display:block;width:100%}
+.plot text{font:500 15px var(--sans);fill:var(--ink)}.plot .ax{fill:var(--soft);font-size:14px}.plot .nm{font-weight:700}.plot .md{font-weight:700;font-size:17px;paint-order:stroke;stroke:var(--paper);stroke-width:5px}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--paper);padding:8px 12px;font-size:14px;line-height:1.35;max-width:260px;opacity:0;z-index:3;white-space:pre-line}
+table{border-collapse:collapse;width:100%;background:var(--paper);border:1.5px solid var(--line);font-variant-numeric:tabular-nums}
+th,td{border:1.5px solid var(--line);padding:12px 16px;text-align:right;line-height:1.3}
+th{font-weight:700;vertical-align:bottom}td:first-child,th:first-child{text-align:left}
+.cap{font-size:16px;margin-top:-20px}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 48px}
+.facts>div{display:grid;gap:8px;align-content:start}
+
+.stop{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1.5px solid var(--line)}
+.stop>div{padding:24px 28px;display:grid;gap:8px;align-content:start;border-bottom:1.5px solid var(--line)}
+.stop>div:nth-child(odd){border-right:1.5px solid var(--line)}.stop>div:nth-last-child(-n+2){border-bottom:0}
+details{border-bottom:1.5px solid var(--hair)}details:first-of-type{border-top:1.5px solid var(--hair)}
+summary{cursor:pointer;font-weight:600;font-size:19px;padding:16px 0;min-height:44px;line-height:1.35}
+details>div{padding:0 0 24px;display:grid;gap:12px}
+.ask{grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:48px!important;align-items:start}
+#questions{padding-top:0}
+
+.end{background:var(--course);color:light-dark(#fff,#11181d)}
+.end a:hover{color:inherit}.end .cmd{color:var(--ink);max-width:860px}.end .copy.main{background:var(--ink);color:var(--paper)}
+footer{border-top:1.5px solid var(--line);padding-block:28px}
+footer .in{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:center}footer a{min-height:44px;display:flex;align-items:center}footer p{margin-right:auto}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+@media(max-width:1080px){.hero .in{padding-block:32px 490px;align-items:flex-start;min-height:0}.sheet{width:min(720px,100%)}.key{right:20px;bottom:24px}}
+@media(max-width:860px){.board,.talk,.route,.ask,.facts{grid-template-columns:minmax(0,1fr)}.route,.ask{gap:24px!important}
+.tabs{grid-template-columns:1fr 1fr;border-right:0}.tabs button:nth-child(odd){border-right:1.5px solid var(--line)}.talk>div+div{border-left:0;border-top:1.5px solid var(--line)}}
+@media(max-width:860px){table,tbody{display:block}thead{display:none}tr{display:grid;border-bottom:1.5px solid var(--line);padding:12px 16px}tr:last-child{border-bottom:0}td{border:0;padding:4px 0;display:flex;justify-content:space-between;gap:16px}td:first-child{font-weight:700;font-size:18px}td:not(:first-child)::before{content:attr(data-l);color:var(--soft);text-align:left}}
+@media(max-width:640px){nav a:not(.keep){display:none}.hero .in{padding:0 0 520px;max-width:none}.sheet{border-width:0 0 1.5px;padding:24px 20px}.sheet p{font-size:18px}
+.cmd:has(.main){grid-template-columns:minmax(0,1fr)}.copy.main{border-left:0;border-top:1.5px solid var(--line)}
+.key{left:20px;right:20px;width:auto;bottom:20px}.panel{padding:24px 16px}.panel li{grid-template-columns:minmax(0,1fr)}.talk>div{padding:24px 16px}.plot{padding:16px 12px 12px}
+.stop{grid-template-columns:minmax(0,1fr)}.stop>div:nth-child(n){border-right:0;border-bottom:1.5px solid var(--line)}.stop>div:last-child{border-bottom:0}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="in">
+<a class="mark" href="#main"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 2h28v28H2z" fill="#fff" stroke="currentColor" stroke-width="3"/><path d="M30 2v28H2z" fill="#f26419"/></svg>Compass</a>
+<nav aria-label="Main"><a class="keep" href="#install">Install</a><a href="#how">How it works</a><a href="#results">Results</a><a href="#limits">Limits</a><a class="keep" href="{{REPO}}">GitHub</a></nav>
+</div></header>
+
+<main id="main">
+<div class="hero" id="hero">
+<canvas id="map" aria-hidden="true"></canvas>
+<svg id="course" role="img" aria-label="Map with two routes to the same answer. An agent on its own wanders through four stops. An agent with a saved route goes straight there."></svg>
+<div class="in"><div class="sheet" id="sheet">
+<h1 data-pretext>Your agent shouldn't get lost on the same site twice</h1>
+<p data-pretext>Compass saves the route your AI agent took through a website. Next time it follows that route and reads the answer fresh from the live page.</p>
+<div class="cmd"><pre tabindex="0" aria-label="Install command for Claude Code"><code>{{CLAUDE_CMD}}</code></pre><button class="copy main" type="button" data-copy>Copy for Claude Code</button></div>
+<a href="#install">Use Cursor, Codex, Python or something else</a>
+</div></div>
+<div class="key" id="key">
+<div><span>Browser agent on its own</span><b id="t0">{{BU_MED}}s</b></div>
+<div><span>With a saved route</span><b id="t1">{{REUSE_MED}}s</b></div>
+<p>Typical (median) times in our <a href="#results">blind test</a>. Learning a new route takes {{LEARN_MED}}s.</p>
+<button id="again" type="button">Run it again</button>
+</div>
+</div>
+
+<section class="install" id="install"><div class="in">
+<h2>Add it to the agent you already use</h2>
+<p class="lede">Claude Code, Cursor, Codex and the other chat agents need no API key. Compass runs on your computer and your agent does the thinking.</p>
+<div class="board">
+<div class="tabs" role="tablist" aria-label="Where to install Compass" aria-orientation="vertical">{{TABS}}</div>
+<div>{{PANELS}}</div>
+</div>
+</div></section>
+
+<section id="how"><div class="in">
+<h2>The second question skips the search</h2>
+<p class="lede">Two real Claude Code sessions, started separately. Claude had no memory of the first one, but Compass did.</p>
+<div class="talk">
+<div><h3>First question <span>7.8s</span></h3>
+<p class="bub" data-shrink>What is the latest version of the 'serde' crate on lib.rs?</p>
+<ol class="steps"><li>Looks for a saved route and finds none<code>find_skill("lib.rs")</code></li><li>Opens the page and reads it<code>session_open("https://lib.rs/crates/serde")</code></li><li>Saves the route, without the answer<code>save_skill("lib.rs latest crate version")</code></li><li>Follows its own route to check that it works<code>run_skill({crate: "serde"})</code></li></ol>
+<p class="ans"><b>1.0.230</b>, read from lib.rs/crates/serde</p></div>
+<div><h3>Next question, new session <span>4.1s</span></h3>
+<p class="bub" data-shrink>What is the latest version of the 'tokio' crate on lib.rs?</p>
+<ol class="steps"><li>Looks for a saved route and finds one<code>find_skill("lib.rs")</code></li><li>Follows it with a different crate name<code>run_skill({crate: "tokio"})</code></li></ol>
+<p class="ans"><b>1.54.2</b>, read from lib.rs/crates/tokio</p></div>
+</div>
+<div class="route">
+<div><h3>This is the route it saved</h3>
+<p>It's a page address with a blank in it, and a pattern that finds the version on that page. There's no version number in here, so there's no old answer to repeat.</p>
+<p>If the page has changed and the pattern finds nothing, Compass says it's unsure. Your agent then looks again and can save a better route.</p></div>
+<pre tabindex="0" aria-label="The saved route"><code>name    lib.rs latest crate version
+inputs  <mark>crate</mark>
+
+1. goto        https://lib.rs/crates/<mark>{{crate}}</mark>
+2. read_match  releases?(?: \(\d* ?stable\))?\s*\n\s*
+               (?:new\s+)?(\d+\.\d+\.\d+[^\s]*)</code></pre>
+</div>
+</div></section>
+
+<section class="proof" id="results"><div class="in">
+<h2>{{RESULT_H2}}</h2>
+<p class="lede">{{RESULT_P}}</p>
+<div class="plot" id="plot"><svg id="dots" role="img" aria-label="{{PLOT_ALT}}"></svg><div class="tip" id="tip"></div></div>
+<p class="cap">Each dot is one lookup. A cross is a wrong answer.</p>
+<table><caption class="sr">Compass and Browser Use by type of lookup</caption>
+<thead><tr><th scope="col">Type of lookup</th><th scope="col">Lookups</th><th scope="col">Compass right</th><th scope="col">Browser Use right</th><th scope="col">Compass average</th><th scope="col">Browser Use average</th><th scope="col">Compass cost</th><th scope="col">Browser Use cost</th></tr></thead>
+<tbody>{{ROWS}}</tbody></table>
+<div class="facts">
+<div><h3>How we tested</h3><p>{{METHOD}}</p></div>
+<div><h3>What went wrong</h3><p>{{WRONG}}</p></div>
+<div><h3>An easier test looked better</h3><p>On an earlier set with one kind of question per site, Compass averaged 5.4 times faster after the first visit. We made this set harder because real use is messier, so judge it by these numbers.</p></div>
+<div><h3>What these numbers cover</h3><p>They measure the Python version, which uses an OpenAI model. In Claude Code, Cursor or Codex, speed depends on your agent's own model. <a href="{{REPO}}/tree/{{REF}}/benchmarks/blind_v3">See the tasks, the code and every result</a>.</p></div>
+</div>
+</div></section>
+
+<section id="limits"><div class="in">
+<h2>When to leave it off</h2>
+<div class="stop">
+<div><h3>You'll only ask once</h3><p>Learning a route is slower than just looking. Compass pays off when you come back to a site with similar questions.</p></div>
+<div><h3>The site needs a login</h3><p>Compass opens a clean browser with none of your accounts, and it won't type passwords.</p></div>
+<div><h3>You want something done, not found</h3><p>It only looks things up. It's built to refuse checkouts, payments and bookings.</p></div>
+<div><h3>The site blocks bots</h3><p>If a site shows a "verify you're human" page, Compass can't read past it and doesn't try to.</p></div>
+</div>
+</div></section>
+
+<section id="questions"><div class="in ask"><h2>Questions</h2><div>{{FAQ}}</div></div></section>
+
+<section class="end"><div class="in">
+<h2>Let your agent remember the way</h2>
+<div class="cmd"><pre tabindex="0" aria-label="Install command for Claude Code"><code>{{CLAUDE_CMD}}</code></pre><button class="copy main" type="button" data-copy>Copy for Claude Code</button></div>
+<p><a href="#install">Use Cursor, Codex, Python or something else</a></p>
+</div></section>
+</main>
+<footer><div class="in"><p>Compass {{VERSION}}. Runs on your computer, with no account and no tracking.</p><a href="{{REPO}}">Source code</a><a href="{{REPO}}/issues">Report a problem</a></div></footer>
+<div class="sr" role="status" aria-live="polite" id="said"></div>
+
+<script type="module">
+{{PRETEXT}}
+const DATA={{DATA}};
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],root=document.documentElement;
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches,NS='http://www.w3.org/2000/svg';
+
+/* copy buttons */
+for(const b of $$('[data-copy]'))b.onclick=async()=>{
+  const code=b.parentElement.querySelector('code'),was=b.dataset.was??=b.textContent;
+  try{await navigator.clipboard.writeText(code.textContent);b.textContent='Copied';$('#said').textContent='Copied to clipboard'}
+  catch{const r=document.createRange();r.selectNodeContents(code);getSelection().removeAllRanges();getSelection().addRange(r);b.textContent='Press Ctrl+C';$('#said').textContent='Command selected. Press Ctrl+C to copy.'}
+  clearTimeout(b.t);b.t=setTimeout(()=>{b.textContent=was},2000)};
+
+/* operating system switch */
+const setOS=o=>{root.dataset.os=o;for(const b of $$('.os button'))b.setAttribute('aria-pressed',b.dataset.os===o)};
+setOS(/Win/i.test(navigator.userAgent)?'win':'unix');
+for(const b of $$('.os button'))b.onclick=()=>setOS(b.dataset.os);
+
+/* install tabs */
+const tabs=$$('[role=tab]');
+const pick=(t,focus)=>{for(const x of tabs){const on=x===t;x.setAttribute('aria-selected',on);x.tabIndex=on?0:-1;$('#'+x.getAttribute('aria-controls')).hidden=!on}if(focus)t.focus()};
+tabs.forEach((t,i)=>{t.onclick=()=>{pick(t);history.replaceState(null,'','#'+t.id)};
+  t.onkeydown=e=>{const d={ArrowDown:1,ArrowRight:1,ArrowUp:-1,ArrowLeft:-1}[e.key];if(d){e.preventDefault();pick(tabs[(i+d+tabs.length)%tabs.length],1)}}});
+const want=tabs.find(t=>'#'+t.id===location.hash);pick(want||tabs[0]);if(want)$('#install').scrollIntoView();
+
+/* the map: a seeded height field drawn like an orienteering map */
+const hash=(x,y,s)=>{let h=Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul(s,982451653);h=Math.imul(h^h>>>13,1274126177);return((h^h>>>16)>>>0)/4294967296};
+const ease=t=>t*t*(3-2*t);
+const noise=(x,y,s)=>{const i=Math.floor(x),j=Math.floor(y),u=ease(x-i),v=ease(y-j),a=hash(i,j,s),b=hash(i+1,j,s),c=hash(i,j+1,s),d=hash(i+1,j+1,s);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
+const land=(x,y)=>.62*noise(x/260,y/260,7)+.27*noise(x/120,y/120,8)+.11*noise(x/52,y/52,9);
+const cover=(x,y)=>.7*noise(x/190,y/190,21)+.3*noise(x/60,y/60,22);
+const cv=$('#map'),hero=$('#hero');
+const colour=n=>{const p=document.createElement('i');p.style.color=`var(--${n})`;hero.append(p);const c=getComputedStyle(p).color;p.remove();return c};
+function contour(g,w,h,S,lv,c){c.beginPath();
+  for(let j=0;j<h-1;j++)for(let i=0;i<w-1;i++){const n=j*w+i,a=g[n],b=g[n+1],e=g[n+w+1],d=g[n+w],k=(a>lv)|(b>lv)<<1|(e>lv)<<2|(d>lv)<<3;if(!k||k===15)continue;
+    const T=[(i+(lv-a)/(b-a))*S,j*S],R=[(i+1)*S,(j+(lv-b)/(e-b))*S],B=[(i+(lv-d)/(e-d))*S,(j+1)*S],L=[i*S,(j+(lv-a)/(d-a))*S];
+    const pairs={1:[L,T],2:[T,R],3:[L,R],4:[R,B],5:[L,T,R,B],6:[T,B],7:[L,B],8:[L,B],9:[T,B],10:[T,R,L,B],11:[R,B],12:[L,R],13:[T,R],14:[L,T]}[k];
+    for(let q=0;q<pairs.length;q+=2){c.moveTo(pairs[q][0],pairs[q][1]);c.lineTo(pairs[q+1][0],pairs[q+1][1])}}
+  c.stroke()}
+function drawMap(){const W=hero.clientWidth,H=hero.clientHeight,D=Math.min(devicePixelRatio||1,1.5),S=8,w=Math.ceil(W/S)+2,h=Math.ceil(H/S)+2;
+  cv.width=Math.round(W*D);cv.height=Math.round(H*D);const c=cv.getContext('2d');
+  const g=new Float32Array(w*h),m=new Float32Array(w*h);for(let j=0;j<h;j++)for(let i=0;i<w;i++){g[j*w+i]=land(i*S+900,j*S+160);m[j*w+i]=cover(i*S+900,j*S+160)}
+  const px=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+  const rgb=n=>{px.fillStyle=colour(n);px.fillRect(0,0,1,1);return px.getImageData(0,0,1,1).data},[P,O,F,K,A]=['paper','open','forest','thicket','water'].map(rgb);
+  const im=c.createImageData(cv.width,cv.height),q=im.data,step=1/(S*D);
+  for(let y=0,n=0;y<cv.height;y++){const fy=y*step,j=fy|0,v=fy-j;for(let x=0;x<cv.width;x++,n+=4){const fx=x*step,i=fx|0,u=fx-i,k=j*w+i;
+    const mix=t=>{const a=t[k],b=t[k+1],e=t[k+w],f=t[k+w+1];return a+(b-a)*u+(e-a)*v+(a-b-e+f)*u*v};
+    const z=mix(g),o=mix(m),C=z<.335?A:o>.63?O:o>.5?P:o>.35?F:K;q[n]=C[0];q[n+1]=C[1];q[n+2]=C[2];q[n+3]=255}}
+  c.putImageData(im,0,0);c.scale(D,D);
+  c.lineCap='round';c.strokeStyle=colour('contour');for(let l=1,z=.355;z<.9;z+=.0235,l++){c.lineWidth=l%5?1.1:2.2;contour(g,w,h,S,z,c)}
+  c.strokeStyle=colour('shore');c.lineWidth=1.8;contour(g,w,h,S,.335,c);
+  c.lineWidth=.7;c.globalAlpha=.55;c.beginPath();for(let x=70;x<W+60;x+=150){c.moveTo(x,0);c.lineTo(x-H*.06,H)}c.stroke();c.globalAlpha=1}
+
+/* the two routes on top of it, timed from the benchmark */
+const svg=$('#course'),put=(to,n,a,t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t)e.textContent=t;to.append(e);return e};
+let run=0,parts=null;
+function drawCourse(){svg.textContent='';const el=(n,a,t)=>put(svg,n,a,t),W=hero.clientWidth,H=hero.clientHeight,sh=$('#sheet').getBoundingClientRect(),hr=hero.getBoundingClientRect(),key=$('#key').offsetHeight;
+  const wide=W>1080,x0=wide?sh.right-hr.left+64:40,x1=wide?W-Math.max(80,(W-1240)/2+60):W-40,y0=wide?70:sh.bottom-hr.top+48,y1=wide?H-key-96:H-key-76;
+  const X=f=>x0+(x1-x0)*f,Y=f=>y0+(y1-y0)*f,A=[X(0),Y(1)],Z=[X(1),Y(.22)];
+  const stops=[[X(.16),Y(.12),'Home page'],[X(.44),Y(.42),'Search'],[X(.58),Y(0),'Wrong page'],[X(.8),Y(.82),'Right page']];
+  const pts=[A,...stops,Z];let d=`M${A[0]} ${A[1]}`;
+  for(let i=1;i<pts.length;i++){const p=pts[i-1],n=pts[i],dx=n[0]-p[0],dy=n[1]-p[1],b=(i%2?1:-1)*.2;d+=`C${p[0]+dx*.3-dy*b} ${p[1]+dy*.3+dx*b} ${p[0]+dx*.7+dy*b} ${p[1]+dy*.7-dx*b} ${n[0]} ${n[1]}`}
+  const ink='var(--ink)',co='var(--course)',pa='var(--paper)',L=`M${A[0]} ${A[1]}L${Z[0]} ${Z[1]}`;
+  el('path',{d,fill:'none',stroke:pa,'stroke-width':7});const a=el('path',{d,fill:'none',stroke:ink,'stroke-width':3,'stroke-dasharray':'1 8','stroke-linecap':'round'});
+  el('path',{d:L,stroke:pa,'stroke-width':9});const b=el('path',{d:L,stroke:co,'stroke-width':4.5});
+  el('path',{d:`M${A[0]} ${A[1]-18}l16 28h-32z`,fill:pa,stroke:co,'stroke-width':4});
+  el('circle',{cx:Z[0],cy:Z[1],r:18,fill:pa,stroke:co,'stroke-width':4});el('circle',{cx:Z[0],cy:Z[1],r:10,fill:'none',stroke:co,'stroke-width':4});
+  for(const[x,y,t]of stops){el('circle',{cx:x,cy:y,r:9,fill:pa,stroke:ink,'stroke-width':3});const end=x>W-130;el('text',{x:end?x-17:x+17,y:y+5,'text-anchor':end?'end':'start'},t)}
+  el('text',{x:A[0]-16,y:A[1]+32},'Question');el('text',{x:Z[0]+20,y:wide?Z[1]-28:Z[1]+38,'text-anchor':'end'},'Answer');
+  const dot=f=>el('circle',{r:8,fill:f,stroke:pa,'stroke-width':3,cx:Z[0],cy:Z[1]});parts={a,b,da:dot(ink),db:dot(co)}}
+function race(){if(still||!parts)return;const id=++run,t0=performance.now(),{bu,reuse}=DATA.med;
+  const tick=now=>{if(id!==run)return;const s=Math.max(0,(now-t0)/1000);
+    for(const[p,m,T,o]of[[parts.a,parts.da,bu,'#t0'],[parts.b,parts.db,reuse,'#t1']]){const at=p.getPointAtLength(p.getTotalLength()*Math.min(s/T,1));m.setAttribute('cx',at.x);m.setAttribute('cy',at.y);$(o).textContent=Math.min(s,T).toFixed(1)+'s'}
+    if(s<bu)requestAnimationFrame(tick)};requestAnimationFrame(tick)}
+$('#again').onclick=race;if(still)$('#again').hidden=true;
+let lw=0,lh=0;const heroSize=new ResizeObserver(()=>{const w=hero.clientWidth,h=hero.clientHeight;if(w===lw&&h===lh)return;lw=w;lh=h;drawMap();drawCourse()});heroSize.observe(hero);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',drawMap);
+
+/* every lookup in the blind test as one dot */
+const plot=$('#dots'),tip=$('#tip');
+function drawDots(){const W=plot.clientWidth;if(!W)return;const narrow=W<620,lab=narrow?0:222,rowH=narrow?124:112,top=narrow?0:8,H=top+rowH*DATA.groups.length+34,max=DATA.max;
+  plot.setAttribute('height',H);plot.setAttribute('viewBox',`0 0 ${W} ${H}`);plot.textContent='';
+  const x=s=>lab+10+(W-lab-30)*Math.min(s,max)/max,add=(n,a,t)=>put(plot,n,a,t);
+  for(let s=0;s<=max;s+=narrow?30:15){add('line',{x1:x(s),x2:x(s),y1:top,y2:H-28,stroke:'var(--hair)'});add('text',{x:x(s),y:H-8,'text-anchor':'middle',class:'ax'},s+'s')}
+  DATA.groups.forEach((g,r)=>{const mid=top+rowH*r+(narrow?78:rowH/2+10);
+    add('text',{x:0,y:narrow?top+rowH*r+18:mid-4,class:'nm'},g.name);if(!narrow)add('text',{x:0,y:mid+16,class:'ax'},g.sub);
+    const bins={},tall={};for(const[s]of g.pts){const b=Math.round(x(s)/6);tall[b]=(tall[b]||0)+1}const gap=Math.min(5,52/Math.max(...Object.values(tall)));for(const[s,ok,t]of g.pts){const b=Math.round(x(s)/6),n=bins[b]=(bins[b]||0)+1,off=Math.ceil((n-1)/2)*gap*(n%2?1:-1);
+      const c=ok?add('circle',{cx:b*6,cy:mid+off,r:3.2,fill:g.c,'fill-opacity':.6}):add('path',{d:`M${b*6-5} ${mid+off-5}l10 10m0-10l-10 10`,stroke:'var(--ink)','stroke-width':3});
+      c.dataset.tip=`${t}\n${s.toFixed(1)}s, ${ok?'right':'wrong'}`}
+    const m=x(g.med),end=m+130>W;for(const[w,c]of[[7,'var(--paper)'],[3,g.c]])add('line',{x1:m,x2:m,y1:mid-46,y2:mid+34,stroke:c,'stroke-width':w});
+    add('text',{x:end?m-8:m+8,y:mid-34,class:'md','text-anchor':end?'end':'start'},g.med.toFixed(1)+'s typical')})}
+const plotSize=new ResizeObserver(drawDots);plotSize.observe(plot);
+plot.addEventListener('pointermove',e=>{let best=null,bd=196;for(const c of plot.querySelectorAll('[data-tip]')){const r=c.getBoundingClientRect(),d=(r.x+r.width/2-e.clientX)**2+(r.y+r.height/2-e.clientY)**2;if(d<bd){bd=d;best=c}}
+  if(!best){tip.style.opacity=0;return}
+  const b=$('#plot').getBoundingClientRect(),r=best.getBoundingClientRect();tip.textContent=best.dataset.tip;tip.style.opacity=1;tip.style.left=Math.max(8,Math.min(r.x-b.x+12,b.width-tip.offsetWidth-8))+'px';tip.style.top=r.y-b.y-tip.offsetHeight-8+'px'});
+plot.addEventListener('pointerleave',()=>{tip.style.opacity=0});
+
+const seen=new IntersectionObserver(es=>{if(es[0].isIntersecting){seen.disconnect();race()}},{threshold:0});seen.observe($('#key'));
+
+/* Pretext: tight chat bubbles, and reserved text height so nothing jumps on resize */
+document.fonts.ready.then(()=>{
+  const font=e=>getComputedStyle(e).font,tight=$$('[data-shrink]').map(e=>[e,prepareWithSegments(e.textContent,font(e))]),held=$$('[data-pretext]').map(e=>({e}));
+  /* Pretext measures without letter-spacing, so widen the box by the share the tighter tracking saves */
+  const fit=h=>{const t=h.e.textContent;let w=1;walkLineRanges(prepareWithSegments(t,h.f),1e6,l=>{w=l.width});h.p=prepare(t,h.f);h.k=w/(w+(parseFloat(getComputedStyle(h.e).letterSpacing)||0)*t.length)};
+  const relay=()=>{
+    for(const[e,seg]of tight){let w=0;walkLineRanges(seg,e.parentElement.clientWidth*.88-92,l=>{w=Math.max(w,l.width)});e.style.width=Math.ceil(w)+34+'px'}
+    for(const h of held){const f=font(h.e);if(f!==h.f){h.f=f;fit(h)}h.e.style.minHeight=layout(h.p,h.e.clientWidth*h.k,parseFloat(getComputedStyle(h.e).lineHeight)).height+'px'}};
+  let rw=0;const bodySize=new ResizeObserver(()=>{if(innerWidth!==rw){rw=innerWidth;relay()}});bodySize.observe(document.body)});
+}
+</script>
+</body>
+</html>
