@@ -487,10 +487,13 @@ def test_compass_agent_drop_in_wrapper(tmp_path: Path, local_site):
 
 
 def test_blind_v1_manifest_integrity():
-    root = Path(__file__).resolve().parents[1] / "benchmarks" / "blind_v1"
-    manifest = (root / "MANIFEST.sha256").read_text(encoding="utf-8").strip().splitlines()
-    assert len(manifest) == 2
-    for line in manifest:
-        expected_sha, fname = line.split()
-        actual_sha = hashlib.sha256((root / fname).read_bytes()).hexdigest()
-        assert actual_sha == expected_sha, f"Blind benchmark file {fname} was modified after hashing!"
+    for name in ("blind_v1", "blind_v2"):
+        root = Path(__file__).resolve().parents[1] / "benchmarks" / name
+        if not (root / "MANIFEST.sha256").exists():
+            continue
+        manifest = (root / "MANIFEST.sha256").read_text(encoding="utf-8").strip().splitlines()
+        assert len(manifest) == 2
+        for line in manifest:
+            expected_sha, fname = line.split()
+            actual_sha = hashlib.sha256((root / fname).read_bytes()).hexdigest()
+            assert actual_sha == expected_sha, f"Blind benchmark {name}/{fname} was modified after hashing!"

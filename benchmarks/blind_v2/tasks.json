@@ -1,0 +1,2802 @@
+[
+  {
+    "id": "v2_01_hn_learn_1",
+    "site_id": "v2_01_hn",
+    "site_host": "news.ycombinator.com",
+    "start_url": "https://news.ycombinator.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Hacker News (https://news.ycombinator.com/), what is the exact title of story #1 on the front page? Return only the title.",
+    "oracle": {
+      "kind": "hn_rank",
+      "rank": 1
+    }
+  },
+  {
+    "id": "v2_01_hn_learn_2",
+    "site_id": "v2_01_hn",
+    "site_host": "news.ycombinator.com",
+    "start_url": "https://news.ycombinator.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Hacker News (https://news.ycombinator.com/), what is the exact title of story #2 on the front page? Return only the title.",
+    "oracle": {
+      "kind": "hn_rank",
+      "rank": 2
+    }
+  },
+  {
+    "id": "v2_01_hn_learn_3",
+    "site_id": "v2_01_hn",
+    "site_host": "news.ycombinator.com",
+    "start_url": "https://news.ycombinator.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Hacker News (https://news.ycombinator.com/), what is the exact title of story #3 on the front page? Return only the title.",
+    "oracle": {
+      "kind": "hn_rank",
+      "rank": 3
+    }
+  },
+  {
+    "id": "v2_01_hn_learn_4",
+    "site_id": "v2_01_hn",
+    "site_host": "news.ycombinator.com",
+    "start_url": "https://news.ycombinator.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Hacker News (https://news.ycombinator.com/), what is the exact title of story #4 on the front page? Return only the title.",
+    "oracle": {
+      "kind": "hn_rank",
+      "rank": 4
+    }
+  },
+  {
+    "id": "v2_01_hn_learn_5",
+    "site_id": "v2_01_hn",
+    "site_host": "news.ycombinator.com",
+    "start_url": "https://news.ycombinator.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Hacker News (https://news.ycombinator.com/), what is the exact title of story #5 on the front page? Return only the title.",
+    "oracle": {
+      "kind": "hn_rank",
+      "rank": 5
+    }
+  },
+  {
+    "id": "v2_01_hn_sib_1",
+    "site_id": "v2_01_hn",
+    "site_host": "news.ycombinator.com",
+    "start_url": "https://news.ycombinator.com/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": true,
+    "task": "Read the #1 top story title currently on Hacker News and reply with only the title.",
+    "oracle": {
+      "kind": "hn_rank",
+      "rank": 1
+    }
+  },
+  {
+    "id": "v2_01_hn_sib_2",
+    "site_id": "v2_01_hn",
+    "site_host": "news.ycombinator.com",
+    "start_url": "https://news.ycombinator.com/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On Hacker News (https://news.ycombinator.com/), what is the exact title of story #6 on the front page? Return only the title.",
+    "oracle": {
+      "kind": "hn_rank",
+      "rank": 6
+    }
+  },
+  {
+    "id": "v2_01_hn_sib_3",
+    "site_id": "v2_01_hn",
+    "site_host": "news.ycombinator.com",
+    "start_url": "https://news.ycombinator.com/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On Hacker News (https://news.ycombinator.com/), what is the exact title of story #7 on the front page? Return only the title.",
+    "oracle": {
+      "kind": "hn_rank",
+      "rank": 7
+    }
+  },
+  {
+    "id": "v2_01_hn_sib_4",
+    "site_id": "v2_01_hn",
+    "site_host": "news.ycombinator.com",
+    "start_url": "https://news.ycombinator.com/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "What is the eighth story headline currently listed on news.ycombinator.com? Return only the title.",
+    "oracle": {
+      "kind": "hn_rank",
+      "rank": 8
+    }
+  },
+  {
+    "id": "v2_01_hn_sib_5",
+    "site_id": "v2_01_hn",
+    "site_host": "news.ycombinator.com",
+    "start_url": "https://news.ycombinator.com/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Give verbatim the title of the 9th item on Hacker News right now.",
+    "oracle": {
+      "kind": "hn_rank",
+      "rank": 9
+    }
+  },
+  {
+    "id": "v2_02_books_learn_1",
+    "site_id": "v2_02_books",
+    "site_host": "books.toscrape.com",
+    "start_url": "https://books.toscrape.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On Books to Scrape (https://books.toscrape.com/), how many total books/results are listed in the 'Travel' category? Return only the integer count.",
+    "oracle": {
+      "kind": "books_category_count",
+      "category": "Travel"
+    }
+  },
+  {
+    "id": "v2_02_books_learn_2",
+    "site_id": "v2_02_books",
+    "site_host": "books.toscrape.com",
+    "start_url": "https://books.toscrape.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On Books to Scrape (https://books.toscrape.com/), how many total books/results are listed in the 'Mystery' category? Return only the integer count.",
+    "oracle": {
+      "kind": "books_category_count",
+      "category": "Mystery"
+    }
+  },
+  {
+    "id": "v2_02_books_learn_3",
+    "site_id": "v2_02_books",
+    "site_host": "books.toscrape.com",
+    "start_url": "https://books.toscrape.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On Books to Scrape (https://books.toscrape.com/), how many total books/results are listed in the 'Historical Fiction' category? Return only the integer count.",
+    "oracle": {
+      "kind": "books_category_count",
+      "category": "Historical Fiction"
+    }
+  },
+  {
+    "id": "v2_02_books_learn_4",
+    "site_id": "v2_02_books",
+    "site_host": "books.toscrape.com",
+    "start_url": "https://books.toscrape.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On Books to Scrape (https://books.toscrape.com/), how many total books/results are listed in the 'Classics' category? Return only the integer count.",
+    "oracle": {
+      "kind": "books_category_count",
+      "category": "Classics"
+    }
+  },
+  {
+    "id": "v2_02_books_learn_5",
+    "site_id": "v2_02_books",
+    "site_host": "books.toscrape.com",
+    "start_url": "https://books.toscrape.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On Books to Scrape (https://books.toscrape.com/), how many total books/results are listed in the 'Philosophy' category? Return only the integer count.",
+    "oracle": {
+      "kind": "books_category_count",
+      "category": "Philosophy"
+    }
+  },
+  {
+    "id": "v2_02_books_sib_1",
+    "site_id": "v2_02_books",
+    "site_host": "books.toscrape.com",
+    "start_url": "https://books.toscrape.com/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "Check books.toscrape.com and give only the total number of books in the Mystery category.",
+    "oracle": {
+      "kind": "books_category_count",
+      "category": "Mystery"
+    }
+  },
+  {
+    "id": "v2_02_books_sib_2",
+    "site_id": "v2_02_books",
+    "site_host": "books.toscrape.com",
+    "start_url": "https://books.toscrape.com/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On Books to Scrape (https://books.toscrape.com/), how many total books/results are listed in the 'Romance' category? Return only the integer count.",
+    "oracle": {
+      "kind": "books_category_count",
+      "category": "Romance"
+    }
+  },
+  {
+    "id": "v2_02_books_sib_3",
+    "site_id": "v2_02_books",
+    "site_host": "books.toscrape.com",
+    "start_url": "https://books.toscrape.com/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On Books to Scrape (https://books.toscrape.com/), how many total books/results are listed in the 'Poetry' category? Return only the integer count.",
+    "oracle": {
+      "kind": "books_category_count",
+      "category": "Poetry"
+    }
+  },
+  {
+    "id": "v2_02_books_sib_4",
+    "site_id": "v2_02_books",
+    "site_host": "books.toscrape.com",
+    "start_url": "https://books.toscrape.com/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "How many books are in the Horror category on books.toscrape.com? Output only the number.",
+    "oracle": {
+      "kind": "books_category_count",
+      "category": "Horror"
+    }
+  },
+  {
+    "id": "v2_02_books_sib_5",
+    "site_id": "v2_02_books",
+    "site_host": "books.toscrape.com",
+    "start_url": "https://books.toscrape.com/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Look up the Science Fiction category on Books to Scrape and return only its total book count.",
+    "oracle": {
+      "kind": "books_category_count",
+      "category": "Science Fiction"
+    }
+  },
+  {
+    "id": "v2_03_hackage_learn_1",
+    "site_id": "v2_03_hackage",
+    "site_host": "hackage.haskell.org",
+    "start_url": "https://hackage.haskell.org/packages/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Hackage (https://hackage.haskell.org/), what is the latest version of the Haskell package 'aeson'? Return only the version number.",
+    "oracle": {
+      "kind": "hackage_version",
+      "package": "aeson"
+    }
+  },
+  {
+    "id": "v2_03_hackage_learn_2",
+    "site_id": "v2_03_hackage",
+    "site_host": "hackage.haskell.org",
+    "start_url": "https://hackage.haskell.org/packages/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Hackage (https://hackage.haskell.org/), what is the latest version of the Haskell package 'text'? Return only the version number.",
+    "oracle": {
+      "kind": "hackage_version",
+      "package": "text"
+    }
+  },
+  {
+    "id": "v2_03_hackage_learn_3",
+    "site_id": "v2_03_hackage",
+    "site_host": "hackage.haskell.org",
+    "start_url": "https://hackage.haskell.org/packages/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Hackage (https://hackage.haskell.org/), what is the latest version of the Haskell package 'bytestring'? Return only the version number.",
+    "oracle": {
+      "kind": "hackage_version",
+      "package": "bytestring"
+    }
+  },
+  {
+    "id": "v2_03_hackage_learn_4",
+    "site_id": "v2_03_hackage",
+    "site_host": "hackage.haskell.org",
+    "start_url": "https://hackage.haskell.org/packages/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Hackage (https://hackage.haskell.org/), what is the latest version of the Haskell package 'vector'? Return only the version number.",
+    "oracle": {
+      "kind": "hackage_version",
+      "package": "vector"
+    }
+  },
+  {
+    "id": "v2_03_hackage_learn_5",
+    "site_id": "v2_03_hackage",
+    "site_host": "hackage.haskell.org",
+    "start_url": "https://hackage.haskell.org/packages/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Hackage (https://hackage.haskell.org/), what is the latest version of the Haskell package 'containers'? Return only the version number.",
+    "oracle": {
+      "kind": "hackage_version",
+      "package": "containers"
+    }
+  },
+  {
+    "id": "v2_03_hackage_sib_1",
+    "site_id": "v2_03_hackage",
+    "site_host": "hackage.haskell.org",
+    "start_url": "https://hackage.haskell.org/packages/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": true,
+    "task": "What is the current latest version of the aeson package on Hackage? Give only the version.",
+    "oracle": {
+      "kind": "hackage_version",
+      "package": "aeson"
+    }
+  },
+  {
+    "id": "v2_03_hackage_sib_2",
+    "site_id": "v2_03_hackage",
+    "site_host": "hackage.haskell.org",
+    "start_url": "https://hackage.haskell.org/packages/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On Hackage (https://hackage.haskell.org/), what is the latest version of the Haskell package 'mtl'? Return only the version number.",
+    "oracle": {
+      "kind": "hackage_version",
+      "package": "mtl"
+    }
+  },
+  {
+    "id": "v2_03_hackage_sib_3",
+    "site_id": "v2_03_hackage",
+    "site_host": "hackage.haskell.org",
+    "start_url": "https://hackage.haskell.org/packages/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On Hackage (https://hackage.haskell.org/), what is the latest version of the Haskell package 'parsec'? Return only the version number.",
+    "oracle": {
+      "kind": "hackage_version",
+      "package": "parsec"
+    }
+  },
+  {
+    "id": "v2_03_hackage_sib_4",
+    "site_id": "v2_03_hackage",
+    "site_host": "hackage.haskell.org",
+    "start_url": "https://hackage.haskell.org/packages/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Find the newest version of the lens package on hackage.haskell.org. Output only the version number.",
+    "oracle": {
+      "kind": "hackage_version",
+      "package": "lens"
+    }
+  },
+  {
+    "id": "v2_03_hackage_sib_5",
+    "site_id": "v2_03_hackage",
+    "site_host": "hackage.haskell.org",
+    "start_url": "https://hackage.haskell.org/packages/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Check Hackage for the conduit package and return its latest version string only.",
+    "oracle": {
+      "kind": "hackage_version",
+      "package": "conduit"
+    }
+  },
+  {
+    "id": "v2_04_cran_learn_1",
+    "site_id": "v2_04_cran",
+    "site_host": "cran.r-project.org",
+    "start_url": "https://cran.r-project.org/web/packages/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On CRAN (https://cran.r-project.org/), what is the current Version of the R package 'ggplot2'? Return only the version number.",
+    "oracle": {
+      "kind": "cran_version",
+      "package": "ggplot2"
+    }
+  },
+  {
+    "id": "v2_04_cran_learn_2",
+    "site_id": "v2_04_cran",
+    "site_host": "cran.r-project.org",
+    "start_url": "https://cran.r-project.org/web/packages/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On CRAN (https://cran.r-project.org/), what is the current Version of the R package 'dplyr'? Return only the version number.",
+    "oracle": {
+      "kind": "cran_version",
+      "package": "dplyr"
+    }
+  },
+  {
+    "id": "v2_04_cran_learn_3",
+    "site_id": "v2_04_cran",
+    "site_host": "cran.r-project.org",
+    "start_url": "https://cran.r-project.org/web/packages/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On CRAN (https://cran.r-project.org/), what is the current Version of the R package 'data.table'? Return only the version number.",
+    "oracle": {
+      "kind": "cran_version",
+      "package": "data.table"
+    }
+  },
+  {
+    "id": "v2_04_cran_learn_4",
+    "site_id": "v2_04_cran",
+    "site_host": "cran.r-project.org",
+    "start_url": "https://cran.r-project.org/web/packages/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On CRAN (https://cran.r-project.org/), what is the current Version of the R package 'tidyr'? Return only the version number.",
+    "oracle": {
+      "kind": "cran_version",
+      "package": "tidyr"
+    }
+  },
+  {
+    "id": "v2_04_cran_learn_5",
+    "site_id": "v2_04_cran",
+    "site_host": "cran.r-project.org",
+    "start_url": "https://cran.r-project.org/web/packages/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On CRAN (https://cran.r-project.org/), what is the current Version of the R package 'shiny'? Return only the version number.",
+    "oracle": {
+      "kind": "cran_version",
+      "package": "shiny"
+    }
+  },
+  {
+    "id": "v2_04_cran_sib_1",
+    "site_id": "v2_04_cran",
+    "site_host": "cran.r-project.org",
+    "start_url": "https://cran.r-project.org/web/packages/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": true,
+    "task": "What version of the R package ggplot2 is currently published on CRAN? Reply with just the version.",
+    "oracle": {
+      "kind": "cran_version",
+      "package": "ggplot2"
+    }
+  },
+  {
+    "id": "v2_04_cran_sib_2",
+    "site_id": "v2_04_cran",
+    "site_host": "cran.r-project.org",
+    "start_url": "https://cran.r-project.org/web/packages/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On CRAN (https://cran.r-project.org/), what is the current Version of the R package 'knitr'? Return only the version number.",
+    "oracle": {
+      "kind": "cran_version",
+      "package": "knitr"
+    }
+  },
+  {
+    "id": "v2_04_cran_sib_3",
+    "site_id": "v2_04_cran",
+    "site_host": "cran.r-project.org",
+    "start_url": "https://cran.r-project.org/web/packages/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On CRAN (https://cran.r-project.org/), what is the current Version of the R package 'stringr'? Return only the version number.",
+    "oracle": {
+      "kind": "cran_version",
+      "package": "stringr"
+    }
+  },
+  {
+    "id": "v2_04_cran_sib_4",
+    "site_id": "v2_04_cran",
+    "site_host": "cran.r-project.org",
+    "start_url": "https://cran.r-project.org/web/packages/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Look up the lubridate package on cran.r-project.org and return only its current version string.",
+    "oracle": {
+      "kind": "cran_version",
+      "package": "lubridate"
+    }
+  },
+  {
+    "id": "v2_04_cran_sib_5",
+    "site_id": "v2_04_cran",
+    "site_host": "cran.r-project.org",
+    "start_url": "https://cran.r-project.org/web/packages/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Check CRAN for the jsonlite R package and give only its current version number.",
+    "oracle": {
+      "kind": "cran_version",
+      "package": "jsonlite"
+    }
+  },
+  {
+    "id": "v2_05_hex_learn_1",
+    "site_id": "v2_05_hex",
+    "site_host": "hex.pm",
+    "start_url": "https://hex.pm/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Hex.pm (https://hex.pm/), what is the latest stable version of the Elixir package 'phoenix'? Return only the version number.",
+    "oracle": {
+      "kind": "hex_version",
+      "package": "phoenix"
+    }
+  },
+  {
+    "id": "v2_05_hex_learn_2",
+    "site_id": "v2_05_hex",
+    "site_host": "hex.pm",
+    "start_url": "https://hex.pm/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Hex.pm (https://hex.pm/), what is the latest stable version of the Elixir package 'ecto'? Return only the version number.",
+    "oracle": {
+      "kind": "hex_version",
+      "package": "ecto"
+    }
+  },
+  {
+    "id": "v2_05_hex_learn_3",
+    "site_id": "v2_05_hex",
+    "site_host": "hex.pm",
+    "start_url": "https://hex.pm/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Hex.pm (https://hex.pm/), what is the latest stable version of the Elixir package 'jason'? Return only the version number.",
+    "oracle": {
+      "kind": "hex_version",
+      "package": "jason"
+    }
+  },
+  {
+    "id": "v2_05_hex_learn_4",
+    "site_id": "v2_05_hex",
+    "site_host": "hex.pm",
+    "start_url": "https://hex.pm/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Hex.pm (https://hex.pm/), what is the latest stable version of the Elixir package 'plug'? Return only the version number.",
+    "oracle": {
+      "kind": "hex_version",
+      "package": "plug"
+    }
+  },
+  {
+    "id": "v2_05_hex_learn_5",
+    "site_id": "v2_05_hex",
+    "site_host": "hex.pm",
+    "start_url": "https://hex.pm/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Hex.pm (https://hex.pm/), what is the latest stable version of the Elixir package 'tesla'? Return only the version number.",
+    "oracle": {
+      "kind": "hex_version",
+      "package": "tesla"
+    }
+  },
+  {
+    "id": "v2_05_hex_sib_1",
+    "site_id": "v2_05_hex",
+    "site_host": "hex.pm",
+    "start_url": "https://hex.pm/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": true,
+    "task": "Find the latest stable release version of phoenix on hex.pm. Output only the version.",
+    "oracle": {
+      "kind": "hex_version",
+      "package": "phoenix"
+    }
+  },
+  {
+    "id": "v2_05_hex_sib_2",
+    "site_id": "v2_05_hex",
+    "site_host": "hex.pm",
+    "start_url": "https://hex.pm/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On Hex.pm (https://hex.pm/), what is the latest stable version of the Elixir package 'oban'? Return only the version number.",
+    "oracle": {
+      "kind": "hex_version",
+      "package": "oban"
+    }
+  },
+  {
+    "id": "v2_05_hex_sib_3",
+    "site_id": "v2_05_hex",
+    "site_host": "hex.pm",
+    "start_url": "https://hex.pm/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On Hex.pm (https://hex.pm/), what is the latest stable version of the Elixir package 'req'? Return only the version number.",
+    "oracle": {
+      "kind": "hex_version",
+      "package": "req"
+    }
+  },
+  {
+    "id": "v2_05_hex_sib_4",
+    "site_id": "v2_05_hex",
+    "site_host": "hex.pm",
+    "start_url": "https://hex.pm/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "What is the newest stable version of the finch package on Hex.pm? Return just the version.",
+    "oracle": {
+      "kind": "hex_version",
+      "package": "finch"
+    }
+  },
+  {
+    "id": "v2_05_hex_sib_5",
+    "site_id": "v2_05_hex",
+    "site_host": "hex.pm",
+    "start_url": "https://hex.pm/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Check hex.pm for broadway and return only its latest stable version string.",
+    "oracle": {
+      "kind": "hex_version",
+      "package": "broadway"
+    }
+  },
+  {
+    "id": "v2_06_pubdev_learn_1",
+    "site_id": "v2_06_pubdev",
+    "site_host": "pub.dev",
+    "start_url": "https://pub.dev/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On pub.dev (https://pub.dev/), what is the latest stable version of the Dart package 'http'? Return only the version number.",
+    "oracle": {
+      "kind": "pub_version",
+      "package": "http"
+    }
+  },
+  {
+    "id": "v2_06_pubdev_learn_2",
+    "site_id": "v2_06_pubdev",
+    "site_host": "pub.dev",
+    "start_url": "https://pub.dev/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On pub.dev (https://pub.dev/), what is the latest stable version of the Dart package 'provider'? Return only the version number.",
+    "oracle": {
+      "kind": "pub_version",
+      "package": "provider"
+    }
+  },
+  {
+    "id": "v2_06_pubdev_learn_3",
+    "site_id": "v2_06_pubdev",
+    "site_host": "pub.dev",
+    "start_url": "https://pub.dev/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On pub.dev (https://pub.dev/), what is the latest stable version of the Dart package 'dio'? Return only the version number.",
+    "oracle": {
+      "kind": "pub_version",
+      "package": "dio"
+    }
+  },
+  {
+    "id": "v2_06_pubdev_learn_4",
+    "site_id": "v2_06_pubdev",
+    "site_host": "pub.dev",
+    "start_url": "https://pub.dev/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On pub.dev (https://pub.dev/), what is the latest stable version of the Dart package 'intl'? Return only the version number.",
+    "oracle": {
+      "kind": "pub_version",
+      "package": "intl"
+    }
+  },
+  {
+    "id": "v2_06_pubdev_learn_5",
+    "site_id": "v2_06_pubdev",
+    "site_host": "pub.dev",
+    "start_url": "https://pub.dev/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On pub.dev (https://pub.dev/), what is the latest stable version of the Dart package 'path'? Return only the version number.",
+    "oracle": {
+      "kind": "pub_version",
+      "package": "path"
+    }
+  },
+  {
+    "id": "v2_06_pubdev_sib_1",
+    "site_id": "v2_06_pubdev",
+    "site_host": "pub.dev",
+    "start_url": "https://pub.dev/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": true,
+    "task": "What is the current stable version of dio published on pub.dev? Return only the version.",
+    "oracle": {
+      "kind": "pub_version",
+      "package": "dio"
+    }
+  },
+  {
+    "id": "v2_06_pubdev_sib_2",
+    "site_id": "v2_06_pubdev",
+    "site_host": "pub.dev",
+    "start_url": "https://pub.dev/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On pub.dev (https://pub.dev/), what is the latest stable version of the Dart package 'bloc'? Return only the version number.",
+    "oracle": {
+      "kind": "pub_version",
+      "package": "bloc"
+    }
+  },
+  {
+    "id": "v2_06_pubdev_sib_3",
+    "site_id": "v2_06_pubdev",
+    "site_host": "pub.dev",
+    "start_url": "https://pub.dev/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On pub.dev (https://pub.dev/), what is the latest stable version of the Dart package 'riverpod'? Return only the version number.",
+    "oracle": {
+      "kind": "pub_version",
+      "package": "riverpod"
+    }
+  },
+  {
+    "id": "v2_06_pubdev_sib_4",
+    "site_id": "v2_06_pubdev",
+    "site_host": "pub.dev",
+    "start_url": "https://pub.dev/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Look up go_router on pub.dev and reply with only its latest stable version number.",
+    "oracle": {
+      "kind": "pub_version",
+      "package": "go_router"
+    }
+  },
+  {
+    "id": "v2_06_pubdev_sib_5",
+    "site_id": "v2_06_pubdev",
+    "site_host": "pub.dev",
+    "start_url": "https://pub.dev/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Check pub.dev for sqflite and give only its current stable version string.",
+    "oracle": {
+      "kind": "pub_version",
+      "package": "sqflite"
+    }
+  },
+  {
+    "id": "v2_07_arxiv_learn_1",
+    "site_id": "v2_07_arxiv",
+    "site_host": "arxiv.org",
+    "start_url": "https://arxiv.org/list/cs.LG/recent",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On arXiv cs.LG recent submissions (https://arxiv.org/list/cs.LG/recent), what is the exact title of paper #1? Return only the title.",
+    "oracle": {
+      "kind": "arxiv_rank",
+      "rank": 1
+    }
+  },
+  {
+    "id": "v2_07_arxiv_learn_2",
+    "site_id": "v2_07_arxiv",
+    "site_host": "arxiv.org",
+    "start_url": "https://arxiv.org/list/cs.LG/recent",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On arXiv cs.LG recent submissions (https://arxiv.org/list/cs.LG/recent), what is the exact title of paper #2? Return only the title.",
+    "oracle": {
+      "kind": "arxiv_rank",
+      "rank": 2
+    }
+  },
+  {
+    "id": "v2_07_arxiv_learn_3",
+    "site_id": "v2_07_arxiv",
+    "site_host": "arxiv.org",
+    "start_url": "https://arxiv.org/list/cs.LG/recent",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On arXiv cs.LG recent submissions (https://arxiv.org/list/cs.LG/recent), what is the exact title of paper #3? Return only the title.",
+    "oracle": {
+      "kind": "arxiv_rank",
+      "rank": 3
+    }
+  },
+  {
+    "id": "v2_07_arxiv_learn_4",
+    "site_id": "v2_07_arxiv",
+    "site_host": "arxiv.org",
+    "start_url": "https://arxiv.org/list/cs.LG/recent",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On arXiv cs.LG recent submissions (https://arxiv.org/list/cs.LG/recent), what is the exact title of paper #4? Return only the title.",
+    "oracle": {
+      "kind": "arxiv_rank",
+      "rank": 4
+    }
+  },
+  {
+    "id": "v2_07_arxiv_learn_5",
+    "site_id": "v2_07_arxiv",
+    "site_host": "arxiv.org",
+    "start_url": "https://arxiv.org/list/cs.LG/recent",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On arXiv cs.LG recent submissions (https://arxiv.org/list/cs.LG/recent), what is the exact title of paper #5? Return only the title.",
+    "oracle": {
+      "kind": "arxiv_rank",
+      "rank": 5
+    }
+  },
+  {
+    "id": "v2_07_arxiv_sib_1",
+    "site_id": "v2_07_arxiv",
+    "site_host": "arxiv.org",
+    "start_url": "https://arxiv.org/list/cs.LG/recent",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": true,
+    "task": "What is the title of the first paper listed on arxiv.org/list/cs.LG/recent? Output only the title.",
+    "oracle": {
+      "kind": "arxiv_rank",
+      "rank": 1
+    }
+  },
+  {
+    "id": "v2_07_arxiv_sib_2",
+    "site_id": "v2_07_arxiv",
+    "site_host": "arxiv.org",
+    "start_url": "https://arxiv.org/list/cs.LG/recent",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On arXiv cs.LG recent submissions (https://arxiv.org/list/cs.LG/recent), what is the exact title of paper #6? Return only the title.",
+    "oracle": {
+      "kind": "arxiv_rank",
+      "rank": 6
+    }
+  },
+  {
+    "id": "v2_07_arxiv_sib_3",
+    "site_id": "v2_07_arxiv",
+    "site_host": "arxiv.org",
+    "start_url": "https://arxiv.org/list/cs.LG/recent",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On arXiv cs.LG recent submissions (https://arxiv.org/list/cs.LG/recent), what is the exact title of paper #7? Return only the title.",
+    "oracle": {
+      "kind": "arxiv_rank",
+      "rank": 7
+    }
+  },
+  {
+    "id": "v2_07_arxiv_sib_4",
+    "site_id": "v2_07_arxiv",
+    "site_host": "arxiv.org",
+    "start_url": "https://arxiv.org/list/cs.LG/recent",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Give verbatim the title of the eighth paper on the arXiv cs.LG recent page.",
+    "oracle": {
+      "kind": "arxiv_rank",
+      "rank": 8
+    }
+  },
+  {
+    "id": "v2_07_arxiv_sib_5",
+    "site_id": "v2_07_arxiv",
+    "site_host": "arxiv.org",
+    "start_url": "https://arxiv.org/list/cs.LG/recent",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Find the 9th paper title on arxiv.org/list/cs.LG/recent and return only the title text.",
+    "oracle": {
+      "kind": "arxiv_rank",
+      "rank": 9
+    }
+  },
+  {
+    "id": "v2_08_fed_h10_learn_1",
+    "site_id": "v2_08_fed_h10",
+    "site_host": "www.federalreserve.gov",
+    "start_url": "https://www.federalreserve.gov/releases/h10/current/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On the Federal Reserve H.10 Foreign Exchange Rates page, what is the most recent available numeric rate listed for AUSTRALIA? Return only the number.",
+    "oracle": {
+      "kind": "fed_h10_rate",
+      "country": "AUSTRALIA"
+    }
+  },
+  {
+    "id": "v2_08_fed_h10_learn_2",
+    "site_id": "v2_08_fed_h10",
+    "site_host": "www.federalreserve.gov",
+    "start_url": "https://www.federalreserve.gov/releases/h10/current/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On the Federal Reserve H.10 Foreign Exchange Rates page, what is the most recent available numeric rate listed for BRAZIL? Return only the number.",
+    "oracle": {
+      "kind": "fed_h10_rate",
+      "country": "BRAZIL"
+    }
+  },
+  {
+    "id": "v2_08_fed_h10_learn_3",
+    "site_id": "v2_08_fed_h10",
+    "site_host": "www.federalreserve.gov",
+    "start_url": "https://www.federalreserve.gov/releases/h10/current/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On the Federal Reserve H.10 Foreign Exchange Rates page, what is the most recent available numeric rate listed for CANADA? Return only the number.",
+    "oracle": {
+      "kind": "fed_h10_rate",
+      "country": "CANADA"
+    }
+  },
+  {
+    "id": "v2_08_fed_h10_learn_4",
+    "site_id": "v2_08_fed_h10",
+    "site_host": "www.federalreserve.gov",
+    "start_url": "https://www.federalreserve.gov/releases/h10/current/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On the Federal Reserve H.10 Foreign Exchange Rates page, what is the most recent available numeric rate listed for CHINA? Return only the number.",
+    "oracle": {
+      "kind": "fed_h10_rate",
+      "country": "CHINA"
+    }
+  },
+  {
+    "id": "v2_08_fed_h10_learn_5",
+    "site_id": "v2_08_fed_h10",
+    "site_host": "www.federalreserve.gov",
+    "start_url": "https://www.federalreserve.gov/releases/h10/current/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On the Federal Reserve H.10 Foreign Exchange Rates page, what is the most recent available numeric rate listed for JAPAN? Return only the number.",
+    "oracle": {
+      "kind": "fed_h10_rate",
+      "country": "JAPAN"
+    }
+  },
+  {
+    "id": "v2_08_fed_h10_sib_1",
+    "site_id": "v2_08_fed_h10",
+    "site_host": "www.federalreserve.gov",
+    "start_url": "https://www.federalreserve.gov/releases/h10/current/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": true,
+    "task": "From the Federal Reserve H.10 current release table, give the latest available exchange rate number for Japan only.",
+    "oracle": {
+      "kind": "fed_h10_rate",
+      "country": "JAPAN"
+    }
+  },
+  {
+    "id": "v2_08_fed_h10_sib_2",
+    "site_id": "v2_08_fed_h10",
+    "site_host": "www.federalreserve.gov",
+    "start_url": "https://www.federalreserve.gov/releases/h10/current/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On the Federal Reserve H.10 Foreign Exchange Rates page, what is the most recent available numeric rate listed for MEXICO? Return only the number.",
+    "oracle": {
+      "kind": "fed_h10_rate",
+      "country": "MEXICO"
+    }
+  },
+  {
+    "id": "v2_08_fed_h10_sib_3",
+    "site_id": "v2_08_fed_h10",
+    "site_host": "www.federalreserve.gov",
+    "start_url": "https://www.federalreserve.gov/releases/h10/current/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On the Federal Reserve H.10 Foreign Exchange Rates page, what is the most recent available numeric rate listed for INDIA? Return only the number.",
+    "oracle": {
+      "kind": "fed_h10_rate",
+      "country": "INDIA"
+    }
+  },
+  {
+    "id": "v2_08_fed_h10_sib_4",
+    "site_id": "v2_08_fed_h10",
+    "site_host": "www.federalreserve.gov",
+    "start_url": "https://www.federalreserve.gov/releases/h10/current/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Check the Fed H.10 FX table and return only the latest numeric exchange rate for Switzerland.",
+    "oracle": {
+      "kind": "fed_h10_rate",
+      "country": "SWITZERLAND"
+    }
+  },
+  {
+    "id": "v2_08_fed_h10_sib_5",
+    "site_id": "v2_08_fed_h10",
+    "site_host": "www.federalreserve.gov",
+    "start_url": "https://www.federalreserve.gov/releases/h10/current/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "What is the most recent exchange rate number shown for United Kingdom in the Federal Reserve H.10 table?",
+    "oracle": {
+      "kind": "fed_h10_rate",
+      "country": "UNITED KINGDOM"
+    }
+  },
+  {
+    "id": "v2_09_python_dl_learn_1",
+    "site_id": "v2_09_python_dl",
+    "site_host": "www.python.org",
+    "start_url": "https://www.python.org/downloads/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Python.org Downloads (https://www.python.org/downloads/), what is the Release date listed for Python 3.12.0? Return only the date.",
+    "oracle": {
+      "kind": "python_release_date",
+      "version": "3.12.0"
+    }
+  },
+  {
+    "id": "v2_09_python_dl_learn_2",
+    "site_id": "v2_09_python_dl",
+    "site_host": "www.python.org",
+    "start_url": "https://www.python.org/downloads/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Python.org Downloads (https://www.python.org/downloads/), what is the Release date listed for Python 3.11.0? Return only the date.",
+    "oracle": {
+      "kind": "python_release_date",
+      "version": "3.11.0"
+    }
+  },
+  {
+    "id": "v2_09_python_dl_learn_3",
+    "site_id": "v2_09_python_dl",
+    "site_host": "www.python.org",
+    "start_url": "https://www.python.org/downloads/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Python.org Downloads (https://www.python.org/downloads/), what is the Release date listed for Python 3.10.0? Return only the date.",
+    "oracle": {
+      "kind": "python_release_date",
+      "version": "3.10.0"
+    }
+  },
+  {
+    "id": "v2_09_python_dl_learn_4",
+    "site_id": "v2_09_python_dl",
+    "site_host": "www.python.org",
+    "start_url": "https://www.python.org/downloads/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Python.org Downloads (https://www.python.org/downloads/), what is the Release date listed for Python 3.9.0? Return only the date.",
+    "oracle": {
+      "kind": "python_release_date",
+      "version": "3.9.0"
+    }
+  },
+  {
+    "id": "v2_09_python_dl_learn_5",
+    "site_id": "v2_09_python_dl",
+    "site_host": "www.python.org",
+    "start_url": "https://www.python.org/downloads/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On Python.org Downloads (https://www.python.org/downloads/), what is the Release date listed for Python 3.8.0? Return only the date.",
+    "oracle": {
+      "kind": "python_release_date",
+      "version": "3.8.0"
+    }
+  },
+  {
+    "id": "v2_09_python_dl_sib_1",
+    "site_id": "v2_09_python_dl",
+    "site_host": "www.python.org",
+    "start_url": "https://www.python.org/downloads/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": true,
+    "task": "According to python.org/downloads/, on what date was Python 3.12.0 released? Reply with only the date.",
+    "oracle": {
+      "kind": "python_release_date",
+      "version": "3.12.0"
+    }
+  },
+  {
+    "id": "v2_09_python_dl_sib_2",
+    "site_id": "v2_09_python_dl",
+    "site_host": "www.python.org",
+    "start_url": "https://www.python.org/downloads/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On Python.org Downloads (https://www.python.org/downloads/), what is the Release date listed for Python 3.13.0? Return only the date.",
+    "oracle": {
+      "kind": "python_release_date",
+      "version": "3.13.0"
+    }
+  },
+  {
+    "id": "v2_09_python_dl_sib_3",
+    "site_id": "v2_09_python_dl",
+    "site_host": "www.python.org",
+    "start_url": "https://www.python.org/downloads/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On Python.org Downloads (https://www.python.org/downloads/), what is the Release date listed for Python 3.12.1? Return only the date.",
+    "oracle": {
+      "kind": "python_release_date",
+      "version": "3.12.1"
+    }
+  },
+  {
+    "id": "v2_09_python_dl_sib_4",
+    "site_id": "v2_09_python_dl",
+    "site_host": "www.python.org",
+    "start_url": "https://www.python.org/downloads/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Look up Python 3.11.1 on python.org/downloads/ and return only its release date.",
+    "oracle": {
+      "kind": "python_release_date",
+      "version": "3.11.1"
+    }
+  },
+  {
+    "id": "v2_09_python_dl_sib_5",
+    "site_id": "v2_09_python_dl",
+    "site_host": "www.python.org",
+    "start_url": "https://www.python.org/downloads/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "What release date does python.org/downloads/ show for Python 3.10.1? Output only the date.",
+    "oracle": {
+      "kind": "python_release_date",
+      "version": "3.10.1"
+    }
+  },
+  {
+    "id": "v2_10_docsrs_learn_1",
+    "site_id": "v2_10_docsrs",
+    "site_host": "docs.rs",
+    "start_url": "https://docs.rs/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On docs.rs (https://docs.rs/), what is the latest documented version of the Rust crate 'serde'? Return only the version number.",
+    "oracle": {
+      "kind": "docsrs_version",
+      "crate": "serde"
+    }
+  },
+  {
+    "id": "v2_10_docsrs_learn_2",
+    "site_id": "v2_10_docsrs",
+    "site_host": "docs.rs",
+    "start_url": "https://docs.rs/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On docs.rs (https://docs.rs/), what is the latest documented version of the Rust crate 'tokio'? Return only the version number.",
+    "oracle": {
+      "kind": "docsrs_version",
+      "crate": "tokio"
+    }
+  },
+  {
+    "id": "v2_10_docsrs_learn_3",
+    "site_id": "v2_10_docsrs",
+    "site_host": "docs.rs",
+    "start_url": "https://docs.rs/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On docs.rs (https://docs.rs/), what is the latest documented version of the Rust crate 'clap'? Return only the version number.",
+    "oracle": {
+      "kind": "docsrs_version",
+      "crate": "clap"
+    }
+  },
+  {
+    "id": "v2_10_docsrs_learn_4",
+    "site_id": "v2_10_docsrs",
+    "site_host": "docs.rs",
+    "start_url": "https://docs.rs/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On docs.rs (https://docs.rs/), what is the latest documented version of the Rust crate 'reqwest'? Return only the version number.",
+    "oracle": {
+      "kind": "docsrs_version",
+      "crate": "reqwest"
+    }
+  },
+  {
+    "id": "v2_10_docsrs_learn_5",
+    "site_id": "v2_10_docsrs",
+    "site_host": "docs.rs",
+    "start_url": "https://docs.rs/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": true,
+    "task": "On docs.rs (https://docs.rs/), what is the latest documented version of the Rust crate 'rand'? Return only the version number.",
+    "oracle": {
+      "kind": "docsrs_version",
+      "crate": "rand"
+    }
+  },
+  {
+    "id": "v2_10_docsrs_sib_1",
+    "site_id": "v2_10_docsrs",
+    "site_host": "docs.rs",
+    "start_url": "https://docs.rs/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": true,
+    "task": "What is the newest version of the serde crate shown on docs.rs? Return only the version.",
+    "oracle": {
+      "kind": "docsrs_version",
+      "crate": "serde"
+    }
+  },
+  {
+    "id": "v2_10_docsrs_sib_2",
+    "site_id": "v2_10_docsrs",
+    "site_host": "docs.rs",
+    "start_url": "https://docs.rs/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On docs.rs (https://docs.rs/), what is the latest documented version of the Rust crate 'anyhow'? Return only the version number.",
+    "oracle": {
+      "kind": "docsrs_version",
+      "crate": "anyhow"
+    }
+  },
+  {
+    "id": "v2_10_docsrs_sib_3",
+    "site_id": "v2_10_docsrs",
+    "site_host": "docs.rs",
+    "start_url": "https://docs.rs/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": true,
+    "task": "On docs.rs (https://docs.rs/), what is the latest documented version of the Rust crate 'thiserror'? Return only the version number.",
+    "oracle": {
+      "kind": "docsrs_version",
+      "crate": "thiserror"
+    }
+  },
+  {
+    "id": "v2_10_docsrs_sib_4",
+    "site_id": "v2_10_docsrs",
+    "site_host": "docs.rs",
+    "start_url": "https://docs.rs/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Check docs.rs for the regex crate and give only its latest version string.",
+    "oracle": {
+      "kind": "docsrs_version",
+      "crate": "regex"
+    }
+  },
+  {
+    "id": "v2_10_docsrs_sib_5",
+    "site_id": "v2_10_docsrs",
+    "site_host": "docs.rs",
+    "start_url": "https://docs.rs/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": true,
+    "task": "Look up the chrono crate on docs.rs and output only its latest version number.",
+    "oracle": {
+      "kind": "docsrs_version",
+      "crate": "chrono"
+    }
+  },
+  {
+    "id": "v2_11_pydocs_learn_1",
+    "site_id": "v2_11_pydocs",
+    "site_host": "docs.python.org",
+    "start_url": "https://docs.python.org/3/library/index.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the Python 3 Standard Library documentation (https://docs.python.org/3/library/index.html), what is the short heading description (after the dash) of the `json` module? Return only the description.",
+    "oracle": {
+      "kind": "pydocs_title",
+      "module": "json"
+    }
+  },
+  {
+    "id": "v2_11_pydocs_learn_2",
+    "site_id": "v2_11_pydocs",
+    "site_host": "docs.python.org",
+    "start_url": "https://docs.python.org/3/library/index.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the Python 3 Standard Library documentation (https://docs.python.org/3/library/index.html), what is the short heading description (after the dash) of the `pathlib` module? Return only the description.",
+    "oracle": {
+      "kind": "pydocs_title",
+      "module": "pathlib"
+    }
+  },
+  {
+    "id": "v2_11_pydocs_learn_3",
+    "site_id": "v2_11_pydocs",
+    "site_host": "docs.python.org",
+    "start_url": "https://docs.python.org/3/library/index.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the Python 3 Standard Library documentation (https://docs.python.org/3/library/index.html), what is the short heading description (after the dash) of the `heapq` module? Return only the description.",
+    "oracle": {
+      "kind": "pydocs_title",
+      "module": "heapq"
+    }
+  },
+  {
+    "id": "v2_11_pydocs_learn_4",
+    "site_id": "v2_11_pydocs",
+    "site_host": "docs.python.org",
+    "start_url": "https://docs.python.org/3/library/index.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the Python 3 Standard Library documentation (https://docs.python.org/3/library/index.html), what is the short heading description (after the dash) of the `collections` module? Return only the description.",
+    "oracle": {
+      "kind": "pydocs_title",
+      "module": "collections"
+    }
+  },
+  {
+    "id": "v2_11_pydocs_learn_5",
+    "site_id": "v2_11_pydocs",
+    "site_host": "docs.python.org",
+    "start_url": "https://docs.python.org/3/library/index.html",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the Python 3 Standard Library documentation (https://docs.python.org/3/library/index.html), what is the short heading description (after the dash) of the `itertools` module? Return only the description.",
+    "oracle": {
+      "kind": "pydocs_title",
+      "module": "itertools"
+    }
+  },
+  {
+    "id": "v2_11_pydocs_sib_1",
+    "site_id": "v2_11_pydocs",
+    "site_host": "docs.python.org",
+    "start_url": "https://docs.python.org/3/library/index.html",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "What is the short description after the em-dash in the title of Python's `pathlib` module documentation? Return only the description.",
+    "oracle": {
+      "kind": "pydocs_title",
+      "module": "pathlib"
+    }
+  },
+  {
+    "id": "v2_11_pydocs_sib_2",
+    "site_id": "v2_11_pydocs",
+    "site_host": "docs.python.org",
+    "start_url": "https://docs.python.org/3/library/index.html",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "In the Python 3 Standard Library documentation (https://docs.python.org/3/library/index.html), what is the short heading description (after the dash) of the `functools` module? Return only the description.",
+    "oracle": {
+      "kind": "pydocs_title",
+      "module": "functools"
+    }
+  },
+  {
+    "id": "v2_11_pydocs_sib_3",
+    "site_id": "v2_11_pydocs",
+    "site_host": "docs.python.org",
+    "start_url": "https://docs.python.org/3/library/index.html",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "In the Python 3 Standard Library documentation (https://docs.python.org/3/library/index.html), what is the short heading description (after the dash) of the `dataclasses` module? Return only the description.",
+    "oracle": {
+      "kind": "pydocs_title",
+      "module": "dataclasses"
+    }
+  },
+  {
+    "id": "v2_11_pydocs_sib_4",
+    "site_id": "v2_11_pydocs",
+    "site_host": "docs.python.org",
+    "start_url": "https://docs.python.org/3/library/index.html",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Look up Python's `subprocess` module on docs.python.org and return only its heading subtitle after the dash.",
+    "oracle": {
+      "kind": "pydocs_title",
+      "module": "subprocess"
+    }
+  },
+  {
+    "id": "v2_11_pydocs_sib_5",
+    "site_id": "v2_11_pydocs",
+    "site_host": "docs.python.org",
+    "start_url": "https://docs.python.org/3/library/index.html",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "In the Python 3 library docs, what short description follows `asyncio —` in its page heading?",
+    "oracle": {
+      "kind": "pydocs_title",
+      "module": "asyncio"
+    }
+  },
+  {
+    "id": "v2_12_mdn_http_learn_1",
+    "site_id": "v2_12_mdn_http",
+    "site_host": "developer.mozilla.org",
+    "start_url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On MDN's HTTP response status codes page (https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status), what is the exact reason phrase for status code 200 (without the number)? Return only the phrase.",
+    "oracle": {
+      "kind": "mdn_status",
+      "code": 200
+    }
+  },
+  {
+    "id": "v2_12_mdn_http_learn_2",
+    "site_id": "v2_12_mdn_http",
+    "site_host": "developer.mozilla.org",
+    "start_url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On MDN's HTTP response status codes page (https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status), what is the exact reason phrase for status code 201 (without the number)? Return only the phrase.",
+    "oracle": {
+      "kind": "mdn_status",
+      "code": 201
+    }
+  },
+  {
+    "id": "v2_12_mdn_http_learn_3",
+    "site_id": "v2_12_mdn_http",
+    "site_host": "developer.mozilla.org",
+    "start_url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On MDN's HTTP response status codes page (https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status), what is the exact reason phrase for status code 301 (without the number)? Return only the phrase.",
+    "oracle": {
+      "kind": "mdn_status",
+      "code": 301
+    }
+  },
+  {
+    "id": "v2_12_mdn_http_learn_4",
+    "site_id": "v2_12_mdn_http",
+    "site_host": "developer.mozilla.org",
+    "start_url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On MDN's HTTP response status codes page (https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status), what is the exact reason phrase for status code 401 (without the number)? Return only the phrase.",
+    "oracle": {
+      "kind": "mdn_status",
+      "code": 401
+    }
+  },
+  {
+    "id": "v2_12_mdn_http_learn_5",
+    "site_id": "v2_12_mdn_http",
+    "site_host": "developer.mozilla.org",
+    "start_url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On MDN's HTTP response status codes page (https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status), what is the exact reason phrase for status code 404 (without the number)? Return only the phrase.",
+    "oracle": {
+      "kind": "mdn_status",
+      "code": 404
+    }
+  },
+  {
+    "id": "v2_12_mdn_http_sib_1",
+    "site_id": "v2_12_mdn_http",
+    "site_host": "developer.mozilla.org",
+    "start_url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "According to MDN's HTTP status reference page, what is the status text for HTTP 404 (omit the digits)?",
+    "oracle": {
+      "kind": "mdn_status",
+      "code": 404
+    }
+  },
+  {
+    "id": "v2_12_mdn_http_sib_2",
+    "site_id": "v2_12_mdn_http",
+    "site_host": "developer.mozilla.org",
+    "start_url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On MDN's HTTP response status codes page (https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status), what is the exact reason phrase for status code 403 (without the number)? Return only the phrase.",
+    "oracle": {
+      "kind": "mdn_status",
+      "code": 403
+    }
+  },
+  {
+    "id": "v2_12_mdn_http_sib_3",
+    "site_id": "v2_12_mdn_http",
+    "site_host": "developer.mozilla.org",
+    "start_url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On MDN's HTTP response status codes page (https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status), what is the exact reason phrase for status code 418 (without the number)? Return only the phrase.",
+    "oracle": {
+      "kind": "mdn_status",
+      "code": 418
+    }
+  },
+  {
+    "id": "v2_12_mdn_http_sib_4",
+    "site_id": "v2_12_mdn_http",
+    "site_host": "developer.mozilla.org",
+    "start_url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Check MDN's HTTP status codes list and give only the reason phrase for code 429.",
+    "oracle": {
+      "kind": "mdn_status",
+      "code": 429
+    }
+  },
+  {
+    "id": "v2_12_mdn_http_sib_5",
+    "site_id": "v2_12_mdn_http",
+    "site_host": "developer.mozilla.org",
+    "start_url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "What reason phrase does MDN list for HTTP status code 502? Return only the phrase.",
+    "oracle": {
+      "kind": "mdn_status",
+      "code": 502
+    }
+  },
+  {
+    "id": "v2_13_ietf_learn_1",
+    "site_id": "v2_13_ietf",
+    "site_host": "datatracker.ietf.org",
+    "start_url": "https://datatracker.ietf.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On IETF Datatracker (https://datatracker.ietf.org/), what is the exact title of RFC 2616? Return only the title.",
+    "oracle": {
+      "kind": "ietf_title",
+      "rfc": 2616
+    }
+  },
+  {
+    "id": "v2_13_ietf_learn_2",
+    "site_id": "v2_13_ietf",
+    "site_host": "datatracker.ietf.org",
+    "start_url": "https://datatracker.ietf.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On IETF Datatracker (https://datatracker.ietf.org/), what is the exact title of RFC 3986? Return only the title.",
+    "oracle": {
+      "kind": "ietf_title",
+      "rfc": 3986
+    }
+  },
+  {
+    "id": "v2_13_ietf_learn_3",
+    "site_id": "v2_13_ietf",
+    "site_host": "datatracker.ietf.org",
+    "start_url": "https://datatracker.ietf.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On IETF Datatracker (https://datatracker.ietf.org/), what is the exact title of RFC 4122? Return only the title.",
+    "oracle": {
+      "kind": "ietf_title",
+      "rfc": 4122
+    }
+  },
+  {
+    "id": "v2_13_ietf_learn_4",
+    "site_id": "v2_13_ietf",
+    "site_host": "datatracker.ietf.org",
+    "start_url": "https://datatracker.ietf.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On IETF Datatracker (https://datatracker.ietf.org/), what is the exact title of RFC 6749? Return only the title.",
+    "oracle": {
+      "kind": "ietf_title",
+      "rfc": 6749
+    }
+  },
+  {
+    "id": "v2_13_ietf_learn_5",
+    "site_id": "v2_13_ietf",
+    "site_host": "datatracker.ietf.org",
+    "start_url": "https://datatracker.ietf.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On IETF Datatracker (https://datatracker.ietf.org/), what is the exact title of RFC 7519? Return only the title.",
+    "oracle": {
+      "kind": "ietf_title",
+      "rfc": 7519
+    }
+  },
+  {
+    "id": "v2_13_ietf_sib_1",
+    "site_id": "v2_13_ietf",
+    "site_host": "datatracker.ietf.org",
+    "start_url": "https://datatracker.ietf.org/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "Look up RFC 6749 on datatracker.ietf.org and return only its exact document title.",
+    "oracle": {
+      "kind": "ietf_title",
+      "rfc": 6749
+    }
+  },
+  {
+    "id": "v2_13_ietf_sib_2",
+    "site_id": "v2_13_ietf",
+    "site_host": "datatracker.ietf.org",
+    "start_url": "https://datatracker.ietf.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On IETF Datatracker (https://datatracker.ietf.org/), what is the exact title of RFC 7540? Return only the title.",
+    "oracle": {
+      "kind": "ietf_title",
+      "rfc": 7540
+    }
+  },
+  {
+    "id": "v2_13_ietf_sib_3",
+    "site_id": "v2_13_ietf",
+    "site_host": "datatracker.ietf.org",
+    "start_url": "https://datatracker.ietf.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On IETF Datatracker (https://datatracker.ietf.org/), what is the exact title of RFC 8446? Return only the title.",
+    "oracle": {
+      "kind": "ietf_title",
+      "rfc": 8446
+    }
+  },
+  {
+    "id": "v2_13_ietf_sib_4",
+    "site_id": "v2_13_ietf",
+    "site_host": "datatracker.ietf.org",
+    "start_url": "https://datatracker.ietf.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "What is the official title of RFC 9000 on IETF Datatracker? Output only the title.",
+    "oracle": {
+      "kind": "ietf_title",
+      "rfc": 9000
+    }
+  },
+  {
+    "id": "v2_13_ietf_sib_5",
+    "site_id": "v2_13_ietf",
+    "site_host": "datatracker.ietf.org",
+    "start_url": "https://datatracker.ietf.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Find the exact title of RFC 9110 on datatracker.ietf.org and return just the title.",
+    "oracle": {
+      "kind": "ietf_title",
+      "rfc": 9110
+    }
+  },
+  {
+    "id": "v2_14_unicode_learn_1",
+    "site_id": "v2_14_unicode",
+    "site_host": "www.unicode.org",
+    "start_url": "https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In Unicode Blocks.txt (https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt), what is the exact hex codepoint range (e.g. 0000..007F) for the 'Basic Latin' block? Return only the range.",
+    "oracle": {
+      "kind": "unicode_block",
+      "block": "Basic Latin"
+    }
+  },
+  {
+    "id": "v2_14_unicode_learn_2",
+    "site_id": "v2_14_unicode",
+    "site_host": "www.unicode.org",
+    "start_url": "https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In Unicode Blocks.txt (https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt), what is the exact hex codepoint range (e.g. 0000..007F) for the 'Greek and Coptic' block? Return only the range.",
+    "oracle": {
+      "kind": "unicode_block",
+      "block": "Greek and Coptic"
+    }
+  },
+  {
+    "id": "v2_14_unicode_learn_3",
+    "site_id": "v2_14_unicode",
+    "site_host": "www.unicode.org",
+    "start_url": "https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In Unicode Blocks.txt (https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt), what is the exact hex codepoint range (e.g. 0000..007F) for the 'Cyrillic' block? Return only the range.",
+    "oracle": {
+      "kind": "unicode_block",
+      "block": "Cyrillic"
+    }
+  },
+  {
+    "id": "v2_14_unicode_learn_4",
+    "site_id": "v2_14_unicode",
+    "site_host": "www.unicode.org",
+    "start_url": "https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In Unicode Blocks.txt (https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt), what is the exact hex codepoint range (e.g. 0000..007F) for the 'Arabic' block? Return only the range.",
+    "oracle": {
+      "kind": "unicode_block",
+      "block": "Arabic"
+    }
+  },
+  {
+    "id": "v2_14_unicode_learn_5",
+    "site_id": "v2_14_unicode",
+    "site_host": "www.unicode.org",
+    "start_url": "https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In Unicode Blocks.txt (https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt), what is the exact hex codepoint range (e.g. 0000..007F) for the 'Hiragana' block? Return only the range.",
+    "oracle": {
+      "kind": "unicode_block",
+      "block": "Hiragana"
+    }
+  },
+  {
+    "id": "v2_14_unicode_sib_1",
+    "site_id": "v2_14_unicode",
+    "site_host": "www.unicode.org",
+    "start_url": "https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "What hex range (start..end) is assigned to the Cyrillic block in Unicode Blocks.txt? Return only the range.",
+    "oracle": {
+      "kind": "unicode_block",
+      "block": "Cyrillic"
+    }
+  },
+  {
+    "id": "v2_14_unicode_sib_2",
+    "site_id": "v2_14_unicode",
+    "site_host": "www.unicode.org",
+    "start_url": "https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "In Unicode Blocks.txt (https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt), what is the exact hex codepoint range (e.g. 0000..007F) for the 'Katakana' block? Return only the range.",
+    "oracle": {
+      "kind": "unicode_block",
+      "block": "Katakana"
+    }
+  },
+  {
+    "id": "v2_14_unicode_sib_3",
+    "site_id": "v2_14_unicode",
+    "site_host": "www.unicode.org",
+    "start_url": "https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "In Unicode Blocks.txt (https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt), what is the exact hex codepoint range (e.g. 0000..007F) for the 'Emoticons' block? Return only the range.",
+    "oracle": {
+      "kind": "unicode_block",
+      "block": "Emoticons"
+    }
+  },
+  {
+    "id": "v2_14_unicode_sib_4",
+    "site_id": "v2_14_unicode",
+    "site_host": "www.unicode.org",
+    "start_url": "https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Check Unicode Blocks.txt and return only the hex range for the Currency Symbols block.",
+    "oracle": {
+      "kind": "unicode_block",
+      "block": "Currency Symbols"
+    }
+  },
+  {
+    "id": "v2_14_unicode_sib_5",
+    "site_id": "v2_14_unicode",
+    "site_host": "www.unicode.org",
+    "start_url": "https://www.unicode.org/Public/UCD/latest/ucd/Blocks.txt",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "In Unicode's Blocks.txt file, what is the codepoint range for the Arrows block? Output only the range.",
+    "oracle": {
+      "kind": "unicode_block",
+      "block": "Arrows"
+    }
+  },
+  {
+    "id": "v2_15_go_rel_learn_1",
+    "site_id": "v2_15_go_rel",
+    "site_host": "go.dev",
+    "start_url": "https://go.dev/doc/devel/release",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On the Go Release History page (https://go.dev/doc/devel/release), what is the release date (YYYY-MM-DD) of go1.27.0? Return only the date.",
+    "oracle": {
+      "kind": "go_release_date",
+      "version": "go1.27.0"
+    }
+  },
+  {
+    "id": "v2_15_go_rel_learn_2",
+    "site_id": "v2_15_go_rel",
+    "site_host": "go.dev",
+    "start_url": "https://go.dev/doc/devel/release",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On the Go Release History page (https://go.dev/doc/devel/release), what is the release date (YYYY-MM-DD) of go1.26.0? Return only the date.",
+    "oracle": {
+      "kind": "go_release_date",
+      "version": "go1.26.0"
+    }
+  },
+  {
+    "id": "v2_15_go_rel_learn_3",
+    "site_id": "v2_15_go_rel",
+    "site_host": "go.dev",
+    "start_url": "https://go.dev/doc/devel/release",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On the Go Release History page (https://go.dev/doc/devel/release), what is the release date (YYYY-MM-DD) of go1.25.0? Return only the date.",
+    "oracle": {
+      "kind": "go_release_date",
+      "version": "go1.25.0"
+    }
+  },
+  {
+    "id": "v2_15_go_rel_learn_4",
+    "site_id": "v2_15_go_rel",
+    "site_host": "go.dev",
+    "start_url": "https://go.dev/doc/devel/release",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On the Go Release History page (https://go.dev/doc/devel/release), what is the release date (YYYY-MM-DD) of go1.24.0? Return only the date.",
+    "oracle": {
+      "kind": "go_release_date",
+      "version": "go1.24.0"
+    }
+  },
+  {
+    "id": "v2_15_go_rel_learn_5",
+    "site_id": "v2_15_go_rel",
+    "site_host": "go.dev",
+    "start_url": "https://go.dev/doc/devel/release",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On the Go Release History page (https://go.dev/doc/devel/release), what is the release date (YYYY-MM-DD) of go1.23.0? Return only the date.",
+    "oracle": {
+      "kind": "go_release_date",
+      "version": "go1.23.0"
+    }
+  },
+  {
+    "id": "v2_15_go_rel_sib_1",
+    "site_id": "v2_15_go_rel",
+    "site_host": "go.dev",
+    "start_url": "https://go.dev/doc/devel/release",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "When (YYYY-MM-DD) was go1.26.0 released according to go.dev/doc/devel/release? Return only the date.",
+    "oracle": {
+      "kind": "go_release_date",
+      "version": "go1.26.0"
+    }
+  },
+  {
+    "id": "v2_15_go_rel_sib_2",
+    "site_id": "v2_15_go_rel",
+    "site_host": "go.dev",
+    "start_url": "https://go.dev/doc/devel/release",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On the Go Release History page (https://go.dev/doc/devel/release), what is the release date (YYYY-MM-DD) of go1.22.0? Return only the date.",
+    "oracle": {
+      "kind": "go_release_date",
+      "version": "go1.22.0"
+    }
+  },
+  {
+    "id": "v2_15_go_rel_sib_3",
+    "site_id": "v2_15_go_rel",
+    "site_host": "go.dev",
+    "start_url": "https://go.dev/doc/devel/release",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On the Go Release History page (https://go.dev/doc/devel/release), what is the release date (YYYY-MM-DD) of go1.21.0? Return only the date.",
+    "oracle": {
+      "kind": "go_release_date",
+      "version": "go1.21.0"
+    }
+  },
+  {
+    "id": "v2_15_go_rel_sib_4",
+    "site_id": "v2_15_go_rel",
+    "site_host": "go.dev",
+    "start_url": "https://go.dev/doc/devel/release",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Look up go1.26.1 in the Go release history and return only its YYYY-MM-DD release date.",
+    "oracle": {
+      "kind": "go_release_date",
+      "version": "go1.26.1"
+    }
+  },
+  {
+    "id": "v2_15_go_rel_sib_5",
+    "site_id": "v2_15_go_rel",
+    "site_host": "go.dev",
+    "start_url": "https://go.dev/doc/devel/release",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "What YYYY-MM-DD date was go1.25.1 released per go.dev/doc/devel/release?",
+    "oracle": {
+      "kind": "go_release_date",
+      "version": "go1.25.1"
+    }
+  },
+  {
+    "id": "v2_16_quotes_learn_1",
+    "site_id": "v2_16_quotes",
+    "site_host": "quotes.toscrape.com",
+    "start_url": "https://quotes.toscrape.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On Quotes to Scrape (https://quotes.toscrape.com/), who is the author of the very first quote shown under the 'love' tag? Return only the author's name.",
+    "oracle": {
+      "kind": "quotes_tag_first_author",
+      "tag": "love"
+    }
+  },
+  {
+    "id": "v2_16_quotes_learn_2",
+    "site_id": "v2_16_quotes",
+    "site_host": "quotes.toscrape.com",
+    "start_url": "https://quotes.toscrape.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On Quotes to Scrape (https://quotes.toscrape.com/), who is the author of the very first quote shown under the 'inspirational' tag? Return only the author's name.",
+    "oracle": {
+      "kind": "quotes_tag_first_author",
+      "tag": "inspirational"
+    }
+  },
+  {
+    "id": "v2_16_quotes_learn_3",
+    "site_id": "v2_16_quotes",
+    "site_host": "quotes.toscrape.com",
+    "start_url": "https://quotes.toscrape.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On Quotes to Scrape (https://quotes.toscrape.com/), who is the author of the very first quote shown under the 'life' tag? Return only the author's name.",
+    "oracle": {
+      "kind": "quotes_tag_first_author",
+      "tag": "life"
+    }
+  },
+  {
+    "id": "v2_16_quotes_learn_4",
+    "site_id": "v2_16_quotes",
+    "site_host": "quotes.toscrape.com",
+    "start_url": "https://quotes.toscrape.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On Quotes to Scrape (https://quotes.toscrape.com/), who is the author of the very first quote shown under the 'humor' tag? Return only the author's name.",
+    "oracle": {
+      "kind": "quotes_tag_first_author",
+      "tag": "humor"
+    }
+  },
+  {
+    "id": "v2_16_quotes_learn_5",
+    "site_id": "v2_16_quotes",
+    "site_host": "quotes.toscrape.com",
+    "start_url": "https://quotes.toscrape.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On Quotes to Scrape (https://quotes.toscrape.com/), who is the author of the very first quote shown under the 'books' tag? Return only the author's name.",
+    "oracle": {
+      "kind": "quotes_tag_first_author",
+      "tag": "books"
+    }
+  },
+  {
+    "id": "v2_16_quotes_sib_1",
+    "site_id": "v2_16_quotes",
+    "site_host": "quotes.toscrape.com",
+    "start_url": "https://quotes.toscrape.com/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "On quotes.toscrape.com, who wrote the first quote listed on the inspirational tag page? Return only the author name.",
+    "oracle": {
+      "kind": "quotes_tag_first_author",
+      "tag": "inspirational"
+    }
+  },
+  {
+    "id": "v2_16_quotes_sib_2",
+    "site_id": "v2_16_quotes",
+    "site_host": "quotes.toscrape.com",
+    "start_url": "https://quotes.toscrape.com/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On Quotes to Scrape (https://quotes.toscrape.com/), who is the author of the very first quote shown under the 'reading' tag? Return only the author's name.",
+    "oracle": {
+      "kind": "quotes_tag_first_author",
+      "tag": "reading"
+    }
+  },
+  {
+    "id": "v2_16_quotes_sib_3",
+    "site_id": "v2_16_quotes",
+    "site_host": "quotes.toscrape.com",
+    "start_url": "https://quotes.toscrape.com/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On Quotes to Scrape (https://quotes.toscrape.com/), who is the author of the very first quote shown under the 'friendship' tag? Return only the author's name.",
+    "oracle": {
+      "kind": "quotes_tag_first_author",
+      "tag": "friendship"
+    }
+  },
+  {
+    "id": "v2_16_quotes_sib_4",
+    "site_id": "v2_16_quotes",
+    "site_host": "quotes.toscrape.com",
+    "start_url": "https://quotes.toscrape.com/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Check the 'friends' tag on quotes.toscrape.com and give only the author of the first quote.",
+    "oracle": {
+      "kind": "quotes_tag_first_author",
+      "tag": "friends"
+    }
+  },
+  {
+    "id": "v2_16_quotes_sib_5",
+    "site_id": "v2_16_quotes",
+    "site_host": "quotes.toscrape.com",
+    "start_url": "https://quotes.toscrape.com/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Who is listed as the author of the top quote under the 'truth' tag on Quotes to Scrape?",
+    "oracle": {
+      "kind": "quotes_tag_first_author",
+      "tag": "truth"
+    }
+  },
+  {
+    "id": "v2_17_nodejs_learn_1",
+    "site_id": "v2_17_nodejs",
+    "site_host": "nodejs.org",
+    "start_url": "https://nodejs.org/en/about/previous-releases",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On the Node.js Previous Releases page (https://nodejs.org/en/about/previous-releases), what is the Codename for Node.js v24? Return only the codename.",
+    "oracle": {
+      "kind": "node_codename",
+      "major": 24
+    }
+  },
+  {
+    "id": "v2_17_nodejs_learn_2",
+    "site_id": "v2_17_nodejs",
+    "site_host": "nodejs.org",
+    "start_url": "https://nodejs.org/en/about/previous-releases",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On the Node.js Previous Releases page (https://nodejs.org/en/about/previous-releases), what is the Codename for Node.js v22? Return only the codename.",
+    "oracle": {
+      "kind": "node_codename",
+      "major": 22
+    }
+  },
+  {
+    "id": "v2_17_nodejs_learn_3",
+    "site_id": "v2_17_nodejs",
+    "site_host": "nodejs.org",
+    "start_url": "https://nodejs.org/en/about/previous-releases",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On the Node.js Previous Releases page (https://nodejs.org/en/about/previous-releases), what is the Codename for Node.js v20? Return only the codename.",
+    "oracle": {
+      "kind": "node_codename",
+      "major": 20
+    }
+  },
+  {
+    "id": "v2_17_nodejs_learn_4",
+    "site_id": "v2_17_nodejs",
+    "site_host": "nodejs.org",
+    "start_url": "https://nodejs.org/en/about/previous-releases",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On the Node.js Previous Releases page (https://nodejs.org/en/about/previous-releases), what is the Codename for Node.js v18? Return only the codename.",
+    "oracle": {
+      "kind": "node_codename",
+      "major": 18
+    }
+  },
+  {
+    "id": "v2_17_nodejs_learn_5",
+    "site_id": "v2_17_nodejs",
+    "site_host": "nodejs.org",
+    "start_url": "https://nodejs.org/en/about/previous-releases",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On the Node.js Previous Releases page (https://nodejs.org/en/about/previous-releases), what is the Codename for Node.js v16? Return only the codename.",
+    "oracle": {
+      "kind": "node_codename",
+      "major": 16
+    }
+  },
+  {
+    "id": "v2_17_nodejs_sib_1",
+    "site_id": "v2_17_nodejs",
+    "site_host": "nodejs.org",
+    "start_url": "https://nodejs.org/en/about/previous-releases",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "What LTS codename does nodejs.org/en/about/previous-releases list for Node.js v20? Reply with only the codename.",
+    "oracle": {
+      "kind": "node_codename",
+      "major": 20
+    }
+  },
+  {
+    "id": "v2_17_nodejs_sib_2",
+    "site_id": "v2_17_nodejs",
+    "site_host": "nodejs.org",
+    "start_url": "https://nodejs.org/en/about/previous-releases",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On the Node.js Previous Releases page (https://nodejs.org/en/about/previous-releases), what is the Codename for Node.js v14? Return only the codename.",
+    "oracle": {
+      "kind": "node_codename",
+      "major": 14
+    }
+  },
+  {
+    "id": "v2_17_nodejs_sib_3",
+    "site_id": "v2_17_nodejs",
+    "site_host": "nodejs.org",
+    "start_url": "https://nodejs.org/en/about/previous-releases",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On the Node.js Previous Releases page (https://nodejs.org/en/about/previous-releases), what is the Codename for Node.js v12? Return only the codename.",
+    "oracle": {
+      "kind": "node_codename",
+      "major": 12
+    }
+  },
+  {
+    "id": "v2_17_nodejs_sib_4",
+    "site_id": "v2_17_nodejs",
+    "site_host": "nodejs.org",
+    "start_url": "https://nodejs.org/en/about/previous-releases",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Look up Node.js v10 in the Node.js previous releases table and return only its codename.",
+    "oracle": {
+      "kind": "node_codename",
+      "major": 10
+    }
+  },
+  {
+    "id": "v2_17_nodejs_sib_5",
+    "site_id": "v2_17_nodejs",
+    "site_host": "nodejs.org",
+    "start_url": "https://nodejs.org/en/about/previous-releases",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "What codename was assigned to Node.js v8 on the Node.js previous releases page?",
+    "oracle": {
+      "kind": "node_codename",
+      "major": 8
+    }
+  },
+  {
+    "id": "v2_18_openbsd_learn_1",
+    "site_id": "v2_18_openbsd",
+    "site_host": "man.openbsd.org",
+    "start_url": "https://man.openbsd.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On OpenBSD Manual Pages (https://man.openbsd.org/), what is the short NAME description (after the dash) of `ls(1)`? Return only the description.",
+    "oracle": {
+      "kind": "openbsd_man",
+      "cmd": "ls"
+    }
+  },
+  {
+    "id": "v2_18_openbsd_learn_2",
+    "site_id": "v2_18_openbsd",
+    "site_host": "man.openbsd.org",
+    "start_url": "https://man.openbsd.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On OpenBSD Manual Pages (https://man.openbsd.org/), what is the short NAME description (after the dash) of `grep(1)`? Return only the description.",
+    "oracle": {
+      "kind": "openbsd_man",
+      "cmd": "grep"
+    }
+  },
+  {
+    "id": "v2_18_openbsd_learn_3",
+    "site_id": "v2_18_openbsd",
+    "site_host": "man.openbsd.org",
+    "start_url": "https://man.openbsd.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On OpenBSD Manual Pages (https://man.openbsd.org/), what is the short NAME description (after the dash) of `sed(1)`? Return only the description.",
+    "oracle": {
+      "kind": "openbsd_man",
+      "cmd": "sed"
+    }
+  },
+  {
+    "id": "v2_18_openbsd_learn_4",
+    "site_id": "v2_18_openbsd",
+    "site_host": "man.openbsd.org",
+    "start_url": "https://man.openbsd.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On OpenBSD Manual Pages (https://man.openbsd.org/), what is the short NAME description (after the dash) of `awk(1)`? Return only the description.",
+    "oracle": {
+      "kind": "openbsd_man",
+      "cmd": "awk"
+    }
+  },
+  {
+    "id": "v2_18_openbsd_learn_5",
+    "site_id": "v2_18_openbsd",
+    "site_host": "man.openbsd.org",
+    "start_url": "https://man.openbsd.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On OpenBSD Manual Pages (https://man.openbsd.org/), what is the short NAME description (after the dash) of `tar(1)`? Return only the description.",
+    "oracle": {
+      "kind": "openbsd_man",
+      "cmd": "tar"
+    }
+  },
+  {
+    "id": "v2_18_openbsd_sib_1",
+    "site_id": "v2_18_openbsd",
+    "site_host": "man.openbsd.org",
+    "start_url": "https://man.openbsd.org/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "Check man.openbsd.org for grep(1) and return only its brief NAME description.",
+    "oracle": {
+      "kind": "openbsd_man",
+      "cmd": "grep"
+    }
+  },
+  {
+    "id": "v2_18_openbsd_sib_2",
+    "site_id": "v2_18_openbsd",
+    "site_host": "man.openbsd.org",
+    "start_url": "https://man.openbsd.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On OpenBSD Manual Pages (https://man.openbsd.org/), what is the short NAME description (after the dash) of `find(1)`? Return only the description.",
+    "oracle": {
+      "kind": "openbsd_man",
+      "cmd": "find"
+    }
+  },
+  {
+    "id": "v2_18_openbsd_sib_3",
+    "site_id": "v2_18_openbsd",
+    "site_host": "man.openbsd.org",
+    "start_url": "https://man.openbsd.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On OpenBSD Manual Pages (https://man.openbsd.org/), what is the short NAME description (after the dash) of `ssh(1)`? Return only the description.",
+    "oracle": {
+      "kind": "openbsd_man",
+      "cmd": "ssh"
+    }
+  },
+  {
+    "id": "v2_18_openbsd_sib_4",
+    "site_id": "v2_18_openbsd",
+    "site_host": "man.openbsd.org",
+    "start_url": "https://man.openbsd.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "What is the NAME line description of cat(1) on man.openbsd.org? Output only the description.",
+    "oracle": {
+      "kind": "openbsd_man",
+      "cmd": "cat"
+    }
+  },
+  {
+    "id": "v2_18_openbsd_sib_5",
+    "site_id": "v2_18_openbsd",
+    "site_host": "man.openbsd.org",
+    "start_url": "https://man.openbsd.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Look up wc(1) on OpenBSD Manual Pages and return only its short NAME summary.",
+    "oracle": {
+      "kind": "openbsd_man",
+      "cmd": "wc"
+    }
+  },
+  {
+    "id": "v2_19_php_learn_1",
+    "site_id": "v2_19_php",
+    "site_host": "www.php.net",
+    "start_url": "https://www.php.net/manual/en/ref.array.php",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the PHP Manual (https://www.php.net/manual/en/ref.array.php), what is the one-line description of `array_map`? Return only the description.",
+    "oracle": {
+      "kind": "php_func_desc",
+      "func": "array_map"
+    }
+  },
+  {
+    "id": "v2_19_php_learn_2",
+    "site_id": "v2_19_php",
+    "site_host": "www.php.net",
+    "start_url": "https://www.php.net/manual/en/ref.array.php",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the PHP Manual (https://www.php.net/manual/en/ref.array.php), what is the one-line description of `array_filter`? Return only the description.",
+    "oracle": {
+      "kind": "php_func_desc",
+      "func": "array_filter"
+    }
+  },
+  {
+    "id": "v2_19_php_learn_3",
+    "site_id": "v2_19_php",
+    "site_host": "www.php.net",
+    "start_url": "https://www.php.net/manual/en/ref.array.php",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the PHP Manual (https://www.php.net/manual/en/ref.array.php), what is the one-line description of `array_merge`? Return only the description.",
+    "oracle": {
+      "kind": "php_func_desc",
+      "func": "array_merge"
+    }
+  },
+  {
+    "id": "v2_19_php_learn_4",
+    "site_id": "v2_19_php",
+    "site_host": "www.php.net",
+    "start_url": "https://www.php.net/manual/en/ref.array.php",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the PHP Manual (https://www.php.net/manual/en/ref.array.php), what is the one-line description of `array_slice`? Return only the description.",
+    "oracle": {
+      "kind": "php_func_desc",
+      "func": "array_slice"
+    }
+  },
+  {
+    "id": "v2_19_php_learn_5",
+    "site_id": "v2_19_php",
+    "site_host": "www.php.net",
+    "start_url": "https://www.php.net/manual/en/ref.array.php",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "In the PHP Manual (https://www.php.net/manual/en/ref.array.php), what is the one-line description of `array_keys`? Return only the description.",
+    "oracle": {
+      "kind": "php_func_desc",
+      "func": "array_keys"
+    }
+  },
+  {
+    "id": "v2_19_php_sib_1",
+    "site_id": "v2_19_php",
+    "site_host": "www.php.net",
+    "start_url": "https://www.php.net/manual/en/ref.array.php",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "What does the PHP manual's one-line summary say `array_filter` does? Return only the summary.",
+    "oracle": {
+      "kind": "php_func_desc",
+      "func": "array_filter"
+    }
+  },
+  {
+    "id": "v2_19_php_sib_2",
+    "site_id": "v2_19_php",
+    "site_host": "www.php.net",
+    "start_url": "https://www.php.net/manual/en/ref.array.php",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "In the PHP Manual (https://www.php.net/manual/en/ref.array.php), what is the one-line description of `array_values`? Return only the description.",
+    "oracle": {
+      "kind": "php_func_desc",
+      "func": "array_values"
+    }
+  },
+  {
+    "id": "v2_19_php_sib_3",
+    "site_id": "v2_19_php",
+    "site_host": "www.php.net",
+    "start_url": "https://www.php.net/manual/en/ref.array.php",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "In the PHP Manual (https://www.php.net/manual/en/ref.array.php), what is the one-line description of `array_push`? Return only the description.",
+    "oracle": {
+      "kind": "php_func_desc",
+      "func": "array_push"
+    }
+  },
+  {
+    "id": "v2_19_php_sib_4",
+    "site_id": "v2_19_php",
+    "site_host": "www.php.net",
+    "start_url": "https://www.php.net/manual/en/ref.array.php",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Look up `array_pop` in the PHP manual and reply with only its one-line summary.",
+    "oracle": {
+      "kind": "php_func_desc",
+      "func": "array_pop"
+    }
+  },
+  {
+    "id": "v2_19_php_sib_5",
+    "site_id": "v2_19_php",
+    "site_host": "www.php.net",
+    "start_url": "https://www.php.net/manual/en/ref.array.php",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Give the official PHP manual one-line description for `array_reverse`.",
+    "oracle": {
+      "kind": "php_func_desc",
+      "func": "array_reverse"
+    }
+  },
+  {
+    "id": "v2_20_countries_learn_1",
+    "site_id": "v2_20_countries",
+    "site_host": "www.scrapethissite.com",
+    "start_url": "https://www.scrapethissite.com/pages/simple/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On Countries of the World (https://www.scrapethissite.com/pages/simple/), what is the Capital listed for France? Return only the capital name.",
+    "oracle": {
+      "kind": "country_capital",
+      "country": "France"
+    }
+  },
+  {
+    "id": "v2_20_countries_learn_2",
+    "site_id": "v2_20_countries",
+    "site_host": "www.scrapethissite.com",
+    "start_url": "https://www.scrapethissite.com/pages/simple/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On Countries of the World (https://www.scrapethissite.com/pages/simple/), what is the Capital listed for Japan? Return only the capital name.",
+    "oracle": {
+      "kind": "country_capital",
+      "country": "Japan"
+    }
+  },
+  {
+    "id": "v2_20_countries_learn_3",
+    "site_id": "v2_20_countries",
+    "site_host": "www.scrapethissite.com",
+    "start_url": "https://www.scrapethissite.com/pages/simple/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On Countries of the World (https://www.scrapethissite.com/pages/simple/), what is the Capital listed for Brazil? Return only the capital name.",
+    "oracle": {
+      "kind": "country_capital",
+      "country": "Brazil"
+    }
+  },
+  {
+    "id": "v2_20_countries_learn_4",
+    "site_id": "v2_20_countries",
+    "site_host": "www.scrapethissite.com",
+    "start_url": "https://www.scrapethissite.com/pages/simple/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On Countries of the World (https://www.scrapethissite.com/pages/simple/), what is the Capital listed for Canada? Return only the capital name.",
+    "oracle": {
+      "kind": "country_capital",
+      "country": "Canada"
+    }
+  },
+  {
+    "id": "v2_20_countries_learn_5",
+    "site_id": "v2_20_countries",
+    "site_host": "www.scrapethissite.com",
+    "start_url": "https://www.scrapethissite.com/pages/simple/",
+    "phase": "learn",
+    "kind": "learn",
+    "dynamic": false,
+    "task": "On Countries of the World (https://www.scrapethissite.com/pages/simple/), what is the Capital listed for Germany? Return only the capital name.",
+    "oracle": {
+      "kind": "country_capital",
+      "country": "Germany"
+    }
+  },
+  {
+    "id": "v2_20_countries_sib_1",
+    "site_id": "v2_20_countries",
+    "site_host": "www.scrapethissite.com",
+    "start_url": "https://www.scrapethissite.com/pages/simple/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "dynamic": false,
+    "task": "According to scrapethissite.com/pages/simple/, what is listed as the capital of Japan? Return only the city name.",
+    "oracle": {
+      "kind": "country_capital",
+      "country": "Japan"
+    }
+  },
+  {
+    "id": "v2_20_countries_sib_2",
+    "site_id": "v2_20_countries",
+    "site_host": "www.scrapethissite.com",
+    "start_url": "https://www.scrapethissite.com/pages/simple/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On Countries of the World (https://www.scrapethissite.com/pages/simple/), what is the Capital listed for Australia? Return only the capital name.",
+    "oracle": {
+      "kind": "country_capital",
+      "country": "Australia"
+    }
+  },
+  {
+    "id": "v2_20_countries_sib_3",
+    "site_id": "v2_20_countries",
+    "site_host": "www.scrapethissite.com",
+    "start_url": "https://www.scrapethissite.com/pages/simple/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "dynamic": false,
+    "task": "On Countries of the World (https://www.scrapethissite.com/pages/simple/), what is the Capital listed for Norway? Return only the capital name.",
+    "oracle": {
+      "kind": "country_capital",
+      "country": "Norway"
+    }
+  },
+  {
+    "id": "v2_20_countries_sib_4",
+    "site_id": "v2_20_countries",
+    "site_host": "www.scrapethissite.com",
+    "start_url": "https://www.scrapethissite.com/pages/simple/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "Look up Kenya on scrapethissite.com/pages/simple/ and output only its listed capital.",
+    "oracle": {
+      "kind": "country_capital",
+      "country": "Kenya"
+    }
+  },
+  {
+    "id": "v2_20_countries_sib_5",
+    "site_id": "v2_20_countries",
+    "site_host": "www.scrapethissite.com",
+    "start_url": "https://www.scrapethissite.com/pages/simple/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "dynamic": false,
+    "task": "What capital city is listed for Argentina on Countries of the World?",
+    "oracle": {
+      "kind": "country_capital",
+      "country": "Argentina"
+    }
+  }
+]
