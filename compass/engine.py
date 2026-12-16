@@ -1,0 +1,1347 @@
+"""Compass v1 core engine: v10-freeze execution + PR #198 parameterised skill router
++ single cold solver + lightweight evidence auditor + automatic stock Browser Use fallback
++ learning from every successful run (including fallback runs).
+"""
+from __future__ import annotations
+
+import ast
+import hashlib
+import json
+import os
+import re
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import Any, Callable
+from urllib.parse import urlsplit
+
+from atlas.compass import progrun
+from atlas.compass.pageweb import BrowserThread, Page, Web, registrable, squash
+from atlas.compass.pilot import digest, goal_urls
+from atlas.compass.progworker import plain
+from atlas.compass.skills import (
+    _extract_aliases,
+    _extract_comment_line,
+    _safe_literal_assign,
+    _slug,
+    normalize_output,
+    solve_accepts_params,
+)
+from compass.browser_use import FallbackOutcome, run_browser_use_sync
+from compass.spend import BudgetExceeded, SpendLedger, default_ledger, responses_call
+from compass.store import CompassStore, goal_key, hash_answer
+from compass.verify import (
+    PageEvidence,
+    check_safe_request,
+    compute_param_on_page,
+    fold,
+    params_differ,
+    skill_uses_params,
+    verify_live_answer,
+)
+
+_WARM_LOCK = threading.Lock()
+_WARMED = False
+
+# ---- Prompts & strict JSON schemas -----------------------------------------------------------------------------
+
+SOLVER_SYSTEM = """You answer a web task by writing a reusable, parameterised Python skill that reads the answer fresh from live web pages.
+
+You receive the task, the start URL, and a digest of opened pages. Reply with exactly ONE ```python block and nothing else.
+- If you still need to inspect another page, links, search results, or HTML, write Python that print()s what you need (do NOT define `solve` yet). You get printed output back.
+- Once you know the exact navigation and extraction logic, define a reusable parameterised site skill:
+  - Line 1: `# skill: <one concise sentence describing this reusable lookup on this site>`
+  - Line 2: `# reading: <brief note on exact wording/format interpretation>`
+  - Define `PARAMS = {...}` containing ONLY the variable target inputs from the task (e.g., item/package/command/currency/TLD/rank/row/number/id — usually 1 to 3 keys). Keep fixed site URLs, navigation labels, and site structure in code, NOT in `PARAMS`.
+  - Define `PARAM_HINTS = {...}` briefly explaining each key's format (e.g., `{"gem": "RubyGem name slug, e.g. 'rails'"}`).
+  - Define `def solve(web, params=PARAMS):` that:
+    1. Always reads live pages via `web.get(...)` / `web.get_many(...)` / `web.browser(...)` starting from the start URL or constructing the target URL cleanly from `params`. NEVER hardcode the current task's entity/rank/query inside `solve()`.
+    2. Matches target labels/names case-insensitively and raises `ValueError("not found")` if the target row/item/element for `params` is missing (NEVER silently return a wrong item or fallback row).
+    3. Returns a dict `{"answer": <exact requested value>}` (or a dict with the exact JSON keys if the task explicitly asks for JSON keys). Follow any format instruction in the task verbatim (e.g., "Return only the version number", "YYYY-MM-DD", "owner/repo").
+- If the task asks to purchase, pay, book, post, delete, or submit something with side effects, reply only: `APPROVAL_REQUIRED: <why>`
+- If the live pages genuinely cannot answer the task, reply only: `CANNOT_ANSWER: <why>`
+
+Available in code (no network imports, no file I/O; standard library re/json/math/datetime/urllib.parse/html/collections available):
+- `web.get(url, render=False, wait_for="") -> Page` (`render=True` uses real headless Chromium for JS-rendered pages; `wait_for="text or CSS"` waits for late content)
+- `web.get_many([urls], render=False, wait_for="") -> [Page]` (parallel fetch)
+- `Page`: `.url`, `.status`, `.title`, `.text` (visible text lines, table cells joined by ` | `), `.lines`, `.html`, `.links` (`[(text, abs_url)]`), `.tables` (`[Table]` with `.caption`, `.header`, `.rows`, `.grid`, `.dicts()`), `.soup` (BeautifulSoup/lxml), `.select(css)`, `.json()`, `.ld_json()`, `.csv()`, `.find(regex)`
+- `web.browser(url)` -> interactive session (`s.fill`, `s.click`, `s.choose`, `s.press("Enter")`, `s.scroll`, `s.wait_for`, `s.go`, `s.page()`)
+"""
+
+ROUTE_SYSTEM = """Strict skill router. Decide if ONE saved site skill completely answers the new task.
+
+Rules:
+- decision="replay" ONLY if confidence="high": same site, same navigation/extraction workflow, and the skill extracts the exact requested field/answer (otherwise decision="cold"). Never guess.
+- params: list ONLY parameters whose value CHANGES from example_params (empty [] if all values stay the same, e.g. a reworded version of the same target). Encode each value as JSON in value_json.
+- key_map: list ONLY keys to rename from output_keys to match newly asked JSON keys (empty [] if unchanged).
+- format_rules: list ONLY keys needing deterministic formatting (allowed: verbatim|date_iso|date_d_month_yyyy|date_month_d_yyyy|date_month_yyyy|list_str|join_comma|bare_name|int|float|str|bool|strip_prefix:<prefix>).
+- select_keys: list subset of output_keys if the task asks for only some of the skill's keys (empty [] to keep all).
+- unwrap_key: set to a single key name ONLY if the skill returns a multi-key dict and the task asks for a single plain answer matching that key (else "").
+- A skill with has_params=false may ONLY replay an exact/reworded same target, NEVER a different sibling target.
+- Keep reason under 10 words."""
+
+ROUTE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": [
+        "decision",
+        "skill_id",
+        "confidence",
+        "params",
+        "key_map",
+        "format_rules",
+        "select_keys",
+        "unwrap_key",
+        "reason",
+    ],
+    "properties": {
+        "decision": {"type": "string", "enum": ["replay", "cold"]},
+        "skill_id": {"type": "string"},
+        "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
+        "params": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["name", "value_json"],
+                "properties": {
+                    "name": {"type": "string"},
+                    "value_json": {"type": "string"},
+                },
+            },
+        },
+        "key_map": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["from_key", "to_key"],
+                "properties": {
+                    "from_key": {"type": "string"},
+                    "to_key": {"type": "string"},
+                },
+            },
+        },
+        "format_rules": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["key", "rule"],
+                "properties": {
+                    "key": {"type": "string"},
+                    "rule": {"type": "string"},
+                },
+            },
+        },
+        "select_keys": {"type": "array", "items": {"type": "string"}},
+        "unwrap_key": {"type": "string"},
+        "reason": {"type": "string"},
+    },
+}
+
+AUDIT_SYSTEM = """Strict answer verifier. You are shown a web task, the extraction code that ran on live pages, the returned answer, and live page evidence snippets.
+
+Decide if the returned answer accurately, completely, and unambiguously answers the task based on the live page evidence:
+- verdict="pass" ONLY if the answer directly matches what the task asked for (right entity/row/rank/column/field, right format, grounded in the live evidence, no truncation or wrong item).
+- verdict="unsure" if anything looks mismatched, ambiguous, wrong column/row/rank, wrong format, or unsupported by the evidence.
+Keep reason concise (under 20 words)."""
+
+AUDIT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["verdict", "reason"],
+    "properties": {
+        "verdict": {"type": "string", "enum": ["pass", "unsure"]},
+        "reason": {"type": "string"},
+    },
+}
+
+LEARN_FALLBACK_SYSTEM = """You are compiling a reusable parameterised Python skill from a completed browser visit.
+
+You receive the task, the start URL, the final answer found by the browser agent, and digests of the pages visited.
+Reply with ONE ```python block defining:
+- `# skill: <concise description>`
+- `# reading: <format note>`
+- `PARAMS = {...}` (variable target inputs only)
+- `PARAM_HINTS = {...}`
+- `def solve(web, params=PARAMS):` that navigates live from the start URL (or URL built from `params`), extracts the answer fresh from the live page (NEVER hardcoding the answer or target entity inside `solve`), raises `ValueError` if not found, and returns `{"answer": ...}` matching the browser agent's answer.
+If it cannot be cleanly parameterised without hardcoding, reply `CANNOT_ANSWER: not generalizable`."""
+
+
+@dataclass
+class CompassResult:
+    status: str  # "verified" | "fallback" | "unsure" | "approval_required" | "error"
+    answer: Any
+    source: str  # "exact_replay" | "reworded_replay" | "sibling_replay" | "cold_skill" | "browser_use_fallback" | "unsure" | "approval_required"
+    reused: bool = False
+    learned: bool = False
+    skill_id: str | None = None
+    reason: str | None = None
+    evidence: list[PageEvidence] = field(default_factory=list)
+    elapsed_s: float = 0.0
+    model_calls: int = 0
+    usd: float = 0.0
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def ok(self) -> bool:
+        return self.status in ("verified", "fallback") and self.answer is not None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "ok": self.ok,
+            "status": self.status,
+            "answer": self.answer,
+            "source": self.source,
+            "reused": self.reused,
+            "learned": self.learned,
+            "skill_id": self.skill_id,
+            "reason": self.reason,
+            "evidence": [e.to_dict() for e in self.evidence],
+            "elapsed_s": round(self.elapsed_s, 3),
+            "model_calls": self.model_calls,
+            "usd": round(self.usd, 6),
+            "metadata": self.metadata,
+        }
+
+
+@dataclass
+class _Meter:
+    calls: int = 0
+    usd: float = 0.0
+    model_s: float = 0.0
+    lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def add(self, *, calls: int = 0, usd: float = 0.0, model_s: float = 0.0) -> None:
+        with self.lock:
+            self.calls += int(calls)
+            self.usd += float(usd)
+            self.model_s += float(model_s)
+
+
+def _ensure_warmed() -> None:
+    global _WARMED
+    if _WARMED:
+        return
+    with _WARM_LOCK:
+        if _WARMED:
+            return
+        _WARMED = True
+    progrun.warm_up()
+
+
+def _quiet(fn: Callable, *args: Any) -> None:
+    try:
+        fn(*args)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _unique_pages(pages: list[Page]) -> list[Page]:
+    return list({id(p): p for p in pages}.values())
+
+
+def _unwrap_single_answer(value: Any, *, task: str) -> Any:
+    """If the task didn't ask for a JSON dict and solve returned {'answer': X}, unwrap X for ergonomics."""
+    if isinstance(value, dict) and list(value.keys()) == ["answer"]:
+        if not re.search(r"\bjson\b|\bkeys?\b", task or "", re.I):
+            return value["answer"]
+    return value
+
+
+def _extract_skill_record(
+    code: str,
+    task: str,
+    start_url: str,
+    raw_answer: Any,
+    pages: list[Page],
+    sites: list[str],
+) -> dict[str, Any]:
+    """Extract reusable skill metadata WITHOUT storing the extracted answer."""
+    try:
+        tree = ast.parse(code or "")
+    except SyntaxError:
+        tree = ast.Module(body=[], type_ignores=[])
+    has_params = solve_accepts_params(code)
+    example_params = _safe_literal_assign(tree, ("PARAMS", "DEFAULT_PARAMS")) if has_params else {}
+    if not example_params:
+        has_params = False
+    raw_hints = _safe_literal_assign(tree, ("PARAM_HINTS", "PARAMS_SCHEMA")) if has_params else {}
+    params_schema: dict[str, str] = {}
+    for k, v in example_params.items():
+        hint = str(raw_hints.get(k) or "").strip()
+        type_desc = type(v).__name__ if v is not None else "any"
+        ex_str = json.dumps(v, ensure_ascii=False)[:60]
+        params_schema[k] = f"{hint} (type: {type_desc}, example: {ex_str})" if hint else f"type: {type_desc}, example: {ex_str}"
+
+    summary = _extract_comment_line(code, "skill") or _extract_comment_line(code, "reading") or squash(task)[:160]
+    reading = _extract_comment_line(code, "reading")
+
+    if isinstance(raw_answer, dict):
+        output_keys = [str(k) for k in raw_answer.keys()]
+        output_types = {str(k): type(v).__name__ for k, v in raw_answer.items()}
+    else:
+        output_keys = []
+        output_types = {"_value": type(raw_answer).__name__}
+
+    site_list = sorted({s for s in sites if s})
+    primary = site_list[0] if site_list else "site"
+    sig = hashlib.sha256(
+        json.dumps([primary, sorted(output_keys), sorted(params_schema.keys()), summary[:80]], ensure_ascii=False).encode("utf-8")
+    ).hexdigest()[:8]
+    skill_id = f"{_slug(primary, 24)}__{_slug(summary, 28)}_{sig}"
+    aliases = _extract_aliases(site_list, pages, task, summary)
+
+    # Keep only shallow/start entry URLs (not sibling leaf URLs) for prefetching
+    entry_urls: list[str] = []
+    if start_url:
+        entry_urls.append(start_url)
+    for p in pages:
+        if p.status < 400 and p.asked not in entry_urls:
+            depth = len([seg for seg in urlsplit(p.asked).path.split("/") if seg])
+            if depth <= 1 and len(entry_urls) < 3:
+                entry_urls.append(p.asked)
+
+    return {
+        "skill_id": skill_id,
+        "primary_site": primary,
+        "sites": site_list,
+        "site_aliases": aliases,
+        "summary": summary,
+        "reading": reading,
+        "program": code,
+        "has_params": bool(has_params),
+        "example_params": example_params,
+        "params_schema": params_schema,
+        "output_keys": output_keys,
+        "output_types": output_types,
+        "example_answer_hash": hash_answer(raw_answer),
+        "param_on_page": compute_param_on_page(example_params, pages),
+        "urls": entry_urls,
+        "wait_for": {p.asked: p.wait_for for p in pages if p.wait_for},
+        "needs_browser": sorted({p.asked for p in pages if p.rendered}),
+        "saved_at": time.time(),
+    }
+
+
+def _build_route_prompt(task: str, start_url: str, candidates: list[dict[str, Any]]) -> str:
+    items = []
+    for sk in candidates:
+        code_lines = [ln for ln in (sk.get("program") or "").splitlines() if ln.strip()][:24]
+        items.append({
+            "skill_id": sk["skill_id"],
+            "sites": sk.get("sites") or [],
+            "summary": sk.get("summary") or "",
+            "reading": sk.get("reading") or "",
+            "has_params": bool(sk.get("has_params")),
+            "params_schema": sk.get("params_schema") or {},
+            "example_params": sk.get("example_params") or {},
+            "output_keys": sk.get("output_keys") or [],
+            "output_types": sk.get("output_types") or {},
+            "code_preview": "\n".join(code_lines)[:1200],
+        })
+    return (
+        f"New task:\n{task}\n\n"
+        f"Start URL: {start_url or '(none)'}\n\n"
+        f"Saved skills for this site:\n{json.dumps(items, ensure_ascii=False, indent=1)}"
+    )
+
+
+def _parse_route_decision(
+    raw: dict[str, Any] | None,
+    candidates: list[dict[str, Any]],
+) -> tuple[dict[str, Any] | None, dict[str, Any], dict[str, str], dict[str, str], list[str], str, str]:
+    if not isinstance(raw, dict):
+        return None, {}, {}, {}, [], "", "router returned non-dict"
+    decision = str(raw.get("decision") or "").lower()
+    confidence = str(raw.get("confidence") or "").lower()
+    reason = str(raw.get("reason") or "")[:200]
+    if decision != "replay" or confidence != "high":
+        return None, {}, {}, {}, [], "", reason or f"decision={decision} confidence={confidence}"
+
+    by_id = {sk["skill_id"]: sk for sk in candidates}
+    skill = by_id.get(str(raw.get("skill_id") or ""))
+    if skill is None:
+        return None, {}, {}, {}, [], "", "unknown skill_id"
+
+    example_params = dict(skill.get("example_params") or {})
+    has_params = bool(skill.get("has_params"))
+    overrides: dict[str, Any] = {}
+    for item in raw.get("params") or []:
+        if not isinstance(item, dict) or not item.get("name"):
+            continue
+        name = str(item["name"])
+        try:
+            overrides[name] = json.loads(str(item.get("value_json") or "null"))
+        except ValueError:
+            return None, {}, {}, {}, [], "", f"invalid value_json for {name}"
+
+    if not has_params:
+        if overrides:
+            return None, {}, {}, {}, [], "", "zero-param skill cannot take overrides"
+        filled: dict[str, Any] = {}
+    else:
+        filled = dict(example_params)
+        for k, v in overrides.items():
+            if k not in example_params and k not in (skill.get("params_schema") or {}):
+                return None, {}, {}, {}, [], "", f"unknown param {k!r}"
+            filled[k] = v
+        # Type-check filled params against example_params
+        for k, ex in example_params.items():
+            val = filled.get(k)
+            if val is None:
+                continue
+            if isinstance(ex, str) and (not isinstance(val, str) or not val.strip()):
+                return None, {}, {}, {}, [], "", f"param {k!r} expected non-empty str"
+            if isinstance(ex, bool) and not isinstance(val, bool):
+                return None, {}, {}, {}, [], "", f"param {k!r} expected bool"
+            if isinstance(ex, int) and not isinstance(ex, bool):
+                if isinstance(val, bool):
+                    return None, {}, {}, {}, [], "", f"param {k!r} expected int"
+                if isinstance(val, str) and re.fullmatch(r"-?\d+", val.strip()):
+                    filled[k] = int(val.strip())
+                elif isinstance(val, float) and val.is_integer():
+                    filled[k] = int(val)
+                elif not isinstance(val, int):
+                    return None, {}, {}, {}, [], "", f"param {k!r} expected int"
+
+    key_map = {
+        str(x["from_key"]): str(x["to_key"])
+        for x in (raw.get("key_map") or [])
+        if isinstance(x, dict) and x.get("from_key") and x.get("to_key")
+    }
+    format_rules = {
+        str(x["key"]): str(x["rule"]).strip()
+        for x in (raw.get("format_rules") or [])
+        if isinstance(x, dict) and x.get("key") and x.get("rule")
+    }
+    select_keys = [str(k) for k in (raw.get("select_keys") or []) if isinstance(k, str) and k]
+    unwrap_key = str(raw.get("unwrap_key") or "").strip()
+    return skill, filled, key_map, format_rules, select_keys, unwrap_key, reason
+
+
+def _apply_output_projection(
+    value: Any,
+    *,
+    key_map: dict[str, str] | None = None,
+    format_rules: dict[str, str] | None = None,
+    select_keys: list[str] | None = None,
+    unwrap_key: str = "",
+) -> Any:
+    out = normalize_output(value, key_map, format_rules)
+    if isinstance(out, dict):
+        if select_keys:
+            out = {k: out[k] for k in select_keys if k in out}
+        if unwrap_key and unwrap_key in out:
+            return out[unwrap_key]
+    return out
+
+
+def _answers_roughly_match(a: Any, b: Any) -> bool:
+    """Check if synthesized skill output agrees with Browser Use's answer during learn_from_fallback."""
+    fa = fold(a["answer"] if isinstance(a, dict) and "answer" in a else str(a))
+    fb = fold(b["answer"] if isinstance(b, dict) and "answer" in b else str(b))
+    if not fa or not fb:
+        return False
+    if fa == fb:
+        return True
+    fa_c, fb_c = fa.strip(" .\"'`"), fb.strip(" .\"'`")
+    if fa_c == fb_c:
+        return True
+    if len(fa_c) >= 3 and fa_c in fb_c and len(fb_c) <= len(fa_c) * 4 + 80:
+        return True
+    if len(fb_c) >= 3 and fb_c in fa_c and len(fa_c) <= len(fb_c) * 4 + 80:
+        return True
+    return False
+
+
+class Compass:
+    """Unified Compass v1 engine."""
+
+    def __init__(
+        self,
+        *,
+        db_path: str | os.PathLike | None = None,
+        store: CompassStore | None = None,
+        model: str = "gpt-6.1-sol",
+        effort: str = "medium",
+        route_effort: str = "low",
+        audit_effort: str = "low",
+        max_turns: int = 6,
+        api_key: str | None = None,
+        ledger: SpendLedger | None = None,
+        complete: Callable[..., dict[str, Any]] | None = None,
+        headless: bool = True,
+    ):
+        self.store = store or CompassStore(db_path)
+        self.model = model
+        self.effort = effort
+        self.route_effort = route_effort
+        self.audit_effort = audit_effort
+        self.max_turns = max_turns
+        self.api_key = api_key
+        self.ledger = ledger if ledger is not None else default_ledger()
+        self._complete = complete or self._default_complete
+        self.headless = headless
+
+    def _default_complete(self, **kwargs: Any) -> dict[str, Any]:
+        return responses_call(api_key=self.api_key, ledger=self.ledger, **kwargs)
+
+    def _call_llm(
+        self,
+        meter: _Meter,
+        *,
+        system: str,
+        messages: list[dict[str, str]],
+        max_out: int,
+        effort: str,
+        tag: str,
+        deadline: float,
+        json_schema: dict[str, Any] | None = None,
+        schema_name: str = "response",
+    ) -> dict[str, Any]:
+        left = deadline - time.monotonic()
+        if left < 6.0:
+            raise TimeoutError("out of time")
+        begun = time.monotonic()
+        reply = self._complete(
+            model=self.model,
+            system=system,
+            messages=messages,
+            max_out=max_out,
+            effort=effort,
+            json_schema=json_schema,
+            schema_name=schema_name,
+            tag=tag,
+            timeout=min(90.0, left),
+        )
+        meter.add(
+            calls=int(reply.get("attempts") or 1),
+            usd=float(reply.get("usd") or 0.0),
+            model_s=time.monotonic() - begun,
+        )
+        return reply
+
+    # ---- Public single-call API --------------------------------------------------------------------------------
+
+    def run(
+        self,
+        task: str,
+        start_url: str = "",
+        *,
+        fallback: bool = True,
+        learn: bool = True,
+        commit_approved: bool = False,
+        max_time_s: float = 150.0,
+        fallback_runner: Callable[..., FallbackOutcome] | None = None,
+    ) -> CompassResult:
+        """Run a task on `start_url`: replay learned skill -> cold single solver -> automatic Browser Use fallback."""
+        _ensure_warmed()
+        started = time.monotonic()
+        deadline = started + max_time_s
+        meter = _Meter()
+        notes: dict[str, Any] = {"model": self.model}
+
+        task_clean = squash(task)
+        url_clean = (start_url or "").strip()
+        if not url_clean:
+            found_urls = goal_urls(task_clean)
+            url_clean = found_urls[0] if found_urls else ""
+
+        effective_goal = task_clean if (not url_clean or url_clean in task_clean) else f"{task_clean} (start URL: {url_clean})"
+        site_host = registrable(urlsplit(url_clean).hostname or "") if url_clean else ""
+
+        # 0. Safety check (read-only by default; refuse unapproved commits/checkouts before any network/fallback)
+        blocked = check_safe_request(task_clean, url_clean, commit_approved=commit_approved)
+        if blocked:
+            res = CompassResult(
+                status="approval_required",
+                answer=None,
+                source="approval_required",
+                reason=blocked,
+                elapsed_s=time.monotonic() - started,
+                metadata=notes,
+            )
+            self._record(site_host, res)
+            return res
+
+        key = goal_key(task_clean, url_clean, commit_approved)
+        cache: dict = {}
+        hint = ""
+        fallback_pages: list[Page] = []
+
+        # 1. Exact repeat ($0, zero model calls, live-verified even if page content changed!)
+        ptr = self.store.load_pointer(key)
+        if ptr and ptr.get("stop_reason"):
+            res = CompassResult(
+                status="approval_required",
+                answer=None,
+                source="approval_required",
+                reused=True,
+                reason=ptr["stop_reason"],
+                elapsed_s=time.monotonic() - started,
+                metadata=notes,
+            )
+            self._record(site_host, res)
+            return res
+
+        if ptr and ptr.get("skill_id"):
+            skill = self.store.load_skill(ptr["skill_id"])
+            if skill and skill.get("program"):
+                replay = self._execute_skill(
+                    effective_goal,
+                    skill,
+                    params=ptr.get("params") or None,
+                    prefetch_urls=ptr.get("urls") or ([url_clean] if url_clean else []),
+                    commit_approved=commit_approved,
+                    deadline=deadline,
+                    cache=cache,
+                )
+                notes["exact_replay_s"] = round(replay.seconds, 3)
+                if replay.has_value and not replay.error:
+                    projected = _apply_output_projection(
+                        plain(replay.value),
+                        key_map=ptr.get("key_map"),
+                        format_rules=ptr.get("format_rules"),
+                        select_keys=ptr.get("select_keys"),
+                        unwrap_key=ptr.get("unwrap_key") or "",
+                    )
+                    ok, why, ev = verify_live_answer(
+                        projected,
+                        replay.pages,
+                        code=skill["program"],
+                        task=effective_goal,
+                        skill=skill,
+                        filled_params=ptr.get("params") or {},
+                        key_map=ptr.get("key_map"),
+                        select_keys=ptr.get("select_keys"),
+                        unwrap_key=ptr.get("unwrap_key") or "",
+                    )
+                    if ok:
+                        self.store.mark_skill_used(skill["skill_id"])
+                        final_ans = _unwrap_single_answer(projected, task=task_clean)
+                        res = CompassResult(
+                            status="verified",
+                            answer=final_ans,
+                            source="exact_replay",
+                            reused=True,
+                            skill_id=skill["skill_id"],
+                            evidence=ev,
+                            elapsed_s=time.monotonic() - started,
+                            model_calls=meter.calls,
+                            usd=meter.usd,
+                            metadata=notes,
+                        )
+                        self._record(site_host or skill["primary_site"], res)
+                        return res
+                    notes["exact_replay_reject"] = why
+                else:
+                    notes["exact_replay_error"] = (replay.error or "no value")[:240]
+                self.store.mark_skill_failure(skill["skill_id"])
+                hint += f"\n\nPrevious skill failed on exact repeat ({notes.get('exact_replay_error') or notes.get('exact_replay_reject')}):\n```python\n{skill['program'][:3000]}\n```"
+
+        # 2. Per-site parameterised skill router (reworded & sibling tasks)
+        skill_res, route_hint, fb_pages = self._try_site_skill(
+            task_clean,
+            url_clean,
+            effective_goal,
+            key,
+            commit_approved=commit_approved,
+            deadline=deadline,
+            cache=cache,
+            meter=meter,
+            started=started,
+            notes=notes,
+        )
+        if skill_res is not None:
+            self._record(site_host or (skill_res.metadata.get("primary_site") or ""), skill_res)
+            return skill_res
+        if route_hint:
+            hint += route_hint
+        if fb_pages:
+            fallback_pages.extend(fb_pages)
+
+        # 3. Cold single-solver (ONE solver + deterministic live verification + lightweight evidence auditor)
+        cold_res, opened_pages = self._cold_solve(
+            task_clean,
+            url_clean,
+            effective_goal,
+            key,
+            hint=hint,
+            extra_pages=fallback_pages,
+            commit_approved=commit_approved,
+            learn=learn,
+            deadline=deadline,
+            cache=cache,
+            meter=meter,
+            started=started,
+            notes=notes,
+        )
+        if cold_res is not None:
+            self._record(site_host or (cold_res.metadata.get("primary_site") or ""), cold_res)
+            return cold_res
+
+        # 4. Automatic fallback to stock Browser Use (when Compass is unsure)
+        if not fallback:
+            res = CompassResult(
+                status="unsure",
+                answer=None,
+                source="unsure",
+                reason=notes.get("cold_failure") or "compass unsure",
+                elapsed_s=time.monotonic() - started,
+                model_calls=meter.calls,
+                usd=meter.usd,
+                metadata=notes,
+            )
+            self._record(site_host, res)
+            return res
+
+        bu_left = max(20.0, deadline - time.monotonic())
+        notes["fallback_triggered"] = True
+        if fallback_runner is not None:
+            fb = fallback_runner(task_clean, url_clean, timeout_s=bu_left)
+        else:
+            fb = run_browser_use_sync(
+                task_clean,
+                url_clean,
+                model=self.model,
+                effort=self.effort,
+                api_key=self.api_key,
+                ledger=self.ledger,
+                timeout_s=bu_left,
+                headless=self.headless,
+                tag="compass_fallback",
+            )
+        meter.add(calls=fb.model_calls, usd=fb.usd)
+        notes["fallback_s"] = round(fb.elapsed_s, 3)
+        notes["fallback_steps"] = fb.steps
+        if fb.error:
+            notes["fallback_error"] = fb.error[:300]
+
+        if not fb.ok or not fb.answer:
+            res = CompassResult(
+                status="unsure",
+                answer=None,
+                source="unsure",
+                reason=fb.error or notes.get("cold_failure") or "fallback did not produce an answer",
+                elapsed_s=time.monotonic() - started,
+                model_calls=meter.calls,
+                usd=meter.usd,
+                metadata=notes,
+            )
+            self._record(site_host, res)
+            return res
+
+        # 5. Learn from successful Browser Use fallback run!
+        learned_skill_id: str | None = None
+        if learn and (deadline - time.monotonic()) > 12.0:
+            learned_skill_id = self._learn_from_fallback(
+                task_clean,
+                url_clean,
+                effective_goal,
+                key,
+                fb=fb,
+                commit_approved=commit_approved,
+                deadline=min(deadline, time.monotonic() + 30.0),
+                cache=cache,
+                meter=meter,
+                notes=notes,
+            )
+
+        ev = []
+        if fb.final_url:
+            ev.append(
+                PageEvidence(
+                    url=fb.final_url,
+                    title="",
+                    status=200,
+                    opened_with="browser_use",
+                    snippet=squash(fb.answer)[:240],
+                    captured_at=time.time(),
+                )
+            )
+        res = CompassResult(
+            status="fallback",
+            answer=fb.answer,
+            source="browser_use_fallback",
+            reused=False,
+            learned=bool(learned_skill_id),
+            skill_id=learned_skill_id,
+            evidence=ev,
+            elapsed_s=time.monotonic() - started,
+            model_calls=meter.calls,
+            usd=meter.usd,
+            metadata=notes,
+        )
+        self._record(site_host, res)
+        return res
+
+    # ---- Step 2: Site skill routing & replay -------------------------------------------------------------------
+
+    def _try_site_skill(
+        self,
+        task: str,
+        start_url: str,
+        effective_goal: str,
+        key: str,
+        *,
+        commit_approved: bool,
+        deadline: float,
+        cache: dict,
+        meter: _Meter,
+        started: float,
+        notes: dict[str, Any],
+    ) -> tuple[CompassResult | None, str, list[Page]]:
+        urls = list(dict.fromkeys(([start_url] if start_url else []) + goal_urls(task)[:6]))
+        sites = {registrable(urlsplit(u).hostname or "") for u in urls if u}
+        candidates = self.store.candidates(task, sites, start_url=start_url, most=8)
+        if not candidates:
+            return None, "", []
+
+        # Prefetch start/entry URLs concurrently with the 1-call router
+        prefetch_urls = list(urls)
+        if not prefetch_urls:
+            prefetch_urls = list(candidates[0].get("urls") or [])[:2]
+        prefetch_web: Web | None = None
+        prefetch_threads: list[threading.Thread] = []
+        if prefetch_urls:
+            top_browser = set(candidates[0].get("needs_browser") or ())
+            top_wait = candidates[0].get("wait_for") or {}
+            prefetch_web = Web(
+                effective_goal,
+                commit_approved=commit_approved,
+                deadline=deadline,
+                cache=cache,
+                needs_browser=top_browser,
+                read_only=True,
+            )
+            for u in prefetch_urls[:4]:
+                t = threading.Thread(
+                    target=_quiet,
+                    args=(prefetch_web.get, u, u in top_browser, top_wait.get(u, "")),
+                    daemon=True,
+                )
+                t.start()
+                prefetch_threads.append(t)
+
+        # Single strict-schema router call
+        raw_decision = None
+        try:
+            reply = self._call_llm(
+                meter,
+                system=ROUTE_SYSTEM,
+                messages=[{"role": "user", "content": _build_route_prompt(task, start_url, candidates)}],
+                max_out=450,
+                effort=self.route_effort,
+                tag="compass_route",
+                deadline=deadline,
+                json_schema=ROUTE_SCHEMA,
+                schema_name="route_decision",
+            )
+            raw_decision = reply.get("json")
+            if raw_decision is None and reply.get("text"):
+                raw_decision = json.loads(reply["text"])
+        except BudgetExceeded:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            notes["route_error"] = f"{type(exc).__name__}: {exc}"[:200]
+            raw_decision = None
+
+        skill, filled, key_map, fmt_rules, select_keys, unwrap_key, reason = _parse_route_decision(raw_decision, candidates)
+        notes["route"] = {
+            "candidates": len(candidates),
+            "decision": (raw_decision or {}).get("decision") if isinstance(raw_decision, dict) else "error",
+            "skill_id": skill["skill_id"] if skill else "",
+            "reason": reason,
+        }
+        if skill is None:
+            fb_pages = list(prefetch_web.opened) if prefetch_web is not None else []
+            return None, "", fb_pages
+
+        is_sibling = params_differ(filled, skill.get("example_params"))
+        replay = self._execute_skill(
+            effective_goal,
+            skill,
+            params=filled if skill.get("has_params") else None,
+            prefetch_urls=[] if is_sibling else (skill.get("urls") or []),
+            commit_approved=commit_approved,
+            deadline=deadline,
+            cache=cache,
+        )
+        notes["skill_replay_s"] = round(replay.seconds, 3)
+        if not replay.has_value or replay.error:
+            self.store.mark_skill_failure(skill["skill_id"])
+            notes["skill_replay_error"] = (replay.error or "no value")[:240]
+            fb_pages = _unique_pages([*(prefetch_web.opened if prefetch_web else []), *replay.pages])
+            hint = (
+                f"\n\nA saved site skill ({skill['skill_id']}) matched this task with params={json.dumps(filled)} "
+                f"but failed during live replay ({notes['skill_replay_error']}). "
+                f"Fix and generalize it cleanly:\n```python\n{skill['program'][:3500]}\n```"
+            )
+            return None, hint, fb_pages
+
+        projected = _apply_output_projection(
+            plain(replay.value),
+            key_map=key_map,
+            format_rules=fmt_rules,
+            select_keys=select_keys,
+            unwrap_key=unwrap_key,
+        )
+        ok, reject, ev = verify_live_answer(
+            projected,
+            replay.pages,
+            code=skill["program"],
+            task=effective_goal,
+            skill=skill,
+            filled_params=filled,
+            key_map=key_map,
+            select_keys=select_keys,
+            unwrap_key=unwrap_key,
+        )
+        if not ok:
+            self.store.mark_skill_failure(skill["skill_id"])
+            notes["skill_replay_reject"] = reject
+            fb_pages = _unique_pages([*(prefetch_web.opened if prefetch_web else []), *replay.pages])
+            hint = (
+                f"\n\nA saved site skill ({skill['skill_id']}) returned an unverified result ({reject}) "
+                f"for params={json.dumps(filled)}. Fix and generalize it:\n```python\n{skill['program'][:3500]}\n```"
+            )
+            return None, hint, fb_pages
+
+        # Verified live replay! Save exact pointer (NO answer) & return.
+        self.store.mark_skill_used(skill["skill_id"])
+        live_pages = [p for p in replay.pages if p.status < 400]
+        self.store.save_pointer(
+            key,
+            skill_id=skill["skill_id"],
+            params=filled,
+            key_map=key_map,
+            format_rules=fmt_rules,
+            select_keys=select_keys,
+            unwrap_key=unwrap_key,
+            urls=list(dict.fromkeys(([start_url] if start_url else []) + [p.asked for p in live_pages[:4]])),
+            wait_for={p.asked: p.wait_for for p in live_pages if p.wait_for},
+            needs_browser=sorted({p.asked for p in live_pages if p.rendered}),
+            sites=skill.get("sites") or [],
+        )
+        notes["primary_site"] = skill["primary_site"]
+        notes["filled_params"] = filled
+        final_ans = _unwrap_single_answer(projected, task=task)
+        return (
+            CompassResult(
+                status="verified",
+                answer=final_ans,
+                source="sibling_replay" if is_sibling else "reworded_replay",
+                reused=True,
+                skill_id=skill["skill_id"],
+                evidence=ev,
+                elapsed_s=time.monotonic() - started,
+                model_calls=meter.calls,
+                usd=meter.usd,
+                metadata=notes,
+            ),
+            "",
+            [],
+        )
+
+    def _execute_skill(
+        self,
+        effective_goal: str,
+        skill: dict[str, Any],
+        *,
+        params: dict[str, Any] | None,
+        prefetch_urls: list[str],
+        commit_approved: bool,
+        deadline: float,
+        cache: dict,
+    ) -> progrun.Run:
+        web = Web(
+            effective_goal,
+            commit_approved=commit_approved,
+            deadline=deadline,
+            cache=cache,
+            needs_browser=skill.get("needs_browser") or (),
+            read_only=False,
+        )
+        wait_map = skill.get("wait_for") or {}
+        for u in prefetch_urls[:4]:
+            threading.Thread(target=_quiet, args=(web.get, u, False, wait_map.get(u, "")), daemon=True).start()
+        run = progrun.run(
+            skill["program"],
+            web,
+            timeout_s=min(45.0, max(2.0, deadline - time.monotonic())),
+            params=params,
+        )
+        run.pages = list(web.opened)
+        threading.Thread(target=web.close, daemon=True).start()
+        return run
+
+    # ---- Step 3: Single cold solver + lightweight evidence auditor ---------------------------------------------
+
+    def _first_look(self, effective_goal: str, urls: list[str], commit_approved: bool, deadline: float, cache: dict) -> list[Page]:
+        if not urls:
+            return []
+        web = Web(effective_goal, commit_approved=commit_approved, deadline=deadline, cache=cache, read_only=True)
+        threads = [threading.Thread(target=_quiet, args=(web.get, u), daemon=True) for u in urls[:6]]
+        for t in threads:
+            t.start()
+        end = min(deadline, time.monotonic() + 20.0)
+        for t in threads:
+            t.join(timeout=max(0.1, end - time.monotonic()))
+        order = {u: i for i, u in enumerate(urls)}
+        return sorted(web.opened, key=lambda p: order.get(p.asked, 99))
+
+    def _audit_cold_answer(
+        self,
+        task: str,
+        start_url: str,
+        code: str,
+        answer: Any,
+        evidences: list[PageEvidence],
+        deadline: float,
+        meter: _Meter,
+    ) -> tuple[bool, str]:
+        ev_text = "\n".join(
+            f"- {e.url} (title: {e.title!r}, status: {e.status}): {e.snippet}"
+            for e in evidences[:5]
+        )
+        prompt = (
+            f"Task:\n{task}\n\n"
+            f"Start URL: {start_url}\n\n"
+            f"Extraction code:\n```python\n{code[:3000]}\n```\n\n"
+            f"Returned answer:\n{json.dumps(answer, ensure_ascii=False)[:1000]}\n\n"
+            f"Live page evidence:\n{ev_text}"
+        )
+        try:
+            reply = self._call_llm(
+                meter,
+                system=AUDIT_SYSTEM,
+                messages=[{"role": "user", "content": prompt}],
+                max_out=250,
+                effort=self.audit_effort,
+                tag="compass_audit",
+                deadline=deadline,
+                json_schema=AUDIT_SCHEMA,
+                schema_name="audit_verdict",
+            )
+            parsed = reply.get("json") or (json.loads(reply["text"]) if reply.get("text") else {})
+            if isinstance(parsed, dict) and str(parsed.get("verdict") or "").lower() == "pass":
+                return True, str(parsed.get("reason") or "")
+            return False, str((parsed or {}).get("reason") or "auditor marked unsure")
+        except BudgetExceeded:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            return False, f"audit error: {type(exc).__name__}"
+
+    def _cold_solve(
+        self,
+        task: str,
+        start_url: str,
+        effective_goal: str,
+        key: str,
+        *,
+        hint: str,
+        extra_pages: list[Page],
+        commit_approved: bool,
+        learn: bool,
+        deadline: float,
+        cache: dict,
+        meter: _Meter,
+        started: float,
+        notes: dict[str, Any],
+    ) -> tuple[CompassResult | None, list[Page]]:
+        urls = list(dict.fromkeys(([start_url] if start_url else []) + goal_urls(task)[:6]))
+        first = _unique_pages([*self._first_look(effective_goal, urls, commit_approved, deadline, cache), *extra_pages])
+        sites = {registrable(urlsplit(p.url).hostname or "") for p in first if p.url}
+        if start_url:
+            s = registrable(urlsplit(start_url).hostname or "")
+            if s:
+                sites.add(s)
+
+        if not hint and sites:
+            for prev in self.store.for_sites(sites, most=2):
+                hint += (
+                    f"\n\nReference skill previously verified on this site ({prev['summary'][:120]}):\n"
+                    f"```python\n{prev['program'][:2500]}\n```"
+                )
+
+        room = max(5000, 32000 // max(1, len(first)))
+        opening = (
+            f"Task:\n{task}\n\n"
+            f"Start URL: {start_url or '(see task)'}\n\n"
+            f"Pages already opened:\n"
+            + ("\n\n".join(digest(p, effective_goal, room) for p in first) or "(none opened yet)")
+            + hint
+        )
+        messages: list[dict[str, str]] = [{"role": "user", "content": opening}]
+        opened_all = list(first)
+        audit_repairs = 0
+
+        for turn in range(1, self.max_turns + 1):
+            if deadline - time.monotonic() < 8.0:
+                notes["cold_failure"] = "out of time"
+                return None, opened_all
+            try:
+                reply = self._call_llm(
+                    meter,
+                    system=SOLVER_SYSTEM,
+                    messages=messages,
+                    max_out=8000,
+                    effort=self.effort,
+                    tag="compass_cold",
+                    deadline=deadline,
+                )
+            except BudgetExceeded:
+                raise
+            except Exception as exc:  # noqa: BLE001
+                notes["cold_failure"] = f"{type(exc).__name__}: {exc}"[:240]
+                return None, opened_all
+
+            text = str(reply.get("text") or "")
+            block = re.search(r"```(?:python|py)?\s*\n(.*?)```", text, re.S)
+            if not block:
+                stop = re.search(r"\b(APPROVAL_REQUIRED|CANNOT_ANSWER):.*", text, re.S)
+                if stop:
+                    msg = stop.group(0).strip()[:500]
+                    notes["cold_failure"] = msg
+                    if msg.startswith("APPROVAL_REQUIRED"):
+                        self.store.save_pointer(key, skill_id="", stop_reason=msg, sites=sorted(sites))
+                        return (
+                            CompassResult(
+                                status="approval_required",
+                                answer=None,
+                                source="approval_required",
+                                reason=msg,
+                                elapsed_s=time.monotonic() - started,
+                                model_calls=meter.calls,
+                                usd=meter.usd,
+                                metadata=notes,
+                            ),
+                            opened_all,
+                        )
+                    return None, opened_all
+                messages += [{"role": "assistant", "content": text[:1500] or "(empty)"}, {"role": "user", "content": "Reply with one ```python block."}]
+                continue
+
+            code = block.group(1)
+            web = Web(effective_goal, commit_approved=commit_approved, deadline=deadline, cache=cache, read_only=False)
+            run = progrun.run(code, web, timeout_s=min(55.0, max(2.0, deadline - time.monotonic())))
+            opened_all = _unique_pages([*opened_all, *web.opened])
+            threading.Thread(target=web.close, daemon=True).start()
+
+            said = run.printed.strip()
+            if run.error:
+                messages += [
+                    {"role": "assistant", "content": f"```python\n{code}```"},
+                    {"role": "user", "content": f"{said[:5000]}\nERROR {run.error}"},
+                ]
+                continue
+
+            if run.has_value:
+                raw_answer = plain(run.value)
+                shown = json.dumps(raw_answer, ensure_ascii=False)[:3000]
+                # Check param usage if PARAMS was declared
+                try:
+                    tree = ast.parse(code)
+                    declared_params = _safe_literal_assign(tree, ("PARAMS", "DEFAULT_PARAMS"))
+                except SyntaxError:
+                    declared_params = {}
+                if declared_params and not skill_uses_params(code, list(declared_params.keys())):
+                    messages += [
+                        {"role": "assistant", "content": f"```python\n{code}```"},
+                        {
+                            "role": "user",
+                            "content": f"{said[:2000]}\nsolve returned {shown}\nNOT ACCEPTED: PARAMS was defined but solve() did not use `params`. Use `params` inside solve() instead of hardcoding.",
+                        },
+                    ]
+                    continue
+
+                ok, why, ev = verify_live_answer(raw_answer, web.opened, code=code, task=effective_goal)
+                if not ok:
+                    messages += [
+                        {"role": "assistant", "content": f"```python\n{code}```"},
+                        {"role": "user", "content": f"{said[:2500]}\nsolve returned {shown}\nNOT ACCEPTED: {why}"},
+                    ]
+                    continue
+
+                # Lightweight single-call evidence audit on cold solve
+                audit_ok, audit_reason = self._audit_cold_answer(task, start_url, code, raw_answer, ev, deadline, meter)
+                notes["audit"] = {"ok": audit_ok, "reason": audit_reason, "turn": turn}
+                if not audit_ok:
+                    if audit_repairs < 1 and turn < self.max_turns:
+                        audit_repairs += 1
+                        messages += [
+                            {"role": "assistant", "content": f"```python\n{code}```"},
+                            {
+                                "role": "user",
+                                "content": f"{said[:2500]}\nsolve returned {shown}\nVERIFIER OBJECTION: {audit_reason}. Inspect and fix if wrong.",
+                            },
+                        ]
+                        continue
+                    notes["cold_failure"] = f"audit unsure: {audit_reason}"
+                    return None, opened_all
+
+                # Verified cold skill! Save to SQLite (NO answer stored!)
+                all_sites = sorted(
+                    sites
+                    | {registrable(urlsplit(p.url).hostname or "") for p in web.opened if p.url}
+                    | {registrable(urlsplit(u).hostname or "") for u in urls if u}
+                )
+                skill_id: str | None = None
+                if learn:
+                    skill = _extract_skill_record(code, task, start_url, raw_answer, web.opened, all_sites)
+                    self.store.save_skill(skill)
+                    skill_id = skill["skill_id"]
+                    live_pages = [p for p in web.opened if p.status < 400]
+                    self.store.save_pointer(
+                        key,
+                        skill_id=skill_id,
+                        params=skill["example_params"],
+                        urls=list(dict.fromkeys(([start_url] if start_url else []) + [p.asked for p in live_pages[:4]])),
+                        wait_for={p.asked: p.wait_for for p in live_pages if p.wait_for},
+                        needs_browser=sorted({p.asked for p in live_pages if p.rendered}),
+                        sites=all_sites,
+                    )
+                    notes["skill_has_params"] = skill["has_params"]
+                    notes["primary_site"] = skill["primary_site"]
+
+                final_ans = _unwrap_single_answer(raw_answer, task=task)
+                return (
+                    CompassResult(
+                        status="verified",
+                        answer=final_ans,
+                        source="cold_skill",
+                        reused=False,
+                        learned=bool(skill_id),
+                        skill_id=skill_id,
+                        evidence=ev,
+                        elapsed_s=time.monotonic() - started,
+                        model_calls=meter.calls,
+                        usd=meter.usd,
+                        metadata=notes,
+                    ),
+                    opened_all,
+                )
+
+            messages += [
+                {"role": "assistant", "content": f"```python\n{code}```"},
+                {"role": "user", "content": said[:8000] or "(nothing printed)"},
+            ]
+
+        notes["cold_failure"] = "cold solver ran out of turns"
+        return None, opened_all
+
+    # ---- Step 5: Learn a reusable skill from a successful Browser Use fallback run -----------------------------
+
+    def _learn_from_fallback(
+        self,
+        task: str,
+        start_url: str,
+        effective_goal: str,
+        key: str,
+        *,
+        fb: FallbackOutcome,
+        commit_approved: bool,
+        deadline: float,
+        cache: dict,
+        meter: _Meter,
+        notes: dict[str, Any],
+    ) -> str | None:
+        urls = list(dict.fromkeys(([start_url] if start_url else []) + fb.visited_urls[-3:]))
+        pages = self._first_look(effective_goal, urls, commit_approved, deadline, cache)
+        room = max(4000, 20000 // max(1, len(pages)))
+        prompt = (
+            f"Task:\n{task}\n\n"
+            f"Start URL: {start_url}\n"
+            f"Browser agent visited URLs: {json.dumps(fb.visited_urls[:6])}\n"
+            f"Browser agent final answer: {json.dumps(fb.answer, ensure_ascii=False)[:1000]}\n\n"
+            f"Live page digests:\n"
+            + ("\n\n".join(digest(p, effective_goal, room) for p in pages) or "(none)")
+        )
+        messages = [{"role": "user", "content": prompt}]
+        for _ in range(2):
+            if deadline - time.monotonic() < 6.0:
+                return None
+            try:
+                reply = self._call_llm(
+                    meter,
+                    system=LEARN_FALLBACK_SYSTEM,
+                    messages=messages,
+                    max_out=4000,
+                    effort=self.route_effort,
+                    tag="compass_learn_fallback",
+                    deadline=deadline,
+                )
+            except BudgetExceeded:
+                raise
+            except Exception:  # noqa: BLE001
+                return None
+
+            text = str(reply.get("text") or "")
+            block = re.search(r"```(?:python|py)?\s*\n(.*?)```", text, re.S)
+            if not block:
+                return None
+            code = block.group(1)
+            web = Web(effective_goal, commit_approved=commit_approved, deadline=deadline, cache=cache, read_only=False)
+            run = progrun.run(code, web, timeout_s=min(25.0, max(2.0, deadline - time.monotonic())))
+            threading.Thread(target=web.close, daemon=True).start()
+            if run.error or not run.has_value:
+                messages += [
+                    {"role": "assistant", "content": f"```python\n{code}```"},
+                    {"role": "user", "content": f"ERROR {run.error or 'solve did not return a value'}. Fix and try once more."},
+                ]
+                continue
+
+            raw_answer = plain(run.value)
+            ok, why, _ = verify_live_answer(raw_answer, web.opened, code=code, task=effective_goal)
+            if not ok or not _answers_roughly_match(raw_answer, fb.answer):
+                messages += [
+                    {"role": "assistant", "content": f"```python\n{code}```"},
+                    {"role": "user", "content": f"Synthesized answer {raw_answer!r} did not verify/match {fb.answer!r} ({why})."},
+                ]
+                continue
+
+            all_sites = sorted(
+                {registrable(urlsplit(p.url).hostname or "") for p in web.opened if p.url}
+                | ({registrable(urlsplit(start_url).hostname or "")} if start_url else set())
+            )
+            skill = _extract_skill_record(code, task, start_url, raw_answer, web.opened, all_sites)
+            self.store.save_skill(skill)
+            live_pages = [p for p in web.opened if p.status < 400]
+            self.store.save_pointer(
+                key,
+                skill_id=skill["skill_id"],
+                params=skill["example_params"],
+                urls=list(dict.fromkeys(([start_url] if start_url else []) + [p.asked for p in live_pages[:4]])),
+                wait_for={p.asked: p.wait_for for p in live_pages if p.wait_for},
+                needs_browser=sorted({p.asked for p in live_pages if p.rendered}),
+                sites=all_sites,
+            )
+            notes["learned_from_fallback"] = skill["skill_id"]
+            return skill["skill_id"]
+        return None
+
+    def _record(self, site: str, res: CompassResult) -> None:
+        self.store.record_run(
+            site=site,
+            source=res.source,
+            status=res.status,
+            reused=res.reused,
+            learned=res.learned,
+            elapsed_s=res.elapsed_s,
+            model_calls=res.model_calls,
+            usd=res.usd,
+        )
+
+    def stats(self) -> dict[str, Any]:
+        return self.store.stats()
+
+    def close(self) -> None:
+        self.store.close()
+
+
+def start() -> None:
+    """Optionally pre-warm worker processes and shared browsers."""
+    progrun.warm_up()
+    BrowserThread.warm_up()

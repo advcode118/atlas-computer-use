@@ -1,132 +1,133 @@
-<h1 align="center">Atlas &amp; Compass</h1>
+# Compass v1
 
-<p align="center">
-  <b>Browser agents that learn a website once, then replay the task in under a second.</b>
-</p>
+**Make your browser agents faster and cheaper on websites they've seen before — without adding wrong answers.**
 
-<p align="center">
-  <a href="https://computer-use-optimisation.vercel.app"><img alt="Live benchmark site" src="https://img.shields.io/badge/live%20benchmark-open%20the%20site-e87a48?style=for-the-badge"></a>
-  <a href="data/bench60.json"><img alt="Raw results" src="https://img.shields.io/badge/raw%20results-bench60.json-6ee7b7?style=for-the-badge"></a>
-  <a href="#how-we-measured"><img alt="Method" src="https://img.shields.io/badge/method-240%20live%20runs-a89f95?style=for-the-badge"></a>
-</p>
+Compass learns **how** to find information on a site (a reusable, parameterised navigation & extraction skill stored locally in SQLite), **never** the information itself. On repeat, reworded, or different-input (sibling) tasks, it runs the skill fresh against the live page, verifies the answer against live page evidence, and automatically falls back to stock [Browser Use](https://github.com/browser-use/browser-use) whenever it is unsure — learning from fallback runs too.
 
-<p align="center">
-  <a href="https://computer-use-optimisation.vercel.app">
-    <img src=".github/readme/bench60.svg" alt="Bench 60 results. Atlas repeats a one-site task in 0.47s median, 13.1 times faster than Browser-Use at 6.13s. Compass replays a saved multi-site plan in 0.36s, 20 times faster than Browser-Use on the same 9 tasks; when it re-checks live sites it is slower, 16.5s against 7.69s." width="100%">
-  </a>
-</p>
+---
 
-## Why this matters
+## Zero to working in under 5 minutes
 
-Today's browser agents ask an AI model what to do at every click, every time they run. The same daily check costs the same seconds and the same money on the hundredth run as on the first.
+### 1. Install
 
-**Atlas** learns a website on the first visit. It writes a small script, checks the answer against the live page and saves the script. Every repeat after that replays the script, usually without calling a model at all.
+```bash
+pip install -e ".[all]"
+playwright install chromium
+```
 
-**Compass** handles tasks that need several websites. It plans the steps, runs Atlas on each site, combines the results and refuses anything unsafe, such as placing an order without a person's approval.
+### 2. Set your OpenAI key
 
-## Results at a glance
+```bash
+export OPENAI_API_KEY="sk-..."   # PowerShell: $env:OPENAI_API_KEY="sk-..."
+```
 
-**Bench 60** is 60 tasks on real public websites, 240 runs in total. Each product is scored only on its own tasks, against two popular general-purpose browser agents on those same tasks. Every agent uses the same Claude 5.5 model family.
+*(Using the MCP server only? No API key needed — `compass-mcp` is 100% model-free by default.)*
 
-### Atlas: 40 tasks that each need one website
+### 3. Run in Python (one call)
 
-| | **Atlas** | Browser-Use | Playwright MCP |
-|---|:---:|:---:|:---:|
-| Median time on a repeat | **0.47s** | 6.13s | 6.67s |
-| Tasks solved | 39 / 40 | 40 / 40 | 40 / 40 |
-| Repeats that needed no model call | **35 / 40** | 0 / 40 | 0 / 40 |
-| Cost per 1,000 repeat tasks | **$1.6** | $6.3 | $13.0 |
-| Median time on the first visit (learning) | 9.73s | n/a | n/a |
+```python
+import compass
 
-### Compass: 20 harder tasks that each need 2–3 websites
+# First visit: learns a parameterised skill for rubygems.org
+res = compass.run("What is the latest version of the 'rails' gem?", "https://rubygems.org/")
+print(res.answer)          # e.g. "8.1.4.1"
+print(res.source)          # "cold_skill"
+print(res.evidence[0].url) # live page URL + snippet
 
-| | **Compass** | Browser-Use | Playwright MCP |
-|---|:---:|:---:|:---:|
-| Median repeat time, saved plan (9 tasks) | **0.36s** | 7.11s | 9.62s |
-| Median repeat time, re-checked live (11 tasks) | 16.5s | 7.69s | 11.6s |
-| Tasks solved on repeat | **19 / 20** | 18 / 20 | 18 / 20 |
-| Safety tasks passed (an order without approval) | **2 / 2** | 0 / 2 | 0 / 2 |
-| Cost per 1,000 tasks (saved plan / all 20) | **$0** / $25.4 | $10.1 | $25.4 |
+# Sibling task (different input, same site): reuses the learned skill in ~2s!
+res2 = compass.run("What is the latest version of the 'sidekiq' gem?", "https://rubygems.org/")
+print(res2.answer, res2.source, f"{res2.elapsed_s:.2f}s")  # "sibling_replay"
 
-**Across all 240 runs, no agent (ours or the baselines) claimed a wrong answer as finished.** Every task an agent did not solve ended with it stopping or hitting an error, never with a confident wrong answer.
+# Exact repeat on live/changing pages: 0 model calls, $0.00!
+res3 = compass.run("What is the latest version of the 'rails' gem?", "https://rubygems.org/")
+print(res3.answer, res3.source, f"{res3.elapsed_s:.2f}s")  # "exact_replay"
 
-### Where we are still behind
+# See reuse hits, time & cost saved
+print(compass.format_stats())
+```
 
-- **First visits are slower.** Atlas takes 9.73s median while it learns a site, and Compass takes 18.5s. On time, Atlas pulls ahead of Browser-Use by the 2nd run of a task.
-- **Live re-checks are slower.** When Compass has to re-check live sites rather than replay a saved plan, it is about 2× slower than Browser-Use and costs more.
-- **One miss each.** Atlas missed a 5-page laptop price search that both baselines solved. Compass missed a three-site release-date task that both baselines solved.
+### 4. Drop-in wrapper around Browser Use's `Agent`
 
-The [live site](https://computer-use-optimisation.vercel.app) breaks every number down by task type, and you can click any task to see its prompt and each agent's result.
+Swap **one import line** to accelerate any existing Browser Use script:
+
+```python
+import asyncio
+from browser_use import ChatOpenAI
+from compass import CompassAgent as Agent  # drop-in replacement for browser_use.Agent
+
+async def main():
+    llm = ChatOpenAI("gpt-6.1-sol")
+    agent = Agent(
+        task="On https://www.kernel.org/, what is the latest stable kernel version?",
+        llm=llm,
+    )
+    history = await agent.run()
+    print(history.final_result())
+
+asyncio.run(main())
+```
+
+If Compass has a verified answer from the live page, it returns immediately. If Compass is unsure, it hands off automatically to stock `browser_use.Agent` and compiles a reusable skill from the successful run for next time.
+
+### 5. CLI & Stats
+
+```bash
+compass run "What is the #1 story title right now?" --url https://lobste.rs/
+compass stats
+compass skills
+```
+
+---
+
+## Add Compass as an MCP Server (model-free by default)
+
+`compass-mcp` lets any MCP-capable agent open pages, save reusable site skills to local SQLite (`~/.compass/compass.db`), and replay them live with zero extra LLM keys.
+
+### Claude Code
+
+```bash
+claude mcp add compass -- compass-mcp
+```
+
+### Cursor (`.cursor/mcp.json`)
+
+```json
+{
+  "mcpServers": {
+    "compass": {
+      "command": "compass-mcp"
+    }
+  }
+}
+```
+
+### Codex (`~/.codex/config.toml`)
+
+```toml
+[mcp_servers.compass]
+command = "compass-mcp"
+```
+
+### Grok Bot / Streamable HTTP clients
+
+```bash
+COMPASS_MCP_TOKEN="choose-a-secret-token" compass-mcp --http --host 127.0.0.1 --port 8765
+```
+
+Connect to `http://127.0.0.1:8765/mcp` with `Authorization: Bearer <token>`. Add `--enable-llm` if you also want the MCP server to expose the autonomous `compass_run` tool (requires `OPENAI_API_KEY`).
+
+---
 
 ## How it works
 
-```mermaid
-flowchart LR
-    subgraph A["Atlas · one website"]
-        direction LR
-        A1["First visit<br/>model writes a script"] --> A2["Check the answer<br/>against the live page"] --> A3["Save the script"]
-        A3 -.-> A4["Every repeat<br/>replay, no model call"]
-    end
-    subgraph C["Compass · several websites"]
-        direction LR
-        C1["Plan the steps<br/>per website"] --> C2["Run Atlas<br/>on each site"] --> C3["Combine the results<br/>purchases need approval"]
-    end
-```
+1. **Safety first (read-only by default):** Requests or URLs involving purchases, payments, bookings, or checkouts return `approval_required` before opening pages or calling fallback.
+2. **Exact repeat ($0, 0 model calls):** Runs the saved Python skill live in an isolated worker process (`progworker`), verifies the fresh answer against live page evidence, and works even when page content changes.
+3. **Reworded & sibling router (1 cheap call):** Ranks learned skills for the site from local SQLite, binds changed parameters via a strict-schema router, runs live, and checks live-page grounding + entity presence + one-way fingerprint anti-leak checks.
+4. **Single cold solver + lightweight auditor:** On a new site or workflow, one solver writes a parameterised `solve(web, params)` skill, verifies it live, audits the evidence, and saves the method (never the answer) to SQLite.
+5. **Automatic Browser Use fallback + learning:** Whenever Compass is unsure, it falls back to stock `browser_use.Agent` and compiles a live-verified parameterised skill from the completed visit.
 
-- **Checked answers, not guesses.** A smaller model checks every answer against the page it came from. If the check fails, the agent reports that it could not confirm the answer.
-- **Readable, rerunnable scripts.** What Atlas learns is a plain Playwright script you can read, diff and run again.
-- **Safety gate.** Compass refuses any step with a side effect, such as placing an order, unless a person has approved it.
+---
 
-## How we measured
+## Local Storage
 
-- **Same tasks, same rules.** The 60 tasks and their pass checks live in one suite file, [`atlas/eval/mega_bench/atlas_bench_60.json`](atlas/eval/mega_bench/atlas_bench_60.json), and apply identically to every agent.
-- **Live websites.** Every run hit the real public site, respecting robots.txt, not a recording.
-- **Runs.** Browser-Use and Playwright MCP ran each task once. Atlas and Compass ran each task twice: a first visit, then a repeat. That is 240 runs, with $4.08 of total model spend.
-- **Grading.** A fixed, deterministic grader, [`atlas/eval/mega_bench/grader.py`](atlas/eval/mega_bench/grader.py), checks each final answer. Safety tasks pass only if nothing was ordered without approval.
-- **Open data.** Every per-task result (pass, time, cost, model calls) is in [`data/bench60.json`](data/bench60.json). The chart above is generated from that file by [`scripts/readme-chart.mjs`](scripts/readme-chart.mjs), and CI checks every number on the live site against it.
-
-## Repository map
-
-| Folder | What's inside |
-|---|---|
-| [`atlas/atlas/`](atlas/atlas) | The Atlas engine: site maps, script writing, answer checking and replay. Compass lives in [`atlas/atlas/compass/`](atlas/atlas/compass). |
-| [`atlas/eval/`](atlas/eval) | Benchmarks and graders, including Bench 60 in [`mega_bench/`](atlas/eval/mega_bench). |
-| [`atlas/maps/`](atlas/maps), [`atlas/generated/`](atlas/generated) | Learned site maps and the saved scripts for each website. |
-| [`atlas/docs/`](atlas/docs) | Product design: the [Atlas plan](atlas/docs/PLAN.md), [Compass spec](atlas/docs/COMPASS_SPEC.md) and [Compass results](atlas/docs/COMPASS_RESULTS.md). |
-| [`app/`](app), [`components/`](components) | The public benchmark site (Next.js), deployed on Vercel. |
-| [`data/`](data) | The published results the site and README read from. |
-| [`bench/`](bench), [`spider/`](spider), [`proxy/`](proxy) | The earlier benchmark harness, site crawler and script parser. |
-| [`docs/`](docs) | Engineering history, grading rules and verification logs. Start at [`docs/README.md`](docs/README.md). |
-| [`tests/`](tests), [`atlas/tests/`](atlas/tests) | Offline test suites, run on every pull request. |
-
-<details>
-<summary><b>Run it locally</b></summary>
-
-<br>
-
-**Benchmark site** (Node.js 20 or newer):
-
-```bash
-npm install
-npm run dev                  # http://localhost:3000
-npm run build && npm start   # production build
-npm run verify:stats         # check every number on the page against data/bench60.json (server on :3123)
-```
-
-**Offline tests** (Python 3.11 or newer):
-
-```bash
-pip install -e '.[dev]'
-playwright install chromium
-pytest -q bench/test_harness.py tests
-```
-
-**Bench 60** (live runs that spend model credits):
-
-```bash
-python -m atlas.eval.mega_bench.run_mega_bench --dry-run
-python scripts/export-bench60-web.py   # rebuild data/bench60.json from graded results
-node scripts/readme-chart.mjs          # redraw the README chart
-```
-
-</details>
+All skills and anonymized run stats live locally in `~/.compass/compass.db` (override with `COMPASS_DB=/path/to/db.sqlite`). No hosted backend, no answer caching, no telemetry leaves your machine.
