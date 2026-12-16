@@ -62,9 +62,31 @@ def percentile(values: list[float], pct: float) -> float:
     return float(xs[f] + (xs[c] - xs[f]) * (k - f))
 
 
+def _is_external_block(reason: str) -> bool:
+    low = (reason or "").lower()
+    return any(
+        tok in low
+        for tok in (
+            "captcha",
+            "verify you are human",
+            "just a moment",
+            "cf-chl",
+            "cloudflare",
+            "http 403",
+            "403 forbidden",
+            "http 429",
+            "too many requests",
+            "rate limit",
+            "access denied",
+        )
+    )
+
+
 def summarize_rows(rows: list[dict[str, Any]], *, arm: str) -> dict[str, Any]:
     """Compute honest benchmark metrics including ALL wall time/cost across failed attempts, fallback & learning."""
-    sub = [r for r in rows if r["arm"] == arm]
+    sub_all = [r for r in rows if r["arm"] == arm]
+    blocked = [r for r in sub_all if r["grade"] in ("oracle_error", "blocked_external")]
+    sub = [r for r in sub_all if r["grade"] not in ("oracle_error", "blocked_external")]
     n = len(sub)
     correct = [r for r in sub if r["grade"] == "correct"]
     wrong = [r for r in sub if r["grade"] == "wrong"]
@@ -90,6 +112,8 @@ def summarize_rows(rows: list[dict[str, Any]], *, arm: str) -> dict[str, Any]:
 
     return {
         "n": n,
+        "total_attempted": len(sub_all),
+        "blocked_external": len(blocked),
         "correct": n_correct,
         "wrong": len(wrong),
         "unsure": len(unsure),
@@ -162,6 +186,8 @@ def _run_site_replicate(
                             if truth.get("oracle_error")
                             else grade_answer(res.answer, truth, status=res.status)
                         )
+                        if grade == "unsure" and _is_external_block(res.reason or ""):
+                            grade = "blocked_external"
                         row = {
                             "replicate": replicate,
                             "task_id": task["id"],
@@ -203,6 +229,8 @@ def _run_site_replicate(
                             if truth.get("oracle_error")
                             else grade_answer(bu.answer, truth, status=status)
                         )
+                        if grade == "unsure" and _is_external_block(bu.error or ""):
+                            grade = "blocked_external"
                         row = {
                             "replicate": replicate,
                             "task_id": task["id"],

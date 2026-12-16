@@ -328,7 +328,6 @@ def _extract_skill_record(
 def _build_route_prompt(task: str, start_url: str, candidates: list[dict[str, Any]]) -> str:
     items = []
     for sk in candidates:
-        code_lines = [ln for ln in (sk.get("program") or "").splitlines() if ln.strip()][:24]
         items.append({
             "skill_id": sk["skill_id"],
             "sites": sk.get("sites") or [],
@@ -339,12 +338,11 @@ def _build_route_prompt(task: str, start_url: str, candidates: list[dict[str, An
             "example_params": sk.get("example_params") or {},
             "output_keys": sk.get("output_keys") or [],
             "output_types": sk.get("output_types") or {},
-            "code_preview": "\n".join(code_lines)[:1200],
         })
     return (
         f"New task:\n{task}\n\n"
         f"Start URL: {start_url or '(none)'}\n\n"
-        f"Saved skills for this site:\n{json.dumps(items, ensure_ascii=False, indent=1)}"
+        f"Saved skills for this site:\n{json.dumps(items, ensure_ascii=False)}"
     )
 
 

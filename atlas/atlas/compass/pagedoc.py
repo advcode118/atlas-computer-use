@@ -6,16 +6,93 @@ import io
 import json
 import re
 import threading
+from html.parser import HTMLParser
 from urllib.parse import urljoin
 
 import lxml.html
 from bs4 import BeautifulSoup
 
 _SKIP = {"script", "style", "noscript", "template", "svg", "head", "iframe", "object"}
+
+
+class _NoscriptSpans(HTMLParser):
+    """Locate ``<noscript>`` elements the way a browser with scripting on does: raw text until ``</noscript>``."""
+
+    def __init__(self):
+        try:
+            super().__init__(convert_charrefs=False, scripting=False)
+        except TypeError:
+            super().__init__(convert_charrefs=False)
+        self.spans: list[tuple[int, int]] = []
+        self._at: int | None = None
+
+    def _raw_noscript(self) -> None:
+        try:
+            self.set_cdata_mode("noscript", escapable=False)
+        except TypeError:
+            self.set_cdata_mode("noscript")
+
+    def parse_starttag(self, i):
+        k = super().parse_starttag(i)
+        if k < 0 or self.lasttag != "noscript" or self._at is not None:
+            return k
+        if self.rawdata[i:k].rstrip().endswith("/>"):
+            return k
+        if self.cdata_elem != "noscript":
+            self._raw_noscript()
+        self._at = i
+        return k
+
+    def parse_endtag(self, i):
+        closing = self.cdata_elem == "noscript" and self._at is not None
+        k = super().parse_endtag(i)
+        if closing and k >= 0:
+            self.spans.append((self._at, k))
+            self._at = None
+        return k
+
+
+def _html_without_noscript(html: str) -> str:
+    """Remove ``<noscript>`` before lxml sees it.
+
+    lxml parses the inside as markup. An unclosed ``div``, ``table``, ``script``,
+    ``style`` or comment there swallows the following body into the noscript
+    element, and ``_text_of`` then skips that visible text with the element.
+    Scripting-on HTML treats the element as raw text up to the next ``</noscript>``,
+    so the body after it stays in the document. Text that exists only inside the
+    element stays out of ``Page.text``.
+    """
+    if "noscript" not in html.lower():
+        return html
+    parser = _NoscriptSpans()
+    try:
+        parser.feed(html)
+        parser.close()
+    except Exception:
+        return html
+    spans = list(parser.spans)
+    if parser._at is not None:
+        spans.append((parser._at, len(html)))
+    if not spans:
+        return html
+    parts: list[str] = []
+    cursor = 0
+    for start, end in spans:
+        if start < cursor or end < start or end > len(html):
+            return html
+        parts.append(html[cursor:start])
+        cursor = end
+    parts.append(html[cursor:])
+    return "".join(parts)
+
+
 _BLOCK = {"address", "article", "aside", "blockquote", "br", "caption", "dd", "details", "dialog", "div", "dl", "dt",
           "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr",
           "li", "main", "nav", "ol", "option", "p", "section", "summary", "table", "tbody", "tfoot", "thead", "tr",
           "ul"}
+# Table structure inside a cell is part of that cell. Emitting it as its own rows would add a column and slide the
+# following outer cell under the wrong header.
+_NESTED_TABLE = {"caption", "table", "tbody", "tfoot", "thead", "tr"}
 
 
 class PageError(RuntimeError):
@@ -33,24 +110,27 @@ def squash(text: str) -> str:
 def _text_of(root, tables: bool = True) -> str:
     out: list[str] = []
 
-    def walk(node, pre: bool) -> None:
+    def walk(node, pre: bool, in_cell: bool = False) -> None:
         tag = node.tag if isinstance(node.tag, str) else None
         if tag is None or tag in _SKIP:
             return
         style = (node.get("style") or "").replace(" ", "").lower()
-        if node.get("hidden") is not None or "display:none" in style:
+        aria_hidden = (node.get("aria-hidden") or "").strip().lower() == "true"
+        if node.get("hidden") is not None or "display:none" in style or aria_hidden:
             return
-        block = tag in _BLOCK
+        nested = tables and in_cell and tag in _NESTED_TABLE
+        block = tag in _BLOCK and not nested
         pre = pre or tag in ("pre", "textarea")
         if block:
             out.append("\n")
         if node.text:
             out.append(node.text if pre else re.sub(r"\s+", " ", node.text))
+        deeper = in_cell or tag in ("td", "th")
         for child in node:
-            walk(child, pre)
+            walk(child, pre, deeper)
             if child.tail:
                 out.append(child.tail if pre else re.sub(r"\s+", " ", child.tail))
-        if tables and tag in ("td", "th"):
+        if tables and tag in ("td", "th") and not in_cell:
             out.append(" | ")
         if block:
             out.append("\n")
@@ -61,6 +141,58 @@ def _text_of(root, tables: bool = True) -> str:
     return "\n".join(line for line in lines if line.strip(" |"))
 
 
+def _concealed(node) -> bool:
+    """Same elements ``_text_of`` walks past: skipped tags, ``hidden`` and ``display:none``."""
+    tag = node.tag if isinstance(node.tag, str) else None
+    if tag is None or tag in _SKIP:
+        return True
+    style = (node.get("style") or "").replace(" ", "").lower()
+    return node.get("hidden") is not None or "display:none" in style
+
+
+def _controls_drops_textarea(node, root, flat: str) -> bool:
+    """True when ``controls()`` will not print this textarea's text.
+
+    That list uses aria-label, placeholder, or title, then a ``label for`` this id, and only then the
+    textarea's own text, cut at 60 characters. A control inside ``footer`` is left out of the list.
+    """
+    if any(getattr(ancestor, "tag", None) == "footer" for ancestor in node.iterancestors()):
+        return True
+    chosen = node.get("aria-label") or node.get("placeholder") or node.get("title") or ""
+    if not chosen and node.get("id"):
+        wanted = node.get("id")
+        named = next((lab for lab in root.iter("label") if lab.get("for") == wanted), None)
+        if named is not None:
+            chosen = "".join(named.itertext())
+    shown = squash(chosen or flat)[:60]
+    return flat[:60] not in shown
+
+
+def _with_textarea_text(visible: str, root) -> str:
+    """Add textarea text that neither the visible string nor the control list kept.
+
+    A browser's ``innerText`` leaves a textarea's text content out. A label or placeholder then keeps that
+    same text out of the control list, so a rendered page can lose it entirely. Text already in either place,
+    and text inside a hidden or skipped element, stays as it was.
+    """
+    body = next(iter(root.iter("body")), root)
+    folded = squash(visible)
+    extra: list[str] = []
+    for node in body.iter("textarea"):
+        if _concealed(node) or any(_concealed(ancestor) for ancestor in node.iterancestors()):
+            continue
+        piece = _text_of(node, tables=False).strip()
+        flat = squash(piece)
+        if not flat or flat in folded or not _controls_drops_textarea(node, root, flat):
+            continue
+        extra.append(piece)
+        folded = f"{folded} {flat}".strip()
+    if not extra:
+        return visible
+    tail = "\n".join(extra)
+    return f"{visible.rstrip()}\n{tail}" if visible.strip() else tail
+
+
 class Table:
     """One HTML table with row and column spans filled in. ``header`` is a list, ``rows`` are lists of cell text."""
 
@@ -69,6 +201,7 @@ class Table:
         self.caption = squash(caption.text_content()) if caption is not None else ""
         grid: list[list[str]] = []
         heads: list[bool] = []
+        thead_rows: list[list[str]] = []
         carry: dict[int, tuple[int, str]] = {}
         for tr in node.iter("tr"):
             owner = next((a for a in tr.iterancestors("table")), None)
@@ -99,13 +232,28 @@ class Table:
                         carry[col] = (span - 1, value)
                     col += 1
             fill()
-            if row:
+            # A row of empty strings is not a row. An all-th row stays, so a later data row is not
+            # promoted into the header when the labels themselves are blank.
+            headerish = bool(cells) and all(c.tag == "th" for c in cells)
+            if any(row) or headerish:
                 grid.append(row)
-                heads.append(bool(cells) and all(c.tag == "th" for c in cells))
+                heads.append(headerish)
+                if headerish and tr.getparent().tag == "thead":
+                    thead_rows.append(row)
+        if not any(cell for one in grid for cell in one):
+            grid, heads = [], []
         self.grid = grid
         first = next((i for i, h in enumerate(heads) if h), 0)
         self.header = grid[first] if grid else []
-        self.rows = [r for i, r in enumerate(grid) if i != first and not (i < first) and not heads[i]]
+        if len(thead_rows) > 1 and self.header is thead_rows[0]:
+            # Skip full-width titles; keep group names and collapse repeated rowspan cells.
+            labels = [r for r in thead_rows if len(r) == 1 or len(set(r)) > 1]
+            if labels:
+                self.header = [
+                    " ".join(dict.fromkeys(r[i] for r in labels if i < len(r) and r[i]))
+                    for i in range(max(map(len, labels)))
+                ]
+        self.rows = [r for i, r in enumerate(grid) if i != first and not (i < first) and not heads[i] and any(r)]
 
     def dicts(self) -> list[dict[str, str]]:
         names: list[str] = []
@@ -148,7 +296,7 @@ class Page:
     @property
     def _root(self):
         def make():
-            raw = self.html.encode("utf-8", "replace")
+            raw = _html_without_noscript(self.html).encode("utf-8", "replace")
             if not raw.strip():
                 return lxml.html.fromstring("<html><body></body></html>")
             return lxml.html.document_fromstring(raw, parser=lxml.html.HTMLParser(encoding="utf-8", huge_tree=True))
@@ -165,7 +313,7 @@ class Page:
         if not self.is_html:
             return self.html
         if self._visible is not None:
-            return self._visible
+            return self._memo("text", lambda: _with_textarea_text(self._visible, self._root))
         return self._memo("text", lambda: _text_of(next(iter(self._root.iter("body")), self._root)))
 
     @property
