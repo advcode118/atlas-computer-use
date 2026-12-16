@@ -46,6 +46,10 @@ class BudgetExceeded(RuntimeError):
     """Raised before sending an OpenAI request when total spend + reservation would exceed cap."""
 
 
+class AuthenticationError(RuntimeError):
+    """Raised when the OpenAI API key is invalid or expired (HTTP 401/403)."""
+
+
 def resolve_openai_key(api_key: str | None = None) -> str:
     """Resolve OpenAI API key without ever printing or logging it."""
     if api_key and api_key.strip():
@@ -383,6 +387,8 @@ def responses_call(
                 if active_ledger is not None and res_token:
                     active_ledger.release(res_token)
                     res_token = ""
+                if resp.status_code in (401, 403):
+                    raise AuthenticationError(f"OpenAI HTTP {resp.status_code}: {resp.text[:400]}")
                 raise RuntimeError(f"OpenAI HTTP {resp.status_code}: {resp.text[:400]}")
 
             data = resp.json()

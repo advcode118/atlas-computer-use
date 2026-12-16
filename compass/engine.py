@@ -28,7 +28,7 @@ from atlas.compass.skills import (
     solve_accepts_params,
 )
 from compass.browser_use import FallbackOutcome, run_browser_use_sync
-from compass.spend import BudgetExceeded, SpendLedger, default_ledger, responses_call
+from compass.spend import AuthenticationError, BudgetExceeded, SpendLedger, default_ledger, responses_call
 from compass.store import CompassStore, goal_key, hash_answer
 from compass.verify import (
     PageEvidence,
@@ -842,7 +842,7 @@ class Compass:
             raw_decision = reply.get("json")
             if raw_decision is None and reply.get("text"):
                 raw_decision = json.loads(reply["text"])
-        except BudgetExceeded:
+        except (BudgetExceeded, AuthenticationError):
             raise
         except Exception as exc:  # noqa: BLE001
             notes["route_error"] = f"{type(exc).__name__}: {exc}"[:200]
@@ -1029,7 +1029,7 @@ class Compass:
             if isinstance(parsed, dict) and str(parsed.get("verdict") or "").lower() == "pass":
                 return True, str(parsed.get("reason") or "")
             return False, str((parsed or {}).get("reason") or "auditor marked unsure")
-        except BudgetExceeded:
+        except (BudgetExceeded, AuthenticationError):
             raise
         except Exception as exc:  # noqa: BLE001
             return False, f"audit error: {type(exc).__name__}"
@@ -1092,7 +1092,7 @@ class Compass:
                     tag="compass_cold",
                     deadline=deadline,
                 )
-            except BudgetExceeded:
+            except (BudgetExceeded, AuthenticationError):
                 raise
             except Exception as exc:  # noqa: BLE001
                 notes["cold_failure"] = f"{type(exc).__name__}: {exc}"[:240]
@@ -1273,7 +1273,7 @@ class Compass:
                     tag="compass_learn_fallback",
                     deadline=deadline,
                 )
-            except BudgetExceeded:
+            except (BudgetExceeded, AuthenticationError):
                 raise
             except Exception:  # noqa: BLE001
                 return None

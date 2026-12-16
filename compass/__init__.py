@@ -39,21 +39,6 @@ __all__ = [
     "stats",
 ]
 
-_DEFAULT_ENGINES: dict[tuple[str, str, str], Compass] = {}
-
-
-def _engine_for(db_path: str | os.PathLike | None, model: str, effort: str, api_key: str | None) -> Compass:
-    resolved = str(db_path) if db_path is not None else str(default_db_path())
-    key = (resolved, model, effort)
-    if api_key:
-        return Compass(db_path=resolved, model=model, effort=effort, api_key=api_key)
-    eng = _DEFAULT_ENGINES.get(key)
-    if eng is None:
-        eng = Compass(db_path=resolved, model=model, effort=effort)
-        _DEFAULT_ENGINES[key] = eng
-    return eng
-
-
 def run(
     task: str,
     start_url: str = "",
@@ -73,16 +58,18 @@ def run(
     Returns a verified answer read fresh from the live page with evidence, or falls
     back automatically to stock Browser Use (and learns a reusable skill for next time).
     """
-    eng = _engine_for(db_path, model, effort, api_key)
-    eng.headless = headless
-    return eng.run(
-        task,
-        start_url,
-        fallback=fallback,
-        learn=learn,
-        commit_approved=commit_approved,
-        max_time_s=max_time_s,
-    )
+    eng = Compass(db_path=db_path, model=model, effort=effort, api_key=api_key, headless=headless)
+    try:
+        return eng.run(
+            task,
+            start_url,
+            fallback=fallback,
+            learn=learn,
+            commit_approved=commit_approved,
+            max_time_s=max_time_s,
+        )
+    finally:
+        eng.close()
 
 
 def stats(db_path: str | os.PathLike | None = None) -> dict[str, Any]:
