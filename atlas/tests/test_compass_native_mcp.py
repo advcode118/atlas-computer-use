@@ -68,6 +68,16 @@ def controlled_site(pages_factory):
             if entry is None:
                 self.send_error(404)
                 return
+            if len(entry) == 3:
+                status_code, extra_headers, body = entry
+                self.send_response(int(status_code))
+                for hk, hv in extra_headers.items():
+                    self.send_header(hk, hv)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                if body:
+                    self.wfile.write(body.encode("utf-8") if isinstance(body, str) else body)
+                return
             body, mime = entry
             self.send_response(200)
             self.send_header("Content-Type", mime)
@@ -2242,3 +2252,1307 @@ def test_compass_first_warm_replay_rejects_nested_and_zero_hop_competitors(tmp_p
         assert v4 is not None and v4.url == base4 + "/leaf"
         assert len(v4.hop_siblings) == 4
         assert [len(sibs) for _u, sibs, _h in v4.hop_siblings] == [0, 0, 0, 1]
+
+
+def test_two_stage_discovery_24links_rivals_js_cookies_and_render_counts(tmp_path, monkeypatch):
+    """Astra two-stage discovery & competitor-resolution offline acceptance suite.
+
+    Verifies:
+      - Cookie rejection & zero transmission under concurrent requests + redirect refusal + ByteBudget.
+      - Split link ranking (archive/legacy demotion unless queried; depth-1 before depth-2).
+      - Clipped/off-canvas links rejected while below-fold scrollable links preserved.
+      - 24-link docs menu with winners at ranks 1, 7, and 16 + render-count ceiling.
+      - Opaque 2-hop hub discovery (`Home -> Section B -> Data Table`).
+      - Zero-affinity static rival (`$999` and identical `$120`), zero-affinity JS-injected table,
+        empty SPA shell, zero-hop + depth-1 rival, prefix-page newly added table, HTTP 500, 302 redirect,
+        meta-refresh, and >40-link screen budget overflow ALL fail closed (cold and warm).
+      - Reversible `two_stage_discovery=False` and unchanged `native_lookup_opt_in=False` default.
+    """
+    import concurrent.futures
+    import http.server
+    import threading
+    import httpx
+    from atlas.compass import CompassFirst
+    from atlas.compass.journeys import Link, LookupScope, classify_screened_html, rank_lookup_link
+    from atlas.compass.pagedoc import PageError
+    from atlas.compass.pageweb import (
+        ByteBudget,
+        _NoCookieAuthTransport,
+        _strict_local_client,
+        fetch_public_only,
+    )
+    import atlas.compass.verified_mcp as vmcp
+
+    # 1. Cookie isolation under concurrent requests + redirect refusal + ByteBudget + credential header refusal.
+    seen_cookie_headers: list[str | None] = []
+
+    class _CookieHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen_cookie_headers.append(self.headers.get("Cookie"))
+            if self.path == "/redir":
+                self.send_response(302)
+                self.send_header("Location", "/ok")
+                self.end_headers()
+                return
+            body = b"<html><body><p>" + (b"hello world " * 30) + b"</p></body></html>"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Set-Cookie", "sid=supersecret123; Path=/; HttpOnly")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _CookieHandler)
+    port = srv.server_address[1]
+    t_srv = threading.Thread(target=srv.serve_forever, daemon=True)
+    t_srv.start()
+    try:
+        base_ck = f"http://127.0.0.1:{port}"
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+            futs = [
+                ex.submit(fetch_public_only, f"{base_ck}/p{i}", allow_local=True, allow_redirects=False)
+                for i in range(12)
+            ]
+            for f in futs:
+                st, hdrs, body, _u, redir = f.result()
+                assert st == 200 and redir is False and "set-cookie" not in hdrs and b"hello world" in body
+        assert all(c is None for c in seen_cookie_headers), f"Cookie leaked: {seen_cookie_headers}"
+        assert len(_strict_local_client().cookies) == 0
+
+        # Redirect refused
+        st_r, _h_r, _b_r, _u_r, redir_r = fetch_public_only(f"{base_ck}/redir", allow_local=True, allow_redirects=False)
+        assert st_r == 302 and redir_r is True
+
+        # Aggregate ByteBudget fails closed cleanly
+        tiny_budget = ByteBudget(100)
+        with pytest.raises(PageError, match="Aggregate screen budget"):
+            fetch_public_only(f"{base_ck}/p0", allow_local=True, byte_budget=tiny_budget)
+
+        # Direct Cookie/Authorization header refused by transport wrapper
+        tr = _NoCookieAuthTransport(httpx.MockTransport(lambda req: httpx.Response(200)))
+        with pytest.raises(PageError, match="Disallowed credential header"):
+            tr.handle_request(httpx.Request("GET", "https://example.com/", headers={"Cookie": "a=b"}))
+        with pytest.raises(PageError, match="Disallowed credential header"):
+            tr.handle_request(httpx.Request("GET", "https://example.com/", headers={"Authorization": "Bearer x"}))
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    # 2. Split link ranking: archive/legacy demoted unless explicitly requested; scores never conflate affinity & nav.
+    r_doc = rank_lookup_link(Link("https://example.com/docs/intro", "Introduction"), field="Price", key="Product", value="Alpha")
+    r_arch = rank_lookup_link(Link("https://example.com/archive/v1.1.7/index.html", "Legacy docs"), field="Price", key="Product", value="Alpha")
+    r_arch_q = rank_lookup_link(Link("https://example.com/archive/v1.1.7/index.html", "Legacy docs"), field="Price", key="Version", value="v1.1.7")
+    assert r_doc.affinity == 0.0 and r_doc.nav_priority > 0.0 and r_doc.historical_penalty == 0
+    assert r_arch.historical_penalty == 1
+    assert r_arch_q.historical_penalty == 0
+    assert r_doc.sort_key(1, 5) < r_arch.sort_key(1, 0)
+
+    # 3. Static HTML classifier catches meta-refresh, non-HTML, invalid UTF-8, empty SPA shell, inline JS table.
+    sc_scope = LookupScope("https://example.com/docs/", exact_urls=None, allow_local=False)
+    assert not classify_screened_html(
+        "https://example.com/docs/a", status=200, headers={"content-type": "text/html"},
+        body=b"<html><head><meta http-equiv='refresh' content='0;url=/b'></head><body>hi</body></html>",
+        redirected=False, scope=sc_scope, known_urls=set(), field="Price", key="Product",
+    ).ok
+    assert not classify_screened_html(
+        "https://example.com/docs/a", status=200, headers={"content-type": "text/html; charset=utf-8"},
+        body=b"\xff\xfe\xfd", redirected=False, scope=sc_scope, known_urls=set(), field="Price", key="Product",
+    ).ok
+    assert classify_screened_html(
+        "https://example.com/docs/spa", status=200, headers={"content-type": "text/html"},
+        body=b"<html><body><div id='app'></div><script src='/app.js'></script></body></html>",
+        redirected=False, scope=sc_scope, known_urls=set(), field="Price", key="Product",
+    ).possible_dynamic_table is True
+    assert classify_screened_html(
+        "https://example.com/docs/js", status=200, headers={"content-type": "text/html"},
+        body=(b"<html><body><p>" + b"Static prose paragraph. " * 20 + b"</p>"
+              b"<script>document.body.innerHTML += '<table><tr><th>Product</th><th>Price</th></tr></table>';</script></body></html>"),
+        redirected=False, scope=sc_scope, known_urls=set(), field="Price", key="Product",
+    ).possible_dynamic_table is True
+
+    # 4. 24-link docs menu: winners at ranks 1, 7, and 16 (rank 16 is below-fold scrollable!),
+    #    plus clipped/off-canvas hidden links, archive trap, and render-count assertions!
+    rows_24 = [("Alpha Sensor", "$120", "Active"), ("Beta Relay", "$245", "Active"), ("Gamma Valve", "$390", "Active")]
+    menu_state = {
+        "winner_idx": 16,  # 1-based index among 24 visible links
+        "rows": list(rows_24),
+        "rival_mode": None,  # None | 'diff' | 'same' | 'js_inline' | 'spa' | 'http500' | 'redir' | 'meta_refresh' | 'overflow45' | 'prefix_table'
+        "opaque_2hop": False,
+    }
+
+    def render_24(path: str):
+        if path == "/nav.css":
+            return (
+                "nav a { display: block; padding: 6px 10px; } "
+                ".clipped { overflow: hidden; max-height: 0; } "
+                ".offcanvas { position: absolute; left: -9999px; } "
+                ".below-fold { margin-top: 2200px; }",
+                "text/css",
+            )
+        if path == "/styles.css":
+            return _STYLES_CSS, "text/css"
+        if path == "/docs/":
+            links_html = []
+            # Add clipped & off-canvas hidden traps (must be ignored by _links!).
+            links_html.append("<div class='clipped'><a href='/docs/hidden-clip'>Hidden Clip Catalog</a></div>")
+            links_html.append("<div class='offcanvas'><a href='/docs/hidden-off'>Offcanvas Catalog</a></div>")
+            # Add archive link early in DOM (must be demoted by historical_penalty!).
+            links_html.append("<a href='/docs/archive/v1.1.7/index.html'>Legacy Archive</a>")
+            total_links = 85 if menu_state["rival_mode"] == "overflow85" else 24
+            for i in range(1, total_links + 1):
+                cls = " class='below-fold'" if i == 16 else ""
+                links_html.append(f"<a{cls} href='/docs/page-{i}'>Topic {i}</a>")
+            if menu_state["rival_mode"] in ("diff", "same", "js_inline", "spa", "http500", "redir", "meta_refresh"):
+                links_html.append("<a href='/docs/notes'>Notes</a>")
+            prefix_tbl = _catalog_html([("Alpha Sensor", "$999", "Alt"), ("Beta Relay", "$888", "Alt")]) if menu_state["rival_mode"] == "prefix_table" else ""
+            if prefix_tbl:
+                # Inject table into /docs/ itself (prefix-page competitor!)
+                prefix_tbl = "<table><thead><tr><th>Product</th><th>Price</th></tr></thead><tbody><tr><td>Alpha Sensor</td><td>$999</td></tr><tr><td>Beta Relay</td><td>$888</td></tr></tbody></table>"
+            return (
+                "<!doctype html><html><head><meta charset='utf-8'><link rel='stylesheet' href='/nav.css'></head>"
+                f"<body><h1>Docs Home</h1>{prefix_tbl}<nav>{''.join(links_html)}</nav></body></html>",
+                "text/html",
+            )
+        if path == "/docs/hidden-clip" or path == "/docs/hidden-off":
+            return _catalog_html([("Alpha Sensor", "$777", "Trap")]), "text/html"
+        if path == "/docs/archive/v1.1.7/index.html":
+            return "<html><body><h1>Old Docs</h1><p>" + ("Archived documentation text. " * 15) + "</p></body></html>", "text/html"
+        if path == "/docs/notes":
+            rm = menu_state["rival_mode"]
+            if rm == "diff":
+                return _catalog_html([("Alpha Sensor", "$999", "Alt"), ("Beta Relay", "$888", "Alt")]), "text/html"
+            if rm == "same":
+                return _catalog_html(menu_state["rows"]), "text/html"
+            if rm == "js_inline":
+                return (
+                    "<!doctype html><html><head><link rel='stylesheet' href='/styles.css'></head>"
+                    "<body><h1>Notes</h1><p>" + ("Regular documentation content. " * 20) + "</p>"
+                    "<div id='slot'></div><script>"
+                    "document.getElementById('slot').innerHTML = "
+                    "'<table><thead><tr><th>Product</th><th>Price</th></tr></thead>"
+                    "<tbody><tr><td>Alpha Sensor</td><td>$999</td></tr><tr><td>Beta Relay</td><td>$888</td></tr></tbody></table>';"
+                    "</script></body></html>",
+                    "text/html",
+                )
+            if rm == "spa":
+                return (
+                    "<!doctype html><html><head><link rel='stylesheet' href='/styles.css'></head>"
+                    "<body><div id='root'></div><script>"
+                    "document.getElementById('root').innerHTML = "
+                    "'<table><thead><tr><th>Product</th><th>Price</th></tr></thead>"
+                    "<tbody><tr><td>Alpha Sensor</td><td>$999</td></tr><tr><td>Beta Relay</td><td>$888</td></tr></tbody></table>';"
+                    "</script></body></html>",
+                    "text/html",
+                )
+            if rm == "http500":
+                return None  # 404/non-200 fails screening closed
+            if rm == "meta_refresh":
+                return "<html><head><meta http-equiv='refresh' content='0;url=/docs/page-1'></head><body>Redirecting...</body></html>", "text/html"
+        if path == "/docs/opaque-leaf":
+            return _catalog_html(menu_state["rows"]), "text/html"
+        if path.startswith("/docs/page-"):
+            idx = int(path.rsplit("-", 1)[1])
+            if menu_state["opaque_2hop"] and idx == 2:
+                return (
+                    "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                    "<body><h1>Section 2</h1><p>" + ("Overview content for section two. " * 12) + "</p>"
+                    "<nav><a href='/docs/opaque-leaf'>Deep Details</a></nav></body></html>",
+                    "text/html",
+                )
+            if not menu_state["opaque_2hop"] and idx == menu_state["winner_idx"]:
+                return _catalog_html(menu_state["rows"]), "text/html"
+            # Benign static docs page with unrelated table + analytics script tag!
+            return (
+                "<!doctype html><html><head><meta charset='utf-8'></head><body>"
+                f"<h1>Topic {idx}</h1><p>" + ("Standard static documentation paragraph. " * 12) + "</p>"
+                "<table><thead><tr><th>Flag</th><th>Default</th></tr></thead><tbody><tr><td>--port</td><td>8080</td></tr></tbody></table>"
+                "<script>window.__analytics = 1;</script></body></html>",
+                "text/html",
+            )
+        return None
+
+    probe_calls: list[str] = []
+    orig_probe = vmcp.probe_lookup_page
+
+    def counting_probe(url, *args, **kwargs):
+        probe_calls.append(url)
+        return orig_probe(url, *args, **kwargs)
+
+    monkeypatch.setattr(vmcp, "probe_lookup_page", counting_probe)
+
+    with controlled_site(render_24) as (base24, _):
+        start24 = base24 + "/docs/"
+
+        async def run_24():
+            # Winners at ranks 1, 7, and 16 (below-fold!) all succeed cold -> reopened warm -> mutated!
+            for rank_i in (1, 7, 16):
+                menu_state["winner_idx"] = rank_i
+                menu_state["rival_mode"] = None
+                menu_state["opaque_2hop"] = False
+                menu_state["rows"] = list(rows_24)
+                sdir = tmp_path / f"rank_{rank_i}"
+                probe_calls.clear()
+                async with CompassFirst(
+                    native_lookup_opt_in=True, choose=None, browse=None,
+                    state_dir=sdir, explore_budget_s=8.0, allow_local_fixtures=True,
+                ) as c_cold:
+                    rc = await c_cold.run('What is the Price for Product = "Alpha Sensor"?', start24)
+                    assert rc.native_outcome == "verified_native_success", f"rank {rank_i} cold failed: {rc}"
+                    assert rc.answer == "$120" and rc.reused_method is False
+                    assert rc.evidence is not None and rc.evidence["url"] == f"{base24}/docs/page-{rank_i}"
+                # Render-count assertion: ONLY start_url rendered via probe_lookup_page (NOT all 24 links!).
+                assert len(probe_calls) == 1, f"Expected 1 probe_lookup_page for rank {rank_i}, got {len(probe_calls)}"
+
+                # Close & reopen -> warm reworded + mutated fresh value!
+                probe_calls.clear()
+                async with CompassFirst(
+                    native_lookup_opt_in=True, choose=None, browse=None,
+                    state_dir=sdir, explore_budget_s=8.0, allow_local_fixtures=True,
+                ) as c_warm:
+                    rw = await c_warm.run('Return the Price where Product is "Beta Relay".', start24)
+                    assert rw.native_outcome == "verified_native_success" and rw.answer == "$245"
+                    assert rw.reused_method is True and rw.reused_answer is False
+                    assert len(probe_calls) == 0, f"Warm replay should not call probe_lookup_page, got {probe_calls}"
+                    menu_state["rows"][1] = ("Beta Relay", "$299", "Active")
+                    rm = await c_warm.run('Return the Price where Product is "Beta Relay".', start24)
+                    assert rm.native_outcome == "verified_native_success" and rm.answer == "$299"
+
+                    # Adversarial warm rivals at ZERO affinity ("Notes") + prefix table + HTTP failure MUST abstain!
+                    if rank_i == 16:
+                        for mode in ("diff", "same", "js_inline", "spa", "http500", "meta_refresh", "prefix_table", "overflow85"):
+                            menu_state["rival_mode"] = mode
+                            r_adv = await c_warm.run('Return the Price where Product is "Beta Relay".', start24)
+                            assert r_adv.native_outcome == "native_attempted_abstained", (
+                                f"Warm replay MUST abstain for rival_mode={mode}, got {r_adv}"
+                            )
+                            assert r_adv.answer is None
+
+            # Cold adversarial checks (zero-affinity rival, JS-injected table, SPA shell, HTTP 404, prefix_table, >80 links)
+            menu_state["winner_idx"] = 7
+            menu_state["rows"] = list(rows_24)
+            for mode in ("diff", "same", "js_inline", "spa", "http500", "meta_refresh", "prefix_table", "overflow85"):
+                menu_state["rival_mode"] = mode
+                async with CompassFirst(
+                    native_lookup_opt_in=True, choose=None, browse=None,
+                    state_dir=tmp_path / f"cold_adv_{mode}", explore_budget_s=8.0, allow_local_fixtures=True,
+                ) as c_adv:
+                    r_adv = await c_adv.run('What is the Price for Product = "Alpha Sensor"?', start24)
+                    assert r_adv.native_outcome == "native_attempted_abstained", (
+                        f"Cold MUST abstain for rival_mode={mode}, got {r_adv}"
+                    )
+                    assert r_adv.answer is None and r_adv.evidence is None
+
+            # Opaque 2-hop hub (`Home -> Topic 2 -> Deep Details`)
+            menu_state["rival_mode"] = None
+            menu_state["opaque_2hop"] = True
+            async with CompassFirst(
+                native_lookup_opt_in=True, choose=None, browse=None,
+                state_dir=tmp_path / "opaque_2hop", explore_budget_s=8.0, allow_local_fixtures=True,
+            ) as c_2h:
+                r_2h = await c_2h.run('What is the Price for Product = "Alpha Sensor"?', start24)
+                assert r_2h.native_outcome == "verified_native_success" and r_2h.answer == "$120"
+                assert r_2h.evidence is not None and r_2h.evidence["url"] == f"{base24}/docs/opaque-leaf"
+
+        asyncio.run(run_24())
+
+    # 5. Default-off unchanged & reversible switch (`two_stage_discovery=False`).
+    assert CompassFirst().native_lookup_opt_in is False
+    from atlas.compass.private_traces import MemoryStore
+
+    vt_off = vmcp.VerifiedTools(
+        LayoutStore(str(tmp_path / "rev.sqlite"), "a" * 64),
+        PrivateTraces("a" * 64, local=MemoryStore(str(tmp_path / "rev_tr.sqlite"))),
+        urls=frozenset(),
+        learn_journeys=True,
+        native_lookup_opt_in=True,
+        organic_discovery=True,
+        autonomous_lookup=True,
+        two_stage_discovery=False,
+    )
+    assert vt_off.two_stage_discovery is False
+
+    # 6. Cold regression (Astra-confirmed value-only hub risk): a value-only hub (`schema_affinity == 0`,
+    #    `value_affinity > 0`) with broken CSS links to a conflicting $999 table while another branch verifies $120.
+    #    Include 4 benign novel hubs so `small_site_d1` is False, proving value-only rival protection itself fires!
+    def render_val_hub(path: str):
+        if path == "/nav.css":
+            return "nav a { display: inline-block; padding: 6px 10px; }", "text/css"
+        if path == "/styles.css":
+            return _STYLES_CSS, "text/css"
+        if path == "/broken-val.css":
+            return None  # 404 broken stylesheet on value-only hub!
+        if path == "/":
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                "<body><h1>Portal</h1><nav>"
+                "<a href='/alpha-sensor-info'>Alpha Sensor Info</a> "
+                "<a href='/good-hub'>Catalog Hub</a> "
+                "<a href='/b1'>Docs One</a> <a href='/b2'>Docs Two</a> "
+                "<a href='/b3'>Docs Three</a> <a href='/b4'>Docs Four</a>"
+                "</nav></body></html>",
+                "text/html",
+            )
+        if path == "/alpha-sensor-info":
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/broken-val.css'></head>"
+                "<body><h1>Alpha Sensor Info</h1><p>" + ("Detailed notes about Alpha Sensor. " * 10) + "</p>"
+                "<nav><a href='/rival-999'>Alternate Listing</a></nav></body></html>",
+                "text/html",
+            )
+        if path == "/rival-999":
+            return _catalog_html([("Alpha Sensor", "$999", "Alt")]), "text/html"
+        if path == "/good-hub":
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                "<body><h1>Catalog Hub</h1><p>" + ("Overview of available items. " * 10) + "</p>"
+                "<nav><a href='/good-leaf'>All Items</a></nav></body></html>",
+                "text/html",
+            )
+        if path == "/good-leaf":
+            return _catalog_html([("Alpha Sensor", "$120", "Active")]), "text/html"
+        if path in ("/b1", "/b2", "/b3", "/b4"):
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                f"<body><h1>{path}</h1><p>" + ("Static docs body text. " * 12) + "</p>"
+                f"<nav><a href='{path}-sub'>Subpage</a></nav></body></html>",
+                "text/html",
+            )
+        if path.endswith("-sub"):
+            return "<html><body><p>" + ("Static leaf text. " * 12) + "</p></body></html>", "text/html"
+        return None
+
+    with controlled_site(render_val_hub) as (base_vh, req_log_vh):
+        async def run_vh():
+            async with CompassFirst(
+                native_lookup_opt_in=True, choose=None, browse=None,
+                state_dir=tmp_path / "val_hub_broken_css", explore_budget_s=8.0, allow_local_fixtures=True,
+            ) as c_vh:
+                r_vh = await c_vh.run('What is the Price for Product = "Alpha Sensor"?', base_vh + "/")
+                assert "/broken-val.css" in req_log_vh
+                assert r_vh.native_outcome == "native_attempted_abstained"
+                assert r_vh.answer is None and r_vh.evidence is None
+
+        asyncio.run(run_vh())
+
+
+def test_two_stage_p11_p13_and_fork_a_monotonic_hubs(tmp_path, monkeypatch):
+    """P1-1, P1-3, and Fork A (A1-A8) offline regressions covering both cold & warm paths."""
+    from atlas.compass import CompassFirst
+    from atlas.compass import verified_mcp as vmcp
+    from atlas.compass.journeys import LookupScope, classify_screened_html
+
+    sc_scope = LookupScope("https://example.com/docs/", exact_urls=None, allow_local=False)
+
+    # --- P1-1: Standalone <table>, standalone empty <table>, standalone ARIA table, inline-split headers ---
+    for label, html_bytes in [
+        ("standalone_table", b"<table><thead><tr><th>Product</th><th>Price</th></tr></thead><tbody><tr><td>Alpha Sensor</td><td>$999</td></tr></tbody></table>"),
+        ("standalone_empty_table", b"<table></table>"),
+        ("standalone_aria_table", b"<div role='table'><div role='row'><div role='columnheader'>Product</div><div role='columnheader'>Price</div></div></div>"),
+        ("inline_split_header", b"<html><body><table><thead><tr><th>Pro<span>duct</span></th><th>Pri<b>ce</b></th></tr></thead><tbody><tr><td>Alpha Sensor</td><td>$999</td></tr></tbody></table></body></html>"),
+    ]:
+        sr = classify_screened_html(
+            "https://example.com/docs/p11",
+            status=200,
+            headers={"content-type": "text/html"},
+            body=html_bytes,
+            redirected=False,
+            scope=sc_scope,
+            known_urls=set(),
+            field="Price",
+            key="Product",
+            value="Alpha Sensor",
+        )
+        assert sr.ok is True, f"P1-1 {label}: expected ok=True, got {sr}"
+        assert sr.has_table is True, f"P1-1 {label}: expected has_table=True, got {sr}"
+        assert sr.table_candidate is True, f"P1-1 {label}: expected table_candidate=True, got {sr}"
+
+    # --- P1-1 cold & warm rival with inline-split header on zero-affinity sibling ---
+    # --- P1-3: prefix gaining matching table specifically BETWEEN cold discovery and revalidation,
+    #           AND already-screened sibling strengthening affinity during revalidation ---
+    rows_win = [("Alpha Sensor", "$120", "Active"), ("Beta Relay", "$245", "Active")]
+    rows_rival = [("Alpha Sensor", "$999", "Alt"), ("Beta Relay", "$888", "Alt")]
+    p1_state: dict[str, object] = {
+        "mode": "clean",
+        "home_hits": 0,
+    }
+
+    def render_p1(path: str):
+        if path == "/nav.css":
+            return "nav a { display: inline-block; padding: 6px 10px; }", "text/css"
+        if path == "/styles.css":
+            return _STYLES_CSS, "text/css"
+        if path == "/docs/":
+            p1_state["home_hits"] = int(p1_state["home_hits"]) + 1
+            mode = p1_state["mode"]
+            prefix_tbl = ""
+            if mode == "reval_prefix_table" and int(p1_state["home_hits"]) >= 2:
+                prefix_tbl = (
+                    "<table><thead><tr><th>Product</th><th>Price</th></tr></thead>"
+                    "<tbody><tr><td>Alpha Sensor</td><td>$999</td></tr><tr><td>Beta Relay</td><td>$888</td></tr></tbody></table>"
+                )
+            sib_link = ""
+            if mode == "inline_split_rival":
+                sib_link = "<a href='/docs/split'>Notes</a>"
+            elif mode == "reval_strengthen":
+                lbl = "Product Archive" if int(p1_state["home_hits"]) >= 2 else "Notes"
+                sib_link = f"<a href='/docs/str-hub'>{lbl}</a>"
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                f"<body><h1>Docs</h1>{prefix_tbl}<nav>"
+                f"<a href='/docs/catalog'>Catalog</a> {sib_link}"
+                "</nav></body></html>",
+                "text/html",
+            )
+        if path == "/docs/catalog":
+            return _catalog_html(rows_win), "text/html"
+        if path == "/docs/split":
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/styles.css'></head>"
+                "<body><h1>Split</h1><table><thead><tr><th>Pro<span>duct</span></th><th>Pri<b>ce</b></th></tr></thead>"
+                "<tbody><tr><td>Alpha Sensor</td><td>$999</td></tr><tr><td>Beta Relay</td><td>$888</td></tr></tbody></table></body></html>",
+                "text/html",
+            )
+        if path == "/docs/str-hub":
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                "<body><h1>Hub</h1><p>" + ("Generic static paragraph text. " * 12) + "</p>"
+                "<nav><a href='/docs/str-leaf'>Leaf</a></nav></body></html>",
+                "text/html",
+            )
+        if path == "/docs/str-leaf":
+            return _catalog_html(rows_rival), "text/html"
+        return None
+
+    with controlled_site(render_p1) as (base_p1, _):
+        start_p1 = base_p1 + "/docs/"
+
+        async def run_p1():
+            # P1-1 inline-split rival cold -> abstains
+            p1_state["mode"] = "inline_split_rival"
+            async with CompassFirst(
+                native_lookup_opt_in=True, choose=None, browse=None,
+                state_dir=tmp_path / "p11_cold", explore_budget_s=8.0, allow_local_fixtures=True,
+            ) as c1:
+                r = await c1.run('What is the Price for Product = "Alpha Sensor"?', start_p1)
+                assert r.native_outcome == "native_attempted_abstained" and r.answer is None and r.evidence is None
+
+            # P1-1 inline-split rival warm -> learn clean, then introduce inline-split rival -> abstains
+            p1_state["mode"] = "clean"
+            async with CompassFirst(
+                native_lookup_opt_in=True, choose=None, browse=None,
+                state_dir=tmp_path / "p11_warm", explore_budget_s=8.0, allow_local_fixtures=True,
+            ) as c2:
+                r_ok = await c2.run('What is the Price for Product = "Alpha Sensor"?', start_p1)
+                assert r_ok.native_outcome == "verified_native_success" and r_ok.answer == "$120"
+                p1_state["mode"] = "inline_split_rival"
+                r_w = await c2.run('Return the Price where Product is "Beta Relay".', start_p1)
+                assert r_w.native_outcome == "native_attempted_abstained" and r_w.answer is None and r_w.evidence is None
+
+            # P1-3: Prefix gains matching table specifically between initial cold discovery and revalidation -> abstains & does NOT learn!
+            p1_state["mode"] = "reval_prefix_table"
+            p1_state["home_hits"] = 0
+            sdir_p13 = tmp_path / "p13_prefix"
+            async with CompassFirst(
+                native_lookup_opt_in=True, choose=None, browse=None,
+                state_dir=sdir_p13, explore_budget_s=8.0, allow_local_fixtures=True,
+            ) as c3:
+                r3 = await c3.run('What is the Price for Product = "Alpha Sensor"?', start_p1)
+                assert r3.native_outcome == "native_attempted_abstained" and r3.answer is None and r3.evidence is None
+                assert int(p1_state["home_hits"]) >= 2
+            assert _dump_sqlite(sdir_p13 / "layouts.sqlite").strip() == ""
+
+            # P1-3 / A2 detail #3: Sibling link strengthens from `Notes` -> `Product Archive` during cold revalidation -> abstains!
+            p1_state["mode"] = "reval_strengthen"
+            p1_state["home_hits"] = 0
+            sdir_str = tmp_path / "p13_strengthen"
+            async with CompassFirst(
+                native_lookup_opt_in=True, choose=None, browse=None,
+                state_dir=sdir_str, explore_budget_s=8.0, allow_local_fixtures=True,
+            ) as c4:
+                r4 = await c4.run('What is the Price for Product = "Alpha Sensor"?', start_p1)
+                assert r4.native_outcome == "native_attempted_abstained" and r4.answer is None and r4.evidence is None
+                assert int(p1_state["home_hits"]) >= 2
+            assert _dump_sqlite(sdir_str / "layouts.sqlite").strip() == ""
+
+        asyncio.run(run_p1())
+
+    # --- Fork A (A1-A8) cold & warm monotonic hub regressions ---
+    fork_a_cfg: dict[str, object] = {
+        "mode": "clean",
+        "opaque_hubs": 0,
+        "dup_reversed": False,
+        "mandatory_hubs": 0,
+    }
+
+    def render_fork_a(path: str):
+        if path == "/nav.css":
+            return "nav a { display: inline-block; padding: 6px 10px; }", "text/css"
+        if path == "/styles.css":
+            return _STYLES_CSS, "text/css"
+        mode = fork_a_cfg["mode"]
+        if path == "/docs/":
+            links = ["<a href='/docs/catalog'>Catalog</a>"]
+            for i in range(1, int(fork_a_cfg["opaque_hubs"]) + 1):
+                links.append(f"<a href='/docs/ohub-{i}'>Section {i}</a>")
+            if mode == "a1":
+                links.append("<a href='/docs/reference'>Reference</a>")
+            elif mode == "a2":
+                links.append("<a href='/docs/alpha-info'>Alpha Sensor Info</a>")
+            elif mode == "a3":
+                links.append("<a href='/docs/prod-arch'>Product Archive</a>")
+            elif mode == "a5":
+                links.append("<a href='/docs/ref-multi'>Reference</a>")
+            elif mode == "a6":
+                if fork_a_cfg["dup_reversed"]:
+                    links.append("<a href='/docs/dup-hub'>Product Archive</a>")
+                    links.append("<a href='/docs/dup-hub'>Notes</a>")
+                else:
+                    links.append("<a href='/docs/dup-hub'>Notes</a>")
+                    links.append("<a href='/docs/dup-hub'>Product Archive</a>")
+            elif mode == "a7":
+                for i in range(1, int(fork_a_cfg["mandatory_hubs"]) + 1):
+                    links.append(f"<a href='/docs/mhub-{i}'>Product Hub {i}</a>")
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                f"<body><h1>Portal</h1><nav>{' '.join(links)}</nav></body></html>",
+                "text/html",
+            )
+        if path == "/docs/catalog":
+            return _catalog_html(rows_win), "text/html"
+        if path == "/docs/reference":
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                "<body><h1>Reference</h1><p>" + ("Reference prose. " * 15) + "</p>"
+                "<nav><a href='/docs/alt-999'>Product Catalog Alt</a></nav></body></html>",
+                "text/html",
+            )
+        if path == "/docs/ref-multi":
+            # A5: irrelevant first anchor, relevant second anchor
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                "<body><h1>Reference</h1><p>" + ("Reference prose. " * 15) + "</p>"
+                "<nav><a href='/docs/irrel-1'>Unrelated Overview</a> "
+                "<a href='/docs/alt-999'>Product Catalog Alt</a></nav></body></html>",
+                "text/html",
+            )
+        if path == "/docs/irrel-1":
+            return "<html><body><p>" + ("Unrelated leaf text. " * 15) + "</p></body></html>", "text/html"
+        if path == "/docs/alpha-info":
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                "<body><h1>Alpha Info</h1><p>" + ("Entity details prose. " * 15) + "</p>"
+                "<nav><a href='/docs/alt-999'>Details</a></nav></body></html>",
+                "text/html",
+            )
+        if path == "/docs/prod-arch":
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                "<body><h1>Archive</h1><p>" + ("Archived documentation. " * 15) + "</p>"
+                "<nav><a href='/docs/same-120'>Details</a></nav></body></html>",
+                "text/html",
+            )
+        if path == "/docs/dup-hub":
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                "<body><h1>Dup Hub</h1><p>" + ("Duplicate hub prose. " * 15) + "</p>"
+                "<nav><a href='/docs/alt-999'>Details</a></nav></body></html>",
+                "text/html",
+            )
+        if path == "/docs/alt-999":
+            return _catalog_html(rows_rival), "text/html"
+        if path == "/docs/same-120":
+            return _catalog_html(rows_win), "text/html"
+        if path.startswith("/docs/ohub-"):
+            idx = path.rsplit("-", 1)[1]
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                f"<body><h1>Section {idx}</h1><p>" + ("Benign prose paragraph. " * 15) + "</p>"
+                f"<nav><a href='/docs/oleaf-{idx}'>More {idx}</a></nav></body></html>",
+                "text/html",
+            )
+        if path.startswith("/docs/oleaf-"):
+            return "<html><body><p>" + ("Leaf prose paragraph. " * 15) + "</p></body></html>", "text/html"
+        if path.startswith("/docs/mhub-"):
+            idx = path.rsplit("-", 1)[1]
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                f"<body><h1>Product Hub {idx}</h1><p>" + ("Hub documentation text. " * 15) + "</p>"
+                f"<nav><a href='/docs/mleaf-{idx}'>Leaf {idx}</a></nav></body></html>",
+                "text/html",
+            )
+        if path.startswith("/docs/mleaf-"):
+            return "<html><body><p>" + ("Mandatory hub leaf prose. " * 15) + "</p></body></html>", "text/html"
+        return None
+
+    probe_log: list[str] = []
+    orig_probe = vmcp.probe_lookup_page
+
+    def track_probe(url, *args, **kwargs):
+        probe_log.append(url)
+        return orig_probe(url, *args, **kwargs)
+
+    monkeypatch.setattr(vmcp, "probe_lookup_page", track_probe)
+
+    with controlled_site(render_fork_a) as (base_a, _):
+        start_a = base_a + "/docs/"
+
+        async def run_fork_a():
+            # Learn a clean method once for warm competitor tests
+            fork_a_cfg.update(mode="clean", opaque_hubs=0, dup_reversed=False, mandatory_hubs=0)
+            sdir_warm = tmp_path / "fork_a_warm"
+            async with CompassFirst(
+                native_lookup_opt_in=True, choose=None, browse=None,
+                state_dir=sdir_warm, explore_budget_s=10.0, allow_local_fixtures=True,
+            ) as c_warm:
+                r0 = await c_warm.run('What is the Price for Product = "Alpha Sensor"?', start_a)
+                assert r0.native_outcome == "verified_native_success" and r0.answer == "$120"
+
+                # A1: Reference -> Product Catalog Alt -> $999 with 0, 1, 2, 3, and 20 unrelated opaque hubs (cold & warm!)
+                for n_hubs in (0, 1, 2, 3, 20):
+                    fork_a_cfg.update(mode="a1", opaque_hubs=n_hubs)
+                    async with CompassFirst(
+                        native_lookup_opt_in=True, choose=None, browse=None,
+                        state_dir=tmp_path / f"a1_cold_{n_hubs}", explore_budget_s=10.0, allow_local_fixtures=True,
+                    ) as c_cold:
+                        rc = await c_cold.run('What is the Price for Product = "Alpha Sensor"?', start_a)
+                        assert rc.native_outcome == "native_attempted_abstained", f"A1 cold n={n_hubs}: {rc}"
+                        assert rc.answer is None and rc.evidence is None
+                    rw = await c_warm.run('Return the Price where Product is "Beta Relay".', start_a)
+                    assert rw.native_outcome == "native_attempted_abstained", f"A1 warm n={n_hubs}: {rw}"
+                    assert rw.answer is None and rw.evidence is None
+
+                # A2, A3, A5, A6 (both orders): cold & warm MUST abstain
+                for label, cfg, warm_val in [
+                    ("a2", {"mode": "a2", "opaque_hubs": 4}, "Alpha Sensor"),
+                    ("a3", {"mode": "a3", "opaque_hubs": 4}, "Beta Relay"),
+                    ("a5", {"mode": "a5", "opaque_hubs": 4}, "Beta Relay"),
+                    ("a6_fwd", {"mode": "a6", "opaque_hubs": 4, "dup_reversed": False}, "Beta Relay"),
+                    ("a6_rev", {"mode": "a6", "opaque_hubs": 4, "dup_reversed": True}, "Beta Relay"),
+                ]:
+                    fork_a_cfg.update({"opaque_hubs": 0, "dup_reversed": False, "mandatory_hubs": 0, **cfg})
+                    async with CompassFirst(
+                        native_lookup_opt_in=True, choose=None, browse=None,
+                        state_dir=tmp_path / f"{label}_cold", explore_budget_s=10.0, allow_local_fixtures=True,
+                    ) as c_cold:
+                        rc = await c_cold.run('What is the Price for Product = "Alpha Sensor"?', start_a)
+                        assert rc.native_outcome == "native_attempted_abstained", f"{label} cold: {rc}"
+                        assert rc.answer is None and rc.evidence is None
+                    rw = await c_warm.run(f'Return the Price where Product is "{warm_val}".', start_a)
+                    assert rw.native_outcome == "native_attempted_abstained", f"{label} warm: {rw}"
+                    assert rw.answer is None and rw.evidence is None
+
+                # A4: 31 zero-affinity siblings with irrelevant novel children + 1 verified winner -> success, 0 unnecessary hub renders!
+                fork_a_cfg.update(mode="clean", opaque_hubs=31, mandatory_hubs=0)
+                probe_log.clear()
+                async with CompassFirst(
+                    native_lookup_opt_in=True, choose=None, browse=None,
+                    state_dir=tmp_path / "a4_cold", explore_budget_s=10.0, allow_local_fixtures=True,
+                ) as c_a4:
+                    rc = await c_a4.run('What is the Price for Product = "Alpha Sensor"?', start_a)
+                    assert rc.native_outcome == "verified_native_success" and rc.answer == "$120"
+                    assert len(probe_log) == 1, f"A4 cold should render only start_url, got {probe_log}"
+                    probe_log.clear()
+                    rw = await c_a4.run('Return the Price where Product is "Beta Relay".', start_a)
+                    assert rw.native_outcome == "verified_native_success" and rw.answer == "$245" and rw.reused_method is True
+                    assert len(probe_log) == 0, f"A4 warm should do 0 hub renders, got {probe_log}"
+
+                # A7: 7 independently mandatory hubs against cap 6 -> abstain with hub_budget_overflow (cold & warm!)
+                fork_a_cfg.update(mode="a7", opaque_hubs=0, mandatory_hubs=7)
+                probe_log.clear()
+                async with CompassFirst(
+                    native_lookup_opt_in=True, choose=None, browse=None,
+                    state_dir=tmp_path / "a7_cold", explore_budget_s=12.0, allow_local_fixtures=True,
+                ) as c_a7:
+                    rc = await c_a7.run('What is the Price for Product = "Alpha Sensor"?', start_a)
+                    assert rc.native_outcome == "native_attempted_abstained" and rc.answer is None and rc.evidence is None
+                    # 1 start_probe + at most 6 competitor hub renders
+                    assert len(probe_log) <= 7
+                probe_log.clear()
+                rw = await c_warm.run('Return the Price where Product is "Beta Relay".', start_a)
+                assert rw.native_outcome == "native_attempted_abstained" and rw.answer is None and rw.evidence is None
+                assert len(probe_log) <= 6
+
+        asyncio.run(run_fork_a())
+
+
+def test_two_stage_fork_b_shared_scripts_and_budgets(tmp_path, monkeypatch):
+    """Fork B (B1-B8) shared/page-specific script screening, B7 dynamic load blocking, and 4-verification/deadline caps."""
+    import base64
+
+    from atlas.compass import CompassFirst
+    from atlas.compass import journeys as jmod
+    from atlas.compass import verified_mcp as vmcp
+
+    rows_win = [("Alpha Sensor", "$120", "Active"), ("Beta Relay", "$245", "Active")]
+    prose_rich = "<p>" + ("Detailed product documentation prose without any static table markup. " * 12) + "</p>"
+    # B3: encoded rival HTML so JS source contains ZERO query literals ('Product', 'Price', 'Alpha Sensor', 'Beta Relay').
+    b3_html = (
+        "<table><thead><tr><th>Product</th><th>Price</th></tr></thead>"
+        "<tbody><tr><td>Alpha Sensor</td><td>$999</td></tr><tr><td>Beta Relay</td><td>$888</td></tr></tbody></table>"
+    )
+    b3_b64 = base64.b64encode(b3_html.encode("utf-8")).decode("ascii")
+
+    cfg: dict[str, object] = {
+        "mode": "clean",
+        "b8_mutated": False,
+    }
+
+    def render_b(path: str):
+        if path == "/nav.css":
+            return "nav a { display: inline-block; padding: 6px 10px; }", "text/css"
+        if path == "/styles.css":
+            return _STYLES_CSS, "text/css"
+        mode = cfg["mode"]
+
+        # Shared/page-specific script endpoints
+        if path in ("/s1.js", "/s2.js", "/s3.js"):
+            return f"window.__benign = '{path}';", "application/javascript"
+        if path == "/app.js":
+            if mode == "b1":
+                return (
+                    "if (location.pathname.endsWith('/sib')) {"
+                    "var d=document.getElementById('slot'); if(d) d.innerHTML="
+                    "'<table><thead><tr><th>Product</th><th>Price</th></tr></thead>"
+                    "<tbody><tr><td>Alpha Sensor</td><td>$999</td></tr><tr><td>Beta Relay</td><td>$888</td></tr></tbody></table>';"
+                    "}",
+                    "application/javascript",
+                )
+            if mode == "b2":
+                return (
+                    "if (location.pathname.endsWith('/sib')) {"
+                    "var d=document.getElementById('slot'); if(d) d.innerHTML="
+                    "'<table><thead><tr><th>Product</th><th>Price</th></tr></thead>"
+                    "<tbody><tr><td>Alpha Sensor</td><td>$999</td></tr><tr><td>Beta Relay</td><td>$888</td></tr></tbody></table>';"
+                    "}",
+                    "application/javascript",
+                )
+            if mode == "b3":
+                # Explicit table construction (`createElement('table')`) with ZERO literal query strings!
+                return (
+                    "if (location.pathname.endsWith('/sib')) {"
+                    "var t=document.createElement('table'); void t;"
+                    f"var d=document.getElementById('slot'); if(d) d.innerHTML=atob('{b3_b64}');"
+                    "}",
+                    "application/javascript",
+                )
+            if mode == "b5_404":
+                return None
+            if mode == "b5_redir":
+                return (302, {"Location": "/s1.js"}, "")
+            if mode == "b5_overcap":
+                return ("// " + ("x" * 2_050_000), "application/javascript")
+            if mode == "b5_timeout":
+                time.sleep(2.5)
+                return "window.__slow = 1;", "application/javascript"
+            if mode == "b8":
+                if cfg["b8_mutated"]:
+                    return (
+                        "if (location.pathname.endsWith('/sib')) {"
+                        "var d=document.getElementById('slot'); if(d) d.innerHTML="
+                        "'<table><thead><tr><th>Product</th><th>Price</th></tr></thead>"
+                        "<tbody><tr><td>Alpha Sensor</td><td>$999</td></tr><tr><td>Beta Relay</td><td>$888</td></tr></tbody></table>';"
+                        "}",
+                        "application/javascript",
+                    )
+                return "window.__b8_benign = 1;", "application/javascript"
+        if path == "/app.js?v=1":
+            return "window.__v1_benign = 1;", "application/javascript"
+        if path == "/app.js?v=2":
+            return (
+                "if (location.pathname.endsWith('/sib')) {"
+                "var d=document.getElementById('slot'); if(d) d.innerHTML="
+                "'<table><thead><tr><th>Product</th><th>Price</th></tr></thead>"
+                "<tbody><tr><td>Alpha Sensor</td><td>$999</td></tr><tr><td>Beta Relay</td><td>$888</td></tr></tbody></table>';"
+                "}",
+                "application/javascript",
+            )
+        if path == "/dyn.js":
+            return (
+                "fetch('/data.json').then(function(r){return r.json();}).catch(function(){});",
+                "application/javascript",
+            )
+        if path == "/data.json":
+            return '{"ok":true}', "application/json"
+
+        # HTML pages
+        if path == "/docs/":
+            head_scripts = ""
+            if mode in ("b2", "b3", "b5_404", "b5_redir", "b5_overcap", "b5_timeout", "b8"):
+                head_scripts = "<script src='/app.js'></script>"
+            elif mode == "b4":
+                head_scripts = "<script src='/s1.js'></script><script src='/s2.js'></script><script src='/s3.js'></script>"
+            elif mode == "b6":
+                head_scripts = "<script src='/app.js?v=1'></script>"
+            links = ["<a href='/docs/catalog'>Catalog</a>"]
+            if mode == "b4":
+                for i in range(1, 32):
+                    links.append(f"<a href='/docs/doc-{i}'>Doc {i}</a>")
+            elif mode in ("vcap_ok", "vcap_overflow"):
+                n_extra = 3 if mode == "vcap_ok" else 4
+                for i in range(1, n_extra + 1):
+                    links.append(f"<a href='/docs/nonmatch-{i}'>Empty Table {i}</a>")
+            elif mode != "clean":
+                links.append("<a href='/docs/sib'>Notes</a>")
+            return (
+                f"<!doctype html><html><head><link rel='stylesheet' href='/nav.css'>{head_scripts}</head>"
+                f"<body><h1>Docs</h1><nav>{' '.join(links)}</nav></body></html>",
+                "text/html",
+            )
+        if path == "/docs/catalog":
+            return _catalog_html(rows_win), "text/html"
+        if path == "/docs/sib":
+            if mode in ("b1", "b2", "b3", "b5_404", "b5_redir", "b5_overcap", "b5_timeout", "b8"):
+                sc = "<script src='/app.js'></script>"
+            elif mode == "b6":
+                sc = "<script src='/app.js?v=2'></script>"
+            elif mode == "b7":
+                sc = "<script src='/dyn.js'></script>"
+            else:
+                sc = ""
+            return (
+                f"<!doctype html><html><head><link rel='stylesheet' href='/styles.css'></head>"
+                f"<body><h1>Notes</h1>{prose_rich}<div id='slot'></div>{sc}</body></html>",
+                "text/html",
+            )
+        if path.startswith("/docs/doc-"):
+            idx = path.rsplit("-", 1)[1]
+            return (
+                f"<!doctype html><html><head><link rel='stylesheet' href='/nav.css'>"
+                "<script src='/s1.js'></script><script src='/s2.js'></script><script src='/s3.js'></script></head>"
+                f"<body><h1>Doc {idx}</h1>{prose_rich}</body></html>",
+                "text/html",
+            )
+        if path.startswith("/docs/nonmatch-"):
+            # Empty static <table> triggers Stage-2 native_lookup verification, which returns conclusive `no_matching_table`!
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/styles.css'></head>"
+                f"<body><h1>Other</h1>{prose_rich}<table></table></body></html>",
+                "text/html",
+            )
+        return None
+
+    stage1_script_fetches: list[str] = []
+    orig_screen_scripts = jmod.screen_shared_scripts
+
+    def counting_screen_scripts(script_urls, *args, **kwargs):
+        stage1_script_fetches.extend(script_urls)
+        return orig_screen_scripts(script_urls, *args, **kwargs)
+
+    monkeypatch.setattr(vmcp, "screen_shared_scripts", counting_screen_scripts)
+
+    with controlled_site(render_b) as (base_b, _):
+        start_b = base_b + "/docs/"
+
+        async def run_b():
+            # Learn clean method once for warm tests
+            cfg["mode"] = "clean"
+            async with CompassFirst(
+                native_lookup_opt_in=True, choose=None, browse=None,
+                state_dir=tmp_path / "b_warm", explore_budget_s=10.0, allow_local_fixtures=True,
+            ) as c_warm:
+                r0 = await c_warm.run('What is the Price for Product = "Alpha Sensor"?', start_b)
+                assert r0.native_outcome == "verified_native_success" and r0.answer == "$120"
+
+                # B1, B2, B3, B5 (404, 302, overcap, timeout), B6 (query string ?v=1 vs ?v=2), B7 (blocked /data.json):
+                # EVERY ONE MUST abstain both cold AND warm with answer=None, evidence=None!
+                for mode, budget_s in [
+                    ("b1", 10.0),
+                    ("b2", 10.0),
+                    ("b3", 10.0),
+                    ("b5_404", 10.0),
+                    ("b5_redir", 10.0),
+                    ("b5_overcap", 10.0),
+                    ("b5_timeout", 2.0),
+                    ("b6", 10.0),
+                    ("b7", 10.0),
+                ]:
+                    cfg["mode"] = mode
+                    async with CompassFirst(
+                        native_lookup_opt_in=True, choose=None, browse=None,
+                        state_dir=tmp_path / f"{mode}_cold", explore_budget_s=budget_s, allow_local_fixtures=True,
+                    ) as c_cold:
+                        rc = await c_cold.run('What is the Price for Product = "Alpha Sensor"?', start_b)
+                        assert rc.native_outcome == "native_attempted_abstained", f"{mode} cold: {rc}"
+                        assert rc.answer is None and rc.evidence is None
+                    async with CompassFirst(
+                        native_lookup_opt_in=True, choose=None, browse=None,
+                        state_dir=tmp_path / "b_warm", explore_budget_s=budget_s, allow_local_fixtures=True,
+                    ) as c_w2:
+                        rw = await c_w2.run('Return the Price where Product is "Beta Relay".', start_b)
+                        assert rw.native_outcome == "native_attempted_abstained", f"{mode} warm: {rw}"
+                        assert rw.answer is None and rw.evidence is None
+
+            # B4: 31 content-rich siblings sharing 3 benign scripts -> success cold & warm, EXACTLY 3 unique Stage-1 script fetches each!
+            cfg["mode"] = "b4"
+            stage1_script_fetches.clear()
+            async with CompassFirst(
+                native_lookup_opt_in=True, choose=None, browse=None,
+                state_dir=tmp_path / "b4_state", explore_budget_s=10.0, allow_local_fixtures=True,
+            ) as c_b4:
+                rc = await c_b4.run('What is the Price for Product = "Alpha Sensor"?', start_b)
+                assert rc.native_outcome == "verified_native_success" and rc.answer == "$120"
+                assert len(stage1_script_fetches) == 3 and len(set(stage1_script_fetches)) == 3, (
+                    f"B4 cold expected exactly 3 unique Stage-1 script fetches, got {stage1_script_fetches}"
+                )
+                stage1_script_fetches.clear()
+                rw = await c_b4.run('Return the Price where Product is "Beta Relay".', start_b)
+                assert rw.native_outcome == "verified_native_success" and rw.answer == "$245" and rw.reused_method is True
+                assert len(stage1_script_fetches) == 3 and len(set(stage1_script_fetches)) == 3, (
+                    f"B4 warm expected exactly 3 unique Stage-1 script fetches, got {stage1_script_fetches}"
+                )
+
+            # B8: Previously benign shared script mutates to rival-producing code on warm replay -> abstains (request-local freshness)!
+            cfg["mode"] = "b8"
+            cfg["b8_mutated"] = False
+            async with CompassFirst(
+                native_lookup_opt_in=True, choose=None, browse=None,
+                state_dir=tmp_path / "b8_state", explore_budget_s=10.0, allow_local_fixtures=True,
+            ) as c_b8:
+                rc = await c_b8.run('What is the Price for Product = "Alpha Sensor"?', start_b)
+                assert rc.native_outcome == "verified_native_success" and rc.answer == "$120"
+                cfg["b8_mutated"] = True
+                rw = await c_b8.run('Return the Price where Product is "Beta Relay".', start_b)
+                assert rw.native_outcome == "native_attempted_abstained", f"B8 warm must abstain after script mutation: {rw}"
+                assert rw.answer is None and rw.evidence is None
+
+            # 4-verification cap INCLUDING winner: 1 winner + 3 non-matching empty-table siblings = 4 (succeeds);
+            # 1 winner + 4 non-matching empty-table siblings = 5 (overflows cap 4 -> abstains cold & warm!).
+            cfg["mode"] = "vcap_ok"
+            async with CompassFirst(
+                native_lookup_opt_in=True, choose=None, browse=None,
+                state_dir=tmp_path / "vcap_state", explore_budget_s=12.0, allow_local_fixtures=True,
+            ) as c_vc:
+                rc_ok = await c_vc.run('What is the Price for Product = "Alpha Sensor"?', start_b)
+                assert rc_ok.native_outcome == "verified_native_success" and rc_ok.answer == "$120"
+                rw_ok = await c_vc.run('Return the Price where Product is "Beta Relay".', start_b)
+                assert rw_ok.native_outcome == "verified_native_success" and rw_ok.answer == "$245" and rw_ok.reused_method is True
+                cfg["mode"] = "vcap_overflow"
+                rw_ov = await c_vc.run('Return the Price where Product is "Beta Relay".', start_b)
+                assert rw_ov.native_outcome == "native_attempted_abstained" and rw_ov.answer is None and rw_ov.evidence is None
+            async with CompassFirst(
+                native_lookup_opt_in=True, choose=None, browse=None,
+                state_dir=tmp_path / "vcap_ov_cold", explore_budget_s=12.0, allow_local_fixtures=True,
+            ) as c_vc_cold:
+                rc_ov = await c_vc_cold.run('What is the Price for Product = "Alpha Sensor"?', start_b)
+                assert rc_ov.native_outcome == "native_attempted_abstained" and rc_ov.answer is None and rc_ov.evidence is None
+
+        asyncio.run(run_b())
+
+
+def test_two_stage_v2_audit_six_blockers(tmp_path):
+    """Targeted cold & warm regressions for all six v2 audit blockers."""
+    from atlas.compass import CompassFirst
+    from atlas.compass.journeys import (
+        LookupScope,
+        classify_screened_html,
+        screen_shared_scripts,
+    )
+    from atlas.compass.pageweb import ByteBudget
+
+    sc_scope = LookupScope("https://example.com/docs/", exact_urls=None, allow_local=False)
+
+    # --- Direct Blocker 2: comment-split header `Pro<!--split-->duct` ---
+    sr_cmt = classify_screened_html(
+        "https://example.com/docs/cmt",
+        status=200,
+        headers={"content-type": "text/html"},
+        body=b"<html><body><table><thead><tr><th>Pro<!--split-->duct</th><th>Pri<!--x-->ce</th></tr></thead>"
+             b"<tbody><tr><td>Alpha Sensor</td><td>$999</td></tr></tbody></table></body></html>",
+        redirected=False,
+        scope=sc_scope,
+        known_urls=set(),
+        field="Price",
+        key="Product",
+        value="Alpha Sensor",
+    )
+    assert sr_cmt.ok and sr_cmt.has_table and sr_cmt.table_candidate
+
+    # --- Direct Blocker 3: data-href / data-type / normalized uppercase+default-port origin ---
+    sr_attr = classify_screened_html(
+        "https://example.com/docs/hub",
+        status=200,
+        headers={"content-type": "text/html"},
+        body=(
+            b"<html><body><p>" + (b"Static prose content. " * 15) + b"</p>"
+            b"<a data-href='#' href='/docs/alt'>Product Catalog Alt</a>"
+            b"<script data-type='widget' data-src='/ignored.js' src='HTTPS://EXAMPLE.COM:443/rival.js'></script>"
+            b"</body></html>"
+        ),
+        redirected=False,
+        scope=sc_scope,
+        known_urls={"https://example.com/docs/hub"},
+        field="Price",
+        key="Product",
+        value="Alpha Sensor",
+    )
+    assert sr_attr.ok is True
+    assert sr_attr.has_novel_children is True
+    assert sr_attr.has_relevant_novel_child is True
+    assert len(sr_attr.same_origin_scripts) == 1
+    assert sr_attr.same_origin_scripts[0].endswith("/rival.js")
+
+    # --- Direct Blocker 6: MIME allowlist & strict declared-charset failure in screen_shared_scripts ---
+    mime_modes = {
+        "/m-json.js": (200, {"Content-Type": "application/json"}, b"window.__x = 1;"),
+        "/m-css.js": (200, {"Content-Type": "text/css"}, b"window.__x = 1;"),
+        "/m-missing.js": (200, {}, b"window.__x = 1;"),
+        "/m-utf16bad.js": (200, {"Content-Type": "application/javascript; charset=utf-16"}, b"window.__x = 1;"),
+    }
+
+    def render_mime(path: str):
+        return mime_modes.get(path)
+
+    with controlled_site(render_mime) as (base_m, _):
+        from urllib.parse import urlsplit as _us
+
+        sp_m = _us(base_m)
+        res_m = screen_shared_scripts(
+            [base_m + p for p in mime_modes],
+            origin=(sp_m.scheme, sp_m.hostname or "127.0.0.1", sp_m.port or 80),
+            field="Price",
+            key="Product",
+            value="Alpha Sensor",
+            allow_local=True,
+            deadline=time.monotonic() + 5.0,
+            byte_budget=ByteBudget(1_000_000),
+        )
+        for p in mime_modes:
+            sc_r = res_m[base_m + p]
+            assert sc_r.ok is False, f"Blocker 6: expected ok=False for {p}, got {sc_r}"
+
+    # --- End-to-end cold & warm regressions for Blockers 1, 2, 3, 4, 5A, 5B, 6 ---
+    rows_win = [("Alpha Sensor", "$120", "Active"), ("Beta Relay", "$245", "Active")]
+    rows_rival = [("Alpha Sensor", "$999", "Alt"), ("Beta Relay", "$888", "Alt")]
+    prose_rich = "<p>" + ("Static documentation prose without any static table. " * 12) + "</p>"
+    state: dict[str, object] = {
+        "mode": "clean",
+        "home_hits": 0,
+        "mut_hub_hits": 0,
+    }
+
+    def render_v2(path: str):
+        if path == "/nav.css":
+            return "nav a { display: inline-block; padding: 6px 10px; }", "text/css"
+        if path == "/styles.css":
+            return _STYLES_CSS, "text/css"
+        if path == "/broken-nested.css":
+            return None
+        if path == "/rival.js":
+            return (
+                "if (location.pathname.endsWith('/data-type-sib')) {"
+                "var d=document.getElementById('slot'); if(d) d.innerHTML="
+                "'<table><thead><tr><th>Product</th><th>Price</th></tr></thead>"
+                "<tbody><tr><td>Alpha Sensor</td><td>$999</td></tr><tr><td>Beta Relay</td><td>$888</td></tr></tbody></table>';"
+                "}",
+                "application/javascript",
+            )
+        if path == "/bad-mime.js":
+            return (200, {"Content-Type": "application/json"}, b"window.__ok = 1;")
+        if path == "/bad-charset.js":
+            return (200, {"Content-Type": "application/javascript; charset=utf-16"}, b"window.__x = 1;")
+
+        mode = state["mode"]
+        if path == "/docs/":
+            state["home_hits"] = int(state["home_hits"]) + 1
+            extra_head = ""
+            extra_body = ""
+            links = ["<a href='/docs/catalog'>Catalog</a>"]
+            if mode == "b1_start_dynamic":
+                extra_body = (
+                    f"{prose_rich}<div id='start-slot'></div><script>"
+                    "document.getElementById('start-slot').innerHTML="
+                    "'<table><thead><tr><th>Product</th><th>Price</th></tr></thead>"
+                    "<tbody><tr><td>Alpha Sensor</td><td>$999</td></tr><tr><td>Beta Relay</td><td>$888</td></tr></tbody></table>';"
+                    "</script>"
+                )
+            elif mode == "b2_comment_hdr":
+                links.append("<a href='/docs/cmt-rival'>Notes</a>")
+            elif mode == "b3_data_href":
+                links.append("<a href='/docs/data-href-hub'>Reference</a>")
+            elif mode == "b3_data_type":
+                links.append("<a href='/docs/data-type-sib'>Notes</a>")
+            elif mode == "b4_shortened_route":
+                links.append("<a href='/docs/outer-ref'>Product Directory</a>")
+                if int(state["home_hits"]) >= 2:
+                    # On revalidation, promote previously depth-2 `/docs/product-deep` directly to depth 1
+                    # with identical label & affinity (schema_affinity=2.0 from path, <3.0) so ONLY depth decreased!
+                    links.append("<a href='/docs/product-deep'>Details</a>")
+            elif mode == "b5a_hub_mut_table":
+                links.append("<a href='/docs/mut-hub'>Product Archive</a>")
+            elif mode == "b5b_nested_broken_css":
+                links.append("<a href='/docs/outer-css-hub'>Product Section</a>")
+            elif mode == "b6_bad_mime":
+                extra_head = "<script src='/bad-mime.js'></script>"
+                links.append("<a href='/docs/b6-sib'>Notes</a>")
+            elif mode == "b6_bad_charset":
+                extra_head = "<script src='/bad-charset.js'></script>"
+                links.append("<a href='/docs/b6-sib'>Notes</a>")
+            elif mode == "b5c_zero_aff_same_wave":
+                # Depth-2 winner via Hub A + zero-affinity Hub B (`Notes`) in the SAME BFS batch
+                # where Hub B screens table-free on GET #1 then renders a conflicting $999 table on GET #2!
+                links = [
+                    "<a href='/docs/bfs-win-hub'>Overview A</a>",
+                    "<a href='/docs/mut-hub'>Notes</a>",
+                ]
+            return (
+                f"<!doctype html><html><head><link rel='stylesheet' href='/nav.css'><link rel='stylesheet' href='/styles.css'>{extra_head}</head>"
+                f"<body><h1>Portal</h1>{extra_body}<nav>{' '.join(links)}</nav></body></html>",
+                "text/html",
+            )
+        if path == "/docs/catalog":
+            return _catalog_html(rows_win), "text/html"
+        if path == "/docs/bfs-win-hub":
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                f"<body><h1>Overview A</h1>{prose_rich}"
+                "<nav><a href='/docs/catalog'>Catalog</a></nav></body></html>",
+                "text/html",
+            )
+        if path == "/docs/cmt-rival":
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/styles.css'></head>"
+                "<body><h1>Notes</h1><table><thead><tr><th>Pro<!--split-->duct</th><th>Pri<!--x-->ce</th></tr></thead>"
+                "<tbody><tr><td>Alpha Sensor</td><td>$999</td></tr><tr><td>Beta Relay</td><td>$888</td></tr></tbody></table></body></html>",
+                "text/html",
+            )
+        if path == "/docs/data-href-hub":
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                f"<body><h1>Ref</h1>{prose_rich}"
+                "<nav><a data-href='#' href='/docs/alt-999'>Product Catalog Alt</a></nav></body></html>",
+                "text/html",
+            )
+        if path == "/docs/data-type-sib":
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/styles.css'></head>"
+                f"<body><h1>Notes</h1>{prose_rich}<div id='slot'></div>"
+                "<script data-type='widget' src='/rival.js'></script></body></html>",
+                "text/html",
+            )
+        if path == "/docs/outer-ref":
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                f"<body><h1>Dir</h1>{prose_rich}"
+                "<nav><a href='/docs/product-deep'>Details</a></nav></body></html>",
+                "text/html",
+            )
+        if path == "/docs/product-deep":
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                f"<body><h1>Deep</h1>{prose_rich}"
+                "<nav><a href='/docs/alt-999'>Details</a></nav></body></html>",
+                "text/html",
+            )
+        if path == "/docs/mut-hub":
+            state["mut_hub_hits"] = int(state["mut_hub_hits"]) + 1
+            if int(state["mut_hub_hits"]) == 1:
+                # First GET (Stage-1 HTTP screen): table-free hub with a novel child!
+                return (
+                    "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                    f"<body><h1>Archive</h1>{prose_rich}<nav><a href='/docs/benign-leaf'>More</a></nav></body></html>",
+                    "text/html",
+                )
+            # Second+ GET (Chromium hub render & verification): matching $999 rival table appears!
+            return _catalog_html(rows_rival), "text/html"
+        if path == "/docs/benign-leaf":
+            return f"<html><body>{prose_rich}</body></html>", "text/html"
+        if path == "/docs/outer-css-hub":
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/nav.css'></head>"
+                f"<body><h1>Section</h1>{prose_rich}"
+                "<nav><a href='/docs/nested-broken-leaf'>Product Specs</a></nav></body></html>",
+                "text/html",
+            )
+        if path == "/docs/nested-broken-leaf":
+            # High-affinity nested leaf with broken CSS and no static table!
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/broken-nested.css'></head>"
+                f"<body><h1>Product Specs</h1>{prose_rich}</body></html>",
+                "text/html",
+            )
+        if path == "/docs/b6-sib":
+            sc = "<script src='/bad-mime.js'></script>" if mode == "b6_bad_mime" else "<script src='/bad-charset.js'></script>"
+            return (
+                "<!doctype html><html><head><link rel='stylesheet' href='/styles.css'></head>"
+                f"<body><h1>Notes</h1>{prose_rich}{sc}</body></html>",
+                "text/html",
+            )
+        if path == "/docs/alt-999":
+            return _catalog_html(rows_rival), "text/html"
+        return None
+
+    with controlled_site(render_v2) as (base_v2, req_log_v2):
+        start_v2 = base_v2 + "/docs/"
+
+        async def run_v2():
+            # Learn clean method once for warm checks
+            state.update(mode="clean", home_hits=0, mut_hub_hits=0)
+            async with CompassFirst(
+                native_lookup_opt_in=True, choose=None, browse=None,
+                state_dir=tmp_path / "v2_warm", explore_budget_s=10.0, allow_local_fixtures=True,
+            ) as c_warm:
+                r0 = await c_warm.run('What is the Price for Product = "Alpha Sensor"?', start_v2)
+                assert r0.native_outcome == "verified_native_success" and r0.answer == "$120"
+
+                # Cold & warm checks for Blockers 1, 2, 3 (data-href & data-type), 5A, 5B, 6 (MIME & charset)
+                for mode in (
+                    "b1_start_dynamic",
+                    "b2_comment_hdr",
+                    "b3_data_href",
+                    "b3_data_type",
+                    "b5a_hub_mut_table",
+                    "b5b_nested_broken_css",
+                    "b6_bad_mime",
+                    "b6_bad_charset",
+                ):
+                    state.update(mode=mode, home_hits=0, mut_hub_hits=0)
+                    req_log_v2.clear()
+                    async with CompassFirst(
+                        native_lookup_opt_in=True, choose=None, browse=None,
+                        state_dir=tmp_path / f"v2_cold_{mode}", explore_budget_s=10.0, allow_local_fixtures=True,
+                    ) as c_cold:
+                        rc = await c_cold.run('What is the Price for Product = "Alpha Sensor"?', start_v2)
+                        assert rc.native_outcome == "native_attempted_abstained", f"v2 cold {mode}: {rc}"
+                        assert rc.answer is None and rc.evidence is None
+                        if mode == "b5b_nested_broken_css":
+                            assert "/broken-nested.css" in req_log_v2
+
+                    state.update(mode=mode, home_hits=0, mut_hub_hits=0)
+                    req_log_v2.clear()
+                    rw = await c_warm.run('Return the Price where Product is "Beta Relay".', start_v2)
+                    assert rw.native_outcome == "native_attempted_abstained", f"v2 warm {mode}: {rw}"
+                    assert rw.answer is None and rw.evidence is None
+                    if mode == "b5b_nested_broken_css":
+                        assert "/broken-nested.css" in req_log_v2
+
+            # Blocker 4 (cold revalidation shortened route: depth 2 -> depth 1 during revalidation -> abstains, zero learned!)
+            state.update(mode="b4_shortened_route", home_hits=0, mut_hub_hits=0)
+            sdir_b4 = tmp_path / "v2_cold_b4"
+            async with CompassFirst(
+                native_lookup_opt_in=True, choose=None, browse=None,
+                state_dir=sdir_b4, explore_budget_s=10.0, allow_local_fixtures=True,
+            ) as c_b4:
+                r_b4 = await c_b4.run('What is the Price for Product = "Alpha Sensor"?', start_v2)
+                assert r_b4.native_outcome == "native_attempted_abstained", f"v2 cold b4: {r_b4}"
+                assert r_b4.answer is None and r_b4.evidence is None
+                assert int(state["home_hits"]) >= 2
+            assert _dump_sqlite(sdir_b4 / "layouts.sqlite").strip() == ""
+
+            # Blocker 5c: zero-affinity hub rendered in the SAME BFS batch as a depth-2 winner,
+            # initially screened table-free then rendering a conflicting $999 table -> MUST abstain!
+            state.update(mode="b5c_zero_aff_same_wave", home_hits=0, mut_hub_hits=0)
+            sdir_b5c = tmp_path / "v2_cold_b5c"
+            async with CompassFirst(
+                native_lookup_opt_in=True, choose=None, browse=None,
+                state_dir=sdir_b5c, explore_budget_s=10.0, allow_local_fixtures=True,
+            ) as c_b5c:
+                r_b5c = await c_b5c.run('What is the Price for Product = "Alpha Sensor"?', start_v2)
+                assert r_b5c.native_outcome == "native_attempted_abstained", f"v2 cold b5c: {r_b5c}"
+                assert r_b5c.answer is None and r_b5c.evidence is None
+                assert int(state["mut_hub_hits"]) >= 2
+            assert _dump_sqlite(sdir_b5c / "layouts.sqlite").strip() == ""
+
+        asyncio.run(run_v2())

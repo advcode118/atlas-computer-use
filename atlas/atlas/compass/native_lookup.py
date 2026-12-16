@@ -198,9 +198,25 @@ _RESULTS_PRE_RE = re.compile(
     re.I,
 )
 _RESULTS_POST_RE = re.compile(r"^\s+[a-z][a-z0-9'-]+\s+[a-z][a-z0-9'-]+")
+_SENTENCE_START_RESULTS_RE = re.compile(
+    r"^Results for\s+(?:all|each|multiple|both|the|every)\s+[a-z][a-z0-9 -]{2,40}\s+"
+    r"(?:are|is|will be|can be)\s+[a-z][a-z0-9 ,;-]{4,80}\.$"
+)
 _SEARCH_RESULTS_POST_RE = re.compile(r"^[.,;:](?:\s|$)")
 _CODE_EXAMPLE_SYNTAX_RE = re.compile(
     r"(?:\b(?:def|return|import|from|function|const|let|var|class|template|printf|console)\b|=>|\(\s*[\"'])"
+)
+_SAFE_BASED_ON_YOUR_SENTENCE_RE = re.compile(
+    r"^(?:choose|select|set)\s+(?:the\s+)?"
+    r"(?:interval|partition|batch size|timeout|buffer size)\s+"
+    r"based on your\s+(?:data volume|workload|input size|throughput)[.:]?$",
+    re.I,
+)
+_TECH_P_PERSONAL_DISQUALIFIER_RE = re.compile(
+    r"\b(?:account|profile|activity|history|interests|preferences|feed|timeline|inbox|"
+    r"curated|tailored|personal(?:is|iz)\w*|signed\s+in|logged\s+in|sign\s+out|log\s+out|"
+    r"welcome\s+back|search\s+results|results\s+for)\b",
+    re.I,
 )
 
 
@@ -427,11 +443,32 @@ _LIVE_PERSONALIZATION_JS = r"""() => {
                     }
                 }
             }
+            const isPlainTechnicalP = (
+                kind === 'hard'
+                && !inUi
+                && !inPreCode
+                && contributors.length === 1
+                && sharedBlock !== null
+                && sharedBlock.tagName === 'P'
+                && sharedBlock.childNodes.length === 1
+                && sharedBlock.childNodes[0] === contributors[0].node
+                && contributors[0].node.nodeType === 3
+                && !sharedBlock.closest(
+                    'table, thead, tbody, tfoot, tr, td, th, form, pre, code, [role], '
+                    + 'nav, header, footer, aside, button, a, label, dialog, [contenteditable], [tabindex]'
+                )
+                && rawBlock.length <= 600
+            );
+            const techPStart = isPlainTechnicalP ? (mStart - contributors[0].start) : -1;
+            const techPEnd = isPlainTechnicalP ? (mEnd - contributors[0].start) : -1;
             occurrences.push({
                 kind,
                 phrase: m[0],
                 inUi,
                 inPreCode,
+                isPlainTechnicalP,
+                techPStart,
+                techPEnd,
                 preTooLong: preText.length > 40000,
                 preText: preText.slice(0, 4000),
                 preLineText,
@@ -484,6 +521,12 @@ def _is_safe_prose_occurrence(
     raw_local_window: str = "",
 ) -> bool:
     if phrase != phrase.lower():
+        if phrase == "Results for":
+            sent_for_disq_cap = sent
+            if not _SENTENCE_DISQUALIFIER_RE.search(sent_for_disq_cap):
+                norm_s = " ".join(sent.split())
+                if lstart <= 1 and _SENTENCE_START_RESULTS_RE.fullmatch(norm_s):
+                    return True
         return False
     prefix = sent[:lstart]
     suffix = sent[lend:]
@@ -600,6 +643,33 @@ def _is_safe_pre_code_hard_occurrence(occ: dict[str, Any]) -> bool:
     return _exact_occurrence_is_quoted(line_text, line_start, line_end)
 
 
+def _is_safe_technical_based_on_your_occurrence(occ: dict[str, Any]) -> bool:
+    """Permit ONLY a single exact `"based on your"` occurrence inside a plain single-text-node `<p>`
+    whose containing sentence full-matches the constrained technical imperative grammar."""
+    if occ.get("inUi") or occ.get("inPreCode") or not occ.get("isPlainTechnicalP"):
+        return False
+    phrase = (occ.get("phrase") or "").lower()
+    if phrase != "based on your":
+        return False
+    block_text = occ.get("blockText") or ""
+    if not block_text or len(block_text) > 600:
+        return False
+    p_start = occ.get("techPStart")
+    p_end = occ.get("techPEnd")
+    if not isinstance(p_start, int) or not isinstance(p_end, int) or not (0 <= p_start < p_end <= len(block_text)):
+        return False
+    if " ".join(block_text[p_start:p_end].split()).lower() != phrase:
+        return False
+    # Must be the ONLY hard marker in the paragraph, with zero soft or personal/session disqualifiers.
+    if len(_HARD_PERSONAL_RE.findall(block_text)) != 1:
+        return False
+    if _PROSE_SENSITIVE_RE.search(block_text) or _TECH_P_PERSONAL_DISQUALIFIER_RE.search(block_text):
+        return False
+    sent, _ls, _le = _sentence_slice(block_text, p_start, p_end)
+    norm_sent = " ".join(sent.split())
+    return bool(_SAFE_BASED_ON_YOUR_SENTENCE_RE.fullmatch(norm_sent))
+
+
 def _classify_live_personalization(info: dict[str, Any]) -> bool:
     """Pure Python per-occurrence classifier over DOM-extracted rendered occurrences (testable directly)."""
     if not isinstance(info, dict):
@@ -623,7 +693,10 @@ def _classify_live_personalization(info: dict[str, Any]) -> bool:
             return True
 
         for occ in hard_occs:
-            if not _is_safe_pre_code_hard_occurrence(occ):
+            if not (
+                _is_safe_pre_code_hard_occurrence(occ)
+                or _is_safe_technical_based_on_your_occurrence(occ)
+            ):
                 return True
 
         # Track per-DOM-block cursors by `blockId` (never by text string!) and honor exact JS offsets.
@@ -2427,6 +2500,7 @@ def native_lookup(
     allow_volatile_one_shot: bool = False,
     settle_ms: int = _SETTLE_MS,
     document_observer: Callable[[dict[str, Any]], None] | None = None,
+    fail_on_blocked_dynamic_loads: bool = False,
 ) -> NativeLookupResult:
     """Execute one fresh, anonymous, model-free native Compass lookup on a live page.
 
@@ -2533,9 +2607,10 @@ def native_lookup(
 
         try:
             doc_redirected = False
+            blocked_dynamic_loads = False
 
             def route_handler(route):
-                nonlocal doc_redirected
+                nonlocal doc_redirected, blocked_dynamic_loads
                 req = route.request
                 rurl = req.url
                 rparts = urlsplit(rurl)
@@ -2584,7 +2659,7 @@ def native_lookup(
                     ss_failed_ids.add(rid)
                     ss_log.append({"url": rurl, "status": "aborted_by_policy"})
                     return route.abort()
-                if req.resource_type in ("font", "script") and rparts[:2] == origin:
+                if req.resource_type == "script" and rparts[:2] == origin:
                     if is_local:
                         return route.continue_()
                     try:
@@ -2596,14 +2671,23 @@ def native_lookup(
                             return route.fulfill(status=status, headers=hdrs, body=body)
                     except Exception:
                         pass
+                    blocked_dynamic_loads = True
                     return route.abort()
+                if req.resource_type in ("fetch", "xhr", "eventsource", "websocket", "script"):
+                    blocked_dynamic_loads = True
                 return route.abort()
 
+            def ws_handler(ws):
+                nonlocal blocked_dynamic_loads
+                blocked_dynamic_loads = True
+                ws.close()
+
             context.route("**/*", route_handler)
-            context.route_web_socket("**/*", lambda ws: ws.close())
+            context.route_web_socket("**/*", ws_handler)
             tab = context.new_page()
 
             def on_response(resp):
+                nonlocal blocked_dynamic_loads
                 req = resp.request
                 if req.resource_type == "stylesheet":
                     rid = root_req_id(req)
@@ -2614,18 +2698,23 @@ def native_lookup(
                         ss_loaded_req_by_root[rid] = id(req)
                     elif resp.status >= 400 or (200 <= resp.status < 300 and rmime != "text/css"):
                         ss_failed_ids.add(rid)
+                elif req.resource_type == "script" and resp.status >= 400:
+                    blocked_dynamic_loads = True
 
             def on_finished(req):
                 if req.resource_type == "stylesheet":
                     ss_finished_req_ids.add(id(req))
 
             def on_failed(req):
+                nonlocal blocked_dynamic_loads
                 if req.resource_type == "stylesheet":
                     rid = root_req_id(req)
                     ss_req_ids.add(rid)
                     if rid not in ss_failed_ids:
                         ss_failed_ids.add(rid)
                         ss_log.append({"url": req.url, "status": "request_failed"})
+                elif req.resource_type in ("script", "fetch", "xhr", "eventsource", "websocket"):
+                    blocked_dynamic_loads = True
 
             tab.on("response", on_response)
             tab.on("requestfinished", on_finished)
@@ -2646,6 +2735,8 @@ def native_lookup(
                     break
                 tab.wait_for_timeout(50)
                 ss_req, ss_loaded, ss_failed = ss_counts()
+            if fail_on_blocked_dynamic_loads and not blocked_dynamic_loads:
+                tab.wait_for_timeout(50)
             if response is None:
                 return abstain("fetch_or_redirect_failed", url=url, route_vol=route_vol, error_category="transport")
 
@@ -2835,8 +2926,15 @@ def native_lookup(
                 )
                 return NativeLookupResult(status="answer", answer=binding.answer, binding=binding, reason=None, trace=trace)
 
+            final_reason = err1 or "no_matching_table"
+            if (
+                fail_on_blocked_dynamic_loads
+                and blocked_dynamic_loads
+                and final_reason in ("no_tables_on_page", "no_matching_table")
+            ):
+                final_reason = "dynamic_load_blocked"
             return abstain(
-                err1 or "no_matching_table",
+                final_reason,
                 url=url, final_url=final_url, http_status=status_code,
                 document_bytes=doc_bytes, route_vol=route_vol,
                 ss_req=ss_req, ss_loaded=ss_loaded, ss_failed=ss_failed,

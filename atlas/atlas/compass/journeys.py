@@ -2,16 +2,18 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import re
 import threading
 import time
 from dataclasses import dataclass
-from urllib.parse import urlsplit
+from html.parser import HTMLParser
+from urllib.parse import urldefrag, urljoin, urlsplit
 
 from .capabilities import Capability, opens_documentation as opens_documentation
 from .connector import _blocked_control, _blocked_url
-from .pageweb import BrowserThread, Web, fetch_public_only
+from .pageweb import BrowserThread, ByteBudget, Web, fetch_public_only, fetch_public_screen_batch
 from .volatility import _classify, _manual_sentence, volatility
 
 
@@ -498,10 +500,11 @@ def _url_in_scope(url: str, urls: frozenset[str] | LookupScope) -> bool:
 
 def _links(tab, doc: _Document, urls: frozenset[str] | LookupScope, seen: set[str], expected: str | None,
            capability: Capability | None = None, *, native_names: bool = False,
-           allow_same_url: bool = False) -> list[Link]:
+           allow_same_url: bool = False, batch_discovery: bool = False,
+           verify_mark: str | None = None) -> list[Link]:
     # The document snapshot only shortlists candidates. Rebind each exact
     # name against the complete accessibility role, including off-catalog links.
-    links = []
+    candidates: list[tuple[str, str, Link]] = []
     dedup: set[tuple[str, str]] = set()
     for url, text in doc.anchors:
         if not isinstance(url, str) or not isinstance(text, str):
@@ -525,9 +528,104 @@ def _links(tab, doc: _Document, urls: frozenset[str] | LookupScope, seen: set[st
         if (urlsplit(url)[:2] != urlsplit(tab.url)[:2]
                 or volatility(url) == "high" or _blocked_url(url) or _blocked_control(label)):
             continue
-        if native_names:
+        candidates.append((url, label, link))
+
+    if not candidates:
+        return []
+
+    links: list[Link] = []
+    if native_names:
+        for url, label, link in candidates:
             matches = [href for href, text in doc.anchors if " ".join(text.split()) == label]
             if matches == [url] or ((capability is not None or allow_same_url) and set(matches) == {url}):
+                links.append(link)
+        return links
+
+    batch_valid: dict[str, str] | None = None
+    if batch_discovery and expected is None and capability is None:
+        batch_valid = tab.evaluate("""(allowSameUrl) => {
+            const docW = Math.max(document.documentElement ? document.documentElement.scrollWidth : 0, window.innerWidth || 0);
+            const isReachableVisible = (el) => {
+                const box = el.getBoundingClientRect();
+                if (box.width <= 0 || box.height <= 0) return false;
+                if (!el.checkVisibility({opacityProperty: true, visibilityProperty: true})) return false;
+                const cs = getComputedStyle(el);
+                if (cs.clip === 'rect(0px, 0px, 0px, 0px)' || cs.clipPath === 'inset(100%)') return false;
+                if (box.right <= 0 || box.left >= docW + 2 || (box.bottom + (window.scrollY || 0)) <= 0) return false;
+                let cur = el.parentElement;
+                while (cur && cur !== document.documentElement) {
+                    const pcs = getComputedStyle(cur);
+                    const ox = pcs.overflowX || pcs.overflow;
+                    const oy = pcs.overflowY || pcs.overflow;
+                    if (ox === 'hidden' || ox === 'clip' || oy === 'hidden' || oy === 'clip') {
+                        const ab = cur.getBoundingClientRect();
+                        if (ab.width <= 1 || ab.height <= 1) return false;
+                        if ((ox === 'hidden' || ox === 'clip') && (box.right <= ab.left || box.left >= ab.right)) return false;
+                        if ((oy === 'hidden' || oy === 'clip') && (box.bottom <= ab.top || box.top >= ab.bottom)) return false;
+                    }
+                    cur = cur.parentElement;
+                }
+                return true;
+            };
+            const squash = s => String(s || '').trim().replace(/\\s+/g, ' ');
+            const pageBase = location.href.split('#')[0];
+            const groups = new Map();
+            const addClaim = (lbl, entry) => {
+                if (!lbl) return;
+                let arr = groups.get(lbl);
+                if (!arr) { arr = []; groups.set(lbl, arr); }
+                arr.push(entry);
+            };
+            for (const el of document.querySelectorAll('a[href]:not([download]), [role="link"]')) {
+                if (!isReachableVisible(el)) continue;
+                const isAnchor = el.matches('a[href]:not([download])');
+                const href = isAnchor ? el.href : null;
+                // Ignore same-page #fragment TOC jumps when resolving cross-page navigation links.
+                if (allowSameUrl && isAnchor && href && el.hash && href.split('#')[0] === pageBase) continue;
+                const inner = squash(el.innerText);
+                const ariaLbl = squash(el.getAttribute('aria-label'));
+                let labelledBy = '';
+                const lbIds = (el.getAttribute('aria-labelledby') || '').trim().split(/\\s+/).filter(Boolean);
+                if (lbIds.length) {
+                    labelledBy = squash(lbIds.map(id => {
+                        const t = document.getElementById(id);
+                        return t ? t.innerText : '';
+                    }).join(' '));
+                }
+                const accName = labelledBy || ariaLbl || inner;
+                const entry = {isAnchor, href, inner, accName};
+                addClaim(accName, entry);
+                if (inner && inner !== accName) addClaim(inner, entry);
+            }
+            const out = {};
+            for (const [lbl, entries] of groups.entries()) {
+                if (!allowSameUrl && entries.length !== 1) continue;
+                const hrefs = new Set();
+                let ok = true;
+                let exactInner = false;
+                for (const e of entries) {
+                    if (!e.isAnchor || !e.href) { ok = false; break; }
+                    hrefs.add(e.href);
+                    if (e.inner === lbl) {
+                        exactInner = true;
+                    } else if (e.inner !== '') {
+                        ok = false; break;
+                    }
+                }
+                if (ok && exactInner && hrefs.size === 1) {
+                    out[lbl] = [...hrefs][0];
+                }
+            }
+            return out;
+        }""", allow_same_url)
+
+    for url, label, link in candidates:
+        need_exact_aria = (
+            batch_valid is None
+            or (verify_mark is not None and (link.mark == verify_mark or link.mark[:64] == verify_mark[:64]))
+        )
+        if not need_exact_aria:
+            if batch_valid.get(label) == url:
                 links.append(link)
             continue
         named = tab.get_by_role("link", name=label, exact=True)
@@ -535,10 +633,37 @@ def _links(tab, doc: _Document, urls: frozenset[str] | LookupScope, seen: set[st
         # and verified lookup navigation ONLY when every visible match is a regular link with
         # the exact same visible text and exact same destination URL (conflicting URLs still fail).
         binding = named.evaluate_all("""(els, {allowSameUrl, wantLabel}) => {
-            const visible = els.filter(el => {
+            const docW = Math.max(document.documentElement ? document.documentElement.scrollWidth : 0, window.innerWidth || 0);
+            const isReachableVisible = (el) => {
                 const box = el.getBoundingClientRect();
-                return box.width > 0 && box.height > 0 &&
-                    el.checkVisibility({opacityProperty: true, visibilityProperty: true});
+                if (box.width <= 0 || box.height <= 0) return false;
+                if (!el.checkVisibility({opacityProperty: true, visibilityProperty: true})) return false;
+                const cs = getComputedStyle(el);
+                if (cs.clip === 'rect(0px, 0px, 0px, 0px)' || cs.clipPath === 'inset(100%)') return false;
+                // Reject off-canvas horizontal/negative-top traps while preserving scrollable below-fold content.
+                if (box.right <= 0 || box.left >= docW + 2 || (box.bottom + (window.scrollY || 0)) <= 0) return false;
+                let cur = el.parentElement;
+                while (cur && cur !== document.documentElement) {
+                    const pcs = getComputedStyle(cur);
+                    const ox = pcs.overflowX || pcs.overflow;
+                    const oy = pcs.overflowY || pcs.overflow;
+                    if (ox === 'hidden' || ox === 'clip' || oy === 'hidden' || oy === 'clip') {
+                        const ab = cur.getBoundingClientRect();
+                        if (ab.width <= 1 || ab.height <= 1) return false;
+                        if ((ox === 'hidden' || ox === 'clip') && (box.right <= ab.left || box.left >= ab.right)) return false;
+                        if ((oy === 'hidden' || oy === 'clip') && (box.bottom <= ab.top || box.top >= ab.bottom)) return false;
+                    }
+                    cur = cur.parentElement;
+                }
+                return true;
+            };
+            const pageBase = location.href.split('#')[0];
+            const visible = els.filter(el => {
+                if (!isReachableVisible(el)) return false;
+                if (allowSameUrl && el.matches('a[href]:not([download])') && el.hash && el.href.split('#')[0] === pageBase) {
+                    return false;
+                }
+                return true;
             });
             if (!visible.length || (!allowSameUrl && visible.length !== 1)) return null;
             const hrefs = new Set();
@@ -587,6 +712,8 @@ class LookupVisit:
     replaced: bool = False
     mismatch: bool = False
     hop_siblings: tuple[tuple[str, tuple[Link, ...], dict[str, str]], ...] = ()
+    hop_has_table: tuple[tuple[str, bool], ...] = ()
+    start_same_origin_scripts: tuple[str, ...] | None = None
 
 
 def _next_link(links: list[Link], heading: str) -> Link | None:
@@ -739,7 +866,9 @@ def _styled_lookup_visit(
     expected: str | None,
     collect_links: bool,
     schema_hint_pair: tuple[str, str] | None = None,
-) -> tuple[_Document, list[Link], bool, dict[str, str]] | None:
+    verify_mark: str | None = None,
+    screen_query: tuple[str, str, str] | None = None,
+) -> tuple[_Document, list[Link], bool, dict[str, str], tuple[str, ...] | None, HtmlScreenResult | None] | None:
     """Render one lookup-navigation page with faithful external stylesheet loading.
 
     For public HTTPS pages, routes document, stylesheet, and same-origin font fetches
@@ -829,19 +958,6 @@ def _styled_lookup_visit(
                             pass
                 ss_failed_ids.add(rid)
                 return route.abort()
-            if req.resource_type == "font" and rparts[:2] == origin:
-                if is_local:
-                    return route.continue_()
-                try:
-                    status, hdrs, body, _final_u, _redir = fetch_public_only(
-                        rurl, allow_redirects=True, max_redirects=2,
-                        max_bytes=2_000_000, timeout_s=web._left(5),
-                    )
-                    if status == 200:
-                        return route.fulfill(status=status, headers=hdrs, body=body)
-                except Exception:
-                    pass
-                return route.abort()
             return route.abort()
 
         context.route("**/*", route_handler)
@@ -899,13 +1015,16 @@ def _styled_lookup_visit(
         links: list[Link] = []
         link_headings: dict[str, str] = {}
         if collect_links and not doc.too_many:
-            links = _links(tab, doc, urls, seen, expected, allow_same_url=True)
+            links = _links(
+                tab, doc, urls, seen, expected, allow_same_url=True,
+                batch_discovery=(expected is None), verify_mark=verify_mark,
+            )
             if links:
                 link_headings = tab.evaluate("""() => {
                     const out = {};
                     for (const a of document.querySelectorAll('a[href]:not([download])')) {
                         const href = a.href;
-                        if (!href || out[href]) continue;
+                        if (!href) continue;
                         const box = a.getBoundingClientRect();
                         if (box.width <= 0 || box.height <= 0 ||
                             !a.checkVisibility({opacityProperty: true, visibilityProperty: true})) continue;
@@ -916,7 +1035,13 @@ def _styled_lookup_visit(
                             const h = container.querySelector('h1, h2, h3, h4');
                             heading = (aria || (h ? h.innerText : '') || '').replace(/\\s+/g, ' ').trim().slice(0, 80);
                         }
-                        if (heading) out[href] = heading;
+                        if (heading) {
+                            if (!out[href]) {
+                                out[href] = heading;
+                            } else if (!out[href].includes(heading) && out[href].length < 160) {
+                                out[href] = (out[href] + ' ' + heading).slice(0, 160);
+                            }
+                        }
                     }
                     return out;
                 }""") or {}
@@ -940,7 +1065,26 @@ def _styled_lookup_visit(
                 }
                 return false;
             }""", [want_k, want_f]))
-        return doc, links, schema_hint, link_headings
+        resp_hdrs = {k.lower(): v for k, v in response.headers.items()}
+        screen_res: HtmlScreenResult | None = None
+        if screen_query is not None:
+            sq_field, sq_key, sq_value = screen_query
+            screen_res = classify_screened_html(
+                url,
+                status=200,
+                headers=resp_hdrs,
+                body=body,
+                redirected=False,
+                scope=urls,
+                known_urls=seen,
+                field=sq_field,
+                key=sq_key,
+                value=sq_value,
+            )
+            same_origin_scripts = screen_res.same_origin_scripts if screen_res.ok else None
+        else:
+            same_origin_scripts = extract_same_origin_scripts(url, body, resp_hdrs.get("content-type") or "")
+        return doc, links, schema_hint, link_headings, same_origin_scripts, screen_res
     finally:
         try:
             context.close()
@@ -991,6 +1135,142 @@ def _tokenize_rank(text: str) -> set[str]:
     return out
 
 
+_HISTORICAL_PATH_RE = re.compile(
+    r"(?:^|(?<=/))(?:archives?|legacy|deprecated|historical|old|v\d+(?:\.\d+)+)(?=/|$|\.)",
+    re.I,
+)
+_HISTORICAL_LABEL_TOKENS = frozenset({"archive", "archives", "legacy", "deprecated", "historical"})
+_CHARSET_RE = re.compile(r"charset\s*=\s*[\"']?([a-zA-Z0-9._-]+)", re.I)
+_META_CHARSET_RE = re.compile(rb"<meta[^>]+charset\s*=\s*[\"']?([a-zA-Z0-9._-]+)", re.I)
+_INLINE_TABLE_JS_RE = re.compile(
+    r"(?:<table\b|<tr\b|<td\b|<th\b|"
+    r"createElement\s*\(\s*['\"](?:table|tr|td|th|thead|tbody)['\"]|"
+    r"insertRow\s*\(|insertCell\s*\(|"
+    r"role\s*=\s*['\"](?:table|grid|treegrid)['\"])",
+    re.I,
+)
+_DOM_INJECT_JS_RE = re.compile(
+    r"\b(?:innerHTML|outerHTML|insertAdjacentHTML|appendChild|replaceChildren|document\.write)\b",
+    re.I,
+)
+_PAREN_UNIT_RE = re.compile(r"\s*\([^)]{1,40}\)\s*")
+
+
+_TAG_ATTRS_PAT = r"""(?:[^>"']|"[^"]*"|'[^']*')*"""
+_META_TAG_RE = re.compile(rf"<meta\b({_TAG_ATTRS_PAT})>", re.I | re.S)
+_TABLE_PRESENT_RE = re.compile(
+    r"<table\b|(?<=[\s/])role\s*=\s*(?:\"|\')?(?:table|grid|treegrid)\b",
+    re.I,
+)
+_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+_BASE_TAG_RE = re.compile(rf"<base\b({_TAG_ATTRS_PAT})>", re.I | re.S)
+_COMMENT_OR_SCRIPT_RE = re.compile(
+    rf"<!--.*?-->|<script\b({_TAG_ATTRS_PAT})>(.*?)</script\s*>",
+    re.I | re.S,
+)
+_HTML_ATTR_TOKEN_RE = re.compile(
+    r"""([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?""",
+    re.S,
+)
+_EXEC_JS_TYPES = frozenset({
+    "", "module",
+    "text/javascript", "application/javascript",
+    "text/ecmascript", "application/ecmascript",
+    "application/x-javascript", "text/x-javascript",
+    "text/x-ecmascript", "text/jscript", "text/livescript",
+})
+_ALLOWED_JS_RESPONSE_MIMES = frozenset({
+    "application/javascript",
+    "text/javascript",
+    "application/ecmascript",
+    "text/ecmascript",
+    "application/x-javascript",
+    "text/x-javascript",
+    "text/x-ecmascript",
+})
+_ANCHOR_TAG_RE = re.compile(
+    rf"<!--.*?-->|<a\b({_TAG_ATTRS_PAT})>([^<]*(?:<(?!/?a\b)[^<]*)*)",
+    re.I | re.S,
+)
+_BLOCK_TAG_SUB_RE = re.compile(
+    r"</?(?:br|div|p|li|tr|td|th|h[1-6]|section|article|header|footer|nav|aside)\b[^>]*>",
+    re.I,
+)
+_STRIP_NONVIS_RE = re.compile(r"<(?:script|style|head|noscript|template)\b[^>]*>.*?</(?:script|style|head|noscript|template)>", re.I | re.S)
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_BLOCK_BREAK_TAGS = frozenset({"br", "div", "p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "tr"})
+_NON_RENDERED_CELL_TAGS = frozenset({"script", "style", "template", "noscript"})
+
+
+@dataclass(frozen=True)
+class LinkRank:
+    """Split deterministic link ranking components: ordering only, never pruning or uniqueness."""
+
+    affinity: float
+    nav_priority: float
+    historical_penalty: int
+    schema_affinity: float = 0.0
+    value_affinity: float = 0.0
+
+    def sort_key(self, depth: int, dom_index: int) -> tuple[int, int, float, float, int]:
+        return (depth, self.historical_penalty, -self.affinity, -self.nav_priority, dom_index)
+
+
+def rank_lookup_link(
+    link: Link,
+    *,
+    field: str,
+    key: str,
+    value: str = "",
+    heading: str = "",
+) -> LinkRank:
+    """Compute independent query-affinity, generic nav priority, and historical-path penalty."""
+    field_toks = _tokenize_rank(field)
+    key_toks = _tokenize_rank(key)
+    raw_value_toks = _tokenize_rank(value)
+    # Exclude tokens that are simply substrings of the site's own hostname (e.g. `cue` on `cuelang.org`)
+    # so entity extensions/brand words do not falsely give value affinity to every page on the site.
+    host_stem = (urlsplit(link.url).hostname or "").casefold().rsplit(".", 1)[0]
+    value_toks = {t for t in raw_value_toks if not (host_stem and len(t) >= 3 and t in host_stem)}
+    query_toks = field_toks | key_toks | raw_value_toks
+
+    label_toks = _tokenize_rank(link.label)
+    path = urlsplit(link.url).path or ""
+    path_toks = _tokenize_rank(path)
+    heading_toks = _tokenize_rank(heading)
+
+    schema_affinity = 0.0
+    schema_affinity += 4.0 * len(label_toks & field_toks) + 3.0 * len(path_toks & field_toks) + 1.5 * len(heading_toks & field_toks)
+    schema_affinity += 3.0 * len(label_toks & key_toks) + 2.0 * len(path_toks & key_toks) + 1.0 * len(heading_toks & key_toks)
+    value_affinity = 1.0 * len(label_toks & value_toks) + 0.5 * len(path_toks & value_toks)
+    affinity = schema_affinity + value_affinity
+
+    info_hits = len((label_toks | path_toks) & _INFORMATIVE_NAV_TOKENS)
+    nav_priority = min(2.0, 1.0 * info_hits)
+    if (label_toks & _GENERIC_PENALTY_TOKENS) and not (label_toks & query_toks):
+        nav_priority -= 2.0
+
+    # Demote archive, legacy, and versioned paths unless the query explicitly requests them.
+    hist_hits: set[str] = set()
+    for m in _HISTORICAL_PATH_RE.finditer(path):
+        hist_hits |= _tokenize_rank(m.group(0))
+    hist_hits |= (label_toks & _HISTORICAL_LABEL_TOKENS)
+    has_hist = bool(_HISTORICAL_PATH_RE.search(path) or (label_toks & _HISTORICAL_LABEL_TOKENS))
+    query_raw_low = f"{field} {key} {value}".casefold()
+    explicit_hist = bool(hist_hits & query_toks) or any(
+        m.group(0).strip("/.").casefold() in query_raw_low for m in _HISTORICAL_PATH_RE.finditer(path)
+    )
+    historical_penalty = 1 if (has_hist and not explicit_hist) else 0
+
+    return LinkRank(
+        affinity=round(affinity, 3),
+        nav_priority=round(nav_priority, 3),
+        historical_penalty=historical_penalty,
+        schema_affinity=round(schema_affinity, 3),
+        value_affinity=round(value_affinity, 3),
+    )
+
+
 def score_lookup_link(
     link: Link,
     *,
@@ -1003,29 +1283,756 @@ def score_lookup_link(
 
     Ranking determines inspection order only — never what to believe or persist.
     """
+    r = rank_lookup_link(link, field=field, key=key, value=value, heading=heading)
+    return round(r.affinity + r.nav_priority, 3)
+
+
+@dataclass(frozen=True)
+class HtmlScreenResult:
+    """Result of fast public-only static HTML screening for one in-scope URL.
+
+    Never certifies answers or authorizes fetching child edges directly; only schedules
+    full Chromium verification (`native_lookup`) and styled parent hub rendering.
+    """
+
+    url: str
+    ok: bool
+    unresolved_reason: str | None = None
+    has_table: bool = False
+    table_candidate: bool = False
+    schema_hint: bool = False
+    possible_dynamic_table: bool = False
+    has_novel_children: bool = False
+    has_relevant_novel_child: bool = False
+    child_url_count: int = 0
+    same_origin_scripts: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ScriptScreenResult:
+    """Request-local classification of one shared same-origin executable script."""
+
+    url: str
+    ok: bool
+    triggers_dynamic: bool = False
+    unresolved_reason: str | None = None
+
+
+def _norm_hdr(text: str) -> str:
+    return " ".join((text or "").split()).casefold()
+
+
+def _hdr_matches_target(cell_norm: str, target_norm: str, target_toks: set[str]) -> bool:
+    if not cell_norm or not target_norm:
+        return False
+    if cell_norm == target_norm:
+        return True
+    stripped = " ".join(_PAREN_UNIT_RE.sub(" ", cell_norm).split())
+    if stripped == target_norm:
+        return True
+    if target_norm in cell_norm or (stripped and target_norm in stripped):
+        return True
+    if target_toks:
+        cell_toks = _tokenize_rank(cell_norm)
+        if target_toks.issubset(cell_toks):
+            return True
+    return False
+
+
+_VOID_HTML_TAGS = frozenset({
+    "area", "base", "br", "col", "embed", "hr", "img", "input",
+    "link", "meta", "param", "source", "track", "wbr",
+})
+
+
+class _ScreenHTMLParser(HTMLParser):
+    """Single-pass stdlib HTML screener for tables, scripts, meta-refresh, and static anchors."""
+
+    def __init__(self, base_url: str, scope: frozenset[str] | LookupScope, known_urls: set[str]):
+        super().__init__(convert_charrefs=True)
+        self.base_url = base_url
+        self.scope = scope
+        self.known_urls = known_urls
+        self.meta_refresh = False
+        self.script_count = 0
+        self.inline_scripts: list[str] = []
+        self.visible_text_len = 0
+        self.novel_children: set[str] = set()
+        self.tables: list[dict] = []  # {"header_cells": list[str], "row_count": int}
+
+        self._in_script = False
+        self._script_is_inline = False
+        self._script_buf: list[str] = []
+        self._in_style_or_head = 0
+        self._in_body = False
+        self._table_stack: list[dict] = []
+        self._in_thead_depth = 0
+        self._row_depth = 0
+        self._row_cells: list[str] = []
+        self._cell_depth = 0
+        self._cell_buf: list[str] = []
+        self._tag_depth = 0
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        attr_map = {k.lower(): (v or "") for k, v in attrs}
+        if t == "meta" and attr_map.get("http-equiv", "").strip().lower() == "refresh":
+            self.meta_refresh = True
+        elif t == "a":
+            href = attr_map.get("href", "").strip()
+            if href and not href.startswith(("#", "javascript:", "mailto:", "tel:")):
+                abs_u = urldefrag(urljoin(self.base_url, href))[0]
+                if abs_u != self.base_url and abs_u not in self.known_urls and _url_in_scope(abs_u, self.scope):
+                    self.novel_children.add(abs_u)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        if t in _VOID_HTML_TAGS:
+            self.handle_startendtag(tag, attrs)
+            return
+        self._tag_depth += 1
+        attr_map = {k.lower(): (v or "") for k, v in attrs}
+        role = attr_map.get("role", "").strip().lower()
+
+        if t == "body":
+            self._in_body = True
+        elif t in ("style", "head", "noscript", "template"):
+            self._in_style_or_head += 1
+
+        if t == "meta":
+            if attr_map.get("http-equiv", "").strip().lower() == "refresh":
+                self.meta_refresh = True
+            return
+
+        if t == "script":
+            self.script_count += 1
+            self._in_script = True
+            stype = attr_map.get("type", "").strip().lower()
+            is_data_script = stype in ("application/ld+json", "application/json", "importmap")
+            self._script_is_inline = (not attr_map.get("src")) and (not is_data_script)
+            self._script_buf = []
+            return
+
+        if t == "a":
+            href = attr_map.get("href", "").strip()
+            if href and not href.startswith(("#", "javascript:", "mailto:", "tel:")):
+                abs_u = urldefrag(urljoin(self.base_url, href))[0]
+                if abs_u != self.base_url and abs_u not in self.known_urls and _url_in_scope(abs_u, self.scope):
+                    self.novel_children.add(abs_u)
+
+        if t == "table" or role in ("table", "grid", "treegrid"):
+            tbl = {"header_cells": [], "row_count": 0, "depth": self._tag_depth, "nonempty_rows": 0}
+            self.tables.append(tbl)
+            self._table_stack.append(tbl)
+            return
+
+        if self._table_stack:
+            if t == "thead":
+                self._in_thead_depth += 1
+            elif (t == "tr" or role == "row") and self._row_depth == 0:
+                self._row_depth = self._tag_depth
+                self._row_cells = []
+            elif (t in ("th", "td") or role in ("columnheader", "rowheader", "cell", "gridcell")) and self._row_depth > 0 and self._cell_depth == 0:
+                self._cell_depth = self._tag_depth
+                self._cell_buf = []
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t == "script" and self._in_script:
+            if self._script_is_inline and self._script_buf:
+                self.inline_scripts.append("".join(self._script_buf))
+            self._in_script = False
+            self._script_buf = []
+        elif t in ("style", "head", "noscript", "template") and self._in_style_or_head > 0:
+            self._in_style_or_head -= 1
+        elif t == "body":
+            self._in_body = False
+
+        if self._table_stack:
+            if self._cell_depth > 0 and (t in ("th", "td") or self._tag_depth <= self._cell_depth):
+                self._row_cells.append(_norm_hdr("".join(self._cell_buf)))
+                self._cell_depth = 0
+                self._cell_buf = []
+            if self._row_depth > 0 and (t == "tr" or self._tag_depth <= self._row_depth):
+                tbl = self._table_stack[-1]
+                tbl["row_count"] += 1
+                nonempty = [c for c in self._row_cells if c]
+                if nonempty:
+                    if self._in_thead_depth > 0 or tbl["nonempty_rows"] < 5:
+                        tbl["header_cells"].extend(nonempty)
+                    tbl["nonempty_rows"] += 1
+                self._row_depth = 0
+                self._row_cells = []
+            if t == "thead" and self._in_thead_depth > 0:
+                self._in_thead_depth -= 1
+            if t == "table" or self._tag_depth <= self._table_stack[-1]["depth"]:
+                self._table_stack.pop()
+                self._row_depth = 0
+                self._cell_depth = 0
+        self._tag_depth = max(0, self._tag_depth - 1)
+
+    def handle_data(self, data: str) -> None:
+        if not data:
+            return
+        if self._in_script:
+            if self._script_is_inline:
+                self._script_buf.append(data)
+            return
+        if self._cell_depth > 0:
+            self._cell_buf.append(data)
+        if self._in_body and self._in_style_or_head == 0:
+            s = data.strip()
+            if s:
+                self.visible_text_len += len(s) + 1
+
+
+def _normalized_origin(url: str) -> tuple[str, str, int] | None:
+    """Return normalized ``(scheme, lower_host, effective_port)`` for HTTP(S) URLs."""
+    sp = urlsplit(url)
+    scheme = (sp.scheme or "").lower()
+    if scheme not in ("http", "https"):
+        return None
+    host = (sp.hostname or "").lower()
+    if not host:
+        return None
+    try:
+        port = sp.port
+    except ValueError:
+        return None
+    if port is None:
+        port = 443 if scheme == "https" else 80
+    return (scheme, host, port)
+
+
+def _parse_html_attrs(attr_str: str) -> dict[str, str]:
+    """Parse HTML tag attributes into a lowercased dict (first occurrence wins; never confuses data-*)."""
+    attrs: dict[str, str] = {}
+    for m in _HTML_ATTR_TOKEN_RE.finditer(attr_str or ""):
+        name = m.group(1).lower()
+        if name in attrs:
+            continue
+        val = (
+            m.group(2) if m.group(2) is not None
+            else (m.group(3) if m.group(3) is not None else (m.group(4) if m.group(4) is not None else ""))
+        )
+        attrs[name] = html.unescape(val)
+    return attrs
+
+
+def _has_meta_refresh(html_text: str) -> bool:
+    if "<meta" not in html_text.lower():
+        return False
+    cleaned = _HTML_COMMENT_RE.sub("", html_text)
+    for m in _META_TAG_RE.finditer(cleaned):
+        attrs = _parse_html_attrs(m.group(1))
+        if (attrs.get("http-equiv") or "").strip().lower() == "refresh":
+            return True
+    return False
+
+
+def _decode_html_strict(body: bytes, content_type: str) -> str | None:
+    """Decode HTML bytes strictly without silent corruption; fail closed if declared charset fails."""
+    m = _CHARSET_RE.search(content_type or "")
+    if m:
+        declared = m.group(1).strip()
+        try:
+            return body.decode(declared, errors="strict")
+        except (UnicodeDecodeError, LookupError):
+            return None
+    if body.startswith(b"\xef\xbb\xbf"):
+        try:
+            return body.decode("utf-8-sig", errors="strict")
+        except UnicodeDecodeError:
+            return None
+    m_meta = _META_CHARSET_RE.search(body[:4096])
+    if m_meta:
+        try:
+            meta_enc = m_meta.group(1).decode("ascii").strip()
+            return body.decode(meta_enc, errors="strict")
+        except (UnicodeDecodeError, LookupError):
+            return None
+    try:
+        return body.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        return None
+
+
+def _decode_script_strict(body: bytes, content_type: str) -> str | None:
+    """Decode JavaScript bytes strictly; fail closed if a declared charset is invalid or fails."""
+    m = _CHARSET_RE.search(content_type or "")
+    if m:
+        declared = m.group(1).strip()
+        try:
+            return body.decode(declared, errors="strict")
+        except (UnicodeDecodeError, LookupError):
+            return None
+    if body.startswith(b"\xef\xbb\xbf"):
+        try:
+            return body.decode("utf-8-sig", errors="strict")
+        except UnicodeDecodeError:
+            return None
+    try:
+        return body.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        return None
+
+
+def _effective_base_url(doc_url: str, html_text: str) -> str:
+    """Resolve the document's effective base URL from the first non-commented <base href>."""
+    if "<base" not in html_text.lower():
+        return doc_url
+    cleaned = _HTML_COMMENT_RE.sub("", html_text)
+    for m in _BASE_TAG_RE.finditer(cleaned):
+        attrs = _parse_html_attrs(m.group(1))
+        raw_href = (attrs.get("href") or "").strip()
+        if not raw_href:
+            continue
+        resolved = urljoin(doc_url, raw_href)
+        if _normalized_origin(resolved) is not None:
+            return resolved
+        return doc_url
+    return doc_url
+
+
+def _is_executable_script_attrs(attrs: dict[str, str]) -> bool:
+    if "type" not in attrs:
+        return True
+    raw_t = (attrs.get("type") or "").split(";", 1)[0].strip().lower()
+    return raw_t in _EXEC_JS_TYPES or raw_t.startswith("text/javascript")
+
+
+def _extract_scripts_from_text(
+    doc_url: str, html_text: str,
+) -> tuple[tuple[str, ...], list[str], bool, int]:
+    """Return ``(same_origin_scripts, inline_scripts, has_non_http_exec_src, exec_script_count)``.
+
+    Resolves external ``<script src>`` URLs against the effective ``<base href>``,
+    preserving query strings and stripping fragments, using normalized origins and real attributes.
+    """
+    base_url = _effective_base_url(doc_url, html_text)
+    doc_origin = _normalized_origin(doc_url)
+    same_origin: list[str] = []
+    seen_scripts: set[str] = set()
+    inline_scripts: list[str] = []
+    has_non_http_exec_src = False
+    exec_script_count = 0
+
+    for sm in _COMMENT_OR_SCRIPT_RE.finditer(html_text):
+        attrs_s = sm.group(1)
+        if attrs_s is None:
+            continue
+        attrs = _parse_html_attrs(attrs_s)
+        if not _is_executable_script_attrs(attrs):
+            continue
+        exec_script_count += 1
+        if "src" in attrs:
+            raw_src = (attrs.get("src") or "").strip()
+            if not raw_src:
+                continue
+            if raw_src.lower().startswith(("data:", "blob:", "javascript:")):
+                has_non_http_exec_src = True
+                continue
+            abs_u = urldefrag(urljoin(base_url, raw_src))[0]
+            if doc_origin is not None and _normalized_origin(abs_u) == doc_origin:
+                if abs_u not in seen_scripts:
+                    seen_scripts.add(abs_u)
+                    same_origin.append(abs_u)
+        else:
+            body_s = sm.group(2) or ""
+            if body_s.strip():
+                inline_scripts.append(body_s)
+
+    return tuple(same_origin), inline_scripts, has_non_http_exec_src, exec_script_count
+
+
+def extract_same_origin_scripts(doc_url: str, body: bytes, content_type: str) -> tuple[str, ...] | None:
+    """Extract deduplicated same-origin executable script URLs from a raw HTML document body."""
+    text = _decode_html_strict(body, content_type)
+    if text is None:
+        return None
+    same_origin, _inline, _non_http, _cnt = _extract_scripts_from_text(doc_url, text)
+    return same_origin
+
+
+def _script_has_query_literal(
+    js_text: str, *, field_norm: str, key_norm: str, val_norm: str,
+) -> bool:
+    jl = js_text.casefold()
+    for term in (field_norm, key_norm, val_norm):
+        if not term:
+            continue
+        if len(term) >= 3:
+            if term in jl:
+                return True
+        elif re.search(rf"(?<![a-z0-9]){re.escape(term)}(?![a-z0-9])", jl):
+            return True
+    return False
+
+
+def _cell_inline_text(el) -> str:
+    """Extract cell text preserving inline boundaries while ignoring non-rendered comments/PIs."""
+    parts: list[str] = []
+
+    def _walk(node) -> None:
+        raw_tag = getattr(node, "tag", None)
+        if not isinstance(raw_tag, str):
+            # Comment, ProcessingInstruction, or Entity node: skip its body (caller preserves ch.tail).
+            return
+        tag = raw_tag.lower()
+        if tag in _NON_RENDERED_CELL_TAGS:
+            return
+        is_blk = tag in _BLOCK_BREAK_TAGS
+        if is_blk and parts:
+            parts.append(" ")
+        if node.text:
+            parts.append(node.text)
+        for ch in node:
+            _walk(ch)
+            if ch.tail:
+                parts.append(ch.tail)
+        if is_blk and parts:
+            parts.append(" ")
+
+    _walk(el)
+    return "".join(parts)
+
+
+def _extract_tables_header_bands(text: str) -> list[list[str]] | None:
+    """Extract normalized header-band cell texts for every <table>/ARIA table using C libxml2 (lxml) with fallback."""
+    try:
+        import lxml.html as _lxml_html  # noqa: PLC0415
+
+        doc = _lxml_html.fromstring(text)
+        tables_out: list[list[str]] = []
+        tbl_xpath = (
+            "self::table | self::*[@role='table' or @role='grid' or @role='treegrid']"
+            " | .//table | .//*[@role='table' or @role='grid' or @role='treegrid']"
+        )
+        for tbl in doc.xpath(tbl_xpath):
+            hcells: list[str] = []
+            # All <thead> rows
+            thead_rows = tbl.xpath(".//thead//tr")
+            thead_set = set(thead_rows)
+            for tr in thead_rows:
+                for c in tr.xpath("./th | ./td | .//*[@role='columnheader' or @role='rowheader' or @role='cell' or @role='gridcell']"):
+                    v = _norm_hdr(_cell_inline_text(c))
+                    if v:
+                        hcells.append(v)
+            # Plus first 5 nonempty rows (th and td, or ARIA row/cells)
+            nonempty_seen = 0
+            for tr in tbl.xpath(".//tr | .//*[@role='row']"):
+                if tr in thead_set:
+                    continue
+                row_vals = [
+                    _norm_hdr(_cell_inline_text(c))
+                    for c in tr.xpath("./th | ./td | .//*[@role='columnheader' or @role='rowheader' or @role='cell' or @role='gridcell']")
+                ]
+                row_vals = [v for v in row_vals if v]
+                if row_vals:
+                    hcells.extend(row_vals)
+                    nonempty_seen += 1
+                    if nonempty_seen >= 5:
+                        break
+            tables_out.append(hcells)
+        return tables_out
+    except Exception:
+        return None
+
+
+def classify_screened_html(
+    url: str,
+    *,
+    status: int,
+    headers: dict[str, str],
+    body: bytes,
+    redirected: bool,
+    scope: frozenset[str] | LookupScope,
+    known_urls: set[str],
+    field: str,
+    key: str,
+    value: str = "",
+) -> HtmlScreenResult:
+    """Classify one fetched public HTML document for table candidacy, scripts, and child-nav potential."""
+    if redirected or status != 200:
+        return HtmlScreenResult(url=url, ok=False, unresolved_reason=f"http_{status}_or_redirect")
+    if "refresh" in headers:
+        return HtmlScreenResult(url=url, ok=False, unresolved_reason="http_refresh")
+    ctype = (headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+    if ctype not in ("text/html", "application/xhtml+xml"):
+        return HtmlScreenResult(url=url, ok=False, unresolved_reason=f"non_html_{ctype or 'missing'}")
+    if not body:
+        return HtmlScreenResult(url=url, ok=False, unresolved_reason="empty_body")
+    text = _decode_html_strict(body, headers.get("content-type") or "")
+    if text is None:
+        return HtmlScreenResult(url=url, ok=False, unresolved_reason="uncertain_encoding")
+
+    if _has_meta_refresh(text):
+        return HtmlScreenResult(url=url, ok=False, unresolved_reason="meta_refresh")
+
+    field_norm = _norm_hdr(field)
+    key_norm = _norm_hdr(key)
+    val_norm = _norm_hdr(value)
     field_toks = _tokenize_rank(field)
     key_toks = _tokenize_rank(key)
-    value_toks = _tokenize_rank(value)
-    query_toks = field_toks | key_toks | value_toks
 
-    label_toks = _tokenize_rank(link.label)
-    path_toks = _tokenize_rank(urlsplit(link.url).path)
-    heading_toks = _tokenize_rank(heading)
+    # 1. Fast table check: C regex pre-check, then libxml2 (lxml.html) or stdlib fallback ONLY when tables exist.
+    has_table = False
+    table_candidate = False
+    schema_hint = False
+    if _TABLE_PRESENT_RE.search(text):
+        tbands = _extract_tables_header_bands(text)
+        if tbands is None:
+            parser = _ScreenHTMLParser(url, scope, known_urls)
+            try:
+                parser.feed(text)
+                parser.close()
+            except Exception:
+                return HtmlScreenResult(url=url, ok=False, unresolved_reason="html_parse_error")
+            tbands = [tbl["header_cells"] for tbl in parser.tables]
+        has_table = bool(tbands)
+        for hcells in tbands:
+            if not hcells:
+                # Empty or malformed static <table> (e.g. JS-populated mount point): conservatively verify.
+                table_candidate = True
+                continue
+            f_hit = any(_hdr_matches_target(c, field_norm, field_toks) for c in hcells) if field_norm else True
+            k_hit = any(_hdr_matches_target(c, key_norm, key_toks) for c in hcells) if key_norm else True
+            # When `key` is explicit, native_lookup requires BOTH `field` and `key` in the table's header band.
+            if f_hit and k_hit:
+                table_candidate = True
+                schema_hint = True
 
-    score = 0.0
-    # Query-driven relevance (field + key describe the table schema; value is secondary).
-    score += 4.0 * len(label_toks & field_toks) + 3.0 * len(path_toks & field_toks) + 1.5 * len(heading_toks & field_toks)
-    score += 3.0 * len(label_toks & key_toks) + 2.0 * len(path_toks & key_toks) + 1.0 * len(heading_toks & key_toks)
-    score += 1.0 * len(label_toks & value_toks) + 0.5 * len(path_toks & value_toks)
+    # 2. Script / SPA-shell extraction & inline dynamic classification.
+    same_origin_scripts, inline_scripts, has_non_http_exec_src, exec_script_count = _extract_scripts_from_text(url, text)
+    possible_dynamic_table = has_non_http_exec_src
 
-    # Bounded generic informative-navigation bonus so docs/reference/catalog hubs rank above fluff.
-    info_hits = len((label_toks | path_toks) & _INFORMATIVE_NAV_TOKENS)
-    score += min(2.0, 1.0 * info_hits)
+    if exec_script_count > 0 and not possible_dynamic_table:
+        # Check empty / near-empty SPA shell waiting for JS hydration.
+        stripped_text = _HTML_TAG_RE.sub(" ", _STRIP_NONVIS_RE.sub(" ", text))
+        vis_len = len(" ".join(stripped_text.split()))
+        if vis_len < 200 and not has_table:
+            possible_dynamic_table = True
+        elif inline_scripts:
+            joined_inline = "\n".join(inline_scripts)
+            if _INLINE_TABLE_JS_RE.search(joined_inline):
+                possible_dynamic_table = True
+            elif _DOM_INJECT_JS_RE.search(joined_inline) and _script_has_query_literal(
+                joined_inline, field_norm=field_norm, key_norm=key_norm, val_norm=val_norm,
+            ):
+                possible_dynamic_table = True
 
-    # Penalize generic boilerplate links unless the query itself mentions that token.
-    if (label_toks & _GENERIC_PENALTY_TOKENS) and not (label_toks & query_toks):
-        score -= 2.0
-    return round(score, 3)
+    # 3. Novel in-scope child-anchor detection with static child-affinity evidence (never fetch authority).
+    #    Continue scanning anchors until finding a relevant novel child or exhausting all anchors.
+    base_url = _effective_base_url(url, text)
+    has_novel = False
+    has_relevant_novel_child = False
+    novel_urls: set[str] = set()
+    for am in _ANCHOR_TAG_RE.finditer(text):
+        attrs_s = am.group(1)
+        if attrs_s is None:
+            continue
+        attrs = _parse_html_attrs(attrs_s)
+        href = (attrs.get("href") or "").strip()
+        if not href or href.startswith(("#", "javascript:", "mailto:", "tel:")):
+            continue
+        abs_u = urldefrag(urljoin(base_url, href))[0]
+        if abs_u != url and abs_u not in known_urls and _url_in_scope(abs_u, scope):
+            has_novel = True
+            novel_urls.add(abs_u)
+            if not has_relevant_novel_child:
+                inner = _HTML_COMMENT_RE.sub("", am.group(2) or "")
+                lbl_spaced = " ".join(html.unescape(_HTML_TAG_RE.sub(" ", inner)).split())
+                if "<" in inner:
+                    lbl_inline = " ".join(html.unescape(_HTML_TAG_RE.sub("", _BLOCK_TAG_SUB_RE.sub(" ", inner))).split())
+                    combined_lbl = f"{lbl_spaced} {lbl_inline}" if lbl_inline and lbl_inline != lbl_spaced else lbl_spaced
+                else:
+                    combined_lbl = lbl_spaced
+                r = rank_lookup_link(Link(abs_u, combined_lbl), field=field, key=key, value=value)
+                if r.schema_affinity > 0.0 or r.value_affinity > 0.0:
+                    has_relevant_novel_child = True
+                    break
+
+    return HtmlScreenResult(
+        url=url,
+        ok=True,
+        unresolved_reason=None,
+        has_table=has_table,
+        table_candidate=table_candidate,
+        schema_hint=schema_hint,
+        possible_dynamic_table=possible_dynamic_table,
+        has_novel_children=has_novel,
+        has_relevant_novel_child=has_relevant_novel_child,
+        child_url_count=len(novel_urls),
+        same_origin_scripts=same_origin_scripts,
+    )
+
+
+def screen_lookup_urls(
+    urls: list[str],
+    scope: frozenset[str] | LookupScope,
+    known_urls: set[str],
+    *,
+    field: str,
+    key: str,
+    value: str = "",
+    allow_local: bool = False,
+    deadline: float,
+    byte_budget: ByteBudget,
+    max_workers: int = 6,
+    max_doc_bytes: int = 2_000_000,
+) -> dict[str, HtmlScreenResult]:
+    """Screen a bounded batch of in-scope URLs in parallel over strict public-only HTTP."""
+    if not urls:
+        return {}
+    out: dict[str, HtmlScreenResult] = {}
+    rem_start = deadline - time.monotonic()
+    if rem_start <= 0.05:
+        return {u: HtmlScreenResult(url=u, ok=False, unresolved_reason="deadline_exceeded") for u in urls}
+
+    in_scope: list[str] = []
+    for u in urls:
+        if not _url_in_scope(u, scope):
+            out[u] = HtmlScreenResult(url=u, ok=False, unresolved_reason="out_of_scope")
+        else:
+            in_scope.append(u)
+    if not in_scope:
+        return out
+
+    fetched = fetch_public_screen_batch(
+        in_scope,
+        allow_local=allow_local,
+        max_bytes=max_doc_bytes,
+        deadline=deadline,
+        accept="text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+        byte_budget=byte_budget,
+        max_concurrency=max_workers,
+    )
+    for u in in_scope:
+        if time.monotonic() >= deadline:
+            out[u] = HtmlScreenResult(url=u, ok=False, unresolved_reason="deadline_exceeded")
+            continue
+        item = fetched.get(u)
+        if item is None:
+            out[u] = HtmlScreenResult(url=u, ok=False, unresolved_reason="deadline_exceeded")
+        elif isinstance(item, Exception):
+            msg = str(item)
+            if "deadline" in msg.lower():
+                out[u] = HtmlScreenResult(url=u, ok=False, unresolved_reason="deadline_exceeded")
+            else:
+                out[u] = HtmlScreenResult(url=u, ok=False, unresolved_reason=f"fetch_error:{type(item).__name__}")
+        else:
+            st, hdrs, body, _final_u, redir = item
+            out[u] = classify_screened_html(
+                u,
+                status=st,
+                headers=hdrs,
+                body=body,
+                redirected=redir,
+                scope=scope,
+                known_urls=known_urls,
+                field=field,
+                key=key,
+                value=value,
+            )
+    return out
+
+
+def screen_shared_scripts(
+    script_urls: list[str],
+    *,
+    origin: tuple[str, str, int] | tuple[str, str] | None,
+    field: str,
+    key: str,
+    value: str = "",
+    allow_local: bool = False,
+    deadline: float,
+    byte_budget: ByteBudget,
+    max_workers: int = 6,
+    max_doc_bytes: int = 2_000_000,
+) -> dict[str, ScriptScreenResult]:
+    """Fetch and classify deduplicated shared same-origin scripts under the bounded contract.
+
+    Escalates any script with explicit table construction (`_INLINE_TABLE_JS_RE`, without
+    requiring query literals) OR DOM injection (`_DOM_INJECT_JS_RE`) with normalized query
+    literals (`field`, `key`, `value`). Fails closed (`ok=False`) on any HTTP/redirect/MIME/
+    decode/size/budget/deadline error. Never certifies answers.
+    """
+    if not script_urls:
+        return {}
+    out: dict[str, ScriptScreenResult] = {}
+    if deadline - time.monotonic() <= 0.05:
+        return {u: ScriptScreenResult(url=u, ok=False, unresolved_reason="script_deadline_exceeded") for u in script_urls}
+
+    norm_origin: tuple[str, str, int] | None
+    if origin is None:
+        norm_origin = None
+    elif len(origin) == 3:
+        norm_origin = (origin[0].lower(), origin[1].lower(), int(origin[2]))
+    else:
+        norm_origin = _normalized_origin(f"{origin[0]}://{origin[1]}/")
+
+    valid_urls: list[str] = []
+    for u in script_urls:
+        u_orig = _normalized_origin(u)
+        if u_orig is None or norm_origin is None or u_orig != norm_origin:
+            out[u] = ScriptScreenResult(url=u, ok=False, unresolved_reason="script_out_of_origin")
+            continue
+        is_local = allow_local and u_orig[1] in {"127.0.0.1", "localhost"}
+        if not is_local and (u_orig[0] != "https" or u_orig[2] != 443):
+            out[u] = ScriptScreenResult(url=u, ok=False, unresolved_reason="script_out_of_origin")
+        else:
+            valid_urls.append(u)
+    if not valid_urls:
+        return out
+
+    fetched = fetch_public_screen_batch(
+        valid_urls,
+        allow_local=allow_local,
+        max_bytes=max_doc_bytes,
+        deadline=deadline,
+        accept="application/javascript,text/javascript,*/*;q=0.1",
+        byte_budget=byte_budget,
+        max_concurrency=max_workers,
+    )
+    field_norm = _norm_hdr(field)
+    key_norm = _norm_hdr(key)
+    val_norm = _norm_hdr(value)
+    for u in valid_urls:
+        if time.monotonic() >= deadline:
+            out[u] = ScriptScreenResult(url=u, ok=False, unresolved_reason="script_deadline_exceeded")
+            continue
+        item = fetched.get(u)
+        if item is None:
+            out[u] = ScriptScreenResult(url=u, ok=False, unresolved_reason="script_deadline_exceeded")
+            continue
+        if isinstance(item, Exception):
+            msg = str(item)
+            if "deadline" in msg.lower():
+                out[u] = ScriptScreenResult(url=u, ok=False, unresolved_reason="script_deadline_exceeded")
+            else:
+                out[u] = ScriptScreenResult(url=u, ok=False, unresolved_reason=f"script_fetch_error:{type(item).__name__}")
+            continue
+        st, hdrs, body, _final_u, redir = item
+        if redir or st != 200:
+            out[u] = ScriptScreenResult(url=u, ok=False, unresolved_reason=f"script_http_{st}_or_redirect")
+            continue
+        ctype = (hdrs.get("content-type") or "").split(";", 1)[0].strip().lower()
+        if ctype not in _ALLOWED_JS_RESPONSE_MIMES:
+            out[u] = ScriptScreenResult(url=u, ok=False, unresolved_reason=f"script_unexpected_mime:{ctype or 'missing'}")
+            continue
+        js_text = _decode_script_strict(body, hdrs.get("content-type") or "")
+        if js_text is None:
+            out[u] = ScriptScreenResult(url=u, ok=False, unresolved_reason="script_uncertain_encoding")
+            continue
+        triggers = False
+        if _INLINE_TABLE_JS_RE.search(js_text):
+            triggers = True
+        elif _DOM_INJECT_JS_RE.search(js_text) and _script_has_query_literal(
+            js_text, field_norm=field_norm, key_norm=key_norm, val_norm=val_norm,
+        ):
+            triggers = True
+        out[u] = ScriptScreenResult(url=u, ok=True, triggers_dynamic=triggers, unresolved_reason=None)
+    return out
 
 
 @dataclass(frozen=True)
@@ -1037,6 +2044,8 @@ class LookupPageProbe:
     schema_hint: bool
     links: tuple[Link, ...]
     link_headings: dict[str, str]
+    same_origin_scripts: tuple[str, ...] | None = ()
+    screen: HtmlScreenResult | None = None
 
 
 def probe_lookup_page(
@@ -1046,6 +2055,7 @@ def probe_lookup_page(
     *,
     field: str,
     key: str,
+    value: str = "",
     allow_local: bool,
     dynamic: dict[str, DynamicPage] | None = None,
     deadline: float | None = None,
@@ -1064,10 +2074,11 @@ def probe_lookup_page(
             browser, web, url, allow_local=allow_local, urls=scope,
             seen=seen | {url}, expected=None, collect_links=True,
             schema_hint_pair=(key, field),
+            screen_query=(field, key, value),
         )
         if step_res is None:
             return None
-        doc, links, schema_hint, link_headings = step_res
+        doc, links, schema_hint, link_headings, same_origin_scripts, screen_res = step_res
         if doc.too_many:
             return None
         return LookupPageProbe(
@@ -1076,6 +2087,8 @@ def probe_lookup_page(
             schema_hint=schema_hint,
             links=tuple(links),
             link_headings=link_headings,
+            same_origin_scripts=same_origin_scripts,
+            screen=screen_res,
         )
 
     thread = BrowserThread.shared()
@@ -1120,6 +2133,8 @@ def walk_lookup_route(
         parent: tuple[Link, ...] = ()
         parent_url = ""
         hop_siblings: list[tuple[str, tuple[Link, ...], dict[str, str]]] = []
+        hop_has_table: list[tuple[str, bool]] = []
+        start_same_origin_scripts: tuple[str, ...] | None = None
         for i, expected in enumerate(marks):
             if dynamic and url in dynamic:
                 return None
@@ -1128,10 +2143,14 @@ def walk_lookup_route(
                 browser, web, url, allow_local=allow_local, urls=urls, seen=seen,
                 expected=None if (collect_all_siblings or (siblings and i == len(marks) - 1)) else expected,
                 collect_links=True,
+                verify_mark=expected,
             )
             if step_res is None:
                 return None
-            doc, links, _hint, hdgs = step_res
+            doc, links, _hint, hdgs, step_scripts, _step_screen = step_res
+            if i == 0:
+                start_same_origin_scripts = step_scripts
+            hop_has_table.append((url, doc.has_table))
             if doc.too_many:
                 return None
             matched = [link for link in links if link.mark == expected]
@@ -1149,7 +2168,10 @@ def walk_lookup_route(
             if not _url_in_scope(url, urls) or url in seen or volatility(url) == "high" or _blocked_url(url):
                 return LookupVisit(url, mismatch=True)
             return LookupVisit(
-                url, parent=parent, parent_url=parent_url, hop_siblings=tuple(hop_siblings),
+                url, parent=parent, parent_url=parent_url,
+                hop_siblings=tuple(hop_siblings),
+                hop_has_table=tuple(hop_has_table),
+                start_same_origin_scripts=start_same_origin_scripts,
             )
         if dynamic and url in dynamic:
             return None
@@ -1160,10 +2182,14 @@ def walk_lookup_route(
         )
         if final_res is None:
             return None
-        doc, links, _hint, _hdgs = final_res
+        doc, links, _hint, _hdgs, final_scripts, _final_screen = final_res
+        if not marks:
+            start_same_origin_scripts = final_scripts
         return LookupVisit(
             url, has_table=doc.has_table, links=tuple(links), parent=parent,
             parent_url=parent_url, hop_siblings=tuple(hop_siblings),
+            hop_has_table=tuple(hop_has_table),
+            start_same_origin_scripts=start_same_origin_scripts,
         )
 
     thread = BrowserThread.shared()

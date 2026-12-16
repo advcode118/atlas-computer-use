@@ -1169,3 +1169,72 @@ def test_slice2_occurrence_level_personalization_and_slice3_css_transform_header
         allowed_urls=frozenset({u_hidden_th}), allow_local=True,
     )
     assert r_hid.status == "abstained" and r_hid.reason == "malformed_table_structure"
+
+
+def test_narrow_based_on_your_technical_prose_positive_and_negative_controls(site):
+    """Astra narrow per-occurrence exception for `based on your` in plain single-text-node `<p>`.
+
+    Accepts exact constrained technical imperative sentences inside plain `<p>` outside UI/table/form/code/role;
+    rejects UI, account/profile/activity/history, split DOM nodes, repeated hits, mixed markers, title, and legacy plain text.
+    """
+    from atlas.compass.native_lookup import _classify_live_personalization
+
+    tbl = (
+        "<table><thead><tr><th>Data volume</th><th>Recommended partition</th></tr></thead>"
+        "<tbody><tr><td>100 million</td><td>DAY</td></tr><tr><td>10 million</td><td>MONTH</td></tr></tbody></table>"
+    )
+
+    # Positives: plain single-text-node <p> with exact technical imperative sentence.
+    for slug, para in (
+        (
+            "boy-ok-questdb",
+            "<p>Partitioning splits your table into time-based chunks. Target 30-80 million rows per partition. "
+            "Choose the interval based on your data volume:</p>",
+        ),
+        ("boy-ok-single", "<p>Select batch size based on your workload.</p>"),
+        ("boy-ok-timeout", "<p>Set the timeout based on your throughput.</p>"),
+        ("boy-ok-res-sent", "<p>Enter an additional query. Results for all the queries are displayed simultaneously.</p>"),
+    ):
+        u = site.add(f"/{slug}", f"<!doctype html><html><head><title>Schema Docs</title></head><body><h1>Docs</h1>{para}{tbl}</body></html>")
+        res = native_lookup(
+            f'On {u}, what is the "Recommended partition" for "Data volume" = "100 million"?',
+            allowed_urls=frozenset({u}), allow_local=True,
+        )
+        assert res.status == "answer" and res.answer == "DAY", f"{slug} failed: {res.status}:{res.reason}"
+
+    # Negatives: EVERY one of these MUST abstain with `personalized_page`!
+    neg_cases = [
+        ("boy-bad-nav", "<nav><p>Choose the interval based on your data volume:</p></nav>", "Docs"),
+        ("boy-bad-header", "<header><p>Choose the interval based on your data volume:</p></header>", "Docs"),
+        ("boy-bad-role", '<div role="region"><p>Choose the interval based on your data volume:</p></div>', "Docs"),
+        ("boy-bad-form", "<form><p>Choose the interval based on your data volume:</p></form>", "Docs"),
+        ("boy-bad-div", "<div>Choose the interval based on your data volume:</div>", "Docs"),
+        ("boy-bad-split", "<p>Choose the interval <span>based on your</span> data volume:</p>", "Docs"),
+        ("boy-bad-link", '<p>Choose the interval <a href="/x">based on your</a> data volume:</p>', "Docs"),
+        ("boy-bad-activity", "<p>Choose the interval based on your activity.</p>", "Docs"),
+        ("boy-bad-history", "<p>Choose the interval based on your history.</p>", "Docs"),
+        ("boy-bad-account", "<p>Choose the interval based on your account.</p>", "Docs"),
+        ("boy-bad-profile", "<p>Choose the interval based on your profile.</p>", "Docs"),
+        ("boy-bad-mixed-welcome", "<p>Welcome back! Choose the interval based on your data volume:</p>", "Docs"),
+        ("boy-bad-mixed-history", "<p>Choose the interval based on your data volume. Check your history too.</p>", "Docs"),
+        ("boy-bad-repeated", "<p>Choose the interval based on your data volume. Select timeout based on your workload.</p>", "Docs"),
+        ("boy-bad-title", "<p>Normal docs paragraph.</p>", "Choose the interval based on your data volume"),
+        ("boy-bad-freeform", "<p>We recommend these offers based on your data volume.</p>", "Docs"),
+    ]
+    for slug, extra, title in neg_cases:
+        u = site.add(f"/{slug}", f"<!doctype html><html><head><title>{title}</title></head><body><h1>Docs</h1>{extra}{tbl}</body></html>")
+        res = native_lookup(
+            f'On {u}, what is the "Recommended partition" for "Data volume" = "100 million"?',
+            allowed_urls=frozenset({u}), allow_local=True,
+        )
+        assert res.status == "abstained" and res.reason == "personalized_page", (
+            f"{slug} should veto as personalized_page, got {res.status}:{res.reason}"
+        )
+
+    # Legacy non-occurrence classifier path MUST remain completely unchanged (no exemption).
+    assert _classify_live_personalization({
+        "title": "Docs",
+        "fullText": "Choose the interval based on your data volume:",
+        "proseBlocks": [{"text": "Choose the interval based on your data volume:", "tooLong": False}],
+        "unsafeUiHit": False,
+    }) is True

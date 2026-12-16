@@ -93,13 +93,14 @@ def _sha256_bytes(data: bytes) -> str:
 
 async def _run_compass_first_site(
     *,
-    api_key: str,
-    gate: PersistentSpendGate,
+    api_key: str | None,
+    gate: PersistentSpendGate | None,
     site: dict[str, Any],
     evidence_dir: Path,
     explore_budget_s: float = 10.0,
     allow_local_fixtures: bool = False,
     browser_use_runner=_run_browser_use_one,
+    native_only: bool = False,
     on_record=None,
     on_setup_ms=None,
 ) -> tuple[list[dict[str, Any]], float]:
@@ -184,7 +185,7 @@ async def _run_compass_first_site(
                         _m["usd"] = round(_m["usd"] + bu["usd"], 6)
                         return bu
 
-                    compass.browse = fallback_browse
+                    compass.browse = None if native_only else fallback_browse
                     observed_docs: list[dict[str, Any]] = []
                     error_str: str | None = None
                     try:
@@ -477,19 +478,21 @@ async def run_paired_evaluation(
     max_usd: float,
     api_key_file: str | None = None,
     explore_budget_s: float = 10.0,
+    native_only: bool = False,
 ) -> dict[str, Any]:
-    max_run_cap = openai_run_budget_usd()
-    if max_usd <= 0 or max_usd > max_run_cap:
-        raise ValueError(f"--max-usd must be in (0, {max_run_cap:.2f}], got {max_usd}")
+    if not native_only:
+        max_run_cap = openai_run_budget_usd()
+        if max_usd <= 0 or max_usd > max_run_cap:
+            raise ValueError(f"--max-usd must be in (0, {max_run_cap:.2f}], got {max_usd}")
 
     manifest_bytes = manifest_path.read_bytes()
     manifest_sha = _sha256_bytes(manifest_bytes)
     manifest = json.loads(manifest_bytes.decode("utf-8"))
 
     evidence_dir.mkdir(parents=True, exist_ok=True)
-    api_key = _load_openai_key(api_key_file)
-    run_id = f"compass-first-paired-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
-    gate = PersistentSpendGate(ledger_path, max_run_usd=max_usd, run_id=run_id)
+    api_key = None if native_only else _load_openai_key(api_key_file)
+    run_id = f"compass-first-{'native' if native_only else 'paired'}-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
+    gate = None if native_only else PersistentSpendGate(ledger_path, max_run_usd=max_usd, run_id=run_id)
 
     all_records: list[dict[str, Any]] = []
     controls_out: list[dict[str, Any]] = []
@@ -500,14 +503,15 @@ async def run_paired_evaluation(
     def write_checkpoint(completed: bool) -> dict[str, Any]:
         summary = _summarize(all_records, controls_out, setup_ms_by_arm)
         rep = {
-            "benchmark": "compass_first_paired_live_v1",
+            "benchmark": "compass_first_native_only_dev_v1" if native_only else "compass_first_paired_live_v1",
             "panel_id": manifest["panel_id"],
             "manifest_path": str(manifest_path),
             "manifest_sha256": manifest_sha,
             "git_head_sha": git_sha,
-            "model": MODEL,
-            "effort": EFFORT,
-            "browser_use_max_steps": BROWSER_USE_MAX_STEPS,
+            "native_only_mode": native_only,
+            "model": None if native_only else MODEL,
+            "effort": None if native_only else EFFORT,
+            "browser_use_max_steps": 0 if native_only else BROWSER_USE_MAX_STEPS,
             "per_request_timeout_s": PER_REQUEST_TIMEOUT_S,
             "explore_budget_s": explore_budget_s,
             "oracle_target_url_injection": False,
@@ -516,11 +520,11 @@ async def run_paired_evaluation(
             "completed": completed,
             "aborted_error": aborted_err,
             "finished_utc": datetime.now(timezone.utc).isoformat(),
-            "spend_ledger": str(ledger_path),
-            "run_max_usd": max_usd,
-            "run_spend_usd": round(gate.run_spend_usd, 6),
-            "ledger_running_total_usd": round(gate.ledger.running_total_usd, 6),
-            "ledger_project_budget_usd": gate.ledger.project_budget_usd,
+            "spend_ledger": None if native_only else str(ledger_path),
+            "run_max_usd": 0.0 if native_only else max_usd,
+            "run_spend_usd": 0.0 if gate is None else round(gate.run_spend_usd, 6),
+            "ledger_running_total_usd": None if gate is None else round(gate.ledger.running_total_usd, 6),
+            "ledger_project_budget_usd": None if gate is None else gate.ledger.project_budget_usd,
             "evidence_dir": str(evidence_dir),
             "setup_wall_ms_by_arm": setup_ms_by_arm,
             "summary": summary,
@@ -538,6 +542,7 @@ async def run_paired_evaluation(
             arm_order = site["arm_order"]
 
             async def do_browser_use(s=site):
+                assert api_key is not None and gate is not None
                 for idx, spec in enumerate(s["requests"]):
                     req_id = f"{s['site_id']}:{spec['phase']}:{idx}"
                     bu = await _run_browser_use_one(
@@ -576,10 +581,11 @@ async def run_paired_evaluation(
             async def do_compass_first(s=site):
                 def _on_cf_record(r: dict[str, Any]) -> None:
                     all_records.append(r)
+                    cats = f" unresolved={r.get('unresolved_categories')}" if r.get("unresolved_categories") else ""
                     print(
                         f"[CF] {s['site_id']} {r['phase']}: native={r['native_correct']} e2e={r['e2e_correct']} "
                         f"outcome={r['native_outcome']}({r['reason']}) reused={r['reused_method']} "
-                        f"wall={r['wall_ms']}ms calls={r['model_calls']} usd=${r['usd']:.5f}",
+                        f"wall={r['wall_ms']}ms calls={r['model_calls']} usd=${r['usd']:.5f}{cats}",
                         flush=True,
                     )
                     write_checkpoint(completed=False)
@@ -593,12 +599,15 @@ async def run_paired_evaluation(
                     site=s,
                     evidence_dir=evidence_dir,
                     explore_budget_s=explore_budget_s,
+                    native_only=native_only,
                     on_record=_on_cf_record,
                     on_setup_ms=_on_setup,
                 )
                 write_checkpoint(completed=False)
 
-            if arm_order == "browser_use_first":
+            if native_only:
+                await do_compass_first()
+            elif arm_order == "browser_use_first":
                 await do_browser_use()
                 await do_compass_first()
             else:
@@ -625,6 +634,7 @@ def main() -> int:
     ap.add_argument("--max-usd", type=float, default=3.50)
     ap.add_argument("--explore-budget-s", type=float, default=10.0)
     ap.add_argument("--api-key-file", default=None)
+    ap.add_argument("--native-only", action="store_true", help="Zero-spend CompassFirst-only run (browse=None, no API key)")
     args = ap.parse_args()
 
     rep = asyncio.run(
@@ -636,11 +646,15 @@ def main() -> int:
             max_usd=args.max_usd,
             api_key_file=args.api_key_file,
             explore_budget_s=args.explore_budget_s,
+            native_only=args.native_only,
         )
     )
     print("\n=== SUMMARY ===")
     print(json.dumps(rep["summary"], indent=2))
-    print(f"Run spend: ${rep['run_spend_usd']:.6f} | Ledger total: ${rep['ledger_running_total_usd']:.6f} / ${rep['ledger_project_budget_usd']:.2f}")
+    if args.native_only:
+        print("Native-only mode: $0.000000 spend, 0 model calls")
+    else:
+        print(f"Run spend: ${rep['run_spend_usd']:.6f} | Ledger total: ${rep['ledger_running_total_usd']:.6f} / ${rep['ledger_project_budget_usd']:.2f}")
     return 0
 
 

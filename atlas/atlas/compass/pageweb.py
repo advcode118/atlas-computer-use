@@ -7,6 +7,9 @@ commit something (form posts and the like) are stopped unless the caller approve
 """
 from __future__ import annotations
 
+import asyncio
+from contextlib import contextmanager
+import http.cookiejar
 import ipaddress
 import queue
 import re
@@ -93,64 +96,361 @@ def _http_client() -> httpx.Client:
 
 _CLIENT: httpx.Client | None = None
 _STRICT_PUBLIC_CLIENT: httpx.Client | None = None
+_STRICT_LOCAL_CLIENT: httpx.Client | None = None
 _CLIENT_LOCK = threading.Lock()
 _CACHE_LOCK = threading.Lock()
 
 
+class _RejectAllCookiesPolicy(http.cookiejar.DefaultCookiePolicy):
+    """Cookie policy that unconditionally rejects storing or sending any cookie."""
+
+    def set_ok(self, cookie, request) -> bool:
+        return False
+
+    def return_ok(self, cookie, request) -> bool:
+        return False
+
+    def domain_return_ok(self, domain, request) -> bool:
+        return False
+
+    def path_return_ok(self, path, request) -> bool:
+        return False
+
+
+class _NoCookieAuthTransport(httpx.BaseTransport):
+    """Transport wrapper ensuring no cookie or credential header is ever transmitted."""
+
+    def __init__(self, inner: httpx.BaseTransport):
+        self._inner = inner
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        for hdr in ("cookie", "authorization", "proxy-authorization"):
+            if hdr in request.headers:
+                raise PageError(f"Disallowed credential header in strict public fetch: {hdr}")
+        return self._inner.handle_request(request)
+
+    def close(self) -> None:
+        self._inner.close()
+
+
 def _strict_public_client() -> httpx.Client:
-    """Connection-bound public-only httpx client with redirects disabled for hop-by-hop enforcement."""
+    """Connection-bound public-only httpx client: no redirects, no cookies, no env credentials."""
     global _STRICT_PUBLIC_CLIENT
     with _CLIENT_LOCK:
         if _STRICT_PUBLIC_CLIENT is None:
             transport = httpx.HTTPTransport(http2=True)
             transport._pool = httpcore.ConnectionPool(
-                ssl_context=httpx.create_ssl_context(), http2=True, max_connections=64, max_keepalive_connections=64,
-                keepalive_expiry=120.0, network_backend=_PublicOnly())
+                ssl_context=httpx.create_ssl_context(), http2=True, max_connections=64, max_keepalive_connections=16,
+                keepalive_expiry=5.0, network_backend=_PublicOnly())
             _STRICT_PUBLIC_CLIENT = httpx.Client(
-                transport=transport,
-                follow_redirects=False, timeout=httpx.Timeout(12.0, connect=5.0),
+                transport=_NoCookieAuthTransport(transport),
+                cookies=http.cookiejar.CookieJar(policy=_RejectAllCookiesPolicy()),
+                trust_env=False,
+                follow_redirects=False,
+                timeout=httpx.Timeout(12.0, connect=5.0),
                 headers={"User-Agent": UA, "Accept-Language": "en-GB,en;q=0.9"})
         return _STRICT_PUBLIC_CLIENT
 
 
-def _validate_public_https_hop(url: str) -> str:
+def _strict_local_client() -> httpx.Client:
+    """Loopback-only strict httpx client for opt-in local test fixtures: no redirects/cookies/env creds."""
+    global _STRICT_LOCAL_CLIENT
+    with _CLIENT_LOCK:
+        if _STRICT_LOCAL_CLIENT is None:
+            transport = httpx.HTTPTransport(http2=False)
+            _STRICT_LOCAL_CLIENT = httpx.Client(
+                transport=_NoCookieAuthTransport(transport),
+                cookies=http.cookiejar.CookieJar(policy=_RejectAllCookiesPolicy()),
+                trust_env=False,
+                follow_redirects=False,
+                timeout=httpx.Timeout(12.0, connect=5.0),
+                headers={"User-Agent": UA, "Accept-Language": "en-GB,en;q=0.9"})
+        return _STRICT_LOCAL_CLIENT
+
+
+def _validate_public_https_hop(url: str, *, allow_local: bool = False) -> tuple[str, bool]:
     parts = urlsplit(url)
     host = (parts.hostname or "").lower()
-    if parts.scheme != "https" or not host or parts.port not in (None, 443):
-        raise PageError(f"Non-HTTPS or disallowed port in public fetch: {url[:200]}")
     if parts.username or parts.password:
         raise PageError("Credentials are not allowed in public fetch URLs")
-    return url
+    is_local = allow_local and host in {"127.0.0.1", "localhost"}
+    if is_local:
+        if parts.scheme not in {"http", "https"} or not host:
+            raise PageError(f"Disallowed local URL in strict fetch: {url[:200]}")
+        return url, True
+    if parts.scheme != "https" or not host or parts.port not in (None, 443):
+        raise PageError(f"Non-HTTPS or disallowed port in public fetch: {url[:200]}")
+    return url, False
+
+
+class ByteBudget:
+    """Thread-safe aggregate decoded byte budget shared across concurrent screening fetches."""
+
+    def __init__(self, limit_bytes: int):
+        self.limit_bytes = int(limit_bytes)
+        self.used_bytes = 0
+        self._lock = threading.Lock()
+
+    def consume(self, n: int) -> bool:
+        with self._lock:
+            if self.used_bytes + n > self.limit_bytes:
+                return False
+            self.used_bytes += n
+            return True
+
+
+class _AsyncPublicOnly(httpcore.AsyncNetworkBackend):
+    """Async connection-bound public-IPv4 network backend for thread-safe multiplexed HTTP/2."""
+
+    def __init__(self):
+        self._real = httpcore.AnyIOBackend()
+
+    async def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+        found = public_addresses(host, port, False)[:3]
+        for address in found[:-1]:
+            try:
+                return await self._real.connect_tcp(address, port, timeout, None, socket_options)
+            except (httpcore.ConnectError, httpcore.ConnectTimeout):
+                continue
+        return await self._real.connect_tcp(found[-1], port, timeout, None, socket_options)
+
+    async def connect_unix_socket(self, path, timeout=None, socket_options=None):
+        raise PageError("local sockets are not opened")
+
+    async def sleep(self, seconds: float) -> None:
+        await asyncio.sleep(seconds)
+
+
+class _AsyncNoCookieAuthTransport(httpx.AsyncBaseTransport):
+    """Async transport wrapper ensuring no cookie or credential header is ever transmitted."""
+
+    def __init__(self, inner: httpx.AsyncBaseTransport):
+        self._inner = inner
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        for hdr in ("cookie", "authorization", "proxy-authorization"):
+            if hdr in request.headers:
+                raise PageError(f"Disallowed credential header in strict public fetch: {hdr}")
+        return await self._inner.handle_async_request(request)
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
+
+
+async def _fetch_screen_batch_coro(
+    urls: list[str],
+    *,
+    allow_local: bool,
+    max_bytes: int,
+    deadline: float,
+    accept: str,
+    byte_budget: ByteBudget | None,
+    max_concurrency: int,
+) -> dict[str, tuple[int, dict[str, str], bytes, str, bool] | Exception]:
+    use_local = allow_local and all((urlsplit(u).hostname or "").lower() in {"127.0.0.1", "localhost"} for u in urls)
+    if use_local:
+        inner = httpx.AsyncHTTPTransport(http2=False)
+    else:
+        inner = httpx.AsyncHTTPTransport(http2=True)
+        inner._pool = httpcore.AsyncConnectionPool(
+            ssl_context=httpx.create_ssl_context(),
+            http2=True,
+            max_connections=16,
+            max_keepalive_connections=16,
+            keepalive_expiry=15.0,
+            network_backend=_AsyncPublicOnly(),
+        )
+    sem = asyncio.Semaphore(max(1, int(max_concurrency)))
+    out: dict[str, tuple[int, dict[str, str], bytes, str, bool] | Exception] = {}
+
+    async with httpx.AsyncClient(
+        transport=_AsyncNoCookieAuthTransport(inner),
+        cookies=http.cookiejar.CookieJar(policy=_RejectAllCookiesPolicy()),
+        trust_env=False,
+        follow_redirects=False,
+        headers={"User-Agent": UA, "Accept-Language": "en-GB,en;q=0.9", "Accept": accept},
+    ) as client:
+        async def _one(u: str) -> None:
+            async with sem:
+                try:
+                    current, is_loc = _validate_public_https_hop(u, allow_local=allow_local)
+                    if is_loc != use_local:
+                        raise PageError("Mixed public/local URL in screening batch")
+                    rem = deadline - time.monotonic()
+                    if rem <= 0.05:
+                        raise PageError("Public fetch deadline exceeded")
+                    eff = max(0.05, rem)
+                    async with client.stream(
+                        "GET",
+                        current,
+                        timeout=httpx.Timeout(eff, connect=min(5.0, eff)),
+                    ) as resp:
+                        status = resp.status_code
+                        if status in (301, 302, 303, 307, 308):
+                            clean_hdrs = {
+                                k.lower(): v for k, v in resp.headers.items()
+                                if k.lower() not in {"content-encoding", "transfer-encoding", "content-length", "set-cookie"}
+                            }
+                            out[u] = (status, clean_hdrs, b"", current, True)
+                            return
+                        chunks: list[bytes] = []
+                        total = 0
+                        async for chunk in resp.aiter_bytes():
+                            if time.monotonic() >= deadline:
+                                raise PageError("Public fetch deadline exceeded during body stream")
+                            if not chunk:
+                                continue
+                            total += len(chunk)
+                            if total > max_bytes:
+                                raise PageError(f"Public response exceeded {max_bytes} bytes")
+                            if byte_budget is not None and not byte_budget.consume(len(chunk)):
+                                raise PageError(f"Aggregate screen budget exceeded {byte_budget.limit_bytes} bytes")
+                            chunks.append(chunk)
+                        clean_hdrs = {
+                            k.lower(): v for k, v in resp.headers.items()
+                            if k.lower() not in {"content-encoding", "transfer-encoding", "content-length", "set-cookie"}
+                        }
+                        out[u] = (status, clean_hdrs, b"".join(chunks), current, False)
+                except Exception as exc:
+                    out[u] = exc
+
+        tasks = [asyncio.create_task(_one(u)) for u in urls]
+        wait_s = max(0.0, deadline - time.monotonic())
+        done, pending = await asyncio.wait(tasks, timeout=wait_s)
+        for t in pending:
+            t.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        for u in urls:
+            if u not in out:
+                out[u] = PageError("Public fetch deadline exceeded")
+    return out
+
+
+def fetch_public_screen_batch(
+    urls: list[str],
+    *,
+    allow_local: bool = False,
+    max_bytes: int = 2_000_000,
+    deadline: float,
+    accept: str = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+    byte_budget: ByteBudget | None = None,
+    max_concurrency: int = 6,
+) -> dict[str, tuple[int, dict[str, str], bytes, str, bool] | Exception]:
+    """Fetch a batch of URLs over thread-safe single-loop multiplexed HTTP/2 (public) or HTTP/1.1 (local)."""
+    if not urls:
+        return {}
+
+    def _run():
+        coro = _fetch_screen_batch_coro(
+            urls,
+            allow_local=allow_local,
+            max_bytes=max_bytes,
+            deadline=deadline,
+            accept=accept,
+            byte_budget=byte_budget,
+            max_concurrency=max_concurrency,
+        )
+        try:
+            with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+                return runner.run(coro)
+        except BaseException:
+            coro.close()
+            raise
+
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return _run()
+    # If invoked inside an active event loop, isolate asyncio.run on a short-lived worker thread.
+    res_box: list = []
+    err_box: list[BaseException] = []
+
+    def _runner():
+        try:
+            res_box.append(_run())
+        except BaseException as exc:  # noqa: BLE001
+            err_box.append(exc)
+
+    th = threading.Thread(target=_runner, daemon=True)
+    th.start()
+    th.join(timeout=max(0.5, (deadline - time.monotonic()) + 1.0))
+    if err_box:
+        raise err_box[0]
+    if res_box:
+        return res_box[0]
+    return {u: PageError("Public fetch deadline exceeded") for u in urls}
+
+
+@contextmanager
+def strict_screen_client(*, allow_local: bool = False):
+    """Batch-local strict HTTP/2 (public) or HTTP/1.1 (local) client: no cookies, no redirects, no env creds.
+
+    A fresh client per screening batch eliminates stale keepalive HTTP/2 socket resets and
+    cross-request connection state while preserving full intra-batch HTTP/2 multiplexing speed.
+    """
+    if allow_local:
+        transport = httpx.HTTPTransport(http2=False)
+    else:
+        transport = httpx.HTTPTransport(http2=True)
+        transport._pool = httpcore.ConnectionPool(
+            ssl_context=httpx.create_ssl_context(), http2=True, max_connections=16, max_keepalive_connections=16,
+            keepalive_expiry=15.0, network_backend=_PublicOnly())
+    client = httpx.Client(
+        transport=_NoCookieAuthTransport(transport),
+        cookies=http.cookiejar.CookieJar(policy=_RejectAllCookiesPolicy()),
+        trust_env=False,
+        follow_redirects=False,
+        timeout=httpx.Timeout(12.0, connect=5.0),
+        headers={"User-Agent": UA, "Accept-Language": "en-GB,en;q=0.9"},
+    )
+    try:
+        yield client
+    finally:
+        client.close()
 
 
 def fetch_public_only(
     url: str,
     *,
     allow_redirects: bool = False,
+    allow_local: bool = False,
     max_redirects: int = 3,
     max_bytes: int = 4_000_000,
     timeout_s: float = 10.0,
+    deadline: float | None = None,
     accept: str | None = None,
+    byte_budget: ByteBudget | None = None,
+    client_override: httpx.Client | None = None,
 ) -> tuple[int, dict[str, str], bytes, str, bool]:
     """Fetch a public HTTPS URL through connection-bound ``_PublicOnly`` TCP enforcement.
 
     Returns ``(status_code, clean_headers, body_bytes, final_url, redirected)``.
     Every connection and every redirect hop is validated against public IPv4 addresses
     inside ``_PublicOnly.connect_tcp`` (never allowing private/loopback/DNS-rebind targets).
+    Never stores or sends cookies or environment credentials.
     """
-    current = _validate_public_https_hop(url)
-    client = _strict_public_client()
+    current, is_local = _validate_public_https_hop(url, allow_local=allow_local)
+    client = client_override if client_override is not None else (_strict_local_client() if is_local else _strict_public_client())
     prev_named = getattr(_NAMED, "hosts", frozenset())
     _NAMED.hosts = frozenset()
     redirected = False
     headers_req = {"Accept": accept} if accept else None
     try:
         for _hop in range(max_redirects + 1):
+            if deadline is not None:
+                rem = deadline - time.monotonic()
+                if rem <= 0.05:
+                    raise PageError("Public fetch deadline exceeded")
+                eff_timeout = min(float(timeout_s), rem)
+            else:
+                eff_timeout = float(timeout_s)
+            eff_timeout = max(0.05, eff_timeout)
             with client.stream(
                 "GET",
                 current,
                 headers=headers_req,
-                timeout=httpx.Timeout(max(0.5, float(timeout_s)), connect=min(5.0, max(0.5, float(timeout_s)))),
+                timeout=httpx.Timeout(eff_timeout, connect=min(5.0, eff_timeout)),
             ) as resp:
                 status = resp.status_code
                 if status in (301, 302, 303, 307, 308):
@@ -161,17 +461,25 @@ def fetch_public_only(
                             if k.lower() not in {"content-encoding", "transfer-encoding", "content-length", "set-cookie"}
                         }
                         return status, clean_hdrs, b"", current, True
-                    current = _validate_public_https_hop(urljoin(current, loc.strip()))
+                    current, next_local = _validate_public_https_hop(
+                        urljoin(current, loc.strip()), allow_local=allow_local,
+                    )
+                    if next_local != is_local:
+                        raise PageError("Cross-boundary redirect between public and local addresses refused")
                     redirected = True
                     continue
                 chunks: list[bytes] = []
                 total = 0
                 for chunk in resp.iter_bytes():
+                    if deadline is not None and time.monotonic() >= deadline:
+                        raise PageError("Public fetch deadline exceeded during body stream")
                     if not chunk:
                         continue
                     total += len(chunk)
                     if total > max_bytes:
                         raise PageError(f"Public response exceeded {max_bytes} bytes")
+                    if byte_budget is not None and not byte_budget.consume(len(chunk)):
+                        raise PageError(f"Aggregate screen budget exceeded {byte_budget.limit_bytes} bytes")
                     chunks.append(chunk)
                 clean_hdrs = {
                     k.lower(): v for k, v in resp.headers.items()
