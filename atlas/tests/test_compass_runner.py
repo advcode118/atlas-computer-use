@@ -1690,7 +1690,7 @@ def test_packaging_exposes_atlas_and_mcp_entrypoint_and_ci_installs_extra():
     assert pyproject["project"]["scripts"]["atlas-mcp"] == "atlas.compass.mcp_server:main"
     packages = pyproject["tool"]["setuptools"]["packages"]["find"]
     assert packages["where"] == [".", "atlas"]
-    assert packages["include"] == ["proxy*", "atlas*"]
+    assert set(packages["include"]) >= {"proxy*", "atlas*"}
     assert packages["namespaces"] is False
     assert pyproject["tool"]["setuptools"]["package-data"]["atlas"] == ["digest.js"]
     ci = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")

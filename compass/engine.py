@@ -6,12 +6,14 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import io
 import json
 import os
 import re
 import secrets
 import threading
 import time
+import tokenize
 from dataclasses import dataclass, field
 from typing import Any, Callable
 from urllib.parse import urlsplit
@@ -410,30 +412,96 @@ def _match_skill_template(task: str, skill: dict[str, Any], *, start_url: str = 
     return None
 
 
-def _scrub_answers_from_text(text: str, raw_answer: Any, task: str) -> str:
-    """Remove any extracted answer literals (not already in `task`) from comments/hints before saving."""
-    if not text:
-        return ""
+def _answer_tokens_to_scrub(raw_answer: Any, task: str) -> list[str]:
+    """Return non-trivial string and numeric answer values that did not already appear in `task`."""
     task_low = fold(task)
-    ans_strs, _ = _iter_scalars(raw_answer)
-    out = text
-    for s in sorted(ans_strs, key=len, reverse=True):
+    ans_strs, ans_nums = _iter_scalars(raw_answer)
+    tokens: list[str] = []
+    for s in ans_strs:
         fs = fold(s)
         if len(fs) >= 3 and fs not in task_low:
-            out = re.sub(re.escape(s), "[redacted]", out, flags=re.I)
+            tokens.append(s)
+    for n in ans_nums:
+        if abs(n) > 12 or isinstance(n, float):
+            sn = str(int(n)) if isinstance(n, float) and n.is_integer() else str(n)
+            if sn.casefold() not in task_low:
+                tokens.append(sn)
+    return sorted(set(tokens), key=len, reverse=True)
+
+
+def _scrub_answers_from_text(text: str, raw_answer: Any, task: str) -> str:
+    """Remove any extracted string or numeric answer literals (not in `task`) from comments/hints/docstrings."""
+    if not text:
+        return ""
+    out = text
+    for tok in _answer_tokens_to_scrub(raw_answer, task):
+        out = re.sub(re.escape(tok), "[redacted]", out, flags=re.I)
     return out
 
 
 def _scrub_code_comments(code: str, raw_answer: Any, task: str) -> str:
-    """Strip any extracted answer values that a model accidentally wrote into comments or PARAM_HINTS."""
-    lines = []
-    for line in (code or "").splitlines():
-        stripped = line.lstrip()
-        if stripped.startswith("#") or stripped.startswith("PARAM_HINTS"):
-            lines.append(_scrub_answers_from_text(line, raw_answer, task))
-        else:
-            lines.append(line)
-    return "\n".join(lines)
+    """Scrub extracted answer values from ALL comments (full-line & trailing), docstrings, and PARAM_HINTS."""
+    tokens = _answer_tokens_to_scrub(raw_answer, task)
+    if not tokens or not code:
+        return code
+
+    # Collect (start_line, start_col, end_line, end_col) spans of docstrings and PARAM_HINTS string literals
+    target_spans: list[tuple[int, int, int, int]] = []
+    try:
+        tree = ast.parse(code)
+        # Module & function docstrings
+        for parent in (tree, *(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef))):
+            if parent.body and isinstance(parent.body[0], ast.Expr):
+                val = parent.body[0].value
+                if isinstance(val, ast.Constant) and isinstance(val.value, str) and val.end_lineno is not None:
+                    target_spans.append((val.lineno, val.col_offset, val.end_lineno, val.end_col_offset or 0))
+        # Multi-line or single-line PARAM_HINTS / PARAMS_SCHEMA assignments
+        for node in tree.body:
+            is_hints = (
+                isinstance(node, ast.Assign)
+                and any(isinstance(t, ast.Name) and t.id in ("PARAM_HINTS", "PARAMS_SCHEMA") for t in node.targets)
+            ) or (
+                isinstance(node, ast.AnnAssign)
+                and isinstance(node.target, ast.Name)
+                and node.target.id in ("PARAM_HINTS", "PARAMS_SCHEMA")
+            )
+            if is_hints and node.value is not None:
+                for sub in ast.walk(node.value):
+                    if isinstance(sub, ast.Constant) and isinstance(sub.value, str) and sub.end_lineno is not None:
+                        target_spans.append((sub.lineno, sub.col_offset, sub.end_lineno, sub.end_col_offset or 0))
+    except SyntaxError:
+        pass
+
+    # Add ALL comment tokens (full-line AND inline trailing comments) via tokenize
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(code).readline):
+            if tok.type == tokenize.COMMENT:
+                target_spans.append((tok.start[0], tok.start[1], tok.end[0], tok.end[1]))
+    except tokenize.TokenError:
+        pass
+
+    if not target_spans:
+        return code
+
+    # Convert line/col spans into character offsets and scrub each span cleanly (reverse order)
+    lines = code.splitlines(keepends=True)
+    line_starts = [0]
+    for ln in lines:
+        line_starts.append(line_starts[-1] + len(ln))
+
+    def to_offset(ln: int, col: int) -> int:
+        idx = max(0, min(ln - 1, len(line_starts) - 1))
+        return min(len(code), line_starts[idx] + col)
+
+    char_spans = sorted({(to_offset(s_l, s_c), to_offset(e_l, e_c)) for s_l, s_c, e_l, e_c in target_spans}, reverse=True)
+    result = code
+    for start_i, end_i in char_spans:
+        if start_i < end_i:
+            chunk = result[start_i:end_i]
+            cleaned = _scrub_answers_from_text(chunk, raw_answer, task)
+            if cleaned != chunk:
+                result = result[:start_i] + cleaned + result[end_i:]
+    return result
 
 
 def _shallow_urls(start_url: str, pages: list[Page]) -> list[str]:
@@ -528,12 +596,48 @@ def _extract_skill_record(
     }
 
 
+_INT_WORDS: dict[int, tuple[str, ...]] = {
+    1: ("first", "1st", "one", "top"),
+    2: ("second", "2nd", "two"),
+    3: ("third", "3rd", "three"),
+    4: ("fourth", "4th", "four"),
+    5: ("fifth", "5th", "five"),
+    6: ("sixth", "6th", "six"),
+    7: ("seventh", "7th", "seven"),
+    8: ("eighth", "8th", "eight"),
+    9: ("ninth", "9th", "nine"),
+    10: ("tenth", "10th", "ten"),
+}
+
+
+def _param_mentioned_in_task(val: Any, task_ctx: str) -> bool:
+    """Verify a filled router param actually appears in the new task or start_url (H1)."""
+    if val is None or isinstance(val, bool):
+        return True
+    if isinstance(val, int):
+        if _token_bounded_in(str(val), task_ctx) or f"#{val}" in task_ctx:
+            return True
+        words = _INT_WORDS.get(val, ())
+        return any(_token_bounded_in(w, task_ctx) for w in words)
+    if isinstance(val, float):
+        s = str(int(val)) if val.is_integer() else str(val)
+        return _token_bounded_in(s, task_ctx)
+    if isinstance(val, str):
+        fv = fold(val)
+        if len(fv) < 2:
+            return True
+        variants = (fv, fv.replace("-", " "), fv.replace("_", " "), fv.lstrip("."))
+        return any(_token_bounded_in(var, task_ctx) for var in variants if var)
+    return True
+
+
 def _build_route_prompt(task: str, start_url: str, candidates: list[dict[str, Any]]) -> str:
     items = []
     for sk in candidates:
         items.append({
             "skill_id": sk["skill_id"],
             "sites": sk.get("sites") or [],
+            "start_url": sk.get("start_url") or "",
             "summary": sk.get("summary") or "",
             "reading": sk.get("reading") or "",
             "has_params": bool(sk.get("has_params")),
@@ -1150,24 +1254,22 @@ class Compass:
             fb_pages = list(prefetch_web.opened) if prefetch_web is not None else []
             return None, "", fb_pages
 
-        # H1: Reject omitted/defaulted string params that don't actually appear in the new task or start_url!
+        # C2: Never allow router replay across different start URLs (e.g. /us vs /uk, v1 vs v2 docs)
+        sk_start = normalize_start_url(skill.get("start_url") or "")
+        cur_start = normalize_start_url(start_url)
+        if sk_start and cur_start and sk_start != cur_start:
+            notes["route"]["rejected_start_url_mismatch"] = f"{cur_start} != {sk_start}"
+            fb_pages = list(prefetch_web.opened) if prefetch_web is not None else []
+            return None, "", fb_pages
+
+        # H1: Reject omitted/defaulted params (strings len>=2 AND ints!) that don't appear in the new task or start_url!
         task_ctx = fold(f"{task} {start_url}")
         if skill.get("has_params"):
             for k, v in filled.items():
-                if isinstance(v, str) and len(v.strip()) >= 3:
-                    fv = fold(v)
-                    variants = (fv, fv.replace("-", " "), fv.replace("_", " "), fv.lstrip("."))
-                    if not any(_token_bounded_in(var, task_ctx) for var in variants if var):
-                        notes["route"]["rejected_param_not_in_task"] = f"{k}={v!r}"
-                        fb_pages = list(prefetch_web.opened) if prefetch_web is not None else []
-                        return None, "", fb_pages
-        else:
-            sk_start = normalize_start_url(skill.get("start_url") or "")
-            cur_start = normalize_start_url(start_url)
-            if sk_start and cur_start and sk_start != cur_start:
-                notes["route"]["rejected_start_url_mismatch"] = f"{cur_start} != {sk_start}"
-                fb_pages = list(prefetch_web.opened) if prefetch_web is not None else []
-                return None, "", fb_pages
+                if not _param_mentioned_in_task(v, task_ctx):
+                    notes["route"]["rejected_param_not_in_task"] = f"{k}={v!r}"
+                    fb_pages = list(prefetch_web.opened) if prefetch_web is not None else []
+                    return None, "", fb_pages
 
         is_sibling = params_differ(filled, skill.get("example_params"))
         replay = self._execute_skill(
@@ -1314,6 +1416,11 @@ class Compass:
             timeout_s=min(45.0, max(2.0, deadline - time.monotonic())),
             params=params,
         )
+        # C3: Even if generated code caught NeedsApproval, web.blocked records the blocked commit!
+        if web.blocked:
+            run.needs_approval = True
+            if not run.error:
+                run.error = f"blocked unapproved action: {web.blocked[0]}"
         run.pages = list(web.opened)
         threading.Thread(target=web.close, daemon=True).start()
         return run
@@ -1473,8 +1580,9 @@ class Compass:
 
             said = run.printed.strip()
             # C3: Never retry or fall back to unguarded Browser Use when sandbox refused an unapproved commit!
-            if run.needs_approval:
-                msg = f"APPROVAL_REQUIRED: {run.error or 'action requires user approval'}"
+            if run.needs_approval or web.blocked:
+                detail = run.error or (web.blocked[0] if web.blocked else "action requires user approval")
+                msg = f"APPROVAL_REQUIRED: {detail}"
                 notes["cold_failure"] = msg
                 self.store.save_pointer(key, skill_id="", stop_reason="APPROVAL_REQUIRED", sites=sorted(sites))
                 return (
@@ -1646,7 +1754,7 @@ class Compass:
             web = Web(effective_goal, commit_approved=commit_approved, deadline=deadline, cache=cache, read_only=False)
             run = progrun.run(code, web, timeout_s=min(25.0, max(2.0, deadline - time.monotonic())))
             threading.Thread(target=web.close, daemon=True).start()
-            if run.needs_approval:
+            if run.needs_approval or web.blocked:
                 return None
             if run.error or not run.has_value:
                 messages += [

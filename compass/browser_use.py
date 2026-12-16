@@ -344,6 +344,19 @@ class CompassAgent:
 
     async def run(self, max_steps: int = 30, timeout: float = 180.0, **kwargs: Any) -> CompassHistory:
         from compass.engine import Compass, CompassResult
+        from compass.verify import check_safe_request
+
+        # Enforce read-only safety gate BEFORE any bypass (including output_model_schema / sensitive_data).
+        blocked = check_safe_request(self.task, self.start_url, commit_approved=self.commit_approved)
+        if blocked:
+            res = CompassResult(
+                status="approval_required",
+                answer=None,
+                source="approval_required",
+                reason=blocked,
+            )
+            self.last_result = res
+            return CompassHistory(res)
 
         # Bypass Compass directly to stock Browser Use when structured schema or sensitive credentials are supplied.
         if self.extra_kwargs.get("output_model_schema") or self.extra_kwargs.get("sensitive_data"):

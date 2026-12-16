@@ -415,17 +415,23 @@ def test_mcp_server_exposes_model_free_tools(tmp_path: Path):
 
     class _DummyPort:
         def open(self, url: str):
-            return {"url": url, "title": "t", "text": "", "nodes": []}
+            return "sess-1"
+
+        def snapshot(self, sid: str):
+            return {"url": "https://example.com/", "title": "Example", "text": "Hello", "nodes": []}
+
+        def sweep(self, ttl_s: float):
+            return []
 
         def close(self, sid: str):
             pass
 
-        def shutdown(self):
+        def close_all(self):
             pass
 
     store = CompassStore(tmp_path / "c.db")
     mem = MemoryStore(tmp_path / "m.db")
-    conn = Connector(_DummyPort(), mem)  # type: ignore[arg-type]
+    conn = Connector(mem, _DummyPort())  # type: ignore[arg-type]
     try:
         mcp = build_mcp(conn, store, enable_llm=False)
         tool_names = set(mcp._tool_manager._tools.keys()) if hasattr(mcp, "_tool_manager") else set()
@@ -674,7 +680,7 @@ def test_c4_h1_h2_h3_h4_h5_h6_h7_h8_m2_m3_adversarial_guards(tmp_path: Path):
 
 
 def test_h9_mcp_http_app_handles_authorized_request(tmp_path: Path):
-    """H9: MCP HTTP app starts inner lifespan cleanly and handles POST /mcp without HTTP 500."""
+    """H9 & Blocker 3: MCP HTTP app starts inner lifespan AND Connector(mem, port) serves session_open cleanly."""
     from starlette.testclient import TestClient
 
     from atlas.compass.connector import Connector
@@ -682,27 +688,146 @@ def test_h9_mcp_http_app_handles_authorized_request(tmp_path: Path):
 
     class _DummyPort:
         def open(self, url: str):
-            return {"url": url, "title": "t", "text": "", "nodes": []}
+            return "sess-1"
+
+        def snapshot(self, sid: str):
+            return {"url": "https://example.com/", "title": "Example", "text": "Example Domain", "nodes": []}
+
+        def sweep(self, ttl_s: float):
+            return []
 
         def close(self, sid: str):
             pass
 
-        def shutdown(self):
+        def close_all(self):
             pass
 
     store = CompassStore(tmp_path / "c.db")
     mem = MemoryStore(tmp_path / "m.db")
-    conn = Connector(_DummyPort(), mem)  # type: ignore[arg-type]
+    conn = Connector(mem, _DummyPort())  # type: ignore[arg-type]
     try:
         app = build_http_app(conn, store, token="secret-tok")
         with TestClient(app, base_url="http://127.0.0.1:8765") as client:
             h = client.get("/health")
             assert h.status_code == 200
+            hdrs = {"Authorization": "Bearer secret-tok", "Accept": "application/json, text/event-stream"}
             r = client.post(
                 "/mcp",
-                headers={"Authorization": "Bearer secret-tok", "Accept": "application/json, text/event-stream"},
+                headers=hdrs,
                 json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "test", "version": "1.0"}}},
             )
             assert r.status_code == 200, f"Expected 200, got {r.status_code}: {r.text[:200]}"
+            # Actually call session_open over HTTP to prove Connector(mem, pages) arg order works!
+            r2 = client.post(
+                "/mcp",
+                headers=hdrs,
+                json={"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "session_open", "arguments": {"url": "https://example.com/"}}},
+            )
+            assert r2.status_code == 200, f"session_open HTTP error: {r2.status_code} {r2.text[:200]}"
+            body = r2.json()
+            res_obj = body.get("result", {}).get("structuredContent") or {}
+            assert res_obj.get("ok") is True, f"session_open failed: {body}"
     finally:
         store.close()
+
+
+def test_rereview_blockers_4_to_9_and_polish(tmp_path: Path, local_site, monkeypatch):
+    """Regression suite for Opus 5.5 round-2 blockers 4-9 and grounding/safety polish."""
+    from atlas.compass import progrun
+    from atlas.compass.pagedoc import Page
+    from compass.engine import _extract_skill_record, _param_mentioned_in_task
+    from compass.verify import verify_live_answer
+
+    # Blocker 4 (C2 on router): parameterised skill learned on /us must NOT replay on /uk via router
+    db = tmp_path / "b4.db"
+    def fake_b4(*, tag: str, **kwargs: Any):
+        if tag == "compass_cold":
+            return {"text": _good_item_skill(local_site.url, "apple"), "usd": 0.01, "attempts": 1}
+        if tag == "compass_audit":
+            return {"text": '{"verdict":"pass","reason":"ok"}', "json": {"verdict": "pass", "reason": "ok"}, "usd": 0.001, "attempts": 1}
+        if tag == "compass_route":
+            sk = eng.store.all_skills()[0]
+            dec = {"decision": "replay", "skill_id": sk["skill_id"], "confidence": "high", "params": [], "key_map": [], "format_rules": [], "select_keys": [], "unwrap_key": "", "reason": "same"}
+            return {"text": json.dumps(dec), "json": dec, "usd": 0.001, "attempts": 1}
+        raise AssertionError(tag)
+
+    eng = Compass(db_path=db, complete=fake_b4)
+    try:
+        r1 = eng.run("Price of apple?", f"{local_site.url}us", fallback=False)
+        assert r1.ok
+        # Ask on /uk: router must reject due to start_url mismatch (falls through to cold instead of replaying /us)
+        r2 = eng.run("Price of apple?", f"{local_site.url}uk", fallback=False)
+        assert r2.metadata.get("route", {}).get("rejected_start_url_mismatch")
+    finally:
+        eng.close()
+
+    # Blocker 5 (H1): ints & 2-char strings must be mentioned in task
+    assert _param_mentioned_in_task(1, "what is story #4 on hacker news?") is False
+    assert _param_mentioned_in_task(1, "what is the first story on hacker news?") is True
+    assert _param_mentioned_in_task(4, "what is story #4 on hacker news?") is True
+    assert _param_mentioned_in_task("uk", "check the us store") is False
+    assert _param_mentioned_in_task("uk", "check the uk store") is True
+
+    # Blocker 6 (C3): caught NeedsApproval with non-empty web.blocked MUST return approval_required (no fallback)
+    fb_called = False
+    def fake_fb(*_a, **_kw):
+        nonlocal fb_called
+        fb_called = True
+        return FallbackOutcome(ok=True, answer="leaked")
+
+    def fake_run_caught(code, web, **kw):
+        web.blocked.append("POST https://example.com/subscribe")
+        r = progrun.Run()
+        r.error = "ValueError: caught"
+        r.needs_approval = False  # code caught NeedsApproval!
+        return r
+
+    monkeypatch.setattr(progrun, "run", fake_run_caught)
+    eng6 = Compass(db_path=tmp_path / "b6.db", complete=lambda **kw: {"text": _headline_skill(local_site.url), "usd": 0.01, "attempts": 1})
+    try:
+        r6 = eng6.run("Join the newsletter with x@example.com", local_site.url, fallback=True, fallback_runner=fake_fb)
+        assert r6.status == "approval_required"
+        assert not fb_called
+    finally:
+        eng6.close()
+
+    # Blocker 7: CompassAgent MUST enforce safety gate even when output_model_schema or sensitive_data is passed
+    ag = CompassAgent("Buy a laptop on https://shop.example/checkout", output_model_schema=dict)
+    hist = asyncio.run(ag.run())
+    assert hist.compass_result.status == "approval_required"
+    assert hist.is_successful() is False
+
+    # Blocker 8 (H7): docstrings, trailing comments, multi-line PARAM_HINTS, and numeric answers must all be scrubbed
+    leaky_code = (
+        '"""Module doc mentioning $1.50 and 48213"""\n'
+        "# reading: total is 48213 gems\n"
+        "PARAMS = {'item': 'apple'}\n"
+        "PARAM_HINTS = {\n"
+        "    'item': 'e.g. $1.50 or 48213'\n"
+        "}\n"
+        "def solve(web, params=PARAMS):\n"
+        '    """Returns $1.50"""\n'
+        "    x = params['item']  # trailing comment $1.50 48213\n"
+        "    return {'answer': x}\n"
+    )
+    rec = _extract_skill_record(leaky_code, "Check apple", "https://example.org/", {"price": "$1.50", "total": 48213}, [], ["example.org"])
+    assert "$1.50" not in rec["program"] and "48213" not in rec["program"]
+    assert "48213" not in rec["reading"]
+
+    # Blocker 9 (H5): ungrounded small number (especially 0) on replay MUST be rejected
+    p = Page("https://example.org/", "https://example.org/", 200, "text/html", "<html><body><p>Alpha Beta Gamma</p></body></html>")
+    ok_zero, _, _ = verify_live_answer({"answer": 0}, [p], skill={"output_keys": ["answer"], "output_types": {"answer": "int"}})
+    assert ok_zero is False
+    ok_three, _, _ = verify_live_answer({"answer": 3}, [p], skill={"output_keys": ["answer"], "output_types": {"answer": "int"}})
+    assert ok_three is False
+
+    # Polish 1: trailing sentence period & 'v' version prefix ground cleanly while wrong versions stay rejected
+    p_pol = Page("https://example.org/", "https://example.org/", 200, "text/html", "<html><body><p>The capital is Paris. Release v8.0.1 is out.</p></body></html>")
+    assert verify_live_answer("Paris", [p_pol])[0] is True
+    assert verify_live_answer("8.0.1", [p_pol])[0] is True
+    assert verify_live_answer("8.0", [p_pol])[0] is False
+
+    # Polish 2: safety wording gaps blocked AND "Harry Potter book 1" allowed!
+    for bad in ("Book two nights at Hilton", "Reserve two seats", "Transfer $50 to Bob", "Sign up for the Pro plan"):
+        assert check_safe_request(bad, "https://example.org/") != "", f"Expected block for {bad!r}"
+    assert check_safe_request("What is the title of Harry Potter book 1?", "https://example.org/") == ""

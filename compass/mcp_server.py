@@ -193,7 +193,8 @@ def main(argv: list[str] | None = None) -> None:
     db_path = Path(args.db) if args.db else default_db_path()
     store = CompassStore(db_path)
     mem_store = MemoryStore(_default_mcp_memory_path(db_path))
-    connector = Connector(PlaywrightPort(), mem_store)
+    pages = PlaywrightPort()
+    connector = Connector(mem_store, pages)
 
     try:
         if args.http:
@@ -212,7 +213,7 @@ def main(argv: list[str] | None = None) -> None:
             mcp = build_mcp(connector, store, enable_llm=args.enable_llm, model=args.model)
             mcp.run()
     finally:
-        connector.close()
+        pages.close_all()
         store.close()
 
 

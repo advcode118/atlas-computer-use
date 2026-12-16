@@ -29,11 +29,13 @@ _BLOCKED_URL_PATH = re.compile(
     r"|/order/(?:confirm|submit|complete|place)",
     re.I,
 )
+_QTY = r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a|an|the|my|our)"
+_BOOK_NOUN = r"(?:flights?|hotels?|rooms?|tickets?|seats?|tables?|nights?|days?|stays?|cars?|appointments?)"
 _EXTRA_COMMIT_PATTERNS = re.compile(
-    r"\b(?:reserve|book)\s+(?:\d+|a|an|the|my|our|flights?|hotels?|rooms?|tickets?|seats?|tables?|nights?)\b"
-    r"|\bdonate\s+(?:[$£€]?\d+|money|now|to\b)"
+    rf"\b(?:reserve|book)\s+(?:{_QTY}\s+{_BOOK_NOUN}|{_BOOK_NOUN})\b"
+    r"|\b(?:donate|transfer|send|wire)\s+(?:[$£€]?\d+|money|funds|now|to\b)"
     r"|\b(?:place\s+a?\s*bid|bid\s+[$£€]?\d+)\b"
-    r"|\bsign\s+(?:me|us)\s+up\b"
+    r"|\bsign\s+(?:(?:me|us)\s+)?up\b"
     r"|\b(?:finish|complete|submit|confirm|finalize)\s+(?:the\s+|my\s+)?(?:purchase|checkout|order|booking|payment|reservation)(?:\s+flow)?\b",
     re.I,
 )
@@ -250,8 +252,16 @@ def _token_bounded_in(needle: str, haystack: str) -> bool:
     """Check if `needle` appears in `haystack` without being glued inside a larger word/number/version token."""
     if not needle:
         return False
-    left = r"(?<![a-z0-9._/-])" if re.match(r"^[a-z0-9]", needle) else ""
-    right = r"(?![a-z0-9._/-])" if re.search(r"[a-z0-9]$", needle) else ""
+    # Allow 'v' version prefix (e.g. 'v8.0.1' matches '8.0.1') without matching '18.0.1'
+    if re.match(r"^\d+\.\d+", needle):
+        left = r"(?:(?<![a-z0-9._/-])|(?<![a-z0-9._/-])v)"
+    elif re.match(r"^[a-z0-9]", needle):
+        left = r"(?<![a-z0-9._/-])"
+    else:
+        left = ""
+    # Allow trailing sentence punctuation '.' when NOT followed by alphanumeric (so 'Paris.' matches 'Paris',
+    # while '8.0' still rejects '8.0.1').
+    right = r"(?![a-z0-9_/-]|\.[a-z0-9])" if re.search(r"[a-z0-9]$", needle) else ""
     return re.search(left + re.escape(needle) + right, haystack) is not None
 
 
@@ -307,12 +317,17 @@ def _value_in_haystack(val: str, haystack: str, raw_lines: list[str], *, page_ur
     return None
 
 
-def _number_in_haystack(num: int | float, haystack: str) -> bool:
-    """Verify non-trivial numeric answers appear on the live page (allow small counts 0..12)."""
-    if isinstance(num, int) and 0 <= num <= 12:
-        return True
-    if isinstance(num, float) and num.is_integer() and 0 <= int(num) <= 12:
-        return True
+def _number_in_haystack(num: int | float, haystack: str, *, allow_small_count: bool = False) -> bool:
+    """Verify numeric answers appear on the live page.
+
+    On replays (allow_small_count=False), ALL numbers including 0..12 must be grounded so a broken selector
+    returning 0 never silently verifies. On audited cold runs, small positive counts 1..12 may be computed.
+    """
+    if allow_small_count:
+        if isinstance(num, int) and 1 <= num <= 12:
+            return True
+        if isinstance(num, float) and num.is_integer() and 1 <= int(num) <= 12:
+            return True
     no_comma = haystack.replace(",", "")
     cands = {str(num)}
     if isinstance(num, float) and num.is_integer():
@@ -418,10 +433,11 @@ def verify_live_answer(
                 )
             )
 
-    # Ground EVERY non-trivial numeric value (>12 or negative or float) in live page text
+    # Ground numeric values: on replays (skill is not None), ALL numbers including 0..12 must appear on the live page.
     all_text_hay = "\n".join(hay for _, hay, _ in page_data)
+    allow_small = skill is None
     for num in numbers:
-        if not _number_in_haystack(num, all_text_hay):
+        if not _number_in_haystack(num, all_text_hay, allow_small_count=allow_small):
             return False, f"numeric answer {num!r} is not grounded in any live opened page", []
 
     if not evidences:
