@@ -15,8 +15,12 @@ Integration branch: `compass/v1` (Draft PR [#291](https://github.com/advcode118/
   - Learned + Sibling: Compass **346/346 (100%, 0 wrong)**, **`1.58s` mean / `3.50s` p90**, **`5.42×` faster** than Browser Use (`8.56s` mean / `12.39s` p90), **`7.64×` cheaper** (`$0.38` vs `$2.83`), **`97.69%` reuse**.
   - Sibling-only phase: Compass **190/190 (100%, 0 wrong)**, **`2.14s` mean / `3.75s` p90**, **`4.14×` faster**, **`99.47%` sibling reuse** (bar: ≥60%).
   - 17 real-world sites only (excluding 3 practice sites): **325/325 (0 wrong)**, **5.39×** learned+sibling speedup (`1.60s` vs `8.63s`), **99.38%** sibling reuse.
-- [x] **M6: Independent adversarial review passes (Claude Opus 5.5) & hardening** — Fixed all Round 1 findings (C1–C4, H1–H9, M1–M5) and all Round 2 merge-readiness blockers (Blockers 1–9 + grounding/safety polish): `Connector(mem_store, pages)` arg order & `pages.close_all()`, router `start_url` enforcement for parameterised skills, H1 check for ints/ordinals & 2-char strings, `web.blocked` caught-`NeedsApproval` enforcement, `CompassAgent` safety gate before schema/sensitive bypass, AST+tokenize comment/docstring/multi-line `PARAM_HINTS` + numeric answer scrubbing, replay small-count (`0..12`) grounding, sentence-period / `v`-prefix grounding polish, safety wording fixes (`"Book two nights"`, `"Transfer $50"`, `"Harry Potter book 1"`), and `pyproject.toml` / `test_compass_runner.py` CI fixes (`144 passed`, ruff clean).
-  *(Transparency note: `blind_v2` 385/385 & 5.42× numbers were measured at `68b4e352` prior to the Round 1 & Round 2 hardening commits.)*
+- [x] **M6: Independent adversarial review passes (Claude Opus 5.5) & hardening** — Fixed all Round 1 findings (C1–C4, H1–H9, M1–M5), all Round 2 merge-readiness blockers (Blockers 1–9 + polish), and all Round 3 final sign-off blockers:
+  - Defaulted int rejection when task mentions competing numbers/ordinals (B5),
+  - Clause-scoped booking/reserve/send/sign-up safety patterns blocking real actions without blocking read-only questions (`"Harry Potter book 1"`, `"sign up fee"`, `"NASA send 2 rovers"`),
+  - Separated interactive `web.refused` from passive `web.blocked` in `pageweb.py` / `progrun.py` / `engine.py` so background page POSTs & scroll feeds succeed while caught `NeedsApproval` still blocks Browser Use fallback (B6),
+  - Comma-formatted numbers, UTF-8 byte->char AST offsets, class docstrings, bare strings, `\f`/`\u2028`, and double-space scrubbing (B8).
+  *(Transparency note: `blind_v2` 385/385 & 5.42× numbers were measured at `68b4e352` prior to the hardening passes.)*
 
 ## Log
 

@@ -413,19 +413,54 @@ def _match_skill_template(task: str, skill: dict[str, Any], *, start_url: str = 
 
 
 def _answer_tokens_to_scrub(raw_answer: Any, task: str) -> list[str]:
-    """Return non-trivial string and numeric answer values that did not already appear in `task`."""
+    """Return non-trivial string and numeric answer values (including comma/non-comma variants) not in `task`."""
     task_low = fold(task)
+    task_nocomma = re.sub(r"(?<=\d),(?=\d{3}\b)", "", task_low)
     ans_strs, ans_nums = _iter_scalars(raw_answer)
     tokens: list[str] = []
+
+    def _add_num_variants(num_val: int | float) -> None:
+        if abs(num_val) <= 12 and not isinstance(num_val, float):
+            return
+        if isinstance(num_val, float) and num_val.is_integer():
+            num_val = int(num_val)
+        plain_s = str(num_val)
+        if plain_s.casefold() in task_nocomma:
+            return
+        tokens.append(plain_s)
+        if isinstance(num_val, int) and abs(num_val) >= 1000:
+            tokens.append(f"{num_val:,}")
+        elif isinstance(num_val, float) and abs(num_val) >= 1000:
+            tokens.append(f"{num_val:,}")
+
     for s in ans_strs:
         fs = fold(s)
-        if len(fs) >= 3 and fs not in task_low:
-            tokens.append(s)
+        if len(fs) < 3 or fs in task_low:
+            continue
+        tokens.append(s)
+        sq = squash(s)
+        if sq and sq != s:
+            tokens.append(sq)
+        # Comma <-> non-comma variants for numeric strings like "48,213" or "48213" or "$1,250.00"
+        nocomma = re.sub(r"(?<=\d),(?=\d{3}\b)", "", s)
+        if nocomma != s and fold(nocomma) not in task_nocomma:
+            tokens.append(nocomma)
+        for m in re.finditer(r"(?<![A-Za-z0-9])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![A-Za-z0-9])", s):
+            raw_num = m.group(0)
+            stripped = raw_num.replace(",", "")
+            if stripped.casefold() not in task_nocomma:
+                tokens.append(raw_num)
+                tokens.append(stripped)
+        for m in re.finditer(r"(?<![A-Za-z0-9,])\d{4,}(?:\.\d+)?(?![A-Za-z0-9,])", s):
+            raw_num = m.group(0)
+            if raw_num.casefold() not in task_nocomma:
+                try:
+                    val: int | float = float(raw_num) if "." in raw_num else int(raw_num)
+                    _add_num_variants(val)
+                except ValueError:
+                    pass
     for n in ans_nums:
-        if abs(n) > 12 or isinstance(n, float):
-            sn = str(int(n)) if isinstance(n, float) and n.is_integer() else str(n)
-            if sn.casefold() not in task_low:
-                tokens.append(sn)
+        _add_num_variants(n)
     return sorted(set(tokens), key=len, reverse=True)
 
 
@@ -435,26 +470,32 @@ def _scrub_answers_from_text(text: str, raw_answer: Any, task: str) -> str:
         return ""
     out = text
     for tok in _answer_tokens_to_scrub(raw_answer, task):
-        out = re.sub(re.escape(tok), "[redacted]", out, flags=re.I)
+        parts = re.split(r"\s+", tok.strip())
+        if len(parts) > 1:
+            pat = r"\s+".join(re.escape(p) for p in parts if p)
+        else:
+            pat = re.escape(tok)
+        out = re.sub(pat, "[redacted]", out, flags=re.I)
     return out
 
 
 def _scrub_code_comments(code: str, raw_answer: Any, task: str) -> str:
-    """Scrub extracted answer values from ALL comments (full-line & trailing), docstrings, and PARAM_HINTS."""
+    """Scrub extracted answer values from ALL comments, docstrings, bare strings, and PARAM_HINTS."""
     tokens = _answer_tokens_to_scrub(raw_answer, task)
     if not tokens or not code:
         return code
 
-    # Collect (start_line, start_col, end_line, end_col) spans of docstrings and PARAM_HINTS string literals
-    target_spans: list[tuple[int, int, int, int]] = []
+    # Collect (start_line, start_col, end_line, end_col, is_byte_col) spans.
+    # ast col_offset/end_col_offset are UTF-8 byte offsets; tokenize columns are character offsets.
+    target_spans: list[tuple[int, int, int, int, bool]] = []
     try:
         tree = ast.parse(code)
-        # Module & function docstrings
-        for parent in (tree, *(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef))):
-            if parent.body and isinstance(parent.body[0], ast.Expr):
-                val = parent.body[0].value
-                if isinstance(val, ast.Constant) and isinstance(val.value, str) and val.end_lineno is not None:
-                    target_spans.append((val.lineno, val.col_offset, val.end_lineno, val.end_col_offset or 0))
+        # Module, class, function docstrings AND any standalone bare string expression statements
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                val = node.value
+                if val.end_lineno is not None:
+                    target_spans.append((val.lineno, val.col_offset, val.end_lineno, val.end_col_offset or 0, True))
         # Multi-line or single-line PARAM_HINTS / PARAMS_SCHEMA assignments
         for node in tree.body:
             is_hints = (
@@ -468,7 +509,7 @@ def _scrub_code_comments(code: str, raw_answer: Any, task: str) -> str:
             if is_hints and node.value is not None:
                 for sub in ast.walk(node.value):
                     if isinstance(sub, ast.Constant) and isinstance(sub.value, str) and sub.end_lineno is not None:
-                        target_spans.append((sub.lineno, sub.col_offset, sub.end_lineno, sub.end_col_offset or 0))
+                        target_spans.append((sub.lineno, sub.col_offset, sub.end_lineno, sub.end_col_offset or 0, True))
     except SyntaxError:
         pass
 
@@ -476,31 +517,49 @@ def _scrub_code_comments(code: str, raw_answer: Any, task: str) -> str:
     try:
         for tok in tokenize.generate_tokens(io.StringIO(code).readline):
             if tok.type == tokenize.COMMENT:
-                target_spans.append((tok.start[0], tok.start[1], tok.end[0], tok.end[1]))
+                target_spans.append((tok.start[0], tok.start[1], tok.end[0], tok.end[1], False))
     except tokenize.TokenError:
         pass
 
     if not target_spans:
         return code
 
-    # Convert line/col spans into character offsets and scrub each span cleanly (reverse order)
-    lines = code.splitlines(keepends=True)
+    # Split ONLY on Python parser line endings (\r\n, \r, \n) so \f or U+2028 never shift line numbers!
+    lines = [m.group(0) for m in re.finditer(r"[^\r\n]*(?:\r\n|\r|\n|$)", code)]
+    if lines and lines[-1] == "":
+        lines.pop()
     line_starts = [0]
     for ln in lines:
         line_starts.append(line_starts[-1] + len(ln))
 
-    def to_offset(ln: int, col: int) -> int:
-        idx = max(0, min(ln - 1, len(line_starts) - 1))
-        return min(len(code), line_starts[idx] + col)
+    def to_offset(ln: int, col: int, is_byte: bool) -> int:
+        idx = max(0, min(ln - 1, len(lines) - 1)) if lines else 0
+        line_text = lines[idx] if idx < len(lines) else ""
+        if is_byte:
+            char_col = len(line_text.encode("utf-8")[:col].decode("utf-8", errors="ignore"))
+        else:
+            char_col = col
+        return min(len(code), line_starts[idx] + char_col)
 
-    char_spans = sorted({(to_offset(s_l, s_c), to_offset(e_l, e_c)) for s_l, s_c, e_l, e_c in target_spans}, reverse=True)
+    raw_char_spans = sorted(
+        {(to_offset(s_l, s_c, is_b), to_offset(e_l, e_c, is_b)) for s_l, s_c, e_l, e_c, is_b in target_spans}
+    )
+    # Merge any overlapping spans before replacing in reverse order
+    merged: list[tuple[int, int]] = []
+    for s_i, e_i in raw_char_spans:
+        if s_i >= e_i:
+            continue
+        if merged and s_i <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], e_i))
+        else:
+            merged.append((s_i, e_i))
+
     result = code
-    for start_i, end_i in char_spans:
-        if start_i < end_i:
-            chunk = result[start_i:end_i]
-            cleaned = _scrub_answers_from_text(chunk, raw_answer, task)
-            if cleaned != chunk:
-                result = result[:start_i] + cleaned + result[end_i:]
+    for start_i, end_i in reversed(merged):
+        chunk = result[start_i:end_i]
+        cleaned = _scrub_answers_from_text(chunk, raw_answer, task)
+        if cleaned != chunk:
+            result = result[:start_i] + cleaned + result[end_i:]
     return result
 
 
@@ -597,7 +656,7 @@ def _extract_skill_record(
 
 
 _INT_WORDS: dict[int, tuple[str, ...]] = {
-    1: ("first", "1st", "one", "top"),
+    1: ("first", "1st"),
     2: ("second", "2nd", "two"),
     3: ("third", "3rd", "three"),
     4: ("fourth", "4th", "four"),
@@ -608,17 +667,47 @@ _INT_WORDS: dict[int, tuple[str, ...]] = {
     9: ("ninth", "9th", "nine"),
     10: ("tenth", "10th", "ten"),
 }
+_WORD_TO_INT: dict[str, int] = {w: n for n, ws in _INT_WORDS.items() for w in ws}
 
 
-def _param_mentioned_in_task(val: Any, task_ctx: str) -> bool:
+def _extract_task_ints(task_low: str) -> set[int]:
+    """Extract all explicit integers and ordinals mentioned in a task string."""
+    found: set[int] = set()
+    for m in re.finditer(r"(?<![a-z0-9])#?(\d+)(?:st|nd|rd|th)?(?![a-z0-9])", task_low):
+        try:
+            found.add(int(m.group(1)))
+        except ValueError:
+            pass
+    for word, n in _WORD_TO_INT.items():
+        if _token_bounded_in(word, task_low):
+            found.add(n)
+    return found
+
+
+def _param_mentioned_in_task(
+    val: Any,
+    task_ctx: str,
+    *,
+    task_only: str = "",
+    is_defaulted: bool = False,
+    all_filled_ints: set[int] | None = None,
+) -> bool:
     """Verify a filled router param actually appears in the new task or start_url (H1)."""
     if val is None or isinstance(val, bool):
         return True
     if isinstance(val, int):
-        if _token_bounded_in(str(val), task_ctx) or f"#{val}" in task_ctx:
+        t_low = fold(task_only) if task_only else task_ctx
+        task_ints = _extract_task_ints(t_low)
+        other_ints = task_ints - (all_filled_ints if all_filled_ints is not None else {val})
+        # If the router left an int at its default value, reject when the task mentions any other number/ordinal!
+        if is_defaulted and other_ints:
+            return False
+        if val in task_ints or _token_bounded_in(str(val), task_ctx) or f"#{val}" in task_ctx:
             return True
-        words = _INT_WORDS.get(val, ())
-        return any(_token_bounded_in(w, task_ctx) for w in words)
+        if val == 1 and not other_ints and not task_ints:
+            if _token_bounded_in("top", t_low) or _token_bounded_in("one", t_low):
+                return True
+        return False
     if isinstance(val, float):
         s = str(int(val)) if val.is_integer() else str(val)
         return _token_bounded_in(s, task_ctx)
@@ -1265,8 +1354,17 @@ class Compass:
         # H1: Reject omitted/defaulted params (strings len>=2 AND ints!) that don't appear in the new task or start_url!
         task_ctx = fold(f"{task} {start_url}")
         if skill.get("has_params"):
+            ex_params = skill.get("example_params") or {}
+            filled_ints = {v for v in filled.values() if isinstance(v, int) and not isinstance(v, bool)}
             for k, v in filled.items():
-                if not _param_mentioned_in_task(v, task_ctx):
+                is_defaulted = k in ex_params and ex_params[k] == v
+                if not _param_mentioned_in_task(
+                    v,
+                    task_ctx,
+                    task_only=task,
+                    is_defaulted=is_defaulted,
+                    all_filled_ints=filled_ints,
+                ):
                     notes["route"]["rejected_param_not_in_task"] = f"{k}={v!r}"
                     fb_pages = list(prefetch_web.opened) if prefetch_web is not None else []
                     return None, "", fb_pages
@@ -1416,11 +1514,12 @@ class Compass:
             timeout_s=min(45.0, max(2.0, deadline - time.monotonic())),
             params=params,
         )
-        # C3: Even if generated code caught NeedsApproval, web.blocked records the blocked commit!
-        if web.blocked:
+        # C3: Even if generated code caught NeedsApproval, web.refused records interactive refused actions
+        # (never passive background page POSTs or scroll feeds).
+        if web.refused:
             run.needs_approval = True
             if not run.error:
-                run.error = f"blocked unapproved action: {web.blocked[0]}"
+                run.error = f"blocked unapproved action: {web.refused[0]}"
         run.pages = list(web.opened)
         threading.Thread(target=web.close, daemon=True).start()
         return run
@@ -1579,9 +1678,9 @@ class Compass:
             threading.Thread(target=web.close, daemon=True).start()
 
             said = run.printed.strip()
-            # C3: Never retry or fall back to unguarded Browser Use when sandbox refused an unapproved commit!
-            if run.needs_approval or web.blocked:
-                detail = run.error or (web.blocked[0] if web.blocked else "action requires user approval")
+            # C3: Never retry or fall back to unguarded Browser Use when sandbox refused an interactive commit!
+            if run.needs_approval or web.refused:
+                detail = run.error or (web.refused[0] if web.refused else "action requires user approval")
                 msg = f"APPROVAL_REQUIRED: {detail}"
                 notes["cold_failure"] = msg
                 self.store.save_pointer(key, skill_id="", stop_reason="APPROVAL_REQUIRED", sites=sorted(sites))
@@ -1754,7 +1853,7 @@ class Compass:
             web = Web(effective_goal, commit_approved=commit_approved, deadline=deadline, cache=cache, read_only=False)
             run = progrun.run(code, web, timeout_s=min(25.0, max(2.0, deadline - time.monotonic())))
             threading.Thread(target=web.close, daemon=True).start()
-            if run.needs_approval or web.blocked:
+            if run.needs_approval or web.refused:
                 return None
             if run.error or not run.has_value:
                 messages += [

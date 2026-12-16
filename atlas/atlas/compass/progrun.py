@@ -138,7 +138,11 @@ def run(code: str, web, *, timeout_s: float = 60.0, call: str = "solve", params:
         return out
     out.printed, out.error, out.value = str(final["printed"]), str(final["error"]), final["value"]
     out.has_value = bool(final["has_value"]) and not out.error
-    out.needs_approval = final["kind"] == "NeedsApproval"
+    out.needs_approval = final["kind"] == "NeedsApproval" or bool(getattr(web, "refused", ()))
+    if out.needs_approval and not out.error:
+        refused = getattr(web, "refused", ())
+        out.error = f"this step sends data and needs the user's approval: {refused[-1]}" if refused else "NeedsApproval"
+        out.has_value = False
     return out
 
 

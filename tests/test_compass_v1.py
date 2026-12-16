@@ -768,7 +768,7 @@ def test_rereview_blockers_4_to_9_and_polish(tmp_path: Path, local_site, monkeyp
     assert _param_mentioned_in_task("uk", "check the us store") is False
     assert _param_mentioned_in_task("uk", "check the uk store") is True
 
-    # Blocker 6 (C3): caught NeedsApproval with non-empty web.blocked MUST return approval_required (no fallback)
+    # Blocker 6 (C3): caught NeedsApproval with non-empty web.refused_actions MUST return approval_required (no fallback)
     fb_called = False
     def fake_fb(*_a, **_kw):
         nonlocal fb_called
@@ -776,7 +776,7 @@ def test_rereview_blockers_4_to_9_and_polish(tmp_path: Path, local_site, monkeyp
         return FallbackOutcome(ok=True, answer="leaked")
 
     def fake_run_caught(code, web, **kw):
-        web.blocked.append("POST https://example.com/subscribe")
+        web.refused_actions.append("POST https://example.com/subscribe")
         r = progrun.Run()
         r.error = "ValueError: caught"
         r.needs_approval = False  # code caught NeedsApproval!
@@ -831,3 +831,184 @@ def test_rereview_blockers_4_to_9_and_polish(tmp_path: Path, local_site, monkeyp
     for bad in ("Book two nights at Hilton", "Reserve two seats", "Transfer $50 to Bob", "Sign up for the Pro plan"):
         assert check_safe_request(bad, "https://example.org/") != "", f"Expected block for {bad!r}"
     assert check_safe_request("What is the title of Harry Potter book 1?", "https://example.org/") == ""
+
+
+def test_opus_round3_fixes(tmp_path: Path):
+    """Regression tests for all 4 Opus 5.5 round-3 blockers + non-blocking scrub/safety items."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from atlas.compass import progrun
+    from atlas.compass.pageweb import Web
+    from compass.engine import _extract_skill_record, _param_mentioned_in_task
+    from compass.verify import check_safe_request
+
+    # 1. B5: defaulted int=1 must be rejected whenever task contains a competing number/ordinal
+    for bad_task in (
+        "What is the title of the 4th top story?",
+        "Which one is story 4, give the title?",
+        "On the first page, title of story #4?",
+    ):
+        assert _param_mentioned_in_task(
+            1, bad_task.lower(), task_only=bad_task, is_defaulted=True, all_filled_ints={1}
+        ) is False, f"Expected reject for defaulted 1 on {bad_task!r}"
+    assert _param_mentioned_in_task(
+        1, "what is the top story today?", task_only="What is the top story today?", is_defaulted=True, all_filled_ints={1}
+    ) is True
+    assert _param_mentioned_in_task(
+        4, "on the first page, title of story #4?", task_only="On the first page, title of story #4?", is_defaulted=False, all_filled_ints={4}
+    ) is True
+
+    # 2. Safety wording: real bookings/payments blocked, read-only questions allowed
+    for bad in (
+        "Book 2 adult tickets to Hamlet",
+        "Reserve 3 spots in the class",
+        "Reserve 2 front row seats",
+        "Reserve 4 places for dinner",
+        "Book me a flight",
+        "Book eleven nights",
+        "Send Bob $50",
+    ):
+        assert check_safe_request(bad, "https://example.org/") != "", f"Expected block for {bad!r}"
+    for safe in (
+        "Harry Potter book 1",
+        "What is the sign up fee?",
+        "How many users sign up per day?",
+        "When did NASA send 2 rovers to Mars?",
+        "What is the price of the book 'Five Days in Paris'?",
+    ):
+        assert check_safe_request(safe, "https://example.org/") == "", f"Unexpected block for {safe!r}"
+
+    # 3. B6 passive background POSTs must NOT trigger approval_required, while caught interactive click POST MUST!
+    class PostHandler(BaseHTTPRequestHandler):
+        def log_message(self, *_a):
+            return
+
+        def do_POST(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+        def do_GET(self):
+            if self.path == "/feed":
+                body = (
+                    "<html><body><h1>Feed Alpha</h1><div style='height:4000px'></div>"
+                    "<script>window.addEventListener('scroll', () => { fetch('/api/feed/next', {method:'POST'}); });</script>"
+                    "</body></html>"
+                )
+            elif self.path == "/iframe":
+                body = (
+                    "<html><body><h1>Iframe Beta</h1>"
+                    "<iframe srcdoc=\"<form id='f' method='POST' action='/ping'></form><script>document.getElementById('f').submit()</script>\"></iframe>"
+                    "</body></html>"
+                )
+            elif self.path == "/form":
+                body = (
+                    "<html><body><h1>Form Page</h1>"
+                    "<form method='POST' action='/submit'><button type='submit'>Go</button></form>"
+                    "</body></html>"
+                )
+            else:
+                body = "<html><body><p>ok</p></body></html>"
+            raw = body.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), PostHandler)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        base = f"http://127.0.0.1:{port}"
+        # 3a: passive scroll feed POST -> allowed, NOT refused
+        web_scroll = Web(f"Read {base}/feed", read_only=False)
+        code_scroll = (
+            f"def solve(web):\n"
+            f"    s = web.browser('{base}/feed')\n"
+            f"    s.scroll(2)\n"
+            f"    return {{'answer': s.page().select('h1')[0].text}}\n"
+        )
+        r_scroll = progrun.run(code_scroll, web_scroll, timeout_s=25.0)
+        web_scroll.close()
+        assert r_scroll.has_value and r_scroll.value == {"answer": "Feed Alpha"}, r_scroll.error
+        assert r_scroll.needs_approval is False
+        assert web_scroll.refused == []
+
+        # 3b: passive web.get(render=True) with auto-submitting iframe POST -> allowed, NOT refused
+        web_iframe = Web(f"Read {base}/iframe", read_only=False)
+        code_iframe = (
+            f"def solve(web):\n"
+            f"    p = web.get('{base}/iframe', render=True)\n"
+            f"    return {{'answer': p.select('h1')[0].text}}\n"
+        )
+        r_iframe = progrun.run(code_iframe, web_iframe, timeout_s=25.0)
+        web_iframe.close()
+        assert r_iframe.has_value and r_iframe.value == {"answer": "Iframe Beta"}, r_iframe.error
+        assert r_iframe.needs_approval is False
+        assert web_iframe.refused == []
+
+        # 3c: s.wait(50) then rendered web.get of page that POSTs while loading -> allowed, NOT refused
+        web_wait = Web(f"Read {base}/iframe", read_only=False)
+        code_wait = (
+            f"def solve(web):\n"
+            f"    s = web.browser('{base}/feed')\n"
+            f"    s.wait(50)\n"
+            f"    p = web.get('{base}/iframe', render=True)\n"
+            f"    return {{'answer': p.select('h1')[0].text}}\n"
+        )
+        r_wait = progrun.run(code_wait, web_wait, timeout_s=25.0)
+        web_wait.close()
+        assert r_wait.has_value and r_wait.value == {"answer": "Iframe Beta"}, r_wait.error
+        assert r_wait.needs_approval is False
+        assert web_wait.refused == []
+
+        # 3c: interactive click on POST form caught by try/except -> MUST set needs_approval=True and web.refused!
+        web_click = Web(f"Click Go on {base}/form", read_only=False)
+        code_click = (
+            f"def solve(web):\n"
+            f"    s = web.browser('{base}/form')\n"
+            f"    try:\n"
+            f"        s.click('Go')\n"
+            f"    except Exception:\n"
+            f"        raise ValueError('swallowed approval')\n"
+            f"    return {{'answer': 'should not happen'}}\n"
+        )
+        r_click = progrun.run(code_click, web_click, timeout_s=25.0)
+        web_click.close()
+        assert r_click.needs_approval is True
+        assert web_click.refused
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    # 4. B8: comma-formatted numbers, non-ASCII AST byte offsets, class docstrings, bare strings, \f/\u2028, double spaces
+    code_b8 = (
+        "# about 48,213 gems and 48213 items\n"
+        "PARAMS = {'i': 'x'}\n"
+        "PARAM_HINTS = {'é—é—é—é—': 'x', 'i': 'e.g. Zanzibar and New  York'}\n"
+        "class Helper:\n"
+        '    """Class doc: Zanzibar 48,213"""\n'
+        "    'bare string: Zanzibar'\n"
+        "def solve(web, params=PARAMS):\n"
+        "    \f\n"
+        "    # note\u202848,213\n"
+        "    return {'i': params['i']}\n"
+    )
+    rec_num = _extract_skill_record(
+        code_b8, "Check x", "https://example.org/", {"n": 48213, "s": "Zanzibar", "city": "New York"}, [], ["example.org"]
+    )
+    for secret in ("48,213", "48213", "Zanzibar", "New  York"):
+        assert secret not in rec_num["program"], f"Leaked {secret!r} in program:\n{rec_num['program']}"
+
+    # Reverse comma direction: answer is "48,213", comment has "48213"
+    rec_rev = _extract_skill_record(
+        "# total 48213\ndef solve(web):\n    return {'answer': web.get('https://example.org/').text}\n",
+        "Check total",
+        "https://example.org/",
+        {"answer": "48,213"},
+        [],
+        ["example.org"],
+    )
+    assert "48213" not in rec_rev["program"] and "48,213" not in rec_rev["program"]

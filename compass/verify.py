@@ -29,13 +29,28 @@ _BLOCKED_URL_PATH = re.compile(
     r"|/order/(?:confirm|submit|complete|place)",
     re.I,
 )
-_QTY = r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a|an|the|my|our)"
-_BOOK_NOUN = r"(?:flights?|hotels?|rooms?|tickets?|seats?|tables?|nights?|days?|stays?|cars?|appointments?)"
+_CLAUSE_START = (
+    r"(?:^|[.!?;,:\n]\s*|\b(?:please|can\s+you|could\s+you|would\s+you|"
+    r"go\s+ahead\s+and|help\s+me|want\s+to|like\s+to|need\s+to|to|and)\s+)"
+)
+_QTY = (
+    r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+    r"thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|"
+    r"a|an|the|my|our|some)"
+)
+_BOOK_NOUN = (
+    r"(?:flights?|hotels?|rooms?|tickets?|seats?|tables?|nights?|days?|stays?|"
+    r"cars?|appointments?|spots?|places?|passes?)"
+)
 _EXTRA_COMMIT_PATTERNS = re.compile(
-    rf"\b(?:reserve|book)\s+(?:{_QTY}\s+{_BOOK_NOUN}|{_BOOK_NOUN})\b"
-    r"|\b(?:donate|transfer|send|wire)\s+(?:[$£€]?\d+|money|funds|now|to\b)"
-    r"|\b(?:place\s+a?\s*bid|bid\s+[$£€]?\d+)\b"
-    r"|\bsign\s+(?:(?:me|us)\s+)?up\b"
+    rf"{_CLAUSE_START}(?:reserve|book)\s+(?:(?:me|us)\s+)?(?:{_QTY}\b|{_BOOK_NOUN}\b)"
+    rf"|\bbook\s+(?:me|us)\s+(?:{_QTY}\b|{_BOOK_NOUN}\b)"
+    rf"|\breserve\s+(?:(?:me|us)\s+)?(?:{_QTY}\s+)?(?:[a-z]+\s+){{0,2}}{_BOOK_NOUN}\b"
+    r"|\b(?:donate|transfer|wire)\s+(?:[$£€]\s*\d+|\d+\s*(?:dollars?|usd|gbp|eur|pounds?|euros?)|money|funds|now|to\b)"
+    r"|\bsend\s+(?:(?:[$£€]\s*\d+|\d+\s*(?:dollars?|usd|gbp|eur|pounds?|euros?)|money|funds)|\w+\s+[$£€]\s*\d+)"
+    r"|\b(?:place\s+a?\s*bid|bid\s+[$£€]\s*\d+)\b"
+    r"|\bsign\s+(?:me|us)\s+up\b"
+    rf"|{_CLAUSE_START}sign\s+up\b"
     r"|\b(?:finish|complete|submit|confirm|finalize)\s+(?:the\s+|my\s+)?(?:purchase|checkout|order|booking|payment|reservation)(?:\s+flow)?\b",
     re.I,
 )

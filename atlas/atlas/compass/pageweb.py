@@ -209,7 +209,17 @@ class Web:
         self.opened: list[Page] = []
         self._log_lock = threading.Lock()
         self.blocked: list[str] = []
+        self.refused_actions: list[str] = []
         self._sessions: list[BrowserSession] = []
+
+    @property
+    def refused(self) -> list[str]:
+        """Refused sends triggered by an interactive step (click/fill/choose/check/press), not passive page loads."""
+        out = list(self.refused_actions)
+        for s in self._sessions:
+            if s._touched and s._refusals:
+                out.extend(s._refusals)
+        return out
 
     def _left(self, want: float) -> float:
         if self._deadline is None:
@@ -616,6 +626,7 @@ class BrowserSession:
         new = self._refusals[:]
         self._refusals.clear()
         if new and self._touched:
+            self._web.refused_actions.extend(new)
             raise NeedsApproval(f"this step sends data and needs the user's approval: {new[-1]}")
 
     def fill(self, target: str, value: str):
