@@ -144,7 +144,7 @@ def test_cold_learn_zero_answer_storage_and_changing_page_exact_replay(tmp_path:
         assert r1.source == "cold_skill"
         assert r1.learned is True
         assert len(r1.evidence) >= 1
-        assert calls == ["compass_cold", "compass_audit"]
+        assert calls == ["compass_quick", "compass_cold", "compass_audit"]
 
         # Verify ZERO answers persisted in SQLite DB!
         conn = sqlite3.connect(str(db))
@@ -315,7 +315,7 @@ def test_fallback_and_learn_from_fallback(tmp_path: Path, local_site):
     def fake_complete(*, tag: str, **kwargs: Any) -> dict[str, Any]:
         if tag == "compass_cold":
             return {"text": "CANNOT_ANSWER: unsure on first pass", "usd": 0.005, "attempts": 1}
-        if tag == "compass_learn_fallback":
+        if tag == "compass_learn":
             return {"text": _good_item_skill(local_site.url, "apple"), "usd": 0.003, "attempts": 1}
         if tag == "compass_route":
             sk = eng.store.all_skills()[0]
@@ -353,6 +353,7 @@ def test_fallback_and_learn_from_fallback(tmp_path: Path, local_site):
         assert r1.ok
         assert r1.source == "browser_use_fallback"
         assert r1.answer == "$1.50"
+        eng.wait_learning()
         assert r1.learned is True
         assert fallback_calls == 1
 

@@ -45,7 +45,7 @@ def main(argv: list[str] | None = None) -> None:
             print(json.dumps(res.to_dict(), indent=2, ensure_ascii=False))
         else:
             if res.ok:
-                print(res.answer)
+                print(res.answer, flush=True)  # the skill is still being written; do not make the reader wait for it
                 ev_url = res.evidence[0].url if res.evidence else ""
                 print(
                     f"\n[{res.source}] {res.elapsed_s:.2f}s | {res.model_calls} call(s) | "

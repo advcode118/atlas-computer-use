@@ -397,6 +397,18 @@ def params_differ(a: dict[str, Any] | None, b: dict[str, Any] | None) -> bool:
     return hash_answer(a or {}) != hash_answer(b or {})
 
 
+def _page_is_about(params: dict[str, Any], example: dict[str, Any], evidences: list[PageEvidence]) -> bool:
+    """True when every param that differs from the learned example is in the final URL of every page the answer came from."""
+    changed = [str(v).strip() for k, v in params.items() if v != example.get(k)]
+    if not changed or not evidences or any(len(v) < 2 for v in changed):
+        return False
+
+    def words(s: str) -> str:
+        return re.sub(r"[/?&=#+:]+", " ", fold(unquote(s))).strip()
+
+    return all(_token_bounded_in(words(v), words(e.url)) for v in changed for e in evidences)
+
+
 def verify_live_answer(
     answer: Any,
     pages: list[Page],
@@ -501,10 +513,12 @@ def verify_live_answer(
 
         ex_params = skill.get("example_params") or {}
         if filled_params is not None and params_differ(filled_params, ex_params):
-            # 1. Salted fingerprint check against learned example (rejects ANY identical non-boolean sibling answer!)
+            # 1. Salted fingerprint check against learned example. Two items can share an answer (both MIT), so an identical
+            # one stands only when the page it was read from has every changed param in its own address.
             ex_hash = skill.get("example_answer_hash") or ""
             salt = skill.get("answer_salt") or ""
-            if ex_hash and not isinstance(answer, bool) and hash_answer(answer, salt=salt) == ex_hash:
+            same = ex_hash and not isinstance(answer, bool) and hash_answer(answer, salt=salt) == ex_hash
+            if same and not _page_is_about(filled_params, ex_params, evidences):
                 return False, "sibling replay returned identical answer fingerprint to learned example", evidences
 
             # 2. Contiguous target-entity presence check on live replayed pages (no scattered word-bag!)
