@@ -612,7 +612,7 @@ def _snapshot(tab, asked: str, response=None) -> Page:
 class BrowserSession:
     """An open browser tab: fill, choose, click, press, wait, then ``page()`` for what it shows now."""
 
-    def __init__(self, web: Web, url: str):
+    def __init__(self, web: Web, url: str, settle: bool = True):
         self._web = web
         self._thread = web._browser or BrowserThread.shared()
         self._asked = url
@@ -630,7 +630,8 @@ class BrowserSession:
                 self._busy = _loading(self._tab)
                 self._tab.on("response", self._arrived)
                 self._response = self._tab.goto(url, wait_until="domcontentloaded", timeout=web._left(25.0) * 1000)
-                _settle(self._tab, self._busy)
+                if settle:  # callers that wait for the page their own way skip this
+                    _settle(self._tab, self._busy)
                 return _snapshot(self._tab, url, self._response)
             finally:
                 self._thread._current_tab = prev_tab

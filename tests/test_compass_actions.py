@@ -192,7 +192,7 @@ def test_answer_patterns_and_templates():
     assert spec["kind"] == "pattern"
     assert read_answer(spec, "Items in cart: 2\nCart total: $30.50", {})[0] == "$30.50"
     lit = make_answer_spec("Welcome back, alice!", "Welcome back, alice!", "Welcome back, alice!", {"username": "alice"})
-    assert lit["kind"] == "literal" and lit["show"] == "Welcome back, {username}!"
+    assert lit["kind"] == "literal" and lit["line"] == "Welcome back, {username}!"
     assert read_answer(lit, "Welcome back, bob!", {"username": "bob"})[0] == "Welcome back, bob!"
     assert read_answer(lit, "Welcome back, eve!", {"username": "bob"})[0] is None
     assert templatize("Add Steel Bottle", {"item": "Steel Bottle"}) == "Add {item}"
@@ -231,3 +231,26 @@ def test_a_different_outcome_becomes_a_branch_and_both_replay_without_the_model(
     assert r4.ok and r4.answer == "Welcome back, bob!" and r4.model_calls == 0
     assert actor.calls == calls
     eng.close()
+
+
+def test_a_message_quoted_in_the_page_instructions_is_not_an_answer():
+    # a practice page prints "Verify error message text is Your username is invalid!" as an instruction
+    start = "Test login\nVerify error message text is Your username is invalid!\nVerify error message text is Your password is invalid!"
+    spec = make_answer_spec("Your username is invalid!", "Your username is invalid!", start + "\nYour username is invalid!", {},
+                            start_text=start)
+    assert read_answer(spec, start + "\nYour password is invalid!", {}, start_text=start)[0] is None
+    assert read_answer(spec, start + "\nYour username is invalid!", {}, start_text=start)[0] == "Your username is invalid!"
+    # a line that was already on the start page proves nothing on a replay
+    stale = make_answer_spec("Ready", "Ready", "Ready", {}, start_text="")
+    assert read_answer(stale, "Ready", {}, start_text="Ready")[0] is None
+    price = make_answer_spec("$18.50", "Cart total: $18.50", "Cart total: $18.50", {})
+    assert read_answer(price, "Note: Cart total: $30.50 is shown below", {})[0] is None
+
+
+def test_blind_action_set_is_pinned():
+    import hashlib
+
+    data = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks.json").read_text(encoding="utf-8"))
+    digest = hashlib.sha256(json.dumps(data["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest == "5fb9f0183e0837bd49aabd51ae9b03f8958fa1f0ce683e04641d1c36ed56c138"
+    assert len(data["blind"]) == 28 and len(data["dev"]) == 24

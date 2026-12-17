@@ -45,7 +45,7 @@ ACT_SYSTEM = """You operate a web browser to complete the user's task on a live 
 
 - `steps`: the next actions, in order, at most 6. Batch steps that stay on the same page (fill several fields, then click the button). A step that opens another page must be the last one. Verbs: click, fill (value = text to type; it replaces what is there), choose (value = the option's label in a select), check, uncheck, press (value = a key such as Enter; el = the field, or -1), goto (value = a full address on this site; el = -1).
 - Use only element numbers shown now. Do exactly what the task asks and nothing else: never submit, buy, delete, post or change anything the task did not ask for. Use only credentials given in the task, or shown on the page for that purpose.
-- `done`: true only when the PAGE TEXT shown now proves the task is complete. Then `steps` is [], `answer` is what the task asks you to report (a short confirmation when it asks for nothing), and `evidence` is one exact line copied from PAGE TEXT that proves it and contains the answer.
+- `done`: true only when the PAGE TEXT shown now proves the task is complete. Then `steps` is [], `answer` is only the value the task asks you to report, as it appears on the page (e.g. "$18.50", "Welcome back, alice!"; never a sentence of your own), and `evidence` is the one whole line copied from PAGE TEXT that shows it. Instructions or examples printed on the page prove nothing.
 - `expect`: when your steps will finish the task, the exact line the page will then show that proves it, containing `answer` (fill `answer` too). It is checked against the real page and saves a turn. "" when unsure.
 - `impossible`: a short reason when the task cannot be done here (a human check or captcha, credentials that were not given, the item does not exist). Else "".
 - `params`: with done or expect, every value copied verbatim from the task that a similar task would change (item names, search words, quantities, user names, passwords, form values), as snake_case names. [] if none.
@@ -269,7 +269,7 @@ class ActionRunner:
         for s in skills:
             rx = template_regex(s["summary"])
             m = rx.match(low_task) if rx else None
-            if m:
+            if m and set(s.get("params") or []) <= set(rx.groupindex):
                 # take each value with the task's own capitalisation
                 values = {}
                 for name in s.get("params") or []:
@@ -346,7 +346,7 @@ class ActionRunner:
         trace.sent = list(tab.sent)
         for cand in [skill] + [a for a in alts if len(a["steps"]) == len(skill["steps"])
                                and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"]))]:
-            answer, line = read_answer(cand.get("answer") or {}, text, values)
+            answer, line = read_answer(cand.get("answer") or {}, text, values, start_text=tab.start_text)
             if answer is not None:
                 return tab, True, "", answer, line, cand
         trace.failed_at, trace.failure = len(skill["steps"]), "answer_missing"
@@ -503,6 +503,13 @@ class ActionRunner:
         _, text = tab.state()
         if not _shown(evidence, text, loose=False):
             return False, f"the line {evidence[:80]!r} is not on the page"
+        lines = [x for x in text.split("\n") if _low(x)]
+        if not any(_low(x) == _low(evidence) for x in lines):
+            start = {_low(x) for x in tab.start_text.split("\n")}
+            holding = [x for x in lines if _low(evidence) in _low(x)]
+            if holding and all(_low(x) in start for x in holding):
+                return False, (f"{evidence[:80]!r} is only part of a longer line that was on the page before anything "
+                               "was done (instructions or examples prove nothing); quote the whole line that shows the result")
         if answer and not (_low(answer) in _low(evidence) or len(answer.split()) > 6):
             return False, "the answer is not in the evidence line"
         return True, ""
@@ -513,7 +520,7 @@ class ActionRunner:
         return {"ok": True, "answer": squash(str(data.get("answer") or "")) or squash(str(data.get("evidence"))),
                 "evidence": squash(str(data.get("evidence") or "")), "params": _params_from(data, task),
                 "recorded": recorded, "prefix": prefix or [], "values": dict(values or {}), "final_url": url,
-                "final_text": text, "sent": list(tab.sent)}
+                "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent)}
 
     # ---- saving what worked -----------------------------------------------------------------------------------------------
 
@@ -559,7 +566,8 @@ class ActionRunner:
             steps.append(step)
         if not steps:
             return False
-        answer_spec = make_answer_spec(out["answer"], out["evidence"], out.get("final_text") or "", params)
+        answer_spec = make_answer_spec(out["answer"], out["evidence"], out.get("final_text") or "", params,
+                                       start_text=out.get("start_text") or "")
         skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,
                             secret_params=secret)
         self.eng.store.save_action_skill(skill, replaces=replaces)

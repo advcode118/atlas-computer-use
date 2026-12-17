@@ -1,0 +1,8 @@
+all          n= 24 right= 22 wrong= 2 unsure= 0 mean= 14.14s med= 14.29s p90= 16.45s $0.2400 calls=104
+first visit  n=  6 right=  6 wrong= 0 unsure= 0 mean= 14.92s med= 14.79s p90= 15.15s $0.0608 calls=25
+repeats      n= 18 right= 16 wrong= 2 unsure= 0 mean= 13.89s med= 14.12s p90= 16.45s $0.1792 calls=79
+exact        n=  6 right=  5 wrong= 1 unsure= 0 mean= 13.58s med= 14.14s p90= 15.08s $0.0593 calls=25
+same shape   n= 10 right=  9 wrong= 1 unsure= 0 mean= 14.57s med= 14.55s p90= 17.35s $0.1037 calls=47
+reworded     n=  2 right=  2 wrong= 0 unsure= 0 mean= 11.39s med= 11.39s p90= 10.91s $0.0163 calls=7
+  d5_todomvc_02 wrong browser_use class=- failure=- at=None 'Added buy milk, walk dog, and pay rent, and marked walk dog as comple | want 2 items left | 
+  d5_todomvc_04 wrong browser_use class=- failure=- at=None 'Added water plants, file taxes, and clean desk, and marked clean desk | want 2 items left | 

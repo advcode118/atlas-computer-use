@@ -48,7 +48,9 @@ const INTERACTIVE = 'a[href],button,input:not([type=hidden]),select,textarea,sum
 const norm = s => (s || '').replace(/\s+/g, ' ').trim();
 const low = s => norm(s).toLowerCase();
 const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false;
-  const s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) !== 0; };
+  const s = getComputedStyle(e); if (s.visibility === 'hidden' || s.display === 'none') return false;
+  // custom-styled boxes hide the real input with opacity 0 and draw a picture instead; it still takes clicks
+  return Number(s.opacity) !== 0 || (e.tagName === 'INPUT' && ['checkbox', 'radio'].includes((e.type || '').toLowerCase())); };
 const roleOf = e => { const r = e.getAttribute('role'); if (r) return r.toLowerCase(); const t = e.tagName.toLowerCase();
   if (t === 'a') return 'link'; if (t === 'button' || t === 'summary') return 'button'; if (t === 'select') return 'combobox';
   if (t === 'textarea') return 'textbox';
@@ -62,8 +64,12 @@ const labelOf = e => { let s = e.getAttribute('aria-label'); if (norm(s)) return
     if (norm(s)) return s; }
   const t = e.tagName.toLowerCase();
   if (['input', 'select', 'textarea'].includes(t)) {
-    if (e.id) { const l = document.querySelector('label[for="' + CSS.escape(e.id) + '"]'); if (l && norm(l.innerText)) return l.innerText; }
-    const pl = e.closest('label'); if (pl && norm(pl.innerText)) return pl.innerText; }
+    if (e.id) { const l = document.querySelector('label[for="' + CSS.escape(e.id) + '"]');
+      if (l) { const c = l.cloneNode(true); c.querySelectorAll('select,textarea,option,input').forEach(x => x.remove());
+        if (norm(c.textContent)) return c.textContent; } }
+    const pl = e.closest('label');
+    if (pl) { const c = pl.cloneNode(true); c.querySelectorAll('select,textarea,option,input').forEach(x => x.remove());
+      if (norm(c.textContent)) return c.textContent; } }
   return ''; };
 const nameOf = e => { const t = e.tagName.toLowerCase(); let s = labelOf(e);
   if (!norm(s) && ['input', 'textarea', 'select'].includes(t)) { const ty = (e.getAttribute('type') || '').toLowerCase();
@@ -292,7 +298,7 @@ class Tab:
 
     def __init__(self, web: Web, url: str):
         self.web = web
-        self.session = BrowserSession(web, url)
+        self.session = BrowserSession(web, url, settle=False)
         self.sent: list[str] = []
 
         def listen(_b):
@@ -304,6 +310,11 @@ class Tab:
                     pass
             self.session._tab.on("requestfinished", finished)
         self.session._run(listen)
+        self.settle(most_s=6.0, quiet_ms=300)
+        try:
+            self.start_text = self.state()[1]  # what the page said before any step: it proves nothing about them
+        except Exception:  # noqa: BLE001
+            self.start_text = ""
 
     def on(self, fn: Callable[[Any], Any]) -> Any:
         s = self.session
@@ -400,8 +411,11 @@ class Tab:
     def value_of(self, sel: str) -> list[str] | None:
         return self.on(lambda tab: tab.evaluate(VALUE_JS, sel))
 
-    def wait_until(self, pred: Callable[[str, str], bool], most_s: float) -> bool:
+    def wait_until(self, pred: Callable[[str, str], bool], most_s: float, quiet_s: float = 0.0) -> bool:
+        """Poll until ``pred`` holds. With ``quiet_s``, give up early once the page has not changed for that long."""
         end = time.monotonic() + most_s
+        last, since = None, time.monotonic()
+        busy = getattr(self.session, "_busy", None)
         while True:
             try:
                 url, text = self.state()
@@ -409,7 +423,12 @@ class Tab:
                 url, text = "", ""
             if url and pred(url, text):
                 return True
-            if time.monotonic() > end:
+            now = time.monotonic()
+            if (url, len(text)) != last:
+                last, since = (url, len(text)), now
+            elif quiet_s and url and not busy and now - since >= quiet_s:
+                return False
+            if now > end:
                 return False
             self.on(lambda tab: tab.wait_for_timeout(100))
 
@@ -539,7 +558,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         if got_v is not None and got_v[0] != ("true" if verb == "check" else "false"):
             return False, "value_mismatch", info
         if got_v is None and step.get("after"):  # redrawn: the recorded change must show instead
-            if not tab.wait_until(lambda u, t: check_after(step, u, t, values), STEP_POST_WAIT_S):
+            if not tab.wait_until(lambda u, t: check_after(step, u, t, values), STEP_POST_WAIT_S, quiet_s=2.0):
                 info["observed_after"] = observed_change(before_url, before_text, *tab.state())
                 return False, "no_change", info
     elif step.get("after"):
@@ -555,7 +574,7 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
                     hit.append(j)
                     return True
             return False
-        if not tab.wait_until(landed, STEP_POST_WAIT_S):
+        if not tab.wait_until(landed, STEP_POST_WAIT_S, quiet_s=2.0):
             info["observed_after"] = observed_change(before_url, before_text, *tab.state())
             return False, "no_change", info
         if hit and hit[-1] >= 0:
@@ -565,36 +584,52 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
 
 # ---- what a saved route looks like -------------------------------------------------------------------------------------
 
-def make_answer_spec(answer: str, evidence: str, final_text: str, params: dict[str, str]) -> dict[str, Any]:
-    """How a replay reads the answer back: a pattern around it in the proving line, or a line that must be shown."""
+def _ctx_rx(text: str) -> str:
+    """Literal context, except that runs of digits may differ (a count, a date) and spaces may vary."""
+    out = []
+    for part in re.split(r"(\d+)", squash(text)):
+        out.append(r"\d+" if part.isdigit() else r"\s*".join(re.escape(w) for w in part.split(" ")) if part.strip() else r"\s*")
+    return "".join(out)
+
+
+def make_answer_spec(answer: str, evidence: str, final_text: str, params: dict[str, str],
+                     start_text: str = "") -> dict[str, Any]:
+    """How a replay reads the answer back.
+
+    The proving line is kept whole: a replay must find a line of the same shape, never just the words somewhere
+    inside a longer line (pages quote their own messages in instructions). ``fresh``: the line was not on the start
+    page, so finding it there again on a replay proves nothing.
+    """
     answer, evidence = squash(answer), squash(evidence)
-    line = next((x for x in _lines(final_text) if _low(evidence) and _low(evidence) in _low(x)), evidence)
+    line = next((x for x in _lines(final_text) if _low(evidence) and _low(evidence) == _low(x)), "") or \
+        next((x for x in _lines(final_text) if _low(evidence) and _low(evidence) in _low(x)), evidence)
+    fresh = _low(line) not in {_low(x) for x in _lines(start_text)}
     if answer and _low(answer) in _low(line) and _low(answer) != _low(line):
         i = _low(line).index(_low(answer))
-        pre, post = line[:i][-30:], line[i + len(answer):][:30]
+        pre, post = line[:i], line[i + len(answer):]
         if len(squash(pre)) + len(squash(post)) >= 3:
             return {"kind": "pattern", "pre": templatize(pre, params), "post": templatize(post, params),
-                    "answer": templatize(answer, params)}
-    return {"kind": "literal", "show": templatize(evidence or answer, params), "answer": templatize(answer, params)}
+                    "answer": templatize(answer, params), "fresh": fresh}
+    return {"kind": "literal", "line": templatize(line, params), "answer": templatize(answer or line, params), "fresh": fresh}
 
 
-def read_answer(spec: dict[str, Any], text: str, values: dict[str, str]) -> tuple[str | None, str]:
+def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_text: str = "") -> tuple[str | None, str]:
     if not spec:
         return None, ""
+    old = {_low(x) for x in _lines(start_text)} if spec.get("fresh") else set()
+    lines = [x for x in _lines(text) if _low(x) not in old]
     if spec.get("kind") == "pattern":
         pre, post = fill_in(spec["pre"], values), fill_in(spec["post"], values)
-        rx = re.compile(re.escape(squash(pre)) + r"\s*(.+?)\s*" + (re.escape(squash(post)) if squash(post) else r"$"), re.I)
-        for line in _lines(text):
-            m = rx.search(line)
+        rx = re.compile("^" + _ctx_rx(pre) + r"\s*(.+?)\s*" + _ctx_rx(post) + "$", re.I)
+        for line in lines:
+            m = rx.match(line)
             if m and m.group(1).strip():
                 return m.group(1).strip(), line
         return None, ""
-    show = fill_in(spec.get("show") or "", values)
-    for line in _lines(text):
-        if _shown(show, line, loose=False):
-            return fill_in(spec.get("answer") or show, values), line
-    if _shown(show, text, loose=False):
-        return fill_in(spec.get("answer") or show, values), show
+    want = _low(fill_in(spec.get("line") or "", values))
+    for line in lines:
+        if want and _low(line) == want:
+            return fill_in(spec.get("answer") or line, values), line
     return None, ""
 
 

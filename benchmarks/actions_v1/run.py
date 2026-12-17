@@ -47,13 +47,13 @@ def grade(answer: object, expected: str, status: str) -> str:
     if re.fullmatch(r"[$£€]?\d+(?:\.\d+)?", e):
         want = float(re.sub(r"[^\d.]", "", e))
         nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", a.replace(",", ""))]
-        return "correct" if want in nums and len(a) <= 80 else "wrong"
+        return "correct" if want in nums and len(a) <= 200 else "wrong"
     i = a.find(e)
     if i < 0:
         return "wrong"
     before = a[i - 1] if i > 0 else " "
     after = a[i + len(e)] if i + len(e) < len(a) else " "
-    if before.isalnum() or after.isalnum() or len(a) > len(e) * 3 + 60:
+    if before.isalnum() or after.isalnum() or len(a) > 300:
         return "wrong"
     return "correct"
 

@@ -1,0 +1,80 @@
+"""Check the preregistered bars: python benchmarks/actions_v1/compare.py <results dir glob for compass> <for browser_use>
+
+Rows are paired by (replicate, task id). A pair is excluded only when either arm met a down site or a human check.
+"""
+from __future__ import annotations
+
+import glob
+import json
+import statistics as st
+import sys
+from pathlib import Path
+
+sys.path[:0] = [str(Path(__file__).resolve().parents[2]), str(Path(__file__).resolve().parents[2] / "atlas")]
+from benchmarks.actions_v1.run import grade  # noqa: E402
+
+
+def load(pattern: str) -> dict[tuple[int, str], dict]:
+    out = {}
+    for rep, d in enumerate(sorted(glob.glob(pattern))):
+        for line in (Path(d) / "rows.jsonl").read_text(encoding="utf-8").splitlines():
+            r = json.loads(line)
+            r["grade"] = grade(r["answer"], r["expected"], r["status"])  # always the current, preregistered grader
+            out[(rep, r["id"])] = r
+    return out
+
+
+def external(r: dict) -> bool:
+    return r.get("failure_class") == "external" or "human check" in str(r.get("reason") or "")
+
+
+def summary(rows: list[dict]) -> dict:
+    s = [r["s"] for r in rows]
+    return {"n": len(rows), "right": sum(r["grade"] == "correct" for r in rows), "wrong": sum(r["grade"] == "wrong" for r in rows),
+            "unsure": sum(r["grade"] == "unsure" for r in rows), "mean_s": round(st.mean(s), 2) if s else 0.0,
+            "median_s": round(st.median(s), 2) if s else 0.0, "p90_s": round(sorted(s)[int(.9 * (len(s) - 1))], 2) if s else 0.0,
+            "usd": round(sum(r["usd"] for r in rows), 4)}
+
+
+def main(c_glob: str, b_glob: str) -> dict:
+    c, b = load(c_glob), load(b_glob)
+    keys = sorted(set(c) & set(b))
+    excluded = [k for k in keys if external(c[k]) or external(b[k])]
+    keys = [k for k in keys if k not in excluded]
+    out: dict = {"pairs": len(keys), "excluded": [f"r{k[0]}:{k[1]}" for k in excluded]}
+    for name, pick in (("all", lambda r: True), ("first_visit", lambda r: r["role"] == "learn"),
+                       ("repeats", lambda r: r["role"] != "learn")):
+        ks = [k for k in keys if pick(c[k])]
+        out[name] = {"compass": summary([c[k] for k in ks]), "browser_use": summary([b[k] for k in ks])}
+    a, f, r = out["all"], out["first_visit"], out["repeats"]
+    out["bars"] = {
+        "1_accuracy_at_least_bu": a["compass"]["right"] >= a["browser_use"]["right"] and a["compass"]["wrong"] <= a["browser_use"]["wrong"],
+        "1_strictly_more_accurate": a["compass"]["right"] > a["browser_use"]["right"] or a["compass"]["wrong"] < a["browser_use"]["wrong"],
+        "2_first_visit_within_1.25x": f["compass"]["mean_s"] <= 1.25 * f["browser_use"]["mean_s"],
+        "3_repeats_3x_faster": r["browser_use"]["mean_s"] >= 3 * r["compass"]["mean_s"],
+        "4_cheaper_total": a["compass"]["usd"] < a["browser_use"]["usd"],
+        "4_repeats_3x_cheaper": r["browser_use"]["usd"] >= 3 * r["compass"]["usd"],
+    }
+    out["ratios"] = {"first_visit_speed": round(f["browser_use"]["mean_s"] / max(f["compass"]["mean_s"], 1e-9), 2),
+                     "repeat_speed": round(r["browser_use"]["mean_s"] / max(r["compass"]["mean_s"], 1e-9), 2),
+                     "repeat_cost": round(r["browser_use"]["usd"] / max(r["compass"]["usd"], 1e-9), 2),
+                     "total_cost": round(a["browser_use"]["usd"] / max(a["compass"]["usd"], 1e-9), 2)}
+    # every failed replay check, and what happened next
+    checks = []
+    for k in keys:
+        x = c[k]
+        if x.get("replay_failed"):
+            checks.append({"row": f"r{k[0]}:{k[1]}", "at": x["replay_failed"].get("at"), "why": x["replay_failed"].get("why"),
+                           "then": x["source"], "grade": x["grade"]})
+    out["replay_check_failures"] = checks
+    out["compass_not_right"] = [{"row": f"r{k[0]}:{k[1]}", "grade": c[k]["grade"], "class": c[k].get("failure_class"),
+                                 "failure": c[k].get("failure"), "at": c[k].get("failed_at"), "answer": c[k]["answer"],
+                                 "want": c[k]["expected"]} for k in keys if c[k]["grade"] != "correct"]
+    out["browser_use_not_right"] = [{"row": f"r{k[0]}:{k[1]}", "grade": b[k]["grade"], "answer": str(b[k]["answer"])[:120],
+                                     "want": b[k]["expected"], "reason": str(b[k].get("reason") or "")[:120]}
+                                    for k in keys if b[k]["grade"] != "correct"]
+    return out
+
+
+if __name__ == "__main__":
+    print(json.dumps(main(sys.argv[1], sys.argv[2]), indent=1, ensure_ascii=False, default=str))
