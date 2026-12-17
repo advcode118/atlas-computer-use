@@ -6,6 +6,8 @@ Compass is a free, open-source (MIT) MCP server that runs on the user's own comp
 
 **Set up the local MCP server described here.** That is what people mean by "install Compass", "set it up for web usage", "for web lookups" or "through your provider". Don't use `--http`, `--enable-llm`, `pip install` or an OpenAI key. Those are for other uses, so only use them if the user asks for a web service or the Python library by name.
 
+**What it puts on the computer:** uv if it's missing, Compass and its Python packages in uv's cache, one entry in your client's settings, saved routes in `~/.compass`, and Chromium (a few hundred MB) only if there is no Chrome or Edge. It opens pages in a clean browser with none of the user's logins. Compass has no server and sends nothing to its makers. Pages you read through it go to your own model, as with any browsing tool. The source is at https://github.com/advcode118/atlas-computer-use.
+
 **If you can't run commands on the user's computer,** go to [No shell access](#no-shell-access).
 
 If your sandbox blocks network access or writing to the home folder, ask the user to approve it. Every step here needs one or the other.
@@ -157,7 +159,7 @@ It worked if the last line is `COMPASS CHECK PASSED`. If it says `COMPASS CHECK 
 
 ## 5. Tell the user
 
-Your current session probably can't see the new tools yet. Don't try to work around that. Tell the user, in your own words:
+Your current session probably can't see the new tools yet. Don't try to work around that. Tell the user all four of these, in your own words:
 
 1. Compass is installed, which client you added it to, and that the check passed.
 2. What to do to load it: the "To load it" line for their client.
