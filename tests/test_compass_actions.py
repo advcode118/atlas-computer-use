@@ -1,0 +1,233 @@
+"""Offline tests for Compass browser actions: first visit, model-free replay, step checks, repair, safety, traces.
+
+A scripted stand-in plays the model: it reads the numbered elements Compass shows it and answers in the same JSON.
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from benchmarks.actions_v1.fixture import ShopFixture
+from compass.actions import _path_matches, check_after, classify_failure, make_answer_spec, read_answer, template_regex, templatize
+from compass.engine import Compass
+
+_EL = re.compile(r'^\[(\d+)\] (\S+) ("(?:[^"\\]|\\.)*")(.*)$')
+
+
+def _els(msg: str) -> list[dict]:
+    out = []
+    for line in msg.split("\n"):
+        m = _EL.match(line)
+        if m:
+            near = re.search(r'near ("(?:[^"\\]|\\.)*")', m.group(4))
+            out.append({"i": int(m.group(1)), "role": m.group(2), "name": json.loads(m.group(3)),
+                        "near": json.loads(near.group(1)) if near else ""})
+    return out
+
+
+class Actor:
+    """Plays the model from a list of turns. A step names its element as (role, name[, near])."""
+
+    def __init__(self, turns: list[dict]):
+        self.turns = list(turns)
+        self.calls = 0
+        self.seen: list[str] = []
+
+    def __call__(self, **kw: Any) -> dict[str, Any]:
+        self.calls += 1
+        msg = kw["messages"][-1]["content"]
+        self.seen.append(msg)
+        if kw.get("tag") == "act_route":
+            return {"json": {"skill_id": "", "params": []}, "text": "", "usd": 0.0, "attempts": 1}
+        turn = self.turns.pop(0)
+        els = _els(msg)
+        steps = []
+        for verb, who, value in turn.get("steps", []):
+            idx = -1
+            if who:
+                role, name, *near = who
+                hits = [e for e in els if e["role"] == role and e["name"].lower() == name.lower()
+                        and (not near or e["near"].lower() == near[0].lower())]
+                assert hits, f"no {who} in:\n{msg}"
+                idx = hits[0]["i"]
+            steps.append({"verb": verb, "el": idx, "value": value})
+        data = {"note": "", "steps": steps, "done": bool(turn.get("done")), "answer": turn.get("answer", ""),
+                "evidence": turn.get("evidence", ""), "expect": turn.get("expect", ""), "impossible": turn.get("impossible", ""),
+                "params": [{"name": k, "value": v} for k, v in turn.get("params", {}).items()]}
+        return {"json": data, "text": json.dumps(data), "usd": 0.001, "attempts": 1}
+
+
+@pytest.fixture
+def shop():
+    fx = ShopFixture()
+    yield fx
+    fx.close()
+
+
+def _eng(tmp_path: Path, actor: Actor) -> Compass:
+    return Compass(db_path=tmp_path / "c.sqlite", complete=actor)
+
+
+def _login_turns(user: str, pw: str) -> list[dict]:
+    return [{"steps": [("fill", ("textbox", "User name"), user), ("fill", ("textbox", "Password"), pw),
+                       ("click", ("button", "Sign in"), "")],
+             "expect": f"Welcome back, {user}!", "answer": f"Welcome back, {user}!",
+             "params": {"username": user, "password": pw}}]
+
+
+def test_cold_learns_then_exact_and_same_shape_repeats_need_no_model(tmp_path, shop):
+    task = f"Sign in to {shop.url}/login as alice with password orchid-42 and tell me the welcome message"
+    actor = Actor(_login_turns("alice", "orchid-42"))
+    eng = _eng(tmp_path, actor)
+    r1 = eng.act(task, f"{shop.url}/login", commit_approved=True, fallback=False)
+    assert r1.ok and r1.answer == "Welcome back, alice!" and r1.source == "action_cold" and r1.learned
+    assert actor.calls == 1  # `expect` proved it without a second look
+
+    r2 = eng.act(task, f"{shop.url}/login", commit_approved=True, fallback=False)
+    assert r2.ok and r2.source == "action_exact_replay" and r2.model_calls == 0 and r2.answer == "Welcome back, alice!"
+    assert all(s["check"] == "passed" for s in r2.metadata["trace"]["steps"])
+
+    task_bob = f"Sign in to {shop.url}/login as bob with password maple-17 and tell me the welcome message"
+    r3 = eng.act(task_bob, f"{shop.url}/login", commit_approved=True, fallback=False)
+    assert r3.ok and r3.source == "action_template_replay" and r3.model_calls == 0 and r3.answer == "Welcome back, bob!"
+    assert actor.calls == 1
+    logins = [w for w in shop.writes if w["path"] == "/login"]
+    assert len(logins) == 3  # one per run: nothing was sent twice
+
+    eng.close()
+    raw = (tmp_path / "c.sqlite").read_bytes()
+    assert b"orchid-42" not in raw and b"maple-17" not in raw  # passwords are never stored
+    assert "orchid-42" not in json.dumps(r1.metadata["trace"]) and "maple-17" not in json.dumps(r3.metadata["trace"])
+
+
+def test_sends_are_refused_without_approval(tmp_path, shop):
+    actor = Actor(_login_turns("alice", "orchid-42"))
+    eng = _eng(tmp_path, actor)
+    r = eng.act(f"Sign in to {shop.url}/login as alice with password orchid-42", f"{shop.url}/login", fallback=False)
+    assert r.status == "approval_required" and not r.ok
+    assert not shop.writes
+    assert classify_failure(r.metadata["trace"]) == "safety_stop"
+    eng.close()
+
+
+def test_changed_page_fails_its_check_and_repair_saves_the_new_route(tmp_path, shop):
+    task = f"Add the Steel Bottle to the cart at {shop.url}/shop and tell me the cart total"
+    cold = [{"steps": [("click", ("button", "Add to cart", "Steel Bottle"), "")], "expect": "Cart total: $18.50",
+             "answer": "$18.50", "params": {"item": "Steel Bottle"}}]
+    actor = Actor(cold)
+    eng = _eng(tmp_path, actor)
+    r1 = eng.act(task, f"{shop.url}/shop", commit_approved=True, fallback=False)
+    assert r1.ok and r1.answer == "$18.50"
+
+    other = f"Add the Camp Mug to the cart at {shop.url}/shop and tell me the cart total"
+    r2 = eng.act(other, f"{shop.url}/shop", commit_approved=True, fallback=False)
+    assert r2.ok and r2.answer == "$9.75" and r2.model_calls == 0
+
+    shop.variant = 1  # the button is now "Add to basket" and the list is reversed
+    actor.turns = [{"steps": [("click", ("button", "Add to basket", "Wool Socks"), "")], "expect": "Cart total: $12.00",
+                    "answer": "$12.00", "params": {"item": "Wool Socks"}}]
+    r3 = eng.act(f"Add the Wool Socks to the cart at {shop.url}/shop and tell me the cart total", f"{shop.url}/shop",
+                 commit_approved=True, fallback=False)
+    t = r3.metadata["trace"]
+    assert r3.ok and r3.answer == "$12.00" and r3.source == "action_repair"
+    assert t["steps"][0]["check"] == "target_missing" and t["failed_at"] == 0
+    assert "failed its check" in actor.seen[-1]
+    adds = [w for w in shop.writes if w["path"] == "/cart/add"]
+    assert len(adds) == 3  # the failed check stopped before clicking anything
+
+    r4 = eng.act(f"Add the Head Torch to the cart at {shop.url}/shop and tell me the cart total", f"{shop.url}/shop",
+                 commit_approved=True, fallback=False)
+    assert r4.ok and r4.answer == "$27.25" and r4.model_calls == 0  # the repaired route replays
+    eng.close()
+
+
+def test_client_side_steps_replay_and_read_a_changed_count(tmp_path, shop):
+    task = f"On {shop.url}/todo add the todos milk, eggs and bread, tick off eggs, and tell me how many items are left"
+    cold = [
+        {"steps": [("fill", ("textbox", "New todo"), "milk"), ("press", ("textbox", "New todo"), "Enter"),
+                   ("fill", ("textbox", "New todo"), "eggs"), ("press", ("textbox", "New todo"), "Enter"),
+                   ("fill", ("textbox", "New todo"), "bread"), ("press", ("textbox", "New todo"), "Enter")]},
+        {"steps": [("check", ("checkbox", "Toggle eggs"), "")], "expect": "2 items left", "answer": "2",
+         "params": {"first": "milk", "second": "eggs", "third": "bread"}},
+    ]
+    actor = Actor(cold)
+    eng = _eng(tmp_path, actor)
+    r1 = eng.act(task, f"{shop.url}/todo", fallback=False)
+    assert r1.ok and r1.answer == "2", r1.reason
+    r2 = eng.act(task, f"{shop.url}/todo", fallback=False)
+    assert r2.ok and r2.answer == "2" and r2.model_calls == 0
+    assert not shop.writes
+    eng.close()
+
+
+def test_done_needs_a_line_that_is_really_on_the_page(tmp_path, shop):
+    turns = [{"done": True, "answer": "$5.00", "evidence": "Cart total: $5.00"},
+             {"done": True, "answer": "$0.00", "evidence": "Cart total: $0.00"}]
+    actor = Actor(turns)
+    eng = _eng(tmp_path, actor)
+    r = eng.act(f"Open the cart at {shop.url}/cart and tell me the cart total", f"{shop.url}/cart", commit_approved=True,
+               fallback=False)
+    assert r.ok and r.answer == "$0.00"
+    assert "NOT DONE YET" in actor.seen[1]
+    eng.close()
+
+
+def test_checks_tolerate_what_varies_and_catch_what_does_not():
+    assert _path_matches("/item/{id}", "http://x/item/7", {"id": "7"})
+    assert not _path_matches("/item/4", "http://x/item/5", {})
+    assert _path_matches("/search?q={q}", "http://x/search?q=socks&page=1", {"q": "socks"})
+    assert not _path_matches("/search?q={q}", "http://x/search?q=hats", {"q": "socks"})
+    step = {"after": {"appear": ["Items in cart: 1", "Removed from cart"]}}
+    assert check_after(step, "http://x/cart", "Items in cart: 3", {})  # numbers inside a line may differ
+    assert not check_after(step, "http://x/cart", "Your cart is empty", {})
+    assert check_after({"after": {"gone": ["Loading"]}}, "http://x/", "Done", {})
+
+
+def test_answer_patterns_and_templates():
+    spec = make_answer_spec("$18.50", "Cart total: $18.50", "Items in cart: 1\nCart total: $18.50", {})
+    assert spec["kind"] == "pattern"
+    assert read_answer(spec, "Items in cart: 2\nCart total: $30.50", {})[0] == "$30.50"
+    lit = make_answer_spec("Welcome back, alice!", "Welcome back, alice!", "Welcome back, alice!", {"username": "alice"})
+    assert lit["kind"] == "literal" and lit["show"] == "Welcome back, {username}!"
+    assert read_answer(lit, "Welcome back, bob!", {"username": "bob"})[0] == "Welcome back, bob!"
+    assert read_answer(lit, "Welcome back, eve!", {"username": "bob"})[0] is None
+    assert templatize("Add Steel Bottle", {"item": "Steel Bottle"}) == "Add {item}"
+    rx = template_regex("add the {item} to the cart")
+    assert rx.match("add the camp mug to the cart").group("item") == "camp mug"
+
+
+def test_failure_classes():
+    assert classify_failure({"failure": "external"}) == "external"
+    assert classify_failure({"failure": "target_missing", "failed_at": 0, "steps": [{}], "planned_steps": 5}) == "first_step"
+    assert classify_failure({"failure": "no_change", "failed_at": 4, "planned_steps": 5, "steps": []}) == "late"
+    assert classify_failure({"failure": "no_change", "failed_at": 2, "planned_steps": 6, "steps": []}) == "mid"
+    assert classify_failure({"outcome": "done", "steps": [{"ok": True}]}, graded="wrong") == "misunderstanding"
+
+
+def test_a_different_outcome_becomes_a_branch_and_both_replay_without_the_model(tmp_path, shop):
+    url = f"{shop.url}/login"
+    tmpl = f"Sign in to {url} as {{u}} with password {{p}} and tell me what the page says"
+    actor = Actor([{"steps": [("fill", ("textbox", "User name"), "alice"), ("fill", ("textbox", "Password"), "orchid-42"),
+                              ("click", ("button", "Sign in"), "")],
+                    "expect": "Welcome back, alice!", "answer": "Welcome back, alice!",
+                    "params": {"username": "alice", "password": "orchid-42"}}])
+    eng = _eng(tmp_path, actor)
+    assert eng.act(tmpl.format(u="alice", p="orchid-42"), url, commit_approved=True, fallback=False).ok
+
+    # a wrong password: the same three steps, but the page lands elsewhere; the check sees it and the model finishes
+    actor.turns = [{"done": True, "answer": "Invalid user name or password.", "evidence": "Invalid user name or password.",
+                    "params": {"username": "alice", "password": "nope-1"}}]
+    r2 = eng.act(tmpl.format(u="alice", p="nope-1"), url, commit_approved=True, fallback=False)
+    assert r2.ok and r2.source == "action_repair" and r2.metadata["trace"]["steps"][2]["check"] == "no_change"
+    calls = actor.calls
+
+    r3 = eng.act(tmpl.format(u="bob", p="wrong-2"), url, commit_approved=True, fallback=False)
+    assert r3.ok and r3.answer == "Invalid user name or password." and r3.model_calls == 0
+    r4 = eng.act(tmpl.format(u="bob", p="maple-17"), url, commit_approved=True, fallback=False)
+    assert r4.ok and r4.answer == "Welcome back, bob!" and r4.model_calls == 0
+    assert actor.calls == calls
+    eng.close()

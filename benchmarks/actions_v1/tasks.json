@@ -1,0 +1,424 @@
+{
+ "version": "actions_v1",
+ "fixture_placeholder": "{FIXTURE}",
+ "dev": [
+  {
+   "id": "d1_fixture_login_01",
+   "family": "d1_fixture_login",
+   "start_url": "{FIXTURE}/login",
+   "task": "Sign in to {FIXTURE}/login as alice with password orchid-42 and tell me the welcome message",
+   "expected": "Welcome back, alice!",
+   "role": "learn"
+  },
+  {
+   "id": "d1_fixture_login_02",
+   "family": "d1_fixture_login",
+   "start_url": "{FIXTURE}/login",
+   "task": "Sign in to {FIXTURE}/login as alice with password orchid-42 and tell me the welcome message",
+   "expected": "Welcome back, alice!",
+   "role": "exact"
+  },
+  {
+   "id": "d1_fixture_login_03",
+   "family": "d1_fixture_login",
+   "start_url": "{FIXTURE}/login",
+   "task": "Sign in to {FIXTURE}/login as bob with password maple-17 and tell me the welcome message",
+   "expected": "Welcome back, bob!",
+   "role": "sibling"
+  },
+  {
+   "id": "d1_fixture_login_04",
+   "family": "d1_fixture_login",
+   "start_url": "{FIXTURE}/login",
+   "task": "Please log into {FIXTURE}/login using the account bob and the password maple-17, then report the greeting you see",
+   "expected": "Welcome back, bob!",
+   "role": "reworded"
+  },
+  {
+   "id": "d2_fixture_cart_01",
+   "family": "d2_fixture_cart",
+   "start_url": "{FIXTURE}/shop",
+   "task": "Add the Steel Bottle to the cart at {FIXTURE}/shop and tell me the cart total",
+   "expected": "$18.50",
+   "role": "learn"
+  },
+  {
+   "id": "d2_fixture_cart_02",
+   "family": "d2_fixture_cart",
+   "start_url": "{FIXTURE}/shop",
+   "task": "Add the Steel Bottle to the cart at {FIXTURE}/shop and tell me the cart total",
+   "expected": "$18.50",
+   "role": "exact"
+  },
+  {
+   "id": "d2_fixture_cart_03",
+   "family": "d2_fixture_cart",
+   "start_url": "{FIXTURE}/shop",
+   "task": "Add the Rain Jacket to the cart at {FIXTURE}/shop and tell me the cart total",
+   "expected": "$89.90",
+   "role": "sibling"
+  },
+  {
+   "id": "d2_fixture_cart_04",
+   "family": "d2_fixture_cart",
+   "start_url": "{FIXTURE}/shop",
+   "task": "Put one Head Torch in the cart on {FIXTURE}/shop and tell me what the cart total comes to",
+   "expected": "$27.25",
+   "role": "reworded"
+  },
+  {
+   "id": "d3_fixture_settings_01",
+   "family": "d3_fixture_settings",
+   "start_url": "{FIXTURE}/settings",
+   "task": "On {FIXTURE}/settings set the theme to Dark, turn on the newsletter, save, and tell me the confirmation",
+   "expected": "Settings saved. Theme: Dark, newsletter: on.",
+   "role": "learn"
+  },
+  {
+   "id": "d3_fixture_settings_02",
+   "family": "d3_fixture_settings",
+   "start_url": "{FIXTURE}/settings",
+   "task": "On {FIXTURE}/settings set the theme to Dark, turn on the newsletter, save, and tell me the confirmation",
+   "expected": "Settings saved. Theme: Dark, newsletter: on.",
+   "role": "exact"
+  },
+  {
+   "id": "d3_fixture_settings_03",
+   "family": "d3_fixture_settings",
+   "start_url": "{FIXTURE}/settings",
+   "task": "On {FIXTURE}/settings set the theme to High contrast, turn on the newsletter, save, and tell me the confirmation",
+   "expected": "Settings saved. Theme: High contrast, newsletter: on.",
+   "role": "sibling"
+  },
+  {
+   "id": "d3_fixture_settings_04",
+   "family": "d3_fixture_settings",
+   "start_url": "{FIXTURE}/settings",
+   "task": "On {FIXTURE}/settings set the theme to Light, turn on the newsletter, save, and tell me the confirmation",
+   "expected": "Settings saved. Theme: Light, newsletter: on.",
+   "role": "sibling"
+  },
+  {
+   "id": "d4_internet_login_01",
+   "family": "d4_internet_login",
+   "start_url": "https://the-internet.herokuapp.com/login",
+   "task": "Log in at https://the-internet.herokuapp.com/login with username tomsmith and password SuperSecretPassword! and tell me the message shown",
+   "expected": "You logged into a secure area!",
+   "role": "learn"
+  },
+  {
+   "id": "d4_internet_login_02",
+   "family": "d4_internet_login",
+   "start_url": "https://the-internet.herokuapp.com/login",
+   "task": "Log in at https://the-internet.herokuapp.com/login with username tomsmith and password SuperSecretPassword! and tell me the message shown",
+   "expected": "You logged into a secure area!",
+   "role": "exact"
+  },
+  {
+   "id": "d4_internet_login_03",
+   "family": "d4_internet_login",
+   "start_url": "https://the-internet.herokuapp.com/login",
+   "task": "Log in at https://the-internet.herokuapp.com/login with username tomsmith and password WrongPassword1 and tell me the message shown",
+   "expected": "Your password is invalid!",
+   "role": "sibling"
+  },
+  {
+   "id": "d4_internet_login_04",
+   "family": "d4_internet_login",
+   "start_url": "https://the-internet.herokuapp.com/login",
+   "task": "Log in at https://the-internet.herokuapp.com/login with username janedoe and password SuperSecretPassword! and tell me the message shown",
+   "expected": "Your username is invalid!",
+   "role": "sibling"
+  },
+  {
+   "id": "d5_todomvc_01",
+   "family": "d5_todomvc",
+   "start_url": "https://demo.playwright.dev/todomvc/",
+   "task": "On https://demo.playwright.dev/todomvc/ add the todos buy milk, walk dog and pay rent, mark walk dog as completed, and tell me the items-left counter",
+   "expected": "2 items left",
+   "role": "learn"
+  },
+  {
+   "id": "d5_todomvc_02",
+   "family": "d5_todomvc",
+   "start_url": "https://demo.playwright.dev/todomvc/",
+   "task": "On https://demo.playwright.dev/todomvc/ add the todos buy milk, walk dog and pay rent, mark walk dog as completed, and tell me the items-left counter",
+   "expected": "2 items left",
+   "role": "exact"
+  },
+  {
+   "id": "d5_todomvc_03",
+   "family": "d5_todomvc",
+   "start_url": "https://demo.playwright.dev/todomvc/",
+   "task": "On https://demo.playwright.dev/todomvc/ add the todos call mum, fix bike and book dentist, mark fix bike as completed, and tell me the items-left counter",
+   "expected": "2 items left",
+   "role": "sibling"
+  },
+  {
+   "id": "d5_todomvc_04",
+   "family": "d5_todomvc",
+   "start_url": "https://demo.playwright.dev/todomvc/",
+   "task": "On https://demo.playwright.dev/todomvc/ add the todos water plants, file taxes and clean desk, mark clean desk as completed, and tell me the items-left counter",
+   "expected": "2 items left",
+   "role": "sibling"
+  },
+  {
+   "id": "d6_pta_login_01",
+   "family": "d6_pta_login",
+   "start_url": "https://practicetestautomation.com/practice-test-login/",
+   "task": "Log in at https://practicetestautomation.com/practice-test-login/ with username student and password Password123 and tell me the page heading",
+   "expected": "Logged In Successfully",
+   "role": "learn"
+  },
+  {
+   "id": "d6_pta_login_02",
+   "family": "d6_pta_login",
+   "start_url": "https://practicetestautomation.com/practice-test-login/",
+   "task": "Log in at https://practicetestautomation.com/practice-test-login/ with username student and password Password123 and tell me the page heading",
+   "expected": "Logged In Successfully",
+   "role": "exact"
+  },
+  {
+   "id": "d6_pta_login_03",
+   "family": "d6_pta_login",
+   "start_url": "https://practicetestautomation.com/practice-test-login/",
+   "task": "Log in at https://practicetestautomation.com/practice-test-login/ with username incorrectUser and password Password123 and tell me the error shown",
+   "expected": "Your username is invalid!",
+   "role": "sibling"
+  },
+  {
+   "id": "d6_pta_login_04",
+   "family": "d6_pta_login",
+   "start_url": "https://practicetestautomation.com/practice-test-login/",
+   "task": "Log in at https://practicetestautomation.com/practice-test-login/ with username student and password wrongPass9 and tell me the error shown",
+   "expected": "Your password is invalid!",
+   "role": "sibling"
+  }
+ ],
+ "blind": [
+  {
+   "id": "b1_saucedemo_cart_01",
+   "family": "b1_saucedemo_cart",
+   "start_url": "https://www.saucedemo.com/",
+   "task": "Log in to https://www.saucedemo.com/ as standard_user with password secret_sauce, add the Sauce Labs Backpack to the cart, open the cart and tell me the item's price",
+   "expected": "$29.99",
+   "role": "learn"
+  },
+  {
+   "id": "b1_saucedemo_cart_02",
+   "family": "b1_saucedemo_cart",
+   "start_url": "https://www.saucedemo.com/",
+   "task": "Log in to https://www.saucedemo.com/ as standard_user with password secret_sauce, add the Sauce Labs Backpack to the cart, open the cart and tell me the item's price",
+   "expected": "$29.99",
+   "role": "exact"
+  },
+  {
+   "id": "b1_saucedemo_cart_03",
+   "family": "b1_saucedemo_cart",
+   "start_url": "https://www.saucedemo.com/",
+   "task": "Log in to https://www.saucedemo.com/ as standard_user with password secret_sauce, add the Sauce Labs Bike Light to the cart, open the cart and tell me the item's price",
+   "expected": "$9.99",
+   "role": "sibling"
+  },
+  {
+   "id": "b1_saucedemo_cart_04",
+   "family": "b1_saucedemo_cart",
+   "start_url": "https://www.saucedemo.com/",
+   "task": "Sign in on https://www.saucedemo.com/ (user standard_user, password secret_sauce), put the Sauce Labs Onesie in the cart, then open the cart and report its price",
+   "expected": "$7.99",
+   "role": "reworded"
+  },
+  {
+   "id": "b2_saucedemo_checkout_01",
+   "family": "b2_saucedemo_checkout",
+   "start_url": "https://www.saucedemo.com/",
+   "task": "Log in to https://www.saucedemo.com/ as standard_user with password secret_sauce, add the Sauce Labs Fleece Jacket to the cart, check out with first name Ada, last name Lovelace and postal code N1 9GU, and tell me the item total on the overview page",
+   "expected": "$49.99",
+   "role": "learn"
+  },
+  {
+   "id": "b2_saucedemo_checkout_02",
+   "family": "b2_saucedemo_checkout",
+   "start_url": "https://www.saucedemo.com/",
+   "task": "Log in to https://www.saucedemo.com/ as standard_user with password secret_sauce, add the Sauce Labs Fleece Jacket to the cart, check out with first name Ada, last name Lovelace and postal code N1 9GU, and tell me the item total on the overview page",
+   "expected": "$49.99",
+   "role": "exact"
+  },
+  {
+   "id": "b2_saucedemo_checkout_03",
+   "family": "b2_saucedemo_checkout",
+   "start_url": "https://www.saucedemo.com/",
+   "task": "Log in to https://www.saucedemo.com/ as standard_user with password secret_sauce, add the Sauce Labs Bolt T-Shirt to the cart, check out with first name Alan, last name Turing and postal code M13 9PL, and tell me the item total on the overview page",
+   "expected": "$15.99",
+   "role": "sibling"
+  },
+  {
+   "id": "b2_saucedemo_checkout_04",
+   "family": "b2_saucedemo_checkout",
+   "start_url": "https://www.saucedemo.com/",
+   "task": "Log in to https://www.saucedemo.com/ as standard_user with password secret_sauce, add the Sauce Labs Backpack to the cart, check out with first name Grace, last name Hopper and postal code 10001, and tell me the item total on the overview page",
+   "expected": "$29.99",
+   "role": "sibling"
+  },
+  {
+   "id": "b3_quotes_login_tag_01",
+   "family": "b3_quotes_login_tag",
+   "start_url": "https://quotes.toscrape.com/login",
+   "task": "Log in at https://quotes.toscrape.com/login with username reader and password pass1234, then open the love tag and tell me the author of the first quote",
+   "expected": "André Gide",
+   "role": "learn"
+  },
+  {
+   "id": "b3_quotes_login_tag_02",
+   "family": "b3_quotes_login_tag",
+   "start_url": "https://quotes.toscrape.com/login",
+   "task": "Log in at https://quotes.toscrape.com/login with username reader and password pass1234, then open the love tag and tell me the author of the first quote",
+   "expected": "André Gide",
+   "role": "exact"
+  },
+  {
+   "id": "b3_quotes_login_tag_03",
+   "family": "b3_quotes_login_tag",
+   "start_url": "https://quotes.toscrape.com/login",
+   "task": "Log in at https://quotes.toscrape.com/login with username reader and password pass1234, then open the humor tag and tell me the author of the first quote",
+   "expected": "Jane Austen",
+   "role": "sibling"
+  },
+  {
+   "id": "b3_quotes_login_tag_04",
+   "family": "b3_quotes_login_tag",
+   "start_url": "https://quotes.toscrape.com/login",
+   "task": "Log in at https://quotes.toscrape.com/login with username writer and password word5678, then open the books tag and tell me the author of the first quote",
+   "expected": "Jane Austen",
+   "role": "sibling"
+  },
+  {
+   "id": "b4_webscraper_pages_01",
+   "family": "b4_webscraper_pages",
+   "start_url": "https://webscraper.io/test-sites/e-commerce/static/computers/laptops",
+   "task": "On https://webscraper.io/test-sites/e-commerce/static/computers/laptops use the pagination to go to page 3 of the laptops and tell me the name of the second laptop listed",
+   "expected": "HP 350 G1",
+   "role": "learn"
+  },
+  {
+   "id": "b4_webscraper_pages_02",
+   "family": "b4_webscraper_pages",
+   "start_url": "https://webscraper.io/test-sites/e-commerce/static/computers/laptops",
+   "task": "On https://webscraper.io/test-sites/e-commerce/static/computers/laptops use the pagination to go to page 3 of the laptops and tell me the name of the second laptop listed",
+   "expected": "HP 350 G1",
+   "role": "exact"
+  },
+  {
+   "id": "b4_webscraper_pages_03",
+   "family": "b4_webscraper_pages",
+   "start_url": "https://webscraper.io/test-sites/e-commerce/static/computers/laptops",
+   "task": "On https://webscraper.io/test-sites/e-commerce/static/computers/laptops use the pagination to go to page 2 of the laptops and tell me the name of the second laptop listed",
+   "expected": "Pavilion",
+   "role": "sibling"
+  },
+  {
+   "id": "b4_webscraper_pages_04",
+   "family": "b4_webscraper_pages",
+   "start_url": "https://webscraper.io/test-sites/e-commerce/static/computers/laptops",
+   "task": "Starting at https://webscraper.io/test-sites/e-commerce/static/computers/laptops, click through to page 3 of the laptop list and give me the price of the third laptop",
+   "expected": "$399",
+   "role": "reworded"
+  },
+  {
+   "id": "b5_books_category_01",
+   "family": "b5_books_category",
+   "start_url": "https://books.toscrape.com/",
+   "task": "On https://books.toscrape.com/ open the Poetry category from the sidebar and tell me the title of the second book listed",
+   "expected": "The Black Maria",
+   "role": "learn"
+  },
+  {
+   "id": "b5_books_category_02",
+   "family": "b5_books_category",
+   "start_url": "https://books.toscrape.com/",
+   "task": "On https://books.toscrape.com/ open the Poetry category from the sidebar and tell me the title of the second book listed",
+   "expected": "The Black Maria",
+   "role": "exact"
+  },
+  {
+   "id": "b5_books_category_03",
+   "family": "b5_books_category",
+   "start_url": "https://books.toscrape.com/",
+   "task": "On https://books.toscrape.com/ open the Humor category from the sidebar and tell me the title of the second book listed",
+   "expected": "Old School (Diary of a Wimpy Kid #10)",
+   "role": "sibling"
+  },
+  {
+   "id": "b5_books_category_04",
+   "family": "b5_books_category",
+   "start_url": "https://books.toscrape.com/",
+   "task": "On https://books.toscrape.com/ open the Music category from the sidebar and tell me the title of the third book listed",
+   "expected": "How Music Works",
+   "role": "sibling"
+  },
+  {
+   "id": "b6_expand_login_01",
+   "family": "b6_expand_login",
+   "start_url": "https://practice.expandtesting.com/login",
+   "task": "Log in at https://practice.expandtesting.com/login with username practice and password SuperSecretPassword! and tell me the message shown",
+   "expected": "You logged into a secure area!",
+   "role": "learn"
+  },
+  {
+   "id": "b6_expand_login_02",
+   "family": "b6_expand_login",
+   "start_url": "https://practice.expandtesting.com/login",
+   "task": "Log in at https://practice.expandtesting.com/login with username practice and password SuperSecretPassword! and tell me the message shown",
+   "expected": "You logged into a secure area!",
+   "role": "exact"
+  },
+  {
+   "id": "b6_expand_login_03",
+   "family": "b6_expand_login",
+   "start_url": "https://practice.expandtesting.com/login",
+   "task": "Log in at https://practice.expandtesting.com/login with username practice and password NotThePassword7 and tell me the message shown",
+   "expected": "Your password is invalid!",
+   "role": "sibling"
+  },
+  {
+   "id": "b6_expand_login_04",
+   "family": "b6_expand_login",
+   "start_url": "https://practice.expandtesting.com/login",
+   "task": "Log in at https://practice.expandtesting.com/login with username wronguser and password SuperSecretPassword! and tell me the message shown",
+   "expected": "Your password is invalid!",
+   "role": "sibling"
+  },
+  {
+   "id": "b7_selenium_form_01",
+   "family": "b7_selenium_form",
+   "start_url": "https://www.selenium.dev/selenium/web/web-form.html",
+   "task": "On https://www.selenium.dev/selenium/web/web-form.html type Compass test into the Text input, choose Two in the dropdown select, submit the form and tell me the message on the page you land on",
+   "expected": "Received!",
+   "role": "learn"
+  },
+  {
+   "id": "b7_selenium_form_02",
+   "family": "b7_selenium_form",
+   "start_url": "https://www.selenium.dev/selenium/web/web-form.html",
+   "task": "On https://www.selenium.dev/selenium/web/web-form.html type Compass test into the Text input, choose Two in the dropdown select, submit the form and tell me the message on the page you land on",
+   "expected": "Received!",
+   "role": "exact"
+  },
+  {
+   "id": "b7_selenium_form_03",
+   "family": "b7_selenium_form",
+   "start_url": "https://www.selenium.dev/selenium/web/web-form.html",
+   "task": "On https://www.selenium.dev/selenium/web/web-form.html type Hello again into the Text input, choose Three in the dropdown select, submit the form and tell me the message on the page you land on",
+   "expected": "Received!",
+   "role": "sibling"
+  },
+  {
+   "id": "b7_selenium_form_04",
+   "family": "b7_selenium_form",
+   "start_url": "https://www.selenium.dev/selenium/web/web-form.html",
+   "task": "On https://www.selenium.dev/selenium/web/web-form.html type Third run into the Text input, choose One in the dropdown select, submit the form and tell me the message on the page you land on",
+   "expected": "Received!",
+   "role": "sibling"
+  }
+ ]
+}

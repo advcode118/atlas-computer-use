@@ -1,0 +1,161 @@
+"""Paired action benchmark: python benchmarks/actions_v1/run.py <label> --set dev|blind --arm compass|browser_use
+
+Each family runs in order on one fresh Compass store: learn, exact repeat, then same-shaped or reworded tasks. Browser
+Use runs every task cold. Every row keeps its trace (Compass) and, when not right, a failure class:
+first_step / mid / late / misunderstanding / external / safety_stop. ``--cap`` stops starting new tasks past that spend.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import statistics as st
+import sys
+import tempfile
+import threading
+import time
+import unicodedata
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT), str(ROOT / "atlas")]
+
+from benchmarks.actions_v1.fixture import ShopFixture  # noqa: E402
+from compass.actions import classify_failure  # noqa: E402
+from compass.browser_use import run_browser_use_sync  # noqa: E402
+from compass.engine import Compass  # noqa: E402
+from compass.spend import SpendLedger  # noqa: E402
+
+LEDGER = Path.home() / ".cu-optimisation" / "openai-spend-compass-v1.json"
+TASKS = Path(__file__).with_name("tasks.json")
+LOCK = threading.Lock()
+SPENT = [0.0]
+
+
+def _norm(s: object) -> str:
+    s = unicodedata.normalize("NFKC", str(s or "")).casefold()
+    s = re.sub(r"[\u2018\u2019`]", "'", s)
+    s = re.sub(r"[\u201c\u201d]", '"', s)
+    return re.sub(r"\s+", " ", s).strip(" .\"'")
+
+
+def grade(answer: object, expected: str, status: str) -> str:
+    if answer is None or not str(answer).strip() or status in ("unsure", "approval_required", "error"):
+        return "unsure"
+    a, e = _norm(answer), _norm(expected)
+    if re.fullmatch(r"[$£€]?\d+(?:\.\d+)?", e):
+        want = float(re.sub(r"[^\d.]", "", e))
+        nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", a.replace(",", ""))]
+        return "correct" if want in nums and len(a) <= 80 else "wrong"
+    i = a.find(e)
+    if i < 0:
+        return "wrong"
+    before = a[i - 1] if i > 0 else " "
+    after = a[i + len(e)] if i + len(e) < len(a) else " "
+    if before.isalnum() or after.isalnum() or len(a) > len(e) * 3 + 60:
+        return "wrong"
+    return "correct"
+
+
+def family_run(tasks: list[dict], arm: str, outdir: Path, ledger: SpendLedger, cap: float) -> list[dict]:
+    rows = []
+    fixture = ShopFixture() if any("{FIXTURE}" in t["task"] for t in tasks) else None
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        eng = Compass(db_path=Path(td) / "c.sqlite", ledger=ledger) if arm == "compass" else None
+        for t in tasks:
+            task, url = t["task"], t["start_url"]
+            if fixture:
+                task, url = task.replace("{FIXTURE}", fixture.url), url.replace("{FIXTURE}", fixture.url)
+            with LOCK:
+                if SPENT[0] >= cap:
+                    print(f"cap ${cap} reached; skipping {t['id']}", flush=True)
+                    break
+            row = {"id": t["id"], "family": t["family"], "role": t["role"], "arm": arm, "expected": t["expected"]}
+            if arm == "compass":
+                r = eng.act(task, url, commit_approved=True, max_time_s=180, trace_dir=outdir / "traces")
+                trace = r.metadata.get("trace") or {}
+                row.update(answer=r.answer, status=r.status, source=r.source, s=round(r.elapsed_s, 2), usd=round(r.usd, 5),
+                           calls=r.model_calls, reused=r.reused, learned=r.learned, reason=r.reason,
+                           trace_id=trace.get("run_id"), mode=trace.get("mode"), failed_at=trace.get("failed_at"),
+                           failure=trace.get("failure"), steps_ok=trace.get("steps_ok"),
+                           planned=trace.get("planned_steps") or len(trace.get("steps") or []),
+                           replay_failed=r.metadata.get("replay_failed"), route=r.metadata.get("route"))
+            else:
+                b = run_browser_use_sync(task, url, model="gpt-6.1-sol", effort="medium", ledger=ledger, max_steps=30,
+                                         timeout_s=180, headless=True, tag="actions_v1_bu")
+                row.update(answer=b.answer, status="completed" if b.ok else "unsure", source=arm, s=round(b.elapsed_s, 2),
+                           usd=round(b.usd, 5), calls=b.model_calls, reused=False, learned=False, reason=b.error,
+                           steps=b.steps, final_url=b.final_url)
+            row["grade"] = grade(row["answer"], t["expected"], row["status"])
+            if row["grade"] != "correct" and arm == "compass":
+                row["failure_class"] = classify_failure({"failure": row.get("failure"), "failed_at": row.get("failed_at"),
+                                                         "planned_steps": row.get("planned"), "steps": [],
+                                                         "outcome": "done" if row["status"] == "verified" else ""},
+                                                        graded=row["grade"])
+            rows.append(row)
+            with LOCK:
+                SPENT[0] += row["usd"]
+                with (outdir / "rows.jsonl").open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
+                print(f"{row['id']:28s} {row['grade']:8s} {row['s']:6.1f}s ${row['usd']:.4f} {row['source']} "
+                      f"{repr(row['answer'])[:60]}", flush=True)
+        if eng is not None:
+            eng.close()
+    if fixture:
+        (outdir / f"fixture_{tasks[0]['family']}.json").write_text(fixture.state(), encoding="utf-8")
+        fixture.close()
+    return rows
+
+
+def _line(name: str, xs: list[dict]) -> str:
+    if not xs:
+        return f"{name:12s} n=0"
+    s = sorted(x["s"] for x in xs)
+    return (f"{name:12s} n={len(xs):3d} right={sum(x['grade'] == 'correct' for x in xs):3d} wrong={sum(x['grade'] == 'wrong' for x in xs):2d} "
+            f"unsure={sum(x['grade'] == 'unsure' for x in xs):2d} mean={st.mean(s):6.2f}s med={st.median(s):6.2f}s "
+            f"p90={s[int(.9 * (len(s) - 1))]:6.2f}s ${sum(x['usd'] for x in xs):.4f} calls={sum(x.get('calls') or 0 for x in xs)}")
+
+
+def report(rows: list[dict]) -> str:
+    out = [_line("all", rows), _line("first visit", [x for x in rows if x["role"] == "learn"]),
+           _line("repeats", [x for x in rows if x["role"] != "learn"]),
+           _line("exact", [x for x in rows if x["role"] == "exact"]),
+           _line("same shape", [x for x in rows if x["role"] == "sibling"]),
+           _line("reworded", [x for x in rows if x["role"] == "reworded"])]
+    classes: dict[str, int] = {}
+    for x in rows:
+        if x.get("failure_class"):
+            classes[x["failure_class"]] = classes.get(x["failure_class"], 0) + 1
+    if classes:
+        out.append("failure classes: " + ", ".join(f"{k}={v}" for k, v in sorted(classes.items())))
+    for x in rows:
+        if x["grade"] != "correct":
+            out.append(f"  {x['id']} {x['grade']} {x['source']} class={x.get('failure_class', '-')} failure={x.get('failure', '-')} "
+                       f"at={x.get('failed_at')} {repr(x['answer'])[:70]} | want {x['expected'][:50]} | {str(x.get('reason') or '')[:90]}")
+    return "\n".join(out)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("label")
+    ap.add_argument("--set", default="dev", choices=["dev", "blind"])
+    ap.add_argument("--arm", default="compass", choices=["compass", "browser_use"])
+    ap.add_argument("--families", default="")
+    ap.add_argument("--workers", type=int, default=3)
+    ap.add_argument("--cap", type=float, default=2.0, help="stop starting tasks once this run has spent this much (USD)")
+    a = ap.parse_args()
+    tasks = json.loads(TASKS.read_text(encoding="utf-8"))[a.set]
+    by: dict[str, list[dict]] = {}
+    for t in tasks:
+        if not a.families or t["family"] in a.families.split(","):
+            by.setdefault(t["family"], []).append(t)
+    outdir = ROOT / "benchmarks" / "actions_v1" / "results" / f"{a.label}_{a.arm}_{time.strftime('%m%d_%H%M%S')}"
+    (outdir / "traces").mkdir(parents=True, exist_ok=True)
+    led = SpendLedger(LEDGER, cap_usd=100.0)
+    with ThreadPoolExecutor(a.workers) as ex:
+        rows = [r for rs in ex.map(lambda ts: family_run(ts, a.arm, outdir, led, a.cap), by.values()) for r in rs]
+    text = report(rows)
+    (outdir / "report.txt").write_text(text + "\n", encoding="utf-8")
+    print(text)
+    print(f"spent this run: ${SPENT[0]:.4f}; results in {outdir}")

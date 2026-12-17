@@ -24,6 +24,7 @@ __version__ = "1.1.0"
 
 __all__ = [
     "Agent",
+    "act",
     "Compass",
     "CompassAgent",
     "CompassHistory",
@@ -68,6 +69,30 @@ def run(
             commit_approved=commit_approved,
             max_time_s=max_time_s,
         )
+    finally:
+        eng.close()
+
+
+def act(
+    task: str,
+    start_url: str = "",
+    *,
+    db_path: str | os.PathLike | None = None,
+    model: str = "gpt-6.1-sol",
+    commit_approved: bool = False,
+    fallback: bool = True,
+    learn: bool = True,
+    max_time_s: float = 180.0,
+    api_key: str | None = None,
+    headless: bool = True,
+) -> CompassResult:
+    """Do a task on a site: click, type, choose. Repeats replay the saved steps with no model call.
+
+    Anything that sends data (submitting a form, adding to a server-side cart) needs ``commit_approved=True``.
+    """
+    eng = Compass(db_path=db_path, model=model, api_key=api_key, headless=headless)
+    try:
+        return eng.act(task, start_url, commit_approved=commit_approved, fallback=fallback, learn=learn, max_time_s=max_time_s)
     finally:
         eng.close()
 

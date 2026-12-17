@@ -232,8 +232,10 @@ class Web:
     """What a program sees as ``web``. One instance per attempt; ``cache`` may be shared so a page is opened once."""
 
     def __init__(self, goal: str = "", *, commit_approved: bool = False, deadline: float | None = None,
-                 cache: dict | None = None, browser: BrowserThread | None = None, needs_browser=(), read_only: bool = False):
+                 cache: dict | None = None, browser: BrowserThread | None = None, needs_browser=(), read_only: bool = False,
+                 fresh: bool = False):
         self._needs_browser = set(needs_browser)  # addresses known to open only in a real browser
+        self._fresh = bool(fresh)  # tabs get their own cookies and storage: what one task does never shows in another
         self._goal, self._approved = goal, bool(commit_approved)
         self._deadline = deadline
         self._named = frozenset(re.findall(r"(?:[a-z0-9-]+\.)+[a-z0-9]+|localhost", goal.lower()))
@@ -477,11 +479,13 @@ def _guard_for(web: Web, refused: list | None = None):
 
 def _open_tab(browser, thread: BrowserThread, web: Web, refused: list | None = None):
     """Open an isolated tab. Read-only runs reuse the thread's warm BrowserContext; approved runs get a fresh one."""
-    if web._approved:
+    if web._approved or getattr(web, "_fresh", False):
         context = browser.new_context(
             user_agent=_browser_ua(browser), locale="en-GB", viewport={"width": 1280, "height": 1600}
         )
         context.route("**/*", _guard_for(web, refused))
+        if not web._approved:
+            context.route_web_socket("**/*", lambda ws: None)  # the page talks to nobody
         tab = context.new_page()
         return tab, context
     context = thread._ensure_warm_context(browser)
