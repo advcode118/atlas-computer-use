@@ -1,27 +1,40 @@
-"""Build web/dist/index.html from template.html and the blind_v4 results.
+"""Build web/dist from template.html, the blind_v4 results and the files in web/public.
 
 Every benchmark number on the page is computed here from the raw rows, so nothing is typed by hand.
+web/public holds what AI agents read (install.md, llms.txt, check.py), the link preview image and the hosting rules.
 Run: python web/build.py [path/to/paired_*.jsonl]
+To try a build at another address, set COMPASS_SITE=https://that-address so the instructions point at it.
 """
 from __future__ import annotations
 
+import base64
 import html
 import json
+import os
 import re
+import shutil
 import statistics as st
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = Path(__file__).resolve().parent
 BENCH = ROOT / "benchmarks" / "blind_v4"
 REPO = "https://github.com/advcode118/atlas-computer-use"
+LIVE = "https://compass-browser.vercel.app"
+SITE = os.environ.get("COMPASS_SITE", LIVE).rstrip("/")
 VERSION = re.search(r'^version = "(.+)"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M).group(1)
 REF = f"v{VERSION}"
 WHEEL = f"{REPO}/releases/download/{REF}/compass_browser-{VERSION}-py3-none-any.whl"  # no Git needed, unlike git+https
 RUN = f"uvx --from {WHEEL} compass-browser"
 CLAUDE = f"claude mcp add compass --scope user -- {RUN}"
 ARGS = ["--from", WHEEL, "compass-browser"]
+PROMPT = f"Install Compass for me by following {SITE}/install.md"
+SERVER = {"type": "stdio", "command": "uvx", "args": ARGS}
+CURSOR_LINK = ("cursor://anysphere.cursor-deeplink/mcp/install?name=compass&config="
+               + quote(base64.b64encode(json.dumps(SERVER, separators=(",", ":")).encode()).decode(), safe=""))
+VSCODE_LINK = "vscode:mcp/install?" + quote(json.dumps({"name": "compass", **SERVER}, separators=(",", ":")), safe="")
 e = html.escape
 
 
@@ -96,9 +109,9 @@ asyncio.run(main())'''
 
 CLIENTS = [
     ("claude-code", "Claude Code", mcp(step("Add it to Claude Code, for all your projects.", cmd(CLAUDE)))),
-    ("cursor", "Cursor", mcp(step("Open or create <code>.cursor/mcp.json</code> in your home folder and add this.", cmd(as_json("mcpServers", type="stdio"), "Cursor config")))),
+    ("cursor", "Cursor", mcp(step(f'<a href="{e(CURSOR_LINK)}">Add it to Cursor in one click</a>, or open or create <code>.cursor/mcp.json</code> in your home folder and add this.', cmd(as_json("mcpServers", type="stdio"), "Cursor config")))),
     ("codex", "Codex", mcp(step("Add this to <code>.codex/config.toml</code> in your home folder.", cmd(TOML, "Codex config")))),
-    ("vs-code", "VS Code", mcp(step("Press Ctrl+Shift+P (Cmd+Shift+P on a Mac), choose <b>MCP: Open User Configuration</b> and add this.", cmd(as_json("servers", type="stdio"), "VS Code config")))),
+    ("vs-code", "VS Code", mcp(step(f'<a href="{e(VSCODE_LINK)}">Add it to VS Code in one click</a>, or press Ctrl+Shift+P (Cmd+Shift+P on a Mac), choose <b>MCP: Open User Configuration</b> and add this.', cmd(as_json("servers", type="stdio"), "VS Code config")))),
     ("claude-desktop", "Claude Desktop", mcp(step("Go to Settings, Developer, <b>Edit Config</b> and add this. Then quit Claude fully and open it again.", cmd(as_json("mcpServers"), "Claude Desktop config")))),
     ("antigravity", "Antigravity", mcp(step("Add it from your terminal.", cmd(f"agy mcp add compass -- {RUN}")))),
     ("devin", "Devin", mcp(step("Add it from your terminal.", cmd(f"devin mcp add -s user compass -- {RUN}")))),
@@ -146,6 +159,23 @@ def load(path: Path) -> list[tuple[dict, dict, dict]]:
         r = json.loads(line)
         pairs.setdefault((r["replicate"], r["task_id"]), {})[r["arm"]] = r
     return [(tasks[k[1]], p["compass"], p["browser_use"]) for k, p in sorted(pairs.items()) if len(p) == 2]
+
+
+def replay_data(rows) -> list[dict]:
+    """Use the first replicate for each store version task, not the fastest run."""
+    runs = {}
+    for task, compass, browser in rows:
+        if compass["replicate"] != 1 or not compass["reused"] or task["site_host"] != "snapcraft.io":
+            continue
+        if compass["grade"] != "correct" or browser["grade"] != "correct":
+            continue
+        runs[task["id"]] = {
+            "name": task["oracle"]["key"],
+            "answer": compass["answer"],
+            "times": [round(row["elapsed_s"] * 1000) for row in (compass, browser)],
+        }
+    tasks = ("v4_07_snapcraft_sib_2", "v4_07_snapcraft_sib_1", "v4_07_snapcraft_sib_5")
+    return [runs[key] for key in tasks if key in runs]
 
 
 def build(path: Path) -> dict:
@@ -199,12 +229,17 @@ def build(path: Path) -> dict:
     def per100(xs, arm):
         return 100 * mean([x[arm]["usd"] for x in xs])
 
+    def p90(xs, arm):
+        times = sorted(secs(xs, arm))
+        return times[(9 * len(times) - 1) // 10]  # nearest rank
+
     time, money = (lambda v: f"{v:.1f}s"), (lambda v: f"${v:.2f}")
     facts["score"] = (
         line("Right answers", right(rows, 1), right(rows, 2), lambda v: f"{v} of {len(rows)}", low=False)
         + line("Average time on a saved route", mean(secs(reused, 1)), mean(secs(reused, 2)), time)
         + line("Average time with no route yet", mean(secs(learned, 1)), mean(secs(learned, 2)), time)
         + line("Average time, everything", mean(secs(rows, 1)), mean(secs(rows, 2)), time)
+        + line("90th percentile time, everything", p90(rows, 1), p90(rows, 2), time)
         + line("Cost of 100 lookups on saved routes", per100(reused, 1), per100(reused, 2), money)
         + line("Cost of 100 lookups, everything", per100(rows, 1), per100(rows, 2), money))
     facts["reuse_mean"] = [mean(secs(reused, 1)), mean(secs(reused, 2))]
@@ -213,7 +248,7 @@ def build(path: Path) -> dict:
     facts["usd"] = [sum(x[a]["usd"] for x in rows) for a in (1, 2)]
     facts["fallbacks"] = [len(helped), min(helped, default=0), max(helped, default=0)]
     facts["counts"] = [len(reused), len(rows), len(learned)]
-    return {"facts": facts, "groups": groups, "max": min(60, int(longest // 10 + 1) * 10)}
+    return {"facts": facts, "groups": groups, "max": min(60, int(longest // 10 + 1) * 10), "replays": replay_data(rows)}
 
 
 def curly(page: str) -> str:
@@ -225,8 +260,7 @@ def curly(page: str) -> str:
     return "".join(p for i, p in enumerate(parts) if p and i % 3 != 2)
 
 
-def main() -> None:
-    src = Path(sys.argv[1]) if len(sys.argv) > 1 else sorted((BENCH / "results").glob("paired_*.jsonl"))[-1]
+def render(src: Path, destination: Path) -> None:
     b = build(src)
     f = b["facts"]
     copy = json.loads((WEB / "results_copy.json").read_text(encoding="utf-8"))
@@ -237,13 +271,9 @@ def main() -> None:
     plain = lambda s: re.sub(r"<[^>]+>", "", s)  # noqa: E731
     ld = {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
         {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": plain(a)}} for q, a in FAQ]}
-    pretext = (WEB / "vendor" / "pretext.js").read_text(encoding="utf-8")
-    # The vendored bundle renames its exports; bind the public names so inline code can call them.
-    pretext = re.sub(r"export\{([^}]*)\};?\s*$", lambda m: "const " + ",".join(
-        "{1}={0}".format(*p.strip().split(" as ")) for p in m.group(1).split(",")) + ";", pretext)
     med = f["med"]
     fill = {
-        "TABS": "".join(tabs), "PANELS": "".join(panels), "CLAUDE_CMD": e(CLAUDE),
+        "TABS": "".join(tabs), "PANELS": "".join(panels), "PROMPT_CMD": cmd(PROMPT, "Message for your agent"), "SITE": SITE,
         "FAQ": "".join(f"<details><summary>{q}</summary><div><p>{a}</p></div></details>" for q, a in FAQ),
         "FAQ_LD": json.dumps(ld).replace("</", "<\\/"),
         "BU_MED": f"{med['bu']:.1f}", "REUSE_MED": f"{med['reuse']:.1f}", "LEARN_MED": f"{med['learn']:.1f}",
@@ -256,10 +286,11 @@ def main() -> None:
         "N_BU_HELP": str(f["fallbacks"][0]), "BU_HELP_MIN": f"{f['fallbacks'][1]:.0f}", "BU_HELP_MAX": f"{f['fallbacks'][2]:.0f}",
         "LEARN_USD": f"${f['learn_usd']:.2f}",
         "PLOT_ALT": f"Time per lookup. Following a saved route: typically {med['reuse']:.1f} seconds. Browser Use: {med['bu']:.1f}. No route yet: {med['learn']:.1f}.",
-        "DATA": json.dumps({"med": {k: round(v, 1) for k, v in med.items()}, "groups": b["groups"], "max": b["max"]}, separators=(",", ":")).replace("</", "<\\/"),
-        "PRETEXT": pretext, **copy, "REPO": REPO, "REF": REF, "VERSION": VERSION,
+        "DATA": json.dumps({k: b[k] for k in ("groups", "max", "replays")}, separators=(",", ":")).replace("</", "<\\/"),
+        "ROUTES": (WEB / "public" / "routes.svg").read_text(encoding="utf-8"),
+        **copy, "REPO": REPO, "REF": REF, "VERSION": VERSION,
     }
-    (WEB / "dist").mkdir(exist_ok=True)
+    destination.mkdir(exist_ok=True)
     out = (WEB / "template.html").read_text(encoding="utf-8")
     for _ in range(2):  # copy may itself contain placeholders
         for k, v in fill.items():
@@ -267,10 +298,17 @@ def main() -> None:
     left = re.findall(r"\{\{[A-Z_]+\}\}", out)
     if left:
         raise SystemExit(f"unfilled placeholders: {left}")
-    (WEB / "dist" / "index.html").write_text(curly(out), encoding="utf-8", newline="\n")
+    (destination / "index.html").write_text(curly(out), encoding="utf-8", newline="\n")
+    for src_file in (WEB / "public").iterdir():
+        dst = destination / src_file.name
+        if src_file.suffix in (".md", ".txt", ".py"):
+            dst.write_text(src_file.read_text(encoding="utf-8").replace(LIVE, SITE), encoding="utf-8", newline="\n")
+        else:
+            shutil.copyfile(src_file, dst)
     print(json.dumps(f, indent=1, ensure_ascii=False))
-    print(f"built {WEB / 'dist'} from {src.name}")
+    print(f"built {destination} from {src.name}")
 
 
 if __name__ == "__main__":
-    main()
+    source = Path(sys.argv[1]) if len(sys.argv) > 1 else sorted((BENCH / "results").glob("paired_*.jsonl"))[-1]
+    render(source, WEB / "dist")

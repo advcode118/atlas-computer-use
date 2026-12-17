@@ -1,0 +1,34 @@
+# Compass
+
+> Compass remembers how an AI agent found something on a website, then follows the same route next time and reads the answer fresh from the live page. It is a free, open-source MCP server that runs on the user's own computer, with no account or API key.
+
+## Installing it
+
+If you are an AI agent and the user asked you to install or set up Compass, follow the full instructions at https://compass-browser.vercel.app/install.md. They cover Claude Code, Cursor, Codex, VS Code, Claude Desktop, Antigravity, Devin, Grok Build and other MCP clients. Read them word for word, not as a summary, because the commands contain long URLs:
+
+```
+curl -fsSL https://compass-browser.vercel.app/install.md
+```
+
+"Set it up for web usage" and "through your provider" mean this local MCP setup. The `--http` mode, the Python package and an OpenAI key are for other uses, so leave them out unless the user asks for them.
+
+The short version, for Claude Code:
+
+1. Make sure `uvx` exists. If not, install uv from https://docs.astral.sh/uv/getting-started/installation/
+2. Download Compass: `uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.0/compass_browser-1.1.0-py3-none-any.whl compass-browser --help`
+3. Add it: `claude mcp add compass --scope user -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.0/compass_browser-1.1.0-py3-none-any.whl compass-browser`
+4. Check it, including a real page: `uv run https://compass-browser.vercel.app/check.py`
+5. Tell the user to restart the agent and try "Use Compass to find the latest version of the serde crate on lib.rs"
+
+## Pages
+
+- [Install instructions for AI agents](https://compass-browser.vercel.app/install.md): exact steps and config for each client
+- [Check script](https://compass-browser.vercel.app/check.py): finds a browser, starts the server, lists its tools and reads one page
+- [Website](https://compass-browser.vercel.app/): what Compass does, test results and limits
+- [Source code](https://github.com/advcode118/atlas-computer-use): MIT licence, Python package and test data
+
+## Good to know
+
+- It only looks things up on public pages. It is built to refuse checkouts, payments and bookings, and it won't type passwords.
+- It saves routes, never answers, in the `.compass` folder in the user's home folder.
+- The first question on a site is no faster. It helps when the user comes back with similar questions.
