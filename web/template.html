@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Compass: saved routes for browser agents</title>
-<meta name="description" content="Compass remembers how your AI agent found something on a website, then follows the same route next time and reads the answer fresh from the live page. Works with Claude Code, Cursor, Codex, VS Code and Python.">
-<meta property="og:title" content="Compass: saved routes for browser agents">
-<meta property="og:description" content="Your agent shouldn't get lost on the same site twice. Runs on your own computer, with no API key needed for Claude Code, Cursor or Codex.">
+<title>Compass: fast web lookups for AI agents</title>
+<meta name="description" content="Compass looks up facts on public websites for your AI agent. It remembers where the answer was, so similar questions go straight to the live page. Works with Claude Code, Cursor, Codex, VS Code and Python.">
+<meta property="og:title" content="Compass: fast web lookups for AI agents">
+<meta property="og:description" content="Look something up once, and similar questions go straight to the live page. Runs on your own computer, with no API key needed for Claude Code, Cursor or Codex.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="{{SITE}}/">
 <link rel="canonical" href="{{SITE}}/">
 <meta property="og:image" content="{{SITE}}/og.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Compass home page: browser agents that remember">
+<meta property="og:image:alt" content="Compass home page: fast web lookups for AI agents">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="alternate" type="text/markdown" href="/install.md" title="Install instructions for AI agents">
 <link rel="alternate" type="text/plain" href="/llms.txt" title="Compass for AI agents">
@@ -52,8 +52,8 @@
     </button>
     <div class="pitch">
       <a class="release" href="{{REPO}}/releases/tag/{{REF}}"><span></span>Compass {{REF}}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg></a>
-      <h1>Browser agents<br>that remember<span>.</span></h1>
-      <p>Compass saves the route your AI agent takes through a website. Next time it goes straight to the live page for a fresh answer.</p>
+      <h1>Fast lookups<br>for AI agents<span>.</span></h1>
+      <p>Your agent looks up a fact on a website, and Compass remembers where it was. The next similar question goes straight to the live page.</p>
       <div class="actions">
         <a class="button primary" href="#install"><svg aria-hidden="true"><use href="#download"/></svg>Install Compass</a>
         <button type="button" class="button watch"><svg aria-hidden="true"><use href="#play"/></svg>Watch demo</button>
@@ -76,8 +76,9 @@
 <section id="how"><div class="in explain">
   <div>
     <h2>Save the route.<br>Read the live page.</h2>
-    <p>Ask Claude Code for a package version. Compass saves how to find it, without storing the answer.</p>
+    <p>Use it when the answer is a short fact on a public page, like a package's latest version, its licence or a release date. Compass saves how to find it, without storing the answer.</p>
     <p>Ask about a different package in a new session and Compass goes straight to the right page. If the page changes and the route fails, your agent can search again.</p>
+    <p>For now, Compass only does lookups. It won't log in, book or buy anything.</p>
     <button class="text watch" type="button"><svg aria-hidden="true"><use href="#play"/></svg>Watch Compass race Browser Use</button>
   </div>
   <div class="route">
@@ -176,7 +177,7 @@ inputs  <mark>crate</mark>
 <div class="stop">
 <div><h3>You'll only ask once</h3><p>The first question on a site is no faster with Compass, and costs more. It pays off when you come back to a site with similar questions.</p></div>
 <div><h3>The site needs a login</h3><p>Compass opens a clean browser with none of your accounts, and it won't type passwords.</p></div>
-<div><h3>You want something done, not found</h3><p>It only looks things up. It's built to refuse checkouts, payments and bookings.</p></div>
+<div><h3>You want something done, not found</h3><p>For now, it only looks things up. It's built to refuse checkouts, payments and bookings.</p></div>
 <div><h3>The site blocks bots</h3><p>If a site shows a "verify you're human" page, Compass can't read past it and doesn't try to.</p></div>
 </div>
 </div></section>
