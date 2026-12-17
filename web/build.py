@@ -161,6 +161,23 @@ def load(path: Path) -> list[tuple[dict, dict, dict]]:
     return [(tasks[k[1]], p["compass"], p["browser_use"]) for k, p in sorted(pairs.items()) if len(p) == 2]
 
 
+def replay_data(rows) -> list[dict]:
+    """Use the first replicate for each store version task, not the fastest run."""
+    runs = {}
+    for task, compass, browser in rows:
+        if compass["replicate"] != 1 or not compass["reused"] or task["site_host"] != "snapcraft.io":
+            continue
+        if compass["grade"] != "correct" or browser["grade"] != "correct":
+            continue
+        runs[task["id"]] = {
+            "name": task["oracle"]["key"],
+            "answer": compass["answer"],
+            "times": [round(row["elapsed_s"] * 1000) for row in (compass, browser)],
+        }
+    tasks = ("v4_07_snapcraft_sib_2", "v4_07_snapcraft_sib_1", "v4_07_snapcraft_sib_5")
+    return [runs[key] for key in tasks if key in runs]
+
+
 def build(path: Path) -> dict:
     every = load(path)
     skip = {"oracle_error", "blocked_external"}
@@ -231,7 +248,7 @@ def build(path: Path) -> dict:
     facts["usd"] = [sum(x[a]["usd"] for x in rows) for a in (1, 2)]
     facts["fallbacks"] = [len(helped), min(helped, default=0), max(helped, default=0)]
     facts["counts"] = [len(reused), len(rows), len(learned)]
-    return {"facts": facts, "groups": groups, "max": min(60, int(longest // 10 + 1) * 10)}
+    return {"facts": facts, "groups": groups, "max": min(60, int(longest // 10 + 1) * 10), "replays": replay_data(rows)}
 
 
 def curly(page: str) -> str:
@@ -269,7 +286,8 @@ def render(src: Path, destination: Path) -> None:
         "N_BU_HELP": str(f["fallbacks"][0]), "BU_HELP_MIN": f"{f['fallbacks'][1]:.0f}", "BU_HELP_MAX": f"{f['fallbacks'][2]:.0f}",
         "LEARN_USD": f"${f['learn_usd']:.2f}",
         "PLOT_ALT": f"Time per lookup. Following a saved route: typically {med['reuse']:.1f} seconds. Browser Use: {med['bu']:.1f}. No route yet: {med['learn']:.1f}.",
-        "DATA": json.dumps({"med": {k: round(v, 1) for k, v in med.items()}, "groups": b["groups"], "max": b["max"]}, separators=(",", ":")).replace("</", "<\\/"),
+        "DATA": json.dumps({k: b[k] for k in ("groups", "max", "replays")}, separators=(",", ":")).replace("</", "<\\/"),
+        "ROUTES": (WEB / "public" / "routes.svg").read_text(encoding="utf-8"),
         **copy, "REPO": REPO, "REF": REF, "VERSION": VERSION,
     }
     destination.mkdir(exist_ok=True)

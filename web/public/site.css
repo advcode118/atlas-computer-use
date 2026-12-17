@@ -54,7 +54,7 @@ nav a:hover,.compat a:hover,footer a:hover { color: white }
 }
 .button:hover,.copy:hover { border-color: #626262; background: #242424 }
 .github { height: 40px; font-size: 14px; padding-inline: 15px; gap: 8px; border-radius: 9px; background: #101010 }
-.github img,.compat img,.bar img[src="/claude.svg"] { filter: brightness(0) invert(1) }
+.github img,.compat img { filter: brightness(0) invert(1) }
 .github svg { color: var(--soft); width: 15px }
 .menu { display: none }
 
@@ -63,7 +63,23 @@ nav a:hover,.compat a:hover,footer a:hover { color: white }
 .hero .in { position: relative; min-height: clamp(555px, 46vw, 690px); display: flex; align-items: center }
 .planet { position: absolute; top: 50%; left: 76%; width: 78%; transform: translate(-50%,-50%); pointer-events: none; mix-blend-mode: screen }
 .planet img { display: block; width: 100%; height: auto }
-.planet img+img { position: absolute; inset: 0 }
+.orbits { position: absolute; inset: 0; width: 100%; height: 100%; stroke: none }
+.motion { display: none }
+@media (prefers-reduced-motion: no-preference) {
+  .mark img { transition: transform .45s cubic-bezier(.2,.85,.3,1.3) }
+  .mark:hover img,.mark:focus-visible img { transform: rotate(24deg) scale(1.08) }
+  .planet { transition: translate .5s ease-out }
+  .traffic use { animation: travel 8s linear infinite }
+  .paused .traffic use,body:has(dialog[open]) .traffic use { animation-play-state: paused }
+  @keyframes travel {
+    0% { stroke-dashoffset: 9 }
+    28%,100% { stroke-dashoffset: -101 }
+  }
+  .motion { display: grid; place-items: center; position: absolute; right: 0; bottom: 24px; z-index: 1; width: 34px; height: 34px; background: #101010b3; color: #c6c6c6; border: 1px solid #ffffff2e; border-radius: 50% }
+  .motion:hover { color: white; border-color: #ffffff66 }
+  .motion svg { width: 14px; height: 14px }
+  .paused .motion svg:first-child,.hero:not(.paused) .motion svg:last-child { display: none }
+}
 @media (min-width: 741px) {
   .planet { mask-image: linear-gradient(to right,transparent 9%,black 20%) }
 }
@@ -117,26 +133,14 @@ p a,.panels a { color: #ff9967; text-decoration: underline; text-underline-offse
 pre,code { font: 14px/1.7 Consolas,"Liberation Mono",monospace }
 pre { overflow: auto; color: #e6e6e6; scrollbar-width: thin }
 .route pre { padding: 40px 24px }
-mark,.examples b,.talk h3 span { color: var(--course); background: none }
+mark,.examples b { color: var(--course); background: none }
 .examples { justify-content: space-between; border-top: 1px solid var(--hair) }
 .examples b { margin-left: 6px; font-weight: 500 }
-dialog { color: inherit; padding: 0; width: min(94%,680px); max-width: none; max-height: 92dvh }
+dialog { color: inherit; padding: 0; width: min(95%,980px); max-width: none; max-height: 94dvh }
 dialog[open] { display: flex; flex-direction: column }
 body:has(dialog[open]) { overflow: hidden }
 dialog::backdrop { background: #000c; backdrop-filter: blur(8px) }
 #close { padding: 4px; display: flex }
-dialog h3 { font-size: 17px }
-.talk { height: min(590px,65dvh); overflow: auto; padding: 20px 24px }
-.talk:focus-visible { outline-offset: -3px }
-.talk h3 { display: flex; justify-content: space-between; margin-bottom: 8px }
-.talk>div+div { margin-top: 20px; border-top: 1px solid var(--hair); padding-top: 16px }
-.talk p { font-size: 15px }
-.steps { margin: 12px 0; padding: 0; list-style: none; font-size: 13px }
-.steps li { border-left: 2px solid #854f33; padding-left: 12px; margin-top: 7px; color: #eee }
-.steps code { display: block; color: #aaa; overflow-wrap: anywhere; font-size: 12px }
-.ans b { color: #fff }
-.controls { border-top: 1px solid var(--hair); justify-content: space-between }
-.controls progress { width: 60%; accent-color: var(--course); height: 6px }
 
 /* Paired benchmark data */
 #results,#limits { background: #0e0e0e }
@@ -262,8 +266,7 @@ footer li { margin-top: 10px }
   footer ul,footer h3,.legal { font-size: 13px }
   .legal { gap: 10px }
   .legal .mark { font-size: 17px }
-  .controls,.bar,.talk { padding: 14px }
-  .controls progress { width: 40% }
+  .controls,.bar { padding: 14px }
   #end .actions { flex-direction: column; gap: 20px }
 }
 @media (max-width: 380px) {

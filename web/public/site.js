@@ -1,9 +1,11 @@
+import { setupReplay } from './replay.js';
+
 const DATA = JSON.parse(document.querySelector('#data').textContent);
 const $ = (s) => document.querySelector(s),
   $$ = (s) => [...document.querySelectorAll(s)],
   root = document.documentElement;
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches,
-  NS = 'http://www.w3.org/2000/svg';
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const NS = 'http://www.w3.org/2000/svg';
 
 const menu = $('.menu');
 const setMenu = (open) => menu.setAttribute('aria-expanded', open);
@@ -22,67 +24,25 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-// Replay the two recorded lookups. The steps are illustrative, the totals measured.
-const demo = $('dialog'),
-  pause = $('#pause'),
-  progress = $('progress');
-const sessions = $$('.talk > div');
-const events = $$('.talk li, .talk .ans');
-const times = [600, 2000, 4000, 5800, 7800, 8600, 9900, 11900];
-let elapsed, start, frame;
+setupReplay(DATA.replays, reducedMotion);
 
-function paintReplay(follow = false) {
-  progress.value = elapsed;
-  let revealed = false;
-  function update(element, visible) {
-    if (element.hidden !== visible) return;
-    element.hidden = !visible;
-    if (visible) revealed = true;
-  }
-  update(sessions[1], elapsed >= 8100);
-  events.forEach((step, i) => update(step, elapsed >= times[i]));
-  if (follow && revealed) $('.talk').scrollTop = $('.talk').scrollHeight;
-  if (elapsed === progress.max) pause.textContent = 'Replay';
-}
-function tick() {
-  elapsed = Math.min(performance.now() - start, progress.max);
-  paintReplay(true);
-  frame = elapsed < progress.max ? requestAnimationFrame(tick) : null;
-}
-function resume() {
-  if (elapsed === progress.max) {
-    elapsed = 0;
-    $('.talk').scrollTop = 0;
-  }
-  pause.textContent = 'Pause';
-  start = performance.now() - elapsed;
-  tick();
-}
-function showAll() {
-  cancelAnimationFrame(frame);
-  frame = null;
-  elapsed = progress.max;
-  paintReplay();
-}
-for (const button of $$('.watch'))
-  button.onclick = () => {
-    demo.showModal();
-    elapsed = 0;
-    $('.talk').scrollTop = 0;
-    if (still) showAll();
-    else resume();
-  };
-pause.onclick = () => {
-  if (!frame) return resume();
-  cancelAnimationFrame(frame);
-  frame = null;
-  pause.textContent = 'Resume';
+const hero = $('.hero');
+const planet = $('.planet');
+const motion = $('.motion');
+motion.onclick = () => {
+  const paused = hero.classList.toggle('paused');
+  motion.setAttribute('aria-label', `${paused ? 'Resume' : 'Pause'} globe animation`);
+  planet.style.translate = '';
 };
-$('#skip').onclick = showAll;
-$('#close').onclick = () => demo.close();
-demo.onclose = () => cancelAnimationFrame(frame);
-demo.onclick = (event) => {
-  if (event.target === demo) demo.close();
+hero.onpointermove = (event) => {
+  if (event.pointerType !== 'mouse' || reducedMotion.matches || hero.classList.contains('paused')) return;
+  const bounds = hero.getBoundingClientRect();
+  const dx = (event.clientX / bounds.width - 0.5) * 16;
+  const dy = ((event.clientY - bounds.top) / bounds.height - 0.5) * 12;
+  planet.style.translate = `${dx}px ${dy}px`;
+};
+hero.onpointerleave = () => {
+  planet.style.translate = '';
 };
 
 /* copy buttons */

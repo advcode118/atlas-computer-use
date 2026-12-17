@@ -17,9 +17,10 @@
 <link rel="alternate" type="text/markdown" href="/install.md" title="Install instructions for AI agents">
 <link rel="alternate" type="text/plain" href="/llms.txt" title="Compass for AI agents">
 <meta name="theme-color" content="#090909">
-<link rel="icon" href="/compass.svg">
+<link rel="icon" href="/compass.svg?v=2">
 <link rel="preload" href="/geist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/replay.css">
 <script type="application/ld+json">{{FAQ_LD}}</script>
 </head>
 <body>
@@ -43,8 +44,12 @@
   <div class="in">
     <div class="planet" aria-hidden="true">
       <img width="1800" height="1520" fetchpriority="high" src="/earth.webp" alt="">
-      <img width="900" height="760" src="/routes.svg" alt="">
+      {{ROUTES}}
     </div>
+    <button type="button" class="motion" aria-label="Pause globe animation">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke-width="3"/></svg>
+      <svg aria-hidden="true"><use href="#play"/></svg>
+    </button>
     <div class="pitch">
       <a class="release" href="{{REPO}}/releases/tag/{{REF}}"><span></span>Compass {{REF}}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg></a>
       <h1>Browser agents<br>that remember<span>.</span></h1>
@@ -73,7 +78,7 @@
     <h2>Save the route.<br>Read the live page.</h2>
     <p>Ask Claude Code for a package version. Compass saves how to find it, without storing the answer.</p>
     <p>Ask about a different package in a new session and Compass goes straight to the right page. If the page changes and the route fails, your agent can search again.</p>
-    <button class="text watch" type="button"><svg aria-hidden="true"><use href="#play"/></svg>Replay both sessions</button>
+    <button class="text watch" type="button"><svg aria-hidden="true"><use href="#play"/></svg>Watch Compass race Browser Use</button>
   </div>
   <div class="route">
     <div class="bar"><img src="/compass.svg" width="22" height="22" alt="">Saved route <span>lib.rs</span></div>
@@ -87,22 +92,53 @@ inputs  <mark>crate</mark>
   </div>
 </div></section>
 
-<dialog aria-labelledby="demo-title">
-  <div class="bar"><img src="/claude.svg" width="21" height="21" alt=""><h3 id="demo-title">Claude Code replay</h3>
+<dialog aria-labelledby="demo-title" aria-describedby="demo-source">
+  <div class="bar"><img src="/compass.svg" width="25" height="25" alt=""><h2 id="demo-title">Browser race</h2>
     <button type="button" aria-label="Close demo" id="close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
   </div>
-<div class="talk" tabindex="0" role="region" aria-label="Recorded lookup steps">
-<div><h3>First question <span>7.8s</span></h3>
-<p class="bub">What is the latest version of the 'serde' crate on lib.rs?</p>
-<ol class="steps"><li>Looks for a saved route and finds none<code>find_skill("lib.rs")</code></li><li>Opens the page and reads it<code>session_open("https://lib.rs/crates/serde")</code></li><li>Saves the route, without the answer<code>save_skill("lib.rs latest crate version")</code></li><li>Follows its own route to check that it works<code>run_skill({crate: "serde"})</code></li></ol>
-<p class="ans"><b>1.0.230</b>, read from lib.rs/crates/serde</p></div>
-<div><h3>Next question, new session <span>4.1s</span></h3>
-<p class="bub">What is the latest version of the 'tokio' crate on lib.rs?</p>
-<ol class="steps"><li>Looks for a saved route and finds one<code>find_skill("lib.rs")</code></li><li>Follows it with a different crate name<code>run_skill({crate: "tokio"})</code></li></ol>
-<p class="ans"><b>1.54.2</b>, read from lib.rs/crates/tokio</p></div>
-</div>
-  <div class="controls"><button type="button" id="pause">Pause</button><progress value="0" max="11900" aria-label="Replay progress"></progress><button type="button" id="skip">Show all</button></div>
+  <div class="race" tabindex="0" role="region" aria-label="Lookup comparison">
+    <div class="task">
+      <h3>Find the stable <span id="package"></span> version on Snapcraft.</h3>
+      <div role="group" aria-label="Choose an app" id="apps"></div>
+    </div>
+    <div class="lanes">
+      <div class="lane">
+        <div class="runner"><img src="/compass.svg" width="22" height="22" alt="">Compass <small>Saved route</small><b></b></div>
+      </div>
+      <div class="lane">
+        <div class="runner"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></svg>Browser Use<b></b></div>
+      </div>
+    </div>
+    <div id="outcome" role="status"></div>
+    <p id="demo-source">Illustrated browsing steps. Times and answers from <a href="{{REPO}}/tree/{{REF}}/benchmarks/blind_v4/results" target="_blank" rel="noopener">paired benchmark runs</a>, not a live query.</p>
+  </div>
+  <div class="controls">
+    <button type="button" id="pause">Pause</button>
+    <input type="range" min="0" step="1" value="0" aria-label="Replay position">
+    <button type="button" id="skip">Skip to end</button>
+  </div>
 </dialog>
+<template id="browser">
+  <div class="window" aria-hidden="true">
+    <div class="toolbar"><i></i><i></i><i></i><span></span></div>
+    <div class="store">
+      <div class="mast"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="m2 1 14 8-6 1zm9 10 5-1-5 10zm-2 0 1 11-7-4zm8-2 4-3 3 4z"/></svg>Snapcraft</div>
+      <div class="catalog">
+        <strong>Snap Store</strong>
+        <div class="search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span></span></div>
+        <div class="result"><i class="app-icon"></i><strong></strong><span>View ›</span></div>
+      </div>
+      <div class="product">
+        <div class="identity"><i class="app-icon"></i><strong></strong><span>Install</span></div>
+        <div class="channel">Channel <b>latest/stable ⌄</b></div>
+        <div class="version">Version <b></b></div>
+        <div class="arch">Architecture <b>amd64</b></div>
+      </div>
+      <svg class="pointer" viewBox="0 0 26 30"><path d="M2 2 23 16l-9 1 5 9-5 2-5-10-7 6z"/></svg>
+    </div>
+  </div>
+  <div class="activity"><i></i><span></span></div>
+</template>
 
 <section id="results"><div class="in">
 <div class="say"><h2>{{RESULT_H2}}</h2><p class="lede">{{RESULT_P}}</p></div>

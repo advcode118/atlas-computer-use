@@ -55,7 +55,15 @@ def test_built_site_has_working_install_targets_and_local_assets(tmp_path):
     assert build.CURSOR_LINK.replace("&", "&amp;") in page
     assert build.VSCODE_LINK in page
     for asset in re.findall(r'(?:src|href)="/([^"]+)"', page):
-        assert (tmp_path / asset).is_file(), asset
+        assert (tmp_path / urlsplit(asset).path).is_file(), asset
+    data = json.loads(re.search(r'<script type="application/json" id="data">(.*?)</script>', page, re.S).group(1))
+    pairs = {task["oracle"]["key"]: (compass, browser) for task, compass, browser in build.load(source)
+             if task["site_host"] == "snapcraft.io" and compass["replicate"] == 1 and compass["reused"]}
+    assert {run["name"] for run in data["replays"]} == {"gimp", "firefox", "thunderbird"}
+    for run in data["replays"]:
+        compass, browser = pairs[run["name"]]
+        assert run["answer"] == compass["answer"] == browser["answer"]
+        assert run["times"] == [round(1000 * row["elapsed_s"]) for row in (compass, browser)]
     anchors = re.findall(r'\bid="([^"]+)"', page)
     assert len(anchors) == len(set(anchors))
     for target in re.findall(r'href="#([^"]+)"', page):

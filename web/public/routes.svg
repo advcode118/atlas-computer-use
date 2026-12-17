@@ -1,10 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 760" fill="none">
-  <style>
-    @media (prefers-reduced-motion: no-preference) {
-      .packet { animation: travel 4.7s ease-in-out both }
-      @keyframes travel { from { stroke-dashoffset: 13 } to { stroke-dashoffset: -101 } }
-    }
-  </style>
+<svg class="orbits" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 760" fill="none">
   <defs>
     <radialGradient id="bloom">
       <stop stop-color="#fff4bd"/>
@@ -43,7 +37,13 @@
   </g>
   <use href="#network" stroke="#ff4a00" stroke-width="6" opacity=".72" filter="url(#glow)"/>
   <use href="#network" stroke="url(#fire)" stroke-width="1.8"/>
-  <use href="#network" class="packet" stroke="#fff3c1" stroke-dasharray="12 105" stroke-dashoffset="-101" stroke-linecap="round" stroke-width="2.3"/>
+  <g class="traffic" stroke="#fff5d2" stroke-width="2.7" stroke-dasharray="7 120" stroke-dashoffset="9" stroke-linecap="round">
+    <use href="#atlantic"/>
+    <use href="#east" style="animation-delay:-6s"/>
+    <use href="#south" style="animation-delay:-4s"/>
+    <use href="#west" style="animation-delay:-2s;animation-direction:reverse"/>
+    <use href="#meridian" style="animation-delay:-3s;animation-duration:11s"/>
+  </g>
   <use href="#beacon" x="269" y="494"/>
   <use href="#beacon" x="411" y="294"/>
   <use href="#beacon" x="535" y="475"/>
