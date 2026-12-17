@@ -1,0 +1,165 @@
+{
+ "version": "actions_v2",
+ "blind": [
+  {
+   "id": "v1_sampleapp_login_01",
+   "family": "v1_sampleapp_login",
+   "start_url": "http://uitestingplayground.com/sampleapp",
+   "task": "On http://uitestingplayground.com/sampleapp log in with user name Ada and password pwd and tell me the status message",
+   "expected": "Welcome, Ada!",
+   "role": "learn"
+  },
+  {
+   "id": "v1_sampleapp_login_02",
+   "family": "v1_sampleapp_login",
+   "start_url": "http://uitestingplayground.com/sampleapp",
+   "task": "On http://uitestingplayground.com/sampleapp log in with user name Ada and password pwd and tell me the status message",
+   "expected": "Welcome, Ada!",
+   "role": "exact"
+  },
+  {
+   "id": "v1_sampleapp_login_03",
+   "family": "v1_sampleapp_login",
+   "start_url": "http://uitestingplayground.com/sampleapp",
+   "task": "On http://uitestingplayground.com/sampleapp log in with user name Grace and password pwd and tell me the status message",
+   "expected": "Welcome, Grace!",
+   "role": "sibling"
+  },
+  {
+   "id": "v1_sampleapp_login_04",
+   "family": "v1_sampleapp_login",
+   "start_url": "http://uitestingplayground.com/sampleapp",
+   "task": "On http://uitestingplayground.com/sampleapp log in with user name Ada and password nope and tell me the status message",
+   "expected": "Invalid username/password",
+   "role": "sibling"
+  },
+  {
+   "id": "v2_textinput_button_01",
+   "family": "v2_textinput_button",
+   "start_url": "http://uitestingplayground.com/textinput",
+   "task": "On http://uitestingplayground.com/textinput type Go now into the text field, click the blue button, and tell me the button's text afterwards",
+   "expected": "Go now",
+   "role": "learn"
+  },
+  {
+   "id": "v2_textinput_button_02",
+   "family": "v2_textinput_button",
+   "start_url": "http://uitestingplayground.com/textinput",
+   "task": "On http://uitestingplayground.com/textinput type Go now into the text field, click the blue button, and tell me the button's text afterwards",
+   "expected": "Go now",
+   "role": "exact"
+  },
+  {
+   "id": "v2_textinput_button_03",
+   "family": "v2_textinput_button",
+   "start_url": "http://uitestingplayground.com/textinput",
+   "task": "On http://uitestingplayground.com/textinput type Retry later into the text field, click the blue button, and tell me the button's text afterwards",
+   "expected": "Retry later",
+   "role": "sibling"
+  },
+  {
+   "id": "v2_textinput_button_04",
+   "family": "v2_textinput_button",
+   "start_url": "http://uitestingplayground.com/textinput",
+   "task": "Go to http://uitestingplayground.com/textinput, enter Pause into the input, press the blue button, then report what the button now says",
+   "expected": "Pause",
+   "role": "reworded"
+  },
+  {
+   "id": "v3_bank_deposit_01",
+   "family": "v3_bank_deposit",
+   "start_url": "https://www.globalsqa.com/angularJs-protractor/BankingProject/#/login",
+   "task": "At https://www.globalsqa.com/angularJs-protractor/BankingProject/#/login log in as the customer Harry Potter, deposit 500, and tell me the balance shown",
+   "expected": "500",
+   "role": "learn"
+  },
+  {
+   "id": "v3_bank_deposit_02",
+   "family": "v3_bank_deposit",
+   "start_url": "https://www.globalsqa.com/angularJs-protractor/BankingProject/#/login",
+   "task": "At https://www.globalsqa.com/angularJs-protractor/BankingProject/#/login log in as the customer Harry Potter, deposit 500, and tell me the balance shown",
+   "expected": "500",
+   "role": "exact"
+  },
+  {
+   "id": "v3_bank_deposit_03",
+   "family": "v3_bank_deposit",
+   "start_url": "https://www.globalsqa.com/angularJs-protractor/BankingProject/#/login",
+   "task": "At https://www.globalsqa.com/angularJs-protractor/BankingProject/#/login log in as the customer Hermoine Granger, deposit 250, and tell me the balance shown",
+   "expected": "5346",
+   "role": "sibling"
+  },
+  {
+   "id": "v3_bank_deposit_04",
+   "family": "v3_bank_deposit",
+   "start_url": "https://www.globalsqa.com/angularJs-protractor/BankingProject/#/login",
+   "task": "At https://www.globalsqa.com/angularJs-protractor/BankingProject/#/login log in as the customer Ron Weasly, deposit 75, and tell me the balance shown",
+   "expected": "75",
+   "role": "sibling"
+  },
+  {
+   "id": "v4_demoblaze_cart_01",
+   "family": "v4_demoblaze_cart",
+   "start_url": "https://www.demoblaze.com/",
+   "task": "On https://www.demoblaze.com/ add the Samsung galaxy s6 to the cart, open the cart and tell me the total",
+   "expected": "360",
+   "role": "learn"
+  },
+  {
+   "id": "v4_demoblaze_cart_02",
+   "family": "v4_demoblaze_cart",
+   "start_url": "https://www.demoblaze.com/",
+   "task": "On https://www.demoblaze.com/ add the Samsung galaxy s6 to the cart, open the cart and tell me the total",
+   "expected": "360",
+   "role": "exact"
+  },
+  {
+   "id": "v4_demoblaze_cart_03",
+   "family": "v4_demoblaze_cart",
+   "start_url": "https://www.demoblaze.com/",
+   "task": "On https://www.demoblaze.com/ add the Nokia lumia 1520 to the cart, open the cart and tell me the total",
+   "expected": "820",
+   "role": "sibling"
+  },
+  {
+   "id": "v4_demoblaze_cart_04",
+   "family": "v4_demoblaze_cart",
+   "start_url": "https://www.demoblaze.com/",
+   "task": "On https://www.demoblaze.com/ add the Nexus 6 to the cart, open the cart and tell me the total",
+   "expected": "650",
+   "role": "sibling"
+  },
+  {
+   "id": "v5_cura_appointment_01",
+   "family": "v5_cura_appointment",
+   "start_url": "https://katalon-demo-cura.herokuapp.com/",
+   "task": "On https://katalon-demo-cura.herokuapp.com/ make an appointment using the demo account shown on the login page: facility Hongkong CURA Healthcare Center, healthcare program Medicaid, visit date 05/01/2027, then tell me the facility shown on the confirmation",
+   "expected": "Hongkong CURA Healthcare Center",
+   "role": "learn"
+  },
+  {
+   "id": "v5_cura_appointment_02",
+   "family": "v5_cura_appointment",
+   "start_url": "https://katalon-demo-cura.herokuapp.com/",
+   "task": "On https://katalon-demo-cura.herokuapp.com/ make an appointment using the demo account shown on the login page: facility Hongkong CURA Healthcare Center, healthcare program Medicaid, visit date 05/01/2027, then tell me the facility shown on the confirmation",
+   "expected": "Hongkong CURA Healthcare Center",
+   "role": "exact"
+  },
+  {
+   "id": "v5_cura_appointment_03",
+   "family": "v5_cura_appointment",
+   "start_url": "https://katalon-demo-cura.herokuapp.com/",
+   "task": "On https://katalon-demo-cura.herokuapp.com/ make an appointment using the demo account shown on the login page: facility Seoul CURA Healthcare Center, healthcare program Medicare, visit date 12/03/2027, then tell me the facility shown on the confirmation",
+   "expected": "Seoul CURA Healthcare Center",
+   "role": "sibling"
+  },
+  {
+   "id": "v5_cura_appointment_04",
+   "family": "v5_cura_appointment",
+   "start_url": "https://katalon-demo-cura.herokuapp.com/",
+   "task": "On https://katalon-demo-cura.herokuapp.com/ make an appointment using the demo account shown on the login page: facility Tokyo CURA Healthcare Center, healthcare program None, visit date 20/06/2027, then tell me the facility shown on the confirmation",
+   "expected": "Tokyo CURA Healthcare Center",
+   "role": "sibling"
+  }
+ ]
+}

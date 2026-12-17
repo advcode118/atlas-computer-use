@@ -46,6 +46,18 @@ draw();
 </script>"""
 
 
+LISTS = {"Fruit": ["Apple", "Quince", "Fig"], "Tools": ["Hammer", "Chisel", "Level"], "Birds": ["Wren", "Heron", "Kite"]}
+
+BASKET_JS = """
+<button id="add">Add a sample</button> <a id="basket" href="#basket" aria-label="Basket, empty">Basket</a>
+<p id="state">Nothing chosen yet</p>
+<script>
+let n = 0;
+document.getElementById('add').onclick = () => { n++; document.getElementById('basket').setAttribute('aria-label', 'Basket, ' + n + (n === 1 ? ' item' : ' items')); };
+document.getElementById('basket').onclick = (e) => { e.preventDefault(); document.getElementById('state').textContent = 'Basket holds ' + n + ' sample(s)'; };
+</script>"""
+
+
 class ShopFixture:
     def __init__(self, variant: int = 0):
         self.variant = variant
@@ -130,6 +142,13 @@ class ShopFixture:
                     return self._send(_page("Settings", body, user), sid)
                 if u.path == "/todo":
                     return self._send(_page("Todos", TODO_JS, user), sid)
+                if u.path == "/samples":
+                    return self._send(_page("Samples", BASKET_JS, user), sid)
+                if u.path == "/lists" or u.path.startswith("/lists/"):
+                    side = "<aside><ul>" + "".join(f'<li><a href="/lists/{k}">{k}</a></li>' for k in LISTS) + "</ul></aside>"
+                    name = u.path.split("/")[-1] if u.path.startswith("/lists/") else ""
+                    items = "".join(f'<li class="item"><h3><a title="{v} (catalogue)">{v}</a></h3></li>' for v in LISTS.get(name, []))
+                    return self._send(_page(f"List {name}" if name else "Lists", side + f'<ol class="items">{items}</ol>', user), sid)
                 return self._send(_page("Not found", "<p>No such page.</p>"), sid, 404)
 
             def do_POST(self):  # noqa: N802

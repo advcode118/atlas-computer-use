@@ -144,8 +144,9 @@ if __name__ == "__main__":
     ap.add_argument("--families", default="")
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--cap", type=float, default=2.0, help="stop starting tasks once this run has spent this much (USD)")
+    ap.add_argument("--tasks", default=str(TASKS), help="task file (tasks.json, or tasks_v2.json for the second blind set)")
     a = ap.parse_args()
-    tasks = json.loads(TASKS.read_text(encoding="utf-8"))[a.set]
+    tasks = json.loads(Path(a.tasks).read_text(encoding="utf-8"))[a.set]
     by: dict[str, list[dict]] = {}
     for t in tasks:
         if not a.families or t["family"] in a.families.split(","):

@@ -183,7 +183,8 @@ class ActionRunner:
                 notes["route"] = how
                 alts = [s for s in self.eng.store.action_skills_for_site(site) if s["skill_id"] != skill["skill_id"]
                         and s["summary"] == skill["summary"]]
-                tab, ok, why, answer, line, skill = self._replay(web, skill, values, trace, alts)
+                tab, ok, why, answer, line, skill = self._replay(web, skill, values, trace, alts,
+                                                                 by_position=how in ("exact", "template"))
                 if ok:
                     self.eng.store.mark_action_skill(skill["skill_id"], True)
                     if how != "exact" and learn:
@@ -311,7 +312,8 @@ class ActionRunner:
         return _low(_path_key(fill_in(skill.get("start_url") or "", values))) == _low(_path_key(url)) and \
             site_of(fill_in(skill.get("start_url") or "", values)) == site_of(url)
 
-    def _replay(self, web: Web, skill: dict, values: dict, trace: Trace, alts: list[dict] | None = None):
+    def _replay(self, web: Web, skill: dict, values: dict, trace: Trace, alts: list[dict] | None = None,
+                by_position: bool = False):
         alts = list(alts or [])
         try:
             tab = Tab(web, fill_in(skill["start_url"], values))
@@ -349,6 +351,15 @@ class ActionRunner:
             answer, line = read_answer(cand.get("answer") or {}, text, values, start_text=tab.start_text)
             if answer is not None:
                 return tab, True, "", answer, line, cand
+        # The same element, read again (the second book of another category). Only when the task was matched word
+        # for word, so the position it asks for is the one saved; never after a model mapped a reworded task.
+        spec = skill.get("answer") or {}
+        if by_position and spec.get("el"):
+            value = tab.read_el(spec["el"])
+            old = {_low(x) for x in tab.start_text.split("\n")} if spec.get("fresh") else set()
+            if value and _low(value) not in old:
+                trace.steps.append({"i": len(trace.steps), "verb": "read", "check": "passed", "ok": True, "how": "position"})
+                return tab, True, "", value, value, skill
         trace.failed_at, trace.failure = len(skill["steps"]), "answer_missing"
         return tab, False, "answer_missing", None, "", skill
 
@@ -459,6 +470,12 @@ class ActionRunner:
         if el is not None:
             spec = {k: el.get(k) for k in ("role", "name", "near", "tag", "type", "cands")}
             try:
+                live = tab.live_spec(idx)  # an earlier step in this batch may have changed it
+                if live:
+                    spec = {k: live.get(k) for k in ("role", "name", "near", "tag", "type", "cands")}
+            except Exception:  # noqa: BLE001
+                pass
+            try:
                 probe = tab.probe(spec)
                 hits = [int(x) for x in probe.get("idx") or [] if str(x).isdigit()]
                 if hits != [idx]:
@@ -517,7 +534,9 @@ class ActionRunner:
     def _finish(self, tab: Tab, task: str, data: dict, recorded: list[dict], prefix: list[dict] | None,
                 values: dict | None) -> dict[str, Any]:
         url, text = tab.state()
-        return {"ok": True, "answer": squash(str(data.get("answer") or "")) or squash(str(data.get("evidence"))),
+        answer = squash(str(data.get("answer") or ""))
+        return {"ok": True, "answer": answer or squash(str(data.get("evidence"))),
+                "answer_el": tab.answer_el(answer) if answer and len(answer) <= 200 else None,
                 "evidence": squash(str(data.get("evidence") or "")), "params": _params_from(data, task),
                 "recorded": recorded, "prefix": prefix or [], "values": dict(values or {}), "final_url": url,
                 "final_text": text, "start_text": tab.start_text, "sent": list(tab.sent)}
@@ -567,7 +586,7 @@ class ActionRunner:
         if not steps:
             return False
         answer_spec = make_answer_spec(out["answer"], out["evidence"], out.get("final_text") or "", params,
-                                       start_text=out.get("start_text") or "")
+                                       start_text=out.get("start_text") or "", el=out.get("answer_el"))
         skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,
                             secret_params=secret)
         self.eng.store.save_action_skill(skill, replaces=replaces)
