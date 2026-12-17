@@ -30,6 +30,17 @@ Integration branch: `compass/v1` (Draft PR [#291](https://github.com/advcode118/
   - Failures: Compass `v3_02_luarocks_learn_2` in both replicates is **ours** (the saved route ignored "non-scm" and replayed `cvs-4`; a qualifier missing from the route's parameters). Browser Use `v3_03_clojars_sib_1` in both replicates gave a prerelease; the wording did not say stable, so it is a close call. `v3_20_anaconda_learn_1` r2 is **external** for grading (truth fetch failed), but Compass also ran out of time.
   - Where the time goes: 20 runs fell back to Browser Use after a failed learn (45 to 93 s each), mostly `jpl`, `eol`, `melpa`, `opam`, `stackage`. That is the next speed fix.
 
+- [x] **M8: Answer first, learn in the background (v1.1.0), tuned on `benchmarks/dev_v4` only** — 150 practice questions on 15 sites: 150/150 right for v1.0.1, v1.1.0 and Browser Use; mean `5.94s` -> **`2.63s`** (Browser Use `12.52s`); `$0.77` -> `$0.74` (Browser Use `$1.45`).
+  - A quick step opens the likely page and reads the answer (quote and value must both be on the page); the route is written afterwards on a thread. Browser Use's answer no longer waits for learning either.
+  - The router also suggests which page to open when no route fits, which saves a model call.
+  - A replay that gives the same answer as the learned example is now accepted when the page's address, or one row of the page, ties that answer to the new item. Before, two packages that are both MIT forced a relearn.
+- [x] **M9: Fresh pre-registered `blind_v4` (×2 replicates, one run)** — 20 new sites, two question types per site, 4 JavaScript-rendered sites. **All 6 bars passed.** This is the number to quote.
+  - Overall (400 graded pairs, none left out): **400/400** vs Browser Use **400/400**; `3.46s` vs `9.19s` mean (2.66x), `7.06s` vs `14.16s` p90, `$2.35` vs `$4.13`.
+  - After each site's first question: `2.87s` vs `9.29s` mean (**3.24x**, bar 3x). Related only: `2.74s` vs `10.25s` (**3.74x**, bar 3x), **93.5%** reuse (bar 60%).
+  - First question per site: `8.75s` vs `8.24s`, and dearer (`$0.018` vs `$0.010`). JavaScript sites: 2.03x.
+  - Background learning: 100 times, mean `9.0s`, median `6.9s`, max `39s`, `$1.01` (inside Compass's `$2.35`). Someone who asks again within those seconds gets no reuse.
+  - Slow rows, all **ours** and all right: 9 fallbacks to Browser Use (17 to 34 s) on `juliahub` (4), `elpa` (2), `bioconductor` (2) and `genenames` (1). The quick step ran out of turns or could not find the page.
+
 ## Log
 
 ### 2026-12-16 — `blind_v2` complete + Opus 5.5 adversarial hardening complete

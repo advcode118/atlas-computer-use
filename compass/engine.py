@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import ast
+import atexit
 import hashlib
 import io
 import json
@@ -31,6 +32,7 @@ from atlas.compass.skills import (
     solve_accepts_params,
 )
 from compass.browser_use import FallbackOutcome, run_browser_use_sync
+from compass.quick import QUICK_SCHEMA, QUICK_SYSTEM, QuickAnswer, quick_answer
 from compass.spend import AuthenticationError, BudgetExceeded, SpendLedger, default_ledger, responses_call
 from compass.store import CompassStore, goal_key, hash_answer
 from compass.verify import (
@@ -64,7 +66,7 @@ You receive the task, the start URL, and a digest of opened pages. Reply with ex
   - Define `def solve(web, params=PARAMS):` that:
     1. Always reads live pages via `web.get(...)` / `web.get_many(...)` / `web.browser(...)` starting from the start URL or constructing the target URL cleanly from `params`. NEVER hardcode the current task's entity/rank/query inside `solve()`.
     2. Matches target labels/names case-insensitively and raises `ValueError("not found")` if the target row/item/element for `params` is missing (NEVER silently return a wrong item or fallback row).
-    3. When a page displays a primary/current/default value in its header or summary alongside a full history list that includes prerelease/alpha/beta/dev/rc/preview entries, read the primary/stable default value unless the task explicitly asks for prereleases/betas/alphas.
+    3. When a page displays a primary/current/default value in its header or summary alongside a full history list that includes prerelease/alpha/beta/dev/rc/preview entries, read the primary/stable default value unless the task explicitly asks for prereleases/betas/alphas. Write every condition the task states (stable, a platform, newest, oldest) into the code even when this item does not need it; the skill will run for items that do.
     4. Returns a dict `{"answer": <exact requested value>}` (or a dict with the exact JSON keys if the task explicitly asks for JSON keys). Follow any format instruction in the task verbatim (e.g., "Return only the version number", "YYYY-MM-DD", "owner/repo").
 - If the task asks to purchase, pay, book, post, delete, or submit something with side effects, reply only: `APPROVAL_REQUIRED: <why>`
 - If the live pages genuinely cannot answer the task, reply only: `CANNOT_ANSWER: <why>`
@@ -86,6 +88,7 @@ Rules:
 - select_keys: list subset of output_keys if the task asks for only some of the skill's keys (empty [] to keep all).
 - unwrap_key: set to a single key name ONLY if the skill returns a multi-key dict and the task asks for a single plain answer matching that key (else "").
 - A skill with has_params=false may ONLY replay an exact/reworded same target, NEVER a different sibling target.
+- open_urls: only when decision="cold", up to 3 full addresses most likely to SHOW the answer to the new task, best first, following the site's real address pattern ([] when replaying).
 - Keep reason under 10 words."""
 
 ROUTE_SCHEMA: dict[str, Any] = {
@@ -100,6 +103,7 @@ ROUTE_SCHEMA: dict[str, Any] = {
         "format_rules",
         "select_keys",
         "unwrap_key",
+        "open_urls",
         "reason",
     ],
     "properties": {
@@ -144,6 +148,7 @@ ROUTE_SCHEMA: dict[str, Any] = {
         },
         "select_keys": {"type": "array", "items": {"type": "string"}},
         "unwrap_key": {"type": "string"},
+        "open_urls": {"type": "array", "items": {"type": "string"}},
         "reason": {"type": "string"},
     },
 }
@@ -165,16 +170,31 @@ AUDIT_SCHEMA: dict[str, Any] = {
     },
 }
 
-LEARN_FALLBACK_SYSTEM = """You are compiling a reusable parameterised Python skill from a completed browser visit.
+LEARN_SYSTEM = SOLVER_SYSTEM.replace(
+    "You answer a web task by writing a reusable, parameterised Python skill that reads the answer fresh from live web pages.",
+    "A web task has just been answered. You write the reusable, parameterised Python skill that will read the same kind of answer fresh from the live pages next time, for other items too.",
+).replace(
+    "You receive the task, the start URL, and a digest of opened pages.",
+    "You receive the task, the answer found, and a digest of the opened pages. Running your skill with its default PARAMS must give that answer.",
+) + """
+The skill will be run for items you have not seen:
+- Put every condition the task states into the code (stable, not a prerelease or development build, a given platform, newest, oldest), even when this item happens not to need it.
+- Go straight to the page that shows the answer when its address can be built from `params`. Fewer pages is faster.
+- Find the value by its label or position in the page's structure, never by what this item's value looks like. Do not assume its length, wording or number of parts.
+- Raise ValueError rather than return something doubtful."""
 
-You receive the task, the start URL, the final answer found by the browser agent, and digests of the pages visited.
-Reply with ONE ```python block defining:
-- `# skill: <concise description>`
-- `# reading: <format note>`
-- `PARAMS = {...}` (variable target inputs only)
-- `PARAM_HINTS = {...}`
-- `def solve(web, params=PARAMS):` that navigates live from the start URL (or URL built from `params`), extracts the answer fresh from the live page (NEVER hardcoding the answer or target entity inside `solve`), raises `ValueError` if not found, and returns `{"answer": ...}` matching the browser agent's answer.
-If it cannot be cleanly parameterised without hardcoding, reply `CANNOT_ANSWER: not generalizable`."""
+
+_LEARNERS: set[threading.Thread] = set()
+
+
+def _join_learners() -> None:
+    for t in list(_LEARNERS):
+        t.join()
+
+
+# A script that ends right after its answer still saves what it learned. This has to run before Python shuts its thread
+# pools, which a plain atexit hook does not.
+getattr(threading, "_register_atexit", atexit.register)(_join_learners)
 
 
 @dataclass
@@ -873,6 +893,8 @@ class Compass:
         effort: str = "medium",
         route_effort: str = "low",
         audit_effort: str = "low",
+        quick_effort: str = "low",
+        learn_effort: str = "low",
         max_turns: int = 6,
         api_key: str | None = None,
         ledger: SpendLedger | None = None,
@@ -884,11 +906,14 @@ class Compass:
         self.effort = effort
         self.route_effort = route_effort
         self.audit_effort = audit_effort
+        self.quick_effort = quick_effort
+        self.learn_effort = learn_effort
         self.max_turns = max_turns
         self.api_key = api_key
         self.ledger = ledger if ledger is not None else default_ledger()
         self._complete = complete or self._default_complete
         self.headless = headless
+        self._learners: list[threading.Thread] = []
 
     def _default_complete(self, **kwargs: Any) -> dict[str, Any]:
         return responses_call(api_key=self.api_key, ledger=self.ledger, **kwargs)
@@ -1080,27 +1105,50 @@ class Compass:
         if fb_pages:
             fallback_pages.extend(fb_pages)
 
-        # 3. Cold single-solver (ONE solver + deterministic live verification + lightweight evidence auditor)
-        cold_res, opened_pages = self._cold_solve(
-            task_clean,
-            url_clean,
-            effective_goal,
-            key,
-            hint=hint,
-            extra_pages=fallback_pages,
-            commit_approved=commit_approved,
-            learn=learn,
-            deadline=deadline,
-            cache=cache,
-            meter=meter,
-            started=started,
-            notes=notes,
+        # 3. Read the answer off the live page now, and write the reusable skill in the background afterwards
+        quick = self._quick_answer(
+            task_clean, url_clean, effective_goal, extra_pages=fallback_pages, commit_approved=commit_approved,
+            deadline=deadline, cache=cache, meter=meter, notes=notes,
         )
-        if cold_res is not None:
-            self._record(site_host or (cold_res.metadata.get("primary_site") or ""), cold_res)
-            return cold_res
+        if quick.answer:
+            res = CompassResult(
+                status="verified",
+                answer=quick.answer,
+                source="live_read",
+                evidence=quick.evidence,
+                elapsed_s=time.monotonic() - started,
+                model_calls=meter.calls,
+                usd=meter.usd,
+                metadata=notes,
+            )
+            self._finish(
+                res, site_host, learn, task_clean, url_clean, effective_goal, key, pages=quick.pages,
+                urls=[e.url for e in quick.evidence], hint=hint, commit_approved=commit_approved, cache=cache, meter=meter,
+            )
+            return res
 
-        # 4. Automatic fallback to stock Browser Use (when Compass is unsure)
+        # 4. Questions that need working out rather than reading (or no fallback): one solver writes and runs the skill
+        if not fallback or quick.why in ("compute", "error"):
+            cold_res, _ = self._cold_solve(
+                task_clean,
+                url_clean,
+                effective_goal,
+                key,
+                hint=hint,
+                extra_pages=quick.pages or fallback_pages,
+                commit_approved=commit_approved,
+                learn=learn,
+                deadline=deadline,
+                cache=cache,
+                meter=meter,
+                started=started,
+                notes=notes,
+            )
+            if cold_res is not None:
+                self._record(site_host or (cold_res.metadata.get("primary_site") or ""), cold_res)
+                return cold_res
+
+        # 5. Automatic fallback to stock Browser Use (when Compass is unsure)
         if not fallback:
             res = CompassResult(
                 status="unsure",
@@ -1151,22 +1199,6 @@ class Compass:
             self._record(site_host, res)
             return res
 
-        # 5. Learn from successful Browser Use fallback run!
-        learned_skill_id: str | None = None
-        if learn and (deadline - time.monotonic()) > 12.0:
-            learned_skill_id = self._learn_from_fallback(
-                task_clean,
-                url_clean,
-                effective_goal,
-                key,
-                fb=fb,
-                commit_approved=commit_approved,
-                deadline=min(deadline, time.monotonic() + 30.0),
-                cache=cache,
-                meter=meter,
-                notes=notes,
-            )
-
         ev = []
         if fb.final_url:
             ev.append(
@@ -1183,17 +1215,87 @@ class Compass:
             status="fallback",
             answer=fb.answer,
             source="browser_use_fallback",
-            reused=False,
-            learned=bool(learned_skill_id),
-            skill_id=learned_skill_id,
             evidence=ev,
             elapsed_s=time.monotonic() - started,
             model_calls=meter.calls,
             usd=meter.usd,
             metadata=notes,
         )
-        self._record(site_host, res)
+        self._finish(
+            res, site_host, learn, task_clean, url_clean, effective_goal, key, pages=[],
+            urls=fb.visited_urls[-3:], hint=hint, commit_approved=commit_approved, cache=cache, meter=meter,
+        )
         return res
+
+    # ---- Step 3: Answer now, learn afterwards ------------------------------------------------------------------
+
+    def _quick_answer(
+        self,
+        task: str,
+        start_url: str,
+        effective_goal: str,
+        *,
+        extra_pages: list[Page],
+        commit_approved: bool,
+        deadline: float,
+        cache: dict,
+        meter: _Meter,
+        notes: dict[str, Any],
+    ) -> QuickAnswer:
+        if commit_approved or _EXPLICIT_JSON_RE.search(task):
+            return QuickAnswer(why="compute")
+        web = Web(effective_goal, deadline=deadline, cache=cache, read_only=True)
+
+        def ask(messages: list[dict[str, str]], effort: str, end: float) -> dict[str, Any]:
+            reply = self._call_llm(
+                meter, system=QUICK_SYSTEM, messages=messages, max_out=3000, effort=effort,
+                tag="compass_quick", deadline=end, json_schema=QUICK_SCHEMA, schema_name="quick_step",
+            )
+            return reply.get("json") or json.loads(reply.get("text") or "{}")
+
+        begun = time.monotonic()
+        try:
+            got = quick_answer(
+                ask, web, task, start_url, effective_goal, known_pages=extra_pages, first_urls=(notes.get("route") or {}).get("open_urls") or [],
+                effort=self.quick_effort, deadline=min(deadline, begun + 30.0),
+            )
+        except (BudgetExceeded, AuthenticationError):
+            raise
+        except Exception as exc:  # noqa: BLE001
+            notes["quick_error"] = f"{type(exc).__name__}: {exc}"[:200]
+            got = QuickAnswer(pages=list(web.opened), why="error")
+        notes["quick"] = {"s": round(time.monotonic() - begun, 2), "turns": got.turns, "model_s": got.model_s, "why": got.why, "opened": [p.url for p in got.pages][:8]}
+        threading.Thread(target=web.close, daemon=True).start()
+        return got
+
+    def _finish(self, res: CompassResult, site: str, learn: bool, task: str, start_url: str, goal: str, key: str, *, meter: _Meter, **kw: Any) -> None:
+        """Record the run. When learning, do it on a thread so the caller has the answer already; `res` is updated in place."""
+        if not learn:
+            self._record(site, res)
+            return
+
+        def work() -> None:
+            begun = time.monotonic()
+            try:
+                res.skill_id = self._learn(task, start_url, goal, key, answer=res.answer, deadline=begun + 60.0, meter=meter, notes=res.metadata, **kw)
+                res.learned = bool(res.skill_id)
+            except Exception as exc:  # noqa: BLE001 - the answer is already out; a failed lesson only costs the next visit
+                res.metadata["learn_error"] = f"{type(exc).__name__}: {exc}"[:200]
+            res.metadata["learn_s"] = round(time.monotonic() - begun, 2)
+            res.metadata["learn_usd"] = round(meter.usd - res.usd, 6)
+            res.model_calls, res.usd = meter.calls, meter.usd
+            self._record(site, res)
+
+        t = threading.Thread(target=work, name="compass-learn")
+        self._learners = [x for x in self._learners if x.is_alive()] + [t]
+        _LEARNERS.add(t)
+        t.start()
+
+    def wait_learning(self, timeout: float | None = None) -> None:
+        """Block until every skill being written in the background is saved (or has failed)."""
+        end = None if timeout is None else time.monotonic() + timeout
+        for t in list(self._learners):
+            t.join(None if end is None else max(0.0, end - time.monotonic()))
 
     # ---- Step 2: Site skill routing & replay -------------------------------------------------------------------
 
@@ -1351,6 +1453,7 @@ class Compass:
             "decision": (raw_decision or {}).get("decision") if isinstance(raw_decision, dict) else "error",
             "skill_id": skill["skill_id"] if skill else "",
             "reason": reason,
+            "open_urls": [str(u) for u in (raw_decision or {}).get("open_urls") or []][:3] if isinstance(raw_decision, dict) else [],
         }
         if skill is None:
             fb_pages = list(prefetch_web.opened) if prefetch_web is not None else []
@@ -1812,78 +1915,76 @@ class Compass:
         notes["cold_failure"] = "cold solver ran out of turns"
         return None, opened_all
 
-    # ---- Step 5: Learn a reusable skill from a successful Browser Use fallback run -----------------------------
+    # ---- Write the reusable skill for an answer already given --------------------------------------------------
 
-    def _learn_from_fallback(
+    def _learn(
         self,
         task: str,
         start_url: str,
         effective_goal: str,
         key: str,
         *,
-        fb: FallbackOutcome,
+        answer: Any,
+        pages: list[Page],
+        urls: list[str],
+        hint: str,
         commit_approved: bool,
         deadline: float,
         cache: dict,
         meter: _Meter,
         notes: dict[str, Any],
     ) -> str | None:
-        urls = list(dict.fromkeys(([start_url] if start_url else []) + fb.visited_urls[-3:]))
-        pages = self._first_look(effective_goal, urls, commit_approved, deadline, cache)
-        room = max(4000, 20000 // max(1, len(pages)))
+        if not pages:
+            pages = self._first_look(effective_goal, list(dict.fromkeys(([start_url] if start_url else []) + urls)), commit_approved, deadline, cache)
+        pages = sorted(_unique_pages(pages), key=lambda p: p.url not in urls)[:4]  # the page that held the answer first
+        room = max(4000, 24000 // max(1, len(pages)))
         prompt = (
             f"Task:\n{task}\n\n"
             f"Start URL: {start_url}\n"
-            f"Browser agent visited URLs: {json.dumps(fb.visited_urls[:6])}\n"
-            f"Browser agent final answer: {json.dumps(fb.answer, ensure_ascii=False)[:1000]}\n\n"
+            f"Pages that led to the answer: {json.dumps(urls[:6])}\n"
+            f"Answer found: {json.dumps(answer, ensure_ascii=False)[:1000]}\n\n"
             f"Live page digests:\n"
             + ("\n\n".join(digest(p, effective_goal, room) for p in pages) or "(none)")
+            + hint
         )
         messages = [{"role": "user", "content": prompt}]
-        for _ in range(2):
-            if deadline - time.monotonic() < 6.0:
+        for turn in range(1, 4):
+            if deadline - time.monotonic() < 8.0:
+                notes["learn_failure"] = "out of time"
                 return None
-            try:
-                reply = self._call_llm(
-                    meter,
-                    system=LEARN_FALLBACK_SYSTEM,
-                    messages=messages,
-                    max_out=4000,
-                    effort=self.route_effort,
-                    tag="compass_learn_fallback",
-                    deadline=deadline,
-                )
-            except (BudgetExceeded, AuthenticationError):
-                raise
-            except Exception:  # noqa: BLE001
-                return None
-
+            reply = self._call_llm(
+                meter, system=LEARN_SYSTEM, messages=messages, max_out=6000, effort=self.learn_effort, tag="compass_learn", deadline=deadline,
+            )
             text = str(reply.get("text") or "")
             block = re.search(r"```(?:python|py)?\s*\n(.*?)```", text, re.S)
             if not block:
+                notes["learn_failure"] = text[:200]
                 return None
             code = block.group(1)
             web = Web(effective_goal, commit_approved=commit_approved, deadline=deadline, cache=cache, read_only=False)
-            run = progrun.run(code, web, timeout_s=min(25.0, max(2.0, deadline - time.monotonic())))
+            run = progrun.run(code, web, timeout_s=min(30.0, max(2.0, deadline - time.monotonic())))
             threading.Thread(target=web.close, daemon=True).start()
             if run.needs_approval or web.refused:
+                notes["learn_failure"] = "needs approval"
                 return None
             if run.error or not run.has_value:
+                objection = f"{run.printed.strip()[:3000]}\nERROR {run.error or 'solve did not return a value'}"
+            else:
+                raw_answer = plain(run.value)
+                ok, why, _ = verify_live_answer(raw_answer, web.opened, code=code, task=effective_goal)
+                objection = "" if ok and _answers_roughly_match(raw_answer, answer) else f"solve returned {raw_answer!r}, which is not {answer!r} or could not be checked. {why}"
+                declared = _safe_literal_assign(ast.parse(code), ("PARAMS", "DEFAULT_PARAMS"))
+                if not objection and declared and not skill_uses_params(code, list(declared)):
+                    objection = "PARAMS is defined but solve() does not read every key from `params`."
+            if objection:
+                notes["learn_failure"] = objection[-200:]
                 messages += [
                     {"role": "assistant", "content": f"```python\n{code}```"},
-                    {"role": "user", "content": f"ERROR {run.error or 'solve did not return a value'}. Fix and try once more."},
+                    {"role": "user", "content": f"{objection}\nFix the skill and send the whole block again."},
                 ]
                 continue
 
-            raw_answer = plain(run.value)
-            ok, why, _ = verify_live_answer(raw_answer, web.opened, code=code, task=effective_goal)
-            if not ok or not _answers_roughly_match(raw_answer, fb.answer):
-                messages += [
-                    {"role": "assistant", "content": f"```python\n{code}```"},
-                    {"role": "user", "content": f"Synthesized answer {raw_answer!r} did not verify/match {fb.answer!r} ({why})."},
-                ]
-                continue
-
+            notes.pop("learn_failure", None)
             all_sites = sorted(
                 {registrable(urlsplit(p.url).hostname or "") for p in web.opened if p.url}
                 | ({registrable(urlsplit(start_url).hostname or "")} if start_url else set())
@@ -1901,7 +2002,8 @@ class Compass:
                 needs_browser=sorted({p.asked for p in live_pages if p.rendered and p.asked in entry_urls}),
                 sites=all_sites,
             )
-            notes["learned_from_fallback"] = skill["skill_id"]
+            notes["primary_site"] = skill["primary_site"]
+            notes["learn_turns"] = turn
             return skill["skill_id"]
         return None
 
@@ -1921,7 +2023,18 @@ class Compass:
         return self.store.stats()
 
     def close(self) -> None:
-        self.store.close()
+        """Close the store, once any skill still being written in the background is saved."""
+        if not any(t.is_alive() for t in self._learners):
+            self.store.close()
+            return
+
+        def later() -> None:
+            self.wait_learning()
+            self.store.close()
+
+        t = threading.Thread(target=later, name="compass-close")
+        _LEARNERS.add(t)
+        t.start()
 
 
 def start() -> None:

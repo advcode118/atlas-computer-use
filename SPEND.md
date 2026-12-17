@@ -9,8 +9,8 @@
 | Metric | Amount |
 |---|---:|
 | Cap | $100.000000 |
-| Spent to date | $13.828699 |
-| Remaining | $86.171301 |
+| Spent to date | $23.661465 |
+| Remaining | $76.338535 |
 
 ## Run Log
 
@@ -25,3 +25,6 @@
 | 2026-12-16 | `blind_v2` full paired benchmark (20 sites × 10 tasks × 2 reps = 800 rows, incl. conservative cancelled reserves) | `gpt-6.1-sol` | 1,490 | $4.204815 | $6.095202 | Compass `$0.892` vs BU `$3.142` (+ conservative cancelled reserves on `man.openbsd.org` outage); all 6 proof bars passed |
 | 2026-12-16 | Post-adversarial-review live sanity check (non-blind PyPI) | `gpt-6.1-sol` | 4 | $0.013630 | $6.108832 | Cold 13.98s, sibling **0.09s ($0)**, reworded 2.90s, exact 0.13s ($0); zero answers in SQLite |
 | 2026-12-16 | `blind_v3` full paired benchmark (20 sites × 10 tasks × 2 reps = 800 rows), plus a 3-question install check on PyPI | `gpt-6.1-sol` | 2,774 | $7.719867 | $13.828699 | Compass `$3.30` vs BU `$4.37` on 399 graded pairs; both 3x speed bars failed, the other 4 passed |
+| 2026-12-17 | `dev_v4` practice runs (v1.0.1, Browser Use, two smoke checks, v1.1.0) | `gpt-6.1-sol` | — | $3.313992 | $17.142691 | 150/150 right in each full run; practice only, not a claim |
+| 2026-12-17 | `blind_v4` full paired benchmark (20 sites × 10 tasks × 2 reps = 800 rows) | `gpt-6.1-sol` | 1,912 | $6.472479 | $23.615170 | Compass `$2.35` (incl. `$1.01` background learning) vs BU `$4.13`; all 6 bars passed |
+| 2026-12-17 | v1.1.0 install check: every Python example from the site, run from a clean install | `gpt-6.1-sol` | — | $0.046295 | $23.661465 | |

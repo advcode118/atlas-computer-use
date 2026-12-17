@@ -189,7 +189,7 @@ footer .in{display:grid;gap:64px}
 <div class="key" id="key">
 <div><span>Browser agent on its own</span><b id="t0">{{BU_MED}}s</b></div>
 <div><span>With a saved route</span><b id="t1">{{REUSE_MED}}s</b></div>
-<p>Typical (median) times in our <a href="#results">blind test</a>. Learning a new route takes {{LEARN_MED}}s.</p>
+<p>Typical (median) times in our <a href="#results">blind test</a>. With no route yet, Compass takes {{LEARN_MED}}s.</p>
 <button id="again" type="button">Run it again</button>
 </div>
 </div>
@@ -234,24 +234,24 @@ inputs  <mark>crate</mark>
 <div><div class="ridges" id="ridges">
 <div class="ridge"><div><b>{{REUSE_MED}}<i>s</i></b><p>Compass on a saved route<small>{{N_REUSE}} lookups</small></p></div><svg role="img" aria-label="{{PLOT_ALT}}"></svg></div>
 <div class="ridge"><div><b>{{BU_MED}}<i>s</i></b><p>Browser Use<small>{{N_ALL}} lookups</small></p></div><svg aria-hidden="true"></svg></div>
-<div class="ridge learn"><div><b>{{LEARN_MED}}<i>s</i></b><p>Compass learning a route<small>{{N_LEARN}} lookups</small></p></div><svg aria-hidden="true"></svg></div>
+<div class="ridge learn"><div><b>{{LEARN_MED}}<i>s</i></b><p>Compass with no route yet<small>{{N_LEARN}} lookups</small></p></div><svg aria-hidden="true"></svg></div>
 <div class="tip" id="tip"></div></div>
-<p class="cap">The big number is the typical (median) time. The hills show how many lookups took that long, and each tick under them is one lookup. A cross is a wrong answer.</p></div>
+<p class="cap">The big number is the typical (median) time. The hills show how many lookups took that long, and each tick under them is one lookup.</p></div>
 <table class="score"><caption class="sr">Compass and Browser Use compared</caption>
 <thead><tr><th scope="col"><span class="sr">Measure</span></th><th scope="col">Compass</th><th scope="col">Browser Use</th></tr></thead>
 <tbody>{{SCORE}}</tbody></table>
 <div class="facts">
 <div><h3>How we tested</h3><p>{{METHOD}}</p></div>
-<div><h3>What went wrong</h3><p>{{WRONG}}</p></div>
-<div><h3>An easier test looked better</h3><p>On an earlier set with one kind of question per site, Compass averaged 5.4 times faster after the first visit. On this harder set it was {{LATER_X}} times, short of the 3 we aimed for. Real use is messier, so judge it by this one.</p></div>
-<div><h3>What these numbers cover</h3><p>They measure the Python version, which uses an OpenAI model. In Claude Code, Cursor or Codex, speed depends on your agent's own model. <a href="{{REPO}}/tree/{{REF}}/benchmarks/blind_v3">See the tasks, the code and every result</a>.</p></div>
+<div><h3>Where it was slow</h3><p>{{WRONG}}</p></div>
+<div><h3>Earlier tests</h3><p>This is our fourth test of this kind. We stopped the first early when it went badly. The second passed, on easier questions. The third missed our target of 3 times faster after the first question on a site, at 1.4. We then changed Compass to answer first and save the route afterwards. On this set, all new websites, it was {{LATER_X}} times faster.</p></div>
+<div><h3>What these numbers cover</h3><p>They measure the Python version, which uses an OpenAI model. In Claude Code, Cursor or Codex, speed depends on your agent's own model. <a href="{{REPO}}/tree/{{REF}}/benchmarks/blind_v4">See the tasks, the code and every result</a>.</p></div>
 </div>
 </div></section>
 
 <section class="leave" id="limits"><div class="in">
 <h2>When to leave it off</h2>
 <div class="stop">
-<div><h3>You'll only ask once</h3><p>Learning a route is slower than just looking. Compass pays off when you come back to a site with similar questions.</p></div>
+<div><h3>You'll only ask once</h3><p>The first question on a site is no faster with Compass, and costs more. It pays off when you come back to a site with similar questions.</p></div>
 <div><h3>The site needs a login</h3><p>Compass opens a clean browser with none of your accounts, and it won't type passwords.</p></div>
 <div><h3>You want something done, not found</h3><p>It only looks things up. It's built to refuse checkouts, payments and bookings.</p></div>
 <div><h3>The site blocks bots</h3><p>If a site shows a "verify you're human" page, Compass can't read past it and doesn't try to.</p></div>
@@ -271,7 +271,7 @@ inputs  <mark>crate</mark>
 <div><p class="big">Runs on your computer, with no account and no tracking.</p></div>
 <div><h3>Install</h3><ul><li><a href="#claude-code">Claude Code</a></li><li><a href="#cursor">Cursor</a></li><li><a href="#codex">Codex</a></li><li><a href="#python">Python</a></li><li><a href="#install">All setups</a></li></ul></div>
 <div><h3>Learn</h3><ul><li><a href="#how">How it works</a></li><li><a href="#results">Results</a></li><li><a href="#limits">When to leave it off</a></li><li><a href="#questions">Questions</a></li></ul></div>
-<div><h3>Project</h3><ul><li><a href="{{REPO}}">Source code</a></li><li><a href="{{REPO}}/tree/{{REF}}/benchmarks/blind_v3">Test data</a></li><li><a href="{{REPO}}/issues">Report a problem</a></li></ul></div>
+<div><h3>Project</h3><ul><li><a href="{{REPO}}">Source code</a></li><li><a href="{{REPO}}/tree/{{REF}}/benchmarks/blind_v4">Test data</a></li><li><a href="{{REPO}}/issues">Report a problem</a></li></ul></div>
 </div>
 <div class="legal"><a class="mark" href="#main"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 2h28v28H2z" fill="#fff"/><path d="M30 2v28H2z" fill="#f26419"/></svg>Compass</a><span>Version {{VERSION}}</span></div>
 </div></footer>
@@ -358,7 +358,7 @@ let lw=0,lh=0;const heroSize=new ResizeObserver(()=>{const w=hero.clientWidth,h=
 const drawEnd=()=>drawMap($('#map2'),end,2600,1400);let ew=0,eh=0;const endSize=new ResizeObserver(()=>{const w=end.clientWidth,h=end.clientHeight;if(w===ew&&h===eh)return;ew=w;eh=h;drawEnd()});endSize.observe(end);
 
 /* lookup times as elevation profiles: a smoothed count, tinted by height like a relief map, one tick per lookup */
-const box=$('#ridges'),tip=$('#tip'),rows=$$('.ridge svg'),CAP=60;
+const box=$('#ridges'),tip=$('#tip'),rows=$$('.ridge svg'),CAP=DATA.max;
 function drawRidges(){rows.forEach((s,r)=>{const g=DATA.groups[r],last=r===2,W=s.clientWidth,H=s.clientHeight-(last?32:0);if(!W)return;s.textContent='';s.setAttribute('viewBox',`0 0 ${W} ${s.clientHeight}`);
   const add=(n,a,t)=>put(s,n,a,t),x=v=>4+(W-24)*Math.min(v,CAP)/CAP,base=H-18,top=20,step=W<460?20:10;
   for(let v=0;v<=CAP;v+=step){add('line',{x1:x(v),x2:x(v),y1:0,y2:H,stroke:'var(--hair)'});if(last)add('text',{x:x(v),y:H+22,'text-anchor':v?v===CAP?'end':'middle':'start'},v+(v?' s':''))}

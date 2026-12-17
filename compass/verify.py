@@ -397,6 +397,26 @@ def params_differ(a: dict[str, Any] | None, b: dict[str, Any] | None) -> bool:
     return hash_answer(a or {}) != hash_answer(b or {})
 
 
+def _answer_is_about(answer: Any, params: dict[str, Any], example: dict[str, Any], evidences: list[PageEvidence], pages: list[Page]) -> bool:
+    """True when the page ties the answer to every param that differs from the learned example.
+
+    Either each page the answer came from has them all in its final URL, or one table row or line shows them all beside
+    every part of the answer.
+    """
+    changed = [str(v).strip() for k, v in params.items() if v != example.get(k)]
+    if not changed or not evidences or any(len(v) < 2 for v in changed):
+        return False
+
+    def words(s: str) -> str:
+        return re.sub(r"[/?&=#+:]+", " ", fold(unquote(s))).strip()
+
+    if all(_token_bounded_in(words(v), words(e.url)) for v in changed for e in evidences):
+        return True
+    strings, numbers = _iter_scalars(answer)
+    need = [fold(v) for v in changed] + [fold(str(v)) for v in (*strings, *numbers)]
+    return any(all(_token_bounded_in(n, fold(line)) for n in need) for p in pages for line in (p.text or "").splitlines())
+
+
 def verify_live_answer(
     answer: Any,
     pages: list[Page],
@@ -501,10 +521,12 @@ def verify_live_answer(
 
         ex_params = skill.get("example_params") or {}
         if filled_params is not None and params_differ(filled_params, ex_params):
-            # 1. Salted fingerprint check against learned example (rejects ANY identical non-boolean sibling answer!)
+            # 1. Salted fingerprint check against learned example. Two items can share an answer (both MIT), so an identical
+            # one stands only when the page itself ties it to the new item (see _answer_is_about).
             ex_hash = skill.get("example_answer_hash") or ""
             salt = skill.get("answer_salt") or ""
-            if ex_hash and not isinstance(answer, bool) and hash_answer(answer, salt=salt) == ex_hash:
+            same = ex_hash and not isinstance(answer, bool) and hash_answer(answer, salt=salt) == ex_hash
+            if same and not _answer_is_about(answer, filled_params, ex_params, evidences, live_pages):
                 return False, "sibling replay returned identical answer fingerprint to learned example", evidences
 
             # 2. Contiguous target-entity presence check on live replayed pages (no scattered word-bag!)

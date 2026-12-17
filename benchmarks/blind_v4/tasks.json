@@ -1,0 +1,3202 @@
+[
+  {
+    "id": "v4_01_fedora_learn_1",
+    "site_id": "v4_01_fedora",
+    "site_host": "packages.fedoraproject.org",
+    "start_url": "https://packages.fedoraproject.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Fedora Packages (https://packages.fedoraproject.org/), what is the stable version of the package 'bash' in Fedora 44? Include the release part. Return only the version.",
+    "oracle": {
+      "site": "fedora",
+      "field": "version",
+      "key": "bash"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_01_fedora_learn_2",
+    "site_id": "v4_01_fedora",
+    "site_host": "packages.fedoraproject.org",
+    "start_url": "https://packages.fedoraproject.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Fedora Packages (https://packages.fedoraproject.org/), what is the stable version of the package 'nano' in Fedora 44? Include the release part. Return only the version.",
+    "oracle": {
+      "site": "fedora",
+      "field": "version",
+      "key": "nano"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_01_fedora_learn_3",
+    "site_id": "v4_01_fedora",
+    "site_host": "packages.fedoraproject.org",
+    "start_url": "https://packages.fedoraproject.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Fedora Packages (https://packages.fedoraproject.org/), what is the stable version of the package 'tmux' in Fedora 44? Include the release part. Return only the version.",
+    "oracle": {
+      "site": "fedora",
+      "field": "version",
+      "key": "tmux"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_01_fedora_learn_4",
+    "site_id": "v4_01_fedora",
+    "site_host": "packages.fedoraproject.org",
+    "start_url": "https://packages.fedoraproject.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Fedora Packages (https://packages.fedoraproject.org/), what license is listed for the package 'wget2'? Return only the license.",
+    "oracle": {
+      "site": "fedora",
+      "field": "license",
+      "key": "wget2"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_01_fedora_learn_5",
+    "site_id": "v4_01_fedora",
+    "site_host": "packages.fedoraproject.org",
+    "start_url": "https://packages.fedoraproject.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Fedora Packages (https://packages.fedoraproject.org/), what license is listed for the package 'nano'? Return only the license.",
+    "oracle": {
+      "site": "fedora",
+      "field": "license",
+      "key": "nano"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_01_fedora_sib_1",
+    "site_id": "v4_01_fedora",
+    "site_host": "packages.fedoraproject.org",
+    "start_url": "https://packages.fedoraproject.org/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "task": "Which bash build is stable in Fedora 44, according to packages.fedoraproject.org? Full version string only.",
+    "oracle": {
+      "site": "fedora",
+      "field": "version",
+      "key": "bash"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_01_fedora_sib_2",
+    "site_id": "v4_01_fedora",
+    "site_host": "packages.fedoraproject.org",
+    "start_url": "https://packages.fedoraproject.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On Fedora Packages (https://packages.fedoraproject.org/), what is the stable version of the package 'rsync' in Fedora 44? Include the release part. Return only the version.",
+    "oracle": {
+      "site": "fedora",
+      "field": "version",
+      "key": "rsync"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_01_fedora_sib_3",
+    "site_id": "v4_01_fedora",
+    "site_host": "packages.fedoraproject.org",
+    "start_url": "https://packages.fedoraproject.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On Fedora Packages (https://packages.fedoraproject.org/), what license is listed for the package 'jq'? Return only the license.",
+    "oracle": {
+      "site": "fedora",
+      "field": "license",
+      "key": "jq"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_01_fedora_sib_4",
+    "site_id": "v4_01_fedora",
+    "site_host": "packages.fedoraproject.org",
+    "start_url": "https://packages.fedoraproject.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "State the license packages.fedoraproject.org gives for htop, nothing more.",
+    "oracle": {
+      "site": "fedora",
+      "field": "license",
+      "key": "htop"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_01_fedora_sib_5",
+    "site_id": "v4_01_fedora",
+    "site_host": "packages.fedoraproject.org",
+    "start_url": "https://packages.fedoraproject.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Which zsh build is stable in Fedora 44, according to packages.fedoraproject.org? Full version string only.",
+    "oracle": {
+      "site": "fedora",
+      "field": "version",
+      "key": "zsh"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_02_scryfall_learn_1",
+    "site_id": "v4_02_scryfall",
+    "site_host": "scryfall.com",
+    "start_url": "https://scryfall.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Scryfall (https://scryfall.com/), who illustrated the Magic card Lightning Bolt from Limited Edition Alpha (LEA #161)? Return only the artist's name.",
+    "oracle": {
+      "site": "scryfall",
+      "field": "artist",
+      "key": "lea/161/lightning-bolt"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_02_scryfall_learn_2",
+    "site_id": "v4_02_scryfall",
+    "site_host": "scryfall.com",
+    "start_url": "https://scryfall.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Scryfall (https://scryfall.com/), who illustrated the Magic card Ancestral Recall from Limited Edition Alpha (LEA #47)? Return only the artist's name.",
+    "oracle": {
+      "site": "scryfall",
+      "field": "artist",
+      "key": "lea/47/ancestral-recall"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_02_scryfall_learn_3",
+    "site_id": "v4_02_scryfall",
+    "site_host": "scryfall.com",
+    "start_url": "https://scryfall.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Scryfall (https://scryfall.com/), who illustrated the Magic card Llanowar Elves from Limited Edition Alpha (LEA #210)? Return only the artist's name.",
+    "oracle": {
+      "site": "scryfall",
+      "field": "artist",
+      "key": "lea/210/llanowar-elves"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_02_scryfall_learn_4",
+    "site_id": "v4_02_scryfall",
+    "site_host": "scryfall.com",
+    "start_url": "https://scryfall.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Scryfall (https://scryfall.com/), what is the full type line of the Magic card Shivan Dragon from Limited Edition Alpha (LEA #174)? Return only the type line.",
+    "oracle": {
+      "site": "scryfall",
+      "field": "type",
+      "key": "lea/174/shivan-dragon"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_02_scryfall_learn_5",
+    "site_id": "v4_02_scryfall",
+    "site_host": "scryfall.com",
+    "start_url": "https://scryfall.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Scryfall (https://scryfall.com/), what is the full type line of the Magic card Serra Angel from Limited Edition Alpha (LEA #39)? Return only the type line.",
+    "oracle": {
+      "site": "scryfall",
+      "field": "type",
+      "key": "lea/39/serra-angel"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_02_scryfall_sib_1",
+    "site_id": "v4_02_scryfall",
+    "site_host": "scryfall.com",
+    "start_url": "https://scryfall.com/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "task": "Name the artist Scryfall credits for Lightning Bolt from Limited Edition Alpha (LEA #161). Name only.",
+    "oracle": {
+      "site": "scryfall",
+      "field": "artist",
+      "key": "lea/161/lightning-bolt"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_02_scryfall_sib_2",
+    "site_id": "v4_02_scryfall",
+    "site_host": "scryfall.com",
+    "start_url": "https://scryfall.com/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On Scryfall (https://scryfall.com/), who illustrated the Magic card Counterspell from Limited Edition Alpha (LEA #54)? Return only the artist's name.",
+    "oracle": {
+      "site": "scryfall",
+      "field": "artist",
+      "key": "lea/54/counterspell"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_02_scryfall_sib_3",
+    "site_id": "v4_02_scryfall",
+    "site_host": "scryfall.com",
+    "start_url": "https://scryfall.com/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On Scryfall (https://scryfall.com/), what is the full type line of the Magic card Black Lotus from Limited Edition Alpha (LEA #232)? Return only the type line.",
+    "oracle": {
+      "site": "scryfall",
+      "field": "type",
+      "key": "lea/232/black-lotus"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_02_scryfall_sib_4",
+    "site_id": "v4_02_scryfall",
+    "site_host": "scryfall.com",
+    "start_url": "https://scryfall.com/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Type line of Lightning Bolt from Limited Edition Alpha (LEA #161), as scryfall.com shows it? Type line only.",
+    "oracle": {
+      "site": "scryfall",
+      "field": "type",
+      "key": "lea/161/lightning-bolt"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_02_scryfall_sib_5",
+    "site_id": "v4_02_scryfall",
+    "site_host": "scryfall.com",
+    "start_url": "https://scryfall.com/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Name the artist Scryfall credits for Swords to Plowshares from Limited Edition Alpha (LEA #40). Name only.",
+    "oracle": {
+      "site": "scryfall",
+      "field": "artist",
+      "key": "lea/40/swords-to-plowshares"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_03_greasyfork_learn_1",
+    "site_id": "v4_03_greasyfork",
+    "site_host": "greasyfork.org",
+    "start_url": "https://greasyfork.org/en",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Greasy Fork (https://greasyfork.org/), what is the current version of the script with ID 1682? Return only the version.",
+    "oracle": {
+      "site": "greasyfork",
+      "field": "version",
+      "key": "1682"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_03_greasyfork_learn_2",
+    "site_id": "v4_03_greasyfork",
+    "site_host": "greasyfork.org",
+    "start_url": "https://greasyfork.org/en",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Greasy Fork (https://greasyfork.org/), what is the current version of the script with ID 23772? Return only the version.",
+    "oracle": {
+      "site": "greasyfork",
+      "field": "version",
+      "key": "23772"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_03_greasyfork_learn_3",
+    "site_id": "v4_03_greasyfork",
+    "site_host": "greasyfork.org",
+    "start_url": "https://greasyfork.org/en",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Greasy Fork (https://greasyfork.org/), what is the current version of the script with ID 438684? Return only the version.",
+    "oracle": {
+      "site": "greasyfork",
+      "field": "version",
+      "key": "438684"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_03_greasyfork_learn_4",
+    "site_id": "v4_03_greasyfork",
+    "site_host": "greasyfork.org",
+    "start_url": "https://greasyfork.org/en",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Greasy Fork (https://greasyfork.org/), what license is listed for the script with ID 438684? Return only the license as listed.",
+    "oracle": {
+      "site": "greasyfork",
+      "field": "license",
+      "key": "438684"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_03_greasyfork_learn_5",
+    "site_id": "v4_03_greasyfork",
+    "site_host": "greasyfork.org",
+    "start_url": "https://greasyfork.org/en",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Greasy Fork (https://greasyfork.org/), what license is listed for the script with ID 1682? Return only the license as listed.",
+    "oracle": {
+      "site": "greasyfork",
+      "field": "license",
+      "key": "1682"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_03_greasyfork_sib_1",
+    "site_id": "v4_03_greasyfork",
+    "site_host": "greasyfork.org",
+    "start_url": "https://greasyfork.org/en",
+    "phase": "sibling",
+    "kind": "reworded",
+    "task": "Script 1682 on greasyfork.org: which version is up now? Version only.",
+    "oracle": {
+      "site": "greasyfork",
+      "field": "version",
+      "key": "1682"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_03_greasyfork_sib_2",
+    "site_id": "v4_03_greasyfork",
+    "site_host": "greasyfork.org",
+    "start_url": "https://greasyfork.org/en",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On Greasy Fork (https://greasyfork.org/), what is the current version of the script with ID 4881? Return only the version.",
+    "oracle": {
+      "site": "greasyfork",
+      "field": "version",
+      "key": "4881"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_03_greasyfork_sib_3",
+    "site_id": "v4_03_greasyfork",
+    "site_host": "greasyfork.org",
+    "start_url": "https://greasyfork.org/en",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On Greasy Fork (https://greasyfork.org/), what license is listed for the script with ID 12179? Return only the license as listed.",
+    "oracle": {
+      "site": "greasyfork",
+      "field": "license",
+      "key": "12179"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_03_greasyfork_sib_4",
+    "site_id": "v4_03_greasyfork",
+    "site_host": "greasyfork.org",
+    "start_url": "https://greasyfork.org/en",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "greasyfork.org script 27520 is under which license? As listed, nothing else.",
+    "oracle": {
+      "site": "greasyfork",
+      "field": "license",
+      "key": "27520"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_03_greasyfork_sib_5",
+    "site_id": "v4_03_greasyfork",
+    "site_host": "greasyfork.org",
+    "start_url": "https://greasyfork.org/en",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Script 24204 on greasyfork.org: which version is up now? Version only.",
+    "oracle": {
+      "site": "greasyfork",
+      "field": "version",
+      "key": "24204"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_04_cve_learn_1",
+    "site_id": "v4_04_cve",
+    "site_host": "cve.org",
+    "start_url": "https://www.cve.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On CVE.org (https://www.cve.org/), on what date was the record CVE-2021-44228 published? Return only the date.",
+    "oracle": {
+      "site": "cve",
+      "field": "published",
+      "key": "CVE-2021-44228"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_04_cve_learn_2",
+    "site_id": "v4_04_cve",
+    "site_host": "cve.org",
+    "start_url": "https://www.cve.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On CVE.org (https://www.cve.org/), on what date was the record CVE-2014-0160 published? Return only the date.",
+    "oracle": {
+      "site": "cve",
+      "field": "published",
+      "key": "CVE-2014-0160"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_04_cve_learn_3",
+    "site_id": "v4_04_cve",
+    "site_host": "cve.org",
+    "start_url": "https://www.cve.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On CVE.org (https://www.cve.org/), on what date was the record CVE-2019-0708 published? Return only the date.",
+    "oracle": {
+      "site": "cve",
+      "field": "published",
+      "key": "CVE-2019-0708"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_04_cve_learn_4",
+    "site_id": "v4_04_cve",
+    "site_host": "cve.org",
+    "start_url": "https://www.cve.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On CVE.org (https://www.cve.org/), which organisation is the CNA for the record CVE-2021-34527? Return only the name.",
+    "oracle": {
+      "site": "cve",
+      "field": "cna",
+      "key": "CVE-2021-34527"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_04_cve_learn_5",
+    "site_id": "v4_04_cve",
+    "site_host": "cve.org",
+    "start_url": "https://www.cve.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On CVE.org (https://www.cve.org/), which organisation is the CNA for the record CVE-2021-44228? Return only the name.",
+    "oracle": {
+      "site": "cve",
+      "field": "cna",
+      "key": "CVE-2021-44228"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_04_cve_sib_1",
+    "site_id": "v4_04_cve",
+    "site_host": "cve.org",
+    "start_url": "https://www.cve.org/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "task": "When did cve.org publish CVE-2021-44228? Date only.",
+    "oracle": {
+      "site": "cve",
+      "field": "published",
+      "key": "CVE-2021-44228"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_04_cve_sib_2",
+    "site_id": "v4_04_cve",
+    "site_host": "cve.org",
+    "start_url": "https://www.cve.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On CVE.org (https://www.cve.org/), on what date was the record CVE-2017-5638 published? Return only the date.",
+    "oracle": {
+      "site": "cve",
+      "field": "published",
+      "key": "CVE-2017-5638"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_04_cve_sib_3",
+    "site_id": "v4_04_cve",
+    "site_host": "cve.org",
+    "start_url": "https://www.cve.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On CVE.org (https://www.cve.org/), which organisation is the CNA for the record CVE-2022-22965? Return only the name.",
+    "oracle": {
+      "site": "cve",
+      "field": "cna",
+      "key": "CVE-2022-22965"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_04_cve_sib_4",
+    "site_id": "v4_04_cve",
+    "site_host": "cve.org",
+    "start_url": "https://www.cve.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Name the CNA behind CVE-2014-0160 on cve.org. Name only.",
+    "oracle": {
+      "site": "cve",
+      "field": "cna",
+      "key": "CVE-2014-0160"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_04_cve_sib_5",
+    "site_id": "v4_04_cve",
+    "site_host": "cve.org",
+    "start_url": "https://www.cve.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "When did cve.org publish CVE-2018-7600? Date only.",
+    "oracle": {
+      "site": "cve",
+      "field": "published",
+      "key": "CVE-2018-7600"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_05_guix_learn_1",
+    "site_id": "v4_05_guix",
+    "site_host": "packages.guix.gnu.org",
+    "start_url": "https://packages.guix.gnu.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the GNU Guix package browser (https://packages.guix.gnu.org/), what version of the package 'emacs' is listed? Return only the version.",
+    "oracle": {
+      "site": "guix",
+      "field": "version",
+      "key": "emacs"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_05_guix_learn_2",
+    "site_id": "v4_05_guix",
+    "site_host": "packages.guix.gnu.org",
+    "start_url": "https://packages.guix.gnu.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the GNU Guix package browser (https://packages.guix.gnu.org/), what version of the package 'htop' is listed? Return only the version.",
+    "oracle": {
+      "site": "guix",
+      "field": "version",
+      "key": "htop"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_05_guix_learn_3",
+    "site_id": "v4_05_guix",
+    "site_host": "packages.guix.gnu.org",
+    "start_url": "https://packages.guix.gnu.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the GNU Guix package browser (https://packages.guix.gnu.org/), what version of the package 'nano' is listed? Return only the version.",
+    "oracle": {
+      "site": "guix",
+      "field": "version",
+      "key": "nano"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_05_guix_learn_4",
+    "site_id": "v4_05_guix",
+    "site_host": "packages.guix.gnu.org",
+    "start_url": "https://packages.guix.gnu.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the GNU Guix package browser (https://packages.guix.gnu.org/), what license is listed for the package 'wget'? Return only the license.",
+    "oracle": {
+      "site": "guix",
+      "field": "license",
+      "key": "wget"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_05_guix_learn_5",
+    "site_id": "v4_05_guix",
+    "site_host": "packages.guix.gnu.org",
+    "start_url": "https://packages.guix.gnu.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the GNU Guix package browser (https://packages.guix.gnu.org/), what license is listed for the package 'tmux'? Return only the license.",
+    "oracle": {
+      "site": "guix",
+      "field": "license",
+      "key": "tmux"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_05_guix_sib_1",
+    "site_id": "v4_05_guix",
+    "site_host": "packages.guix.gnu.org",
+    "start_url": "https://packages.guix.gnu.org/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "task": "packages.guix.gnu.org has emacs at which version? Version only.",
+    "oracle": {
+      "site": "guix",
+      "field": "version",
+      "key": "emacs"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_05_guix_sib_2",
+    "site_id": "v4_05_guix",
+    "site_host": "packages.guix.gnu.org",
+    "start_url": "https://packages.guix.gnu.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On the GNU Guix package browser (https://packages.guix.gnu.org/), what version of the package 'tmux' is listed? Return only the version.",
+    "oracle": {
+      "site": "guix",
+      "field": "version",
+      "key": "tmux"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_05_guix_sib_3",
+    "site_id": "v4_05_guix",
+    "site_host": "packages.guix.gnu.org",
+    "start_url": "https://packages.guix.gnu.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On the GNU Guix package browser (https://packages.guix.gnu.org/), what license is listed for the package 'ripgrep'? Return only the license.",
+    "oracle": {
+      "site": "guix",
+      "field": "license",
+      "key": "ripgrep"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_05_guix_sib_4",
+    "site_id": "v4_05_guix",
+    "site_host": "packages.guix.gnu.org",
+    "start_url": "https://packages.guix.gnu.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Tell me just the license packages.guix.gnu.org lists for htop.",
+    "oracle": {
+      "site": "guix",
+      "field": "license",
+      "key": "htop"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_05_guix_sib_5",
+    "site_id": "v4_05_guix",
+    "site_host": "packages.guix.gnu.org",
+    "start_url": "https://packages.guix.gnu.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "packages.guix.gnu.org has jq at which version? Version only.",
+    "oracle": {
+      "site": "guix",
+      "field": "version",
+      "key": "jq"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_06_rba_learn_1",
+    "site_id": "v4_06_rba",
+    "site_host": "rba.gov.au",
+    "start_url": "https://www.rba.gov.au/statistics/frequency/exchange-rates.html",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the Reserve Bank of Australia exchange rates page, what is the most recent rate shown for the United States dollar (units per Australian dollar)? Return only the number.",
+    "oracle": {
+      "site": "rba",
+      "field": "latest",
+      "key": "United States dollar"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_06_rba_learn_2",
+    "site_id": "v4_06_rba",
+    "site_host": "rba.gov.au",
+    "start_url": "https://www.rba.gov.au/statistics/frequency/exchange-rates.html",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the Reserve Bank of Australia exchange rates page, what is the most recent rate shown for the Japanese yen (units per Australian dollar)? Return only the number.",
+    "oracle": {
+      "site": "rba",
+      "field": "latest",
+      "key": "Japanese yen"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_06_rba_learn_3",
+    "site_id": "v4_06_rba",
+    "site_host": "rba.gov.au",
+    "start_url": "https://www.rba.gov.au/statistics/frequency/exchange-rates.html",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the Reserve Bank of Australia exchange rates page, what is the most recent rate shown for the European euro (units per Australian dollar)? Return only the number.",
+    "oracle": {
+      "site": "rba",
+      "field": "latest",
+      "key": "European euro"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_06_rba_learn_4",
+    "site_id": "v4_06_rba",
+    "site_host": "rba.gov.au",
+    "start_url": "https://www.rba.gov.au/statistics/frequency/exchange-rates.html",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the Reserve Bank of Australia exchange rates page, what rate is shown for the New Zealand dollar in the earliest date column of the table? Return only the number.",
+    "oracle": {
+      "site": "rba",
+      "field": "oldest",
+      "key": "New Zealand dollar"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_06_rba_learn_5",
+    "site_id": "v4_06_rba",
+    "site_host": "rba.gov.au",
+    "start_url": "https://www.rba.gov.au/statistics/frequency/exchange-rates.html",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the Reserve Bank of Australia exchange rates page, what rate is shown for the Thai baht in the earliest date column of the table? Return only the number.",
+    "oracle": {
+      "site": "rba",
+      "field": "oldest",
+      "key": "Thai baht"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_06_rba_sib_1",
+    "site_id": "v4_06_rba",
+    "site_host": "rba.gov.au",
+    "start_url": "https://www.rba.gov.au/statistics/frequency/exchange-rates.html",
+    "phase": "sibling",
+    "kind": "reworded",
+    "task": "RBA exchange rates table: newest listed value for the United States dollar? Number only.",
+    "oracle": {
+      "site": "rba",
+      "field": "latest",
+      "key": "United States dollar"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_06_rba_sib_2",
+    "site_id": "v4_06_rba",
+    "site_host": "rba.gov.au",
+    "start_url": "https://www.rba.gov.au/statistics/frequency/exchange-rates.html",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On the Reserve Bank of Australia exchange rates page, what is the most recent rate shown for the Swiss franc (units per Australian dollar)? Return only the number.",
+    "oracle": {
+      "site": "rba",
+      "field": "latest",
+      "key": "Swiss franc"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_06_rba_sib_3",
+    "site_id": "v4_06_rba",
+    "site_host": "rba.gov.au",
+    "start_url": "https://www.rba.gov.au/statistics/frequency/exchange-rates.html",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On the Reserve Bank of Australia exchange rates page, what rate is shown for the Singapore dollar in the earliest date column of the table? Return only the number.",
+    "oracle": {
+      "site": "rba",
+      "field": "oldest",
+      "key": "Singapore dollar"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_06_rba_sib_4",
+    "site_id": "v4_06_rba",
+    "site_host": "rba.gov.au",
+    "start_url": "https://www.rba.gov.au/statistics/frequency/exchange-rates.html",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "In the RBA exchange rates table, what did the South Korean won stand at on the first date listed? Number only.",
+    "oracle": {
+      "site": "rba",
+      "field": "oldest",
+      "key": "South Korean won"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_06_rba_sib_5",
+    "site_id": "v4_06_rba",
+    "site_host": "rba.gov.au",
+    "start_url": "https://www.rba.gov.au/statistics/frequency/exchange-rates.html",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "RBA exchange rates table: newest listed value for the Indian rupee? Number only.",
+    "oracle": {
+      "site": "rba",
+      "field": "latest",
+      "key": "Indian rupee"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_07_snapcraft_learn_1",
+    "site_id": "v4_07_snapcraft",
+    "site_host": "snapcraft.io",
+    "start_url": "https://snapcraft.io/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Snapcraft (https://snapcraft.io/), what version of the snap 'firefox' is in the latest/stable channel for amd64? Return only the version.",
+    "oracle": {
+      "site": "snapcraft",
+      "field": "version",
+      "key": "firefox"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_07_snapcraft_learn_2",
+    "site_id": "v4_07_snapcraft",
+    "site_host": "snapcraft.io",
+    "start_url": "https://snapcraft.io/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Snapcraft (https://snapcraft.io/), what version of the snap 'vlc' is in the latest/stable channel for amd64? Return only the version.",
+    "oracle": {
+      "site": "snapcraft",
+      "field": "version",
+      "key": "vlc"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_07_snapcraft_learn_3",
+    "site_id": "v4_07_snapcraft",
+    "site_host": "snapcraft.io",
+    "start_url": "https://snapcraft.io/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Snapcraft (https://snapcraft.io/), what version of the snap 'blender' is in the latest/stable channel for amd64? Return only the version.",
+    "oracle": {
+      "site": "snapcraft",
+      "field": "version",
+      "key": "blender"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_07_snapcraft_learn_4",
+    "site_id": "v4_07_snapcraft",
+    "site_host": "snapcraft.io",
+    "start_url": "https://snapcraft.io/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Snapcraft (https://snapcraft.io/), what license is shown for the snap 'firefox'? Return only the license.",
+    "oracle": {
+      "site": "snapcraft",
+      "field": "license",
+      "key": "firefox"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_07_snapcraft_learn_5",
+    "site_id": "v4_07_snapcraft",
+    "site_host": "snapcraft.io",
+    "start_url": "https://snapcraft.io/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Snapcraft (https://snapcraft.io/), what license is shown for the snap 'gimp'? Return only the license.",
+    "oracle": {
+      "site": "snapcraft",
+      "field": "license",
+      "key": "gimp"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_07_snapcraft_sib_1",
+    "site_id": "v4_07_snapcraft",
+    "site_host": "snapcraft.io",
+    "start_url": "https://snapcraft.io/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "task": "Which version of firefox does snapcraft.io serve from latest/stable (amd64)? Version only.",
+    "oracle": {
+      "site": "snapcraft",
+      "field": "version",
+      "key": "firefox"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_07_snapcraft_sib_2",
+    "site_id": "v4_07_snapcraft",
+    "site_host": "snapcraft.io",
+    "start_url": "https://snapcraft.io/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On Snapcraft (https://snapcraft.io/), what version of the snap 'gimp' is in the latest/stable channel for amd64? Return only the version.",
+    "oracle": {
+      "site": "snapcraft",
+      "field": "version",
+      "key": "gimp"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_07_snapcraft_sib_3",
+    "site_id": "v4_07_snapcraft",
+    "site_host": "snapcraft.io",
+    "start_url": "https://snapcraft.io/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On Snapcraft (https://snapcraft.io/), what license is shown for the snap 'juju'? Return only the license.",
+    "oracle": {
+      "site": "snapcraft",
+      "field": "license",
+      "key": "juju"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_07_snapcraft_sib_4",
+    "site_id": "v4_07_snapcraft",
+    "site_host": "snapcraft.io",
+    "start_url": "https://snapcraft.io/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "snapcraft.io lists lxd under what license? License only.",
+    "oracle": {
+      "site": "snapcraft",
+      "field": "license",
+      "key": "lxd"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_07_snapcraft_sib_5",
+    "site_id": "v4_07_snapcraft",
+    "site_host": "snapcraft.io",
+    "start_url": "https://snapcraft.io/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Which version of thunderbird does snapcraft.io serve from latest/stable (amd64)? Version only.",
+    "oracle": {
+      "site": "snapcraft",
+      "field": "version",
+      "key": "thunderbird"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_08_elpa_learn_1",
+    "site_id": "v4_08_elpa",
+    "site_host": "elpa.gnu.org",
+    "start_url": "https://elpa.gnu.org/packages/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On GNU ELPA (https://elpa.gnu.org/packages/), what is the latest version of the package 'org'? Return only the version.",
+    "oracle": {
+      "site": "elpa",
+      "field": "version",
+      "key": "org"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_08_elpa_learn_2",
+    "site_id": "v4_08_elpa",
+    "site_host": "elpa.gnu.org",
+    "start_url": "https://elpa.gnu.org/packages/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On GNU ELPA (https://elpa.gnu.org/packages/), what is the latest version of the package 'vertico'? Return only the version.",
+    "oracle": {
+      "site": "elpa",
+      "field": "version",
+      "key": "vertico"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_08_elpa_learn_3",
+    "site_id": "v4_08_elpa",
+    "site_host": "elpa.gnu.org",
+    "start_url": "https://elpa.gnu.org/packages/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On GNU ELPA (https://elpa.gnu.org/packages/), what is the latest version of the package 'consult'? Return only the version.",
+    "oracle": {
+      "site": "elpa",
+      "field": "version",
+      "key": "consult"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_08_elpa_learn_4",
+    "site_id": "v4_08_elpa",
+    "site_host": "elpa.gnu.org",
+    "start_url": "https://elpa.gnu.org/packages/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On GNU ELPA (https://elpa.gnu.org/packages/), on what date was the latest version of the package 'eglot' released? Return only the date.",
+    "oracle": {
+      "site": "elpa",
+      "field": "released",
+      "key": "eglot"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_08_elpa_learn_5",
+    "site_id": "v4_08_elpa",
+    "site_host": "elpa.gnu.org",
+    "start_url": "https://elpa.gnu.org/packages/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On GNU ELPA (https://elpa.gnu.org/packages/), on what date was the latest version of the package 'cape' released? Return only the date.",
+    "oracle": {
+      "site": "elpa",
+      "field": "released",
+      "key": "cape"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_08_elpa_sib_1",
+    "site_id": "v4_08_elpa",
+    "site_host": "elpa.gnu.org",
+    "start_url": "https://elpa.gnu.org/packages/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "task": "Latest org on GNU ELPA (elpa.gnu.org)? Version only.",
+    "oracle": {
+      "site": "elpa",
+      "field": "version",
+      "key": "org"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_08_elpa_sib_2",
+    "site_id": "v4_08_elpa",
+    "site_host": "elpa.gnu.org",
+    "start_url": "https://elpa.gnu.org/packages/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On GNU ELPA (https://elpa.gnu.org/packages/), what is the latest version of the package 'marginalia'? Return only the version.",
+    "oracle": {
+      "site": "elpa",
+      "field": "version",
+      "key": "marginalia"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_08_elpa_sib_3",
+    "site_id": "v4_08_elpa",
+    "site_host": "elpa.gnu.org",
+    "start_url": "https://elpa.gnu.org/packages/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On GNU ELPA (https://elpa.gnu.org/packages/), on what date was the latest version of the package 'ef-themes' released? Return only the date.",
+    "oracle": {
+      "site": "elpa",
+      "field": "released",
+      "key": "ef-themes"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_08_elpa_sib_4",
+    "site_id": "v4_08_elpa",
+    "site_host": "elpa.gnu.org",
+    "start_url": "https://elpa.gnu.org/packages/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "When did denote's newest release land on elpa.gnu.org? Date only.",
+    "oracle": {
+      "site": "elpa",
+      "field": "released",
+      "key": "denote"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_08_elpa_sib_5",
+    "site_id": "v4_08_elpa",
+    "site_host": "elpa.gnu.org",
+    "start_url": "https://elpa.gnu.org/packages/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Latest corfu on GNU ELPA (elpa.gnu.org)? Version only.",
+    "oracle": {
+      "site": "elpa",
+      "field": "version",
+      "key": "corfu"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_09_bioconductor_learn_1",
+    "site_id": "v4_09_bioconductor",
+    "site_host": "bioconductor.org",
+    "start_url": "https://bioconductor.org/packages/release/bioc/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Bioconductor (https://bioconductor.org/), what is the version of the package 'DESeq2' in the current release? Return only the version.",
+    "oracle": {
+      "site": "bioconductor",
+      "field": "version",
+      "key": "DESeq2"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_09_bioconductor_learn_2",
+    "site_id": "v4_09_bioconductor",
+    "site_host": "bioconductor.org",
+    "start_url": "https://bioconductor.org/packages/release/bioc/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Bioconductor (https://bioconductor.org/), what is the version of the package 'limma' in the current release? Return only the version.",
+    "oracle": {
+      "site": "bioconductor",
+      "field": "version",
+      "key": "limma"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_09_bioconductor_learn_3",
+    "site_id": "v4_09_bioconductor",
+    "site_host": "bioconductor.org",
+    "start_url": "https://bioconductor.org/packages/release/bioc/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Bioconductor (https://bioconductor.org/), what is the version of the package 'edgeR' in the current release? Return only the version.",
+    "oracle": {
+      "site": "bioconductor",
+      "field": "version",
+      "key": "edgeR"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_09_bioconductor_learn_4",
+    "site_id": "v4_09_bioconductor",
+    "site_host": "bioconductor.org",
+    "start_url": "https://bioconductor.org/packages/release/bioc/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Bioconductor (https://bioconductor.org/), what license is listed for the package 'ggtree' in the current release? Return only the license.",
+    "oracle": {
+      "site": "bioconductor",
+      "field": "license",
+      "key": "ggtree"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_09_bioconductor_learn_5",
+    "site_id": "v4_09_bioconductor",
+    "site_host": "bioconductor.org",
+    "start_url": "https://bioconductor.org/packages/release/bioc/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Bioconductor (https://bioconductor.org/), what license is listed for the package 'IRanges' in the current release? Return only the license.",
+    "oracle": {
+      "site": "bioconductor",
+      "field": "license",
+      "key": "IRanges"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_09_bioconductor_sib_1",
+    "site_id": "v4_09_bioconductor",
+    "site_host": "bioconductor.org",
+    "start_url": "https://bioconductor.org/packages/release/bioc/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "task": "Bioconductor's current release ships which version of DESeq2? Version only.",
+    "oracle": {
+      "site": "bioconductor",
+      "field": "version",
+      "key": "DESeq2"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_09_bioconductor_sib_2",
+    "site_id": "v4_09_bioconductor",
+    "site_host": "bioconductor.org",
+    "start_url": "https://bioconductor.org/packages/release/bioc/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On Bioconductor (https://bioconductor.org/), what is the version of the package 'GenomicRanges' in the current release? Return only the version.",
+    "oracle": {
+      "site": "bioconductor",
+      "field": "version",
+      "key": "GenomicRanges"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_09_bioconductor_sib_3",
+    "site_id": "v4_09_bioconductor",
+    "site_host": "bioconductor.org",
+    "start_url": "https://bioconductor.org/packages/release/bioc/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On Bioconductor (https://bioconductor.org/), what license is listed for the package 'clusterProfiler' in the current release? Return only the license.",
+    "oracle": {
+      "site": "bioconductor",
+      "field": "license",
+      "key": "clusterProfiler"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_09_bioconductor_sib_4",
+    "site_id": "v4_09_bioconductor",
+    "site_host": "bioconductor.org",
+    "start_url": "https://bioconductor.org/packages/release/bioc/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Give the license shown for Biostrings on bioconductor.org (release), nothing else.",
+    "oracle": {
+      "site": "bioconductor",
+      "field": "license",
+      "key": "Biostrings"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_09_bioconductor_sib_5",
+    "site_id": "v4_09_bioconductor",
+    "site_host": "bioconductor.org",
+    "start_url": "https://bioconductor.org/packages/release/bioc/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Bioconductor's current release ships which version of Biobase? Version only.",
+    "oracle": {
+      "site": "bioconductor",
+      "field": "version",
+      "key": "Biobase"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_10_chocolatey_learn_1",
+    "site_id": "v4_10_chocolatey",
+    "site_host": "community.chocolatey.org",
+    "start_url": "https://community.chocolatey.org/packages",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the Chocolatey Community Repository (https://community.chocolatey.org/), what is the current version of the package 'git'? Return only the version.",
+    "oracle": {
+      "site": "chocolatey",
+      "field": "version",
+      "key": "git"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_10_chocolatey_learn_2",
+    "site_id": "v4_10_chocolatey",
+    "site_host": "community.chocolatey.org",
+    "start_url": "https://community.chocolatey.org/packages",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the Chocolatey Community Repository (https://community.chocolatey.org/), what is the current version of the package '7zip'? Return only the version.",
+    "oracle": {
+      "site": "chocolatey",
+      "field": "version",
+      "key": "7zip"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_10_chocolatey_learn_3",
+    "site_id": "v4_10_chocolatey",
+    "site_host": "community.chocolatey.org",
+    "start_url": "https://community.chocolatey.org/packages",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the Chocolatey Community Repository (https://community.chocolatey.org/), what is the current version of the package 'vlc'? Return only the version.",
+    "oracle": {
+      "site": "chocolatey",
+      "field": "version",
+      "key": "vlc"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_10_chocolatey_learn_4",
+    "site_id": "v4_10_chocolatey",
+    "site_host": "community.chocolatey.org",
+    "start_url": "https://community.chocolatey.org/packages",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the Chocolatey Community Repository (https://community.chocolatey.org/), who is listed as the Software Author of the package 'git'? Return only the author.",
+    "oracle": {
+      "site": "chocolatey",
+      "field": "author",
+      "key": "git"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_10_chocolatey_learn_5",
+    "site_id": "v4_10_chocolatey",
+    "site_host": "community.chocolatey.org",
+    "start_url": "https://community.chocolatey.org/packages",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the Chocolatey Community Repository (https://community.chocolatey.org/), who is listed as the Software Author of the package '7zip'? Return only the author.",
+    "oracle": {
+      "site": "chocolatey",
+      "field": "author",
+      "key": "7zip"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_10_chocolatey_sib_1",
+    "site_id": "v4_10_chocolatey",
+    "site_host": "community.chocolatey.org",
+    "start_url": "https://community.chocolatey.org/packages",
+    "phase": "sibling",
+    "kind": "reworded",
+    "task": "Current git package version at community.chocolatey.org? Version only.",
+    "oracle": {
+      "site": "chocolatey",
+      "field": "version",
+      "key": "git"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_10_chocolatey_sib_2",
+    "site_id": "v4_10_chocolatey",
+    "site_host": "community.chocolatey.org",
+    "start_url": "https://community.chocolatey.org/packages",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On the Chocolatey Community Repository (https://community.chocolatey.org/), what is the current version of the package 'putty'? Return only the version.",
+    "oracle": {
+      "site": "chocolatey",
+      "field": "version",
+      "key": "putty"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_10_chocolatey_sib_3",
+    "site_id": "v4_10_chocolatey",
+    "site_host": "community.chocolatey.org",
+    "start_url": "https://community.chocolatey.org/packages",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On the Chocolatey Community Repository (https://community.chocolatey.org/), who is listed as the Software Author of the package 'putty'? Return only the author.",
+    "oracle": {
+      "site": "chocolatey",
+      "field": "author",
+      "key": "putty"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_10_chocolatey_sib_4",
+    "site_id": "v4_10_chocolatey",
+    "site_host": "community.chocolatey.org",
+    "start_url": "https://community.chocolatey.org/packages",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Who does community.chocolatey.org name as software author for winscp? Author only.",
+    "oracle": {
+      "site": "chocolatey",
+      "field": "author",
+      "key": "winscp"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_10_chocolatey_sib_5",
+    "site_id": "v4_10_chocolatey",
+    "site_host": "community.chocolatey.org",
+    "start_url": "https://community.chocolatey.org/packages",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Current winscp package version at community.chocolatey.org? Version only.",
+    "oracle": {
+      "site": "chocolatey",
+      "field": "version",
+      "key": "winscp"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_11_genenames_learn_1",
+    "site_id": "v4_11_genenames",
+    "site_host": "genenames.org",
+    "start_url": "https://www.genenames.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the HGNC site (https://www.genenames.org/), what is the chromosomal location of the human gene BRCA1 (HGNC:1100)? Return only the location.",
+    "oracle": {
+      "site": "genenames",
+      "field": "location",
+      "key": "HGNC:1100"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_11_genenames_learn_2",
+    "site_id": "v4_11_genenames",
+    "site_host": "genenames.org",
+    "start_url": "https://www.genenames.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the HGNC site (https://www.genenames.org/), what is the chromosomal location of the human gene TP53 (HGNC:11998)? Return only the location.",
+    "oracle": {
+      "site": "genenames",
+      "field": "location",
+      "key": "HGNC:11998"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_11_genenames_learn_3",
+    "site_id": "v4_11_genenames",
+    "site_host": "genenames.org",
+    "start_url": "https://www.genenames.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the HGNC site (https://www.genenames.org/), what is the chromosomal location of the human gene EGFR (HGNC:3236)? Return only the location.",
+    "oracle": {
+      "site": "genenames",
+      "field": "location",
+      "key": "HGNC:3236"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_11_genenames_learn_4",
+    "site_id": "v4_11_genenames",
+    "site_host": "genenames.org",
+    "start_url": "https://www.genenames.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the HGNC site (https://www.genenames.org/), what is the approved name of the human gene CFTR (HGNC:1884)? Return only the name.",
+    "oracle": {
+      "site": "genenames",
+      "field": "name",
+      "key": "HGNC:1884"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_11_genenames_learn_5",
+    "site_id": "v4_11_genenames",
+    "site_host": "genenames.org",
+    "start_url": "https://www.genenames.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the HGNC site (https://www.genenames.org/), what is the approved name of the human gene APOE (HGNC:613)? Return only the name.",
+    "oracle": {
+      "site": "genenames",
+      "field": "name",
+      "key": "HGNC:613"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_11_genenames_sib_1",
+    "site_id": "v4_11_genenames",
+    "site_host": "genenames.org",
+    "start_url": "https://www.genenames.org/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "task": "Where on the chromosomes does genenames.org place BRCA1 (HGNC:1100)? Cytogenetic location only.",
+    "oracle": {
+      "site": "genenames",
+      "field": "location",
+      "key": "HGNC:1100"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_11_genenames_sib_2",
+    "site_id": "v4_11_genenames",
+    "site_host": "genenames.org",
+    "start_url": "https://www.genenames.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On the HGNC site (https://www.genenames.org/), what is the chromosomal location of the human gene MYC (HGNC:7553)? Return only the location.",
+    "oracle": {
+      "site": "genenames",
+      "field": "location",
+      "key": "HGNC:7553"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_11_genenames_sib_3",
+    "site_id": "v4_11_genenames",
+    "site_host": "genenames.org",
+    "start_url": "https://www.genenames.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On the HGNC site (https://www.genenames.org/), what is the approved name of the human gene INS (HGNC:6081)? Return only the name.",
+    "oracle": {
+      "site": "genenames",
+      "field": "name",
+      "key": "HGNC:6081"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_11_genenames_sib_4",
+    "site_id": "v4_11_genenames",
+    "site_host": "genenames.org",
+    "start_url": "https://www.genenames.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "What full approved name does genenames.org give HTT (HGNC:4851)? Name only.",
+    "oracle": {
+      "site": "genenames",
+      "field": "name",
+      "key": "HGNC:4851"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_11_genenames_sib_5",
+    "site_id": "v4_11_genenames",
+    "site_host": "genenames.org",
+    "start_url": "https://www.genenames.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Where on the chromosomes does genenames.org place KRAS (HGNC:6407)? Cytogenetic location only.",
+    "oracle": {
+      "site": "genenames",
+      "field": "location",
+      "key": "HGNC:6407"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_12_dlang_learn_1",
+    "site_id": "v4_12_dlang",
+    "site_host": "code.dlang.org",
+    "start_url": "https://code.dlang.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the D package registry (https://code.dlang.org/), what is the latest version of the package 'vibe-d'? Return only the version.",
+    "oracle": {
+      "site": "dlang",
+      "field": "version",
+      "key": "vibe-d"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_12_dlang_learn_2",
+    "site_id": "v4_12_dlang",
+    "site_host": "code.dlang.org",
+    "start_url": "https://code.dlang.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the D package registry (https://code.dlang.org/), what is the latest version of the package 'mir-algorithm'? Return only the version.",
+    "oracle": {
+      "site": "dlang",
+      "field": "version",
+      "key": "mir-algorithm"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_12_dlang_learn_3",
+    "site_id": "v4_12_dlang",
+    "site_host": "code.dlang.org",
+    "start_url": "https://code.dlang.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the D package registry (https://code.dlang.org/), what is the latest version of the package 'dpp'? Return only the version.",
+    "oracle": {
+      "site": "dlang",
+      "field": "version",
+      "key": "dpp"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_12_dlang_learn_4",
+    "site_id": "v4_12_dlang",
+    "site_host": "code.dlang.org",
+    "start_url": "https://code.dlang.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the D package registry (https://code.dlang.org/), what license is listed for the package 'vibe-d'? Return only the license.",
+    "oracle": {
+      "site": "dlang",
+      "field": "license",
+      "key": "vibe-d"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_12_dlang_learn_5",
+    "site_id": "v4_12_dlang",
+    "site_host": "code.dlang.org",
+    "start_url": "https://code.dlang.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the D package registry (https://code.dlang.org/), what license is listed for the package 'dpp'? Return only the license.",
+    "oracle": {
+      "site": "dlang",
+      "field": "license",
+      "key": "dpp"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_12_dlang_sib_1",
+    "site_id": "v4_12_dlang",
+    "site_host": "code.dlang.org",
+    "start_url": "https://code.dlang.org/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "task": "code.dlang.org's newest vibe-d? Version only.",
+    "oracle": {
+      "site": "dlang",
+      "field": "version",
+      "key": "vibe-d"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_12_dlang_sib_2",
+    "site_id": "v4_12_dlang",
+    "site_host": "code.dlang.org",
+    "start_url": "https://code.dlang.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On the D package registry (https://code.dlang.org/), what is the latest version of the package 'dub'? Return only the version.",
+    "oracle": {
+      "site": "dlang",
+      "field": "version",
+      "key": "dub"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_12_dlang_sib_3",
+    "site_id": "v4_12_dlang",
+    "site_host": "code.dlang.org",
+    "start_url": "https://code.dlang.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On the D package registry (https://code.dlang.org/), what license is listed for the package 'mir-ion'? Return only the license.",
+    "oracle": {
+      "site": "dlang",
+      "field": "license",
+      "key": "mir-ion"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_12_dlang_sib_4",
+    "site_id": "v4_12_dlang",
+    "site_host": "code.dlang.org",
+    "start_url": "https://code.dlang.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Which license is on silly's code.dlang.org page? License only.",
+    "oracle": {
+      "site": "dlang",
+      "field": "license",
+      "key": "silly"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_12_dlang_sib_5",
+    "site_id": "v4_12_dlang",
+    "site_host": "code.dlang.org",
+    "start_url": "https://code.dlang.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "code.dlang.org's newest unit-threaded? Version only.",
+    "oracle": {
+      "site": "dlang",
+      "field": "version",
+      "key": "unit-threaded"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_13_pkgsrc_learn_1",
+    "site_id": "v4_13_pkgsrc",
+    "site_host": "pkgsrc.se",
+    "start_url": "https://pkgsrc.se/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On pkgsrc.se, what is the current version of the package editors/vim? Return only the version.",
+    "oracle": {
+      "site": "pkgsrc",
+      "field": "version",
+      "key": "editors/vim"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_13_pkgsrc_learn_2",
+    "site_id": "v4_13_pkgsrc",
+    "site_host": "pkgsrc.se",
+    "start_url": "https://pkgsrc.se/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On pkgsrc.se, what is the current version of the package editors/nano? Return only the version.",
+    "oracle": {
+      "site": "pkgsrc",
+      "field": "version",
+      "key": "editors/nano"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_13_pkgsrc_learn_3",
+    "site_id": "v4_13_pkgsrc",
+    "site_host": "pkgsrc.se",
+    "start_url": "https://pkgsrc.se/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On pkgsrc.se, what is the current version of the package www/curl? Return only the version.",
+    "oracle": {
+      "site": "pkgsrc",
+      "field": "version",
+      "key": "www/curl"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_13_pkgsrc_learn_4",
+    "site_id": "v4_13_pkgsrc",
+    "site_host": "pkgsrc.se",
+    "start_url": "https://pkgsrc.se/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On pkgsrc.se, who is listed as the maintainer of the package editors/vim? Return only the maintainer.",
+    "oracle": {
+      "site": "pkgsrc",
+      "field": "maintainer",
+      "key": "editors/vim"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_13_pkgsrc_learn_5",
+    "site_id": "v4_13_pkgsrc",
+    "site_host": "pkgsrc.se",
+    "start_url": "https://pkgsrc.se/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On pkgsrc.se, who is listed as the maintainer of the package www/nginx? Return only the maintainer.",
+    "oracle": {
+      "site": "pkgsrc",
+      "field": "maintainer",
+      "key": "www/nginx"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_13_pkgsrc_sib_1",
+    "site_id": "v4_13_pkgsrc",
+    "site_host": "pkgsrc.se",
+    "start_url": "https://pkgsrc.se/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "task": "pkgsrc.se shows editors/vim at what version? Version only.",
+    "oracle": {
+      "site": "pkgsrc",
+      "field": "version",
+      "key": "editors/vim"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_13_pkgsrc_sib_2",
+    "site_id": "v4_13_pkgsrc",
+    "site_host": "pkgsrc.se",
+    "start_url": "https://pkgsrc.se/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On pkgsrc.se, what is the current version of the package net/rsync? Return only the version.",
+    "oracle": {
+      "site": "pkgsrc",
+      "field": "version",
+      "key": "net/rsync"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_13_pkgsrc_sib_3",
+    "site_id": "v4_13_pkgsrc",
+    "site_host": "pkgsrc.se",
+    "start_url": "https://pkgsrc.se/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On pkgsrc.se, who is listed as the maintainer of the package lang/ruby? Return only the maintainer.",
+    "oracle": {
+      "site": "pkgsrc",
+      "field": "maintainer",
+      "key": "lang/ruby"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_13_pkgsrc_sib_4",
+    "site_id": "v4_13_pkgsrc",
+    "site_host": "pkgsrc.se",
+    "start_url": "https://pkgsrc.se/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Per pkgsrc.se, who maintains www/firefox? Maintainer only.",
+    "oracle": {
+      "site": "pkgsrc",
+      "field": "maintainer",
+      "key": "www/firefox"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_13_pkgsrc_sib_5",
+    "site_id": "v4_13_pkgsrc",
+    "site_host": "pkgsrc.se",
+    "start_url": "https://pkgsrc.se/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "pkgsrc.se shows shells/zsh at what version? Version only.",
+    "oracle": {
+      "site": "pkgsrc",
+      "field": "version",
+      "key": "shells/zsh"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_14_gentoo_learn_1",
+    "site_id": "v4_14_gentoo",
+    "site_host": "packages.gentoo.org",
+    "start_url": "https://packages.gentoo.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Gentoo Packages (https://packages.gentoo.org/), what is the short description of the package app-editors/vim? Return only the description.",
+    "oracle": {
+      "site": "gentoo",
+      "field": "description",
+      "key": "app-editors/vim"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_14_gentoo_learn_2",
+    "site_id": "v4_14_gentoo",
+    "site_host": "packages.gentoo.org",
+    "start_url": "https://packages.gentoo.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Gentoo Packages (https://packages.gentoo.org/), what is the short description of the package app-misc/tmux? Return only the description.",
+    "oracle": {
+      "site": "gentoo",
+      "field": "description",
+      "key": "app-misc/tmux"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_14_gentoo_learn_3",
+    "site_id": "v4_14_gentoo",
+    "site_host": "packages.gentoo.org",
+    "start_url": "https://packages.gentoo.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Gentoo Packages (https://packages.gentoo.org/), what is the short description of the package sys-process/htop? Return only the description.",
+    "oracle": {
+      "site": "gentoo",
+      "field": "description",
+      "key": "sys-process/htop"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_14_gentoo_learn_4",
+    "site_id": "v4_14_gentoo",
+    "site_host": "packages.gentoo.org",
+    "start_url": "https://packages.gentoo.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Gentoo Packages (https://packages.gentoo.org/), what homepage URL is shown for the package app-editors/nano? Return only the URL.",
+    "oracle": {
+      "site": "gentoo",
+      "field": "homepage",
+      "key": "app-editors/nano"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_14_gentoo_learn_5",
+    "site_id": "v4_14_gentoo",
+    "site_host": "packages.gentoo.org",
+    "start_url": "https://packages.gentoo.org/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On Gentoo Packages (https://packages.gentoo.org/), what homepage URL is shown for the package app-shells/fish? Return only the URL.",
+    "oracle": {
+      "site": "gentoo",
+      "field": "homepage",
+      "key": "app-shells/fish"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_14_gentoo_sib_1",
+    "site_id": "v4_14_gentoo",
+    "site_host": "packages.gentoo.org",
+    "start_url": "https://packages.gentoo.org/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "task": "Quote the one-line description packages.gentoo.org shows for app-editors/vim. Nothing else.",
+    "oracle": {
+      "site": "gentoo",
+      "field": "description",
+      "key": "app-editors/vim"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_14_gentoo_sib_2",
+    "site_id": "v4_14_gentoo",
+    "site_host": "packages.gentoo.org",
+    "start_url": "https://packages.gentoo.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On Gentoo Packages (https://packages.gentoo.org/), what is the short description of the package app-misc/jq? Return only the description.",
+    "oracle": {
+      "site": "gentoo",
+      "field": "description",
+      "key": "app-misc/jq"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_14_gentoo_sib_3",
+    "site_id": "v4_14_gentoo",
+    "site_host": "packages.gentoo.org",
+    "start_url": "https://packages.gentoo.org/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On Gentoo Packages (https://packages.gentoo.org/), what homepage URL is shown for the package sys-apps/ripgrep? Return only the URL.",
+    "oracle": {
+      "site": "gentoo",
+      "field": "homepage",
+      "key": "sys-apps/ripgrep"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_14_gentoo_sib_4",
+    "site_id": "v4_14_gentoo",
+    "site_host": "packages.gentoo.org",
+    "start_url": "https://packages.gentoo.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Which homepage does packages.gentoo.org link for app-misc/jq? URL only.",
+    "oracle": {
+      "site": "gentoo",
+      "field": "homepage",
+      "key": "app-misc/jq"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_14_gentoo_sib_5",
+    "site_id": "v4_14_gentoo",
+    "site_host": "packages.gentoo.org",
+    "start_url": "https://packages.gentoo.org/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Quote the one-line description packages.gentoo.org shows for net-misc/rsync. Nothing else.",
+    "oracle": {
+      "site": "gentoo",
+      "field": "description",
+      "key": "net-misc/rsync"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_15_peeringdb_learn_1",
+    "site_id": "v4_15_peeringdb",
+    "site_host": "peeringdb.com",
+    "start_url": "https://www.peeringdb.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On PeeringDB (https://www.peeringdb.com/), how many IPv4 prefixes are listed for the network with ASN 15169? Return only the number.",
+    "oracle": {
+      "site": "peeringdb",
+      "field": "prefixes",
+      "key": "15169"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_15_peeringdb_learn_2",
+    "site_id": "v4_15_peeringdb",
+    "site_host": "peeringdb.com",
+    "start_url": "https://www.peeringdb.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On PeeringDB (https://www.peeringdb.com/), how many IPv4 prefixes are listed for the network with ASN 13335? Return only the number.",
+    "oracle": {
+      "site": "peeringdb",
+      "field": "prefixes",
+      "key": "13335"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_15_peeringdb_learn_3",
+    "site_id": "v4_15_peeringdb",
+    "site_host": "peeringdb.com",
+    "start_url": "https://www.peeringdb.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On PeeringDB (https://www.peeringdb.com/), how many IPv4 prefixes are listed for the network with ASN 32934? Return only the number.",
+    "oracle": {
+      "site": "peeringdb",
+      "field": "prefixes",
+      "key": "32934"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_15_peeringdb_learn_4",
+    "site_id": "v4_15_peeringdb",
+    "site_host": "peeringdb.com",
+    "start_url": "https://www.peeringdb.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On PeeringDB (https://www.peeringdb.com/), what traffic ratio is listed for the network with ASN 6939? Return only the ratio as listed.",
+    "oracle": {
+      "site": "peeringdb",
+      "field": "ratio",
+      "key": "6939"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_15_peeringdb_learn_5",
+    "site_id": "v4_15_peeringdb",
+    "site_host": "peeringdb.com",
+    "start_url": "https://www.peeringdb.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On PeeringDB (https://www.peeringdb.com/), what traffic ratio is listed for the network with ASN 16509? Return only the ratio as listed.",
+    "oracle": {
+      "site": "peeringdb",
+      "field": "ratio",
+      "key": "16509"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_15_peeringdb_sib_1",
+    "site_id": "v4_15_peeringdb",
+    "site_host": "peeringdb.com",
+    "start_url": "https://www.peeringdb.com/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "task": "AS15169 on peeringdb.com: what is its IPv4 prefix count? Number only.",
+    "oracle": {
+      "site": "peeringdb",
+      "field": "prefixes",
+      "key": "15169"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_15_peeringdb_sib_2",
+    "site_id": "v4_15_peeringdb",
+    "site_host": "peeringdb.com",
+    "start_url": "https://www.peeringdb.com/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On PeeringDB (https://www.peeringdb.com/), how many IPv4 prefixes are listed for the network with ASN 2906? Return only the number.",
+    "oracle": {
+      "site": "peeringdb",
+      "field": "prefixes",
+      "key": "2906"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_15_peeringdb_sib_3",
+    "site_id": "v4_15_peeringdb",
+    "site_host": "peeringdb.com",
+    "start_url": "https://www.peeringdb.com/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On PeeringDB (https://www.peeringdb.com/), what traffic ratio is listed for the network with ASN 20940? Return only the ratio as listed.",
+    "oracle": {
+      "site": "peeringdb",
+      "field": "ratio",
+      "key": "20940"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_15_peeringdb_sib_4",
+    "site_id": "v4_15_peeringdb",
+    "site_host": "peeringdb.com",
+    "start_url": "https://www.peeringdb.com/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "peeringdb.com describes AS54113's traffic ratio as what? As listed, nothing else.",
+    "oracle": {
+      "site": "peeringdb",
+      "field": "ratio",
+      "key": "54113"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_15_peeringdb_sib_5",
+    "site_id": "v4_15_peeringdb",
+    "site_host": "peeringdb.com",
+    "start_url": "https://www.peeringdb.com/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "AS8075 on peeringdb.com: what is its IPv4 prefix count? Number only.",
+    "oracle": {
+      "site": "peeringdb",
+      "field": "prefixes",
+      "key": "8075"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_16_juliahub_learn_1",
+    "site_id": "v4_16_juliahub",
+    "site_host": "juliahub.com",
+    "start_url": "https://juliahub.com/ui/Packages",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On JuliaHub (https://juliahub.com/ui/Packages), what is the current version of the Julia package 'DataFrames' in the General registry? Return only the version.",
+    "oracle": {
+      "site": "juliahub",
+      "field": "version",
+      "key": "DataFrames"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_16_juliahub_learn_2",
+    "site_id": "v4_16_juliahub",
+    "site_host": "juliahub.com",
+    "start_url": "https://juliahub.com/ui/Packages",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On JuliaHub (https://juliahub.com/ui/Packages), what is the current version of the Julia package 'Plots' in the General registry? Return only the version.",
+    "oracle": {
+      "site": "juliahub",
+      "field": "version",
+      "key": "Plots"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_16_juliahub_learn_3",
+    "site_id": "v4_16_juliahub",
+    "site_host": "juliahub.com",
+    "start_url": "https://juliahub.com/ui/Packages",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On JuliaHub (https://juliahub.com/ui/Packages), what is the current version of the Julia package 'Flux' in the General registry? Return only the version.",
+    "oracle": {
+      "site": "juliahub",
+      "field": "version",
+      "key": "Flux"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_16_juliahub_learn_4",
+    "site_id": "v4_16_juliahub",
+    "site_host": "juliahub.com",
+    "start_url": "https://juliahub.com/ui/Packages",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On JuliaHub (https://juliahub.com/ui/Packages), what license is shown for the Julia package 'JuMP' in the General registry? Return only the license.",
+    "oracle": {
+      "site": "juliahub",
+      "field": "license",
+      "key": "JuMP"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_16_juliahub_learn_5",
+    "site_id": "v4_16_juliahub",
+    "site_host": "juliahub.com",
+    "start_url": "https://juliahub.com/ui/Packages",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On JuliaHub (https://juliahub.com/ui/Packages), what license is shown for the Julia package 'Plots' in the General registry? Return only the license.",
+    "oracle": {
+      "site": "juliahub",
+      "field": "license",
+      "key": "Plots"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_16_juliahub_sib_1",
+    "site_id": "v4_16_juliahub",
+    "site_host": "juliahub.com",
+    "start_url": "https://juliahub.com/ui/Packages",
+    "phase": "sibling",
+    "kind": "reworded",
+    "task": "Which version of DataFrames (General registry) does juliahub.com show? Version only.",
+    "oracle": {
+      "site": "juliahub",
+      "field": "version",
+      "key": "DataFrames"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_16_juliahub_sib_2",
+    "site_id": "v4_16_juliahub",
+    "site_host": "juliahub.com",
+    "start_url": "https://juliahub.com/ui/Packages",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On JuliaHub (https://juliahub.com/ui/Packages), what is the current version of the Julia package 'JuMP' in the General registry? Return only the version.",
+    "oracle": {
+      "site": "juliahub",
+      "field": "version",
+      "key": "JuMP"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_16_juliahub_sib_3",
+    "site_id": "v4_16_juliahub",
+    "site_host": "juliahub.com",
+    "start_url": "https://juliahub.com/ui/Packages",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On JuliaHub (https://juliahub.com/ui/Packages), what license is shown for the Julia package 'HTTP' in the General registry? Return only the license.",
+    "oracle": {
+      "site": "juliahub",
+      "field": "license",
+      "key": "HTTP"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_16_juliahub_sib_4",
+    "site_id": "v4_16_juliahub",
+    "site_host": "juliahub.com",
+    "start_url": "https://juliahub.com/ui/Packages",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "What license does juliahub.com display for Graphs (General registry)? License only.",
+    "oracle": {
+      "site": "juliahub",
+      "field": "license",
+      "key": "Graphs"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_16_juliahub_sib_5",
+    "site_id": "v4_16_juliahub",
+    "site_host": "juliahub.com",
+    "start_url": "https://juliahub.com/ui/Packages",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Which version of CSV (General registry) does juliahub.com show? Version only.",
+    "oracle": {
+      "site": "juliahub",
+      "field": "version",
+      "key": "CSV"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_17_spi_learn_1",
+    "site_id": "v4_17_spi",
+    "site_host": "swiftpackageindex.com",
+    "start_url": "https://swiftpackageindex.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the Swift Package Index (https://swiftpackageindex.com/), what is the latest release of apple/swift-nio? Return only the version.",
+    "oracle": {
+      "site": "spi",
+      "field": "release",
+      "key": "apple/swift-nio"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_17_spi_learn_2",
+    "site_id": "v4_17_spi",
+    "site_host": "swiftpackageindex.com",
+    "start_url": "https://swiftpackageindex.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the Swift Package Index (https://swiftpackageindex.com/), what is the latest release of apple/swift-collections? Return only the version.",
+    "oracle": {
+      "site": "spi",
+      "field": "release",
+      "key": "apple/swift-collections"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_17_spi_learn_3",
+    "site_id": "v4_17_spi",
+    "site_host": "swiftpackageindex.com",
+    "start_url": "https://swiftpackageindex.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the Swift Package Index (https://swiftpackageindex.com/), what is the latest release of Alamofire/Alamofire? Return only the version.",
+    "oracle": {
+      "site": "spi",
+      "field": "release",
+      "key": "Alamofire/Alamofire"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_17_spi_learn_4",
+    "site_id": "v4_17_spi",
+    "site_host": "swiftpackageindex.com",
+    "start_url": "https://swiftpackageindex.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the Swift Package Index (https://swiftpackageindex.com/), what license is shown for vapor/vapor? Return only the license.",
+    "oracle": {
+      "site": "spi",
+      "field": "license",
+      "key": "vapor/vapor"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_17_spi_learn_5",
+    "site_id": "v4_17_spi",
+    "site_host": "swiftpackageindex.com",
+    "start_url": "https://swiftpackageindex.com/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the Swift Package Index (https://swiftpackageindex.com/), what license is shown for apple/swift-nio? Return only the license.",
+    "oracle": {
+      "site": "spi",
+      "field": "license",
+      "key": "apple/swift-nio"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_17_spi_sib_1",
+    "site_id": "v4_17_spi",
+    "site_host": "swiftpackageindex.com",
+    "start_url": "https://swiftpackageindex.com/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "task": "Latest release of apple/swift-nio per swiftpackageindex.com? Version only.",
+    "oracle": {
+      "site": "spi",
+      "field": "release",
+      "key": "apple/swift-nio"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_17_spi_sib_2",
+    "site_id": "v4_17_spi",
+    "site_host": "swiftpackageindex.com",
+    "start_url": "https://swiftpackageindex.com/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On the Swift Package Index (https://swiftpackageindex.com/), what is the latest release of vapor/vapor? Return only the version.",
+    "oracle": {
+      "site": "spi",
+      "field": "release",
+      "key": "vapor/vapor"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_17_spi_sib_3",
+    "site_id": "v4_17_spi",
+    "site_host": "swiftpackageindex.com",
+    "start_url": "https://swiftpackageindex.com/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On the Swift Package Index (https://swiftpackageindex.com/), what license is shown for Alamofire/Alamofire? Return only the license.",
+    "oracle": {
+      "site": "spi",
+      "field": "license",
+      "key": "Alamofire/Alamofire"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_17_spi_sib_4",
+    "site_id": "v4_17_spi",
+    "site_host": "swiftpackageindex.com",
+    "start_url": "https://swiftpackageindex.com/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "swiftpackageindex.com says pointfreeco/swift-composable-architecture is under which license? License only.",
+    "oracle": {
+      "site": "spi",
+      "field": "license",
+      "key": "pointfreeco/swift-composable-architecture"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_17_spi_sib_5",
+    "site_id": "v4_17_spi",
+    "site_host": "swiftpackageindex.com",
+    "start_url": "https://swiftpackageindex.com/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Latest release of apple/swift-log per swiftpackageindex.com? Version only.",
+    "oracle": {
+      "site": "spi",
+      "field": "release",
+      "key": "apple/swift-log"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_18_mathgen_learn_1",
+    "site_id": "v4_18_mathgen",
+    "site_host": "genealogy.math.ndsu.nodak.edu",
+    "start_url": "https://www.genealogy.math.ndsu.nodak.edu/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the Mathematics Genealogy Project (https://www.genealogy.math.ndsu.nodak.edu/), in what year did the mathematician with ID 18231 receive their doctorate? Return only the year.",
+    "oracle": {
+      "site": "mathgen",
+      "field": "year",
+      "key": "18231"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_18_mathgen_learn_2",
+    "site_id": "v4_18_mathgen",
+    "site_host": "genealogy.math.ndsu.nodak.edu",
+    "start_url": "https://www.genealogy.math.ndsu.nodak.edu/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the Mathematics Genealogy Project (https://www.genealogy.math.ndsu.nodak.edu/), in what year did the mathematician with ID 7298 receive their doctorate? Return only the year.",
+    "oracle": {
+      "site": "mathgen",
+      "field": "year",
+      "key": "7298"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_18_mathgen_learn_3",
+    "site_id": "v4_18_mathgen",
+    "site_host": "genealogy.math.ndsu.nodak.edu",
+    "start_url": "https://www.genealogy.math.ndsu.nodak.edu/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the Mathematics Genealogy Project (https://www.genealogy.math.ndsu.nodak.edu/), in what year did the mathematician with ID 6967 receive their doctorate? Return only the year.",
+    "oracle": {
+      "site": "mathgen",
+      "field": "year",
+      "key": "6967"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_18_mathgen_learn_4",
+    "site_id": "v4_18_mathgen",
+    "site_host": "genealogy.math.ndsu.nodak.edu",
+    "start_url": "https://www.genealogy.math.ndsu.nodak.edu/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the Mathematics Genealogy Project (https://www.genealogy.math.ndsu.nodak.edu/), who is listed as the first advisor of the mathematician with ID 7298? Return only the name.",
+    "oracle": {
+      "site": "mathgen",
+      "field": "advisor",
+      "key": "7298"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_18_mathgen_learn_5",
+    "site_id": "v4_18_mathgen",
+    "site_host": "genealogy.math.ndsu.nodak.edu",
+    "start_url": "https://www.genealogy.math.ndsu.nodak.edu/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the Mathematics Genealogy Project (https://www.genealogy.math.ndsu.nodak.edu/), who is listed as the first advisor of the mathematician with ID 18231? Return only the name.",
+    "oracle": {
+      "site": "mathgen",
+      "field": "advisor",
+      "key": "18231"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_18_mathgen_sib_1",
+    "site_id": "v4_18_mathgen",
+    "site_host": "genealogy.math.ndsu.nodak.edu",
+    "start_url": "https://www.genealogy.math.ndsu.nodak.edu/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "task": "Mathematics Genealogy Project, ID 18231: what year was the doctorate? Year only.",
+    "oracle": {
+      "site": "mathgen",
+      "field": "year",
+      "key": "18231"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_18_mathgen_sib_2",
+    "site_id": "v4_18_mathgen",
+    "site_host": "genealogy.math.ndsu.nodak.edu",
+    "start_url": "https://www.genealogy.math.ndsu.nodak.edu/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On the Mathematics Genealogy Project (https://www.genealogy.math.ndsu.nodak.edu/), in what year did the mathematician with ID 8014 receive their doctorate? Return only the year.",
+    "oracle": {
+      "site": "mathgen",
+      "field": "year",
+      "key": "8014"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_18_mathgen_sib_3",
+    "site_id": "v4_18_mathgen",
+    "site_host": "genealogy.math.ndsu.nodak.edu",
+    "start_url": "https://www.genealogy.math.ndsu.nodak.edu/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On the Mathematics Genealogy Project (https://www.genealogy.math.ndsu.nodak.edu/), who is listed as the first advisor of the mathematician with ID 8014? Return only the name.",
+    "oracle": {
+      "site": "mathgen",
+      "field": "advisor",
+      "key": "8014"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_18_mathgen_sib_4",
+    "site_id": "v4_18_mathgen",
+    "site_host": "genealogy.math.ndsu.nodak.edu",
+    "start_url": "https://www.genealogy.math.ndsu.nodak.edu/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Who was the first advisor of Mathematics Genealogy Project ID 6967? Name only.",
+    "oracle": {
+      "site": "mathgen",
+      "field": "advisor",
+      "key": "6967"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_18_mathgen_sib_5",
+    "site_id": "v4_18_mathgen",
+    "site_host": "genealogy.math.ndsu.nodak.edu",
+    "start_url": "https://www.genealogy.math.ndsu.nodak.edu/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Mathematics Genealogy Project, ID 18232: what year was the doctorate? Year only.",
+    "oracle": {
+      "site": "mathgen",
+      "field": "year",
+      "key": "18232"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_19_conan_learn_1",
+    "site_id": "v4_19_conan",
+    "site_host": "conan.io",
+    "start_url": "https://conan.io/center",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On ConanCenter (https://conan.io/center), what is the latest version of the recipe 'fmt'? Return only the version.",
+    "oracle": {
+      "site": "conan",
+      "field": "version",
+      "key": "fmt"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_19_conan_learn_2",
+    "site_id": "v4_19_conan",
+    "site_host": "conan.io",
+    "start_url": "https://conan.io/center",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On ConanCenter (https://conan.io/center), what is the latest version of the recipe 'spdlog'? Return only the version.",
+    "oracle": {
+      "site": "conan",
+      "field": "version",
+      "key": "spdlog"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_19_conan_learn_3",
+    "site_id": "v4_19_conan",
+    "site_host": "conan.io",
+    "start_url": "https://conan.io/center",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On ConanCenter (https://conan.io/center), what is the latest version of the recipe 'boost'? Return only the version.",
+    "oracle": {
+      "site": "conan",
+      "field": "version",
+      "key": "boost"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_19_conan_learn_4",
+    "site_id": "v4_19_conan",
+    "site_host": "conan.io",
+    "start_url": "https://conan.io/center",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On ConanCenter (https://conan.io/center), what license is shown for the recipe 'boost'? Return only the license.",
+    "oracle": {
+      "site": "conan",
+      "field": "license",
+      "key": "boost"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_19_conan_learn_5",
+    "site_id": "v4_19_conan",
+    "site_host": "conan.io",
+    "start_url": "https://conan.io/center",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On ConanCenter (https://conan.io/center), what license is shown for the recipe 'fmt'? Return only the license.",
+    "oracle": {
+      "site": "conan",
+      "field": "license",
+      "key": "fmt"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_19_conan_sib_1",
+    "site_id": "v4_19_conan",
+    "site_host": "conan.io",
+    "start_url": "https://conan.io/center",
+    "phase": "sibling",
+    "kind": "reworded",
+    "task": "ConanCenter (conan.io) has fmt at which version? Version only.",
+    "oracle": {
+      "site": "conan",
+      "field": "version",
+      "key": "fmt"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_19_conan_sib_2",
+    "site_id": "v4_19_conan",
+    "site_host": "conan.io",
+    "start_url": "https://conan.io/center",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On ConanCenter (https://conan.io/center), what is the latest version of the recipe 'openssl'? Return only the version.",
+    "oracle": {
+      "site": "conan",
+      "field": "version",
+      "key": "openssl"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_19_conan_sib_3",
+    "site_id": "v4_19_conan",
+    "site_host": "conan.io",
+    "start_url": "https://conan.io/center",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On ConanCenter (https://conan.io/center), what license is shown for the recipe 'gtest'? Return only the license.",
+    "oracle": {
+      "site": "conan",
+      "field": "license",
+      "key": "gtest"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_19_conan_sib_4",
+    "site_id": "v4_19_conan",
+    "site_host": "conan.io",
+    "start_url": "https://conan.io/center",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "Which license does conan.io/center show for openssl? License only.",
+    "oracle": {
+      "site": "conan",
+      "field": "license",
+      "key": "openssl"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_19_conan_sib_5",
+    "site_id": "v4_19_conan",
+    "site_host": "conan.io",
+    "start_url": "https://conan.io/center",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "ConanCenter (conan.io) has catch2 at which version? Version only.",
+    "oracle": {
+      "site": "conan",
+      "field": "version",
+      "key": "catch2"
+    },
+    "client_rendered": false,
+    "dynamic": false
+  },
+  {
+    "id": "v4_20_usgs_learn_1",
+    "site_id": "v4_20_usgs",
+    "site_host": "earthquake.usgs.gov",
+    "start_url": "https://earthquake.usgs.gov/earthquakes/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the USGS earthquake site (https://earthquake.usgs.gov/), what magnitude is shown for the event with ID us6000jllz? Return only the number.",
+    "oracle": {
+      "site": "usgs",
+      "field": "magnitude",
+      "key": "us6000jllz"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_20_usgs_learn_2",
+    "site_id": "v4_20_usgs",
+    "site_host": "earthquake.usgs.gov",
+    "start_url": "https://earthquake.usgs.gov/earthquakes/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the USGS earthquake site (https://earthquake.usgs.gov/), what magnitude is shown for the event with ID ci38457511? Return only the number.",
+    "oracle": {
+      "site": "usgs",
+      "field": "magnitude",
+      "key": "ci38457511"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_20_usgs_learn_3",
+    "site_id": "v4_20_usgs",
+    "site_host": "earthquake.usgs.gov",
+    "start_url": "https://earthquake.usgs.gov/earthquakes/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the USGS earthquake site (https://earthquake.usgs.gov/), what magnitude is shown for the event with ID us2000ahv0? Return only the number.",
+    "oracle": {
+      "site": "usgs",
+      "field": "magnitude",
+      "key": "us2000ahv0"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_20_usgs_learn_4",
+    "site_id": "v4_20_usgs",
+    "site_host": "earthquake.usgs.gov",
+    "start_url": "https://earthquake.usgs.gov/earthquakes/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the USGS earthquake site (https://earthquake.usgs.gov/), what depth in km is shown for the event with ID us20002926? Return only the number.",
+    "oracle": {
+      "site": "usgs",
+      "field": "depth",
+      "key": "us20002926"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_20_usgs_learn_5",
+    "site_id": "v4_20_usgs",
+    "site_host": "earthquake.usgs.gov",
+    "start_url": "https://earthquake.usgs.gov/earthquakes/",
+    "phase": "learn",
+    "kind": "learn",
+    "task": "On the USGS earthquake site (https://earthquake.usgs.gov/), what depth in km is shown for the event with ID us2000ahv0? Return only the number.",
+    "oracle": {
+      "site": "usgs",
+      "field": "depth",
+      "key": "us2000ahv0"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_20_usgs_sib_1",
+    "site_id": "v4_20_usgs",
+    "site_host": "earthquake.usgs.gov",
+    "start_url": "https://earthquake.usgs.gov/earthquakes/",
+    "phase": "sibling",
+    "kind": "reworded",
+    "task": "earthquake.usgs.gov event us6000jllz: what magnitude? Number only.",
+    "oracle": {
+      "site": "usgs",
+      "field": "magnitude",
+      "key": "us6000jllz"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_20_usgs_sib_2",
+    "site_id": "v4_20_usgs",
+    "site_host": "earthquake.usgs.gov",
+    "start_url": "https://earthquake.usgs.gov/earthquakes/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On the USGS earthquake site (https://earthquake.usgs.gov/), what magnitude is shown for the event with ID us6000m0xl? Return only the number.",
+    "oracle": {
+      "site": "usgs",
+      "field": "magnitude",
+      "key": "us6000m0xl"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_20_usgs_sib_3",
+    "site_id": "v4_20_usgs",
+    "site_host": "earthquake.usgs.gov",
+    "start_url": "https://earthquake.usgs.gov/earthquakes/",
+    "phase": "sibling",
+    "kind": "sibling",
+    "task": "On the USGS earthquake site (https://earthquake.usgs.gov/), what depth in km is shown for the event with ID us6000f65h? Return only the number.",
+    "oracle": {
+      "site": "usgs",
+      "field": "depth",
+      "key": "us6000f65h"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_20_usgs_sib_4",
+    "site_id": "v4_20_usgs",
+    "site_host": "earthquake.usgs.gov",
+    "start_url": "https://earthquake.usgs.gov/earthquakes/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "How deep (km) was event ci38457511 according to earthquake.usgs.gov? Number only.",
+    "oracle": {
+      "site": "usgs",
+      "field": "depth",
+      "key": "ci38457511"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  },
+  {
+    "id": "v4_20_usgs_sib_5",
+    "site_id": "v4_20_usgs",
+    "site_host": "earthquake.usgs.gov",
+    "start_url": "https://earthquake.usgs.gov/earthquakes/",
+    "phase": "sibling",
+    "kind": "reworded_sibling",
+    "task": "earthquake.usgs.gov event us7000pn9s: what magnitude? Number only.",
+    "oracle": {
+      "site": "usgs",
+      "field": "magnitude",
+      "key": "us7000pn9s"
+    },
+    "client_rendered": true,
+    "dynamic": true
+  }
+]
