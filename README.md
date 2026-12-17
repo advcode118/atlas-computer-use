@@ -1,5 +1,7 @@
 # Compass
 
+<!-- mcp-name: io.github.advcode118/compass-browser -->
+
 **Compass remembers the way around websites, so your AI agent doesn't have to find it again.**
 
 The first time an agent looks something up on a site, Compass saves the route: which page to open and where the answer sits on it. Next time, even for a different item, it follows that route and reads the answer fresh from the live page. It never saves the answer itself.
@@ -13,17 +15,20 @@ There are two ways to use it:
 
 ## Results
 
-400 paired lookups on 20 websites Compass hadn't been tuned on, against Browser Use 1.0.12 with the same model. One pair is left out because the right answer couldn't be fetched (Compass ran out of time on it, Browser Use answered).
+400 paired lookups on 20 websites Compass hadn't been tuned on, against Browser Use 1.0.12 with the same model. The questions, marking and targets were fixed before the first run.
 
 | | Compass | Browser Use |
 |---|---:|---:|
-| Right answers | 397 of 399 | 397 of 399 |
-| Average time on a saved route (268 lookups) | 2.3s | 11.3s |
-| Average time learning a route (131 lookups) | 23.8s | 10.9s |
-| Average time, everything | 9.4s | 11.2s |
-| Cost, everything | $3.30 | $4.37 |
+| Right answers | 400 of 400 | 400 of 400 |
+| Average time on a saved route (300 lookups) | 1.5s | 9.2s |
+| Average time, all but the first question on each site (360) | 2.9s | 9.3s |
+| Average time, everything | 3.5s | 9.2s |
+| Average time, first question on a site (40) | 8.8s | 8.2s |
+| Cost, everything | $2.35 | $4.13 |
 
-After the first question on each site, Compass was 1.4 times faster on average. That missed the target of 3 we set beforehand. It pays off when you come back to a site with similar questions. These numbers are for the Python version. [Tasks, rules and every result](benchmarks/blind_v3).
+It pays off when you come back to a site with similar questions; the first one is no faster and costs more. Compass saves the route after it has answered, typically in another 7 seconds. The test waited for that before the next question and counted its cost. These numbers are for the Python version.
+
+This was the fourth test of this kind. The first was stopped early when it went badly, the second passed on easier questions, and the third missed our speed target (1.4 times faster after the first question, against a target of 3). This one reached 3.2. [Tasks, rules and every result](benchmarks/blind_v4).
 
 ## Add it to your agent
 
@@ -32,7 +37,7 @@ After the first question on each site, Compass was 1.4 times faster on average. 
 2. Download Compass once. A slow first download can make an agent give up waiting.
 
    ```bash
-   uvx --from "compass-browser[mcp] @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.0.1/compass_browser-1.0.1-py3-none-any.whl" python -m compass.mcp_server --help
+   uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.0/compass_browser-1.1.0-py3-none-any.whl compass-browser --help
    ```
 
 3. Add it to your agent.
@@ -40,7 +45,7 @@ After the first question on each site, Compass was 1.4 times faster on average. 
    **Claude Code**
 
    ```bash
-   claude mcp add compass --scope user -- uvx --from "compass-browser[mcp] @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.0.1/compass_browser-1.0.1-py3-none-any.whl" python -m compass.mcp_server
+   claude mcp add compass --scope user -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.0/compass_browser-1.1.0-py3-none-any.whl compass-browser
    ```
 
    **Cursor** (`~/.cursor/mcp.json`), **Claude Desktop** and most other clients. VS Code uses `"servers"` instead of `"mcpServers"`.
@@ -52,10 +57,8 @@ After the first question on each site, Compass was 1.4 times faster on average. 
          "command": "uvx",
          "args": [
            "--from",
-           "compass-browser[mcp] @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.0.1/compass_browser-1.0.1-py3-none-any.whl",
-           "python",
-           "-m",
-           "compass.mcp_server"
+           "https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.0/compass_browser-1.1.0-py3-none-any.whl",
+           "compass-browser"
          ]
        }
      }
@@ -67,7 +70,7 @@ After the first question on each site, Compass was 1.4 times faster on average. 
    ```toml
    [mcp_servers.compass]
    command = "uvx"
-   args = ["--from", "compass-browser[mcp] @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.0.1/compass_browser-1.0.1-py3-none-any.whl", "python", "-m", "compass.mcp_server"]
+   args = ["--from", "https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.0/compass_browser-1.1.0-py3-none-any.whl", "compass-browser"]
    startup_timeout_sec = 60
    ```
 
@@ -82,16 +85,19 @@ Compass uses its own Chromium, or Chrome or Edge if you have them. If you have n
 You need Python 3.11 or newer.
 
 ```bash
-pip install "compass-browser[all] @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.0.1/compass_browser-1.0.1-py3-none-any.whl"
+pip install "compass-browser[all] @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.0/compass_browser-1.1.0-py3-none-any.whl"
 playwright install chromium
 export OPENAI_API_KEY="your-key"   # PowerShell: $env:OPENAI_API_KEY="your-key"
 ```
 
 ```python
-import compass
+from compass import Compass
 
+compass = Compass()
 first = compass.run("What is the latest version of requests?", "https://pypi.org/")
 print(first.answer, first.evidence[0].url)
+
+compass.wait_learning()  # you have the answer; this lets it finish saving the route
 
 # Same kind of question, so this follows the saved route
 second = compass.run("What is the latest version of httpx?", "https://pypi.org/")
@@ -130,7 +136,7 @@ compass skills
 
 ## When to leave it off
 
-- **You'll only ask once.** Learning a route is slower than just looking.
+- **You'll only ask once.** The first question on a site is no faster, and costs more.
 - **The site needs a login.** Compass opens a clean browser with none of your accounts.
 - **You want something done, not found.** It only looks things up, and it's built to refuse checkouts, payments and bookings.
 - **The site blocks bots.** Compass doesn't try to get past "verify you're human" pages.
@@ -140,7 +146,7 @@ compass skills
 1. **Purchases, payments and bookings are refused** before any page opens (`approval_required`).
 2. **Exact repeat:** the saved route runs live in a separate process and the answer is checked against the page. No model calls.
 3. **Similar question:** one cheap model call picks the route and fills in the new item, then the same checks run.
-4. **New site or question type:** a solver writes a parameterised route, runs it live, and an auditor checks the evidence before it's saved.
+4. **New site or question type:** Compass opens the likely page and reads the answer, which must be on the page along with the text around it. You get the answer, then Compass writes a reusable route in the background and saves it only if running it gives the same answer.
 5. **Not sure:** Browser Use takes over, and Compass tries to learn a route from its run.
 
 With the MCP server, your agent does steps 3 and 4 itself using the `find_skill`, `run_skill` and `save_skill` tools.

@@ -1,4 +1,4 @@
-"""Build web/dist/index.html from template.html and the blind_v3 results.
+"""Build web/dist/index.html from template.html and the blind_v4 results.
 
 Every benchmark number on the page is computed here from the raw rows, so nothing is typed by hand.
 Run: python web/build.py [path/to/paired_*.jsonl]
@@ -14,15 +14,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = Path(__file__).resolve().parent
-BENCH = ROOT / "benchmarks" / "blind_v3"
+BENCH = ROOT / "benchmarks" / "blind_v4"
 REPO = "https://github.com/advcode118/atlas-computer-use"
 VERSION = re.search(r'^version = "(.+)"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M).group(1)
 REF = f"v{VERSION}"
 WHEEL = f"{REPO}/releases/download/{REF}/compass_browser-{VERSION}-py3-none-any.whl"  # no Git needed, unlike git+https
-SPEC = f"compass-browser[mcp] @ {WHEEL}"
-RUN = f'uvx --from "{SPEC}" python -m compass.mcp_server'
+RUN = f"uvx --from {WHEEL} compass-browser"
 CLAUDE = f"claude mcp add compass --scope user -- {RUN}"
-ARGS = ["--from", SPEC, "python", "-m", "compass.mcp_server"]
+ARGS = ["--from", WHEEL, "compass-browser"]
 e = html.escape
 
 
@@ -66,14 +65,17 @@ startup_timeout_sec = 60"""
 
 PIP = f'pip install "compass-browser[all] @ {WHEEL}"\nplaywright install chromium'
 KEY = step(
-    "Set your OpenAI key. Learning a route costs about {{LEARN_USD}} in our test. Following one costs almost nothing.", OS,
+    "Set your OpenAI key. A new kind of question cost about {{LEARN_USD}} in our test. Following a saved route costs almost nothing.", OS,
     f'<div class="unix">{cmd("export OPENAI_API_KEY=your-key")}</div>',
     f'<div class="win">{cmd(chr(36) + "env:OPENAI_API_KEY = " + chr(34) + "your-key" + chr(34))}</div>',
 )
-PY = '''import compass
+PY = '''from compass import Compass
 
+compass = Compass()
 first = compass.run("What is the latest version of requests?", "https://pypi.org/")
 print(first.answer, first.evidence[0].url)
+
+compass.wait_learning()  # you have the answer; this lets it finish saving the route
 
 # Same kind of question, so this follows the saved route
 second = compass.run("What is the latest version of httpx?", "https://pypi.org/")
@@ -116,7 +118,7 @@ CLIENTS = [
 FAQ = [
     ("Can it give me an out-of-date answer?",
      "It opens the live page every time and only returns text that's on that page now. It can still read the wrong thing on the right page, "
-     "which is how the wrong answers in our test happened, so check the link it gives you when the answer matters."),
+     "which is how the wrong answers in our earlier tests happened, so check the link it gives you when the answer matters."),
     ("What does it store, and where?",
      "Routes, page addresses, page titles, and the names of links and headings, in a folder called <code>.compass</code> in your home folder. "
      "Delete that folder to forget everything."),
@@ -172,7 +174,7 @@ def build(path: Path) -> dict:
     groups = [
         {"name": "Compass, following a route", "sub": f"{len(reused)} lookups", "c": "var(--course)", "med": med["reuse"], "pts": pts(reused, 1)},
         {"name": "Browser Use, every time", "sub": f"{len(rows)} lookups", "c": "var(--soft)", "med": med["bu"], "pts": pts(rows, 2)},
-        {"name": "Compass, learning a route", "sub": f"{len(learned)} lookups", "c": "var(--first)", "med": med["learn"], "pts": pts(learned, 1)},
+        {"name": "Compass, no route yet", "sub": f"{len(learned)} lookups", "c": "var(--first)", "med": med["learn"], "pts": pts(learned, 1)},
     ]
     wrong = [(n, t, r) for t, c, b in rows for n, r in (("Compass", c), ("Browser Use", b)) if r["grade"] == "wrong"]
     unsure = [(n, t, r) for t, c, b in rows for n, r in (("Compass", c), ("Browser Use", b)) if r["grade"] == "unsure"]
@@ -201,13 +203,17 @@ def build(path: Path) -> dict:
     facts["score"] = (
         line("Right answers", right(rows, 1), right(rows, 2), lambda v: f"{v} of {len(rows)}", low=False)
         + line("Average time on a saved route", mean(secs(reused, 1)), mean(secs(reused, 2)), time)
-        + line("Average time learning a route", mean(secs(learned, 1)), mean(secs(learned, 2)), time)
+        + line("Average time with no route yet", mean(secs(learned, 1)), mean(secs(learned, 2)), time)
         + line("Average time, everything", mean(secs(rows, 1)), mean(secs(rows, 2)), time)
         + line("Cost of 100 lookups on saved routes", per100(reused, 1), per100(reused, 2), money)
         + line("Cost of 100 lookups, everything", per100(rows, 1), per100(rows, 2), money))
     facts["reuse_mean"] = [mean(secs(reused, 1)), mean(secs(reused, 2))]
+    first, helped = [x for x in rows if x not in later], secs([x for x in rows if x[1]["source"] == "browser_use_fallback"], 1)
+    facts["first_mean"] = [mean(secs(first, 1)), mean(secs(first, 2))]
+    facts["usd"] = [sum(x[a]["usd"] for x in rows) for a in (1, 2)]
+    facts["fallbacks"] = [len(helped), min(helped, default=0), max(helped, default=0)]
     facts["counts"] = [len(reused), len(rows), len(learned)]
-    return {"facts": facts, "groups": groups, "max": min(120, int(longest // 15 + 1) * 15)}
+    return {"facts": facts, "groups": groups, "max": min(60, int(longest // 10 + 1) * 10)}
 
 
 def curly(page: str) -> str:
@@ -246,8 +252,10 @@ def main() -> None:
         "ALL_MEAN": f"{f['overall_mean'][0]:.1f}", "ALL_BU_MEAN": f"{f['overall_mean'][1]:.1f}",
         **{k: str(v) for k, v in zip(("N_REUSE", "N_ALL", "N_LEARN"), f["counts"])},
         "LATER_X": f"{f['later_mean'][1] / f['later_mean'][0]:.1f}",
+        "SAVING": str(round(100 * (1 - f["usd"][0] / f["usd"][1]))), "FIRST_MEAN": f"{f['first_mean'][0]:.1f}", "FIRST_BU_MEAN": f"{f['first_mean'][1]:.1f}",
+        "N_BU_HELP": str(f["fallbacks"][0]), "BU_HELP_MIN": f"{f['fallbacks'][1]:.0f}", "BU_HELP_MAX": f"{f['fallbacks'][2]:.0f}",
         "LEARN_USD": f"${f['learn_usd']:.2f}",
-        "PLOT_ALT": f"Time per lookup. Following a saved route: typically {med['reuse']:.1f} seconds. Browser Use: {med['bu']:.1f}. Learning a route: {med['learn']:.1f}.",
+        "PLOT_ALT": f"Time per lookup. Following a saved route: typically {med['reuse']:.1f} seconds. Browser Use: {med['bu']:.1f}. No route yet: {med['learn']:.1f}.",
         "DATA": json.dumps({"med": {k: round(v, 1) for k, v in med.items()}, "groups": b["groups"], "max": b["max"]}, separators=(",", ":")).replace("</", "<\\/"),
         "PRETEXT": pretext, **copy, "REPO": REPO, "REF": REF, "VERSION": VERSION,
     }
