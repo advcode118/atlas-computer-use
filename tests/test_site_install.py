@@ -46,6 +46,25 @@ def test_one_click_links_carry_the_same_server():
     assert json.loads(unquote(build.VSCODE_LINK.split("?", 1)[1])) == {"name": "compass", **build.SERVER}
 
 
+def test_built_site_has_working_install_targets_and_local_assets(tmp_path):
+    source = sorted((build.BENCH / "results").glob("paired_*.jsonl"))[-1]
+    build.render(source, tmp_path)
+    page = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert build.PROMPT in page
+    assert build.LIVE + "/install.md" in (tmp_path / "llms.txt").read_text(encoding="utf-8")
+    assert build.CURSOR_LINK.replace("&", "&amp;") in page
+    assert build.VSCODE_LINK in page
+    for asset in re.findall(r'(?:src|href)="/([^"]+)"', page):
+        assert (tmp_path / asset).is_file(), asset
+    anchors = re.findall(r'\bid="([^"]+)"', page)
+    assert len(anchors) == len(set(anchors))
+    for target in re.findall(r'href="#([^"]+)"', page):
+        assert target in anchors
+    for key, _, _ in build.CLIENTS:
+        assert f'aria-controls="p-{key}"' in page
+        assert f'id="p-{key}" aria-labelledby="{key}"' in page
+
+
 def test_registry_entry_matches_the_package():
     server = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]

@@ -1,0 +1,275 @@
+@font-face {
+  font-family: Geist;
+  src: url(/geist.woff2) format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+:root {
+  color-scheme: dark;
+  --paper: #090909;
+  --ink: #f8f8f8;
+  --hair: #292929;
+  --soft: #b6b6ba;
+  --course: #ff773e;
+  --first: #9faae5;
+  --panel: #121212;
+  --gap: clamp(56px, 8vw, 122px);
+  font: 16px/1.6 Geist, Arial, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  scroll-padding-top: 20px;
+}
+* { box-sizing: border-box }
+body,h1,h2,h3,p,pre,ul,ol { margin: 0 }
+button,a { font: inherit; color: inherit; cursor: pointer }
+button { border: 0; background: none; padding: 0 }
+a { text-decoration: none }
+:focus-visible { outline: 2px solid #ff9f70; outline-offset: 4px }
+::selection { color: #000; background: #ffac81 }
+.sr,.skip:not(:focus),.symbols { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8 }
+.in { width: min(85%, 1240px); margin-inline: auto }
+.top,.compat,main>section { border-bottom: 1px solid var(--hair) }
+.top { position: relative; z-index: 2 }
+.top .in,.mark,nav,.button,.actions,.compat .in,.compat a,.text,.bar,.examples,.controls,.legal {
+  display: flex;
+  align-items: center;
+}
+.top .in { height: 84px; justify-content: space-between }
+.mark { gap: 10px; font-size: 25px; font-weight: 635; letter-spacing: -.055em }
+nav { gap: clamp(24px,3vw,48px); font-size: 15px; color: #c7c7c9; font-weight: 465 }
+nav a:hover,.compat a:hover,footer a:hover { color: white }
+.button {
+  gap: 10px;
+  white-space: nowrap;
+  justify-content: center;
+  border: 1px solid #393939;
+  border-radius: 10px;
+  padding-inline: 22px;
+  height: 54px;
+  font-weight: 560;
+  letter-spacing: -.02em;
+  background: #171717;
+  transition: background-color .16s, border-color .16s;
+}
+.button:hover,.copy:hover { border-color: #626262; background: #242424 }
+.github { height: 40px; font-size: 14px; padding-inline: 15px; gap: 8px; border-radius: 9px; background: #101010 }
+.github img,.compat img,.bar img[src="/claude.svg"] { filter: brightness(0) invert(1) }
+.github svg { color: var(--soft); width: 15px }
+.menu { display: none }
+
+/* The artwork and its route overlay share a 900 × 760 projection. */
+.hero { overflow: clip }
+.hero .in { position: relative; min-height: clamp(555px, 46vw, 690px); display: flex; align-items: center }
+.planet { position: absolute; top: 50%; left: 76%; width: 78%; transform: translate(-50%,-50%); pointer-events: none; mix-blend-mode: screen }
+.planet img { display: block; width: 100%; height: auto }
+.planet img+img { position: absolute; inset: 0 }
+@media (min-width: 741px) {
+  .planet { mask-image: linear-gradient(to right,transparent 9%,black 20%) }
+}
+.pitch { position: relative; padding: 62px 0 68px }
+.release {
+  display: inline-flex;
+  align-items: center;
+  color: #ddd;
+  font-weight: 475;
+  font-size: 13px;
+  gap: 10px;
+  padding: 5px 10px 5px 13px;
+  background: #151515;
+  border: 1px solid #313131;
+  border-radius: 30px;
+}
+.release:hover { border-color: #80523d }
+.release span { width: 7px; height: 7px; background: var(--course); border-radius: 50%; box-shadow: 0 0 10px #ff601ab3 }
+.release svg { width: 14px; height: 14px; color: var(--soft) }
+h1,h2 { line-height: 1.04; font-weight: 555; letter-spacing: -.049em; text-wrap: balance }
+h1 { font-size: min(6vw,88px); margin: 25px 0 22px }
+h1 span,.best,.ridge:first-child b,.text:hover { color: var(--course) }
+p { color: var(--soft); letter-spacing: -.012em }
+.pitch p { max-width: min(38vw, 545px); font-size: clamp(17px,1.44vw,21px); line-height: 1.55; text-wrap: balance }
+.actions { margin-top: 34px; gap: 14px }
+.primary { background: var(--course); border-color: #ff8f5e; color: #140b05; box-shadow: inset 0 1px #ffffff30,0 3px 20px #ff671014 }
+.primary:hover { background: #ff9467; border-color: #ffa57d }
+.primary svg { stroke-width: 2 }
+.watch svg { width: 17px }
+.compat .in { justify-content: space-between; min-height: clamp(106px,8.8vw,140px); gap: 18px }
+.compat span { color: #96969c; font-size: 14px; font-weight: 460 }
+.compat a { gap: 9px; color: #bcbcc1; font-weight: 560; font-size: clamp(16px,1.4vw,21px); letter-spacing: -.035em; white-space: nowrap }
+.compat img { height: 1.42em; width: 1.42em; opacity: .76 }
+.compat a:hover img { opacity: 1 }
+.compat a[href="#cursor"] { text-transform: uppercase; letter-spacing: .02em; font-size: clamp(14px,1.27vw,19px); font-weight: 630 }
+
+/* Examples and session replay */
+main>section:not(.hero),footer { padding-block: var(--gap) }
+h2 { font-size: clamp(38px,3.85vw,57px); line-height: 1.1; letter-spacing: -.042em; margin-bottom: 24px }
+h3 { font-weight: 555; letter-spacing: -.03em; font-size: 21px }
+p+p,h3+p { margin-top: 12px }
+p a,.panels a { color: #ff9967; text-decoration: underline; text-underline-offset: 3px }
+.explain,.ask { display: grid; grid-template-columns: 4fr 5fr; gap: 9%; align-items: center }
+.explain>div,.panels,.panel li>div,.ask>div { min-width: 0 }
+.text { gap: 8px; font-weight: 500 }
+.explain .text { margin-top: 24px }
+.route,dialog,.board { border: 1px solid #303030; border-radius: 17px; background: var(--panel); overflow: hidden }
+.bar,.examples,.controls { gap: 10px; padding: 18px 24px; font-size: 15px }
+.bar { border-bottom: 1px solid var(--hair); font-weight: 530 }
+.bar span,#close { margin-left: auto; color: var(--soft) }
+pre,code { font: 14px/1.7 Consolas,"Liberation Mono",monospace }
+pre { overflow: auto; color: #e6e6e6; scrollbar-width: thin }
+.route pre { padding: 40px 24px }
+mark,.examples b,.talk h3 span { color: var(--course); background: none }
+.examples { justify-content: space-between; border-top: 1px solid var(--hair) }
+.examples b { margin-left: 6px; font-weight: 500 }
+dialog { color: inherit; padding: 0; width: min(94%,680px); max-width: none; max-height: 92dvh }
+dialog[open] { display: flex; flex-direction: column }
+body:has(dialog[open]) { overflow: hidden }
+dialog::backdrop { background: #000c; backdrop-filter: blur(8px) }
+#close { padding: 4px; display: flex }
+dialog h3 { font-size: 17px }
+.talk { height: min(590px,65dvh); overflow: auto; padding: 20px 24px }
+.talk:focus-visible { outline-offset: -3px }
+.talk h3 { display: flex; justify-content: space-between; margin-bottom: 8px }
+.talk>div+div { margin-top: 20px; border-top: 1px solid var(--hair); padding-top: 16px }
+.talk p { font-size: 15px }
+.steps { margin: 12px 0; padding: 0; list-style: none; font-size: 13px }
+.steps li { border-left: 2px solid #854f33; padding-left: 12px; margin-top: 7px; color: #eee }
+.steps code { display: block; color: #aaa; overflow-wrap: anywhere; font-size: 12px }
+.ans b { color: #fff }
+.controls { border-top: 1px solid var(--hair); justify-content: space-between }
+.controls progress { width: 60%; accent-color: var(--course); height: 6px }
+
+/* Paired benchmark data */
+#results,#limits { background: #0e0e0e }
+.say { max-width: 825px }
+.lede,.explain p { font-size: 18px }
+.ridges { position: relative; margin: 48px 0 14px }
+.ridge { display: grid; grid-template-columns: 28% 1fr; align-items: center }
+.ridge svg { width: 100%; height: 125px; stroke: none; fill: var(--soft); font-size: 12px }
+.ridge.learn svg { height: 157px }
+.ridge b { font-weight: 500; font-size: 34px; line-height: 1.1; letter-spacing: -.05em }
+.ridge i { font-style: normal; font-size: .72em }
+.ridge small { display: block; font-size: 13px; color: #96969c }
+.tip { position: absolute; opacity: 0; pointer-events: none; max-width: 100%; white-space: pre-line; padding: 8px 12px; border: 1px solid #555; border-radius: 8px; font-size: 13px; background: #191919 }
+.cap,.note { font-size: 14px; margin-top: 14px; color: #aaa }
+.score { border-collapse: collapse; width: 100%; margin: 44px 0 60px; font-variant-numeric: tabular-nums }
+.score :is(td,th) { text-align: right; border-bottom: 1px solid var(--hair); padding: 14px 0 14px 8px }
+.score tbody th { text-align: left; font-weight: 430; padding-left: 0; color: var(--soft) }
+.facts,.stop { display: grid; grid-template-columns: 1fr 1fr; gap: 38px 8% }
+.stop { margin-top: 48px }
+
+/* Installation */
+.manual { margin: 42px 0 16px }
+.board { display: grid; grid-template-columns: 210px 1fr }
+.tabs { display: flex; flex-direction: column; padding: 14px; border-right: 1px solid var(--hair) }
+.tabs button,.os button,.copy { border-radius: 7px; font-size: 14px; font-weight: 500; color: var(--soft); padding: 10px 15px; text-align: left }
+.tabs button:hover,.os button:hover { color: white }
+.tabs [aria-selected=true],.os [aria-pressed=true] { background: #34221a; color: #ff9666 }
+.panels { padding: 32px }
+.panel ol { padding-left: 22px }
+.panel li { padding-left: 6px; margin-bottom: 26px }
+.panel li::marker { color: var(--course) }
+.panel p { overflow-wrap: anywhere }
+.cmd { background: #0a0a0a; border: 1px solid #313131; margin-top: 14px; border-radius: 10px; display: flex; gap: 10px; align-items: start; padding: 12px }
+.cmd pre { padding: 4px; white-space: pre-wrap; overflow-wrap: anywhere; flex: 1 }
+.copy { border: 1px solid #383838; padding: 5px 12px; font-size: 13px; background: #1b1b1b; color: var(--ink) }
+.say .cmd { border-color: #77432b; background: #18110e }
+.say .copy { background: var(--course); color: #120900 }
+.say .copy:hover { background: #ff9467 }
+.os { margin-top: 12px }
+.os button { padding: 6px 10px; font-size: 13px }
+[data-os=unix] .win,[data-os=win] .unix { display: none }
+
+/* FAQ and footer */
+.ask { align-items: start }
+details { border-bottom: 1px solid var(--hair); padding-block: 18px }
+details:first-child { padding-top: 0 }
+summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; font-size: 18px; gap: 12px }
+summary::-webkit-details-marker { display: none }
+summary::after { content: "+"; color: var(--soft); font-size: 22px; line-height: 1.3 }
+details[open] summary::after { content: "−"; color: var(--course) }
+details p { padding-top: 12px; overflow-wrap: anywhere }
+#end { background: radial-gradient(ellipse at 50% 155%, #642807, transparent 64%); text-align: center }
+#end .actions { justify-content: center; gap: 30px }
+#stars:empty { display: none }
+.cols { display: grid; grid-template-columns: 2fr repeat(3,1fr); gap: 32px }
+.big { font-size: 22px; max-width: 290px; line-height: 1.45; letter-spacing: -.035em }
+footer h3 { font-size: 16px }
+footer ul { list-style: none; padding: 0; color: var(--soft); font-size: 15px }
+footer li { margin-top: 10px }
+.legal { margin-top: 60px; padding-top: 24px; gap: 18px; border-top: 1px solid var(--hair); font-size: 14px; color: var(--soft) }
+.legal .mark { margin-right: auto; font-size: 20px; color: white }
+.legal img { width: 28px; height: 28px }
+
+@media (max-width: 1120px) {
+  .in { width: 89% }
+  .compat .in { gap: 10px }
+  .compat span { display: none }
+  .explain,.ask { gap: 5% }
+  .pitch p { max-width: 41vw }
+  .hero .in { min-height: 510px }
+}
+@media (max-width: 900px) {
+  .top .in { height: 72px }
+  .mark { font-size: 22px; gap: 7px }
+  .mark img { width: 30px; height: 30px }
+  nav { gap: 18px; font-size: 14px }
+  .github { padding-inline: 11px }
+  .compat .in { display: grid; grid-template-columns: repeat(3,1fr); gap: 24px 10px; padding: 30px 0 }
+  .compat a { justify-content: center }
+  .hero .button { padding-inline: 15px; font-size: 15px; height: 49px }
+  .pitch p { font-size: 16px }
+  .hero .in { min-height: 475px }
+  .explain,.ask { grid-template-columns: 1fr; gap: 32px }
+  .tabs { padding: 8px }
+  .board { grid-template-columns: 162px 1fr }
+  .panels { padding: 22px }
+  .cols { grid-template-columns: repeat(3,1fr) }
+  .cols>div:first-child { grid-column: 1/-1 }
+  .big { max-width: none }
+}
+@media (max-width: 740px) {
+  .menu { display: flex; padding: 8px; margin: 0 -8px 0 10px }
+  .controls button,#close,.copy { min-height: 40px; padding-inline: 10px; align-items: center }
+  .menu svg { width: 23px; height: 23px }
+  nav { display: none; position: absolute; inset: 100% 0 auto; padding: 12px 5.5% 20px; background: #101010; box-shadow: 0 15px 24px #0007 }
+  .top:has(.menu[aria-expanded=true]) nav { display: grid; gap: 0 }
+  nav a { padding: 12px 0; font-size: 16px }
+  .github { margin-left: auto; height: 35px; font-size: 13px }
+  .hero .in { flex-direction: column-reverse; text-align: center }
+  .pitch { padding: 48px 0 0 }
+  .pitch p { max-width: 420px; font-size: clamp(16px,4.35vw,19px); margin-inline: auto }
+  h1 { font-size: min(11.25vw,68px); margin: 19px 0 16px }
+  .planet { position: relative; transform: none; inset: auto; width: min(137vw,715px); margin: -3% 0 -6% }
+  .actions { justify-content: center; margin-top: 25px; gap: 10px }
+  .compat .in { grid-template-columns: repeat(2,1fr); gap: 22px 12px }
+  .compat a { justify-content: start; padding-left: 10% }
+  .board,.facts,.stop { grid-template-columns: minmax(0,1fr) }
+  .tabs { flex-flow: row wrap; border: none; border-bottom: 1px solid var(--hair) }
+  .tabs button { padding: 9px; font-size: 13px }
+  .panels { padding: 20px 12px }
+  .panel li { padding-left: 1px }
+  .cmd { flex-direction: column-reverse; gap: 5px; padding: 8px }
+  .copy { align-self: flex-end }
+  .cmd pre { width: 100%; flex: auto }
+  code,pre { font-size: 13px }
+  .route pre { padding: 22px 16px; white-space: pre-wrap; overflow-wrap: anywhere }
+  .ridge { grid-template-columns: minmax(0,1fr); gap: 10px; margin-bottom: 22px }
+  .ridge>div { display: flex; align-items: center; gap: 16px }
+  .score { font-size: 13px }
+  .score :is(td,th) { line-height: 1.4; padding-block: 12px }
+  .score td { min-width: 78px }
+  .cols { gap: 20px }
+  footer ul,footer h3,.legal { font-size: 13px }
+  .legal { gap: 10px }
+  .legal .mark { font-size: 17px }
+  .controls,.bar,.talk { padding: 14px }
+  .controls progress { width: 40% }
+  #end .actions { flex-direction: column; gap: 20px }
+}
+@media (max-width: 380px) {
+  .hero .button { padding-inline: 8px; font-size: 14px; gap: 5px }
+  .hero .button svg { width: 16px }
+  .hero .actions { gap: 7px }
+  .compat a { padding: 0; font-size: 14px }
+  .legal .mark img,.github svg { display: none }
+}

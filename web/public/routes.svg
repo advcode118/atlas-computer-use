@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 760" fill="none">
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      .packet { animation: travel 4.7s ease-in-out both }
+      @keyframes travel { from { stroke-dashoffset: 13 } to { stroke-dashoffset: -101 } }
+    }
+  </style>
+  <defs>
+    <radialGradient id="bloom">
+      <stop stop-color="#fff4bd"/>
+      <stop offset=".14" stop-color="#ff974a" stop-opacity=".94"/>
+      <stop offset=".37" stop-color="#ff5206" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#ff4d00" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fire" x1="0" x2=".8" y2=".6">
+      <stop stop-color="#ff5612"/>
+      <stop offset=".5" stop-color="#ffab6b"/>
+      <stop offset="1" stop-color="#ff6819"/>
+    </linearGradient>
+    <g id="beacon">
+      <circle r="33" fill="url(#bloom)"/>
+      <circle r="12" stroke="#ff8a4e" opacity=".8"/>
+      <circle r="5" fill="#fff8d6" stroke="#ffc699"/>
+    </g>
+    <path id="atlantic" pathLength="100" d="M269 494C95 297 212 115 411 294"/>
+    <path id="east" pathLength="100" d="M411 294Q542 119 636 262"/>
+    <path id="south" pathLength="100" d="M636 262C818 225 744 478 535 475"/>
+    <path id="west" pathLength="100" d="M269 494Q355 291 535 475"/>
+    <path id="meridian" pathLength="100" d="M411 294Q610 307 535 475"/>
+    <g id="network">
+      <use href="#atlantic"/><use href="#east"/><use href="#south"/>
+      <use href="#west"/><use href="#meridian"/>
+    </g>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+  </defs>
+  <g stroke="#ffe6cf" stroke-width=".85">
+    <path opacity=".56" stroke-dasharray="3 5" d="M226 273C-72 598 152 673 571 430S919 53 624 203"/>
+    <path opacity=".26" d="M238 248C-39 203 61 378 393 501S862 588 698 389"/>
+    <path opacity=".41" stroke-dasharray="2 5" d="M323 167C476-37 649 195 632 388S514 715 402 624"/>
+    <path opacity=".5" d="M229 493C88 475 119 251 411 294Q250 104 357 150M535 475Q468 662 609 570M269 494Q501 602 636 262"/>
+  </g>
+  <use href="#network" stroke="#ff4a00" stroke-width="6" opacity=".72" filter="url(#glow)"/>
+  <use href="#network" stroke="url(#fire)" stroke-width="1.8"/>
+  <use href="#network" class="packet" stroke="#fff3c1" stroke-dasharray="12 105" stroke-dashoffset="-101" stroke-linecap="round" stroke-width="2.3"/>
+  <use href="#beacon" x="269" y="494"/>
+  <use href="#beacon" x="411" y="294"/>
+  <use href="#beacon" x="535" y="475"/>
+  <use href="#beacon" x="636" y="262"/>
+  <g fill="#ffe0c4">
+    <circle cx="609" cy="570" r="3"/><circle cx="357" cy="150" r="3"/><circle cx="229" cy="493" r="3"/>
+  </g>
+</svg>
