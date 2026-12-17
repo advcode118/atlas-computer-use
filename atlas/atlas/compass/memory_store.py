@@ -343,6 +343,13 @@ class MemoryStore:
             self._db.commit()
         return trace_id
 
+    def counts(self) -> dict[str, int]:
+        """Skills saved and replays run through the connector."""
+        with self._lock:
+            skills = self._db.execute("SELECT COUNT(DISTINCT skill_id) AS n FROM skills").fetchone()["n"]
+            kinds = {r["kind"]: r["n"] for r in self._db.execute("SELECT kind, COUNT(*) AS n FROM traces GROUP BY kind")}
+        return {"skills": skills, "replays": kinds.get("skill_run", 0), "unsure": kinds.get("unsure", 0)}
+
     def get_trace(self, trace_id: str) -> dict[str, Any] | None:
         with self._lock:
             row = self._db.execute("SELECT * FROM traces WHERE trace_id = ?", (trace_id,)).fetchone()

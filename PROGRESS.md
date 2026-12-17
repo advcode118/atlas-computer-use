@@ -23,6 +23,13 @@ Integration branch: `compass/v1` (Draft PR [#291](https://github.com/advcode118/
   - Comma-formatted numbers, UTF-8 byte->char AST offsets, class docstrings, bare strings, `\f`/`\u2028`, and double-space scrubbing (B8).
   *(Transparency note: `blind_v2` 385/385 & 5.42× numbers were measured at `68b4e352` prior to the hardening passes.)*
 
+- [x] **M7: Fresh pre-registered `blind_v3` on the released code (×2 replicates)** — 20 new sites, two question types per site, 5 JavaScript-rendered sites. **4 of 6 bars passed; both 3x speed bars failed.** This supersedes `blind_v2`'s 5.42x as the number to quote.
+  - Overall (399 graded pairs, 1 left out because the live truth could not be fetched; Compass timed out there): Compass **397/399 (2 wrong)** vs Browser Use **397/399 (2 wrong)**; `9.36s` vs `11.16s` mean, `21.78s` vs `16.35s` p90, `$3.30` vs `$4.37`.
+  - Learned + sibling: `8.04s` vs `11.36s` mean (**1.41x**, bar 3x). Sibling only: `6.54s` vs `11.85s` (**1.83x**, bar 3x), **85%** reuse (bar 60%).
+  - When a saved route was followed (268 lookups): `2.33s` vs `11.30s` mean (**4.85x**). When one had to be learned (131): `23.8s` vs `10.9s`.
+  - Failures: Compass `v3_02_luarocks_learn_2` in both replicates is **ours** (the saved route ignored "non-scm" and replayed `cvs-4`; a qualifier missing from the route's parameters). Browser Use `v3_03_clojars_sib_1` in both replicates gave a prerelease; the wording did not say stable, so it is a close call. `v3_20_anaconda_learn_1` r2 is **external** for grading (truth fetch failed), but Compass also ran out of time.
+  - Where the time goes: 20 runs fell back to Browser Use after a failed learn (45 to 93 s each), mostly `jpl`, `eol`, `melpa`, `opam`, `stackage`. That is the next speed fix.
+
 ## Log
 
 ### 2026-12-16 — `blind_v2` complete + Opus 5.5 adversarial hardening complete

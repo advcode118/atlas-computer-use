@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compass: saved routes for browser agents</title>
+<meta name="description" content="Compass remembers how your AI agent found something on a website, then follows the same route next time and reads the answer fresh from the live page. Works with Claude Code, Cursor, Codex, VS Code and Python.">
+<meta property="og:title" content="Compass: saved routes for browser agents">
+<meta property="og:description" content="Your agent shouldn't get lost on the same site twice. Runs on your own computer, with no API key needed for Claude Code, Cursor or Codex.">
+<meta name="theme-color" content="#0c1512">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 2h28v28H2z' fill='%23fff' stroke='%2312211c' stroke-width='3'/%3E%3Cpath d='M30 2v28H2z' fill='%23f26419'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..600&family=Mona+Sans:wdth,wght@75..125,200..900&display=swap">
+<script type="application/ld+json">{{FAQ_LD}}</script>
+<style>
+:root{color-scheme:dark;
+--paper:#0c1512;--wash:#13201b;--ink:#ecf2ee;--soft:#a2b3aa;
+--line:#5a7267;--hair:#263831;
+--open:#644a1c;--forest:#17362b;--thicket:#1f5640;
+--water:#0f4660;--shore:#5cc0e6;--contour:#96693f;
+--course:#f07bdc;--first:#e8a04c;--other:#93adb9;
+--deep:#060c0a;--deep-ink:#e9f0ec;--deep-soft:#a3b8ae;
+--sans:"Mona Sans",system-ui,sans-serif;--mono:"Geist Mono",ui-monospace,Consolas,monospace;
+--out:cubic-bezier(.16,1,.3,1);--wipe:cubic-bezier(.65,0,.35,1)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:88px;-webkit-text-size-adjust:100%;overflow-x:clip}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 17px/1.6 var(--sans);overflow-x:clip}
+.in{max-width:1240px;margin:auto;padding-inline:20px}
+h1,h2,h3{margin:0;text-wrap:balance}
+h1{font-size:clamp(33px,3.7vw,50px);font-weight:700;font-stretch:100%;line-height:1.06;letter-spacing:-.025em}
+h2{font-size:clamp(30px,3.9vw,48px);font-weight:620;font-stretch:106%;line-height:1.08;letter-spacing:-.025em;max-width:20ch}
+h3{font-size:18px;font-weight:650;line-height:1.35}
+p{margin:0;text-wrap:pretty;max-width:64ch}
+a{color:inherit;text-underline-offset:4px;text-decoration-thickness:1px}a:hover{color:var(--course)}
+:focus-visible{outline:2px solid var(--course);outline-offset:3px;border-radius:4px}
+button{font:600 16px/1 var(--sans);color:inherit;cursor:pointer}button:active{transform:translateY(1px)}
+code,pre{font-family:var(--mono);font-size:15px}
+pre{margin:0;overflow-x:auto;line-height:1.65;scrollbar-width:thin}
+.skip{position:absolute;left:16px;top:-80px;background:var(--ink);color:var(--paper);padding:12px 16px;z-index:9}.skip:focus{top:12px}
+
+.top{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--hair)}
+.top .in{display:flex;align-items:center;gap:28px;height:68px}
+.mark{display:flex;align-items:center;gap:12px;font-weight:680;font-stretch:106%;font-size:20px;text-decoration:none;letter-spacing:-.02em;min-height:44px}
+.mark svg{width:24px;height:24px;display:block}
+nav{display:flex;gap:4px;margin-left:auto}
+nav a{padding:8px 12px;min-height:44px;text-decoration:none;font-size:16px;font-weight:500;display:flex;align-items:center}nav a:hover{text-decoration:underline}
+
+.hero,.end{position:relative;isolation:isolate;overflow:hidden;background:var(--forest)}
+.hero canvas,.end canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.hero .in{min-height:min(720px,calc(100dvh - 68px));display:flex;align-items:flex-end;padding-block:40px}
+.sheet{position:relative;background:var(--paper);border:1px solid var(--line);padding:32px;width:min(600px,100%);display:grid;gap:20px}
+.sheet p{font-size:18px;line-height:1.5}
+.sheet>a{justify-self:start;padding-block:4px}
+.cmd{display:grid;grid-template-columns:minmax(0,1fr) auto;background:var(--wash);border:1px solid var(--hair);border-radius:8px;overflow:hidden}
+.cmd pre{padding:16px;align-self:center;white-space:pre}
+.copy{border:0;border-left:1px solid var(--hair);background:none;min-width:88px;min-height:52px;padding:0 20px;transition:background .15s,color .15s}
+.copy:hover{background:var(--ink);color:var(--paper)}
+.copy.main{background:var(--course);color:#12211c;border:0}.copy.main:hover{background:var(--ink);color:var(--paper)}
+#course{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
+#course text{font:600 15px var(--sans);fill:var(--ink);paint-order:stroke;stroke:var(--paper);stroke-width:5px;stroke-linejoin:round}
+.key{position:absolute;right:max(20px,calc((100vw - 1240px)/2 + 20px));bottom:40px;background:var(--paper);border:1px solid var(--line);width:340px}
+.key div{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:baseline;padding:16px 20px 0;line-height:1.25}
+.key b{font-size:30px;font-weight:650;font-stretch:108%;line-height:1;letter-spacing:-.03em}
+.key div:nth-child(2) b{color:var(--course)}
+.key p{padding:16px 20px;font-size:14px;line-height:1.45;color:var(--soft)}
+.key button{width:100%;min-height:48px;border:0;border-top:1px solid var(--hair);background:none}.key button:hover{background:var(--wash)}
+
+section{padding-block:clamp(72px,9vw,128px)}
+section>.in{display:grid;gap:clamp(36px,4.4vw,56px)}
+.say{display:grid;gap:20px}
+.lede{font-size:19px;line-height:1.55;color:var(--soft);max-width:60ch}
+
+.install{background:var(--wash)}
+.board{display:grid;grid-template-columns:248px minmax(0,1fr);background:var(--paper);border-radius:12px;overflow:hidden}
+.tabs{display:grid;align-content:start;gap:4px;padding:20px 12px;border-right:1px solid var(--hair)}
+.tabs button{background:none;border:0;border-radius:8px;text-align:left;padding:0 16px;min-height:44px;font-weight:500;color:var(--soft);transition:background .15s,color .15s}
+.tabs button:hover{color:var(--ink);background:var(--wash)}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--paper);font-weight:600}
+.panel{padding:36px 40px 40px;display:grid;gap:28px;align-content:start}
+.panel[hidden]{display:none}
+.panel ol{margin:0;padding:0;list-style:none;display:grid;gap:28px;counter-reset:s}
+.panel li{display:grid;gap:12px;grid-template-columns:44px minmax(0,1fr);counter-increment:s}
+.panel li::before{content:counter(s);width:32px;height:32px;border:2px solid var(--course);border-radius:50%;display:grid;place-items:center;font-weight:650;font-size:15px;color:var(--course);line-height:1}
+.panel li>div{display:grid;gap:12px}
+.panel li p{padding-top:4px}
+.note{color:var(--soft);font-size:16px}
+.os{display:inline-flex;gap:4px;justify-self:start}
+.os button{border:1px solid var(--hair);border-radius:8px;background:none;min-height:44px;padding:0 16px;font-weight:500}.os button[aria-pressed=true]{border-color:var(--ink);font-weight:650}
+html[data-os=win] .unix,html:not([data-os=win]) .win{display:none}
+
+.talk{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(40px,6vw,88px)}
+.talk>div{display:grid;gap:20px;align-content:start}
+.talk h3{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-bottom:1px solid var(--hair);padding-bottom:12px}
+.talk h3 span{font-size:28px;font-weight:620;font-stretch:108%;letter-spacing:-.03em;line-height:1}
+.talk>div+div h3 span{color:var(--course)}
+.bub{background:var(--wash);padding:12px 16px;border-radius:16px 16px 4px 16px;justify-self:end;max-width:88%}
+.steps{list-style:none;margin:0;padding:0;display:grid}
+.steps li{position:relative;padding:0 0 20px 36px;line-height:1.45}
+.steps li::before{content:"";position:absolute;left:2px;top:4px;width:16px;height:16px;border:2px solid var(--mk,var(--first));border-radius:50%;background:var(--paper);z-index:1}
+.steps li:not(:last-child)::after{content:"";position:absolute;left:11px;top:22px;bottom:-4px;width:2px;background:var(--mk,var(--first))}
+.talk>div+div .steps{--mk:var(--course)}
+.steps code{display:block;color:var(--soft);font-size:14px;overflow-wrap:anywhere;margin-top:4px}
+.ans b{font-weight:650}
+.route{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(32px,5vw,72px);align-items:center}
+.route>div{display:grid;gap:12px}.route p{color:var(--soft)}
+.route pre{background:var(--wash);color:var(--deep-ink);border-radius:12px;padding:28px;font-size:14px}
+.route mark{background:#ffc94d;color:#12211c;padding:0 4px;border-radius:3px}
+
+#results{border-top:1px solid var(--hair)}
+.ridges{position:relative;display:grid;border-top:1px solid var(--ink)}
+.ridge{display:grid;grid-template-columns:300px minmax(0,1fr);gap:24px;align-items:end;border-bottom:1px solid var(--hair)}
+.ridge:last-of-type{border-bottom:0}
+.ridge>div{padding-block:28px 24px;align-self:end}
+.ridge b{display:block;font-size:clamp(52px,6.4vw,84px);font-weight:560;font-stretch:112%;letter-spacing:-.035em;line-height:.95}
+.ridge b i{font-style:normal;font-size:.5em;letter-spacing:-.02em;margin-left:.06em;color:var(--soft)}
+.ridge p{margin-top:12px;font-weight:600;line-height:1.4}.ridge small{display:block;font-size:15px;font-weight:400;color:var(--soft)}
+.ridge svg{display:block;width:100%;height:172px;overflow:visible}
+.ridge.learn svg{height:204px}
+.ridge text{font:400 14px var(--sans);fill:var(--soft)}
+.motion-ready .ridge svg{clip-path:inset(-20px 100% -20px 0)}.motion-ready .ridges.on .ridge svg{clip-path:inset(-20px -20px -20px 0);transition:clip-path 1s var(--wipe)}
+.cap{font-size:15px;color:var(--soft);margin-top:12px}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--paper);padding:8px 12px;border-radius:8px;font-size:14px;line-height:1.4;max-width:260px;opacity:0;z-index:3;white-space:pre-line}
+
+.score{border-collapse:collapse;width:100%}
+.score th,.score td{text-align:right;padding:16px 0 16px 24px;border-bottom:1px solid var(--hair);line-height:1.35;vertical-align:baseline}
+.score th:first-child{text-align:left;padding-left:0;font-weight:500}
+.score thead th{font-size:16px;font-weight:650;border-bottom-color:var(--ink);padding-top:0}
+.score td{font-size:24px;font-stretch:106%;letter-spacing:-.02em;color:var(--soft);width:24%}
+.score td.best{color:var(--ink);font-weight:650}.score td.best:nth-child(2){color:var(--course)}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px clamp(40px,6vw,88px)}
+.facts>div{display:grid;gap:8px;align-content:start}.facts p{color:var(--soft);font-size:16px}.facts a{color:var(--ink)}
+
+.leave{background:var(--wash)}
+.stop{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px clamp(40px,6vw,88px)}
+.stop>div{display:grid;gap:8px;align-content:start;border-top:1px solid var(--ink);padding-top:20px}
+.stop h3{font-size:20px}.stop p{color:var(--soft)}
+.ask{grid-template-columns:minmax(0,4fr) minmax(0,8fr);align-items:start}
+details{border-bottom:1px solid var(--hair)}details:first-of-type{border-top:1px solid var(--hair)}
+summary{cursor:pointer;font-weight:600;font-size:18px;padding:20px 0;min-height:44px;line-height:1.4;list-style:none;display:flex;justify-content:space-between;gap:20px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";flex:none;width:14px;height:14px;margin-top:5px;background:linear-gradient(currentColor 0 0) center/14px 2px no-repeat,linear-gradient(currentColor 0 0) center/2px 14px no-repeat}
+details[open] summary::after{background:linear-gradient(currentColor 0 0) center/14px 2px no-repeat}
+summary:hover{color:var(--course)}
+details>div{padding:0 40px 24px 0;color:var(--soft)}
+
+.end .in{display:flex}
+.end .sheet{width:min(640px,100%);padding:40px}
+footer{background:var(--deep);color:var(--deep-ink);padding-block:72px 32px}
+footer a{color:inherit;text-decoration:none;display:inline-flex;align-items:center;min-height:44px}footer a:hover{color:#fff;text-decoration:underline}
+footer .in{display:grid;gap:64px}
+.cols{display:grid;grid-template-columns:minmax(0,6fr) repeat(3,minmax(0,2fr));gap:40px 32px}
+.cols>div{display:grid;gap:16px;align-content:start}
+.cols .big{font-size:clamp(26px,2.7vw,34px);font-weight:560;font-stretch:106%;line-height:1.2;letter-spacing:-.02em;max-width:17ch;text-wrap:balance}
+.cols h3{font-size:15px;font-weight:500;color:var(--deep-soft)}
+.cols ul{list-style:none;margin:0;padding:0}.cols li{line-height:1.3}
+.legal{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 32px;border-top:1px solid var(--hair);padding-top:20px;color:var(--deep-soft);font-size:15px}
+.legal .mark{color:var(--deep-ink)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+@media(max-width:1080px){.hero .in{padding-block:32px 490px;align-items:flex-start;min-height:0}.sheet{width:min(720px,100%)}.key{right:20px;bottom:24px}.ridge{grid-template-columns:224px minmax(0,1fr)}}
+@media(max-width:860px){.board,.talk,.route,.ask{grid-template-columns:minmax(0,1fr)}
+.tabs{grid-template-columns:1fr 1fr;border-right:0;border-bottom:1px solid var(--hair)}.panel{padding:28px 24px}
+.cols{grid-template-columns:repeat(3,minmax(0,1fr))}.cols>div:first-child{grid-column:1/-1}}
+@media(max-width:640px){nav a:not(.keep){display:none}.hero .in{padding:0 0 520px;max-width:none}.hero .sheet{border-width:0 0 1px;padding:28px 20px}
+.cmd:has(.main){grid-template-columns:minmax(0,1fr)}.end .sheet{padding:28px 20px}
+.key{left:20px;right:20px;width:auto;bottom:20px}.panel{padding:24px 16px}.panel li{grid-template-columns:minmax(0,1fr)}
+.ridge{grid-template-columns:minmax(0,1fr);gap:0}.ridge>div{padding-block:24px 0}.ridge svg{height:120px}.ridge.learn svg{height:152px}
+.facts,.stop{grid-template-columns:minmax(0,1fr)}.score th,.score td{font-size:16px}.score td{font-size:17px;width:1%;white-space:nowrap;padding-left:16px}.score thead th{padding-left:16px;white-space:nowrap}.cols{grid-template-columns:1fr 1fr}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="in">
+<a class="mark" href="#main"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 2h28v28H2z" fill="#fff" stroke="currentColor" stroke-width="3"/><path d="M30 2v28H2z" fill="#f26419"/></svg>Compass</a>
+<nav aria-label="Main"><a class="keep" href="#install">Install</a><a href="#how">How it works</a><a href="#results">Results</a><a href="#limits">Limits</a><a class="keep" href="{{REPO}}">GitHub</a></nav>
+</div></header>
+
+<main id="main">
+<div class="hero" id="hero">
+<canvas id="map" aria-hidden="true"></canvas>
+<svg id="course" role="img" aria-label="Map with two routes to the same answer. An agent on its own wanders through four stops. An agent with a saved route goes straight there."></svg>
+<div class="in"><div class="sheet" id="sheet">
+<h1 data-pretext>Your agent shouldn't get lost on the same site twice</h1>
+<p data-pretext>Compass saves the route your AI agent took through a website. Next time it follows that route and reads the answer fresh from the live page.</p>
+<div class="cmd"><pre tabindex="0" aria-label="Install command for Claude Code"><code>{{CLAUDE_CMD}}</code></pre><button class="copy main" type="button" data-copy>Copy for Claude Code</button></div>
+<a href="#install">Use Cursor, Codex, Python or something else</a>
+</div></div>
+<div class="key" id="key">
+<div><span>Browser agent on its own</span><b id="t0">{{BU_MED}}s</b></div>
+<div><span>With a saved route</span><b id="t1">{{REUSE_MED}}s</b></div>
+<p>Typical (median) times in our <a href="#results">blind test</a>. Learning a new route takes {{LEARN_MED}}s.</p>
+<button id="again" type="button">Run it again</button>
+</div>
+</div>
+
+<section class="install" id="install"><div class="in">
+<div class="say"><h2>Add it to the agent you already use</h2>
+<p class="lede">Claude Code, Cursor, Codex and the other chat agents need no API key. Compass runs on your computer and your agent does the thinking.</p></div>
+<div class="board">
+<div class="tabs" role="tablist" aria-label="Where to install Compass" aria-orientation="vertical">{{TABS}}</div>
+<div>{{PANELS}}</div>
+</div>
+</div></section>
+
+<section id="how"><div class="in">
+<div class="say"><h2>The second question skips the search</h2>
+<p class="lede">Two real Claude Code sessions, started separately. Claude had no memory of the first one, but Compass did.</p></div>
+<div class="talk">
+<div><h3>First question <span>7.8s</span></h3>
+<p class="bub" data-shrink>What is the latest version of the 'serde' crate on lib.rs?</p>
+<ol class="steps"><li>Looks for a saved route and finds none<code>find_skill("lib.rs")</code></li><li>Opens the page and reads it<code>session_open("https://lib.rs/crates/serde")</code></li><li>Saves the route, without the answer<code>save_skill("lib.rs latest crate version")</code></li><li>Follows its own route to check that it works<code>run_skill({crate: "serde"})</code></li></ol>
+<p class="ans"><b>1.0.230</b>, read from lib.rs/crates/serde</p></div>
+<div><h3>Next question, new session <span>4.1s</span></h3>
+<p class="bub" data-shrink>What is the latest version of the 'tokio' crate on lib.rs?</p>
+<ol class="steps"><li>Looks for a saved route and finds one<code>find_skill("lib.rs")</code></li><li>Follows it with a different crate name<code>run_skill({crate: "tokio"})</code></li></ol>
+<p class="ans"><b>1.54.2</b>, read from lib.rs/crates/tokio</p></div>
+</div>
+<div class="route">
+<div><h3>This is the route it saved</h3>
+<p>It's a page address with a blank in it, and a pattern that finds the version on that page. There's no version number in here, so there's no old answer to repeat.</p>
+<p>If the page has changed and the pattern finds nothing, Compass says it's unsure. Your agent then looks again and can save a better route.</p></div>
+<pre tabindex="0" aria-label="The saved route"><code>name    lib.rs latest crate version
+inputs  <mark>crate</mark>
+
+1. goto        https://lib.rs/crates/<mark>{{crate}}</mark>
+2. read_match  releases?(?: \(\d* ?stable\))?\s*\n\s*
+               (?:new\s+)?(\d+\.\d+\.\d+[^\s]*)</code></pre>
+</div>
+</div></section>
+
+<section id="results"><div class="in">
+<div class="say"><h2>{{RESULT_H2}}</h2><p class="lede">{{RESULT_P}}</p></div>
+<div><div class="ridges" id="ridges">
+<div class="ridge"><div><b>{{REUSE_MED}}<i>s</i></b><p>Compass on a saved route<small>{{N_REUSE}} lookups</small></p></div><svg role="img" aria-label="{{PLOT_ALT}}"></svg></div>
+<div class="ridge"><div><b>{{BU_MED}}<i>s</i></b><p>Browser Use<small>{{N_ALL}} lookups</small></p></div><svg aria-hidden="true"></svg></div>
+<div class="ridge learn"><div><b>{{LEARN_MED}}<i>s</i></b><p>Compass learning a route<small>{{N_LEARN}} lookups</small></p></div><svg aria-hidden="true"></svg></div>
+<div class="tip" id="tip"></div></div>
+<p class="cap">The big number is the typical (median) time. The hills show how many lookups took that long, and each tick under them is one lookup. A cross is a wrong answer.</p></div>
+<table class="score"><caption class="sr">Compass and Browser Use compared</caption>
+<thead><tr><th scope="col"><span class="sr">Measure</span></th><th scope="col">Compass</th><th scope="col">Browser Use</th></tr></thead>
+<tbody>{{SCORE}}</tbody></table>
+<div class="facts">
+<div><h3>How we tested</h3><p>{{METHOD}}</p></div>
+<div><h3>What went wrong</h3><p>{{WRONG}}</p></div>
+<div><h3>An easier test looked better</h3><p>On an earlier set with one kind of question per site, Compass averaged 5.4 times faster after the first visit. On this harder set it was {{LATER_X}} times, short of the 3 we aimed for. Real use is messier, so judge it by this one.</p></div>
+<div><h3>What these numbers cover</h3><p>They measure the Python version, which uses an OpenAI model. In Claude Code, Cursor or Codex, speed depends on your agent's own model. <a href="{{REPO}}/tree/{{REF}}/benchmarks/blind_v3">See the tasks, the code and every result</a>.</p></div>
+</div>
+</div></section>
+
+<section class="leave" id="limits"><div class="in">
+<h2>When to leave it off</h2>
+<div class="stop">
+<div><h3>You'll only ask once</h3><p>Learning a route is slower than just looking. Compass pays off when you come back to a site with similar questions.</p></div>
+<div><h3>The site needs a login</h3><p>Compass opens a clean browser with none of your accounts, and it won't type passwords.</p></div>
+<div><h3>You want something done, not found</h3><p>It only looks things up. It's built to refuse checkouts, payments and bookings.</p></div>
+<div><h3>The site blocks bots</h3><p>If a site shows a "verify you're human" page, Compass can't read past it and doesn't try to.</p></div>
+</div>
+</div></section>
+
+<section id="questions"><div class="in ask"><h2>Questions</h2><div>{{FAQ}}</div></div></section>
+
+<section class="end" id="end"><canvas id="map2" aria-hidden="true"></canvas><div class="in"><div class="sheet">
+<h2>Let your agent remember the way</h2>
+<div class="cmd"><pre tabindex="0" aria-label="Install command for Claude Code"><code>{{CLAUDE_CMD}}</code></pre><button class="copy main" type="button" data-copy>Copy for Claude Code</button></div>
+<a href="#install">Use Cursor, Codex, Python or something else</a>
+</div></div></section>
+</main>
+<footer><div class="in">
+<div class="cols">
+<div><p class="big">Runs on your computer, with no account and no tracking.</p></div>
+<div><h3>Install</h3><ul><li><a href="#claude-code">Claude Code</a></li><li><a href="#cursor">Cursor</a></li><li><a href="#codex">Codex</a></li><li><a href="#python">Python</a></li><li><a href="#install">All setups</a></li></ul></div>
+<div><h3>Learn</h3><ul><li><a href="#how">How it works</a></li><li><a href="#results">Results</a></li><li><a href="#limits">When to leave it off</a></li><li><a href="#questions">Questions</a></li></ul></div>
+<div><h3>Project</h3><ul><li><a href="{{REPO}}">Source code</a></li><li><a href="{{REPO}}/tree/{{REF}}/benchmarks/blind_v3">Test data</a></li><li><a href="{{REPO}}/issues">Report a problem</a></li></ul></div>
+</div>
+<div class="legal"><a class="mark" href="#main"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 2h28v28H2z" fill="#fff"/><path d="M30 2v28H2z" fill="#f26419"/></svg>Compass</a><span>Version {{VERSION}}</span></div>
+</div></footer>
+<div class="sr" role="status" aria-live="polite" id="said"></div>
+
+<script type="module">
+{{PRETEXT}}
+const DATA={{DATA}};
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],root=document.documentElement;
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches,NS='http://www.w3.org/2000/svg';
+
+/* copy buttons */
+for(const b of $$('[data-copy]'))b.onclick=async()=>{
+  const code=b.parentElement.querySelector('code'),was=b.dataset.was??=b.textContent;
+  try{await navigator.clipboard.writeText(code.textContent);b.textContent='Copied';$('#said').textContent='Copied to clipboard'}
+  catch{const r=document.createRange();r.selectNodeContents(code);getSelection().removeAllRanges();getSelection().addRange(r);b.textContent='Press Ctrl+C';$('#said').textContent='Command selected. Press Ctrl+C to copy.'}
+  clearTimeout(b.t);b.t=setTimeout(()=>{b.textContent=was},2000)};
+
+/* operating system switch */
+const setOS=o=>{root.dataset.os=o;for(const b of $$('.os button'))b.setAttribute('aria-pressed',b.dataset.os===o)};
+setOS(/Win/i.test(navigator.userAgent)?'win':'unix');
+for(const b of $$('.os button'))b.onclick=()=>setOS(b.dataset.os);
+
+/* install tabs */
+const tabs=$$('[role=tab]');
+const pick=(t,focus)=>{for(const x of tabs){const on=x===t;x.setAttribute('aria-selected',on);x.tabIndex=on?0:-1;$('#'+x.getAttribute('aria-controls')).hidden=!on}if(focus)t.focus()};
+tabs.forEach((t,i)=>{t.onclick=()=>{pick(t);history.replaceState(null,'','#'+t.id)};
+  t.onkeydown=e=>{const d={ArrowDown:1,ArrowRight:1,ArrowUp:-1,ArrowLeft:-1}[e.key];if(d){e.preventDefault();pick(tabs[(i+d+tabs.length)%tabs.length],1)}}});
+const jump=()=>{const t=tabs.find(t=>'#'+t.id===location.hash);if(t){pick(t);$('#install').scrollIntoView()}return t};if(!jump())pick(tabs[0]);addEventListener('hashchange',jump);
+for(const a of $$('footer a[href^="#"]'))a.addEventListener('click',()=>{if(a.hash===location.hash)jump()});
+
+/* the map: a seeded height field drawn like an orienteering map */
+const hash=(x,y,s)=>{let h=Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul(s,982451653);h=Math.imul(h^h>>>13,1274126177);return((h^h>>>16)>>>0)/4294967296};
+const ease=t=>t*t*(3-2*t);
+const noise=(x,y,s)=>{const i=Math.floor(x),j=Math.floor(y),u=ease(x-i),v=ease(y-j),a=hash(i,j,s),b=hash(i+1,j,s),c=hash(i,j+1,s),d=hash(i+1,j+1,s);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
+const land=(x,y)=>.62*noise(x/260,y/260,7)+.27*noise(x/120,y/120,8)+.11*noise(x/52,y/52,9);
+const cover=(x,y)=>.7*noise(x/190,y/190,21)+.3*noise(x/60,y/60,22);
+const hero=$('#hero'),end=$('#end');
+const colour=n=>{const p=document.createElement('i');p.style.color=`var(--${n})`;hero.append(p);const c=getComputedStyle(p).color;p.remove();return c};
+function contour(g,w,h,S,lv,c){c.beginPath();
+  for(let j=0;j<h-1;j++)for(let i=0;i<w-1;i++){const n=j*w+i,a=g[n],b=g[n+1],e=g[n+w+1],d=g[n+w],k=(a>lv)|(b>lv)<<1|(e>lv)<<2|(d>lv)<<3;if(!k||k===15)continue;
+    const T=[(i+(lv-a)/(b-a))*S,j*S],R=[(i+1)*S,(j+(lv-b)/(e-b))*S],B=[(i+(lv-d)/(e-d))*S,(j+1)*S],L=[i*S,(j+(lv-a)/(d-a))*S];
+    const pairs={1:[L,T],2:[T,R],3:[L,R],4:[R,B],5:[L,T,R,B],6:[T,B],7:[L,B],8:[L,B],9:[T,B],10:[T,R,L,B],11:[R,B],12:[L,R],13:[T,R],14:[L,T]}[k];
+    for(let q=0;q<pairs.length;q+=2){c.moveTo(pairs[q][0],pairs[q][1]);c.lineTo(pairs[q+1][0],pairs[q+1][1])}}
+  c.stroke()}
+function drawMap(cv=$('#map'),box=hero,ox=900,oy=160){const W=box.clientWidth,H=box.clientHeight,D=Math.min(devicePixelRatio||1,1.5),S=8,w=Math.ceil(W/S)+2,h=Math.ceil(H/S)+2;
+  cv.width=Math.round(W*D);cv.height=Math.round(H*D);const c=cv.getContext('2d');
+  const g=new Float32Array(w*h),m=new Float32Array(w*h);for(let j=0;j<h;j++)for(let i=0;i<w;i++){g[j*w+i]=land(i*S+ox,j*S+oy);m[j*w+i]=cover(i*S+ox,j*S+oy)}
+  const px=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+  const rgb=n=>{px.fillStyle=colour(n);px.fillRect(0,0,1,1);return px.getImageData(0,0,1,1).data},[P,O,F,K,A]=['paper','open','forest','thicket','water'].map(rgb);
+  const im=c.createImageData(cv.width,cv.height),q=im.data,step=1/(S*D);
+  for(let y=0,n=0;y<cv.height;y++){const fy=y*step,j=fy|0,v=fy-j;for(let x=0;x<cv.width;x++,n+=4){const fx=x*step,i=fx|0,u=fx-i,k=j*w+i;
+    const mix=t=>{const a=t[k],b=t[k+1],e=t[k+w],f=t[k+w+1];return a+(b-a)*u+(e-a)*v+(a-b-e+f)*u*v};
+    const z=mix(g),o=mix(m),C=z<.335?A:o>.63?O:o>.5?P:o>.35?F:K;q[n]=C[0];q[n+1]=C[1];q[n+2]=C[2];q[n+3]=255}}
+  c.putImageData(im,0,0);c.scale(D,D);
+  c.lineCap='round';c.strokeStyle=colour('contour');for(let l=1,z=.355;z<.9;z+=.0235,l++){c.lineWidth=l%5?1.1:2.2;contour(g,w,h,S,z,c)}
+  c.strokeStyle=colour('shore');c.lineWidth=1.8;contour(g,w,h,S,.335,c);
+  c.lineWidth=.7;c.globalAlpha=.55;c.beginPath();for(let x=70;x<W+60;x+=150){c.moveTo(x,0);c.lineTo(x-H*.06,H)}c.stroke();c.globalAlpha=1}
+
+/* the two routes on top of it, timed from the benchmark */
+const svg=$('#course'),put=(to,n,a,t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t)e.textContent=t;to.append(e);return e};
+let run=0,parts=null;
+function drawCourse(){svg.textContent='';const el=(n,a,t)=>put(svg,n,a,t),W=hero.clientWidth,H=hero.clientHeight,sh=$('#sheet').getBoundingClientRect(),hr=hero.getBoundingClientRect(),key=$('#key').offsetHeight;
+  const wide=W>1080,x0=wide?sh.right-hr.left+64:40,x1=wide?W-Math.max(80,(W-1240)/2+60):W-40,y0=wide?70:sh.bottom-hr.top+48,y1=wide?H-key-96:H-key-76;
+  const X=f=>x0+(x1-x0)*f,Y=f=>y0+(y1-y0)*f,A=[X(0),Y(1)],Z=[X(1),Y(.22)];
+  const stops=[[X(.16),Y(.12),'Home page'],[X(.44),Y(.42),'Search'],[X(.58),Y(0),'Wrong page'],[X(.8),Y(.82),'Right page']];
+  const pts=[A,...stops,Z];let d=`M${A[0]} ${A[1]}`;
+  for(let i=1;i<pts.length;i++){const p=pts[i-1],n=pts[i],dx=n[0]-p[0],dy=n[1]-p[1],b=(i%2?1:-1)*.2;d+=`C${p[0]+dx*.3-dy*b} ${p[1]+dy*.3+dx*b} ${p[0]+dx*.7+dy*b} ${p[1]+dy*.7-dx*b} ${n[0]} ${n[1]}`}
+  const ink='var(--ink)',co='var(--course)',pa='var(--paper)',L=`M${A[0]} ${A[1]}L${Z[0]} ${Z[1]}`;
+  el('path',{d,fill:'none',stroke:pa,'stroke-width':7});const a=el('path',{d,fill:'none',stroke:ink,'stroke-width':3,'stroke-dasharray':'1 8','stroke-linecap':'round'});
+  el('path',{d:L,stroke:pa,'stroke-width':9});const b=el('path',{d:L,stroke:co,'stroke-width':4.5});
+  el('path',{d:`M${A[0]} ${A[1]-18}l16 28h-32z`,fill:pa,stroke:co,'stroke-width':4});
+  el('circle',{cx:Z[0],cy:Z[1],r:18,fill:pa,stroke:co,'stroke-width':4});el('circle',{cx:Z[0],cy:Z[1],r:10,fill:'none',stroke:co,'stroke-width':4});
+  for(const[x,y,t]of stops){el('circle',{cx:x,cy:y,r:9,fill:pa,stroke:ink,'stroke-width':3});const end=x>W-130;el('text',{x:end?x-17:x+17,y:y+5,'text-anchor':end?'end':'start'},t)}
+  el('text',{x:A[0]-16,y:A[1]+32},'Question');el('text',{x:Z[0]+20,y:wide?Z[1]-28:Z[1]+38,'text-anchor':'end'},'Answer');
+  const dot=f=>el('circle',{r:8,fill:f,stroke:pa,'stroke-width':3,cx:Z[0],cy:Z[1]});parts={a,b,da:dot(ink),db:dot(co)}}
+function race(){if(still||!parts)return;const id=++run,t0=performance.now(),{bu,reuse}=DATA.med;
+  const tick=now=>{if(id!==run)return;const s=Math.max(0,(now-t0)/1000);
+    for(const[p,m,T,o]of[[parts.a,parts.da,bu,'#t0'],[parts.b,parts.db,reuse,'#t1']]){const at=p.getPointAtLength(p.getTotalLength()*Math.min(s/T,1));m.setAttribute('cx',at.x);m.setAttribute('cy',at.y);$(o).textContent=Math.min(s,T).toFixed(1)+'s'}
+    if(s<bu)requestAnimationFrame(tick)};requestAnimationFrame(tick)}
+$('#again').onclick=race;if(still)$('#again').hidden=true;
+let lw=0,lh=0;const heroSize=new ResizeObserver(()=>{const w=hero.clientWidth,h=hero.clientHeight;if(w===lw&&h===lh)return;lw=w;lh=h;drawMap();drawCourse()});heroSize.observe(hero);
+const drawEnd=()=>drawMap($('#map2'),end,2600,1400);let ew=0,eh=0;const endSize=new ResizeObserver(()=>{const w=end.clientWidth,h=end.clientHeight;if(w===ew&&h===eh)return;ew=w;eh=h;drawEnd()});endSize.observe(end);
+
+/* lookup times as elevation profiles: a smoothed count, tinted by height like a relief map, one tick per lookup */
+const box=$('#ridges'),tip=$('#tip'),rows=$$('.ridge svg'),CAP=60;
+function drawRidges(){rows.forEach((s,r)=>{const g=DATA.groups[r],last=r===2,W=s.clientWidth,H=s.clientHeight-(last?32:0);if(!W)return;s.textContent='';s.setAttribute('viewBox',`0 0 ${W} ${s.clientHeight}`);
+  const add=(n,a,t)=>put(s,n,a,t),x=v=>4+(W-24)*Math.min(v,CAP)/CAP,base=H-18,top=20,step=W<460?20:10;
+  for(let v=0;v<=CAP;v+=step){add('line',{x1:x(v),x2:x(v),y1:0,y2:H,stroke:'var(--hair)'});if(last)add('text',{x:x(v),y:H+22,'text-anchor':v?v===CAP?'end':'middle':'start'},v+(v?' s':''))}
+  const bw=r===0?.45:r===1?.8:1.5,n=320,d=[];for(let i=0;i<=n;i++){const t=CAP*i/n;let z=0;for(const[v]of g.pts)z+=Math.exp(-(((t-v)/bw)**2)/2)+Math.exp(-(((t+v)/bw)**2)/2);d.push(z)}
+  const hi=Math.max(...d),y=z=>base-(base-top)*z/hi;let p='';d.forEach((z,i)=>p+=`${i?'L':'M'}${x(CAP*i/n).toFixed(1)} ${y(z).toFixed(1)}`);
+  const id='band'+r,def=add('defs',{}),gr=put(def,'linearGradient',{id,gradientUnits:'userSpaceOnUse',x1:0,x2:0,y1:base,y2:top}),N=6;
+  for(let k=0;k<N;k++)for(const o of[k/N,(k+1)/N])put(gr,'stop',{offset:o,'stop-color':g.c,'stop-opacity':.16+.74*k/(N-1)});
+  add('path',{d:p+`L${x(CAP)} ${base}L${x(0)} ${base}Z`,fill:`url(#${id})`});add('path',{d:p,fill:'none',stroke:g.c,'stroke-width':1.5,'stroke-linejoin':'round'});
+  for(const[v,ok,t]of g.pts){const e=ok?add('line',{x1:x(v),x2:x(v),y1:base+5,y2:base+13,stroke:g.c,'stroke-opacity':.55,'stroke-width':1.5}):add('path',{d:`M${x(v)-4} ${base+5}l8 8m0-8l-8 8`,stroke:'var(--ink)','stroke-width':2.5});e.dataset.x=x(v);e.dataset.tip=`${t}\n${v.toFixed(1)}s, ${ok?'right':'wrong'}`}
+  add('line',{x1:x(g.med),x2:x(g.med),y1:y(d[Math.round(g.med/CAP*n)]),y2:base,stroke:'var(--ink)','stroke-width':1.5});add('circle',{cx:x(g.med),cy:base,r:4.5,fill:'var(--paper)',stroke:'var(--ink)','stroke-width':2});
+  const over=g.pts.filter(q=>q[0]>CAP);if(over.length)add('text',{x:x(CAP),y:base-40,'text-anchor':'end'},`${over.length} took longer, up to ${Math.round(Math.max(...over.map(q=>q[0])))}s`)})}
+const plotSize=new ResizeObserver(drawRidges);plotSize.observe(box);
+box.addEventListener('pointermove',e=>{const s=e.target.closest('.ridge')?.querySelector('svg');if(!s){tip.style.opacity=0;return}
+  const sr=s.getBoundingClientRect(),px=e.clientX-sr.x;let best=null,bd=10;for(const c of s.querySelectorAll('[data-tip]')){const q=Math.abs(c.dataset.x-px);if(q<bd){bd=q;best=c}}
+  if(!best){tip.style.opacity=0;return}
+  const b=box.getBoundingClientRect();tip.textContent=best.dataset.tip;tip.style.opacity=1;tip.style.left=Math.max(0,Math.min(sr.x-b.x+ +best.dataset.x-20,b.width-tip.offsetWidth))+'px';tip.style.top=best.getBoundingClientRect().y-b.y-tip.offsetHeight-12+'px'});
+box.addEventListener('pointerleave',()=>{tip.style.opacity=0});
+if(!still){const show=new IntersectionObserver(es=>{if(es[0].isIntersecting){box.classList.add('on');show.disconnect()}},{rootMargin:'0px 0px -20% 0px'});root.classList.add('motion-ready');show.observe(box)}
+
+const seen=new IntersectionObserver(es=>{if(es[0].isIntersecting){seen.disconnect();race()}},{threshold:0});seen.observe($('#key'));
+
+/* Pretext: tight chat bubbles, and reserved text height so nothing jumps on resize */
+document.fonts.ready.then(()=>{
+  const font=e=>getComputedStyle(e).font,tight=$$('[data-shrink]').map(e=>[e,prepareWithSegments(e.textContent,font(e))]),held=$$('[data-pretext]').map(e=>({e}));
+  /* Pretext measures without letter-spacing, so widen the box by the share the tighter tracking saves */
+  const fit=h=>{const t=h.e.textContent;let w=1;walkLineRanges(prepareWithSegments(t,h.f),1e6,l=>{w=l.width});h.p=prepare(t,h.f);h.k=w/(w+(parseFloat(getComputedStyle(h.e).letterSpacing)||0)*t.length)};
+  const relay=()=>{
+    for(const[e,seg]of tight){let w=0;walkLineRanges(seg,e.parentElement.clientWidth*.88-36,l=>{w=Math.max(w,l.width)});e.style.width=Math.ceil(w)+34+'px'}
+    for(const h of held){const f=font(h.e);if(f!==h.f){h.f=f;fit(h)}h.e.style.minHeight=layout(h.p,h.e.clientWidth*h.k,parseFloat(getComputedStyle(h.e).lineHeight)).height+'px'}};
+  let rw=0;const bodySize=new ResizeObserver(()=>{if(innerWidth!==rw){rw=innerWidth;relay()}});bodySize.observe(document.body)});
+}
+</script>
+</body>
+</html>

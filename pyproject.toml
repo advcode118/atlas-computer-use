@@ -1,6 +1,6 @@
 [project]
 name = "compass-browser"
-version = "1.0.0"
+version = "1.0.1"
 description = "Compass v1: make browser agents faster and cheaper on websites they've seen before, without adding wrong answers."
 readme = "README.md"
 requires-python = ">=3.11"

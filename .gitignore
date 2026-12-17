@@ -18,3 +18,4 @@ venv/
 bench/runs/
 bench/results/
 bench/snapshots/
+web/dist/
