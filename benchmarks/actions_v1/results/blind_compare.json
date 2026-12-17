@@ -1,0 +1,172 @@
+{
+ "pairs": 56,
+ "excluded": [],
+ "all": {
+  "compass": {
+   "n": 56,
+   "right": 56,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 9.37,
+   "median_s": 8.66,
+   "p90_s": 18.73,
+   "usd": 0.3164
+  },
+  "browser_use": {
+   "n": 56,
+   "right": 56,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 17.98,
+   "median_s": 16.61,
+   "p90_s": 25.56,
+   "usd": 0.6985
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 14,
+   "right": 14,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 11.11,
+   "median_s": 9.07,
+   "p90_s": 13.79,
+   "usd": 0.1067
+  },
+  "browser_use": {
+   "n": 14,
+   "right": 14,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 17.67,
+   "median_s": 16.64,
+   "p90_s": 20.78,
+   "usd": 0.1673
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 42,
+   "right": 42,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 8.78,
+   "median_s": 8.54,
+   "p90_s": 18.59,
+   "usd": 0.2097
+  },
+  "browser_use": {
+   "n": 42,
+   "right": 42,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 18.08,
+   "median_s": 16.61,
+   "p90_s": 22.92,
+   "usd": 0.5312
+  }
+ },
+ "bars": {
+  "1_accuracy_at_least_bu": true,
+  "1_strictly_more_accurate": false,
+  "2_first_visit_within_1.25x": true,
+  "3_repeats_3x_faster": false,
+  "4_cheaper_total": true,
+  "4_repeats_3x_cheaper": false
+ },
+ "ratios": {
+  "first_visit_speed": 1.59,
+  "repeat_speed": 2.06,
+  "repeat_cost": 2.53,
+  "total_cost": 2.21
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:b4_webscraper_pages_03",
+   "at": 0,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:b5_books_category_03",
+   "at": 1,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:b6_expand_login_03",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:b7_selenium_form_02",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:b7_selenium_form_03",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:b7_selenium_form_04",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r1:b4_webscraper_pages_03",
+   "at": 0,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r1:b5_books_category_03",
+   "at": 1,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r1:b6_expand_login_03",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r1:b7_selenium_form_02",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r1:b7_selenium_form_03",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r1:b7_selenium_form_04",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [],
+ "browser_use_not_right": []
+}
