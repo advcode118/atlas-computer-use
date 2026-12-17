@@ -28,7 +28,7 @@ import secrets
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
-from urllib.parse import quote, quote_plus, urlsplit
+from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 
 from atlas.compass.pageweb import BrowserSession, NeedsApproval, PageError, Web, registrable, squash
 
@@ -142,6 +142,41 @@ RESOLVE_JS = "([spec, mark]) => {" + _PRELUDE + r"""
 
 STATE_JS = "() => [location.href, document.body ? document.body.innerText : '']"
 
+# The element as it is now (an earlier step in the same batch may have renamed it: "Cart, empty" -> "Cart, 1 item").
+SPEC_JS = "(i) => {" + _PRELUDE + r"""
+  const e = document.querySelector('[data-compass-i="' + i + '"]'); return e ? specOf(e) : null;
+}"""
+
+# Where an answer sits in the page structure: a selector down to it, numbered where siblings repeat (the 2nd book).
+ANSWER_EL_JS = "(answer) => {" + _PRELUDE + r"""
+  const want = low(answer); if (!want) return null;
+  const cands = [];
+  for (const e of document.body.querySelectorAll('*')) {
+    if (!vis(e) || e.children.length > 3) continue;
+    const t = low(e.innerText), ti = low(e.getAttribute('title'));
+    if (t === want) cands.push([e, 'text']); else if (ti === want) cands.push([e, 'title']); }
+  if (!cands.length) return null;
+  const [el, attr] = cands.reduce((a, b) => (a[0].contains(b[0]) ? b : a));
+  const stable = c => c && !/\d{3,}|[0-9a-f]{6,}|^(active|selected|hover|focus|open|show)$/i.test(c);
+  const parts = []; let e = el;
+  while (e && e !== document.body && parts.length < 12) {
+    let part = e.tagName.toLowerCase();
+    if (e.id && stable(e.id)) { parts.unshift('#' + CSS.escape(e.id)); break; }
+    const cls = [...e.classList].filter(stable).slice(0, 2); if (cls.length) part += '.' + cls.map(c => CSS.escape(c)).join('.');
+    const p = e.parentElement;
+    if (p) { const same = [...p.children].filter(x => x.tagName === e.tagName);
+      if (same.length > 1) part += ':nth-child(' + ([...p.children].indexOf(e) + 1) + ')'; }
+    parts.unshift(part); e = p; }
+  const sel = parts.join(' > ');
+  let found = []; try { found = [...document.querySelectorAll(sel)]; } catch (err) { return null; }
+  if (found.length !== 1 || found[0] !== el) return null;
+  return { sel, attr };
+}"""
+
+READ_EL_JS = r"""([sel, attr]) => { let f = []; try { f = [...document.querySelectorAll(sel)]; } catch (e) { return null; }
+  if (f.length !== 1) return null; const v = attr === 'title' ? f[0].getAttribute('title') : f[0].innerText;
+  return (v || '').replace(/\s+/g, ' ').trim() || null; }"""
+
 VALUE_JS = """(sel) => { const e = document.querySelector(sel); if (!e) return null;
   if (e.tagName.toLowerCase() === 'select') { const o = e.selectedOptions[0]; return [o ? o.text : '', e.value]; }
   if (e.type === 'checkbox' || e.type === 'radio') return [String(!!e.checked), ''];
@@ -180,28 +215,54 @@ def fill_in(template: Any, values: dict[str, str]) -> Any:
     return template
 
 
+_URL_IN_TEXT = re.compile(r"https?://[^\s\"'<>`]+")
+_ORIGIN = re.compile(r"^(https?://[^/?#]+)")
+
+
 def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
-    """Put ``{name}`` where a parameter's value occurs (longest values first; very short values are left alone)."""
+    """Put ``{name}`` where a parameter's value occurs (longest values first).
+
+    Addresses inside text are left alone, and in an address the host never becomes a gap: a user name that happens
+    to be part of the site's name ("practice" in practice.example.com) is not a parameter of the site. Values shorter
+    than 3 characters only become gaps when they are a whole field or a whole piece of an address (``?page=3``).
+    """
     out = str(text or "")
+    if not url:
+        pieces = re.split(f"({_URL_IN_TEXT.pattern})", out)
+        return "".join(p if _URL_IN_TEXT.fullmatch(p) else _templatize_plain(p, params) for p in pieces)
+    origin = _ORIGIN.match(out)
+    head, rest = (origin.group(1), out[origin.end():]) if origin else ("", out)
     for name, value in sorted(params.items(), key=lambda kv: -len(str(kv[1]))):
         v = str(value)
-        if len(v) < 3 and out != v:
+        if not v:
             continue
-        forms = [v]
-        if url:
-            forms += [quote(v), quote_plus(v), quote(v.lower()), quote_plus(v.lower()), v.lower().replace(" ", "-")]
-        for f in dict.fromkeys(forms):
-            if f and f in out:
-                out = out.replace(f, "{" + name + "}")
-        if v and v.casefold() in out.casefold() and not url:
-            out = re.sub(re.escape(v), "{" + name + "}", out, flags=re.I)
+        if len(v) < 3:
+            rest = re.sub(r"(?<=[=/])" + re.escape(quote_plus(v)) + r"(?=$|[&/#?])", "{" + name + "}", rest)
+            continue
+        for f in dict.fromkeys([v, quote(v), quote_plus(v), quote(v.lower()), quote_plus(v.lower()), v.lower().replace(" ", "-")]):
+            if f and f in rest:
+                rest = rest.replace(f, "{" + name + "}")
+    return head + rest
+
+
+def _templatize_plain(out: str, params: dict[str, str]) -> str:
+    for name, value in sorted(params.items(), key=lambda kv: -len(str(kv[1]))):
+        v = str(value)
+        if not v or (len(v) < 3 and _low(out) != _low(v)):
+            continue
+        out = re.sub(re.escape(v), "{" + name + "}", out, flags=re.I)
     return out
 
 
+def _decoded(part: str) -> str:
+    path, _, query = part.partition("?")
+    return _low(unquote(path)) + ("?" + "&".join(_low(unquote_plus(kv)) for kv in query.split("&") if kv) if query else "")
+
+
 def _path_matches(recorded: str, current_url: str, values: dict[str, str]) -> bool:
-    want = fill_in(recorded, values)
-    have = _path_key(current_url)
-    if _low(want) == _low(have):
+    want = _decoded(fill_in(recorded, values))
+    have = _decoded(_path_key(current_url))
+    if want == have:
         return True
     # the query may carry a session token or a cache buster: the path must agree, and every recorded key=value
     wp, _, wq = want.partition("?")
@@ -408,6 +469,21 @@ class Tab:
         self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250)
         s._refused()  # raises NeedsApproval when the step tried to send something unapproved
 
+    def live_spec(self, idx: Any) -> dict | None:
+        return self.on(lambda tab: tab.evaluate(SPEC_JS, str(idx)))
+
+    def answer_el(self, answer: str) -> dict | None:
+        try:
+            return self.on(lambda tab: tab.evaluate(ANSWER_EL_JS, answer))
+        except Exception:  # noqa: BLE001
+            return None
+
+    def read_el(self, el: dict) -> str | None:
+        try:
+            return self.on(lambda tab: tab.evaluate(READ_EL_JS, [el["sel"], el.get("attr") or "text"]))
+        except Exception:  # noqa: BLE001
+            return None
+
     def value_of(self, sel: str) -> list[str] | None:
         return self.on(lambda tab: tab.evaluate(VALUE_JS, sel))
 
@@ -470,15 +546,20 @@ def _after_marks(before_text: str, after_text: str) -> list[str]:
     """Up to three short lines the step made appear: the evidence that it did something."""
     old = {_low(x) for x in _lines(before_text)}
     fresh = [x for x in _lines(after_text) if _low(x) not in old and 2 < len(x) <= 80]
-    fresh.sort(key=lambda x: (bool(re.search(r"\d", x)), len(x)))  # lines without numbers vary less
+    fresh.sort(key=_mark_rank)
     return fresh[:3]
 
 
 def _gone_marks(before_text: str, after_text: str) -> list[str]:
     now = {_low(x) for x in _lines(after_text)}
     gone = [x for x in _lines(before_text) if _low(x) not in now and 2 < len(x) <= 80]
-    gone.sort(key=lambda x: (bool(re.search(r"\d", x)), len(x)))
+    gone.sort(key=_mark_rank)
     return gone[:3]
+
+
+def _mark_rank(line: str) -> tuple:
+    """Lines without numbers vary less; a message ("Your password is invalid!") says more than one word ("Selenium")."""
+    return (bool(re.search(r"\d", line)), len(line) < 12, abs(len(line) - 35))
 
 
 def observed_change(before_url: str, before_text: str, after_url: str, after_text: str) -> dict[str, Any]:
@@ -593,7 +674,15 @@ def _ctx_rx(text: str) -> str:
 
 
 def make_answer_spec(answer: str, evidence: str, final_text: str, params: dict[str, str],
-                     start_text: str = "") -> dict[str, Any]:
+                     start_text: str = "", el: dict | None = None) -> dict[str, Any]:
+    spec = _answer_spec(answer, evidence, final_text, params, start_text)
+    if el and el.get("sel"):
+        spec["el"] = {"sel": el["sel"], "attr": el.get("attr") or "text"}
+    return spec
+
+
+def _answer_spec(answer: str, evidence: str, final_text: str, params: dict[str, str],
+                 start_text: str = "") -> dict[str, Any]:
     """How a replay reads the answer back.
 
     The proving line is kept whole: a replay must find a line of the same shape, never just the words somewhere

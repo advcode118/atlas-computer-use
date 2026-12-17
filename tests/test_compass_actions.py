@@ -12,7 +12,16 @@ from typing import Any
 import pytest
 
 from benchmarks.actions_v1.fixture import ShopFixture
-from compass.actions import _path_matches, check_after, classify_failure, make_answer_spec, read_answer, template_regex, templatize
+from compass.actions import (
+    _path_matches,
+    check_after,
+    classify_failure,
+    make_answer_spec,
+    read_answer,
+    route_skill,
+    template_regex,
+    templatize,
+)
 from compass.engine import Compass
 
 _EL = re.compile(r'^\[(\d+)\] (\S+) ("(?:[^"\\]|\\.)*")(.*)$')
@@ -254,3 +263,48 @@ def test_blind_action_set_is_pinned():
     digest = hashlib.sha256(json.dumps(data["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
     assert digest == "5fb9f0183e0837bd49aabd51ae9b03f8958fa1f0ce683e04641d1c36ed56c138"
     assert len(data["blind"]) == 28 and len(data["dev"]) == 24
+    v2 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v2.json").read_text(encoding="utf-8"))
+    digest2 = hashlib.sha256(json.dumps(v2["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest2 == "19f76f675b74acef6fd9c7bdab3ec4c3548ac192697d1fdfa386a5ed5fd870ab"
+
+
+def test_templates_keep_the_host_and_compare_decoded_addresses():
+    # a user name that is also part of the host name is not a gap in the host
+    assert templatize("Log in at https://practice.example.com/login as practice", {"user": "practice"}) == \
+        "Log in at https://practice.example.com/login as {user}"
+    skill = route_skill(site="example.com", start_url="https://practice.example.com/login", task="as practice",
+                        params={"user": "practice"}, steps=[], answer_spec={}, secret_params=set())
+    assert skill["start_url"] == "https://practice.example.com/login"
+    # an encoded value in an address matches the value typed
+    tpl = templatize("/done?text=Compass+test&n=2", {"text": "Compass test"}, url=True)
+    assert tpl == "/done?text={text}&n=2"
+    assert _path_matches(tpl, "http://x/done?text=Hello+again&n=2", {"text": "Hello again"})
+    assert not _path_matches(tpl, "http://x/done?text=Hello+again&n=2", {"text": "Other"})
+    # a one-character value is a gap only as a whole piece of the address
+    assert templatize("/laptops?page=3", {"page": "3"}, url=True) == "/laptops?page={page}"
+    assert templatize("/v3/laptops?page=3", {"page": "3"}, url=True) == "/v3/laptops?page={page}"
+
+
+def test_a_target_renamed_by_an_earlier_step_in_the_same_batch_is_still_saved(tmp_path, shop):
+    task = f"On {shop.url}/samples add a sample, open the basket and tell me what it holds"
+    actor = Actor([{"steps": [("click", ("button", "Add a sample"), ""), ("click", ("link", "Basket, empty"), "")],
+                    "expect": "Basket holds 1 sample(s)", "answer": "Basket holds 1 sample(s)"}])
+    eng = _eng(tmp_path, actor)
+    r1 = eng.act(task, f"{shop.url}/samples", fallback=False)
+    assert r1.ok and r1.learned, r1.metadata["trace"]
+    r2 = eng.act(task, f"{shop.url}/samples", fallback=False)
+    assert r2.ok and r2.model_calls == 0 and r2.answer == "Basket holds 1 sample(s)"
+    eng.close()
+
+
+def test_an_answer_read_by_position_follows_the_same_shaped_task(tmp_path, shop):
+    task = "On {u}/lists open the {c} list from the sidebar and tell me the second item"
+    actor = Actor([{"steps": [("click", ("link", "Fruit"), "")], "expect": "Quince", "answer": "Quince",
+                    "params": {"list": "Fruit"}}])
+    eng = _eng(tmp_path, actor)
+    r1 = eng.act(task.format(u=shop.url, c="Fruit"), f"{shop.url}/lists", fallback=False)
+    assert r1.ok and r1.answer == "Quince"
+    r2 = eng.act(task.format(u=shop.url, c="Tools"), f"{shop.url}/lists", fallback=False)
+    assert r2.ok and r2.answer == "Chisel" and r2.model_calls == 0
+    assert r2.metadata["trace"]["steps"][-1]["how"] == "position"
+    eng.close()
