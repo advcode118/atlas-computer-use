@@ -1,7 +1,7 @@
 [project]
 name = "compass-browser"
-version = "1.0.1"
-description = "Compass v1: make browser agents faster and cheaper on websites they've seen before, without adding wrong answers."
+version = "1.1.0"
+description = "Remembers the way around websites so browser agents and AI assistants don't have to find it again. MCP server and Python package."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -10,17 +10,36 @@ dependencies = [
     "beautifulsoup4>=4.12",
     "lxml>=5",
     "pydantic>=2.0",
+    "mcp>=2.0,<3.0",
+    "uvicorn>=0.34,<1",
+    "starlette>=0.40",
 ]
+keywords = ["mcp", "mcp-server", "browser-agent", "browser-use", "playwright", "web-automation", "ai-agents"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Internet :: WWW/HTTP :: Browsers",
+]
+
+[project.urls]
+Homepage = "https://compass-browser.vercel.app"
+Source = "https://github.com/advcode118/atlas-computer-use"
+Issues = "https://github.com/advcode118/atlas-computer-use/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff==0.17.5"]
-browser_use = ["browser-use==1.0.6"]
-mcp = ["mcp>=2.0,<3.0", "uvicorn>=0.34,<1", "starlette>=0.40"]
-all = ["browser-use==1.0.12", "openai>=1.60", "mcp>=2.0,<3.0", "uvicorn>=0.34,<1", "starlette>=0.40"]
+browser_use = ["browser-use==1.0.6"]  # the version the old bench/ harness is pinned to; use [all] for Compass
+mcp = []  # now part of the normal install; kept so older install commands still work
+all = ["browser-use==1.0.12", "openai>=1.60"]
 
 [project.scripts]
 compass = "compass.cli:main"
 compass-mcp = "compass.mcp_server:main"
+compass-browser = "compass.mcp_server:main"  # so `uvx compass-browser` starts the MCP server
 atlas = "atlas.cli:main"
 atlas-mcp = "atlas.compass.mcp_server:main"
 atlas-compass-remote = "atlas.compass.connector_server:main"
