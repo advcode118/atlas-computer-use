@@ -166,3 +166,7 @@ pytest -q tests
 ```
 
 `web/` holds the website. Build it with `python web/build.py`.
+
+## Licence
+
+Compass is [MIT licensed](LICENSE). The one exception is the `spider/` folder, a separate project under [AGPL-3.0](spider/LICENSE). It is not part of the Compass package.
