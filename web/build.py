@@ -1,27 +1,40 @@
-"""Build web/dist/index.html from template.html and the blind_v4 results.
+"""Build web/dist from template.html, the blind_v4 results and the files in web/public.
 
 Every benchmark number on the page is computed here from the raw rows, so nothing is typed by hand.
+web/public holds what AI agents read (install.md, llms.txt, check.py), the link preview image and the hosting rules.
 Run: python web/build.py [path/to/paired_*.jsonl]
+To try a build at another address, set COMPASS_SITE=https://that-address so the instructions point at it.
 """
 from __future__ import annotations
 
+import base64
 import html
 import json
+import os
 import re
+import shutil
 import statistics as st
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = Path(__file__).resolve().parent
 BENCH = ROOT / "benchmarks" / "blind_v4"
 REPO = "https://github.com/advcode118/atlas-computer-use"
+LIVE = "https://compass-browser.vercel.app"
+SITE = os.environ.get("COMPASS_SITE", LIVE).rstrip("/")
 VERSION = re.search(r'^version = "(.+)"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M).group(1)
 REF = f"v{VERSION}"
 WHEEL = f"{REPO}/releases/download/{REF}/compass_browser-{VERSION}-py3-none-any.whl"  # no Git needed, unlike git+https
 RUN = f"uvx --from {WHEEL} compass-browser"
 CLAUDE = f"claude mcp add compass --scope user -- {RUN}"
 ARGS = ["--from", WHEEL, "compass-browser"]
+PROMPT = f"Install Compass for me by following {SITE}/install.md"
+SERVER = {"type": "stdio", "command": "uvx", "args": ARGS}
+CURSOR_LINK = ("cursor://anysphere.cursor-deeplink/mcp/install?name=compass&config="
+               + quote(base64.b64encode(json.dumps(SERVER, separators=(",", ":")).encode()).decode(), safe=""))
+VSCODE_LINK = "vscode:mcp/install?" + quote(json.dumps({"name": "compass", **SERVER}, separators=(",", ":")), safe="")
 e = html.escape
 
 
@@ -96,9 +109,9 @@ asyncio.run(main())'''
 
 CLIENTS = [
     ("claude-code", "Claude Code", mcp(step("Add it to Claude Code, for all your projects.", cmd(CLAUDE)))),
-    ("cursor", "Cursor", mcp(step("Open or create <code>.cursor/mcp.json</code> in your home folder and add this.", cmd(as_json("mcpServers", type="stdio"), "Cursor config")))),
+    ("cursor", "Cursor", mcp(step(f'<a href="{e(CURSOR_LINK)}">Add it to Cursor in one click</a>, or open or create <code>.cursor/mcp.json</code> in your home folder and add this.', cmd(as_json("mcpServers", type="stdio"), "Cursor config")))),
     ("codex", "Codex", mcp(step("Add this to <code>.codex/config.toml</code> in your home folder.", cmd(TOML, "Codex config")))),
-    ("vs-code", "VS Code", mcp(step("Press Ctrl+Shift+P (Cmd+Shift+P on a Mac), choose <b>MCP: Open User Configuration</b> and add this.", cmd(as_json("servers", type="stdio"), "VS Code config")))),
+    ("vs-code", "VS Code", mcp(step(f'<a href="{e(VSCODE_LINK)}">Add it to VS Code in one click</a>, or press Ctrl+Shift+P (Cmd+Shift+P on a Mac), choose <b>MCP: Open User Configuration</b> and add this.', cmd(as_json("servers", type="stdio"), "VS Code config")))),
     ("claude-desktop", "Claude Desktop", mcp(step("Go to Settings, Developer, <b>Edit Config</b> and add this. Then quit Claude fully and open it again.", cmd(as_json("mcpServers"), "Claude Desktop config")))),
     ("antigravity", "Antigravity", mcp(step("Add it from your terminal.", cmd(f"agy mcp add compass -- {RUN}")))),
     ("devin", "Devin", mcp(step("Add it from your terminal.", cmd(f"devin mcp add -s user compass -- {RUN}")))),
@@ -243,7 +256,7 @@ def main() -> None:
         "{1}={0}".format(*p.strip().split(" as ")) for p in m.group(1).split(",")) + ";", pretext)
     med = f["med"]
     fill = {
-        "TABS": "".join(tabs), "PANELS": "".join(panels), "CLAUDE_CMD": e(CLAUDE),
+        "TABS": "".join(tabs), "PANELS": "".join(panels), "CLAUDE_CMD": e(CLAUDE), "PROMPT_CMD": cmd(PROMPT, "Message for your agent"), "SITE": SITE,
         "FAQ": "".join(f"<details><summary>{q}</summary><div><p>{a}</p></div></details>" for q, a in FAQ),
         "FAQ_LD": json.dumps(ld).replace("</", "<\\/"),
         "BU_MED": f"{med['bu']:.1f}", "REUSE_MED": f"{med['reuse']:.1f}", "LEARN_MED": f"{med['learn']:.1f}",
@@ -257,7 +270,7 @@ def main() -> None:
         "LEARN_USD": f"${f['learn_usd']:.2f}",
         "PLOT_ALT": f"Time per lookup. Following a saved route: typically {med['reuse']:.1f} seconds. Browser Use: {med['bu']:.1f}. No route yet: {med['learn']:.1f}.",
         "DATA": json.dumps({"med": {k: round(v, 1) for k, v in med.items()}, "groups": b["groups"], "max": b["max"]}, separators=(",", ":")).replace("</", "<\\/"),
-        "PRETEXT": pretext, **copy, "REPO": REPO, "REF": REF, "VERSION": VERSION,
+        "PRETEXT": pretext, **copy, "REPO_NAME": REPO.removeprefix("https://github.com/"), "REPO": REPO, "REF": REF, "VERSION": VERSION,
     }
     (WEB / "dist").mkdir(exist_ok=True)
     out = (WEB / "template.html").read_text(encoding="utf-8")
@@ -268,6 +281,12 @@ def main() -> None:
     if left:
         raise SystemExit(f"unfilled placeholders: {left}")
     (WEB / "dist" / "index.html").write_text(curly(out), encoding="utf-8", newline="\n")
+    for src_file in (WEB / "public").iterdir():
+        dst = WEB / "dist" / src_file.name
+        if src_file.suffix in (".md", ".txt", ".py"):
+            dst.write_text(src_file.read_text(encoding="utf-8").replace(LIVE, SITE), encoding="utf-8", newline="\n")
+        else:
+            shutil.copyfile(src_file, dst)
     print(json.dumps(f, indent=1, ensure_ascii=False))
     print(f"built {WEB / 'dist'} from {src.name}")
 

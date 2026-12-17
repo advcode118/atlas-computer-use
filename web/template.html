@@ -7,6 +7,14 @@
 <meta name="description" content="Compass remembers how your AI agent found something on a website, then follows the same route next time and reads the answer fresh from the live page. Works with Claude Code, Cursor, Codex, VS Code and Python.">
 <meta property="og:title" content="Compass: saved routes for browser agents">
 <meta property="og:description" content="Your agent shouldn't get lost on the same site twice. Runs on your own computer, with no API key needed for Claude Code, Cursor or Codex.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{SITE}}/">
+<meta property="og:image" content="{{SITE}}/og.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Compass home page: your agent shouldn't get lost on the same site twice">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="alternate" type="text/markdown" href="/install.md" title="Install instructions for AI agents">
+<link rel="alternate" type="text/plain" href="/llms.txt" title="Compass for AI agents">
 <meta name="theme-color" content="#0c1512">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 2h28v28H2z' fill='%23fff' stroke='%2312211c' stroke-width='3'/%3E%3Cpath d='M30 2v28H2z' fill='%23f26419'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -161,7 +169,7 @@ footer .in{display:grid;gap:64px}
 @media(max-width:860px){.board,.talk,.route,.ask{grid-template-columns:minmax(0,1fr)}
 .tabs{grid-template-columns:1fr 1fr;border-right:0;border-bottom:1px solid var(--hair)}.panel{padding:28px 24px}
 .cols{grid-template-columns:repeat(3,minmax(0,1fr))}.cols>div:first-child{grid-column:1/-1}}
-@media(max-width:640px){nav a:not(.keep){display:none}.hero .in{padding:0 0 520px;max-width:none}.hero .sheet{border-width:0 0 1px;padding:28px 20px}
+@media(max-width:640px){nav a:not(.keep),.wide{display:none}.hero .in{padding:0 0 520px;max-width:none}.hero .sheet{border-width:0 0 1px;padding:28px 20px}
 .cmd:has(.main){grid-template-columns:minmax(0,1fr)}.end .sheet{padding:28px 20px}
 .key{left:20px;right:20px;width:auto;bottom:20px}.panel{padding:24px 16px}.panel li{grid-template-columns:minmax(0,1fr)}
 .ridge{grid-template-columns:minmax(0,1fr);gap:0}.ridge>div{padding-block:24px 0}.ridge svg{height:120px}.ridge.learn svg{height:152px}
@@ -173,7 +181,7 @@ footer .in{display:grid;gap:64px}
 <a class="skip" href="#main">Skip to content</a>
 <header class="top"><div class="in">
 <a class="mark" href="#main"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 2h28v28H2z" fill="#fff" stroke="currentColor" stroke-width="3"/><path d="M30 2v28H2z" fill="#f26419"/></svg>Compass</a>
-<nav aria-label="Main"><a class="keep" href="#install">Install</a><a href="#how">How it works</a><a href="#results">Results</a><a href="#limits">Limits</a><a class="keep" href="{{REPO}}">GitHub</a></nav>
+<nav aria-label="Main"><a class="keep" href="#install">Install</a><a href="#how">How it works</a><a href="#results">Results</a><a href="#limits">Limits</a><a class="keep" href="{{REPO}}"><span class="wide">Star on&nbsp;</span>GitHub</a></nav>
 </div></header>
 
 <main id="main">
@@ -196,7 +204,10 @@ footer .in{display:grid;gap:64px}
 
 <section class="install" id="install"><div class="in">
 <div class="say"><h2>Add it to the agent you already use</h2>
-<p class="lede">Claude Code, Cursor, Codex and the other chat agents need no API key. Compass runs on your computer and your agent does the thinking.</p></div>
+<p class="lede">Claude Code, Cursor, Codex and the other chat agents need no API key. Compass runs on your computer and your agent does the thinking.</p>
+<p>Your agent can set it up for you. Paste this into Claude Code, Cursor, Codex or any agent that can run commands.</p>
+{{PROMPT_CMD}}
+<p class="note">It follows <a href="/install.md">these instructions</a>, then checks that Compass works. To do it yourself, pick your agent below.</p></div>
 <div class="board">
 <div class="tabs" role="tablist" aria-label="Where to install Compass" aria-orientation="vertical">{{TABS}}</div>
 <div>{{PANELS}}</div>
@@ -264,6 +275,7 @@ inputs  <mark>crate</mark>
 <h2>Let your agent remember the way</h2>
 <div class="cmd"><pre tabindex="0" aria-label="Install command for Claude Code"><code>{{CLAUDE_CMD}}</code></pre><button class="copy main" type="button" data-copy>Copy for Claude Code</button></div>
 <a href="#install">Use Cursor, Codex, Python or something else</a>
+<a href="{{REPO}}">Useful? Star it on GitHub<span id="stars"></span></a>
 </div></div></section>
 </main>
 <footer><div class="in">
@@ -271,7 +283,7 @@ inputs  <mark>crate</mark>
 <div><p class="big">Runs on your computer, with no account and no tracking.</p></div>
 <div><h3>Install</h3><ul><li><a href="#claude-code">Claude Code</a></li><li><a href="#cursor">Cursor</a></li><li><a href="#codex">Codex</a></li><li><a href="#python">Python</a></li><li><a href="#install">All setups</a></li></ul></div>
 <div><h3>Learn</h3><ul><li><a href="#how">How it works</a></li><li><a href="#results">Results</a></li><li><a href="#limits">When to leave it off</a></li><li><a href="#questions">Questions</a></li></ul></div>
-<div><h3>Project</h3><ul><li><a href="{{REPO}}">Source code</a></li><li><a href="{{REPO}}/tree/{{REF}}/benchmarks/blind_v4">Test data</a></li><li><a href="{{REPO}}/issues">Report a problem</a></li></ul></div>
+<div><h3>Project</h3><ul><li><a href="{{REPO}}">Source code</a></li><li><a href="{{REPO}}">Star on GitHub</a></li><li><a href="{{REPO}}/tree/{{REF}}/benchmarks/blind_v4">Test data</a></li><li><a href="{{REPO}}/issues">Report a problem</a></li></ul></div>
 </div>
 <div class="legal"><a class="mark" href="#main"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 2h28v28H2z" fill="#fff"/><path d="M30 2v28H2z" fill="#f26419"/></svg>Compass</a><span>Version {{VERSION}}</span></div>
 </div></footer>
@@ -303,6 +315,10 @@ tabs.forEach((t,i)=>{t.onclick=()=>{pick(t);history.replaceState(null,'','#'+t.i
   t.onkeydown=e=>{const d={ArrowDown:1,ArrowRight:1,ArrowUp:-1,ArrowLeft:-1}[e.key];if(d){e.preventDefault();pick(tabs[(i+d+tabs.length)%tabs.length],1)}}});
 const jump=()=>{const t=tabs.find(t=>'#'+t.id===location.hash);if(t){pick(t);$('#install').scrollIntoView()}return t};if(!jump())pick(tabs[0]);addEventListener('hashchange',jump);
 for(const a of $$('footer a[href^="#"]'))a.addEventListener('click',()=>{if(a.hash===location.hash)jump()});
+
+/* star count, once there are enough to mention; the link works without it */
+const stars=new IntersectionObserver(async es=>{if(!es[0].isIntersecting)return;stars.disconnect();
+  try{const n=(await(await fetch('https://api.github.com/repos/{{REPO_NAME}}')).json()).stargazers_count;if(n>=10)$('#stars').textContent=` (${n.toLocaleString('en')} stars)`}catch{}});stars.observe($('#end'));
 
 /* the map: a seeded height field drawn like an orienteering map */
 const hash=(x,y,s)=>{let h=Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul(s,982451653);h=Math.imul(h^h>>>13,1274126177);return((h^h>>>16)>>>0)/4294967296};
