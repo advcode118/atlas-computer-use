@@ -88,6 +88,7 @@ Rules:
 - select_keys: list subset of output_keys if the task asks for only some of the skill's keys (empty [] to keep all).
 - unwrap_key: set to a single key name ONLY if the skill returns a multi-key dict and the task asks for a single plain answer matching that key (else "").
 - A skill with has_params=false may ONLY replay an exact/reworded same target, NEVER a different sibling target.
+- open_urls: only when decision="cold", up to 3 full addresses most likely to SHOW the answer to the new task, best first, following the site's real address pattern ([] when replaying).
 - Keep reason under 10 words."""
 
 ROUTE_SCHEMA: dict[str, Any] = {
@@ -102,6 +103,7 @@ ROUTE_SCHEMA: dict[str, Any] = {
         "format_rules",
         "select_keys",
         "unwrap_key",
+        "open_urls",
         "reason",
     ],
     "properties": {
@@ -146,6 +148,7 @@ ROUTE_SCHEMA: dict[str, Any] = {
         },
         "select_keys": {"type": "array", "items": {"type": "string"}},
         "unwrap_key": {"type": "string"},
+        "open_urls": {"type": "array", "items": {"type": "string"}},
         "reason": {"type": "string"},
     },
 }
@@ -1253,7 +1256,7 @@ class Compass:
         begun = time.monotonic()
         try:
             got = quick_answer(
-                ask, web, task, start_url, effective_goal, known_pages=extra_pages,
+                ask, web, task, start_url, effective_goal, known_pages=extra_pages, first_urls=(notes.get("route") or {}).get("open_urls") or [],
                 effort=self.quick_effort, deadline=min(deadline, begun + 30.0),
             )
         except (BudgetExceeded, AuthenticationError):
@@ -1261,7 +1264,7 @@ class Compass:
         except Exception as exc:  # noqa: BLE001
             notes["quick_error"] = f"{type(exc).__name__}: {exc}"[:200]
             got = QuickAnswer(pages=list(web.opened), why="error")
-        notes["quick"] = {"s": round(time.monotonic() - begun, 2), "turns": got.turns, "why": got.why, "opened": [p.url for p in got.pages][:8]}
+        notes["quick"] = {"s": round(time.monotonic() - begun, 2), "turns": got.turns, "model_s": got.model_s, "why": got.why, "opened": [p.url for p in got.pages][:8]}
         threading.Thread(target=web.close, daemon=True).start()
         return got
 
@@ -1450,6 +1453,7 @@ class Compass:
             "decision": (raw_decision or {}).get("decision") if isinstance(raw_decision, dict) else "error",
             "skill_id": skill["skill_id"] if skill else "",
             "reason": reason,
+            "open_urls": [str(u) for u in (raw_decision or {}).get("open_urls") or []][:3] if isinstance(raw_decision, dict) else [],
         }
         if skill is None:
             fb_pages = list(prefetch_web.opened) if prefetch_web is not None else []

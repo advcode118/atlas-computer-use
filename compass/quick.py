@@ -59,6 +59,7 @@ class QuickAnswer:
     pages: list[Page] = field(default_factory=list)
     why: str = ""  # why there is no answer: "compute", "unsure", ...
     turns: int = 0
+    model_s: list[float] = field(default_factory=list)  # seconds each turn waited for the model
 
 
 def _open(web: Web, urls: list[tuple[str, bool]], end: float) -> None:
@@ -97,6 +98,7 @@ def quick_answer(
     goal: str,
     *,
     known_pages: list[Page] = (),  # type: ignore[assignment]
+    first_urls: list[str] = (),  # type: ignore[assignment]  # the router's guess, which saves the first turn
     effort: str = "low",
     max_turns: int = 4,
     deadline: float,
@@ -113,7 +115,12 @@ def quick_answer(
 
     for turn in range(1, max_turns + 1):
         out.turns = turn
-        said = ask(messages, effort, deadline) or {}
+        begun = time.monotonic()
+        if turn == 1 and first_urls:
+            said: dict[str, Any] = {"action": "open", "urls": [{"url": u, "render": False} for u in first_urls]}
+        else:
+            said = ask(messages, effort, deadline) or {}
+        out.model_s.append(round(time.monotonic() - begun, 2))
         action = said.get("action")
         if action in ("compute", "unsure") and turn > 1:
             out.why = action

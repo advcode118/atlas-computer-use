@@ -92,15 +92,19 @@ def test_two_items_with_the_same_answer_still_replay(tmp_path: Path, local_site)
     eng.close()
 
 
-def test_same_answer_from_a_page_not_about_the_item_is_rejected():
-    from compass.verify import PageEvidence, _page_is_about
+def test_same_answer_needs_the_page_to_tie_it_to_the_new_item():
+    from atlas.compass.pagedoc import Page
+    from compass.verify import PageEvidence, _answer_is_about
 
-    def ev(url):
-        return [PageEvidence(url=url, title="", status=200, opened_with="http", snippet="", captured_at=0)]
+    def about(new, old, url, text="MIT"):
+        ev = [PageEvidence(url=url, title="", status=200, opened_with="http", snippet="", captured_at=0)]
+        return _answer_is_about("MIT", new, old, ev, [Page(url, url, 200, "text/plain", text)])
 
-    assert _page_is_about({"item": "banana"}, {"item": "apple"}, ev("http://x.test/item/banana"))
-    assert _page_is_about({"pkg": "a/banana"}, {"pkg": "a/apple"}, ev("http://x.test/p/a/banana"))
-    assert not _page_is_about({"item": "banana"}, {"item": "apple"}, ev("http://x.test/item/apple"))
-    assert not _page_is_about({"item": "banana"}, {"item": "apple"}, ev("http://x.test/all"))
-    assert not _page_is_about({"item": "banana"}, {"item": "apple"}, ev("http://x.test/item/banana-split"))
-    assert not _page_is_about({"item": "banana", "col": "origin"}, {"item": "apple", "col": "price"}, ev("http://x.test/item/banana"))
+    new, old = {"item": "banana"}, {"item": "apple"}
+    assert about(new, old, "http://x.test/item/banana")
+    assert about({"pkg": "a/banana"}, {"pkg": "a/apple"}, "http://x.test/p/a/banana")
+    assert about(new, old, "http://x.test/all", "apple | MIT\nbanana | MIT")
+    assert not about(new, old, "http://x.test/item/apple")
+    assert not about(new, old, "http://x.test/all", "apple | MIT\nbanana | GPL")
+    assert not about(new, old, "http://x.test/item/banana-split")
+    assert not about({"item": "banana", "col": "origin"}, {"item": "apple", "col": "price"}, "http://x.test/item/banana")
