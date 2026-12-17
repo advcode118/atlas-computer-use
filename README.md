@@ -32,6 +32,16 @@ This was the fourth test of this kind. The first was stopped early when it went 
 
 ## Add it to your agent
 
+**The easy way:** paste this into Claude Code, Cursor, Codex or any agent that can run commands. It [installs Compass, checks it works](https://compass-browser.vercel.app/install.md) and tells you what to do next.
+
+```text
+Install Compass for me by following https://compass-browser.vercel.app/install.md
+```
+
+**One click**, once you've done steps 1 and 2 below: [add to Cursor](https://cursor.com/install-mcp?name=compass&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJodHRwczovL2dpdGh1Yi5jb20vYWR2Y29kZTExOC9hdGxhcy1jb21wdXRlci11c2UvcmVsZWFzZXMvZG93bmxvYWQvdjEuMS4wL2NvbXBhc3NfYnJvd3Nlci0xLjEuMC1weTMtbm9uZS1hbnkud2hsIiwiY29tcGFzcy1icm93c2VyIl19) or [add to VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522compass%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522https%253A%252F%252Fgithub.com%252Fadvcode118%252Fatlas-computer-use%252Freleases%252Fdownload%252Fv1.1.0%252Fcompass_browser-1.1.0-py3-none-any.whl%2522%252C%2522compass-browser%2522%255D%257D).
+
+**By hand:**
+
 1. [Install uv](https://docs.astral.sh/uv/getting-started/installation/) if you don't have it.
 
 2. Download Compass once. A slow first download can make an agent give up waiting.
@@ -74,7 +84,9 @@ This was the fourth test of this kind. The first was stopped early when it went 
    startup_timeout_sec = 60
    ```
 
-4. Restart your agent and ask: *Use Compass to find the latest version of the serde crate on lib.rs.* Then ask about `tokio`, and it follows the saved route.
+4. Check it: `uv run https://compass-browser.vercel.app/check.py` finds a browser (downloading Chromium if you have none), starts Compass and reads one page.
+
+5. Restart your agent and ask: *Use Compass to find the latest version of the serde crate on lib.rs.* Then ask about `tokio`, and it follows the saved route.
 
 Compass uses its own Chromium, or Chrome or Edge if you have them. If you have none of these, run `uvx playwright install chromium`.
 
@@ -165,7 +177,9 @@ playwright install chromium
 pytest -q tests
 ```
 
-`web/` holds the website. Build it with `python web/build.py`.
+`web/` holds the website, including the install instructions for agents in `web/public/`. Build it with `python web/build.py`, then deploy `web/dist/`.
+
+If Compass is useful to you, a star helps other people find it.
 
 ## Licence
 
