@@ -86,13 +86,16 @@ def test_registry_entry_matches_the_package():
 def test_readme_gives_the_results_worked_out_from_every_run():
     r = build.results(sorted((build.BENCH / "results").glob("paired_*.jsonl"))[-1])
     tasks, lookups = (ROOT / "README.md").read_text(encoding="utf-8").split("### Tasks", 1)[1].split("## Add it", 1)[0].split("### Lookups", 1)
-    assert r["sets"] == 9 and f"{r['task_all']['n']} paired browser tasks" in tasks
+    assert r["kinds"] == 30 and f"{r['task_all']['n']} paired browser tasks" in tasks
+    old = r["old_all"]
+    assert r["old_sets"] == 10 and (f"earlier sets together ({old['n']} tasks), Compass got {old['right'][0]} right and {old['wrong'][0]} wrong, "
+                                    f"and Browser Use {old['right'][1]} right and none wrong") in tasks and not old["wrong"][1]
     assert "| Wrong answers | {} | {} |".format(*r["task_all"]["wrong"]) in tasks
     for table, kind, parts in ((tasks, "task", ("first", "again", "saved")), (lookups, "look", ("first", "again"))):
         every = r[f"{kind}_all"]
         assert "| Right answers | {0} of {2} | {1} of {2} |".format(*every["right"], every["n"]) in table
         assert "everything | {:.1f}s | {:.1f}s |".format(*every["p90"]) in table
         for part in parts:
-            assert "{}) | {:.1f}s | {:.1f}s |".format({"saved": "60 of the 141"}.get(part, r[f"{kind}_{part}"]["n"]), *r[f"{kind}_{part}"]["s"]) in table
+            assert "{}) | {:.1f}s | {:.1f}s |".format({"saved": "53 of the 90"}.get(part, r[f"{kind}_{part}"]["n"]), *r[f"{kind}_{part}"]["s"]) in table
         for part in ("first", "again"):
             assert "| ${:.2f} | ${:.2f} |".format(*r[f"{kind}_{part}"]["usd"]) in table

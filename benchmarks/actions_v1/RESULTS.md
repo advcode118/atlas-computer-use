@@ -4,6 +4,10 @@ Each set was pre-registered (tasks, expected answers, grader, bars) and pinned b
 
 Bars: (1) at least as accurate as Browser Use, (2) first visit within 1.25x of its time, (3) repeats at least 3x faster, (4) cheaper overall and repeats at least 3x cheaper. Ratios are Browser Use over Compass (higher is better for Compass).
 
+**Costs in sets 1 to 10 are somewhat too low for both tools.** OpenAI charges 25% extra for text it writes to its prompt cache, and the ledger did not count that until set 11. From later runs, the effect is about +20% on a Compass model call and +13% on a Browser Use one.
+
+The main result for 1.1.2 is [set 11](#set-11-the-main-result-for-112). Sets 1 to 9 describe 1.1.1.
+
 | Set | Pairs | Compass right / wrong | Browser Use right / wrong / unsure | First visit speed | Repeat speed | Repeat cost | Total cost | What the traces showed |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
 | [1](PREREGISTRATION.md) | 56 | 56 / 0 | 56 / 0 / 0 | 1.59x | 2.06x | 2.53x | 2.21x | 2 replicates; template bugs (encoded addresses, host names, list answers) slowed repeats |
@@ -20,7 +24,46 @@ Across all nine (189 pairs): Compass 183 of 189 right (2 wrong, 4 unsure), Brows
 
 Across the first six: Compass 126 of 128 right (2 wrong, both in set 3), Browser Use 126 of 128 (2 unsure). Accuracy at least Browser Use's held on every set but set 3; first visits within 1.25x and a lower total cost held on every set. Repeats 3x faster held only on set 3; pooled, repeats were 2.1x faster and 2.9x cheaper. Exactly repeated tasks were 2.5 to 7.3 times faster; tasks of the same shape with other values on a site seen once were 1.2 to 3.7 times faster (under 2.5 on five of six sets), because each new site brought a case the saved steps did not yet cover and the run fell back to the model from that step.
 
-## Set 10: after 1.1.1, not released yet
+## Set 11: the main result for 1.1.2
+
+[Preregistered](PREREGISTRATION_v11.md), 120 pairs: 30 new kinds of task on 30 sites new to both arms, so 30 first visits and 90 repeats. Run once per arm, code unchanged between freeze and release (`results/blind11_r1_*`, bars in `results/blind11_compare.json`).
+
+| | Compass | Browser Use |
+|---|---:|---:|
+| Right / wrong / unsure | 115 / 0 / 5 | 119 / 1 / 0 |
+| First visit (30), mean / p90 | 17.5 s / 24.9 s, $1.49 per 100 | 16.0 s / 20.4 s, $1.64 per 100 |
+| Repeats (90), mean / p90 | 9.9 s / 16.7 s, $0.32 per 100 | 16.5 s / 22.6 s, $1.76 per 100 |
+| Same task again (30), mean | 5.8 s | 16.8 s |
+| Same kind, other values or words (60), mean | 12.0 s | 16.3 s |
+| Repeats finished on saved steps alone (53), mean | 4.4 s, no model cost | 16.6 s |
+| All, mean / p90 | 11.8 s / 23.4 s, $0.73 in total | 16.4 s / 22.4 s, $2.07 in total |
+
+| Bar | Result |
+|---|---|
+| At least as many right, no more wrong | **failed:** 115 right against 119 (0 wrong against 1) |
+| First visits within 1.25x of its time | passed: 1.10x |
+| Repeats at least 3x faster | **failed:** 1.66x |
+| Cheaper in total | passed: 2.8x |
+| Repeats at least 3x cheaper | passed: 5.5x |
+
+Browser Use's one "wrong" answer is only wrong by the marking fixed beforehand: it wrote "2 tablespoons" where the page and the key say "2 tbsp". Read for meaning, it got all 120. `compare.py` also reports "strictly more accurate" as true because Compass has fewer wrong answers; with 4 fewer right, we don't claim that.
+
+**The 5 tasks Compass left unanswered, all its own fault:**
+
+- base64encode.org (4): it typed the text and pressed Encode, and the result appeared. The result is the content of a read-only text box, and Compass only accepts page text as proof of an answer, so it gave up after about 35 s each time.
+- Brickset (1): the click on the search button hung for 122 s and used up the 180 s limit. A single click needs its own limit. Without this one task, repeats average 8.0 s.
+
+**Why 36 of 90 repeats called the model:**
+
+- 11: a step worked but the check on it said nothing had changed as expected (`no_change`): the sentence or address that appears holds something specific to the first task.
+- 8: the model matched a reworded or differently shaped task to saved steps, then the steps ran alone. Intended.
+- 7: no saved steps were used and the task was worked out again (pet store 2, TheMealDB 2, accordion 2, to-do list 1).
+- 5: the saved button, link or box was not found (`target_missing`).
+- 3: Base64, above. 2: the saved place for the answer was empty.
+
+First visits: QA Brains took 67 s, though its steps and model calls add up to about 18 s. The trace doesn't show where the other 49 s went, which is itself a gap in the traces.
+
+## Set 10: after 1.1.1, released in 1.1.2
 
 [Preregistered](PREREGISTRATION_v10.md), 28 pairs on 7 sites new to both arms. It tests the changes made against the three biggest losses in the first nine sets. It is kept apart from the nine above, which describe 1.1.1 (`results/next10_*`).
 

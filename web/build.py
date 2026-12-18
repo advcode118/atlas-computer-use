@@ -1,7 +1,7 @@
 """Build web/dist from template.html, the benchmark results, the demo recording and the files in web/public.
 
 Every benchmark number on the page is computed here from the raw rows, so nothing is typed by hand: lookups from
-benchmarks/blind_v4, tasks from all the blind sets in benchmarks/actions_v1. The demo in web/demo is made by record_demo.py.
+benchmarks/blind_v4, tasks from the newest blind set in benchmarks/actions_v1 with the older sets beside it. The demo in web/demo is made by record_demo.py.
 web/public holds what AI agents read (install.md, llms.txt, check.py), the link preview image and the hosting rules.
 Run: python web/build.py [path/to/paired_*.jsonl]
 To try a build at another address, set COMPASS_SITE=https://that-address so the instructions point at it.
@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = Path(__file__).resolve().parent
 BENCH = ROOT / "benchmarks" / "blind_v4"
 TASKS = ROOT / "benchmarks" / "actions_v1" / "results"
+MAIN = "blind11"  # the task set the page leads with; the older ones are in the full table
 REPO = "https://github.com/advcode118/atlas-computer-use"
 LIVE = "https://compass-browser.vercel.app"
 SITE = os.environ.get("COMPASS_SITE", LIVE).rstrip("/")
@@ -187,10 +188,10 @@ def load(path: Path) -> list[tuple[dict, dict, dict]]:
 
 
 def task_pairs() -> dict[tuple, tuple[dict, dict]]:
-    """Every blind set of browser tasks together, the ones that went badly included: (set, replicate, task) -> both runs."""
+    """Every blind set of browser tasks, the ones that went badly included: (set, replicate, task) -> both runs."""
     runs: dict[tuple, dict] = {}
-    for d in sorted(TASKS.glob("blind*/")):
-        name, rep, arm = re.match(r"(blind\d*)_(r\d+)_(compass|browser_use)_", d.name).groups()
+    for d in sorted([*TASKS.glob("blind*/"), *TASKS.glob("next10*/")]):
+        name, rep, arm = re.match(r"((?:blind|next)\d*)_(r\d+)_(compass|browser_use)_", d.name).groups()
         for text in (d / "rows.jsonl").read_text(encoding="utf-8").splitlines():
             r = json.loads(text)
             runs.setdefault((name, rep, r["id"]), {})[arm] = r
@@ -216,7 +217,8 @@ def results(source: Path) -> dict:
     """First time and second time on, for tasks and for lookups. A first task is the first of its kind on a site; a first
     lookup is the first question on a site. Runs left out because the site was down or blocked are counted in "dropped"."""
     found = task_pairs()
-    tasks = list(found.values())
+    tasks = [p for k, p in found.items() if k[0] == MAIN]
+    old = [p for k, p in found.items() if k[0] != MAIN]
     again = [p for p in tasks if p[0]["role"] != "learn"]
     every = load(source)
     skip = {"oracle_error", "blocked_external"}
@@ -224,11 +226,12 @@ def results(source: Path) -> dict:
             if c["grade"] not in skip and b["grade"] not in skip]
     new = lambda t: t["id"].endswith("_learn_1")  # noqa: E731
     return {
-        "sets": len({k[0] for k in found}), "dropped": len(every) - len(kept), "sites": len({t["site_id"] for t, _, _ in kept}),
+        "old_sets": len({k[0] for k in found} - {MAIN}), "kinds": len({p[0]["family"] for p in tasks}), "dropped": len(every) - len(kept), "sites": len({t["site_id"] for t, _, _ in kept}),
         "task_first": sums([p for p in tasks if p[0]["role"] == "learn"]), "task_again": sums(again),
-        "task_same": sums([p for p in again if p[0]["role"] != "sibling"]), "task_other": sums([p for p in again if p[0]["role"] == "sibling"]),
-        "task_saved": sums([p for p in again if not p[0]["calls"]]), "task_all": sums(tasks),
-        "task_stuck": sums([p for p in tasks if not p[0]["source"].startswith("action_")]),
+        "task_same": sums([p for p in again if p[0]["role"] == "exact"]), "task_other": sums([p for p in again if p[0]["role"] != "exact"]),
+        "task_saved": sums([p for p in again if not p[0]["calls"] and p[0]["status"] == "verified"]), "task_all": sums(tasks),
+        "old_first": sums([p for p in old if p[0]["role"] == "learn"]), "old_again": sums([p for p in old if p[0]["role"] != "learn"]),
+        "old_all": sums(old),
         "look_first": sums([(c, b) for t, c, b in kept if new(t)]), "look_again": sums([(c, b) for t, c, b in kept if not new(t)]),
         "look_all": sums([(c, b) for _, c, b in kept]),
     }
@@ -268,7 +271,8 @@ def board(title: str, what: str, first: dict, again: dict, note: str, top: dict)
 
 def full_table(r: dict) -> str:
     rows = [("Tasks, first time", "task_first"), ("Tasks, same one again", "task_same"), ("Tasks, same kind, different item", "task_other"),
-            ("Tasks, everything", "task_all"), ("Lookups, first on a site", "look_first"), ("Lookups, after that", "look_again"),
+            ("Tasks, everything", "task_all"), ("Earlier tasks, first time", "old_first"), ("Earlier tasks, after that", "old_again"),
+            ("Earlier tasks, everything", "old_all"), ("Lookups, first on a site", "look_first"), ("Lookups, after that", "look_again"),
             ("Lookups, everything", "look_all")]
     sec, usd = (lambda v: f"{v:.1f}s"), (lambda v: f"${v:.2f}")
     out = []
@@ -340,14 +344,15 @@ def render(src: Path, destination: Path) -> None:
         "TABS": "".join(tabs), "PANELS": "".join(panels), "PROMPT_CMD": cmd(PROMPT, "Message for your agent"), "SITE": SITE,
         "FAQ": "".join(f"<details><summary>{q}</summary><div><p>{a}</p></div></details>" for q, a in FAQ),
         "FAQ_LD": json.dumps(ld).replace("</", "<\\/"),
-        "BOARDS": board("Browser tasks", "Sign in, filter products or fill a cart.", r["task_first"], r["task_again"],
-                        f"Correct out of {r['task_all']['n']}: <br>Compass {r['task_all']['right'][0]}, Browser Use {r['task_all']['right'][1]}.", top)
+        "BOARDS": board("Browser tasks", "Sign in, fill a cart, convert a number or look up a page.", r["task_first"], r["task_again"],
+                        f"Right out of {r['task_all']['n']}: <br>Compass {r['task_all']['right'][0]}, Browser Use {r['task_all']['right'][1]}.", top)
         + board("Lookups", "Find a package's version or licence.", r["look_first"], r["look_again"],
                 f"Both got all {r['look_all']['n']} right.", top),
         "FULL_TABLE": full_table(r), "LEARN_USD": f"${r['look_first']['usd'][0] / 100:.2f}", "TASK_FIRST_USD": f"${r['task_first']['usd'][0] / 100:.2f}",
-        **{f"{k.upper()}{arm}": f"{r[k]['s'][i]:.{d}f}" for k, d in (("task_saved", 1), ("task_stuck", 0)) for i, arm in enumerate(("", "_BU"))},
-        **{f"N_{k.upper()}": str(r[k]["n"]) for k in ("task_all", "task_again", "task_saved", "task_stuck", "look_all")},
-        "SITES": str(r["sites"]), "SETS": {9: "nine"}[r["sets"]],
+        **{f"{k.upper()}{arm}": f"{r[k]['s'][i]:.{d}f}" for k, d in (("task_saved", 1),) for i, arm in enumerate(("", "_BU"))},
+        **{f"N_{k.upper()}": str(r[k]["n"]) for k in ("task_all", "task_again", "task_saved", "look_all", "old_all")},
+        "SITES": str(r["sites"]), "OLD_SETS": {10: "ten"}[r["old_sets"]], "KINDS": str(r["kinds"]),
+        "LEFT": str(r["task_all"]["n"] - sum(r["task_all"][k][0] for k in ("right", "wrong"))), "FASTER": f"{r['task_again']['s'][1] / r['task_again']['s'][0]:.1f}",
         "TIMELINES": timelines(film["runs"]), "DEMO_DAY": f"{day.day} {day:%B %Y}",
         "DATA": json.dumps({"demo": film["runs"]}, separators=(",", ":")).replace("</", "<\\/"),
         "ROUTES": (WEB / "public" / "routes.svg").read_text(encoding="utf-8"),

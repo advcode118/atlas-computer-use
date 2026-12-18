@@ -1,0 +1,7 @@
+all          n=120 right=119 wrong= 1 unsure= 0 mean= 16.37s med= 16.12s p90= 22.41s $2.0730 calls=697
+first visit  n= 30 right= 30 wrong= 0 unsure= 0 mean= 15.97s med= 14.84s p90= 20.39s $0.4920 calls=168
+repeats      n= 90 right= 89 wrong= 1 unsure= 0 mean= 16.50s med= 16.34s p90= 22.63s $1.5810 calls=529
+exact        n= 30 right= 30 wrong= 0 unsure= 0 mean= 16.82s med= 15.46s p90= 25.91s $0.5470 calls=180
+same shape   n= 50 right= 49 wrong= 1 unsure= 0 mean= 16.31s med= 16.46s p90= 22.45s $0.8340 calls=287
+reworded     n= 10 right= 10 wrong= 0 unsure= 0 mean= 16.46s med= 16.52s p90= 22.41s $0.2001 calls=62
+  s17_mealdb_amount_03 wrong browser_use class=- failure=- at=None 'The [Pad See Ew recipe](https://www.themealdb.com/meal/52774-pad-see- | want 2 tbsp | 

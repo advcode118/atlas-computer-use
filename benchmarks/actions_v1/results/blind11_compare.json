@@ -1,0 +1,275 @@
+{
+ "pairs": 120,
+ "excluded": [],
+ "all": {
+  "compass": {
+   "n": 120,
+   "right": 115,
+   "wrong": 0,
+   "unsure": 5,
+   "mean_s": 11.82,
+   "median_s": 7.59,
+   "p90_s": 23.43,
+   "usd": 0.734
+  },
+  "browser_use": {
+   "n": 120,
+   "right": 119,
+   "wrong": 1,
+   "unsure": 0,
+   "mean_s": 16.37,
+   "median_s": 16.12,
+   "p90_s": 22.41,
+   "usd": 2.073
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 30,
+   "right": 29,
+   "wrong": 0,
+   "unsure": 1,
+   "mean_s": 17.51,
+   "median_s": 13.91,
+   "p90_s": 24.86,
+   "usd": 0.447
+  },
+  "browser_use": {
+   "n": 30,
+   "right": 30,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 15.97,
+   "median_s": 14.84,
+   "p90_s": 20.39,
+   "usd": 0.492
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 90,
+   "right": 86,
+   "wrong": 0,
+   "unsure": 4,
+   "mean_s": 9.92,
+   "median_s": 5.06,
+   "p90_s": 16.74,
+   "usd": 0.287
+  },
+  "browser_use": {
+   "n": 90,
+   "right": 89,
+   "wrong": 1,
+   "unsure": 0,
+   "mean_s": 16.5,
+   "median_s": 16.34,
+   "p90_s": 22.63,
+   "usd": 1.581
+  }
+ },
+ "bars": {
+  "1_accuracy_at_least_bu": false,
+  "1_strictly_more_accurate": true,
+  "2_first_visit_within_1.25x": true,
+  "3_repeats_3x_faster": false,
+  "4_cheaper_total": true,
+  "4_repeats_3x_cheaper": true
+ },
+ "ratios": {
+  "first_visit_speed": 0.91,
+  "repeat_speed": 1.66,
+  "repeat_cost": 5.51,
+  "total_cost": 2.82
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:s10_semantic_faq_04",
+   "at": 1,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s11_unitconverters_04",
+   "at": 0,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s12_bagisto_price_03",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s12_bagisto_price_04",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s14_roman_numerals_03",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s14_roman_numerals_04",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s21_stardew_growth_02",
+   "at": 1,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s22_fileinfo_developer_03",
+   "at": 0,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s27_slackbuilds_maintainer_03",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s29_brickset_pieces_03",
+   "at": 2,
+   "why": "step_error",
+   "then": "unsure",
+   "grade": "unsure"
+  },
+  {
+   "row": "r0:s29_brickset_pieces_04",
+   "at": 3,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s2_abstracta_currency_03",
+   "at": 1,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s2_abstracta_currency_04",
+   "at": 1,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s3_saleor_price_03",
+   "at": 3,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s3_saleor_price_04",
+   "at": 4,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s4_hydrogen_cart_03",
+   "at": 0,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s4_hydrogen_cart_04",
+   "at": 0,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s7_orangehrm_heading_03",
+   "at": 3,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:s7_orangehrm_heading_04",
+   "at": 3,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [
+  {
+   "row": "r0:s29_brickset_pieces_03",
+   "grade": "unsure",
+   "class": "mid",
+   "failure": "timeout",
+   "at": 2,
+   "answer": null,
+   "want": "1969"
+  },
+  {
+   "row": "r0:s8_base64_encode_01",
+   "grade": "unsure",
+   "class": "first_step",
+   "failure": "stuck",
+   "at": null,
+   "answer": null,
+   "want": "aGVsbG8gY29tcGFzcw=="
+  },
+  {
+   "row": "r0:s8_base64_encode_02",
+   "grade": "unsure",
+   "class": "first_step",
+   "failure": "stuck",
+   "at": null,
+   "answer": null,
+   "want": "aGVsbG8gY29tcGFzcw=="
+  },
+  {
+   "row": "r0:s8_base64_encode_03",
+   "grade": "unsure",
+   "class": "first_step",
+   "failure": "stuck",
+   "at": null,
+   "answer": null,
+   "want": "c2lsdmVyIHJpdmVy"
+  },
+  {
+   "row": "r0:s8_base64_encode_04",
+   "grade": "unsure",
+   "class": "first_step",
+   "failure": "stuck",
+   "at": null,
+   "answer": null,
+   "want": "UXVpZXQgTW9ybmluZyA0Mg=="
+  }
+ ],
+ "browser_use_not_right": [
+  {
+   "row": "r0:s17_mealdb_amount_03",
+   "grade": "wrong",
+   "answer": "The [Pad See Ew recipe](https://www.themealdb.com/meal/52774-pad-see-ew-recipe) calls for **2 tablespoons of dark soy sa",
+   "want": "2 tbsp",
+   "reason": ""
+  }
+ ]
+}

@@ -9,8 +9,8 @@
 | Metric | Amount |
 |---|---:|
 | Cap | $100.000000 |
-| Spent to date | $31.405254 |
-| Remaining | $68.594746 |
+| Spent to date | $35.625624 |
+| Remaining | $64.374376 |
 
 ## Run Log
 
@@ -30,3 +30,4 @@
 | 2026-12-17 | v1.1.0 install check: every Python example from the site, run from a clean install | `gpt-6.1-sol` | — | $0.046295 | $23.661465 | |
 | 2026-12-18 | Browser tasks for v1.1.1: nine `actions_v1` blind sets (189 pairs), practice runs, diagnosis runs and the website's demo recordings | `gpt-6.1-sol` | — | $5.492718 | $29.154183 | Blind sets: Compass `$1.74` vs BU `$2.57`; the rest is practice and recording |
 | 2026-12-18 | Fewer stalls and model calls (after 1.1.1): the retired sets before and after (161 tasks each), two partial checks, then blind set 10 (28 pairs) | `gpt-6.1-sol` | — | $2.251071 | $31.405254 | Set 10: Compass `$0.21` vs BU `$0.37` |
+| 2026-12-18 | 1.1.2: practice on 185 retired tasks (several runs), then blind set 11 (120 pairs) | `gpt-6.1-sol` | — | $4.220370 | $35.625624 | Set 11: Compass `$0.73` vs BU `$2.07`. From here on the ledger counts the charge for writing to the prompt cache, which earlier rows miss |
