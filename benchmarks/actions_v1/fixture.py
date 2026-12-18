@@ -56,6 +56,10 @@ EXTRA_PAGES = {
     "/rows": ("Rows", "<button onclick=\"show('One','Short Poems')\">Show one</button><button onclick=\"show('Two','Old School (Diary "
                       "of a Kid)')\">Show two</button><div id=o></div><script>function show(n,t){var c=t.length>16?t.slice(0,14)+' ...':t;"
                       "document.getElementById('o').innerHTML='<div><p>'+n+'</p><h3 title=\"'+t+'\">'+c+'</h3></div>'}</script>"),
+    # a basket that says "Adding..." for a moment before it shows the total
+    "/slow-basket": ("Basket", "<div><h4>Tent</h4><button onclick=\"add('$80.00')\">Add</button></div><div><h4>Stove</h4><button onclick=\""
+                               "add('$35.00')\">Add</button></div><p id=t>Your basket is empty</p><script>function add(p){var t=document."
+                               "getElementById('t');t.textContent='Adding...';setTimeout(function(){t.textContent='Basket total: '+p},1100)}</script>"),
     "/one-shelf": ("Shelf", "<div><p>Shelf 1</p><button onclick=\"document.getElementById('o').textContent='Opened shelf 1'\">Open"
                             "</button></div><p id=o></p>"),
     # text that takes clicks though nothing about it says so
@@ -303,6 +307,18 @@ class ShopFixture:
                 if slugged:
                     return self._send(_page(slugged[1], f"<p>Price ${slugged[2]:.2f}</p><p>Product code: CODE-{slugged[0].upper()}7</p>",
                                             user), sid)
+                if u.path == "/seek":  # a search box that is drawn again once typed in; a single hit is opened at once
+                    qv = (q.get("q") or [""])[0].strip().lower()
+                    hits = [p for p in PRODUCTS if qv and qv in p[1].lower()]
+                    if len(hits) == 1:
+                        return self._send(b"", sid, 302, f"/item?id={hits[0][0]}")
+                    bar = ('<a href="/shop">All</a><form id=f action=/seek><input name=q aria-label="Seek products"><button>Seek</button></form>'
+                           '<script>var once;document.querySelector("#f input").addEventListener("input",function(){if(once)return;once=1;'
+                           'var v=this.value,f=document.getElementById("f");f.innerHTML=f.innerHTML.replace("<input","<input role=combobox");'
+                           'f.q.value=v;var P=' + json.dumps([[n, f"For trip {i}", pid] for i, (pid, n, _) in enumerate(PRODUCTS)]) + ';'
+                           'P.filter(function(p){return p[0].toLowerCase().indexOf(v.toLowerCase())==0}).forEach(function(p){'
+                           'f.insertAdjacentHTML("afterend","<a href=/item?id="+p[2]+"><div>"+p[0]+"</div><div>"+p[1]+"</div></a>")})})</script>')
+                    return self._send(_page("Seek", bar + (f"<p>{len(hits)} results</p>" if qv else ""), user), sid)
                 if u.path == "/item":
                     pid = (q.get("id") or [""])[0]
                     found = next((p for p in PRODUCTS if p[0] == pid), None)

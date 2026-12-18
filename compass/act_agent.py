@@ -19,6 +19,7 @@ from compass.actions import (
     Tab,
     Trace,
     acting_params,
+    says_fixed,
     challenge_on,
     is_external,
     render_observation,
@@ -115,7 +116,7 @@ class AgentActions:
         routes = [{"skill_id": r["skill_id"], "task": r["summary"], "params": r.get("params") or [],
                    "steps": [_describe(x) for x in r["steps"]][:14]}
                   for r in self.eng.store.action_skills_for_site(site)
-                  if r.get("steps") and set(r.get("params") or []) <= acting_params(r)][:8]
+                  if r.get("steps") and set(r.get("params") or []) <= acting_params(r) and says_fixed(r, task)][:8]
         if routes:
             out["saved_routes"] = routes
             out["hint"] = ("If one saved route does exactly this task with other values, call act_start again with its "
@@ -180,7 +181,8 @@ class AgentActions:
         if not skill_id:
             return self.runner._find_route(task, url, site, key, None, 0.0, {}, allow_model=False)
         skill = self.eng.store.load_action_skill(skill_id)
-        if not skill or skill.get("site") != site or not set(skill.get("params") or []) <= acting_params(skill):
+        if not skill or skill.get("site") != site or not set(skill.get("params") or []) <= acting_params(skill) or \
+                not says_fixed(skill, task):
             return None, {}, ""
         vals = {n: str(v) for n, v in values.items() if n in (skill.get("params") or []) and str(v) and str(v) in task}
         if set(vals) != set(skill.get("params") or []) or not self.runner._start_ok(skill, url, vals):
