@@ -186,61 +186,104 @@ def load(path: Path) -> list[tuple[dict, dict, dict]]:
     return [(tasks[k[1]], p["compass"], p["browser_use"]) for k, p in sorted(pairs.items()) if len(p) == 2]
 
 
-def task_results() -> dict:
-    """Every blind set of browser tasks together, the ones that went badly included."""
+def task_pairs() -> dict[tuple, tuple[dict, dict]]:
+    """Every blind set of browser tasks together, the ones that went badly included: (set, replicate, task) -> both runs."""
     runs: dict[tuple, dict] = {}
     for d in sorted(TASKS.glob("blind*/")):
         name, rep, arm = re.match(r"(blind\d*)_(r\d+)_(compass|browser_use)_", d.name).groups()
         for text in (d / "rows.jsonl").read_text(encoding="utf-8").splitlines():
             r = json.loads(text)
             runs.setdefault((name, rep, r["id"]), {})[arm] = r
-    pairs = [(p["compass"], p["browser_use"]) for p in runs.values() if len(p) == 2]
-    first = [p for p in pairs if p[0]["role"] == "learn"]
-    again = [p for p in pairs if p[0]["role"] != "learn"]
-    saved = [p for p in again if not p[0]["calls"]]
-    stuck = [p for p in pairs if not p[0]["source"].startswith("action_")]
-    secs = lambda xs, arm: [p[arm]["s"] for p in xs]  # noqa: E731
-    usd = lambda xs, arm: 100 * st.mean(p[arm]["usd"] for p in xs)  # noqa: E731
-    count = lambda arm, grade: sum(p[arm]["grade"] == grade for p in pairs)  # noqa: E731
-    n = len(pairs)
-    return {
-        "n": n, "sets": len({k[0] for k in runs}), "first": len(first), "again": len(again), "saved": len(saved),
-        "stuck": len(stuck), "right": [count(0, "correct"), count(1, "correct")], "wrong": [count(0, "wrong"), count(1, "wrong")],
-        "saved_mean": [st.mean(secs(saved, a)) for a in (0, 1)], "again_mean": [st.mean(secs(again, a)) for a in (0, 1)],
-        "first_mean": [st.mean(secs(first, a)) for a in (0, 1)], "all_mean": [st.mean(secs(pairs, a)) for a in (0, 1)],
-        "p90": [p90(secs(pairs, a)) for a in (0, 1)], "stuck_mean": [st.mean(secs(stuck, a)) for a in (0, 1)],
-        "usd": [usd(pairs, a) for a in (0, 1)], "first_usd": usd(first, 0) / 100,
-    }
+    return {k: (p["compass"], p["browser_use"]) for k, p in runs.items() if len(p) == 2}
 
 
 def p90(times: list[float]) -> float:
     return sorted(times)[(9 * len(times) - 1) // 10]  # nearest rank
 
 
-def line(name: str, c: float, b: float, show, low: bool = True) -> str:
-    """One table row, with the better number marked unless both read the same."""
-    a, z = show(c), show(b)
-    cell = lambda v, best: f'<td class="best">{v}</td>' if best else f"<td>{v}</td>"  # noqa: E731
-    return f'<tr><th scope="row">{name}</th>{cell(a, a != z and (c < b) == low)}{cell(z, a != z and (b < c) == low)}</tr>'
+def sums(pairs: list) -> dict:
+    """Compass and Browser Use on the same runs. Cost is for 100 of them, in dollars."""
+    out: dict = {"n": len(pairs)}
+    for k, f in (("s", lambda xs: st.mean(x["s"] for x in xs)), ("p90", lambda xs: p90([x["s"] for x in xs])),
+                 ("usd", lambda xs: 100 * st.mean(x["usd"] for x in xs)),
+                 ("right", lambda xs: sum(x["grade"] == "correct" for x in xs)),
+                 ("wrong", lambda xs: sum(x["grade"] == "wrong" for x in xs))):
+        out[k] = [f([p[arm] for p in pairs]) for arm in (0, 1)]
+    return out
 
 
-def task_score(t: dict) -> str:
+def results(source: Path) -> dict:
+    """First time and second time on, for tasks and for lookups. A first task is the first of its kind on a site; a first
+    lookup is the first question on a site. Runs left out because the site was down or blocked are counted in "dropped"."""
+    found = task_pairs()
+    tasks = list(found.values())
+    again = [p for p in tasks if p[0]["role"] != "learn"]
+    every = load(source)
+    skip = {"oracle_error", "blocked_external"}
+    kept = [(t, {**c, "s": c["elapsed_s"]}, {**b, "s": b["elapsed_s"]}) for t, c, b in every
+            if c["grade"] not in skip and b["grade"] not in skip]
+    new = lambda t: t["id"].endswith("_learn_1")  # noqa: E731
+    return {
+        "sets": len({k[0] for k in found}), "dropped": len(every) - len(kept), "sites": len({t["site_id"] for t, _, _ in kept}),
+        "task_first": sums([p for p in tasks if p[0]["role"] == "learn"]), "task_again": sums(again),
+        "task_same": sums([p for p in again if p[0]["role"] != "sibling"]), "task_other": sums([p for p in again if p[0]["role"] == "sibling"]),
+        "task_saved": sums([p for p in again if not p[0]["calls"]]), "task_all": sums(tasks),
+        "task_stuck": sums([p for p in tasks if not p[0]["source"].startswith("action_")]),
+        "look_first": sums([(c, b) for t, c, b in kept if new(t)]), "look_again": sums([(c, b) for t, c, b in kept if not new(t)]),
+        "look_all": sums([(c, b) for _, c, b in kept]),
+    }
+
+
+def compared(r: dict, k: str) -> tuple[str, str]:
+    """Compass against Browser Use as a number and a word, worked out from the averages."""
+    c, b = r[k]
+    if abs(c / b - 1) < 0.03:
+        return "Same", "speed" if k == "s" else "cost"
+    if k == "s" and b / c >= 1.3:
+        return f"{b / c:.1f}&times;", "faster"
+    return f"{abs(100 * (c / b - 1)):.0f}%", {"s": ("faster", "slower"), "usd": ("cheaper", "more expensive")}[k][c > b]
+
+
+def board(title: str, what: str, first: dict, again: dict, note: str, top: dict) -> str:
+    """Keep the two measures on consistent scales across tasks and lookups."""
+    show = {"s": lambda v: f"{v:.1f}s", "usd": lambda v: f"${v:.2f}"}
+    label = {"s": "Average time", "usd": "Cost per 100 runs"}
+    out = [f'<div class="bench"><div class="subject"><h3>{title}</h3><p>{what}</p><p class="cap">{note}</p></div>',
+           '<div class="measure" aria-hidden="true">' + "".join(f"<span>{metric}</span>" for metric in label.values()) + "</div>"]
+    for name, r in (("First run", first), ("Repeats", again)):
+        out.append(f'<div class="when"><h4>{name}</h4>')
+        for k, metric in label.items():
+            out.append(f'<div><span class="sr">{metric}</span>')
+            for arm, who in enumerate(("Compass", "Browser Use")):
+                v = r[k][arm]
+                out.append(f'<div class="meter{"" if arm else " us"}" style="--v:{v / top[k]:.3f}"><span class="sr">{who}</span><em><i></i></em><b>{show[k](v)}</b></div>')
+            out.append("</div>")
+        out.append("</div>")
+    out.append('<div class="verdict">')
+    for k in label:
+        big, word = compared(again, k)
+        out.append(f'<p><span class="sr">Compass on repeats: </span><b>{big}</b> {word}</p>')
+    return "".join(out) + "</div></div>"
+
+
+def full_table(r: dict) -> str:
+    rows = [("Tasks, first time", "task_first"), ("Tasks, same one again", "task_same"), ("Tasks, same kind, different item", "task_other"),
+            ("Tasks, everything", "task_all"), ("Lookups, first on a site", "look_first"), ("Lookups, after that", "look_again"),
+            ("Lookups, everything", "look_all")]
     sec, usd = (lambda v: f"{v:.1f}s"), (lambda v: f"${v:.2f}")
-    return (line("Right answers", *t["right"], lambda v: f"{v} of {t['n']}", low=False)
-            + line("Wrong answers", *t["wrong"], str)
-            + line(f"Average time, repeats on saved steps alone ({t['saved']})", *t["saved_mean"], sec)
-            + line(f"Average time, all repeats ({t['again']})", *t["again_mean"], sec)
-            + line(f"Average time, first task of its kind ({t['first']})", *t["first_mean"], sec)
-            + line("Average time, everything", *t["all_mean"], sec)
-            + line("90th percentile time, everything", *t["p90"], sec)
-            + line("Cost of 100 tasks", *t["usd"], usd))
+    out = []
+    for name, key in rows:
+        x = r[key]
+        cells = "".join(f"<td>{show(x[k][arm])}</td>" for k, show in (("s", sec), ("p90", sec), ("usd", usd), ("right", str)) for arm in (0, 1))
+        out.append(f'<tr{" class=all" if key.endswith("_all") else ""}><th scope="row">{name}</th><td>{x["n"]}</td>{cells}</tr>')
+    return "".join(out)
 
 
 # What each recorded step did, in words. Browser Use writes code, so its steps are described by what the film shows.
 SAID = {"check": "Tick {}", "click": "Click {}"}
 BU_STEPS = {"goto_url": "Open the shop", "wait_for_load": "Wait for the page", "def": "Tick Google",
             "print": "List the phones on the page", "click_node": "Click Add to cart"}
-TITLES = {"first": ("Compass, first time", "Samsung Galaxy S20+"), "again": ("Compass, again", "Google Pixel 4"),
+TITLES = {"again": ("Compass, second time", "Google Pixel 4"), "first": ("Compass, first time", "Samsung Galaxy S20+"),
           "browser_use": ("Browser Use", "Google Pixel 4")}
 
 
@@ -248,7 +291,7 @@ def demo() -> dict:
     """The recorded runs as the page shows them: when the model was thinking, and what was done when."""
     film = json.loads((WEB / "demo" / "demo.json").read_text(encoding="utf-8"))
     runs = []
-    for r in film["runs"]:
+    for r in sorted(film["runs"], key=lambda r: list(TITLES).index(r["name"])):
         acts = [[a, SAID[verb].format(name) if r["who"] == "Compass" else BU_STEPS[verb]] for a, _, verb, name, _ in r["steps"]]
         if r["who"] == "Compass":
             acts.insert(0, [0, "Open the shop"])
@@ -272,68 +315,6 @@ def timelines(runs: list[dict]) -> str:
     return "".join(out)
 
 
-def build(path: Path) -> dict:
-    every = load(path)
-    skip = {"oracle_error", "blocked_external"}
-    rows = [x for x in every if x[1]["grade"] not in skip and x[2]["grade"] not in skip]
-    mean = lambda xs: st.mean(xs) if xs else 0.0  # noqa: E731
-    reused = [x for x in rows if x[1]["reused"]]
-    learned = [x for x in rows if not x[1]["reused"]]
-    later = [x for x in rows if not x[0]["id"].endswith("_learn_1")]
-
-    def secs(xs, arm):
-        return [x[arm]["elapsed_s"] for x in xs]
-
-    def right(xs, arm):
-        return sum(x[arm]["grade"] == "correct" for x in xs)
-
-    def label(t):
-        return f"{t['site_host']}: {t['oracle']['field'].replace('_', ' ')} of {t['oracle']['key']}"
-
-    def pts(xs, arm):
-        return [[round(x[arm]["elapsed_s"], 2), int(x[arm]["grade"] == "correct"), label(x[0])] for x in xs]
-
-    med = {"bu": st.median(secs(rows, 2)), "reuse": st.median(secs(reused, 1)), "learn": st.median(secs(learned, 1))}
-    longest = max(max(secs(rows, 1)), max(secs(rows, 2)))
-    groups = [
-        {"name": "Compass, following a route", "sub": f"{len(reused)} lookups", "c": "var(--course)", "med": med["reuse"], "pts": pts(reused, 1)},
-        {"name": "Browser Use, every time", "sub": f"{len(rows)} lookups", "c": "var(--soft)", "med": med["bu"], "pts": pts(rows, 2)},
-        {"name": "Compass, no route yet", "sub": f"{len(learned)} lookups", "c": "var(--first)", "med": med["learn"], "pts": pts(learned, 1)},
-    ]
-    wrong = [(n, t, r) for t, c, b in rows for n, r in (("Compass", c), ("Browser Use", b)) if r["grade"] == "wrong"]
-    unsure = [(n, t, r) for t, c, b in rows for n, r in (("Compass", c), ("Browser Use", b)) if r["grade"] == "unsure"]
-    facts = {
-        "n": len(rows), "dropped": len(every) - len(rows), "sites": len({x[0]["site_id"] for x in rows}),
-        "compass_right": right(rows, 1), "bu_right": right(rows, 2),
-        "compass_wrong": sum(w[0] == "Compass" for w in wrong), "bu_wrong": sum(w[0] != "Compass" for w in wrong),
-        "compass_unsure": sum(w[0] == "Compass" for w in unsure), "bu_unsure": sum(w[0] != "Compass" for w in unsure),
-        "med": med, "reuse_share": len(reused) / len(rows),
-        "reuse_speedup_mean": mean(secs(reused, 2)) / mean(secs(reused, 1)),
-        "overall_mean": [mean(secs(rows, 1)), mean(secs(rows, 2))], "later_mean": [mean(secs(later, 1)), mean(secs(later, 2))],
-        "learn_usd": mean([x[1]["usd"] for x in learned]), "reuse_usd": mean([x[1]["usd"] for x in reused]),
-        "wrong": [(n, t["id"], r["answer"], r["expected"]) for n, t, r in wrong],
-    }
-    def per100(xs, arm):
-        return 100 * mean([x[arm]["usd"] for x in xs])
-
-    time, money = (lambda v: f"{v:.1f}s"), (lambda v: f"${v:.2f}")
-    facts["score"] = (
-        line("Right answers", right(rows, 1), right(rows, 2), lambda v: f"{v} of {len(rows)}", low=False)
-        + line("Average time on a saved route", mean(secs(reused, 1)), mean(secs(reused, 2)), time)
-        + line("Average time with no route yet", mean(secs(learned, 1)), mean(secs(learned, 2)), time)
-        + line("Average time, everything", mean(secs(rows, 1)), mean(secs(rows, 2)), time)
-        + line("90th percentile time, everything", p90(secs(rows, 1)), p90(secs(rows, 2)), time)
-        + line("Cost of 100 lookups on saved routes", per100(reused, 1), per100(reused, 2), money)
-        + line("Cost of 100 lookups, everything", per100(rows, 1), per100(rows, 2), money))
-    facts["reuse_mean"] = [mean(secs(reused, 1)), mean(secs(reused, 2))]
-    first, helped = [x for x in rows if x not in later], secs([x for x in rows if x[1]["source"] == "browser_use_fallback"], 1)
-    facts["first_mean"] = [mean(secs(first, 1)), mean(secs(first, 2))]
-    facts["usd"] = [sum(x[a]["usd"] for x in rows) for a in (1, 2)]
-    facts["fallbacks"] = [len(helped), min(helped, default=0), max(helped, default=0)]
-    facts["counts"] = [len(reused), len(rows), len(learned)]
-    return {"facts": facts, "groups": groups, "max": min(60, int(longest // 10 + 1) * 10)}
-
-
 def curly(page: str) -> str:
     """Typographic quotes in prose only; code, scripts and attributes keep straight ones."""
     parts = re.split(r"(<(script|style|pre|code)\b.*?</\2>|<[^>]+>)", page, flags=re.S)
@@ -344,9 +325,6 @@ def curly(page: str) -> str:
 
 
 def render(src: Path, destination: Path) -> None:
-    b = build(src)
-    f = b["facts"]
-    copy = json.loads((WEB / "results_copy.json").read_text(encoding="utf-8"))
     tabs, panels = [], []
     for i, (key, name, body) in enumerate(CLIENTS):
         tabs.append(f'<button type="button" role="tab" id="{key}" aria-controls="p-{key}" aria-selected="{str(not i).lower()}">{name}</button>')
@@ -354,38 +332,31 @@ def render(src: Path, destination: Path) -> None:
     plain = lambda s: re.sub(r"<[^>]+>", "", s)  # noqa: E731
     ld = {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
         {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": plain(a)}} for q, a in FAQ]}
-    med, tasks, film = f["med"], task_results(), demo()
-    shot = {r["id"]: r for r in film["runs"]}
+    r, film = results(src), demo()
+    groups = ("task_first", "task_again", "look_first", "look_again")
+    top = {k: max(max(r[g][k]) for g in groups) for k in ("s", "usd")}
     day = date.fromisoformat(film["recorded"])
     fill = {
         "TABS": "".join(tabs), "PANELS": "".join(panels), "PROMPT_CMD": cmd(PROMPT, "Message for your agent"), "SITE": SITE,
         "FAQ": "".join(f"<details><summary>{q}</summary><div><p>{a}</p></div></details>" for q, a in FAQ),
         "FAQ_LD": json.dumps(ld).replace("</", "<\\/"),
-        "BU_MED": f"{med['bu']:.1f}", "REUSE_MED": f"{med['reuse']:.1f}", "LEARN_MED": f"{med['learn']:.1f}",
-        "SCORE": f.pop("score"), "SPEEDUP": f"{f['reuse_speedup_mean']:.1f}", "SITES": str(f["sites"]),
-        "REUSE_MEAN": f"{f['reuse_mean'][0]:.1f}", "REUSE_BU_MEAN": f"{f['reuse_mean'][1]:.1f}",
-        "ALL_MEAN": f"{f['overall_mean'][0]:.1f}", "ALL_BU_MEAN": f"{f['overall_mean'][1]:.1f}",
-        **{k: str(v) for k, v in zip(("N_REUSE", "N_ALL", "N_LEARN"), f["counts"])},
-        "LATER_X": f"{f['later_mean'][1] / f['later_mean'][0]:.1f}",
-        "SAVING": str(round(100 * (1 - f["usd"][0] / f["usd"][1]))), "FIRST_MEAN": f"{f['first_mean'][0]:.1f}", "FIRST_BU_MEAN": f"{f['first_mean'][1]:.1f}",
-        "N_BU_HELP": str(f["fallbacks"][0]), "BU_HELP_MIN": f"{f['fallbacks'][1]:.0f}", "BU_HELP_MAX": f"{f['fallbacks'][2]:.0f}",
-        "LEARN_USD": f"${f['learn_usd']:.2f}", "TASK_FIRST_USD": f"${tasks['first_usd']:.2f}",
-        "TASK_SCORE": task_score(tasks), "TASK_SAVED": f"{tasks['saved_mean'][0]:.1f}", "TASK_SAVED_BU": f"{tasks['saved_mean'][1]:.1f}",
-        "TASK_AGAIN": f"{tasks['again_mean'][0]:.1f}", "TASK_AGAIN_BU": f"{tasks['again_mean'][1]:.1f}",
-        "TASK_STUCK": f"{tasks['stuck_mean'][0]:.0f}", "TASK_STUCK_BU": f"{tasks['stuck_mean'][1]:.0f}",
-        **{f"N_TASK_{k.upper()}": str(tasks[k]) for k in ("n", "saved", "again", "stuck")},
+        "BOARDS": board("Browser tasks", "Sign in, filter products or fill a cart.", r["task_first"], r["task_again"],
+                        f"Correct out of {r['task_all']['n']}: <br>Compass {r['task_all']['right'][0]}, Browser Use {r['task_all']['right'][1]}.", top)
+        + board("Lookups", "Find a package's version or licence.", r["look_first"], r["look_again"],
+                f"Both got all {r['look_all']['n']} right.", top),
+        "FULL_TABLE": full_table(r), "LEARN_USD": f"${r['look_first']['usd'][0] / 100:.2f}", "TASK_FIRST_USD": f"${r['task_first']['usd'][0] / 100:.2f}",
+        **{f"{k.upper()}{arm}": f"{r[k]['s'][i]:.{d}f}" for k, d in (("task_saved", 1), ("task_stuck", 0)) for i, arm in enumerate(("", "_BU"))},
+        **{f"N_{k.upper()}": str(r[k]["n"]) for k in ("task_all", "task_again", "task_saved", "task_stuck", "look_all")},
+        "SITES": str(r["sites"]), "SETS": {9: "nine"}[r["sets"]],
         "TIMELINES": timelines(film["runs"]), "DEMO_DAY": f"{day.day} {day:%B %Y}",
-        "DEMO_FIRST": f"{shot['first']['s']:.1f}", "DEMO_AGAIN": f"{shot['again']['s']:.1f}", "DEMO_BU": f"{shot['browser_use']['s']:.1f}",
-        "PLOT_ALT": f"Time per lookup. Following a saved route: typically {med['reuse']:.1f} seconds. Browser Use: {med['bu']:.1f}. No route yet: {med['learn']:.1f}.",
-        "DATA": json.dumps({**{k: b[k] for k in ("groups", "max")}, "demo": film["runs"]}, separators=(",", ":")).replace("</", "<\\/"),
+        "DATA": json.dumps({"demo": film["runs"]}, separators=(",", ":")).replace("</", "<\\/"),
         "ROUTES": (WEB / "public" / "routes.svg").read_text(encoding="utf-8"),
-        **copy, "REPO": REPO, "REF": REF, "VERSION": VERSION,
+        "REPO": REPO, "REF": REF, "VERSION": VERSION,
     }
     destination.mkdir(exist_ok=True)
     out = (WEB / "template.html").read_text(encoding="utf-8")
-    for _ in range(2):  # copy may itself contain placeholders
-        for k, v in fill.items():
-            out = out.replace("{{" + k + "}}", v)
+    for k, v in fill.items():
+        out = out.replace("{{" + k + "}}", v)
     left = re.findall(r"\{\{[A-Z_]+\}\}", out)
     if left:
         raise SystemExit(f"unfilled placeholders: {left}")
@@ -396,7 +367,7 @@ def render(src: Path, destination: Path) -> None:
             dst.write_text(src_file.read_text(encoding="utf-8").replace(LIVE, SITE), encoding="utf-8", newline="\n")
         else:
             shutil.copyfile(src_file, dst)
-    print(json.dumps({"lookups": f, "tasks": tasks}, indent=1, ensure_ascii=False))
+    print(json.dumps(r, indent=1))
     print(f"built {destination} from {src.name}")
 
 

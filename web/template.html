@@ -35,7 +35,7 @@
 <header class="top"><div class="in">
   <a class="mark" href="#main"><img width="36" height="36" src="/compass.svg" alt="">Compass</a>
   <nav id="nav" aria-label="Main">
-    <a href="#demo">Demo</a><a href="#how">How it works</a><a href="#results">Benchmarks</a><a href="#install">Install</a><a href="#questions">FAQ</a>
+    <a href="#results">Benchmarks</a><a href="#demo">Demo</a><a href="#how">How it works</a><a href="#install">Install</a><a href="#questions">FAQ</a>
   </nav>
   <a class="github button" href="{{REPO}}"><img src="/github.svg" width="18" height="18" alt="">GitHub<svg aria-hidden="true"><use href="#external"/></svg></a>
   <button class="menu" type="button" aria-label="Navigation menu" aria-controls="nav" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8h20M2 16h20"/></svg></button>
@@ -53,9 +53,9 @@
       <svg aria-hidden="true"><use href="#play"/></svg>
     </button>
     <div class="pitch">
-      <a class="release" href="{{REPO}}/releases/tag/{{REF}}"><span></span>Compass {{REF}}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg></a>
-      <h1>Browser tasks,<br>worked out once<span>.</span></h1>
-      <p>Compass lets your AI agent click, type and look things up on websites. It saves the steps that worked, so next time it can repeat them without stopping to think.</p>
+      <a class="release" href="{{REPO}}/releases/tag/{{REF}}">Compass {{REF}}<svg aria-hidden="true"><use href="#external"/></svg></a>
+      <h1>Browser tasks,<br>worked out once.</h1>
+      <p>Compass saves the steps your AI agent takes on a website. Next time, it can replay them for a different product, search or form.</p>
       <div class="actions">
         <a class="button primary" href="#install"><svg aria-hidden="true"><use href="#download"/></svg>Install Compass</a>
         <a class="button watch" href="#film"><svg aria-hidden="true"><use href="#play"/></svg>Watch demo</a>
@@ -75,12 +75,33 @@
   </div>
 </div>
 
+<section id="results"><div class="in">
+<div class="bench-head">
+  <h2>Benchmarks</h2>
+  <div class="legend"><span>Compass</span><span>Browser Use</span></div>
+</div>
+<p class="lede">Same jobs, same model. Compass cost more on the first run, but repeats were faster and cheaper.</p>
+<div class="boards">{{BOARDS}}</div>
+<details class="more"><summary>Full results, method and failures</summary><div>
+<p class="cap">Repeats include similar jobs with a different item. Saved steps alone handled {{N_TASK_SAVED}} of {{N_TASK_AGAIN}} repeat tasks, averaging {{TASK_SAVED}}s against {{TASK_SAVED_BU}}s with no model cost.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Every number"><table class="score"><caption class="sr">Compass and Browser Use (BU) compared</caption>
+<thead><tr><td rowspan="2"></td><th scope="col" rowspan="2">Runs</th><th scope="colgroup" colspan="2">Average time</th><th scope="colgroup" colspan="2">9 in 10 took under</th><th scope="colgroup" colspan="2">Cost of 100</th><th scope="colgroup" colspan="2">Right answers</th></tr>
+<tr><th scope="col">Compass</th><th scope="col">BU</th><th scope="col">Compass</th><th scope="col">BU</th><th scope="col">Compass</th><th scope="col">BU</th><th scope="col">Compass</th><th scope="col">BU</th></tr></thead>
+<tbody>{{FULL_TABLE}}</tbody></table></div>
+<div class="facts">
+<div><h3>How we tested</h3><p>We fixed the jobs and the marking before each run, on websites we hadn't tuned Compass for. Tasks add up all {{SETS}} sets, the bad ones included. Lookups are our fourth test, on {{SITES}} websites; the first was stopped early, the second passed and the third missed its speed target. Saving a lookup takes about 7 more seconds after you have the answer, which isn't in these times but is in the cost.</p></div>
+<div><h3>What went wrong</h3><p>Compass gave two wrong task answers, from reusing steps for the wrong product. We fixed that, and the next six sets had none. On {{N_TASK_STUCK}} tasks it got stuck on unusual buttons, averaging {{TASK_STUCK}}s against {{TASK_STUCK_BU}}s. One of those shops is the one in the demo below, before we fixed it. The last fixes haven't been through a new test set.</p></div>
+</div>
+<p class="cap">These numbers are for the Python version. In Claude Code, Cursor or Codex, speed and cost depend on your agent's own model. See every job and result for <a href="{{REPO}}/blob/{{REF}}/benchmarks/actions_v1/RESULTS.md">tasks</a> and <a href="{{REPO}}/tree/{{REF}}/benchmarks/blind_v4">lookups</a>.</p>
+</div></details>
+</div></section>
+
 <section id="demo"><div class="in">
-  <div class="say"><h2>Most of the wait is the AI thinking. Next time, Compass can skip it.</h2>
-  <p class="lede">The task: show one brand of phone, add a phone to the bag and read the subtotal. The first time, a model works out each step. Next time, for a different phone, Compass repeats the saved steps and checks each one.</p></div>
+  <h2>Same steps, different phone.</h2>
+  <p class="lede">Watch Compass replay a shopping task, then compare it with the first run and Browser Use.</p>
   <div class="stage" id="film">
     <div class="screen">
-      <video muted playsinline preload="none" poster="/first.jpg" width="1440" height="900" aria-label="Recording of the browser during the run"></video>
+      <video muted playsinline preload="none" poster="/again.jpg" width="1440" height="900" aria-label="Recording of the browser during the run"></video>
       <button type="button" id="toggle" aria-label="Play demo"><svg aria-hidden="true"><use href="#play"/></svg></button>
     </div>
     <div class="log">
@@ -92,68 +113,16 @@
   </div>
   <div class="runs" role="group" aria-label="Choose a run to watch">{{TIMELINES}}</div>
   <p class="key"><span><i class="think"></i>AI model thinking</span><span><i></i>Browser working</span></p>
-  <p class="cap">Real recordings from {{DEMO_DAY}} at normal speed, on BrowserStack's demo shop. One run each, so treat them as an example: <a href="#results">the averages are below</a>, and repeats for a different item aren't always this smooth.</p>
+  <p class="cap">Real recordings from {{DEMO_DAY}}, at normal speed. The second time is for a different phone. One run each, so go by <a href="#results">the averages</a>: repeats aren't always this smooth.</p>
 </div></section>
 
-<section id="does"><div class="in">
-  <h2>What it can do</h2>
+<section id="how"><div class="in">
+  <h2>How it works</h2>
   <div class="can">
-    <div><h3>Do things</h3><p>Click, type, choose from lists, tick boxes, hover, scroll, drag and drop, upload a file, switch tabs, answer pop-ups and work inside frames.</p>
-      <p class="try">“On our staging shop, filter to blue shirts, add the cheapest to the cart and tell me the total.”</p></div>
-    <div><h3>Look things up</h3><p>Find a short fact on a public page, like a latest version, a licence or a release date. It reads the live page every time.</p>
-      <p class="try">“What's the latest version of the serde crate on lib.rs?”</p></div>
-    <div><h3>Ask before sending</h3><p>It stops before it sends a form, an order or a booking, and only carries on if you approve. It never saves passwords.</p>
-      <p class="try">“Fill in the contact form, and check with me before you send it.”</p></div>
+    <div><h3>Save the steps</h3><p>Your agent finds a phone and adds it to the cart. Compass saves the clicks, leaving the brand and model open.</p></div>
+    <div><h3>Replay and check</h3><p>Ask for a different phone and Compass checks each step on the live page. If something changes, your agent takes over.</p></div>
+    <div><h3>Ask before sending</h3><p>Compass waits for your approval before submitting a form, order or booking. It never saves passwords.</p></div>
   </div>
-</div></section>
-
-<section id="how"><div class="in explain">
-  <div>
-    <h2>Saves the steps.<br>Checks every one.</h2>
-    <p>When a task works, Compass keeps its steps and leaves blanks for the parts that change, like the brand and the phone. For a lookup, it keeps the way to the answer and reads the page again each time.</p>
-    <p>On a repeat, it checks that it's on the same page, that each step matches exactly one thing, and that the page changes the way it did before. If the steps fit, no model is needed.</p>
-    <p>If a check fails, the model takes over from that point and Compass saves the new way.</p>
-  </div>
-  <div class="route">
-    <div class="bar"><img src="/compass.svg" width="22" height="22" alt="">Saved steps, simplified <span>bstackdemo.com</span></div>
-    <pre tabindex="0" aria-label="The saved steps, simplified"><code>task    show only <mark>{brand}</mark> phones, add the
-        <mark>{phone}</mark> to the bag, read the subtotal
-
-1. open   bstackdemo.com
-2. tick   <mark>{brand}</mark>          under "Vendors:"
-   check  the product count appears
-3. click  "Add to cart"    next to <mark>{phone}</mark>
-   check  the bag opens
-4. read   the subtotal in the bag</code></pre>
-    <div class="examples"><span>Galaxy S20+ <b>{{DEMO_FIRST}}s</b></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h19m-6-6 6 6-6 6"/></svg><span>Pixel 4 <b>{{DEMO_AGAIN}}s</b></span></div>
-  </div>
-</div></section>
-
-<section id="results"><div class="in">
-<div class="say"><h2>{{TASK_H2}}</h2><p class="lede">{{TASK_P}}</p></div>
-<table class="score"><caption class="sr">Browser tasks: Compass and Browser Use compared</caption>
-<thead><tr><th scope="col"><span class="sr">Measure</span></th><th scope="col">Compass</th><th scope="col">Browser Use</th></tr></thead>
-<tbody>{{TASK_SCORE}}</tbody></table>
-<div class="facts">
-<div><h3>How we tested tasks</h3><p>{{TASK_METHOD}}</p></div>
-<div><h3>Where it went wrong</h3><p>{{TASK_WRONG}}</p></div>
-</div>
-<div class="say lookups"><h2>{{RESULT_H2}}</h2><p class="lede">{{RESULT_P}}</p></div>
-<div><div class="ridges" id="ridges">
-<div class="ridge"><div><b>{{REUSE_MED}}<i>s</i></b><p>Compass on a saved route<small>{{N_REUSE}} lookups</small></p></div><svg role="img" aria-label="{{PLOT_ALT}}"></svg></div>
-<div class="ridge"><div><b>{{BU_MED}}<i>s</i></b><p>Browser Use<small>{{N_ALL}} lookups</small></p></div><svg aria-hidden="true"></svg></div>
-<div class="ridge learn"><div><b>{{LEARN_MED}}<i>s</i></b><p>Compass with no route yet<small>{{N_LEARN}} lookups</small></p></div><svg aria-hidden="true"></svg></div>
-<div class="tip" id="tip"></div></div>
-<p class="cap">The big number is the typical (median) time. The hills show how many lookups took that long, and each tick under them is one lookup.</p></div>
-<table class="score"><caption class="sr">Lookups: Compass and Browser Use compared</caption>
-<thead><tr><th scope="col"><span class="sr">Measure</span></th><th scope="col">Compass</th><th scope="col">Browser Use</th></tr></thead>
-<tbody>{{SCORE}}</tbody></table>
-<div class="facts">
-<div><h3>How we tested lookups</h3><p>{{METHOD}}</p></div>
-<div><h3>Where it was slow</h3><p>{{WRONG}}</p></div>
-<div><h3>Earlier tests</h3><p>This is our fourth lookup test. We stopped the first early when it went badly. The second passed, on easier questions. The third missed our target of 3 times faster after the first question on a site, at 1.4. We then changed Compass to answer first and save the route afterwards. On this set, all new websites, it was {{LATER_X}} times faster.</p></div>
-<div><h3>What these numbers cover</h3><p>They measure the Python version, which uses an OpenAI model. In Claude Code, Cursor or Codex, speed depends on your agent's own model. See every question and result for <a href="{{REPO}}/blob/{{REF}}/benchmarks/actions_v1/RESULTS.md">tasks</a> and <a href="{{REPO}}/tree/{{REF}}/benchmarks/blind_v4">lookups</a>.</p></div>
-</div>
 </div></section>
 
 <section class="install" id="install"><div class="in">
@@ -171,10 +140,10 @@
 <section class="leave" id="limits"><div class="in">
 <h2>When to leave it off</h2>
 <div class="stop">
-<div><h3>You'll only do it once</h3><p>The first time on a site is no faster with Compass, and can cost more. It pays off when you come back with similar tasks or questions.</p></div>
-<div><h3>It needs your own accounts</h3><p>Compass opens a clean browser with none of your logins. It can sign in with a username and password you put in the task, which suits test accounts.</p></div>
-<div><h3>The page has unusual controls</h3><p>Compass can miss buttons built in odd ways. In Python it then hands over to Browser Use, which was slow in our tests. In a chat agent, your agent has to find another way.</p></div>
-<div><h3>The site blocks bots</h3><p>If a site shows a "verify you're human" page, Compass can't read past it and doesn't try to.</p></div>
+<div><h3>You'll only do it once</h3><p>The first time is no faster, and can cost more.</p></div>
+<div><h3>It needs your own accounts</h3><p>It opens a clean browser with none of your logins. It can sign in with a password you put in the task, which suits test accounts.</p></div>
+<div><h3>The page has unusual controls</h3><p>It can miss oddly built buttons, and getting unstuck is slow.</p></div>
+<div><h3>The site blocks bots</h3><p>It can't get past "verify you're human" pages and doesn't try to.</p></div>
 </div>
 </div></section>
 
@@ -192,7 +161,7 @@
 <div class="cols">
 <div><p class="big">Free and open source. Your saved steps stay on your computer.</p></div>
 <div><h3>Install</h3><ul><li><a href="#claude-code">Claude Code</a></li><li><a href="#cursor">Cursor</a></li><li><a href="#codex">Codex</a></li><li><a href="#python">Python</a></li><li><a href="#install">All setups</a></li></ul></div>
-<div><h3>Learn</h3><ul><li><a href="#demo">Demo</a></li><li><a href="#how">How it works</a></li><li><a href="#results">Results</a></li><li><a href="#limits">When to leave it off</a></li><li><a href="#questions">Questions</a></li></ul></div>
+<div><h3>Learn</h3><ul><li><a href="#results">Benchmarks</a></li><li><a href="#demo">Demo</a></li><li><a href="#how">How it works</a></li><li><a href="#limits">When to leave it off</a></li><li><a href="#questions">Questions</a></li></ul></div>
 <div><h3>Project</h3><ul><li><a href="{{REPO}}">Source code</a></li><li><a href="{{REPO}}">Star on GitHub</a></li><li><a href="{{REPO}}/tree/{{REF}}/benchmarks">Test data</a></li><li><a href="{{REPO}}/issues">Report a problem</a></li></ul></div>
 </div>
 <div class="legal"><a class="mark" href="#main"><img width="36" height="36" src="/compass.svg" alt="">Compass</a><a href="/credits.txt">Credits</a><span>Version {{VERSION}}</span></div>
