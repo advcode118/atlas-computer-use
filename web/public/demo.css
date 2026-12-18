@@ -1,5 +1,5 @@
 /* The recorded demo: a film, what was done in it, and the three runs on one time scale. */
-.stage { display: grid; grid-template-columns: minmax(0,1fr) 320px; margin-top: 44px; scroll-margin-top: 24px; border: 1px solid #303030; border-radius: 17px; overflow: hidden; background: var(--panel) }
+.stage { display: grid; grid-template-columns: minmax(0,1fr) 320px; margin-top: 30px; scroll-margin-top: 24px; border: 1px solid #303030; border-radius: 17px; overflow: hidden; background: var(--panel) }
 .screen { position: relative; aspect-ratio: 1440/900; background: #1a1a1a }
 .screen video { display: block; width: 100%; height: 100%; object-fit: contain }
 #toggle { position: absolute; inset: 0; display: grid; place-items: center }
@@ -34,8 +34,19 @@
 .key { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 12px; padding-left: 14px; font-size: 14px }
 .key i { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 3px; background: var(--course) }
 .key i.think { background: #6d78b8 }
-.can { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 38px 5%; margin-top: 22px }
-.can .try { color: #e6e6e6; border-left: 2px solid var(--course); padding-left: 14px; font-size: 15px }
+.can { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 24px 4% }
+.can h3 { margin-top: 18px; font-size: 19px }
+.mini { display: flex; flex-direction: column; min-height: 186px; padding: 16px 18px; border: 1px solid #303030; border-radius: 14px; background: var(--panel) }
+.mini p { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; padding: 7px 0; font-size: 15px; color: var(--ink) }
+.mini p::before { content: ""; width: 9px; height: 9px; margin: 0 5px; border-radius: 50%; background: #4a4a50 }
+.mini mark { padding: 1px 9px; border: 1px dashed #a85b37; border-radius: 6px; background: #24150e; color: #ff9967; font-size: 14px }
+.mini small { margin-top: auto; padding-top: 10px; font-size: 13px; color: #96969c }
+.mini.ok p::before { content: "✓"; width: 19px; height: 19px; margin: 0; background: var(--course); color: #140b05; font-size: 12px; font-weight: 700; line-height: 19px; text-align: center }
+.mini.ok mark { border-style: solid }
+.mini.ok small { color: #ff9967 }
+.mini.ask-first p:last-of-type { margin-top: 4px; padding: 10px 12px; border: 1px solid #6b3a22; border-radius: 10px; background: #17100c }
+.mini.ask-first p:last-of-type::before { background: var(--course); box-shadow: 0 0 12px #ff601a }
+.mini.ask-first p:last-of-type mark { margin-left: auto; border: 0; background: var(--course); color: #140b05; font-weight: 560 }
 @media (max-width: 1000px) {
   .stage { grid-template-columns: minmax(0,1fr) }
   .log { border-left: 0; border-top: 1px solid var(--hair); min-height: 330px }

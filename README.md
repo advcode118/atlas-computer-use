@@ -28,12 +28,12 @@ There are two ways to use it:
 |---|---:|---:|
 | Right answers | 183 of 189 | 187 of 189 |
 | Wrong answers | 2 | 0 |
-| Average time, repeats on saved steps alone (60) | 4.0s | 17.4s |
-| Average time, all repeats (141) | 13.1s | 18.3s |
-| Average time, first task of its kind (48) | 19.1s | 19.0s |
-| Average time, everything | 14.6s | 18.5s |
+| Average time, first time (48) | 19.1s | 19.0s |
+| Average time, second time on (141) | 13.1s | 18.3s |
+| Average time, repeats on saved steps alone (60 of the 141) | 4.0s | 17.4s |
 | 90th percentile time, everything | 24.8s | 25.9s |
-| Cost, everything | $1.74 | $2.57 |
+| Cost of 100, first time | $1.45 | $1.36 |
+| Cost of 100, second time on | $0.74 | $1.36 |
 
 We aimed for repeats at least 3 times faster; overall they were 1.4 times faster. Both wrong answers were in the third set, from reusing steps for the wrong product, and the six later sets had none. Set 8 failed our release rule: on one shop Compass couldn't see the buttons and gave up on 4 tasks. Set 9 passed. When Compass got stuck (14 tasks) it averaged 77s against 17s. We have since fixed the causes, but those last fixes are only covered by our own tests, not a new blind set. [Tasks, rules and every result](benchmarks/actions_v1/RESULTS.md).
 
@@ -44,11 +44,12 @@ We aimed for repeats at least 3 times faster; overall they were 1.4 times faster
 | | Compass | Browser Use |
 |---|---:|---:|
 | Right answers | 400 of 400 | 400 of 400 |
-| Average time on a saved route (300 lookups) | 1.5s | 9.2s |
-| Average time, all but the first question on each site (360) | 2.9s | 9.3s |
-| Average time, everything | 3.5s | 9.2s |
 | Average time, first question on a site (40) | 8.8s | 8.2s |
-| Cost, everything | $2.35 | $4.13 |
+| Average time, second time on (360) | 2.9s | 9.3s |
+| Average time on a saved route alone (300 of the 400) | 1.5s | 9.2s |
+| 90th percentile time, everything | 7.1s | 14.2s |
+| Cost of 100, first question on a site | $1.81 | $1.03 |
+| Cost of 100, second time on | $0.45 | $1.03 |
 
 It pays off when you come back to a site with similar questions; the first one is no faster and costs more. Compass saves the route after it has answered, typically in another 7 seconds. The test waited for that before the next question and counted its cost. All these numbers are for the Python version.
 

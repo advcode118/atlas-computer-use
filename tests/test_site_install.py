@@ -58,7 +58,7 @@ def test_built_site_has_working_install_targets_and_local_assets(tmp_path):
         assert (tmp_path / urlsplit(asset).path).is_file(), asset
     data = json.loads(re.search(r'<script type="application/json" id="data">(.*?)</script>', page, re.S).group(1))
     film = {run["name"]: run for run in json.loads((build.WEB / "demo" / "demo.json").read_text(encoding="utf-8"))["runs"]}
-    assert [run["id"] for run in data["demo"]] == ["first", "again", "browser_use"]
+    assert [run["id"] for run in data["demo"]] == ["again", "first", "browser_use"]
     for run in data["demo"]:  # the page tells what was recorded, and the recording is there
         assert (run["s"], run["calls"], run["think"]) == tuple(film[run["id"]][k] for k in ("s", "calls", "model"))
         assert all(0 <= a < b <= run["s"] for a, b in run["think"]) and run["answer"] in film[run["id"]]["answer"]
@@ -83,11 +83,16 @@ def test_registry_entry_matches_the_package():
     assert len(server["description"]) <= 100
 
 
-def test_readme_gives_the_task_results_of_every_blind_set():
-    t = build.task_results()
-    table = (ROOT / "README.md").read_text(encoding="utf-8").split("### Tasks", 1)[1].split("### Lookups", 1)[0]
-    assert t["sets"] == 9 and f"{t['n']} paired browser tasks" in table
-    for c, b in ([f"{x} of {t['n']}" for x in t["right"]], map(str, t["wrong"]), *(
-            [f"{x:.1f}s" for x in t[k]] for k in ("saved_mean", "again_mean", "first_mean", "all_mean", "p90")),
-            [f"${x * t['n'] / 100:.2f}" for x in t["usd"]]):
-        assert f"| {c} | {b} |" in table
+def test_readme_gives_the_results_worked_out_from_every_run():
+    r = build.results(sorted((build.BENCH / "results").glob("paired_*.jsonl"))[-1])
+    tasks, lookups = (ROOT / "README.md").read_text(encoding="utf-8").split("### Tasks", 1)[1].split("## Add it", 1)[0].split("### Lookups", 1)
+    assert r["sets"] == 9 and f"{r['task_all']['n']} paired browser tasks" in tasks
+    assert "| Wrong answers | {} | {} |".format(*r["task_all"]["wrong"]) in tasks
+    for table, kind, parts in ((tasks, "task", ("first", "again", "saved")), (lookups, "look", ("first", "again"))):
+        every = r[f"{kind}_all"]
+        assert "| Right answers | {0} of {2} | {1} of {2} |".format(*every["right"], every["n"]) in table
+        assert "everything | {:.1f}s | {:.1f}s |".format(*every["p90"]) in table
+        for part in parts:
+            assert "{}) | {:.1f}s | {:.1f}s |".format({"saved": "60 of the 141"}.get(part, r[f"{kind}_{part}"]["n"]), *r[f"{kind}_{part}"]["s"]) in table
+        for part in ("first", "again"):
+            assert "| ${:.2f} | ${:.2f} |".format(*r[f"{kind}_{part}"]["usd"]) in table
