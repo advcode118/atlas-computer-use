@@ -543,6 +543,22 @@ def test_an_mcp_client_drives_a_task_with_no_key_and_the_repeat_needs_no_model(t
     assert b"orchid-42" not in (tmp_path / "c.sqlite").read_bytes()
 
 
+def test_a_password_the_mcp_client_did_not_name_is_still_a_gap_and_the_steps_are_saved(tmp_path, shop):
+    call, store = _mcp_call(tmp_path)
+    task = f"Sign in at {shop.url}/login as alice with password orchid-42 and tell me the greeting"
+    s = call("act_start", task=task, start_url=f"{shop.url}/login", allow_sends=True)
+    call("act_step", session_id=s["session_id"], steps=[
+        {"verb": "fill", "el": _el(s["page"], "textbox", "User name"), "value": "alice"},
+        {"verb": "fill", "el": _el(s["page"], "textbox", "Password"), "value": "orchid-42"},
+        {"verb": "click", "el": _el(s["page"], "button", "Sign in"), "value": ""}])
+    done = call("act_done", session_id=s["session_id"], answer="Welcome back, alice!", evidence="Welcome back, alice!")
+    assert done["ok"] and done["learned"], done
+    again = call("act_start", task=task, start_url=f"{shop.url}/login", allow_sends=True)
+    assert again["status"] == "verified" and again["model_calls"] == 0, again
+    store.close()
+    assert b"orchid-42" not in (tmp_path / "c.sqlite").read_bytes()
+
+
 def test_an_mcp_client_maps_a_reworded_task_onto_a_saved_route_and_sends_need_approval(tmp_path, shop):
     call, store = _mcp_call(tmp_path)
     task = f"Sign in at {shop.url}/login as alice with password orchid-42 and tell me the greeting"

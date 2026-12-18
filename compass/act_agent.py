@@ -6,6 +6,7 @@ saved exactly as when Compass's own model drives (``act_runner.ActionRunner``), 
 """
 from __future__ import annotations
 
+import re
 import secrets
 import threading
 import time
@@ -54,6 +55,19 @@ class _Session:
     why: str = ""  # why that route's check failed
     touched: float = field(default_factory=time.monotonic)
     started: float = field(default_factory=time.monotonic)
+
+
+def _with_passwords(params: list[dict[str, str]], recorded: list[dict], task: str) -> list[dict[str, str]]:
+    """The client's params, plus any typed password from the task it left out: steps are only saved with a gap there."""
+    out = list(params)
+    for row in recorded:
+        value = str(row.get("value") or "")
+        if (row.get("target") or {}).get("type") != "password" or not re.search(rf"(?<!\w){re.escape(value)}(?!\w)", task):
+            continue
+        if value and not any(str(p.get("value")) == value for p in out):
+            taken = {p.get("name") for p in out}
+            out.append({"name": next(n for n in ("password", *(f"password_{i}" for i in range(2, 99))) if n not in taken), "value": value})
+    return out
 
 
 class AgentActions:
@@ -132,7 +146,7 @@ class AgentActions:
         s = self._get(session_id)
         if s is None:
             return {"ok": False, "status": "error", "error": "no such session (it may have timed out); call act_start again"}
-        data = {"answer": answer, "evidence": evidence, "params": params or []}
+        data = {"answer": answer, "evidence": evidence, "params": _with_passwords(params or [], s.recorded, s.task)}
         ok, why = self.runner._proven(s.tab, data)
         if not ok:
             out = self._page(s, status="driving", ok=False)
