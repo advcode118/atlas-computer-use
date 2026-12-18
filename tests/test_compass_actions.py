@@ -587,6 +587,15 @@ def test_hover_opens_a_menu_and_the_route_replays(tmp_path, shop):
         "$12.00", t.format(u=shop.url, p="Head Torch"), "$27.25")
 
 
+def test_buttons_made_of_divs_and_covered_checkboxes_work_and_replay(tmp_path, shop):
+    t = "On {u}/phones show only {b} phones, add {p} to the bag and tell me the subtotal"
+    _twice(tmp_path, shop, "/phones", t.format(u=shop.url, b="Acme", p="Acme Two"), [
+        {"steps": [("check", ("checkbox", "Acme"), "")]},
+        {"steps": [("click", ("button", "Add to cart", "Acme Two"), "")]},
+        {"done": True, "answer": "$299.00", "evidence": "Bag subtotal: $299.00", "params": {"brand": "Acme", "phone": "Acme Two"}}],
+        "$299.00", t.format(u=shop.url, b="Orbit", p="Orbit Mini"), "$149.00")
+
+
 def test_scrolling_loads_more_and_the_route_replays(tmp_path, shop):
     task = f"On {shop.url}/feed scroll until story 12 shows and tell me its title"
     _twice(tmp_path, shop, "/feed", task, [

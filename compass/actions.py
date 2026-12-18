@@ -52,6 +52,16 @@ const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.hei
   const s = getComputedStyle(e); if (s.visibility === 'hidden' || s.display === 'none') return false;
   // custom-styled boxes hide the real input with opacity 0 and draw a picture instead; it still takes clicks
   return Number(s.opacity) !== 0 || (e.tagName === 'INPUT' && ['checkbox', 'radio'].includes((e.type || '').toLowerCase())); };
+// Everything a person could act on, in page order. Many shops build buttons from plain <div>s with a script behind them:
+// the page shows the hand cursor there, so the outermost element that does, holding no control of its own, counts too.
+const listed = () => { const found = new Set(document.querySelectorAll(INTERACTIVE)); const hand = e => getComputedStyle(e).cursor === 'pointer';
+  const plain = document.querySelectorAll('div,span,li,td,p,b,strong,em,h1,h2,h3,h4,h5,figure,section,article');
+  if (plain.length > 6000) return [...found];
+  const extra = new Set();
+  for (const e of plain) { if (found.has(e) || !hand(e) || (e.parentElement && hand(e.parentElement))) continue;
+    if (e.closest(INTERACTIVE) || e.closest('label') || e.querySelector(INTERACTIVE)) continue;
+    if (norm(e.innerText) || e.getAttribute('aria-label') || e.getAttribute('title')) extra.add(e); }
+  return extra.size ? [...document.querySelectorAll('*')].filter(e => found.has(e) || extra.has(e)) : [...found]; };
 const roleOf = e => { const r = e.getAttribute('role'); if (r) return r.toLowerCase(); const t = e.tagName.toLowerCase();
   if (t === 'a') return 'link'; if (t === 'button' || t === 'summary') return 'button'; if (t === 'select') return 'combobox';
   if (t === 'textarea') return 'textbox';
@@ -105,7 +115,7 @@ const same = (spec, e, loose) => { if (roleOf(e) !== spec.role) return false; co
 const findAll = (spec) => {
   for (const c of spec.cands || []) { let els = []; try { els = [...document.querySelectorAll(c)].filter(vis); } catch (err) { continue; }
     const hit = els.filter(e => same(spec, e, false)); if (hit.length) return [hit, 'css']; }
-  const all = [...document.querySelectorAll(INTERACTIVE)].filter(vis);
+  const all = listed().filter(vis);
   let hit = all.filter(e => same(spec, e, false)); if (hit.length) return [hit, 'name'];
   hit = all.filter(e => same(spec, e, true)); if (hit.length) return [hit, 'loose'];
   if (spec.near) { hit = all.filter(e => same(Object.assign({}, spec, {near: ''}), e, false)); if (hit.length === 1) return [hit, 'no-near']; }
@@ -124,7 +134,7 @@ const findAll = (spec) => {
 OBSERVE_JS = "(start) => {" + _PRELUDE + r"""
   document.querySelectorAll('[data-compass-i]').forEach(e => e.removeAttribute('data-compass-i'));
   const els = []; const first = start || 0; let i = first;
-  for (const e of document.querySelectorAll(INTERACTIVE)) {
+  for (const e of listed()) {
     if (i - first >= %d) break; if (!vis(e)) continue; const sp = specOf(e); const t = sp.tag;
     if (!sp.name && !['input', 'select', 'textarea'].includes(t) && !sp.cands.length) continue;
     e.setAttribute('data-compass-i', String(i));
@@ -151,7 +161,7 @@ RESOLVE_JS = "([spec, mark]) => {" + _PRELUDE + r"""
   if (hit.length === 1) pick = hit[0];
   else if (hit.length > 1 && Number.isInteger(spec.nth) && spec.nth < hit.length && spec.count === hit.length) pick = hit[spec.nth];
   if (!pick && spec.first_named) {  // the task names it and the route took the first one so named (a search's top result)
-    const nn = how === 'lead' ? hit : [...document.querySelectorAll(INTERACTIVE)].filter(vis).filter(e => same(Object.assign({}, spec, {near: ''}), e, false));
+    const nn = how === 'lead' ? hit : listed().filter(vis).filter(e => same(Object.assign({}, spec, {near: ''}), e, false));
     if (nn.length) pick = nn[0]; }
   if (pick) pick.setAttribute('data-compass-t', mark);
   return { n: hit.length, how, ok: !!pick };
@@ -159,7 +169,7 @@ RESOLVE_JS = "([spec, mark]) => {" + _PRELUDE + r"""
 
 FIRST_NAMED_JS = "([spec, i]) => {" + _PRELUDE + r"""
   const el = document.querySelector('[data-compass-i="' + i + '"]'); if (!el) return false;
-  const nn = [...document.querySelectorAll(INTERACTIVE)].filter(vis).filter(e => same(Object.assign({}, spec, {near: ''}), e, false));
+  const nn = listed().filter(vis).filter(e => same(Object.assign({}, spec, {near: ''}), e, false));
   if (nn.length < 2) return false;
   const to = e => (e.closest('a') || {}).href || '';
   return nn[0] === el || (!!to(el) && to(nn[0]) === to(el));
@@ -204,6 +214,12 @@ READ_EL_JS = r"""([sel, attr]) => { let f = []; try { f = [...document.querySele
   if (attr !== 'value' && !f[0].getClientRects().length) return null;  // a hidden element still has innerText: never read it
   const v = attr === 'title' ? f[0].getAttribute('title') : attr === 'value' ? f[0].value : f[0].innerText;
   return (v || '').replace(/\s+/g, ' ').trim() || null; }"""
+
+# A checkbox or radio that cannot take a click itself because its own label draws something over it.
+COVERED_JS = """(e) => { if (e.tagName !== 'INPUT' || !['checkbox', 'radio'].includes(e.type) || !e.closest('label')) return false;
+  e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = e.getBoundingClientRect();
+  const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  return !!top && top !== e && e.closest('label').contains(top); }"""
 
 VALUE_JS = """(sel) => { const e = document.querySelector(sel); if (!e) return null;
   if (e.tagName.toLowerCase() === 'select') { const o = e.selectedOptions[0]; return [o ? o.text : '', e.value]; }
@@ -673,7 +689,7 @@ class Tab:
         def work(tab):
             loc = self._in(tab, sel).locator(sel).first if sel else None
             if verb == "click":
-                loc.click(timeout=6000)
+                (loc.locator("xpath=ancestor::label[1]") if loc.evaluate(COVERED_JS) else loc).click(timeout=6000)
             elif verb == "fill":
                 loc.fill(str(value), timeout=6000)
                 try:  # fill types no keys: pages that filter on keyup would not notice
@@ -687,11 +703,15 @@ class Tab:
                     loc.select_option(value=str(value), timeout=3000)
             elif verb in ("check", "uncheck"):
                 want = verb == "check"
-                try:
-                    loc.set_checked(want, timeout=2500)
-                except Exception:  # noqa: BLE001 - pages that redraw the box on change fail Playwright's own re-check
-                    if loc.count() and loc.is_checked() != want:  # gone means it was clicked and redrawn: never click twice
-                        loc.click(timeout=3000)
+                if loc.evaluate(COVERED_JS):  # a styled box drawn over the real one: click its label, as a person would
+                    if loc.is_checked() != want:
+                        loc.locator("xpath=ancestor::label[1]").click(timeout=3000)
+                else:
+                    try:
+                        loc.set_checked(want, timeout=2500)
+                    except Exception:  # noqa: BLE001 - pages that redraw the box on change fail Playwright's own re-check
+                        if loc.count() and loc.is_checked() != want:  # gone means it was clicked and redrawn: never click twice
+                            loc.click(timeout=3000)
             elif verb == "press":
                 if loc is not None:
                     loc.press(str(value or "Enter"), timeout=6000)
