@@ -10,7 +10,7 @@ import http.server
 import json
 import secrets
 import threading
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote_plus, urlsplit
 
 PRODUCTS = [
     ("p1", "Trail Backpack", 49.00), ("p2", "Steel Bottle", 18.50), ("p3", "Wool Socks", 12.00),
@@ -160,6 +160,24 @@ class ShopFixture:
                 if u.path == "/catalogue":
                     links = "".join(f'<li><a href="/item?id={pid}">{html.escape(n)}</a></li>' for pid, n, _ in PRODUCTS)
                     return self._send(_page("Catalogue", f"<ul>{links}</ul>", user), sid)
+                if u.path == "/find":  # a search whose results repeat names (an older listing of the same product)
+                    qv = (q.get("q") or [""])[0]
+                    cards = ""
+                    for pid, n, price in (x for x in PRODUCTS if qv and qv.lower() in x[1].lower()):
+                        slug = n.lower().replace(" ", "-")
+                        href = f"/{slug}?from=find&amp;q={quote_plus(qv)}"
+                        cards += (f'<div class="card"><a href="{href}"><img alt="{html.escape(n)}" width="20" height="20"></a>'
+                                  f'<h4><a href="{href}">{html.escape(n)}</a></h4><p>${price:.2f}</p></div>')
+                    for pid, n, price in (x for x in PRODUCTS if qv and qv.lower() in x[1].lower()):
+                        cards += (f'<div class="card"><h4><a href="/item?id={pid}">{html.escape(n)}</a></h4>'
+                                  f'<p>${price + 4:.2f}</p><p>Older listing</p></div>')
+                    form = ('<form method="get" action="/find"><input name="q" aria-label="Search products">'
+                            '<button type="submit">Find</button></form>')
+                    return self._send(_page("Find", form + (cards or ("<p>No results.</p>" if qv else "")), user), sid)
+                slugged = next((x for x in PRODUCTS if "/" + x[1].lower().replace(" ", "-") == u.path), None)
+                if slugged:
+                    return self._send(_page(slugged[1], f"<p>Price ${slugged[2]:.2f}</p><p>Product code: CODE-{slugged[0].upper()}7</p>",
+                                            user), sid)
                 if u.path == "/item":
                     pid = (q.get("id") or [""])[0]
                     found = next((p for p in PRODUCTS if p[0] == pid), None)

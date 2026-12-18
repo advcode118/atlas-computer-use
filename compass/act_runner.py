@@ -15,6 +15,7 @@ from atlas.compass.pageweb import NeedsApproval, PageError, Web, squash
 from compass.actions import (
     Tab,
     acting_params,
+    value_in,
     Trace,
     _low,
     _path_key,
@@ -119,6 +120,18 @@ def _params_from(reply: dict[str, Any], task: str) -> dict[str, str]:
         if _PARAM_NAME.match(name) and value and value in task and name not in out:
             out[name] = value
     return out
+
+
+def _param_for(value: str, params: dict[str, str], *, password: bool, used: set[str]) -> str | None:
+    """Which parameter a typed value is. Two can share a value (user name "user", password "user"): a password box
+    takes the one named like a password, other boxes the others, and one not used yet before one that was."""
+    names = [n for n, v in params.items() if v == value]
+    if len(names) < 2:
+        return names[0] if names else None
+    def rank(n: str) -> tuple:
+        pw = bool(re.search(r"pass|pwd|secret", n, re.I))
+        return (pw != password, n in used)
+    return sorted(names, key=rank)[0]
 
 
 def _describe(step: dict) -> str:
@@ -338,6 +351,8 @@ class ActionRunner:
                 ok, why, info = False, "approval", {"error": str(exc)[:200]}
             except Exception as exc:  # noqa: BLE001
                 ok, why, info = False, "external" if is_external(exc) else "step_error", {"error": str(exc)[:200]}
+            if (step.get("target") or {}).get("type") == "password":
+                trace.hide.extend(str(values[n]) for n in re.findall(r"\{(\w+)\}", str(step.get("value") or "")) if n in values)
             trace.add(verb=step["verb"], target=step.get("target"), value=fill_in(step.get("value"), values) if not
                       (step.get("target") or {}).get("type") == "password" else "(secret)", ok=ok, check=why or "passed",
                       ms=round((time.monotonic() - t0) * 1000), url=self._url(tab), **info)
@@ -491,8 +506,12 @@ class ActionRunner:
                         spec["nth"], spec["count"] = hits.index(idx), len(hits)
                     else:
                         spec["weak"] = True
+                if spec.get("name") and tab.first_named(spec, idx):
+                    spec["first_named"] = True  # kept only if the task names it (see _learn)
             except Exception:  # noqa: BLE001
                 spec["weak"] = True
+        if verb == "fill" and spec and spec.get("type") == "password" and value:
+            trace.hide.append(value)
         t0 = time.monotonic()
         row: dict[str, Any] = {"verb": verb, "target": spec, "value": value}
         try:
@@ -558,6 +577,7 @@ class ActionRunner:
         params = dict(base_values or {})
         params.update(out.get("params") or {})
         secret: set[str] = set()
+        used: set[str] = set()
         steps: list[dict] = []
         for s in out.get("prefix") or []:
             s = dict(s)
@@ -571,8 +591,11 @@ class ActionRunner:
             value = row.get("value") or ""
             is_secret = bool(target and target.get("type") == "password")
             from_page = None
+            v_name = _param_for(value, params, password=is_secret, used=used) if value else None
+            if v_name:
+                used.add(v_name)
             if is_secret and value:
-                name = next((n for n, v in params.items() if v == value), None)
+                name = v_name
                 if name is None:
                     # a password that is not in the task is never stored; one the page itself shows is read there again
                     from_page = row.get("value_from_page")
@@ -585,8 +608,10 @@ class ActionRunner:
                     return False  # a step we could not pin to one element would replay unreliably
                 target["name"] = templatize(target.get("name") or "", params)
                 target["near"] = templatize(target.get("near") or "", params)
-                target["cands"] = [templatize(c, params) for c in target.get("cands") or []]
-            v_name = next((n for n, v in params.items() if v == value), None)
+                # a selector that holds a task value (an address with the product in it) fits only that value
+                target["cands"] = [c for c in target.get("cands") or [] if not value_in(c, params)]
+                if "{" not in target["name"]:
+                    target.pop("first_named", None)
             step = {
                 "verb": row["verb"],
                 "target": target,

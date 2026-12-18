@@ -140,8 +140,19 @@ RESOLVE_JS = "([spec, mark]) => {" + _PRELUDE + r"""
   let pick = null;
   if (hit.length === 1) pick = hit[0];
   else if (hit.length > 1 && Number.isInteger(spec.nth) && spec.nth < hit.length && spec.count === hit.length) pick = hit[spec.nth];
+  if (!pick && spec.first_named) {  // the task names it and the route took the first one so named (a search's top result)
+    const nn = [...document.querySelectorAll(INTERACTIVE)].filter(vis).filter(e => same(Object.assign({}, spec, {near: ''}), e, false));
+    if (nn.length) pick = nn[0]; }
   if (pick) pick.setAttribute('data-compass-t', mark);
   return { n: hit.length, how, ok: !!pick };
+}"""
+
+FIRST_NAMED_JS = "([spec, i]) => {" + _PRELUDE + r"""
+  const el = document.querySelector('[data-compass-i="' + i + '"]'); if (!el) return false;
+  const nn = [...document.querySelectorAll(INTERACTIVE)].filter(vis).filter(e => same(Object.assign({}, spec, {near: ''}), e, false));
+  if (nn.length < 2) return false;
+  const to = e => (e.closest('a') || {}).href || '';
+  return nn[0] === el || (!!to(el) && to(nn[0]) === to(el));
 }"""
 
 STATE_JS = "() => [location.href, document.body ? document.body.innerText : '']"
@@ -210,10 +221,47 @@ def _path_key(url: str) -> str:
     return (p.path or "/").rstrip("/") + (("?" + p.query) if p.query else "")
 
 
+_PLACE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})(:slug)?\}")
+
+
+def _slug(v: str) -> str:
+    return str(v).lower().replace(" ", "-")
+
+
+def _filled(m: re.Match, values: dict[str, str]) -> str:
+    if m.group(1) not in values:
+        return m.group(0)
+    v = str(values[m.group(1)])
+    return _slug(v) if m.group(2) else v
+
+
+def _outside_gaps(text: str, fn: Callable[[str], str]) -> str:
+    """Apply ``fn`` to the text between ``{gaps}`` only, so a value never lands inside a gap made a moment ago (a
+    password "user" inside ``{username}``)."""
+    parts = re.split(r"(\{[^{}]*\})", text)
+    return "".join(x if i % 2 else fn(x) for i, x in enumerate(parts))
+
+
+def _bounded(v: str) -> str:
+    """``v`` as a whole piece: "user" in "?username=user" is only the second one."""
+    return (r"(?<![A-Za-z0-9])" if v[:1].isalnum() else "") + re.escape(v) + (r"(?![A-Za-z0-9])" if v[-1:].isalnum() else "")
+
+
+def value_in(text: str, params: dict[str, str]) -> bool:
+    """Does a parameter's value occur in ``text`` as a whole piece (not inside a longer word: "user" in "#username")?"""
+    for v in (str(x) for x in params.values()):
+        if len(v) < 2:
+            continue
+        for f in {v, quote(v), quote_plus(v), _slug(v)}:
+            if re.search(_bounded(f), text, flags=re.I):
+                return True
+    return False
+
+
 def fill_in(template: Any, values: dict[str, str]) -> Any:
     """Replace ``{name}`` with this run's values; lists and dicts are filled in recursively."""
     if isinstance(template, str):
-        return re.sub(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})\}", lambda m: str(values.get(m.group(1), m.group(0))), template)
+        return _PLACE.sub(lambda m: _filled(m, values), template)
     if isinstance(template, list):
         return [fill_in(x, values) for x in template]
     if isinstance(template, dict):
@@ -243,11 +291,15 @@ def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
         if not v:
             continue
         if len(v) < 3:
-            rest = re.sub(r"(?<=[=/])" + re.escape(quote_plus(v)) + r"(?=$|[&/#?])", "{" + name + "}", rest)
+            rest = _outside_gaps(rest, lambda x: re.sub(r"(?<=[=/])" + re.escape(quote_plus(v)) + r"(?=$|[&/#?])",
+                                                        "{" + name + "}", x))
             continue
-        for f in dict.fromkeys([v, quote(v), quote_plus(v), quote(v.lower()), quote_plus(v.lower()), v.lower().replace(" ", "-")]):
+        forms = [(f, "{" + name + "}") for f in (v, quote(v), quote_plus(v), quote(v.lower()), quote_plus(v.lower()))]
+        if " " in v:
+            forms.append((_slug(v), "{" + name + ":slug}"))  # /htc-touch-hd for "HTC Touch HD"
+        for f, gap in forms:
             if f and f in rest:
-                rest = rest.replace(f, "{" + name + "}")
+                rest = _outside_gaps(rest, lambda x, f=f, gap=gap: re.sub(_bounded(f), lambda _m: gap, x))
     return head + rest
 
 
@@ -256,7 +308,7 @@ def _templatize_plain(out: str, params: dict[str, str]) -> str:
         v = str(value)
         if not v or (len(v) < 3 and _low(out) != _low(v)):
             continue
-        out = re.sub(re.escape(v), "{" + name + "}", out, flags=re.I)
+        out = _outside_gaps(out, lambda x, v=v, name=name: re.sub(_bounded(v), "{" + name + "}", x, flags=re.I))
     return out
 
 
@@ -319,6 +371,7 @@ class Trace:
     failure: str = ""  # target_missing | target_ambiguous | off_route | no_change | value_mismatch | approval | external | timeout | gave_up | model_error | answer_missing
     sent: list[str] = field(default_factory=list)
     outcome: str = ""
+    hide: list[str] = field(default_factory=list)  # passwords typed in this run: scrubbed from everything saved
 
     def add(self, **row: Any) -> dict:
         row = _blank_secret(row)
@@ -328,12 +381,27 @@ class Trace:
 
     def to_dict(self) -> dict[str, Any]:
         done = sum(1 for s in self.steps if s.get("ok"))
-        return {
+        out = {
             "run_id": self.run_id, "mode": self.mode, "task_hash": self.task_hash, "site": self.site,
             "start_url": self.start_url, "steps": self.steps, "turns": self.turns, "planned_steps": self.planned_steps,
             "steps_ok": done, "failed_at": self.failed_at, "failure": self.failure, "sent": self.sent[:20],
             "outcome": self.outcome,
         }
+        return _scrub(out, self.hide) if self.hide else out
+
+
+def _scrub(obj: Any, hide: list[str]) -> Any:
+    """A form sent by GET puts the password in the address (``?password=...``): no copy of it may reach a trace."""
+    if isinstance(obj, str):
+        for v in sorted({str(h) for h in hide if h}, key=len, reverse=True):
+            for f in {v, quote(v), quote_plus(v)}:
+                obj = re.sub(r"(?<![A-Za-z0-9])" + re.escape(f) + r"(?![A-Za-z0-9])", "(secret)", obj)
+        return obj
+    if isinstance(obj, list):
+        return [_scrub(x, hide) for x in obj]
+    if isinstance(obj, dict):
+        return {k: _scrub(v, hide) for k, v in obj.items()}
+    return obj
 
 
 def classify_failure(trace: dict[str, Any], *, graded: str = "") -> str:
@@ -478,6 +546,9 @@ class Tab:
         self.on(work)
         self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250)
         s._refused()  # raises NeedsApproval when the step tried to send something unapproved
+
+    def first_named(self, spec: dict, idx: Any) -> bool:
+        return bool(self.on(lambda tab: tab.evaluate(FIRST_NAMED_JS, [spec, str(idx)])))
 
     def live_spec(self, idx: Any) -> dict | None:
         return self.on(lambda tab: tab.evaluate(SPEC_JS, str(idx)))
@@ -630,7 +701,7 @@ def acting_params(skill: dict) -> set[str]:
     replays only the task it was learned on (an exact repeat), never one with another value.
     """
     used: set[str] = set()
-    rx = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})\}")
+    rx = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})(?::slug)?\}")
     for st in skill.get("steps") or []:
         t = st.get("target") or {}
         for field_ in (st.get("value"), t.get("name"), t.get("near"), *(t.get("cands") or []), st.get("before"),

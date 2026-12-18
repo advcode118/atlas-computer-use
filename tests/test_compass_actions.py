@@ -21,8 +21,11 @@ from compass.actions import (
     read_answer,
     route_skill,
     template_regex,
+    Trace,
     templatize,
+    value_in,
 )
+from compass.act_runner import _param_for
 from compass.engine import Compass
 
 _EL = re.compile(r'^\[(\d+)\] (\S+) ("(?:[^"\\]|\\.)*")(.*)$')
@@ -376,3 +379,40 @@ def test_a_line_that_was_already_there_does_not_prove_a_step():
     assert check_after(step2, "http://x/cards", listing + "\nBlue Tee in bag", {"product": "Blue Tee"}, before_text=listing)
     counter = {"after": {"appear": ["Items in cart: 1"]}}
     assert check_after(counter, "http://x/", "Items in cart: 2", {}, before_text="Items in cart: 1")
+
+
+def test_a_search_result_named_by_the_task_replays_for_another_name_without_the_model(tmp_path, shop):
+    # results repeat a name (an older listing at another price), the product page address is a slug of the name
+    task = "On {u}/find search for {p}, open the {p} page and tell me its product code"
+    actor = Actor([{"steps": [("fill", ("textbox", "Search products"), "Steel Bottle"), ("click", ("button", "Find"), "")]},
+                   {"steps": [("click", ("link", "Steel Bottle"), "")]},
+                   {"done": True, "answer": "CODE-P27", "evidence": "Product code: CODE-P27", "params": {"product": "Steel Bottle"}}])
+    eng = _eng(tmp_path, actor)
+    r1 = eng.act(task.format(u=shop.url, p="Steel Bottle"), f"{shop.url}/find", fallback=False)
+    assert r1.ok and r1.learned and r1.answer == "CODE-P27"
+    r2 = eng.act(task.format(u=shop.url, p="Steel Bottle"), f"{shop.url}/find", fallback=False)
+    assert r2.ok and r2.model_calls == 0 and r2.answer == "CODE-P27"  # /steel-bottle is filled back as a slug
+    r3 = eng.act(task.format(u=shop.url, p="Camp Mug"), f"{shop.url}/find", fallback=False)
+    assert r3.ok and r3.model_calls == 0 and r3.answer == "CODE-P67"  # the first "Camp Mug", as the route took the first
+    eng.close()
+
+
+def test_slugs_gaps_and_selectors_with_task_values():
+    assert templatize("/htc-touch-hd?route=p&search=HTC+Touch+HD", {"q": "HTC Touch HD"}, url=True) == "/{q:slug}?route=p&search={q}"
+    assert _path_matches("/{q:slug}?route=p&search={q}", "http://x/canon-eos-5d?route=p&search=Canon+EOS+5D", {"q": "Canon EOS 5D"})
+    assert not _path_matches("/{q:slug}?route=p&search={q}", "http://x/nikon-d300?route=p&search=Canon+EOS+5D", {"q": "Canon EOS 5D"})
+    # a value never lands inside a gap made for another (user name "user", password "user")
+    both = {"username": "user", "password": "user"}
+    assert templatize("/ok.html?username=user&password=user", both, url=True) == "/ok.html?username={username}&password={username}"
+    assert "{{" not in templatize("#username", both)
+    assert not value_in("#username", both) and value_in('a[href="/x?search=HTC+Touch+HD"]', {"q": "HTC Touch HD"})
+    assert _param_for("user", both, password=True, used={"username"}) == "password"
+    assert _param_for("user", both, password=False, used=set()) == "username"
+
+
+def test_a_password_in_an_address_never_reaches_a_trace():
+    t = Trace(hide=["s3cr et"])
+    t.add(verb="click", url="http://x/ok.html?username=bob&password=s3cr+et", ok=True)
+    t.turns.append({"seen": "http://x/ok.html?password=s3cr%20et"})
+    d = json.dumps(t.to_dict())
+    assert "s3cr" not in d and "username=bob" in d
