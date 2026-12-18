@@ -1229,6 +1229,32 @@ class Compass:
 
     # ---- Step 3: Answer now, learn afterwards ------------------------------------------------------------------
 
+    def act(
+        self,
+        task: str,
+        start_url: str = "",
+        *,
+        commit_approved: bool = False,
+        fallback: bool = True,
+        learn: bool = True,
+        max_time_s: float = 180.0,
+        fallback_runner: Callable[..., FallbackOutcome] | None = None,
+        effort: str = "low",
+        trace_dir: str | os.PathLike | None = None,
+    ) -> CompassResult:
+        """Do something on a site (click, type, choose), check every step, and remember the route.
+
+        A repeat runs the saved steps with no model call; each step checks it is on the recorded page, that its
+        target is the one recorded, and that the page changed as recorded. Anything a step would send (a form
+        submission, a write) is refused unless ``commit_approved``. See ``compass.actions``.
+        """
+        from compass.act_runner import ActionRunner
+
+        return ActionRunner(self, effort=effort, trace_dir=trace_dir).run(
+            task, start_url, commit_approved=commit_approved, fallback=fallback, learn=learn, max_time_s=max_time_s,
+            fallback_runner=fallback_runner,
+        )
+
     def _quick_answer(
         self,
         task: str,

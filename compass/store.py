@@ -151,6 +151,24 @@ class CompassStore:
                     saved_at REAL NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS action_skills (
+                    skill_id TEXT PRIMARY KEY,
+                    site TEXT NOT NULL,
+                    summary TEXT NOT NULL,
+                    body_json TEXT NOT NULL,
+                    uses INTEGER NOT NULL DEFAULT 0,
+                    failures INTEGER NOT NULL DEFAULT 0,
+                    saved_at REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_action_skills_site ON action_skills(site);
+
+                CREATE TABLE IF NOT EXISTS action_pointers (
+                    goal_key TEXT PRIMARY KEY,
+                    skill_id TEXT NOT NULL,
+                    spans_json TEXT NOT NULL,
+                    saved_at REAL NOT NULL
+                );
+
                 CREATE TABLE IF NOT EXISTS runs (
                     run_id TEXT PRIMARY KEY,
                     site TEXT NOT NULL,
@@ -471,6 +489,54 @@ class CompassStore:
         return found[:most]
 
     # ---- Run telemetry & savings stats (no answers or task text stored) ----------------------------------------
+
+    # ---- Action routes (steps and checks only: no typed secrets, no answers) -------------------------------------
+
+    def save_action_skill(self, skill: dict[str, Any], *, replaces: str = "") -> None:
+        with self._lock:
+            if replaces and replaces != skill["skill_id"]:
+                self._conn.execute("DELETE FROM action_skills WHERE skill_id = ?", (replaces,))
+                self._conn.execute("UPDATE action_pointers SET skill_id = ? WHERE skill_id = ?", (skill["skill_id"], replaces))
+            self._conn.execute(
+                """
+                INSERT INTO action_skills (skill_id, site, summary, body_json, saved_at) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(skill_id) DO UPDATE SET body_json = excluded.body_json, summary = excluded.summary,
+                    saved_at = excluded.saved_at, failures = 0
+                """,
+                (skill["skill_id"], skill["site"], skill["summary"], json.dumps(skill, ensure_ascii=False), time.time()),
+            )
+            self._conn.commit()
+
+    def load_action_skill(self, skill_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute("SELECT body_json FROM action_skills WHERE skill_id = ?", (skill_id,)).fetchone()
+        return json.loads(row["body_json"]) if row else None
+
+    def action_skills_for_site(self, site: str, most: int = 12) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT body_json FROM action_skills WHERE site = ? ORDER BY uses DESC, saved_at DESC LIMIT ?", (site, most)
+            ).fetchall()
+        return [json.loads(r["body_json"]) for r in rows]
+
+    def mark_action_skill(self, skill_id: str, ok: bool) -> None:
+        col = "uses" if ok else "failures"
+        with self._lock:
+            self._conn.execute(f"UPDATE action_skills SET {col} = {col} + 1 WHERE skill_id = ?", (skill_id,))
+            self._conn.commit()
+
+    def save_action_pointer(self, key: str, skill_id: str, spans: dict[str, list[int]]) -> None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO action_pointers (goal_key, skill_id, spans_json, saved_at) VALUES (?, ?, ?, ?)",
+                (key, skill_id, json.dumps(spans), time.time()),
+            )
+            self._conn.commit()
+
+    def load_action_pointer(self, key: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute("SELECT skill_id, spans_json FROM action_pointers WHERE goal_key = ?", (key,)).fetchone()
+        return {"skill_id": row["skill_id"], "spans": json.loads(row["spans_json"])} if row else None
 
     def record_run(
         self,

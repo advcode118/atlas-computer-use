@@ -1,0 +1,6 @@
+all          n= 24 right= 24 wrong= 0 unsure= 0 mean=  5.65s med=  3.48s p90=  9.75s $0.0524 calls=27
+first visit  n=  6 right=  6 wrong= 0 unsure= 0 mean= 11.75s med=  9.23s p90= 10.42s $0.0368 calls=16
+repeats      n= 18 right= 18 wrong= 0 unsure= 0 mean=  3.61s med=  2.39s p90=  7.30s $0.0157 calls=11
+exact        n=  6 right=  6 wrong= 0 unsure= 0 mean=  2.73s med=  1.83s p90=  2.50s $0.0016 calls=2
+same shape   n= 10 right= 10 wrong= 0 unsure= 0 mean=  4.17s med=  1.79s p90=  7.30s $0.0121 calls=7
+reworded     n=  2 right=  2 wrong= 0 unsure= 0 mean=  3.48s med=  3.48s p90=  2.96s $0.0019 calls=2

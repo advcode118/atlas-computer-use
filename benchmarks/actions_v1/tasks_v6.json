@@ -1,0 +1,101 @@
+{
+ "version": "actions_v6 (18 December 2026)",
+ "blind": [
+  {
+   "id": "w1_ninja_code_01",
+   "family": "w1_ninja_code",
+   "start_url": "https://tutorialsninja.com/demo/",
+   "task": "On https://tutorialsninja.com/demo/ search for MacBook Air, open the MacBook Air product page and tell me its product code",
+   "expected": "Product 17",
+   "role": "learn"
+  },
+  {
+   "id": "w1_ninja_code_02",
+   "family": "w1_ninja_code",
+   "start_url": "https://tutorialsninja.com/demo/",
+   "task": "On https://tutorialsninja.com/demo/ search for MacBook Air, open the MacBook Air product page and tell me its product code",
+   "expected": "Product 17",
+   "role": "exact"
+  },
+  {
+   "id": "w1_ninja_code_03",
+   "family": "w1_ninja_code",
+   "start_url": "https://tutorialsninja.com/demo/",
+   "task": "On https://tutorialsninja.com/demo/ search for HP LP3065, open the HP LP3065 product page and tell me its product code",
+   "expected": "Product 21",
+   "role": "sibling"
+  },
+  {
+   "id": "w1_ninja_code_04",
+   "family": "w1_ninja_code",
+   "start_url": "https://tutorialsninja.com/demo/",
+   "task": "On https://tutorialsninja.com/demo/ search for Sony VAIO, open the Sony VAIO product page and tell me its product code",
+   "expected": "Product 19",
+   "role": "sibling"
+  },
+  {
+   "id": "w2_bookstore_author_01",
+   "family": "w2_bookstore_author",
+   "start_url": "https://automationbookstore.dev/",
+   "task": "On https://automationbookstore.dev/ type java into the book filter and tell me the author of the first book still shown",
+   "expected": "Alan Richardson",
+   "role": "learn"
+  },
+  {
+   "id": "w2_bookstore_author_02",
+   "family": "w2_bookstore_author",
+   "start_url": "https://automationbookstore.dev/",
+   "task": "On https://automationbookstore.dev/ type java into the book filter and tell me the author of the first book still shown",
+   "expected": "Alan Richardson",
+   "role": "exact"
+  },
+  {
+   "id": "w2_bookstore_author_03",
+   "family": "w2_bookstore_author",
+   "start_url": "https://automationbookstore.dev/",
+   "task": "On https://automationbookstore.dev/ type agile into the book filter and tell me the author of the first book still shown",
+   "expected": "Lisa Crispin and Janet Gregory",
+   "role": "sibling"
+  },
+  {
+   "id": "w2_bookstore_author_04",
+   "family": "w2_bookstore_author",
+   "start_url": "https://automationbookstore.dev/",
+   "task": "On https://automationbookstore.dev/ type cucumber into the book filter and tell me the author of the first book still shown",
+   "expected": "Seb Rose",
+   "role": "sibling"
+  },
+  {
+   "id": "w3_click_events_01",
+   "family": "w3_click_events",
+   "start_url": "https://practice-automation.com/click-events/",
+   "task": "On https://practice-automation.com/click-events/ click the Cat button and tell me the message it shows",
+   "expected": "Meow!",
+   "role": "learn"
+  },
+  {
+   "id": "w3_click_events_02",
+   "family": "w3_click_events",
+   "start_url": "https://practice-automation.com/click-events/",
+   "task": "On https://practice-automation.com/click-events/ click the Cat button and tell me the message it shows",
+   "expected": "Meow!",
+   "role": "exact"
+  },
+  {
+   "id": "w3_click_events_03",
+   "family": "w3_click_events",
+   "start_url": "https://practice-automation.com/click-events/",
+   "task": "On https://practice-automation.com/click-events/ click the Dog button and tell me the message it shows",
+   "expected": "Woof!",
+   "role": "sibling"
+  },
+  {
+   "id": "w3_click_events_04",
+   "family": "w3_click_events",
+   "start_url": "https://practice-automation.com/click-events/",
+   "task": "On https://practice-automation.com/click-events/ click the Cow button and tell me the message it shows",
+   "expected": "Moo!",
+   "role": "sibling"
+  }
+ ]
+}

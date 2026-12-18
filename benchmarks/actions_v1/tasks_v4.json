@@ -1,0 +1,101 @@
+{
+ "version": "actions_v4 (18 December 2026)",
+ "blind": [
+  {
+   "id": "w1_lt_search_price_01",
+   "family": "w1_lt_search_price",
+   "start_url": "https://ecommerce-playground.lambdatest.io/",
+   "task": "On https://ecommerce-playground.lambdatest.io/ search for iMac, open the iMac product page and tell me its price",
+   "expected": "170.00",
+   "role": "learn"
+  },
+  {
+   "id": "w1_lt_search_price_02",
+   "family": "w1_lt_search_price",
+   "start_url": "https://ecommerce-playground.lambdatest.io/",
+   "task": "On https://ecommerce-playground.lambdatest.io/ search for iMac, open the iMac product page and tell me its price",
+   "expected": "170.00",
+   "role": "exact"
+  },
+  {
+   "id": "w1_lt_search_price_03",
+   "family": "w1_lt_search_price",
+   "start_url": "https://ecommerce-playground.lambdatest.io/",
+   "task": "On https://ecommerce-playground.lambdatest.io/ search for iPod Nano, open the iPod Nano product page and tell me its price",
+   "expected": "122.00",
+   "role": "sibling"
+  },
+  {
+   "id": "w1_lt_search_price_04",
+   "family": "w1_lt_search_price",
+   "start_url": "https://ecommerce-playground.lambdatest.io/",
+   "task": "On https://ecommerce-playground.lambdatest.io/ search for Palm Treo Pro, open the Palm Treo Pro product page and tell me its price",
+   "expected": "337.99",
+   "role": "sibling"
+  },
+  {
+   "id": "w2_lt_search_code_01",
+   "family": "w2_lt_search_code",
+   "start_url": "https://ecommerce-playground.lambdatest.io/",
+   "task": "On https://ecommerce-playground.lambdatest.io/ search for HTC Touch HD, open the HTC Touch HD product page and tell me its product code",
+   "expected": "Product 1",
+   "role": "learn"
+  },
+  {
+   "id": "w2_lt_search_code_02",
+   "family": "w2_lt_search_code",
+   "start_url": "https://ecommerce-playground.lambdatest.io/",
+   "task": "On https://ecommerce-playground.lambdatest.io/ search for HTC Touch HD, open the HTC Touch HD product page and tell me its product code",
+   "expected": "Product 1",
+   "role": "exact"
+  },
+  {
+   "id": "w2_lt_search_code_03",
+   "family": "w2_lt_search_code",
+   "start_url": "https://ecommerce-playground.lambdatest.io/",
+   "task": "On https://ecommerce-playground.lambdatest.io/ search for Nikon D300, open the Nikon D300 product page and tell me its product code",
+   "expected": "Product 4",
+   "role": "sibling"
+  },
+  {
+   "id": "w2_lt_search_code_04",
+   "family": "w2_lt_search_code",
+   "start_url": "https://ecommerce-playground.lambdatest.io/",
+   "task": "On https://ecommerce-playground.lambdatest.io/ search for Canon EOS 5D, open the Canon EOS 5D product page and tell me its product code",
+   "expected": "Product 3",
+   "role": "sibling"
+  },
+  {
+   "id": "w3_boni_login_01",
+   "family": "w3_boni_login",
+   "start_url": "https://bonigarcia.dev/selenium-webdriver-java/login-form.html",
+   "task": "On https://bonigarcia.dev/selenium-webdriver-java/login-form.html log in with username user and password user and tell me the message shown after submitting",
+   "expected": "Login successful",
+   "role": "learn"
+  },
+  {
+   "id": "w3_boni_login_02",
+   "family": "w3_boni_login",
+   "start_url": "https://bonigarcia.dev/selenium-webdriver-java/login-form.html",
+   "task": "On https://bonigarcia.dev/selenium-webdriver-java/login-form.html log in with username user and password user and tell me the message shown after submitting",
+   "expected": "Login successful",
+   "role": "exact"
+  },
+  {
+   "id": "w3_boni_login_03",
+   "family": "w3_boni_login",
+   "start_url": "https://bonigarcia.dev/selenium-webdriver-java/login-form.html",
+   "task": "On https://bonigarcia.dev/selenium-webdriver-java/login-form.html log in with username user and password wrong-pass and tell me the message shown after submitting",
+   "expected": "Invalid credentials",
+   "role": "sibling"
+  },
+  {
+   "id": "w3_boni_login_04",
+   "family": "w3_boni_login",
+   "start_url": "https://bonigarcia.dev/selenium-webdriver-java/login-form.html",
+   "task": "On https://bonigarcia.dev/selenium-webdriver-java/login-form.html log in with username admin and password user and tell me the message shown after submitting",
+   "expected": "Invalid credentials",
+   "role": "sibling"
+  }
+ ]
+}

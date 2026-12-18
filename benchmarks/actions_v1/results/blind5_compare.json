@@ -1,0 +1,95 @@
+{
+ "pairs": 12,
+ "excluded": [],
+ "all": {
+  "compass": {
+   "n": 12,
+   "right": 12,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 12.18,
+   "median_s": 13.72,
+   "p90_s": 16.09,
+   "usd": 0.0774
+  },
+  "browser_use": {
+   "n": 12,
+   "right": 12,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 18.96,
+   "median_s": 19.22,
+   "p90_s": 20.59,
+   "usd": 0.1939
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 3,
+   "right": 3,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 20.31,
+   "median_s": 20.6,
+   "p90_s": 20.6,
+   "usd": 0.046
+  },
+  "browser_use": {
+   "n": 3,
+   "right": 3,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 18.01,
+   "median_s": 19.5,
+   "p90_s": 19.5,
+   "usd": 0.0444
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 9,
+   "right": 9,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 9.48,
+   "median_s": 13.08,
+   "p90_s": 14.83,
+   "usd": 0.0314
+  },
+  "browser_use": {
+   "n": 9,
+   "right": 9,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 19.27,
+   "median_s": 19.22,
+   "p90_s": 22.38,
+   "usd": 0.1495
+  }
+ },
+ "bars": {
+  "1_accuracy_at_least_bu": true,
+  "1_strictly_more_accurate": false,
+  "2_first_visit_within_1.25x": true,
+  "3_repeats_3x_faster": false,
+  "4_cheaper_total": true,
+  "4_repeats_3x_cheaper": true
+ },
+ "ratios": {
+  "first_visit_speed": 0.89,
+  "repeat_speed": 2.03,
+  "repeat_cost": 4.76,
+  "total_cost": 2.51
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:w3_toolshop_price_03",
+   "at": 2,
+   "why": "target_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [],
+ "browser_use_not_right": []
+}

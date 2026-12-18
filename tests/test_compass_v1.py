@@ -438,11 +438,11 @@ def test_mcp_server_exposes_model_free_tools(tmp_path: Path):
         tool_names = set(mcp._tool_manager._tools.keys()) if hasattr(mcp, "_tool_manager") else set()
         if tool_names:
             assert {"session_open", "page_read", "page_act", "save_skill", "find_skill", "run_skill", "get_site_map", "report_failure", "trace_get", "compass_stats"} <= tool_names
-            assert "compass_run" not in tool_names
+            assert "compass_run" not in tool_names and "compass_act" not in tool_names
 
         mcp_llm = build_mcp(conn, store, enable_llm=True)
         if hasattr(mcp_llm, "_tool_manager"):
-            assert "compass_run" in set(mcp_llm._tool_manager._tools.keys())
+            assert {"compass_run", "compass_act"} <= set(mcp_llm._tool_manager._tools.keys())
 
         app = build_http_app(conn, store, token="test-secret-token")
         assert app is not None

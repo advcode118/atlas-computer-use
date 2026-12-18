@@ -1,0 +1,273 @@
+"""A small local shop with real server state, for offline action tests and dev runs.
+
+Every write is logged (method, path, form) so a grader can tell a right action from an extra one. ``variant=1``
+renames buttons and reorders the page, to test that checks catch a changed page and repair takes over.
+"""
+from __future__ import annotations
+
+import html
+import http.server
+import json
+import secrets
+import threading
+from urllib.parse import parse_qs, quote_plus, urlsplit
+
+PRODUCTS = [
+    ("p1", "Trail Backpack", 49.00), ("p2", "Steel Bottle", 18.50), ("p3", "Wool Socks", 12.00),
+    ("p4", "Head Torch", 27.25), ("p5", "Rain Jacket", 89.90), ("p6", "Camp Mug", 9.75),
+]
+TOOLS = [  # opaque ids, as some shops use
+    ("01HQ7A9ZK2", "Claw Hammer with Grip", 14.10, False), ("01HQ7B3MX8", "Claw Hammer", 11.48, False),
+    ("01HQ7C5RT4", "Slip Joint Pliers", 9.17, False), ("01HQ7D8WY1", "Long Nose Pliers", 14.24, True),
+]
+BOOKS = [("Field Notes on Testing", "Ada Lane"), ("Java Testing Basics", "Ravi Mehta"), ("Agile Teams", "Mia Holt"),
+         ("Cucumber Recipes", "Tom Reyes")]
+USERS = {"alice": "orchid-42", "bob": "maple-17"}
+
+_STYLE = "<style>body{font-family:sans-serif;max-width:760px;margin:20px auto}.card{border:1px solid #ccc;padding:8px;margin:6px 0}</style>"
+
+
+def _page(title: str, body: str, user: str = "") -> bytes:
+    nav = ('<nav><a href="/">Home</a> | <a href="/shop">Shop</a> | <a href="/cart">Cart</a> | <a href="/settings">Settings</a>'
+           ' | <a href="/todo">Todos</a> | ' + (f"Signed in as {html.escape(user)}" if user else '<a href="/login">Sign in</a>') + "</nav>")
+    return f"<!doctype html><html><head><title>{html.escape(title)}</title>{_STYLE}</head><body>{nav}<h1>{html.escape(title)}</h1>{body}</body></html>".encode()
+
+
+TODO_JS = """
+<input id="new-todo" placeholder="What needs doing?" aria-label="New todo">
+<ul id="list"></ul><p id="left">0 items left</p>
+<script>
+const items = [];
+function draw() {
+  const ul = document.getElementById('list'); ul.innerHTML = '';
+  items.forEach((it, i) => { const li = document.createElement('li');
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = it.done; cb.setAttribute('aria-label', 'Toggle ' + it.text);
+    cb.onchange = () => { it.done = cb.checked; draw(); };
+    const sp = document.createElement('span'); sp.textContent = ' ' + it.text; li.append(cb, sp); ul.append(li); });
+  const n = items.filter(x => !x.done).length; document.getElementById('left').textContent = n + (n === 1 ? ' item left' : ' items left');
+}
+document.getElementById('new-todo').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.value.trim()) { items.push({text: e.target.value.trim(), done: false}); e.target.value = ''; draw(); } });
+draw();
+</script>"""
+
+
+LISTS = {"Fruit": ["Apple", "Quince", "Fig"], "Tools": ["Hammer", "Chisel", "Level"], "Birds": ["Wren", "Heron", "Kite"]}
+
+BASKET_JS = """
+<button id="add">Add a sample</button> <a id="basket" href="#basket" aria-label="Basket, empty">Basket</a>
+<p id="state">Nothing chosen yet</p>
+<script>
+let n = 0;
+document.getElementById('add').onclick = () => { n++; document.getElementById('basket').setAttribute('aria-label', 'Basket, ' + n + (n === 1 ? ' item' : ' items')); };
+document.getElementById('basket').onclick = (e) => { e.preventDefault(); document.getElementById('state').textContent = 'Basket holds ' + n + ' sample(s)'; };
+</script>"""
+
+
+CARDS_JS = """
+<div id="cards"></div><aside id="drawer"><p>Your bag</p><ul id="bag"></ul><p id="sub">SUBTOTAL $ 0.00</p></aside>
+<script>
+const items = [["Cactus Tee", 13.25], ["Skater Hoodie", 25.90], ["Blue Tee", 9.00], ["Grey Cap", 11.50]];
+const bag = [];
+const cards = document.getElementById('cards');
+items.forEach(([n, p]) => { const d = document.createElement('div'); d.className = 'card';
+  d.innerHTML = '<p>Free shipping</p><p>' + n + '</p><p>$' + p.toFixed(2) + '</p><button>Add to cart</button>';
+  d.querySelector('button').onclick = () => { bag.push([n, p]);
+    document.getElementById('bag').innerHTML = bag.map(x => '<li>' + x[0] + ' in bag</li>').join('');
+    document.getElementById('sub').textContent = 'SUBTOTAL $ ' + bag.reduce((a, x) => a + x[1], 0).toFixed(2); };
+  cards.append(d); });
+</script>"""
+
+
+class ShopFixture:
+    def __init__(self, variant: int = 0):
+        self.variant = variant
+        self.writes: list[dict] = []
+        self.sessions: dict[str, dict] = {}
+        self.lock = threading.Lock()
+        fx = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):  # quiet
+                pass
+
+            def _sess(self):
+                cookie = self.headers.get("Cookie", "")
+                sid = next((c.split("=", 1)[1] for c in cookie.split("; ") if c.startswith("sid=")), "")
+                with fx.lock:
+                    if sid not in fx.sessions:
+                        sid = secrets.token_hex(8)
+                        fx.sessions[sid] = {"user": "", "cart": {}, "theme": "Light", "newsletter": False}
+                    return sid, fx.sessions[sid]
+
+            def _send(self, body: bytes, sid: str, status: int = 200, location: str = ""):
+                self.send_response(status)
+                self.send_header("Set-Cookie", f"sid={sid}; Path=/")
+                if location:
+                    self.send_header("Location", location)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):  # noqa: N802
+                sid, s = self._sess()
+                u = urlsplit(self.path)
+                q = parse_qs(u.query)
+                user = s["user"]
+                if u.path == "/":
+                    return self._send(_page("Outdoor Shop", "<p>Welcome to the Outdoor Shop.</p>", user), sid)
+                if u.path == "/login":
+                    err = '<p class="err">Invalid user name or password.</p>' if q.get("bad") else ""
+                    label = "Log in" if fx.variant else "Sign in"
+                    form = (f'{err}<form method="post" action="/login"><label>User name <input name="username"></label><br>'
+                            '<label>Password <input type="password" name="password"></label><br>'
+                            f'<button type="submit">{label}</button></form>')
+                    return self._send(_page("Sign in", form, user), sid)
+                if u.path == "/account":
+                    if not user:
+                        return self._send(b"", sid, 302, "/login")
+                    return self._send(_page("Your account", f"<p>Welcome back, {html.escape(user)}!</p>", user), sid)
+                if u.path in ("/shop", "/search"):
+                    term = (q.get("q") or [""])[0].lower()
+                    items = [p for p in PRODUCTS if term in p[1].lower()] if u.path == "/search" else PRODUCTS
+                    if fx.variant:
+                        items = list(reversed(items))
+                    btn = "Add to basket" if fx.variant else "Add to cart"
+                    cards = "".join(
+                        f'<div class="card"><h3>{html.escape(n)}</h3><p>${pr:.2f}</p>'
+                        f'<form method="post" action="/cart/add"><input type="hidden" name="id" value="{pid}">'
+                        f'<button type="submit">{btn}</button></form></div>' for pid, n, pr in items)
+                    search = ('<form method="get" action="/search"><input name="q" aria-label="Search products">'
+                              '<button type="submit">Search</button></form>')
+                    found = f"<p>{len(items)} results for {html.escape(term)}</p>" if u.path == "/search" else ""
+                    return self._send(_page("Shop" if u.path == "/shop" else "Search", search + found + cards, user), sid)
+                if u.path == "/cart":
+                    rows, total, count = "", 0.0, 0
+                    for pid, qty in s["cart"].items():
+                        _, n, pr = next(p for p in PRODUCTS if p[0] == pid)
+                        total += pr * qty
+                        count += qty
+                        rows += (f'<div class="card"><h3>{html.escape(n)}</h3><p>Quantity: {qty}</p>'
+                                 f'<form method="post" action="/cart/remove"><input type="hidden" name="id" value="{pid}">'
+                                 '<button type="submit">Remove</button></form></div>')
+                    body = rows + f"<p>Items in cart: {count}</p><p>Cart total: ${total:.2f}</p>"
+                    return self._send(_page("Your cart", body, user), sid)
+                if u.path == "/settings":
+                    opts = "".join(f'<option{" selected" if t == s["theme"] else ""}>{t}</option>' for t in ("Light", "Dark", "High contrast"))
+                    saved = (f'<p>Settings saved. Theme: {s["theme"]}, newsletter: {"on" if s["newsletter"] else "off"}.</p>'
+                             if q.get("saved") else "")
+                    body = (f'{saved}<form method="post" action="/settings"><label>Theme <select name="theme">{opts}</select></label><br>'
+                            f'<label><input type="checkbox" name="newsletter"{" checked" if s["newsletter"] else ""}> Email me the newsletter</label><br>'
+                            '<button type="submit">Save settings</button></form>')
+                    return self._send(_page("Settings", body, user), sid)
+                if u.path == "/todo":
+                    return self._send(_page("Todos", TODO_JS, user), sid)
+                if u.path == "/catalogue":
+                    links = "".join(f'<li><a href="/item?id={pid}">{html.escape(n)}</a></li>' for pid, n, _ in PRODUCTS)
+                    return self._send(_page("Catalogue", f"<ul>{links}</ul>", user), sid)
+                if u.path == "/sounds":  # each button writes its own message into one place
+                    btns = "".join(f'<button onclick="document.getElementById(\'demo\').textContent=\'{m}\'">{a}</button>'
+                                   for a, m in (("Cat", "Meow!"), ("Dog", "Woof!"), ("Cow", "Moo!")))
+                    return self._send(_page("Sounds", f'{btns}<p id="demo"></p>', user), sid)
+                if u.path == "/keyfilter":  # filters on keyup only, as some jQuery pages do
+                    lis = "".join(f'<li><div>{html.escape(t)}</div><div class="author">{html.escape(a)}</div></li>' for t, a in BOOKS)
+                    js = ("<script>document.getElementById('f').addEventListener('keyup',function(){var q=this.value.toLowerCase();"
+                          "document.querySelectorAll('#books li').forEach(function(li){li.style.display="
+                          "li.textContent.toLowerCase().indexOf(q)>=0?'':'none';});});</script>")
+                    return self._send(_page("Books", f'<input id="f" aria-label="Filter books"><ul id="books">{lis}</ul>{js}', user), sid)
+                if u.path == "/tools":  # whole cards as links; one card says "Out of stock"; one name starts another
+                    qv = (q.get("q") or [""])[0].lower()
+                    cards = "".join(
+                        f'<a class="card" href="/tool/{tid}"><h5>{html.escape(n)}</h5><div>A B C</div>'
+                        f'{"<div>Out of stock</div>" if out else ""}<div>${price:.2f}</div></a>'
+                        for tid, n, price, out in TOOLS if qv and qv in n.lower())
+                    form = ('<form method="get" action="/tools"><input name="q" aria-label="Search tools">'
+                            '<button type="submit">Search</button></form>')
+                    return self._send(_page("Tools", form + cards, user), sid)
+                if u.path.startswith("/tool/"):
+                    found = next((x for x in TOOLS if "/tool/" + x[0] == u.path), None)
+                    if found:
+                        return self._send(_page(found[1], f"<p>Unit price</p><p>${found[2]:.2f}</p>", user), sid)
+                if u.path == "/find":  # a search whose results repeat names (an older listing of the same product)
+                    qv = (q.get("q") or [""])[0]
+                    cards = ""
+                    for pid, n, price in (x for x in PRODUCTS if qv and qv.lower() in x[1].lower()):
+                        slug = n.lower().replace(" ", "-")
+                        href = f"/{slug}?from=find&amp;q={quote_plus(qv)}"
+                        cards += (f'<div class="card"><a href="{href}"><img alt="{html.escape(n)}" width="20" height="20"></a>'
+                                  f'<h4><a href="{href}">{html.escape(n)}</a></h4><p>${price:.2f}</p></div>')
+                    for pid, n, price in (x for x in PRODUCTS if qv and qv.lower() in x[1].lower()):
+                        cards += (f'<div class="card"><h4><a href="/item?id={pid}">{html.escape(n)}</a></h4>'
+                                  f'<p>${price + 4:.2f}</p><p>Older listing</p></div>')
+                    form = ('<form method="get" action="/find"><input name="q" aria-label="Search products">'
+                            '<button type="submit">Find</button></form>')
+                    return self._send(_page("Find", form + (cards or ("<p>No results.</p>" if qv else "")), user), sid)
+                slugged = next((x for x in PRODUCTS if "/" + x[1].lower().replace(" ", "-") == u.path), None)
+                if slugged:
+                    return self._send(_page(slugged[1], f"<p>Price ${slugged[2]:.2f}</p><p>Product code: CODE-{slugged[0].upper()}7</p>",
+                                            user), sid)
+                if u.path == "/item":
+                    pid = (q.get("id") or [""])[0]
+                    found = next((p for p in PRODUCTS if p[0] == pid), None)
+                    if not found:
+                        return self._send(_page("Not found", "<p>No such item.</p>"), sid, 404)
+                    form = (f'<p>Price ${found[2]:.2f}</p><form method="post" action="/cart/add"><input type="hidden" name="id" value="{pid}">'
+                            '<button type="submit">Add to cart</button></form>')
+                    return self._send(_page(found[1], form, user), sid)
+                if u.path == "/demo-login":
+                    msg = ('<p class="ok">Demo sign-in worked.</p>' if q.get("ok") else
+                           '<p class="err">Wrong demo password.</p>' if q.get("bad") else "")
+                    form = (f'{msg}<div class="demo"><p>Demo user: guest</p><p>Demo password: tulip-88</p></div>'
+                            '<form method="post" action="/demo-login"><label>User <input name="username"></label>'
+                            '<label>Password <input type="password" name="password"></label><button type="submit">Enter</button></form>')
+                    return self._send(_page("Demo sign-in", form, user), sid)
+                if u.path == "/cards":
+                    return self._send(_page("Cards", CARDS_JS, user), sid)
+                if u.path == "/samples":
+                    return self._send(_page("Samples", BASKET_JS, user), sid)
+                if u.path == "/lists" or u.path.startswith("/lists/"):
+                    side = "<aside><ul>" + "".join(f'<li><a href="/lists/{k}">{k}</a></li>' for k in LISTS) + "</ul></aside>"
+                    name = u.path.split("/")[-1] if u.path.startswith("/lists/") else ""
+                    items = "".join(f'<li class="item"><h3><a title="{v} (catalogue)">{v}</a></h3></li>' for v in LISTS.get(name, []))
+                    return self._send(_page(f"List {name}" if name else "Lists", side + f'<ol class="items">{items}</ol>', user), sid)
+                return self._send(_page("Not found", "<p>No such page.</p>"), sid, 404)
+
+            def do_POST(self):  # noqa: N802
+                sid, s = self._sess()
+                n = int(self.headers.get("Content-Length") or 0)
+                form = {k: v[0] for k, v in parse_qs(self.rfile.read(n).decode()).items()}
+                path = urlsplit(self.path).path
+                with fx.lock:
+                    fx.writes.append({"path": path, "form": {k: ("***" if k == "password" else v) for k, v in form.items()}, "sid": sid})
+                if path == "/login":
+                    if USERS.get(form.get("username", "")) == form.get("password"):
+                        s["user"] = form["username"]
+                        return self._send(b"", sid, 303, "/account")
+                    return self._send(b"", sid, 303, "/login?bad=1")
+                if path == "/demo-login":
+                    ok = form.get("username") == "guest" and form.get("password") == "tulip-88"
+                    return self._send(b"", sid, 303, "/demo-login?ok=1" if ok else "/demo-login?bad=1")
+                if path == "/cart/add":
+                    s["cart"][form["id"]] = s["cart"].get(form["id"], 0) + 1
+                    return self._send(b"", sid, 303, "/cart")
+                if path == "/cart/remove":
+                    s["cart"].pop(form.get("id", ""), None)
+                    return self._send(b"", sid, 303, "/cart")
+                if path == "/settings":
+                    s["theme"] = form.get("theme", s["theme"])
+                    s["newsletter"] = "newsletter" in form
+                    return self._send(b"", sid, 303, "/settings?saved=1")
+                return self._send(b"", sid, 404)
+
+        self._httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self._httpd.server_address[1]}"
+        threading.Thread(target=self._httpd.serve_forever, daemon=True).start()
+
+    def close(self) -> None:
+        self._httpd.shutdown()
+        self._httpd.server_close()
+
+    def state(self) -> str:
+        with self.lock:
+            return json.dumps({"writes": self.writes, "sessions": list(self.sessions.values())})

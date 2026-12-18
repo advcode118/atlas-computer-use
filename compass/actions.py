@@ -1,0 +1,952 @@
+"""Browser actions for Compass: do things on a site, check every step, and do them again without a model.
+
+A run is a list of steps. Each step records the page it started on (``before``), what it touched (``target``: role,
+accessible name, nearby text and a few selectors), what it typed or chose (``value``, maybe a ``{param}``) and what
+the page showed afterwards (``after``: the new address, or lines that appeared). That makes every step an edge from
+one page state to the next, so routes that pass through the same page can later be joined into a graph.
+
+First visit: a model looks at the page (a numbered list of what can be clicked or typed in, plus the visible text)
+and answers with a few steps at a time. Every step is run and recorded. The run ends only when text copied from the
+live page proves the task is done.
+
+Repeat: the saved steps run with no model. Before a step the page must be the one it was recorded on; the target
+must resolve to exactly one element with the recorded role and name; afterwards the recorded change must show up.
+These checks are cheap (one script per check, polled every 100 ms) and tolerant of what legitimately varies
+(numbers inside lines, which of several appeared lines shows up). When a check fails the model takes over from the
+page as it is now, and the route is saved again with the repaired tail.
+
+Safety: anything a step sends (a form POST, a fetch that writes) is refused unless the caller approved sends. A
+run that has sent something is never restarted from scratch, so nothing is done twice. Password values are never
+stored, and are blanked in traces.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import secrets
+import time
+from dataclasses import dataclass, field
+from typing import Any, Callable
+from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
+
+from atlas.compass.pageweb import BrowserSession, NeedsApproval, PageError, Web, registrable, squash
+
+ACT_VERBS = ("click", "fill", "choose", "check", "uncheck", "press", "goto")
+MAX_ELEMENTS = 160
+TEXT_CHARS = 5000
+STEP_POST_WAIT_S = 6.0
+STEP_PRE_WAIT_S = 3.0
+_CHALLENGE = re.compile(r"verify you are human|are you a robot|captcha|checking your browser|just a moment", re.I)
+
+# ---- page scripts ------------------------------------------------------------------------------------------------
+
+_PRELUDE = r"""
+const INTERACTIVE = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],' +
+  '[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=option],[role=switch],[role=combobox],' +
+  '[role=textbox],[role=searchbox],[contenteditable=""],[contenteditable=true],[onclick]';
+const norm = s => (s || '').replace(/\s+/g, ' ').trim();
+const low = s => norm(s).toLowerCase();
+const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false;
+  const s = getComputedStyle(e); if (s.visibility === 'hidden' || s.display === 'none') return false;
+  // custom-styled boxes hide the real input with opacity 0 and draw a picture instead; it still takes clicks
+  return Number(s.opacity) !== 0 || (e.tagName === 'INPUT' && ['checkbox', 'radio'].includes((e.type || '').toLowerCase())); };
+const roleOf = e => { const r = e.getAttribute('role'); if (r) return r.toLowerCase(); const t = e.tagName.toLowerCase();
+  if (t === 'a') return 'link'; if (t === 'button' || t === 'summary') return 'button'; if (t === 'select') return 'combobox';
+  if (t === 'textarea') return 'textbox';
+  if (t === 'input') { const ty = (e.getAttribute('type') || 'text').toLowerCase();
+    if (['button', 'submit', 'reset', 'image'].includes(ty)) return 'button'; if (ty === 'checkbox') return 'checkbox';
+    if (ty === 'radio') return 'radio'; if (ty === 'range') return 'slider'; return 'textbox'; }
+  if (e.isContentEditable) return 'textbox'; return 'button'; };
+const labelOf = e => { let s = e.getAttribute('aria-label'); if (norm(s)) return s;
+  const lb = e.getAttribute('aria-labelledby');
+  if (lb) { s = lb.split(/\s+/).map(id => { const x = document.getElementById(id); return x ? x.innerText : ''; }).join(' ');
+    if (norm(s)) return s; }
+  const t = e.tagName.toLowerCase();
+  if (['input', 'select', 'textarea'].includes(t)) {
+    if (e.id) { const l = document.querySelector('label[for="' + CSS.escape(e.id) + '"]');
+      if (l) { const c = l.cloneNode(true); c.querySelectorAll('select,textarea,option,input').forEach(x => x.remove());
+        if (norm(c.textContent)) return c.textContent; } }
+    const pl = e.closest('label');
+    if (pl) { const c = pl.cloneNode(true); c.querySelectorAll('select,textarea,option,input').forEach(x => x.remove());
+      if (norm(c.textContent)) return c.textContent; } }
+  return ''; };
+const nameOf = e => { const t = e.tagName.toLowerCase(); let s = labelOf(e);
+  if (!norm(s) && ['input', 'textarea', 'select'].includes(t)) { const ty = (e.getAttribute('type') || '').toLowerCase();
+    if (['button', 'submit', 'reset'].includes(ty)) s = e.value;
+    else s = e.getAttribute('placeholder') || e.getAttribute('title') || e.getAttribute('name') || ''; }
+  if (!norm(s) && t !== 'select') s = e.innerText || e.textContent || '';
+  if (!norm(s)) { const img = e.querySelector && e.querySelector('img[alt]'); s = (img && img.alt) || e.getAttribute('title') || ''; }
+  return norm(s).slice(0, 80); };
+let LINE_COUNT = null;  // how often each line occurs on the page: a badge on every card ("Free shipping") names nothing
+const lineCount = () => { if (!LINE_COUNT) { LINE_COUNT = new Map();
+  for (const l of (document.body ? document.body.innerText : '').split('\n')) { const k = low(l); if (k) LINE_COUNT.set(k, (LINE_COUNT.get(k) || 0) + 1); } }
+  return LINE_COUNT; };
+const nearOf = (e, name) => { const own = low(name); let p = e.parentElement;
+  for (let k = 0; p && k < 6; k++, p = p.parentElement) { const txt = p.innerText || ''; if (txt.length > 700) return '';
+    const lines = txt.split('\n').map(norm).filter(x => x && low(x) !== own && x.length > 1);
+    if (lines.length) { const once = lines.find(x => lineCount().get(low(x)) === 1); return (once || lines[0]).slice(0, 60); } }
+  return ''; };
+const candsOf = e => { const out = []; const t = e.tagName.toLowerCase();
+  for (const a of ['data-test', 'data-testid', 'data-test-id', 'data-qa', 'id', 'name']) { const v = e.getAttribute(a);
+    if (!v || /\d{5,}|[0-9a-f]{8,}/i.test(v) || v.length > 80) continue;
+    out.push(a === 'id' ? '#' + CSS.escape(v) : t + '[' + a + '="' + v.replace(/"/g, '\\"') + '"]'); }
+  const href = t === 'a' && e.getAttribute('href'); if (href && href.length < 120 && !href.startsWith('javascript')) out.push('a[href="' + href.replace(/"/g, '\\"') + '"]');
+  return out.slice(0, 4); };
+const specOf = e => { const name = nameOf(e); return { role: roleOf(e), name, near: nearOf(e, name), tag: e.tagName.toLowerCase(),
+  type: (e.getAttribute('type') || '').toLowerCase(), cands: candsOf(e) }; };
+const maskd = s => low(s).replace(/\d+/g, '#');
+const same = (spec, e, loose) => { if (roleOf(e) !== spec.role) return false; const n = nameOf(e);
+  if (spec.name && (loose ? maskd(n) !== maskd(spec.name) : low(n) !== low(spec.name))) return false;
+  if (spec.near) { const nr = nearOf(e, n); if (loose ? maskd(nr) !== maskd(spec.near) : low(nr) !== low(spec.near)) return false; }
+  return true; };
+const findAll = (spec) => {
+  for (const c of spec.cands || []) { let els = []; try { els = [...document.querySelectorAll(c)].filter(vis); } catch (err) { continue; }
+    const hit = els.filter(e => same(spec, e, false)); if (hit.length) return [hit, 'css']; }
+  const all = [...document.querySelectorAll(INTERACTIVE)].filter(vis);
+  let hit = all.filter(e => same(spec, e, false)); if (hit.length) return [hit, 'name'];
+  hit = all.filter(e => same(spec, e, true)); if (hit.length) return [hit, 'loose'];
+  if (spec.near) { hit = all.filter(e => same(Object.assign({}, spec, {near: ''}), e, false)); if (hit.length === 1) return [hit, 'no-near']; }
+  if (spec.lead) {  // a card named by the task value, then text that may grow ("Out of stock"): the value leads, the next
+    // word agrees and the learned rest follows in order
+    const L = low(spec.lead), toks = s => maskd(s).split(' ').filter(Boolean);
+    const want = low(spec.name).startsWith(L) ? toks(low(spec.name).slice(L.length)) : null;
+    if (want) { hit = all.filter(e => { if (roleOf(e) !== spec.role) return false; const ln = low(nameOf(e));
+      if (!ln.startsWith(L) || /[a-z0-9]/.test(ln.charAt(L.length))) return false;
+      const have = toks(ln.slice(L.length)); if (want.length && have[0] !== want[0]) return false;
+      let j = 0; for (const t of have) if (j < want.length && t === want[j]) j++; return j === want.length; });
+      if (hit.length) return [hit, 'lead']; } }
+  return [[], 'none']; };
+"""
+
+OBSERVE_JS = "() => {" + _PRELUDE + r"""
+  document.querySelectorAll('[data-compass-i]').forEach(e => e.removeAttribute('data-compass-i'));
+  const els = []; let i = 0;
+  for (const e of document.querySelectorAll(INTERACTIVE)) {
+    if (i >= %d) break; if (!vis(e)) continue; const sp = specOf(e); const t = sp.tag;
+    if (!sp.name && !['input', 'select', 'textarea'].includes(t) && !sp.cands.length) continue;
+    e.setAttribute('data-compass-i', String(i));
+    const o = Object.assign({ i }, sp);
+    if (['input', 'textarea'].includes(t)) { o.value = sp.type === 'password' ? (e.value ? '(filled)' : '') : (e.value || '').slice(0, 60); }
+    if (['checkbox', 'radio'].includes(sp.role) || sp.role === 'switch') o.checked = !!(e.checked || e.getAttribute('aria-checked') === 'true');
+    if (t === 'select') { o.options = [...e.options].slice(0, 25).map(x => norm(x.text)); o.value = norm((e.selectedOptions[0] || {}).text || ''); }
+    if (t === 'a') o.href = (e.getAttribute('href') || '').slice(0, 100);
+    if (e.disabled) o.disabled = true;
+    els.push(o); i++; }
+  const text = document.body ? document.body.innerText : '';
+  return { url: location.href, title: document.title, els, text: text.slice(0, %d), full: text.length };
+}""" % (MAX_ELEMENTS, TEXT_CHARS * 2)
+
+# Which observed elements (by data-compass-i) a spec resolves to, in document order.
+PROBE_JS = "(spec) => {" + _PRELUDE + r"""
+  const [hit, how] = findAll(spec); return { idx: hit.map(e => e.getAttribute('data-compass-i')), how };
+}"""
+
+# Mark the element a spec resolves to so Playwright can act on it with real events.
+RESOLVE_JS = "([spec, mark]) => {" + _PRELUDE + r"""
+  document.querySelectorAll('[data-compass-t]').forEach(e => e.removeAttribute('data-compass-t'));
+  const [hit, how] = findAll(spec);
+  let pick = null;
+  if (hit.length === 1) pick = hit[0];
+  else if (hit.length > 1 && Number.isInteger(spec.nth) && spec.nth < hit.length && spec.count === hit.length) pick = hit[spec.nth];
+  if (!pick && spec.first_named) {  // the task names it and the route took the first one so named (a search's top result)
+    const nn = how === 'lead' ? hit : [...document.querySelectorAll(INTERACTIVE)].filter(vis).filter(e => same(Object.assign({}, spec, {near: ''}), e, false));
+    if (nn.length) pick = nn[0]; }
+  if (pick) pick.setAttribute('data-compass-t', mark);
+  return { n: hit.length, how, ok: !!pick };
+}"""
+
+FIRST_NAMED_JS = "([spec, i]) => {" + _PRELUDE + r"""
+  const el = document.querySelector('[data-compass-i="' + i + '"]'); if (!el) return false;
+  const nn = [...document.querySelectorAll(INTERACTIVE)].filter(vis).filter(e => same(Object.assign({}, spec, {near: ''}), e, false));
+  if (nn.length < 2) return false;
+  const to = e => (e.closest('a') || {}).href || '';
+  return nn[0] === el || (!!to(el) && to(nn[0]) === to(el));
+}"""
+
+STATE_JS = "() => [location.href, document.body ? document.body.innerText : '']"
+
+# The element as it is now (an earlier step in the same batch may have renamed it: "Cart, empty" -> "Cart, 1 item").
+SPEC_JS = "(i) => {" + _PRELUDE + r"""
+  const e = document.querySelector('[data-compass-i="' + i + '"]'); return e ? specOf(e) : null;
+}"""
+
+# Where an answer sits in the page structure: a selector down to it, numbered where siblings repeat (the 2nd book).
+ANSWER_EL_JS = "(answer) => {" + _PRELUDE + r"""
+  const want = low(answer); if (!want) return null;
+  const cands = [];
+  for (const e of document.body.querySelectorAll('*')) {
+    if (!vis(e) || e.children.length > 3) continue;
+    const t = low(e.innerText), ti = low(e.getAttribute('title'));
+    if (t === want) cands.push([e, 'text']); else if (ti === want) cands.push([e, 'title']);
+    else if (['INPUT', 'TEXTAREA'].includes(e.tagName) && e.type !== 'password' && low(e.value) === want) cands.push([e, 'value']); }
+  if (!cands.length) return null;
+  const [el, attr] = cands.reduce((a, b) => (a[0].contains(b[0]) ? b : a));
+  const stable = c => c && !/\d{3,}|[0-9a-f]{6,}|^(active|selected|hover|focus|open|show)$/i.test(c);
+  const parts = []; let e = el;
+  while (e && e !== document.body && parts.length < 12) {
+    let part = e.tagName.toLowerCase();
+    if (e.id && stable(e.id)) { parts.unshift('#' + CSS.escape(e.id)); break; }
+    const cls = [...e.classList].filter(stable).slice(0, 2); if (cls.length) part += '.' + cls.map(c => CSS.escape(c)).join('.');
+    const p = e.parentElement;
+    if (p) { const same = [...p.children].filter(x => x.tagName === e.tagName);
+      if (same.length > 1) part += ':nth-child(' + ([...p.children].indexOf(e) + 1) + ')'; }
+    parts.unshift(part); e = p; }
+  const sel = parts.join(' > ');
+  let found = []; try { found = [...document.querySelectorAll(sel)]; } catch (err) { return null; }
+  if (found.length !== 1 || found[0] !== el) return null;
+  return { sel, attr };
+}"""
+
+READ_EL_JS = r"""([sel, attr]) => { let f = []; try { f = [...document.querySelectorAll(sel)]; } catch (e) { return null; }
+  if (f.length !== 1) return null;
+  if (attr !== 'value' && !f[0].getClientRects().length) return null;  // a hidden element still has innerText: never read it
+  const v = attr === 'title' ? f[0].getAttribute('title') : attr === 'value' ? f[0].value : f[0].innerText;
+  return (v || '').replace(/\s+/g, ' ').trim() || null; }"""
+
+VALUE_JS = """(sel) => { const e = document.querySelector(sel); if (!e) return null;
+  if (e.tagName.toLowerCase() === 'select') { const o = e.selectedOptions[0]; return [o ? o.text : '', e.value]; }
+  if (e.type === 'checkbox' || e.type === 'radio') return [String(!!e.checked), ''];
+  if (e.getAttribute('aria-checked') !== null) return [String(e.getAttribute('aria-checked') === 'true'), ''];
+  return [e.isContentEditable ? e.innerText : (e.value || ''), '']; }"""
+
+
+# ---- small helpers -----------------------------------------------------------------------------------------------
+
+def _low(s: Any) -> str:
+    return squash(str(s or "")).casefold()
+
+
+def _mask(s: Any) -> str:
+    return re.sub(r"\d+", "#", _low(s))
+
+
+def _lines(text: str) -> list[str]:
+    return [squash(x) for x in str(text or "").split("\n") if squash(x)]
+
+
+def _path_key(url: str) -> str:
+    """Address without scheme, host, fragment; the query is kept (it is often the state)."""
+    p = urlsplit(url or "")
+    return (p.path or "/").rstrip("/") + (("?" + p.query) if p.query else "")
+
+
+_PLACE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})(:slug)?\}")
+
+
+def _slug(v: str) -> str:
+    return str(v).lower().replace(" ", "-")
+
+
+def _filled(m: re.Match, values: dict[str, str]) -> str:
+    if m.group(1) not in values:
+        return m.group(0)
+    v = str(values[m.group(1)])
+    return _slug(v) if m.group(2) else v
+
+
+def _outside_gaps(text: str, fn: Callable[[str], str]) -> str:
+    """Apply ``fn`` to the text between ``{gaps}`` only, so a value never lands inside a gap made a moment ago (a
+    password "user" inside ``{username}``)."""
+    parts = re.split(r"(\{[^{}]*\})", text)
+    return "".join(x if i % 2 else fn(x) for i, x in enumerate(parts))
+
+
+def _bounded(v: str) -> str:
+    """``v`` as a whole piece: "user" in "?username=user" is only the second one."""
+    return (r"(?<![A-Za-z0-9])" if v[:1].isalnum() else "") + re.escape(v) + (r"(?![A-Za-z0-9])" if v[-1:].isalnum() else "")
+
+
+def value_in(text: str, params: dict[str, str]) -> bool:
+    """Does a parameter's value occur in ``text`` as a whole piece (not inside a longer word: "user" in "#username")?"""
+    for v in (str(x) for x in params.values()):
+        if len(v) < 2:
+            continue
+        for f in {v, quote(v), quote_plus(v), _slug(v)}:
+            if re.search(_bounded(f), text, flags=re.I):
+                return True
+    return False
+
+
+def fill_in(template: Any, values: dict[str, str]) -> Any:
+    """Replace ``{name}`` with this run's values; lists and dicts are filled in recursively."""
+    if isinstance(template, str):
+        return _PLACE.sub(lambda m: _filled(m, values), template)
+    if isinstance(template, list):
+        return [fill_in(x, values) for x in template]
+    if isinstance(template, dict):
+        return {k: fill_in(v, values) for k, v in template.items()}
+    return template
+
+
+_URL_IN_TEXT = re.compile(r"https?://[^\s\"'<>`]+")
+_ORIGIN = re.compile(r"^(https?://[^/?#]+)")
+
+
+def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
+    """Put ``{name}`` where a parameter's value occurs (longest values first).
+
+    Addresses inside text are left alone, and in an address the host never becomes a gap: a user name that happens
+    to be part of the site's name ("practice" in practice.example.com) is not a parameter of the site. Values shorter
+    than 3 characters only become gaps when they are a whole field or a whole piece of an address (``?page=3``).
+    """
+    out = str(text or "")
+    if not url:
+        pieces = re.split(f"({_URL_IN_TEXT.pattern})", out)
+        return "".join(p if _URL_IN_TEXT.fullmatch(p) else _templatize_plain(p, params) for p in pieces)
+    origin = _ORIGIN.match(out)
+    head, rest = (origin.group(1), out[origin.end():]) if origin else ("", out)
+    for name, value in sorted(params.items(), key=lambda kv: -len(str(kv[1]))):
+        v = str(value)
+        if not v:
+            continue
+        if len(v) < 3:
+            rest = _outside_gaps(rest, lambda x: re.sub(r"(?<=[=/])" + re.escape(quote_plus(v)) + r"(?=$|[&/#?])",
+                                                        "{" + name + "}", x))
+            continue
+        forms = [(f, "{" + name + "}") for f in (v, quote(v), quote_plus(v), quote(v.lower()), quote_plus(v.lower()))]
+        if " " in v:
+            forms.append((_slug(v), "{" + name + ":slug}"))  # /htc-touch-hd for "HTC Touch HD"
+        for f, gap in forms:
+            if f and f in rest:
+                rest = _outside_gaps(rest, lambda x, f=f, gap=gap: re.sub(_bounded(f), lambda _m: gap, x))
+    return head + rest
+
+
+def _templatize_plain(out: str, params: dict[str, str]) -> str:
+    for name, value in sorted(params.items(), key=lambda kv: -len(str(kv[1]))):
+        v = str(value)
+        if not v or (len(v) < 3 and _low(out) != _low(v)):
+            continue
+        out = _outside_gaps(out, lambda x, v=v, name=name: re.sub(_bounded(v), "{" + name + "}", x, flags=re.I))
+    return out
+
+
+def _decoded(part: str) -> str:
+    path, _, query = part.partition("?")
+    return _low(unquote(path)) + ("?" + "&".join(_low(unquote_plus(kv)) for kv in query.split("&") if kv) if query else "")
+
+
+# a query value that is a session id or a cache buster (``_sid=a6bae056f``): it is new on every visit
+_TOKEN = re.compile(r"[0-9a-f]{8,}|(?=[a-z0-9_-]*\d)(?=[a-z0-9_-]*[a-z])[a-z0-9_-]{16,}", re.I)
+
+
+def _ids(s: str) -> str:
+    """Numbers and opaque ids (``/product/01ma376dd82h7rjxe9``) masked: what a link chosen by a task value may change."""
+    return re.sub(r"[a-z0-9]*\d[a-z0-9]*", "#", s)
+
+
+def _path_matches(recorded: str, current_url: str, values: dict[str, str], *, ids_follow: bool = False) -> bool:
+    """``ids_follow``: the step's target was chosen by a task value (a product link), so numbers in the address it
+    opens (``prod.html?id=2``) belong to that value and may differ; everything else must still agree."""
+    want = _decoded(fill_in(recorded, values))
+    have = _decoded(_path_key(current_url))
+    if want == have:
+        return True
+    if ids_follow and _ids(want) == _ids(have):
+        return True
+    # the query may carry a session token or a cache buster: the path must agree, and every recorded key=value
+    wp, _, wq = want.partition("?")
+    hp, _, hq = have.partition("?")
+    if _low(wp) != _low(hp) and _mask(wp) != _mask(hp):
+        return False
+    if _low(wp) != _low(hp) and _mask(wp) == _mask(hp) and "{" not in recorded:
+        return False  # /item/4 vs /item/5 with no parameter behind it is a different page
+    want_q = {_low(kv) for kv in wq.split("&") if kv and not _TOKEN.fullmatch(kv.partition("=")[2])}
+    have_q = {_low(kv) for kv in hq.split("&") if kv}
+    if ids_follow:
+        want_q, have_q = {_ids(x) for x in want_q}, {_ids(x) for x in have_q}
+    return want_q <= have_q
+
+
+def _shown(needle: str, text: str, *, loose: bool = True) -> bool:
+    n = _low(needle)
+    if not n:
+        return False
+    t = _low(text)
+    return n in t or (loose and _mask(needle) in _mask(text))
+
+
+def _blank_secret(step: dict) -> dict:
+    out = dict(step)
+    if (out.get("target") or {}).get("type") == "password" and out.get("value") and not str(out["value"]).startswith("{"):
+        out["value"] = "(secret)"
+    return out
+
+
+# ---- traces --------------------------------------------------------------------------------------------------------
+
+@dataclass
+class Trace:
+    """What happened, step by step, so a failure can be placed: first step, middle, the very end, or a misreading."""
+
+    run_id: str = field(default_factory=lambda: secrets.token_hex(6))
+    mode: str = ""  # cold | replay | repair | fallback
+    task_hash: str = ""
+    site: str = ""
+    start_url: str = ""
+    steps: list[dict] = field(default_factory=list)
+    turns: list[dict] = field(default_factory=list)
+    planned_steps: int = 0  # how many steps the saved route has (replay), for "how far did it get"
+    failed_at: int | None = None
+    failure: str = ""  # target_missing | target_ambiguous | off_route | no_change | value_mismatch | approval | external | timeout | gave_up | model_error | answer_missing
+    sent: list[str] = field(default_factory=list)
+    outcome: str = ""
+    hide: list[str] = field(default_factory=list)  # passwords typed in this run: scrubbed from everything saved
+
+    def add(self, **row: Any) -> dict:
+        row = _blank_secret(row)
+        row.setdefault("i", len(self.steps))
+        self.steps.append(row)
+        return row
+
+    def to_dict(self) -> dict[str, Any]:
+        done = sum(1 for s in self.steps if s.get("ok"))
+        out = {
+            "run_id": self.run_id, "mode": self.mode, "task_hash": self.task_hash, "site": self.site,
+            "start_url": self.start_url, "steps": self.steps, "turns": self.turns, "planned_steps": self.planned_steps,
+            "steps_ok": done, "failed_at": self.failed_at, "failure": self.failure, "sent": self.sent[:20],
+            "outcome": self.outcome,
+        }
+        return _scrub(out, self.hide) if self.hide else out
+
+
+def _scrub(obj: Any, hide: list[str]) -> Any:
+    """A form sent by GET puts the password in the address (``?password=...``): no copy of it may reach a trace."""
+    if isinstance(obj, str):
+        for v in sorted({str(h) for h in hide if h}, key=len, reverse=True):
+            for f in {v, quote(v), quote_plus(v)}:
+                obj = re.sub(r"(?<![A-Za-z0-9])" + re.escape(f) + r"(?![A-Za-z0-9])", "(secret)", obj)
+        return obj
+    if isinstance(obj, list):
+        return [_scrub(x, hide) for x in obj]
+    if isinstance(obj, dict):
+        return {k: _scrub(v, hide) for k, v in obj.items()}
+    return obj
+
+
+def classify_failure(trace: dict[str, Any], *, graded: str = "") -> str:
+    """Where a failed run went wrong.
+
+    ``external``: the site was down, blocked us, or showed a human check. ``safety_stop``: it needed approval.
+    ``misunderstanding``: every step passed its check and the run claimed success, but the result is wrong.
+    ``first_step`` / ``late`` / ``mid``: a step failed; late means at least 70% of the route was done.
+    """
+    failure = trace.get("failure") or ""
+    if failure == "external":
+        return "external"
+    if failure == "approval":
+        return "safety_stop"
+    if trace.get("outcome") == "done" and graded == "wrong":
+        return "misunderstanding"
+    steps = trace.get("steps") or []
+    at = trace.get("failed_at")
+    if at is None:
+        at = sum(1 for s in steps if s.get("ok"))
+    total = max(trace.get("planned_steps") or 0, len(steps), 1)
+    if at <= 0:
+        return "first_step"
+    if at / total >= 0.7:
+        return "late"
+    return "mid"
+
+
+# ---- the browser side ------------------------------------------------------------------------------------------------
+
+class Tab:
+    """One action tab. Every call runs on the browser's own thread."""
+
+    def __init__(self, web: Web, url: str):
+        self.web = web
+        self.session = BrowserSession(web, url, settle=False)
+        self.sent: list[str] = []
+
+        def listen(_b):
+            def finished(request):
+                try:
+                    if request.method.upper() not in ("GET", "HEAD", "OPTIONS") and request.resource_type in ("document", "xhr", "fetch"):
+                        self.sent.append(f"{request.method} {request.url[:200]}")
+                except Exception:  # noqa: BLE001
+                    pass
+            self.session._tab.on("requestfinished", finished)
+        self.session._run(listen)
+        self.settle(most_s=6.0, quiet_ms=300)
+        try:
+            self.start_text = self.state()[1]  # what the page said before any step: it proves nothing about them
+        except Exception:  # noqa: BLE001
+            self.start_text = ""
+
+    def on(self, fn: Callable[[Any], Any]) -> Any:
+        s = self.session
+        thread = s._thread
+
+        def work(_b):
+            prev = thread._current_tab
+            thread._current_tab = s._tab
+            try:
+                return fn(s._tab)
+            finally:
+                thread._current_tab = prev
+        return s._run(work)
+
+    def observe(self) -> dict[str, Any]:
+        return self.on(lambda tab: tab.evaluate(OBSERVE_JS))
+
+    def state(self) -> tuple[str, str]:
+        url, text = self.on(lambda tab: tab.evaluate(STATE_JS))
+        return url, text
+
+    def probe(self, spec: dict) -> dict:
+        return self.on(lambda tab: tab.evaluate(PROBE_JS, spec))
+
+    def resolve(self, spec: dict) -> dict:
+        mark = secrets.token_hex(4)
+        got = self.on(lambda tab: tab.evaluate(RESOLVE_JS, [spec, mark]))
+        got["sel"] = f'[data-compass-t="{mark}"]'
+        return got
+
+    def settle(self, most_s: float = 4.0, quiet_ms: int = 250) -> None:
+        busy = getattr(self.session, "_busy", None)
+
+        def work(tab):
+            try:
+                tab.wait_for_load_state("domcontentloaded", timeout=int(most_s * 1000))
+            except Exception:  # noqa: BLE001
+                pass
+            end = time.monotonic() + most_s
+            last, since = None, time.monotonic()
+            while time.monotonic() < end:
+                try:
+                    now_sig = tab.evaluate("() => [location.href, document.body ? document.body.innerText.length : 0, "
+                                           "document.body ? document.body.getElementsByTagName('*').length : 0]")
+                except Exception:  # noqa: BLE001 - navigating
+                    now_sig = None
+                t = time.monotonic()
+                if now_sig != last:
+                    last, since = now_sig, t
+                elif busy and t - since < 2.5:
+                    pass
+                elif (t - since) * 1000 >= quiet_ms:
+                    return
+                tab.wait_for_timeout(50)
+        self.on(work)
+
+    def act(self, verb: str, sel: str, value: str = "") -> None:
+        s = self.session
+        s._web._acted = True
+        s._touched = True
+
+        def work(tab):
+            loc = tab.locator(sel).first if sel else None
+            if verb == "click":
+                loc.click(timeout=6000)
+            elif verb == "fill":
+                loc.fill(str(value), timeout=6000)
+                try:  # fill types no keys: pages that filter on keyup would not notice
+                    loc.dispatch_event("keyup", timeout=1000)
+                except Exception:  # noqa: BLE001
+                    pass
+            elif verb == "choose":
+                try:
+                    loc.select_option(label=str(value), timeout=3000)
+                except Exception:  # noqa: BLE001 - the option may be named by its value instead
+                    loc.select_option(value=str(value), timeout=3000)
+            elif verb in ("check", "uncheck"):
+                want = verb == "check"
+                try:
+                    loc.set_checked(want, timeout=2500)
+                except Exception:  # noqa: BLE001 - pages that redraw the box on change fail Playwright's own re-check
+                    if loc.count() and loc.is_checked() != want:  # gone means it was clicked and redrawn: never click twice
+                        loc.click(timeout=3000)
+            elif verb == "press":
+                if loc is not None:
+                    loc.press(str(value or "Enter"), timeout=6000)
+                else:
+                    tab.keyboard.press(str(value or "Enter"))
+            elif verb == "goto":
+                s._web._allowed(str(value))
+                tab.goto(str(value), wait_until="domcontentloaded", timeout=25000)
+            else:
+                raise PageError(f"unknown step {verb!r}")
+        self.on(work)
+        self.settle(quiet_ms=120 if verb in ("fill", "choose") else 250)
+        s._refused()  # raises NeedsApproval when the step tried to send something unapproved
+
+    def first_named(self, spec: dict, idx: Any) -> bool:
+        return bool(self.on(lambda tab: tab.evaluate(FIRST_NAMED_JS, [spec, str(idx)])))
+
+    def live_spec(self, idx: Any) -> dict | None:
+        return self.on(lambda tab: tab.evaluate(SPEC_JS, str(idx)))
+
+    def answer_el(self, answer: str) -> dict | None:
+        try:
+            return self.on(lambda tab: tab.evaluate(ANSWER_EL_JS, answer))
+        except Exception:  # noqa: BLE001
+            return None
+
+    def read_el(self, el: dict) -> str | None:
+        try:
+            return self.on(lambda tab: tab.evaluate(READ_EL_JS, [el["sel"], el.get("attr") or "text"]))
+        except Exception:  # noqa: BLE001
+            return None
+
+    def value_source(self, value: str) -> dict | None:
+        """Where the page shows ``value`` (a demo password printed next to the form), as a way to read it again.
+
+        The result names the place, never the value: a pattern around it in its line, or the element holding it.
+        """
+        if not value:
+            return None
+        _, text = self.state()
+        spec = _answer_spec(value, value, text, {})
+        if spec.get("kind") == "pattern" and _low(value) not in (_low(spec["pre"]) + _low(spec["post"])):
+            return {"kind": "pattern", "pre": spec["pre"], "post": spec["post"]}
+        el = self.answer_el(value)
+        return {"el": el} if el else None
+
+    def read_source(self, src: dict) -> str | None:
+        if src.get("el"):
+            return self.read_el(src["el"])
+        _, text = self.state()
+        got, _ = read_answer({"kind": "pattern", "pre": src.get("pre", ""), "post": src.get("post", "")}, text, {})
+        return got
+
+    def value_of(self, sel: str) -> list[str] | None:
+        return self.on(lambda tab: tab.evaluate(VALUE_JS, sel))
+
+    def wait_until(self, pred: Callable[[str, str], bool], most_s: float, quiet_s: float = 0.0) -> bool:
+        """Poll until ``pred`` holds. With ``quiet_s``, give up early once the page has not changed for that long."""
+        end = time.monotonic() + most_s
+        last, since = None, time.monotonic()
+        busy = getattr(self.session, "_busy", None)
+        while True:
+            try:
+                url, text = self.state()
+            except Exception:  # noqa: BLE001 - mid-navigation
+                url, text = "", ""
+            if url and pred(url, text):
+                return True
+            now = time.monotonic()
+            if (url, len(text)) != last:
+                last, since = (url, len(text)), now
+            elif quiet_s and url and not busy and now - since >= quiet_s:
+                return False
+            if now > end:
+                return False
+            self.on(lambda tab: tab.wait_for_timeout(100))
+
+    def close(self) -> None:
+        try:
+            self.session.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def render_observation(obs: dict[str, Any], *, max_text: int = TEXT_CHARS) -> str:
+    out = [f"URL: {obs.get('url', '')}", f"TITLE: {obs.get('title', '')}", "ELEMENTS (use the number in `el`):"]
+    for e in obs.get("els") or []:
+        bits = [f"[{e['i']}] {e['role']}", json.dumps(e.get("name") or "")]
+        if e.get("type") and e["type"] not in ("text", "submit", "button"):
+            bits.append(f"type={e['type']}")
+        if e.get("near") and _low(e["near"]) != _low(e.get("name")):
+            bits.append(f"near {json.dumps(e['near'])}")
+        if "value" in e and e["value"] != "":
+            bits.append(f"value={json.dumps(e['value'])}")
+        if "checked" in e:
+            bits.append("checked" if e["checked"] else "unchecked")
+        if e.get("options"):
+            bits.append("options=" + json.dumps(e["options"][:12]))
+        if e.get("href"):
+            bits.append(f"href={e['href']}")
+        if e.get("disabled"):
+            bits.append("disabled")
+        out.append(" ".join(bits))
+    text = obs.get("text") or ""
+    out.append("PAGE TEXT:")
+    out.append(text[:max_text] + ("\n…(more text below)" if len(text) > max_text or obs.get("full", 0) > len(text) else ""))
+    return "\n".join(out)
+
+
+# ---- recording and checking one step ---------------------------------------------------------------------------------
+
+def _after_marks(before_text: str, after_text: str) -> list[str]:
+    """Up to three short lines the step made appear: the evidence that it did something."""
+    old = {_low(x) for x in _lines(before_text)}
+    fresh = [x for x in _lines(after_text) if _low(x) not in old and 2 < len(x) <= 80]
+    fresh.sort(key=_mark_rank)
+    return fresh[:3]
+
+
+def _gone_marks(before_text: str, after_text: str) -> list[str]:
+    now = {_low(x) for x in _lines(after_text)}
+    gone = [x for x in _lines(before_text) if _low(x) not in now and 2 < len(x) <= 80]
+    gone.sort(key=_mark_rank)
+    return gone[:3]
+
+
+def _mark_rank(line: str) -> tuple:
+    """Lines without numbers vary less; a message ("Your password is invalid!") says more than one word ("Selenium")."""
+    return (bool(re.search(r"\d", line)), len(line) < 12, abs(len(line) - 35))
+
+
+def observed_change(before_url: str, before_text: str, after_url: str, after_text: str) -> dict[str, Any]:
+    """What a step visibly did: a new address, else lines that appeared, else lines that went."""
+    if _path_key(after_url) != _path_key(before_url):
+        return {"url": _path_key(after_url)}
+    appear = _after_marks(before_text, after_text)
+    if appear:
+        return {"appear": appear}
+    gone = _gone_marks(before_text, after_text)
+    return {"gone": gone} if gone else {}
+
+
+def check_after(step: dict, url: str, text: str, values: dict[str, str], ids_follow: bool = False,
+                before_text: str | None = None) -> bool:
+    """Did the step do what it did when recorded? With ``before_text``, a line only counts as having appeared if the
+    page did not already show it before the step (a product name in the listing proves nothing about the cart)."""
+    after = step.get("after") or {}
+    if after.get("url"):
+        named_by_task = "{" in str((step.get("target") or {}).get("name") or "")
+        return _path_matches(after["url"], url, values, ids_follow=ids_follow or named_by_task)
+    appear = [fill_in(x, values) for x in after.get("appear") or []]
+    gone = [fill_in(x, values) for x in after.get("gone") or []]
+    old = {_low(x) for x in _lines(before_text)} if before_text is not None else set()
+    if appear and before_text is not None and "{" in str((step.get("target") or {}).get("name") or "") and not any(
+            "{" in x for x in after.get("appear") or []):
+        # the task chose the element (the "Dog" button, learned on "Cat"): what it shows may differ, but it must show
+        # something new (the answer is then read where the learned one was)
+        return any(_low(line) not in old for line in _lines(text))
+    if appear:
+        return any(_shown(x, line) and _low(line) not in old for x in appear for line in _lines(text))
+    if gone:
+        lines = {_low(x) for x in _lines(text)}
+        return any(_low(x) not in lines and (before_text is None or _low(x) in old) for x in gone)
+    return True
+
+
+def acting_params(skill: dict) -> set[str]:
+    """The parameters that change what the route does: typed, chosen, named as a target, or part of an address.
+
+    A parameter that only shows up in what the page says afterwards does not steer anything, so a route with one
+    replays only the task it was learned on (an exact repeat), never one with another value.
+    """
+    used: set[str] = set()
+    rx = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})(?::slug)?\}")
+    for st in skill.get("steps") or []:
+        t = st.get("target") or {}
+        for field_ in (st.get("value"), t.get("name"), t.get("near"), *(t.get("cands") or []), st.get("before"),
+                       (st.get("after") or {}).get("url")):
+            used.update(rx.findall(str(field_ or "")))
+    used.update(rx.findall(str(skill.get("start_url") or "")))
+    return used
+
+
+def same_step(a: dict, b: dict) -> bool:
+    """The same action on the same element from the same page (what came of it may differ)."""
+    ta, tb = a.get("target") or {}, b.get("target") or {}
+    return (a.get("verb") == b.get("verb") and a.get("value") == b.get("value") and a.get("before") == b.get("before")
+            and ta.get("role") == tb.get("role") and ta.get("name") == tb.get("name") and ta.get("near") == tb.get("near"))
+
+
+def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
+             branches: list[dict] | None = None, ids_follow: bool = False) -> tuple[bool, str, dict]:
+    """Do one saved step. With ``check`` the page must be where the step was recorded and must change as recorded.
+
+    ``branches``: the same step as saved in other routes, with other outcomes (a wrong password lands somewhere else
+    than a right one). When the page shows one of those outcomes instead, ``info["branch"]`` says which.
+    """
+    verb = step["verb"]
+    info: dict[str, Any] = {}
+    if check and step.get("before"):
+        ok = tab.wait_until(lambda u, _t: _path_matches(step["before"], u, values, ids_follow=ids_follow), STEP_PRE_WAIT_S)
+        if not ok:
+            return False, "off_route", info
+    sel = ""
+    if step.get("target"):
+        spec = fill_in(step["target"], values)
+        got: dict = {}
+        end = time.monotonic() + 4.0
+        while True:
+            got = tab.resolve(spec)
+            if got.get("ok") or time.monotonic() > end:
+                break
+            tab.on(lambda t: t.wait_for_timeout(150))
+        info["how"] = got.get("how")
+        if not got.get("ok"):
+            return False, ("target_ambiguous" if got.get("n", 0) > 1 else "target_missing"), info
+        sel = got["sel"]
+    value = fill_in(step.get("value") or "", values)
+    if step.get("value_from_page"):
+        value = tab.read_source(step["value_from_page"]) or ""
+        if not value:
+            return False, "value_missing", info
+    before_url, before_text = tab.state() if check and step.get("after") else ("", "")
+    tab.act(verb, sel, value)
+    if not check:
+        return True, "", info
+    if verb == "fill":
+        got_v = tab.value_of(sel)
+        if got_v is not None and _low(got_v[0]) != _low(value):
+            return False, "value_mismatch", info
+    elif verb == "choose":
+        got_v = tab.value_of(sel)
+        if got_v is not None and _low(value) not in (_low(got_v[0]), _low(got_v[1])):
+            return False, "value_mismatch", info
+    elif verb in ("check", "uncheck"):
+        got_v = tab.value_of(sel)
+        if got_v is not None and got_v[0] != ("true" if verb == "check" else "false"):
+            return False, "value_mismatch", info
+        if got_v is None and step.get("after"):  # redrawn: the recorded change must show instead
+            if not tab.wait_until(lambda u, t: check_after(step, u, t, values, ids_follow, before_text), STEP_POST_WAIT_S,
+                                  quiet_s=2.0):
+                info["observed_after"] = observed_change(before_url, before_text, *tab.state())
+                return False, "no_change", info
+    elif step.get("after"):
+        alts = [b for b in branches or [] if b.get("after")]
+        hit: list[int] = []
+
+        def landed(u: str, t: str) -> bool:
+            if check_after(step, u, t, values, ids_follow, before_text):
+                hit.append(-1)
+                return True
+            for j, b in enumerate(alts):
+                if check_after(b, u, t, values, ids_follow, before_text):
+                    hit.append(j)
+                    return True
+            return False
+        if not tab.wait_until(landed, STEP_POST_WAIT_S, quiet_s=2.0):
+            info["observed_after"] = observed_change(before_url, before_text, *tab.state())
+            return False, "no_change", info
+        if hit and hit[-1] >= 0:
+            info["branch"] = (branches or []).index(alts[hit[-1]])
+    return True, "", info
+
+
+# ---- what a saved route looks like -------------------------------------------------------------------------------------
+
+def _ctx_rx(text: str) -> str:
+    """Literal context, except that runs of digits may differ (a count, a date) and spaces may vary."""
+    out = []
+    for part in re.split(r"(\d+)", squash(text)):
+        out.append(r"\d+" if part.isdigit() else r"\s*".join(re.escape(w) for w in part.split(" ")) if part.strip() else r"\s*")
+    return "".join(out)
+
+
+def make_answer_spec(answer: str, evidence: str, final_text: str, params: dict[str, str],
+                     start_text: str = "", el: dict | None = None) -> dict[str, Any]:
+    spec = _answer_spec(answer, evidence, final_text, params, start_text)
+    if el and el.get("sel"):
+        spec["el"] = {"sel": el["sel"], "attr": el.get("attr") or "text"}
+    return spec
+
+
+def _answer_spec(answer: str, evidence: str, final_text: str, params: dict[str, str],
+                 start_text: str = "") -> dict[str, Any]:
+    """How a replay reads the answer back.
+
+    The proving line is kept whole: a replay must find a line of the same shape, never just the words somewhere
+    inside a longer line (pages quote their own messages in instructions). ``fresh``: the line was not on the start
+    page, so finding it there again on a replay proves nothing.
+    """
+    answer, evidence = squash(answer), squash(evidence)
+    line = next((x for x in _lines(final_text) if _low(evidence) and _low(evidence) == _low(x)), "") or \
+        next((x for x in _lines(final_text) if _low(evidence) and _low(evidence) in _low(x)), evidence)
+    fresh = _low(line) not in {_low(x) for x in _lines(start_text)}
+    if answer and _low(answer) in _low(line) and _low(answer) != _low(line):
+        i = _low(line).index(_low(answer))
+        pre, post = line[:i], line[i + len(answer):]
+        if len(squash(pre)) + len(squash(post)) >= 3:
+            return {"kind": "pattern", "pre": templatize(pre, params), "post": templatize(post, params),
+                    "answer": templatize(answer, params), "fresh": fresh}
+    return {"kind": "literal", "line": templatize(line, params), "answer": templatize(answer or line, params), "fresh": fresh}
+
+
+def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_text: str = "") -> tuple[str | None, str]:
+    if not spec:
+        return None, ""
+    old = {_low(x) for x in _lines(start_text)} if spec.get("fresh") else set()
+    lines = [x for x in _lines(text) if _low(x) not in old]
+    if spec.get("kind") == "pattern":
+        pre, post = fill_in(spec["pre"], values), fill_in(spec["post"], values)
+        rx = re.compile("^" + _ctx_rx(pre) + r"\s*(.+?)\s*" + _ctx_rx(post) + "$", re.I)
+        for line in lines:
+            m = rx.match(line)
+            if m and m.group(1).strip():
+                return m.group(1).strip(), line
+        return None, ""
+    want = _low(fill_in(spec.get("line") or "", values))
+    for line in lines:
+        if want and _low(line) == want:
+            return fill_in(spec.get("answer") or line, values), line
+    return None, ""
+
+
+def route_skill(*, site: str, start_url: str, task: str, params: dict[str, str], steps: list[dict],
+                answer_spec: dict[str, Any], secret_params: set[str]) -> dict[str, Any]:
+    summary = templatize(squash(task), params)
+    body = json.dumps([site, summary, steps], sort_keys=True)
+    return {
+        "skill_id": "act_" + hashlib.sha256(body.encode()).hexdigest()[:16],
+        "site": site,
+        "start_url": templatize(start_url, params, url=True),
+        "summary": summary,
+        "params": sorted(params),
+        "secret_params": sorted(secret_params),
+        "steps": steps,
+        "answer": answer_spec,
+    }
+
+
+def template_regex(summary: str) -> re.Pattern | None:
+    """A saved task with its parameters as gaps, so a same-shaped task maps to it with no model call."""
+    parts = re.split(r"(\{[A-Za-z_][A-Za-z0-9_]{0,39}\})", summary)
+    if len(parts) < 3:
+        return None
+    rx = ""
+    seen: set[str] = set()
+    for p in parts:
+        m = re.fullmatch(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})\}", p)
+        if m:
+            name = m.group(1)
+            rx += f"(?P={name})" if name in seen else f"(?P<{name}>.+?)"
+            seen.add(name)
+        else:
+            rx += re.escape(re.sub(r"\s+", " ", p).casefold())  # keep the spaces at its edges
+    try:
+        return re.compile("^" + rx + "$")
+    except re.error:
+        return None
+
+
+def site_of(url: str) -> str:
+    host = urlsplit(url or "").hostname or ""
+    port = urlsplit(url or "").port
+    base = registrable(host) or host
+    return f"{base}:{port}" if host in ("localhost", "127.0.0.1") and port else base
+
+
+def spans_for(task: str, params: dict[str, str]) -> dict[str, list[int]] | None:
+    """Where each parameter sits in the task, so an exact repeat gets its values from the task, not from storage."""
+    out = {}
+    for name, value in params.items():
+        i = task.find(str(value))
+        if i < 0:
+            return None
+        out[name] = [i, i + len(str(value))]
+    return out
+
+
+def challenge_on(text: str) -> bool:
+    return bool(_CHALLENGE.search((text or "")[:3000]))
+
+
+def is_external(exc: BaseException) -> bool:
+    msg = str(exc).lower()
+    return any(k in msg for k in ("does not resolve", "err_name_not_resolved", "err_connection", "net::", "timeout 25000ms",
+                                   "status 5", "is not a public address"))
+
+
+__all__ = [
+    "ACT_VERBS", "NeedsApproval", "Tab", "Trace", "acting_params", "check_after", "classify_failure", "fill_in", "make_answer_spec",
+    "read_answer", "render_observation", "route_skill", "run_step", "site_of", "spans_for", "template_regex", "templatize",
+]

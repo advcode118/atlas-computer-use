@@ -1,0 +1,9 @@
+all          n= 16 right= 14 wrong= 2 unsure= 0 mean=  4.49s med=  3.19s p90=  8.21s $0.0450 calls=10
+first visit  n=  4 right=  4 wrong= 0 unsure= 0 mean=  7.97s med=  8.23s p90=  8.94s $0.0307 calls=6
+repeats      n= 12 right= 10 wrong= 2 unsure= 0 mean=  3.32s med=  2.82s p90=  5.75s $0.0143 calls=4
+exact        n=  4 right=  4 wrong= 0 unsure= 0 mean=  2.10s med=  2.03s p90=  2.76s $0.0000 calls=0
+same shape   n=  8 right=  6 wrong= 2 unsure= 0 mean=  3.93s med=  3.03s p90=  6.16s $0.0143 calls=4
+reworded     n=0
+failure classes: misunderstanding=2
+  w2_react_cart_subtotal_03 wrong action_template_replay class=misunderstanding failure= at=None '$ 13.25' | want 25.90 | 
+  w2_react_cart_subtotal_04 wrong action_template_replay class=misunderstanding failure= at=None '$ 13.25' | want 9.00 | 

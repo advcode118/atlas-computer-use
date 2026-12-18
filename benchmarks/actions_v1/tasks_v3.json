@@ -1,0 +1,133 @@
+{
+ "version": "actions_v3",
+ "blind": [
+  {
+   "id": "w1_greenkart_cart_01",
+   "family": "w1_greenkart_cart",
+   "start_url": "https://rahulshettyacademy.com/seleniumPractise/",
+   "task": "On https://rahulshettyacademy.com/seleniumPractise/ add Brocolli to the cart and tell me the price shown in the cart summary at the top",
+   "expected": "120",
+   "role": "learn"
+  },
+  {
+   "id": "w1_greenkart_cart_02",
+   "family": "w1_greenkart_cart",
+   "start_url": "https://rahulshettyacademy.com/seleniumPractise/",
+   "task": "On https://rahulshettyacademy.com/seleniumPractise/ add Brocolli to the cart and tell me the price shown in the cart summary at the top",
+   "expected": "120",
+   "role": "exact"
+  },
+  {
+   "id": "w1_greenkart_cart_03",
+   "family": "w1_greenkart_cart",
+   "start_url": "https://rahulshettyacademy.com/seleniumPractise/",
+   "task": "On https://rahulshettyacademy.com/seleniumPractise/ add Carrot to the cart and tell me the price shown in the cart summary at the top",
+   "expected": "56",
+   "role": "sibling"
+  },
+  {
+   "id": "w1_greenkart_cart_04",
+   "family": "w1_greenkart_cart",
+   "start_url": "https://rahulshettyacademy.com/seleniumPractise/",
+   "task": "On https://rahulshettyacademy.com/seleniumPractise/ add Mushroom to the cart and tell me the price shown in the cart summary at the top",
+   "expected": "75",
+   "role": "sibling"
+  },
+  {
+   "id": "w2_react_cart_subtotal_01",
+   "family": "w2_react_cart_subtotal",
+   "start_url": "https://react-shopping-cart-67954.firebaseapp.com/",
+   "task": "On https://react-shopping-cart-67954.firebaseapp.com/ add the Basic Cactus White T-shirt to the cart and tell me the cart subtotal",
+   "expected": "13.25",
+   "role": "learn"
+  },
+  {
+   "id": "w2_react_cart_subtotal_02",
+   "family": "w2_react_cart_subtotal",
+   "start_url": "https://react-shopping-cart-67954.firebaseapp.com/",
+   "task": "On https://react-shopping-cart-67954.firebaseapp.com/ add the Basic Cactus White T-shirt to the cart and tell me the cart subtotal",
+   "expected": "13.25",
+   "role": "exact"
+  },
+  {
+   "id": "w2_react_cart_subtotal_03",
+   "family": "w2_react_cart_subtotal",
+   "start_url": "https://react-shopping-cart-67954.firebaseapp.com/",
+   "task": "On https://react-shopping-cart-67954.firebaseapp.com/ add the Skater Black Sweatshirt to the cart and tell me the cart subtotal",
+   "expected": "25.90",
+   "role": "sibling"
+  },
+  {
+   "id": "w2_react_cart_subtotal_04",
+   "family": "w2_react_cart_subtotal",
+   "start_url": "https://react-shopping-cart-67954.firebaseapp.com/",
+   "task": "On https://react-shopping-cart-67954.firebaseapp.com/ add the Blue T-Shirt to the cart and tell me the cart subtotal",
+   "expected": "9.00",
+   "role": "sibling"
+  },
+  {
+   "id": "w3_boni_web_form_01",
+   "family": "w3_boni_web_form",
+   "start_url": "https://bonigarcia.dev/selenium-webdriver-java/web-form.html",
+   "task": "On https://bonigarcia.dev/selenium-webdriver-java/web-form.html type Hello into the Text input, choose Two in the dropdown select, submit the form and tell me the message on the page you land on",
+   "expected": "Received!",
+   "role": "learn"
+  },
+  {
+   "id": "w3_boni_web_form_02",
+   "family": "w3_boni_web_form",
+   "start_url": "https://bonigarcia.dev/selenium-webdriver-java/web-form.html",
+   "task": "On https://bonigarcia.dev/selenium-webdriver-java/web-form.html type Hello into the Text input, choose Two in the dropdown select, submit the form and tell me the message on the page you land on",
+   "expected": "Received!",
+   "role": "exact"
+  },
+  {
+   "id": "w3_boni_web_form_03",
+   "family": "w3_boni_web_form",
+   "start_url": "https://bonigarcia.dev/selenium-webdriver-java/web-form.html",
+   "task": "On https://bonigarcia.dev/selenium-webdriver-java/web-form.html type Good morning into the Text input, choose Three in the dropdown select, submit the form and tell me the message on the page you land on",
+   "expected": "Received!",
+   "role": "sibling"
+  },
+  {
+   "id": "w3_boni_web_form_04",
+   "family": "w3_boni_web_form",
+   "start_url": "https://bonigarcia.dev/selenium-webdriver-java/web-form.html",
+   "task": "On https://bonigarcia.dev/selenium-webdriver-java/web-form.html type Last one into the Text input, choose One in the dropdown select, submit the form and tell me the message on the page you land on",
+   "expected": "Received!",
+   "role": "sibling"
+  },
+  {
+   "id": "w4_greenkart_two_items_01",
+   "family": "w4_greenkart_two_items",
+   "start_url": "https://rahulshettyacademy.com/seleniumPractise/",
+   "task": "On https://rahulshettyacademy.com/seleniumPractise/ add Cucumber and Tomato to the cart and tell me the number of items shown in the cart summary at the top",
+   "expected": "2",
+   "role": "learn"
+  },
+  {
+   "id": "w4_greenkart_two_items_02",
+   "family": "w4_greenkart_two_items",
+   "start_url": "https://rahulshettyacademy.com/seleniumPractise/",
+   "task": "On https://rahulshettyacademy.com/seleniumPractise/ add Cucumber and Tomato to the cart and tell me the number of items shown in the cart summary at the top",
+   "expected": "2",
+   "role": "exact"
+  },
+  {
+   "id": "w4_greenkart_two_items_03",
+   "family": "w4_greenkart_two_items",
+   "start_url": "https://rahulshettyacademy.com/seleniumPractise/",
+   "task": "On https://rahulshettyacademy.com/seleniumPractise/ add Beans and Potato to the cart and tell me the price shown in the cart summary at the top",
+   "expected": "104",
+   "role": "sibling"
+  },
+  {
+   "id": "w4_greenkart_two_items_04",
+   "family": "w4_greenkart_two_items",
+   "start_url": "https://rahulshettyacademy.com/seleniumPractise/",
+   "task": "On https://rahulshettyacademy.com/seleniumPractise/ add Apple and Banana to the cart and tell me the price shown in the cart summary at the top",
+   "expected": "117",
+   "role": "sibling"
+  }
+ ]
+}

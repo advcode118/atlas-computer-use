@@ -1,0 +1,475 @@
+"""Offline tests for Compass browser actions: first visit, model-free replay, step checks, repair, safety, traces.
+
+A scripted stand-in plays the model: it reads the numbered elements Compass shows it and answers in the same JSON.
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from benchmarks.actions_v1.fixture import ShopFixture
+from compass.actions import (
+    _path_matches,
+    acting_params,
+    check_after,
+    classify_failure,
+    make_answer_spec,
+    read_answer,
+    route_skill,
+    template_regex,
+    Trace,
+    templatize,
+    value_in,
+)
+from compass.act_runner import _param_for
+from compass.engine import Compass
+
+_EL = re.compile(r'^\[(\d+)\] (\S+) ("(?:[^"\\]|\\.)*")(.*)$')
+
+
+def _els(msg: str) -> list[dict]:
+    out = []
+    for line in msg.split("\n"):
+        m = _EL.match(line)
+        if m:
+            near = re.search(r'near ("(?:[^"\\]|\\.)*")', m.group(4))
+            out.append({"i": int(m.group(1)), "role": m.group(2), "name": json.loads(m.group(3)),
+                        "near": json.loads(near.group(1)) if near else ""})
+    return out
+
+
+class Actor:
+    """Plays the model from a list of turns. A step names its element as (role, name[, near])."""
+
+    def __init__(self, turns: list[dict]):
+        self.turns = list(turns)
+        self.calls = 0
+        self.seen: list[str] = []
+
+    def __call__(self, **kw: Any) -> dict[str, Any]:
+        self.calls += 1
+        msg = kw["messages"][-1]["content"]
+        self.seen.append(msg)
+        if kw.get("tag") == "act_route":
+            return {"json": {"skill_id": "", "params": []}, "text": "", "usd": 0.0, "attempts": 1}
+        turn = self.turns.pop(0)
+        els = _els(msg)
+        steps = []
+        for verb, who, value in turn.get("steps", []):
+            idx = -1
+            if who:
+                role, name, *near = who
+                hits = [e for e in els if e["role"] == role and e["name"].lower() == name.lower()
+                        and (not near or e["near"].lower() == near[0].lower())]
+                assert hits, f"no {who} in:\n{msg}"
+                idx = hits[0]["i"]
+            steps.append({"verb": verb, "el": idx, "value": value})
+        data = {"note": "", "steps": steps, "done": bool(turn.get("done")), "answer": turn.get("answer", ""),
+                "evidence": turn.get("evidence", ""), "expect": turn.get("expect", ""), "impossible": turn.get("impossible", ""),
+                "params": [{"name": k, "value": v} for k, v in turn.get("params", {}).items()]}
+        return {"json": data, "text": json.dumps(data), "usd": 0.001, "attempts": 1}
+
+
+@pytest.fixture
+def shop():
+    fx = ShopFixture()
+    yield fx
+    fx.close()
+
+
+def _eng(tmp_path: Path, actor: Actor) -> Compass:
+    return Compass(db_path=tmp_path / "c.sqlite", complete=actor)
+
+
+def _login_turns(user: str, pw: str) -> list[dict]:
+    return [{"steps": [("fill", ("textbox", "User name"), user), ("fill", ("textbox", "Password"), pw),
+                       ("click", ("button", "Sign in"), "")],
+             "expect": f"Welcome back, {user}!", "answer": f"Welcome back, {user}!",
+             "params": {"username": user, "password": pw}}]
+
+
+def test_cold_learns_then_exact_and_same_shape_repeats_need_no_model(tmp_path, shop):
+    task = f"Sign in to {shop.url}/login as alice with password orchid-42 and tell me the welcome message"
+    actor = Actor(_login_turns("alice", "orchid-42"))
+    eng = _eng(tmp_path, actor)
+    r1 = eng.act(task, f"{shop.url}/login", commit_approved=True, fallback=False)
+    assert r1.ok and r1.answer == "Welcome back, alice!" and r1.source == "action_cold" and r1.learned
+    assert actor.calls == 1  # `expect` proved it without a second look
+
+    r2 = eng.act(task, f"{shop.url}/login", commit_approved=True, fallback=False)
+    assert r2.ok and r2.source == "action_exact_replay" and r2.model_calls == 0 and r2.answer == "Welcome back, alice!"
+    assert all(s["check"] == "passed" for s in r2.metadata["trace"]["steps"])
+
+    task_bob = f"Sign in to {shop.url}/login as bob with password maple-17 and tell me the welcome message"
+    r3 = eng.act(task_bob, f"{shop.url}/login", commit_approved=True, fallback=False)
+    assert r3.ok and r3.source == "action_template_replay" and r3.model_calls == 0 and r3.answer == "Welcome back, bob!"
+    assert actor.calls == 1
+    logins = [w for w in shop.writes if w["path"] == "/login"]
+    assert len(logins) == 3  # one per run: nothing was sent twice
+
+    eng.close()
+    raw = (tmp_path / "c.sqlite").read_bytes()
+    assert b"orchid-42" not in raw and b"maple-17" not in raw  # passwords are never stored
+    assert "orchid-42" not in json.dumps(r1.metadata["trace"]) and "maple-17" not in json.dumps(r3.metadata["trace"])
+
+
+def test_sends_are_refused_without_approval(tmp_path, shop):
+    actor = Actor(_login_turns("alice", "orchid-42"))
+    eng = _eng(tmp_path, actor)
+    r = eng.act(f"Sign in to {shop.url}/login as alice with password orchid-42", f"{shop.url}/login", fallback=False)
+    assert r.status == "approval_required" and not r.ok
+    assert not shop.writes
+    assert classify_failure(r.metadata["trace"]) == "safety_stop"
+    eng.close()
+
+
+def test_changed_page_fails_its_check_and_repair_saves_the_new_route(tmp_path, shop):
+    task = f"Add the Steel Bottle to the cart at {shop.url}/shop and tell me the cart total"
+    cold = [{"steps": [("click", ("button", "Add to cart", "Steel Bottle"), "")], "expect": "Cart total: $18.50",
+             "answer": "$18.50", "params": {"item": "Steel Bottle"}}]
+    actor = Actor(cold)
+    eng = _eng(tmp_path, actor)
+    r1 = eng.act(task, f"{shop.url}/shop", commit_approved=True, fallback=False)
+    assert r1.ok and r1.answer == "$18.50"
+
+    other = f"Add the Camp Mug to the cart at {shop.url}/shop and tell me the cart total"
+    r2 = eng.act(other, f"{shop.url}/shop", commit_approved=True, fallback=False)
+    assert r2.ok and r2.answer == "$9.75" and r2.model_calls == 0
+
+    shop.variant = 1  # the button is now "Add to basket" and the list is reversed
+    actor.turns = [{"steps": [("click", ("button", "Add to basket", "Wool Socks"), "")], "expect": "Cart total: $12.00",
+                    "answer": "$12.00", "params": {"item": "Wool Socks"}}]
+    r3 = eng.act(f"Add the Wool Socks to the cart at {shop.url}/shop and tell me the cart total", f"{shop.url}/shop",
+                 commit_approved=True, fallback=False)
+    t = r3.metadata["trace"]
+    assert r3.ok and r3.answer == "$12.00" and r3.source == "action_repair"
+    assert t["steps"][0]["check"] == "target_missing" and t["failed_at"] == 0
+    assert "failed its check" in actor.seen[-1]
+    adds = [w for w in shop.writes if w["path"] == "/cart/add"]
+    assert len(adds) == 3  # the failed check stopped before clicking anything
+
+    r4 = eng.act(f"Add the Head Torch to the cart at {shop.url}/shop and tell me the cart total", f"{shop.url}/shop",
+                 commit_approved=True, fallback=False)
+    assert r4.ok and r4.answer == "$27.25" and r4.model_calls == 0  # the repaired route replays
+    eng.close()
+
+
+def test_client_side_steps_replay_and_read_a_changed_count(tmp_path, shop):
+    task = f"On {shop.url}/todo add the todos milk, eggs and bread, tick off eggs, and tell me how many items are left"
+    cold = [
+        {"steps": [("fill", ("textbox", "New todo"), "milk"), ("press", ("textbox", "New todo"), "Enter"),
+                   ("fill", ("textbox", "New todo"), "eggs"), ("press", ("textbox", "New todo"), "Enter"),
+                   ("fill", ("textbox", "New todo"), "bread"), ("press", ("textbox", "New todo"), "Enter")]},
+        {"steps": [("check", ("checkbox", "Toggle eggs"), "")], "expect": "2 items left", "answer": "2",
+         "params": {"first": "milk", "second": "eggs", "third": "bread"}},
+    ]
+    actor = Actor(cold)
+    eng = _eng(tmp_path, actor)
+    r1 = eng.act(task, f"{shop.url}/todo", fallback=False)
+    assert r1.ok and r1.answer == "2", r1.reason
+    r2 = eng.act(task, f"{shop.url}/todo", fallback=False)
+    assert r2.ok and r2.answer == "2" and r2.model_calls == 0
+    assert not shop.writes
+    eng.close()
+
+
+def test_done_needs_a_line_that_is_really_on_the_page(tmp_path, shop):
+    turns = [{"done": True, "answer": "$5.00", "evidence": "Cart total: $5.00"},
+             {"done": True, "answer": "$0.00", "evidence": "Cart total: $0.00"}]
+    actor = Actor(turns)
+    eng = _eng(tmp_path, actor)
+    r = eng.act(f"Open the cart at {shop.url}/cart and tell me the cart total", f"{shop.url}/cart", commit_approved=True,
+               fallback=False)
+    assert r.ok and r.answer == "$0.00"
+    assert "NOT DONE YET" in actor.seen[1]
+    eng.close()
+
+
+def test_checks_tolerate_what_varies_and_catch_what_does_not():
+    assert _path_matches("/item/{id}", "http://x/item/7", {"id": "7"})
+    assert not _path_matches("/item/4", "http://x/item/5", {})
+    assert _path_matches("/search?q={q}", "http://x/search?q=socks&page=1", {"q": "socks"})
+    assert not _path_matches("/search?q={q}", "http://x/search?q=hats", {"q": "socks"})
+    step = {"after": {"appear": ["Items in cart: 1", "Removed from cart"]}}
+    assert check_after(step, "http://x/cart", "Items in cart: 3", {})  # numbers inside a line may differ
+    assert not check_after(step, "http://x/cart", "Your cart is empty", {})
+    assert check_after({"after": {"gone": ["Loading"]}}, "http://x/", "Done", {})
+
+
+def test_answer_patterns_and_templates():
+    spec = make_answer_spec("$18.50", "Cart total: $18.50", "Items in cart: 1\nCart total: $18.50", {})
+    assert spec["kind"] == "pattern"
+    assert read_answer(spec, "Items in cart: 2\nCart total: $30.50", {})[0] == "$30.50"
+    lit = make_answer_spec("Welcome back, alice!", "Welcome back, alice!", "Welcome back, alice!", {"username": "alice"})
+    assert lit["kind"] == "literal" and lit["line"] == "Welcome back, {username}!"
+    assert read_answer(lit, "Welcome back, bob!", {"username": "bob"})[0] == "Welcome back, bob!"
+    assert read_answer(lit, "Welcome back, eve!", {"username": "bob"})[0] is None
+    assert templatize("Add Steel Bottle", {"item": "Steel Bottle"}) == "Add {item}"
+    rx = template_regex("add the {item} to the cart")
+    assert rx.match("add the camp mug to the cart").group("item") == "camp mug"
+
+
+def test_failure_classes():
+    assert classify_failure({"failure": "external"}) == "external"
+    assert classify_failure({"failure": "target_missing", "failed_at": 0, "steps": [{}], "planned_steps": 5}) == "first_step"
+    assert classify_failure({"failure": "no_change", "failed_at": 4, "planned_steps": 5, "steps": []}) == "late"
+    assert classify_failure({"failure": "no_change", "failed_at": 2, "planned_steps": 6, "steps": []}) == "mid"
+    assert classify_failure({"outcome": "done", "steps": [{"ok": True}]}, graded="wrong") == "misunderstanding"
+
+
+def test_a_different_outcome_becomes_a_branch_and_both_replay_without_the_model(tmp_path, shop):
+    url = f"{shop.url}/login"
+    tmpl = f"Sign in to {url} as {{u}} with password {{p}} and tell me what the page says"
+    actor = Actor([{"steps": [("fill", ("textbox", "User name"), "alice"), ("fill", ("textbox", "Password"), "orchid-42"),
+                              ("click", ("button", "Sign in"), "")],
+                    "expect": "Welcome back, alice!", "answer": "Welcome back, alice!",
+                    "params": {"username": "alice", "password": "orchid-42"}}])
+    eng = _eng(tmp_path, actor)
+    assert eng.act(tmpl.format(u="alice", p="orchid-42"), url, commit_approved=True, fallback=False).ok
+
+    # a wrong password: the same three steps, but the page lands elsewhere; the check sees it and the model finishes
+    actor.turns = [{"done": True, "answer": "Invalid user name or password.", "evidence": "Invalid user name or password.",
+                    "params": {"username": "alice", "password": "nope-1"}}]
+    r2 = eng.act(tmpl.format(u="alice", p="nope-1"), url, commit_approved=True, fallback=False)
+    assert r2.ok and r2.source == "action_repair" and r2.metadata["trace"]["steps"][2]["check"] == "no_change"
+    calls = actor.calls
+
+    r3 = eng.act(tmpl.format(u="bob", p="wrong-2"), url, commit_approved=True, fallback=False)
+    assert r3.ok and r3.answer == "Invalid user name or password." and r3.model_calls == 0
+    r4 = eng.act(tmpl.format(u="bob", p="maple-17"), url, commit_approved=True, fallback=False)
+    assert r4.ok and r4.answer == "Welcome back, bob!" and r4.model_calls == 0
+    assert actor.calls == calls
+    eng.close()
+
+
+def test_a_message_quoted_in_the_page_instructions_is_not_an_answer():
+    # a practice page prints "Verify error message text is Your username is invalid!" as an instruction
+    start = "Test login\nVerify error message text is Your username is invalid!\nVerify error message text is Your password is invalid!"
+    spec = make_answer_spec("Your username is invalid!", "Your username is invalid!", start + "\nYour username is invalid!", {},
+                            start_text=start)
+    assert read_answer(spec, start + "\nYour password is invalid!", {}, start_text=start)[0] is None
+    assert read_answer(spec, start + "\nYour username is invalid!", {}, start_text=start)[0] == "Your username is invalid!"
+    # a line that was already on the start page proves nothing on a replay
+    stale = make_answer_spec("Ready", "Ready", "Ready", {}, start_text="")
+    assert read_answer(stale, "Ready", {}, start_text="Ready")[0] is None
+    price = make_answer_spec("$18.50", "Cart total: $18.50", "Cart total: $18.50", {})
+    assert read_answer(price, "Note: Cart total: $30.50 is shown below", {})[0] is None
+
+
+def test_blind_action_set_is_pinned():
+    import hashlib
+
+    data = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks.json").read_text(encoding="utf-8"))
+    digest = hashlib.sha256(json.dumps(data["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest == "5fb9f0183e0837bd49aabd51ae9b03f8958fa1f0ce683e04641d1c36ed56c138"
+    assert len(data["blind"]) == 28 and len(data["dev"]) == 24
+    v2 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v2.json").read_text(encoding="utf-8"))
+    digest2 = hashlib.sha256(json.dumps(v2["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest2 == "19f76f675b74acef6fd9c7bdab3ec4c3548ac192697d1fdfa386a5ed5fd870ab"
+    v3 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v3.json").read_text(encoding="utf-8"))
+    digest3 = hashlib.sha256(json.dumps(v3["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest3 == "679c210c48b0bc7cc14e8e053015d9e216b825b372750fc7f105bd6d0d62199e"
+    v4 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v4.json").read_text(encoding="utf-8"))
+    digest4 = hashlib.sha256(json.dumps(v4["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest4 == "b03ff27025d96956f79db340e6ea2f65f67e82c9e30d00cfbaceec679e793fc1"
+    v5 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v5.json").read_text(encoding="utf-8"))
+    digest5 = hashlib.sha256(json.dumps(v5["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest5 == "d42ec377273c3de5c46726d2706dfb86e4a97f51bff8589706e3094448b6f617"
+    v6 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v6.json").read_text(encoding="utf-8"))
+    digest6 = hashlib.sha256(json.dumps(v6["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest6 == "985296e1d99c36af1ebc335cffc2316e28677ca771d7ce621bbf6f0ff5a58f03"
+
+
+def test_templates_keep_the_host_and_compare_decoded_addresses():
+    # a user name that is also part of the host name is not a gap in the host
+    assert templatize("Log in at https://practice.example.com/login as practice", {"user": "practice"}) == \
+        "Log in at https://practice.example.com/login as {user}"
+    skill = route_skill(site="example.com", start_url="https://practice.example.com/login", task="as practice",
+                        params={"user": "practice"}, steps=[], answer_spec={}, secret_params=set())
+    assert skill["start_url"] == "https://practice.example.com/login"
+    # an encoded value in an address matches the value typed
+    tpl = templatize("/done?text=Compass+test&n=2", {"text": "Compass test"}, url=True)
+    assert tpl == "/done?text={text}&n=2"
+    assert _path_matches(tpl, "http://x/done?text=Hello+again&n=2", {"text": "Hello again"})
+    assert not _path_matches(tpl, "http://x/done?text=Hello+again&n=2", {"text": "Other"})
+    # a one-character value is a gap only as a whole piece of the address
+    assert templatize("/laptops?page=3", {"page": "3"}, url=True) == "/laptops?page={page}"
+    assert templatize("/v3/laptops?page=3", {"page": "3"}, url=True) == "/v3/laptops?page={page}"
+
+
+def test_a_target_renamed_by_an_earlier_step_in_the_same_batch_is_still_saved(tmp_path, shop):
+    task = f"On {shop.url}/samples add a sample, open the basket and tell me what it holds"
+    actor = Actor([{"steps": [("click", ("button", "Add a sample"), ""), ("click", ("link", "Basket, empty"), "")],
+                    "expect": "Basket holds 1 sample(s)", "answer": "Basket holds 1 sample(s)"}])
+    eng = _eng(tmp_path, actor)
+    r1 = eng.act(task, f"{shop.url}/samples", fallback=False)
+    assert r1.ok and r1.learned, r1.metadata["trace"]
+    r2 = eng.act(task, f"{shop.url}/samples", fallback=False)
+    assert r2.ok and r2.model_calls == 0 and r2.answer == "Basket holds 1 sample(s)"
+    eng.close()
+
+
+def test_an_answer_read_by_position_follows_the_same_shaped_task(tmp_path, shop):
+    task = "On {u}/lists open the {c} list from the sidebar and tell me the second item"
+    actor = Actor([{"steps": [("click", ("link", "Fruit"), "")], "expect": "Quince", "answer": "Quince",
+                    "params": {"list": "Fruit"}}])
+    eng = _eng(tmp_path, actor)
+    r1 = eng.act(task.format(u=shop.url, c="Fruit"), f"{shop.url}/lists", fallback=False)
+    assert r1.ok and r1.answer == "Quince"
+    r2 = eng.act(task.format(u=shop.url, c="Tools"), f"{shop.url}/lists", fallback=False)
+    assert r2.ok and r2.answer == "Chisel" and r2.model_calls == 0
+    assert r2.metadata["trace"]["steps"][-1]["how"] == "position"
+    eng.close()
+
+
+def test_a_link_chosen_by_a_task_value_may_open_an_address_with_another_id(tmp_path, shop):
+    task = "On {u}/catalogue open the {p}, add it to the cart and tell me the cart total"
+    actor = Actor([{"steps": [("click", ("link", "Steel Bottle"), "")]},
+                   {"steps": [("click", ("button", "Add to cart"), "")], "expect": "Cart total: $18.50", "answer": "$18.50",
+                    "params": {"product": "Steel Bottle"}}])
+    eng = _eng(tmp_path, actor)
+    assert eng.act(task.format(u=shop.url, p="Steel Bottle"), f"{shop.url}/catalogue", commit_approved=True, fallback=False).ok
+    r = eng.act(task.format(u=shop.url, p="Camp Mug"), f"{shop.url}/catalogue", commit_approved=True, fallback=False)
+    assert r.ok and r.answer == "$9.75" and r.model_calls == 0  # /item?id=p2 was recorded; /item?id=p6 is right here
+    assert _path_matches("/item?id=p2", "http://x/item?id=p6", {}, ids_follow=True)
+    assert not _path_matches("/item?id=p2", "http://x/item?id=p6", {})
+    assert not _path_matches("/item?id=p2", "http://x/cart?id=p6", {}, ids_follow=True)
+    eng.close()
+
+
+def test_a_password_the_page_shows_is_read_there_on_replay_and_never_stored(tmp_path, shop):
+    task = f"Sign in at {shop.url}/demo-login with the demo account shown on the page and tell me the message"
+    actor = Actor([{"steps": [("fill", ("textbox", "User"), "guest"), ("fill", ("textbox", "Password"), "tulip-88"),
+                              ("click", ("button", "Enter"), "")],
+                    "expect": "Demo sign-in worked.", "answer": "Demo sign-in worked."}])
+    eng = _eng(tmp_path, actor)
+    r1 = eng.act(task, f"{shop.url}/demo-login", commit_approved=True, fallback=False)
+    assert r1.ok and r1.learned
+    r2 = eng.act(task, f"{shop.url}/demo-login", commit_approved=True, fallback=False)
+    assert r2.ok and r2.model_calls == 0 and r2.answer == "Demo sign-in worked."
+    eng.close()
+    assert b"tulip-88" not in (tmp_path / "c.sqlite").read_bytes()
+    assert "tulip-88" not in json.dumps(r1.metadata["trace"]) + json.dumps(r2.metadata["trace"])
+
+
+def test_a_route_that_ignores_a_value_never_replays_for_another_value(tmp_path, shop):
+    # every card starts with the same badge, so "near" must be the product name, and the route must follow it
+    task = "On {u}/cards add the {p} to the cart and tell me the cart subtotal"
+    actor = Actor([{"steps": [("click", ("button", "Add to cart", "Skater Hoodie"), "")], "expect": "SUBTOTAL $ 25.90",
+                    "answer": "$ 25.90", "params": {"product": "Skater Hoodie"}}])
+    eng = _eng(tmp_path, actor)
+    r1 = eng.act(task.format(u=shop.url, p="Skater Hoodie"), f"{shop.url}/cards", fallback=False)
+    assert r1.ok and r1.answer == "$ 25.90"
+    r2 = eng.act(task.format(u=shop.url, p="Blue Tee"), f"{shop.url}/cards", fallback=False)
+    assert r2.ok and r2.answer == "$ 9.00" and r2.model_calls == 0  # the click follows the product name
+    eng.close()
+
+    # a route whose value only shows up in what the page says afterwards is good for its own task only
+    blind = {"steps": [{"verb": "click", "target": {"role": "button", "name": "Add to cart", "near": "Free shipping"},
+                        "value": "", "before": "/cards", "after": {"appear": ["{product} in bag"]}}],
+             "params": ["product"], "start_url": "http://x/cards"}
+    assert acting_params(blind) == set()
+    blind["steps"][0]["target"]["near"] = "{product}"
+    assert acting_params(blind) == {"product"}
+
+
+def test_a_line_that_was_already_there_does_not_prove_a_step():
+    step = {"after": {"appear": ["Blue Tee"]}}
+    listing = "Free shipping\nBlue Tee\n$9.00\nAdd to cart"
+    assert not check_after(step, "http://x/cards", listing + "\nSUBTOTAL $ 13.25", {}, before_text=listing)
+    step2 = {"after": {"appear": ["{product} in bag"]}}
+    assert check_after(step2, "http://x/cards", listing + "\nBlue Tee in bag", {"product": "Blue Tee"}, before_text=listing)
+    counter = {"after": {"appear": ["Items in cart: 1"]}}
+    assert check_after(counter, "http://x/", "Items in cart: 2", {}, before_text="Items in cart: 1")
+
+
+def test_a_search_result_named_by_the_task_replays_for_another_name_without_the_model(tmp_path, shop):
+    # results repeat a name (an older listing at another price), the product page address is a slug of the name
+    task = "On {u}/find search for {p}, open the {p} page and tell me its product code"
+    actor = Actor([{"steps": [("fill", ("textbox", "Search products"), "Steel Bottle"), ("click", ("button", "Find"), "")]},
+                   {"steps": [("click", ("link", "Steel Bottle"), "")]},
+                   {"done": True, "answer": "CODE-P27", "evidence": "Product code: CODE-P27", "params": {"product": "Steel Bottle"}}])
+    eng = _eng(tmp_path, actor)
+    r1 = eng.act(task.format(u=shop.url, p="Steel Bottle"), f"{shop.url}/find", fallback=False)
+    assert r1.ok and r1.learned and r1.answer == "CODE-P27"
+    r2 = eng.act(task.format(u=shop.url, p="Steel Bottle"), f"{shop.url}/find", fallback=False)
+    assert r2.ok and r2.model_calls == 0 and r2.answer == "CODE-P27"  # /steel-bottle is filled back as a slug
+    r3 = eng.act(task.format(u=shop.url, p="Camp Mug"), f"{shop.url}/find", fallback=False)
+    assert r3.ok and r3.model_calls == 0 and r3.answer == "CODE-P67"  # the first "Camp Mug", as the route took the first
+    eng.close()
+
+
+def test_slugs_gaps_and_selectors_with_task_values():
+    assert templatize("/htc-touch-hd?route=p&search=HTC+Touch+HD", {"q": "HTC Touch HD"}, url=True) == "/{q:slug}?route=p&search={q}"
+    assert _path_matches("/{q:slug}?route=p&search={q}", "http://x/canon-eos-5d?route=p&search=Canon+EOS+5D", {"q": "Canon EOS 5D"})
+    assert not _path_matches("/{q:slug}?route=p&search={q}", "http://x/nikon-d300?route=p&search=Canon+EOS+5D", {"q": "Canon EOS 5D"})
+    # a value never lands inside a gap made for another (user name "user", password "user")
+    both = {"username": "user", "password": "user"}
+    assert templatize("/ok.html?username=user&password=user", both, url=True) == "/ok.html?username={username}&password={username}"
+    assert "{{" not in templatize("#username", both)
+    assert not value_in("#username", both) and value_in('a[href="/x?search=HTC+Touch+HD"]', {"q": "HTC Touch HD"})
+    assert _param_for("user", both, password=True, used={"username"}) == "password"
+    assert _param_for("user", both, password=False, used=set()) == "username"
+
+
+def test_a_password_in_an_address_never_reaches_a_trace():
+    t = Trace(hide=["s3cr et"])
+    t.add(verb="click", url="http://x/ok.html?username=bob&password=s3cr+et", ok=True)
+    t.turns.append({"seen": "http://x/ok.html?password=s3cr%20et"})
+    d = json.dumps(t.to_dict())
+    assert "s3cr" not in d and "username=bob" in d
+
+
+def test_session_ids_in_the_query_and_opaque_ids_in_the_path():
+    # a session id differs on every visit; the recorded page is the same
+    rec = "/products/{q:slug}?_pos=1&_sid=a6bae056f&_ss=r"
+    assert _path_matches(rec, "http://x/products/noir-jacket?_pos=1&_sid=b1469e1ed&_ss=r", {"q": "Noir jacket"})
+    assert not _path_matches(rec, "http://x/products/noir-jacket?_pos=2&_sid=b1469e1ed&_ss=r", {"q": "Noir jacket"})
+    # a product a task value picked may have an opaque id; nothing else about the address may change
+    assert _path_matches("/product/01MA376DD82H7RJXE9H21XRYBP", "http://x/product/01MA376DD4J1QMEYV0ND5WZ8S9", {}, ids_follow=True)
+    assert not _path_matches("/product/01MA376DD82H7RJXE9H21XRYBP", "http://x/product/01MA376DD4J1QMEYV0ND5WZ8S9", {})
+    assert not _path_matches("/product/01MA376DD82H7RJXE9H21XRYBP", "http://x/category/01MA376DD4J1QMEYV0ND5WZ8S9", {}, ids_follow=True)
+
+
+def test_a_card_named_by_the_task_value_is_found_when_its_text_grows_and_never_by_a_longer_name(tmp_path, shop):
+    task = "On {u}/tools search for {s}, open the {n} page and tell me its price"
+    actor = Actor([{"steps": [("fill", ("textbox", "Search tools"), "pliers"), ("click", ("button", "Search"), "")]},
+                   {"steps": [("click", ("link", "Slip Joint Pliers A B C $9.17"), "")]},
+                   {"done": True, "answer": "$9.17", "evidence": "$9.17", "params": {"search": "pliers", "product": "Slip Joint Pliers"}}])
+    eng = _eng(tmp_path, actor)
+    assert eng.act(task.format(u=shop.url, s="pliers", n="Slip Joint Pliers"), f"{shop.url}/tools", fallback=False).learned
+    r = eng.act(task.format(u=shop.url, s="pliers", n="Long Nose Pliers"), f"{shop.url}/tools", fallback=False)
+    assert r.ok and r.model_calls == 0 and r.answer == "$14.24"  # its card also says "Out of stock"; its id is opaque
+    r = eng.act(task.format(u=shop.url, s="hammer", n="Claw Hammer"), f"{shop.url}/tools", fallback=False)
+    assert r.ok and r.model_calls == 0 and r.answer == "$11.48"  # not "Claw Hammer with Grip", listed first
+    eng.close()
+
+
+def test_a_button_chosen_by_the_task_may_show_its_own_message(tmp_path, shop):
+    task = "On {u}/sounds click the {a} button and tell me the message it shows"
+    actor = Actor([{"steps": [("click", ("button", "Cat"), "")], "expect": "Meow!", "answer": "Meow!", "params": {"animal": "Cat"}}])
+    eng = _eng(tmp_path, actor)
+    assert eng.act(task.format(u=shop.url, a="Cat"), f"{shop.url}/sounds", fallback=False).learned
+    r = eng.act(task.format(u=shop.url, a="Dog"), f"{shop.url}/sounds", fallback=False)
+    assert r.ok and r.model_calls == 0 and r.answer == "Woof!"
+    eng.close()
+
+
+def test_a_filter_that_listens_for_keys_sees_a_filled_value(tmp_path, shop):
+    task = "On {u}/keyfilter type {q} into the book filter and tell me the author of the first book still shown"
+    actor = Actor([{"steps": [("fill", ("textbox", "Filter books"), "java")], "done": False},
+                   {"done": True, "answer": "Ravi Mehta", "evidence": "Ravi Mehta", "params": {"q": "java"}},
+                   {"done": True, "answer": "Mia Holt", "evidence": "Mia Holt"}])
+    eng = _eng(tmp_path, actor)
+    r1 = eng.act(task.format(u=shop.url, q="java"), f"{shop.url}/keyfilter", fallback=False)
+    assert r1.ok and r1.answer == "Ravi Mehta" and r1.learned
+    r2 = eng.act(task.format(u=shop.url, q="agile"), f"{shop.url}/keyfilter", fallback=False)
+    steps = r2.metadata["trace"]["steps"]
+    assert steps[0]["verb"] == "fill" and steps[0]["check"] == "passed"  # the filled value filtered the list
+    # the learned answer sat in the 2nd book, now hidden: its text is never read; the first book still shown is
+    assert r2.ok and r2.answer == "Mia Holt"
+    eng.close()

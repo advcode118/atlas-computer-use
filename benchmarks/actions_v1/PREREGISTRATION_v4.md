@@ -1,0 +1,9 @@
+# actions_v4 preregistration (18 December 2026)
+
+A fourth blind check, for the precision fixes made after the third blind run (`PREREGISTRATION_v3.md`) gave two wrong answers.
+
+- **Why:** on the third set Compass gave the same subtotal ($13.25) for two different shirts on the React cart demo. The route learned for one shirt was replayed for another: the click was steered by a near line ("Free shipping") that is on every card plus a position, so the shirt name changed nothing, and the post-check lines were already on the page before the click. Three fixes, each with an offline test: a template or routed replay is used only when every parameter steers a step (otherwise the task runs cold); a post-check line counts only if it was not on the page before the step; a target's near line prefers one that appears once on the page. The old code reproduces the wrong answer on the offline fixture; the new code does not. The third set is retired and was not rerun.
+- **Code under test:** the `compass/` and `atlas/` trees at the commit that adds this file.
+- **Blind set (`tasks_v4.json`, 12 tasks, 3 families, pages new to both arms):** LambdaTest e-commerce playground (search, open the product, read the price; and the same for the product code, each with different items, so a replay that ignores the item would give a wrong answer) and Boni García's login form (right and wrong credentials, so the outcome branches). Expected answers read with a scripted browser at freeze time. Pinned by SHA-256 in `tests/test_compass_actions.py`. The login form is on the same host as a third-set page but is a different page and flow.
+- **Arms, grader, bars, exclusions, failure analysis:** as in `PREREGISTRATION.md`, one replicate per arm (Compass first).
+- **Commitment:** one run, published whichever way it goes, next to the first three blind results.

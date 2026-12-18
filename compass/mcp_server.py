@@ -4,7 +4,7 @@ Model-free by default (zero LLM calls inside the server, no API keys required):
 - Exposes PR #205's 9 browser + SQLite skill connector tools (`session_open`, `page_read`,
   `page_act`, `save_skill`, `find_skill`, `run_skill`, `get_site_map`, `report_failure`,
   `trace_get`).
-- Also exposes `compass_stats`, plus optional `compass_run` when `--enable-llm` is passed.
+- Also exposes `compass_stats`, plus optional `compass_run` and `compass_act` when `--enable-llm` is passed.
 - Runs over stdio by default (`compass-mcp`), or streamable HTTP with bearer auth and
   rate limiting (`compass-mcp --http --port 8765`).
 """
@@ -167,6 +167,25 @@ def build_mcp(
             res = eng.run(task, start_url)
             return res.to_dict()
 
+        @mcp.tool(structured_output=True)
+        def compass_act(
+            task: Annotated[str, Field(description="Something to do on a site: click, type, choose, then report what it shows")],
+            start_url: Annotated[str, Field(description="Address to start from")] = "",
+            allow_sends: Annotated[bool, Field(description="True only when the user approved sending data (submitting a "
+                                                           "form, logging in, adding to a cart). Otherwise such steps stop "
+                                                           "and ask.")] = False,
+        ) -> dict[str, Any]:
+            """Do a browser task and remember the route; a repeat replays the saved steps with a check at every step."""
+            from compass.engine import Compass
+
+            eng = Compass(store=store, model=model)
+            res = eng.act(task, start_url, commit_approved=allow_sends)
+            out = res.to_dict()
+            trace = (res.metadata or {}).get("trace") or {}
+            out["steps"] = [{k: s.get(k) for k in ("verb", "value", "check", "ms")} | {"target": (s.get("target") or {}).get("name")}
+                            for s in trace.get("steps") or []]
+            return out
+
     return mcp
 
 
@@ -215,7 +234,7 @@ def main(argv: list[str] | None = None) -> None:
         "--enable-llm",
         action="store_true",
         default=os.environ.get("COMPASS_MCP_ENABLE_LLM", "").lower() in ("1", "true", "yes"),
-        help="Also expose compass_run (uses OPENAI_API_KEY). Default is 100%% model-free.",
+        help="Also expose compass_run and compass_act (uses OPENAI_API_KEY). Default is 100%% model-free.",
     )
     parser.add_argument("--model", default=os.environ.get("COMPASS_MODEL", "gpt-6.1-sol"))
     args = parser.parse_args(argv)
