@@ -1,0 +1,110 @@
+{
+ "pairs": 28,
+ "excluded": [],
+ "all": {
+  "compass": {
+   "n": 28,
+   "right": 28,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 6.76,
+   "median_s": 7.82,
+   "p90_s": 11.8,
+   "usd": 0.2074
+  },
+  "browser_use": {
+   "n": 28,
+   "right": 27,
+   "wrong": 0,
+   "unsure": 1,
+   "mean_s": 19.18,
+   "median_s": 17.93,
+   "p90_s": 23.05,
+   "usd": 0.369
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 7,
+   "right": 7,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 10.76,
+   "median_s": 10.02,
+   "p90_s": 11.81,
+   "usd": 0.1057
+  },
+  "browser_use": {
+   "n": 7,
+   "right": 7,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 20.13,
+   "median_s": 19.09,
+   "p90_s": 19.85,
+   "usd": 0.093
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 21,
+   "right": 21,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 5.43,
+   "median_s": 3.79,
+   "p90_s": 9.53,
+   "usd": 0.1017
+  },
+  "browser_use": {
+   "n": 21,
+   "right": 20,
+   "wrong": 0,
+   "unsure": 1,
+   "mean_s": 18.86,
+   "median_s": 17.14,
+   "p90_s": 23.05,
+   "usd": 0.2759
+  }
+ },
+ "bars": {
+  "1_accuracy_at_least_bu": true,
+  "1_strictly_more_accurate": true,
+  "2_first_visit_within_1.25x": true,
+  "3_repeats_3x_faster": true,
+  "4_cheaper_total": true,
+  "4_repeats_3x_cheaper": false
+ },
+ "ratios": {
+  "first_visit_speed": 1.87,
+  "repeat_speed": 3.47,
+  "repeat_cost": 2.71,
+  "total_cost": 1.78
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:t2_teststore_price_03",
+   "at": 1,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:t2_teststore_price_04",
+   "at": 1,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [],
+ "browser_use_not_right": [
+  {
+   "row": "r0:t5_juice_details_04",
+   "grade": "unsure",
+   "answer": "I couldn’t open the product details because the website is displaying an “Application error.” I’m unable to verify the d",
+   "want": "As the old German saying goes",
+   "reason": ""
+  }
+ ]
+}
