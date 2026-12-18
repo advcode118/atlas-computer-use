@@ -1,0 +1,144 @@
+{
+ "pairs": 12,
+ "excluded": [],
+ "all": {
+  "compass": {
+   "n": 12,
+   "right": 12,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 12.04,
+   "median_s": 14.02,
+   "p90_s": 15.55,
+   "usd": 0.1115
+  },
+  "browser_use": {
+   "n": 12,
+   "right": 12,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 17.45,
+   "median_s": 18.14,
+   "p90_s": 19.95,
+   "usd": 0.1484
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 3,
+   "right": 3,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 12.44,
+   "median_s": 13.07,
+   "p90_s": 13.07,
+   "usd": 0.0424
+  },
+  "browser_use": {
+   "n": 3,
+   "right": 3,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 17.12,
+   "median_s": 18.21,
+   "p90_s": 18.21,
+   "usd": 0.0373
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 9,
+   "right": 9,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 11.91,
+   "median_s": 14.96,
+   "p90_s": 15.66,
+   "usd": 0.0691
+  },
+  "browser_use": {
+   "n": 9,
+   "right": 9,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 17.56,
+   "median_s": 18.07,
+   "p90_s": 21.46,
+   "usd": 0.1111
+  }
+ },
+ "bars": {
+  "1_accuracy_at_least_bu": true,
+  "1_strictly_more_accurate": false,
+  "2_first_visit_within_1.25x": true,
+  "3_repeats_3x_faster": false,
+  "4_cheaper_total": true,
+  "4_repeats_3x_cheaper": false
+ },
+ "ratios": {
+  "first_visit_speed": 1.38,
+  "repeat_speed": 1.47,
+  "repeat_cost": 1.61,
+  "total_cost": 1.33
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:w1_lt_search_price_03",
+   "at": 2,
+   "why": "target_ambiguous",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:w1_lt_search_price_04",
+   "at": 2,
+   "why": "target_ambiguous",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:w2_lt_search_code_02",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:w2_lt_search_code_03",
+   "at": 2,
+   "why": "target_ambiguous",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:w2_lt_search_code_04",
+   "at": 2,
+   "why": "target_ambiguous",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:w3_boni_login_02",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:w3_boni_login_03",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:w3_boni_login_04",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [],
+ "browser_use_not_right": []
+}
