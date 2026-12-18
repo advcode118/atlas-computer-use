@@ -930,6 +930,7 @@ class Compass:
         deadline: float,
         json_schema: dict[str, Any] | None = None,
         schema_name: str = "response",
+        cache_system_only: bool = False,
     ) -> dict[str, Any]:
         left = deadline - time.monotonic()
         if left < 6.0:
@@ -945,6 +946,7 @@ class Compass:
             schema_name=schema_name,
             tag=tag,
             timeout=min(90.0, left),
+            **({"cache_system_only": True} if cache_system_only else {}),
         )
         meter.add(
             calls=int(reply.get("attempts") or 1),

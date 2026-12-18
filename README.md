@@ -22,20 +22,23 @@ There are two ways to use it:
 
 ### Tasks
 
-189 paired browser tasks (logins, carts, filters, searches, forms) in nine pre-registered sets on websites Compass hadn't been tuned on, against Browser Use 1.0.12 with the same model. This adds up all nine sets, the bad ones included.
+120 paired browser tasks (shops, logins, converters, searches) of 30 kinds on 30 websites Compass hadn't been tuned on, against Browser Use 1.0.12 with the same model. The tasks, answers and targets were fixed before the only run.
 
 | | Compass | Browser Use |
 |---|---:|---:|
-| Right answers | 183 of 189 | 187 of 189 |
-| Wrong answers | 2 | 0 |
-| Average time, first time (48) | 19.1s | 19.0s |
-| Average time, second time on (141) | 13.1s | 18.3s |
-| Average time, repeats on saved steps alone (60 of the 141) | 4.0s | 17.4s |
-| 90th percentile time, everything | 24.8s | 25.9s |
-| Cost of 100, first time | $1.45 | $1.36 |
-| Cost of 100, second time on | $0.74 | $1.36 |
+| Right answers | 115 of 120 | 119 of 120 |
+| Wrong answers | 0 | 1 |
+| No answer | 5 | 0 |
+| Average time, first time (30) | 17.5s | 16.0s |
+| Average time, second time on (90) | 9.9s | 16.5s |
+| Average time, repeats finished on saved steps alone (53 of the 90) | 4.4s | 16.6s |
+| 90th percentile time, everything | 23.4s | 22.4s |
+| Cost of 100, first time | $1.49 | $1.64 |
+| Cost of 100, second time on | $0.32 | $1.76 |
 
-We aimed for repeats at least 3 times faster; overall they were 1.4 times faster. Both wrong answers were in the third set, from reusing steps for the wrong product, and the six later sets had none. Set 8 failed our release rule: on one shop Compass couldn't see the buttons and gave up on 4 tasks. Set 9 passed. When Compass got stuck (14 tasks) it averaged 77s against 17s. We have since fixed the causes, but those last fixes are only covered by our own tests, not a new blind set. [Tasks, rules and every result](benchmarks/actions_v1/RESULTS.md).
+We missed two of our targets. We wanted at least as many right answers as Browser Use, and got 4 fewer. We wanted repeats at least 3 times faster, and they were 1.7 times faster. Compass left 5 tasks unanswered: on a Base64 site (4) it did the work but doesn't yet accept text inside a text box as proof, and on Brickset (1) a click hung until the time limit. Browser Use's one wrong answer was right in substance: it wrote "2 tablespoons" and our fixed marking expected "2 tbsp".
+
+In the ten earlier sets together (217 tasks), Compass got 211 right and 2 wrong, and Browser Use 214 right and none wrong. [Tasks, rules and every result](benchmarks/actions_v1/RESULTS.md).
 
 ### Lookups
 
@@ -63,7 +66,7 @@ This was the fourth test of this kind. The first was stopped early when it went 
 Install Compass for me by following https://compass-browser.vercel.app/install.md
 ```
 
-**One click**, once you've done steps 1 and 2 below: [add to Cursor](https://cursor.com/install-mcp?name=compass&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJodHRwczovL2dpdGh1Yi5jb20vYWR2Y29kZTExOC9hdGxhcy1jb21wdXRlci11c2UvcmVsZWFzZXMvZG93bmxvYWQvdjEuMS4xL2NvbXBhc3NfYnJvd3Nlci0xLjEuMS1weTMtbm9uZS1hbnkud2hsIiwiY29tcGFzcy1icm93c2VyIl19) or [add to VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522compass%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522https%253A%252F%252Fgithub.com%252Fadvcode118%252Fatlas-computer-use%252Freleases%252Fdownload%252Fv1.1.1%252Fcompass_browser-1.1.1-py3-none-any.whl%2522%252C%2522compass-browser%2522%255D%257D).
+**One click**, once you've done steps 1 and 2 below: [add to Cursor](https://cursor.com/install-mcp?name=compass&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJodHRwczovL2dpdGh1Yi5jb20vYWR2Y29kZTExOC9hdGxhcy1jb21wdXRlci11c2UvcmVsZWFzZXMvZG93bmxvYWQvdjEuMS4yL2NvbXBhc3NfYnJvd3Nlci0xLjEuMi1weTMtbm9uZS1hbnkud2hsIiwiY29tcGFzcy1icm93c2VyIl19) or [add to VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522compass%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522https%253A%252F%252Fgithub.com%252Fadvcode118%252Fatlas-computer-use%252Freleases%252Fdownload%252Fv1.1.2%252Fcompass_browser-1.1.2-py3-none-any.whl%2522%252C%2522compass-browser%2522%255D%257D).
 
 **By hand:**
 
@@ -72,7 +75,7 @@ Install Compass for me by following https://compass-browser.vercel.app/install.m
 2. Download Compass once. A slow first download can make an agent give up waiting.
 
    ```bash
-   uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl compass-browser --help
+   uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.2/compass_browser-1.1.2-py3-none-any.whl compass-browser --help
    ```
 
 3. Add it to your agent.
@@ -80,7 +83,7 @@ Install Compass for me by following https://compass-browser.vercel.app/install.m
    **Claude Code**
 
    ```bash
-   claude mcp add compass --scope user -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl compass-browser
+   claude mcp add compass --scope user -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.2/compass_browser-1.1.2-py3-none-any.whl compass-browser
    ```
 
    **Cursor** (`~/.cursor/mcp.json`), **Claude Desktop** and most other clients. VS Code uses `"servers"` instead of `"mcpServers"`.
@@ -92,7 +95,7 @@ Install Compass for me by following https://compass-browser.vercel.app/install.m
          "command": "uvx",
          "args": [
            "--from",
-           "https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl",
+           "https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.2/compass_browser-1.1.2-py3-none-any.whl",
            "compass-browser"
          ]
        }
@@ -105,7 +108,7 @@ Install Compass for me by following https://compass-browser.vercel.app/install.m
    ```toml
    [mcp_servers.compass]
    command = "uvx"
-   args = ["--from", "https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl", "compass-browser"]
+   args = ["--from", "https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.2/compass_browser-1.1.2-py3-none-any.whl", "compass-browser"]
    startup_timeout_sec = 60
    ```
 
@@ -122,7 +125,7 @@ Compass uses its own Chromium, or Chrome or Edge if you have them. If you have n
 You need Python 3.11 or newer.
 
 ```bash
-pip install "compass-browser[all] @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl"
+pip install "compass-browser[all] @ https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.2/compass_browser-1.1.2-py3-none-any.whl"
 playwright install chromium
 export OPENAI_API_KEY="your-key"   # PowerShell: $env:OPENAI_API_KEY="your-key"
 ```

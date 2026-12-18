@@ -28,7 +28,7 @@ If that fails, install uv:
 Do this before step 3. A slow first download can make your client give up on the server. Allow up to 5 minutes.
 
 ```
-uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl compass-browser --help
+uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.2/compass_browser-1.1.2-py3-none-any.whl compass-browser --help
 ```
 
 It worked if it prints `usage: compass-mcp`.
@@ -46,7 +46,7 @@ In every case the server is called `compass`, the command is `uvx`, and it has e
 ### Claude Code
 
 ```
-claude mcp add compass --scope user -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl compass-browser
+claude mcp add compass --scope user -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.2/compass_browser-1.1.2-py3-none-any.whl compass-browser
 ```
 
 Check it with `claude mcp get compass`. If it says the server already exists, run `claude mcp remove compass --scope user` and add it again. To load it: exit, then run `claude --continue` to carry on this conversation.
@@ -61,7 +61,7 @@ Add this to `~/.cursor/mcp.json` (`%USERPROFILE%\.cursor\mcp.json` on Windows):
     "compass": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["--from", "https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl", "compass-browser"]
+      "args": ["--from", "https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.2/compass_browser-1.1.2-py3-none-any.whl", "compass-browser"]
     }
   }
 }
@@ -76,7 +76,7 @@ Add this to `~/.codex/config.toml` (`%USERPROFILE%\.codex\config.toml` on Window
 ```toml
 [mcp_servers.compass]
 command = "uvx"
-args = ["--from", "https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl", "compass-browser"]
+args = ["--from", "https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.2/compass_browser-1.1.2-py3-none-any.whl", "compass-browser"]
 startup_timeout_sec = 60
 ```
 
@@ -92,7 +92,7 @@ Add this to the user `mcp.json`. On Windows that is `%APPDATA%\Code\User\mcp.jso
     "compass": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["--from", "https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl", "compass-browser"]
+      "args": ["--from", "https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.2/compass_browser-1.1.2-py3-none-any.whl", "compass-browser"]
     }
   }
 }
@@ -109,7 +109,7 @@ Add this to the file that **Settings > Developer > Edit Config** opens. That is 
   "mcpServers": {
     "compass": {
       "command": "uvx",
-      "args": ["--from", "https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl", "compass-browser"]
+      "args": ["--from", "https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.2/compass_browser-1.1.2-py3-none-any.whl", "compass-browser"]
     }
   }
 }
@@ -120,7 +120,7 @@ To load it: the user quits Claude fully (not just the window) and opens it again
 ### Antigravity
 
 ```
-agy mcp add compass -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl compass-browser
+agy mcp add compass -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.2/compass_browser-1.1.2-py3-none-any.whl compass-browser
 ```
 
 To load it: start a new session.
@@ -130,7 +130,7 @@ To load it: start a new session.
 In Devin on the user's computer:
 
 ```
-devin mcp add -s user compass -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl compass-browser
+devin mcp add -s user compass -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.2/compass_browser-1.1.2-py3-none-any.whl compass-browser
 ```
 
 To load it: start a new session. Devin's cloud sessions run on another machine, so there the user adds a custom STDIO MCP server in Devin's settings, with the command and arguments above.
@@ -138,7 +138,7 @@ To load it: start a new session. Devin's cloud sessions run on another machine, 
 ### Grok Build
 
 ```
-grok mcp add compass -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl compass-browser
+grok mcp add compass -- uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.2/compass_browser-1.1.2-py3-none-any.whl compass-browser
 ```
 
 Check it with `grok mcp doctor compass`. To load it: press `r` in `/mcps`, or start a new session.
@@ -171,7 +171,7 @@ Your current session probably can't see the new tools yet. Don't try to work aro
 You can't install Compass yourself from a chat with no access to the user's computer. Say so plainly, then give the user these steps:
 
 1. Install uv. Mac or Linux, in a terminal: `curl -LsSf https://astral.sh/uv/install.sh | sh`. Windows, in PowerShell: `winget install --id=astral-sh.uv -e`.
-2. Open a new terminal and run `uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.1/compass_browser-1.1.1-py3-none-any.whl compass-browser --help`. It takes about a minute, once.
+2. Open a new terminal and run `uvx --from https://github.com/advcode118/atlas-computer-use/releases/download/v1.1.2/compass_browser-1.1.2-py3-none-any.whl compass-browser --help`. It takes about a minute, once.
 3. Add the config for their app from [step 3](#3-add-it-to-the-client-you-are-running-in). Show them the exact block and where it goes.
 4. In the terminal, run `uv run https://compass-browser.vercel.app/check.py` and look for `COMPASS CHECK PASSED`.
 5. Restart the app and ask: "Use Compass to find the latest version of the serde crate on lib.rs".

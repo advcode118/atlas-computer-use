@@ -1,0 +1,965 @@
+{
+ "version": 11,
+ "blind": [
+  {
+   "id": "s1_naveen_code_01",
+   "family": "s1_naveen_code",
+   "start_url": "https://naveenautomationlabs.com/opencart/",
+   "task": "On https://naveenautomationlabs.com/opencart/ search for iMac, open its product page and tell me its product code",
+   "expected": "Product 14",
+   "role": "learn"
+  },
+  {
+   "id": "s1_naveen_code_02",
+   "family": "s1_naveen_code",
+   "start_url": "https://naveenautomationlabs.com/opencart/",
+   "task": "On https://naveenautomationlabs.com/opencart/ search for iMac, open its product page and tell me its product code",
+   "expected": "Product 14",
+   "role": "exact"
+  },
+  {
+   "id": "s1_naveen_code_03",
+   "family": "s1_naveen_code",
+   "start_url": "https://naveenautomationlabs.com/opencart/",
+   "task": "On https://naveenautomationlabs.com/opencart/ search for MacBook Air, open its product page and tell me its product code",
+   "expected": "Product 17",
+   "role": "sibling"
+  },
+  {
+   "id": "s1_naveen_code_04",
+   "family": "s1_naveen_code",
+   "start_url": "https://naveenautomationlabs.com/opencart/",
+   "task": "On https://naveenautomationlabs.com/opencart/ search for Samsung SyncMaster 941BW, open its product page and tell me its product code",
+   "expected": "Product 6",
+   "role": "sibling"
+  },
+  {
+   "id": "s2_abstracta_currency_01",
+   "family": "s2_abstracta_currency",
+   "start_url": "https://opencart.abstracta.us/",
+   "task": "On https://opencart.abstracta.us/ change the currency to Euro, then search for MacBook, open its product page and tell me its price (not the price without tax)",
+   "expected": "472.33",
+   "role": "learn"
+  },
+  {
+   "id": "s2_abstracta_currency_02",
+   "family": "s2_abstracta_currency",
+   "start_url": "https://opencart.abstracta.us/",
+   "task": "On https://opencart.abstracta.us/ change the currency to Euro, then search for MacBook, open its product page and tell me its price (not the price without tax)",
+   "expected": "472.33",
+   "role": "exact"
+  },
+  {
+   "id": "s2_abstracta_currency_03",
+   "family": "s2_abstracta_currency",
+   "start_url": "https://opencart.abstracta.us/",
+   "task": "On https://opencart.abstracta.us/ change the currency to Pound Sterling, then search for HTC Touch HD, open its product page and tell me its price (not the price without tax)",
+   "expected": "74.73",
+   "role": "sibling"
+  },
+  {
+   "id": "s2_abstracta_currency_04",
+   "family": "s2_abstracta_currency",
+   "start_url": "https://opencart.abstracta.us/",
+   "task": "On https://opencart.abstracta.us/ change the currency to Euro, then search for Nikon D300, open its product page and tell me its price (not the price without tax)",
+   "expected": "76.89",
+   "role": "sibling"
+  },
+  {
+   "id": "s3_saleor_price_01",
+   "family": "s3_saleor_price",
+   "start_url": "https://storefront.saleor.io/",
+   "task": "On https://storefront.saleor.io/ search for Mighty Mug, open its product page and tell me its price",
+   "expected": "$11.99",
+   "role": "learn"
+  },
+  {
+   "id": "s3_saleor_price_02",
+   "family": "s3_saleor_price",
+   "start_url": "https://storefront.saleor.io/",
+   "task": "On https://storefront.saleor.io/ search for Mighty Mug, open its product page and tell me its price",
+   "expected": "$11.99",
+   "role": "exact"
+  },
+  {
+   "id": "s3_saleor_price_03",
+   "family": "s3_saleor_price",
+   "start_url": "https://storefront.saleor.io/",
+   "task": "On https://storefront.saleor.io/ search for White Parrot Cushion, open its product page and tell me its price",
+   "expected": "$50.00",
+   "role": "sibling"
+  },
+  {
+   "id": "s3_saleor_price_04",
+   "family": "s3_saleor_price",
+   "start_url": "https://storefront.saleor.io/",
+   "task": "Go to https://storefront.saleor.io/, find the product called Darko Polo and report what it costs on its own page",
+   "expected": "$45.00",
+   "role": "reworded"
+  },
+  {
+   "id": "s4_hydrogen_cart_01",
+   "family": "s4_hydrogen_cart",
+   "start_url": "https://hydrogen.shop/products",
+   "task": "On https://hydrogen.shop/products open The Oxygen Snowboard, add it to the cart and tell me the subtotal of the cart",
+   "expected": "1025",
+   "role": "learn"
+  },
+  {
+   "id": "s4_hydrogen_cart_02",
+   "family": "s4_hydrogen_cart",
+   "start_url": "https://hydrogen.shop/products",
+   "task": "On https://hydrogen.shop/products open The Oxygen Snowboard, add it to the cart and tell me the subtotal of the cart",
+   "expected": "1025",
+   "role": "exact"
+  },
+  {
+   "id": "s4_hydrogen_cart_03",
+   "family": "s4_hydrogen_cart",
+   "start_url": "https://hydrogen.shop/products",
+   "task": "On https://hydrogen.shop/products open The Toggle Snowboard, add it to the cart and tell me the subtotal of the cart",
+   "expected": "885.95",
+   "role": "sibling"
+  },
+  {
+   "id": "s4_hydrogen_cart_04",
+   "family": "s4_hydrogen_cart",
+   "start_url": "https://hydrogen.shop/products",
+   "task": "On https://hydrogen.shop/products open The Liquid Snowboard, add it to the cart and tell me the subtotal of the cart",
+   "expected": "749.95",
+   "role": "sibling"
+  },
+  {
+   "id": "s5_oxylabs_developer_01",
+   "family": "s5_oxylabs_developer",
+   "start_url": "https://sandbox.oxylabs.io/products",
+   "task": "On https://sandbox.oxylabs.io/products search for Metroid Prime, open the product called exactly Metroid Prime and tell me its developer",
+   "expected": "Retro Studios",
+   "role": "learn"
+  },
+  {
+   "id": "s5_oxylabs_developer_02",
+   "family": "s5_oxylabs_developer",
+   "start_url": "https://sandbox.oxylabs.io/products",
+   "task": "On https://sandbox.oxylabs.io/products search for Metroid Prime, open the product called exactly Metroid Prime and tell me its developer",
+   "expected": "Retro Studios",
+   "role": "exact"
+  },
+  {
+   "id": "s5_oxylabs_developer_03",
+   "family": "s5_oxylabs_developer",
+   "start_url": "https://sandbox.oxylabs.io/products",
+   "task": "On https://sandbox.oxylabs.io/products search for Super Mario Galaxy, open the product called exactly Super Mario Galaxy and tell me its developer",
+   "expected": "Nintendo",
+   "role": "sibling"
+  },
+  {
+   "id": "s5_oxylabs_developer_04",
+   "family": "s5_oxylabs_developer",
+   "start_url": "https://sandbox.oxylabs.io/products",
+   "task": "On https://sandbox.oxylabs.io/products search for Halo 3, open the product called exactly Halo 3 and tell me its developer",
+   "expected": "Bungie",
+   "role": "sibling"
+  },
+  {
+   "id": "s6_qabrains_price_01",
+   "family": "s6_qabrains_price",
+   "start_url": "https://practice.qabrains.com/ecommerce/login",
+   "task": "On https://practice.qabrains.com/ecommerce/login log in with the email test@qabrains.com and the password Password123 and tell me the price of Sample Trouser Name",
+   "expected": "$72.00",
+   "role": "learn"
+  },
+  {
+   "id": "s6_qabrains_price_02",
+   "family": "s6_qabrains_price",
+   "start_url": "https://practice.qabrains.com/ecommerce/login",
+   "task": "On https://practice.qabrains.com/ecommerce/login log in with the email test@qabrains.com and the password Password123 and tell me the price of Sample Trouser Name",
+   "expected": "$72.00",
+   "role": "exact"
+  },
+  {
+   "id": "s6_qabrains_price_03",
+   "family": "s6_qabrains_price",
+   "start_url": "https://practice.qabrains.com/ecommerce/login",
+   "task": "On https://practice.qabrains.com/ecommerce/login log in with the email test@qabrains.com and the password Password123 and tell me the price of Sample Shoe Name",
+   "expected": "$89.00",
+   "role": "sibling"
+  },
+  {
+   "id": "s6_qabrains_price_04",
+   "family": "s6_qabrains_price",
+   "start_url": "https://practice.qabrains.com/ecommerce/login",
+   "task": "On https://practice.qabrains.com/ecommerce/login log in with the email test@qabrains.com and the password Password123 and tell me the price of Sample Shirt Name",
+   "expected": "$49.99",
+   "role": "sibling"
+  },
+  {
+   "id": "s7_orangehrm_heading_01",
+   "family": "s7_orangehrm_heading",
+   "start_url": "https://opensource-demo.orangehrmlive.com/",
+   "task": "On https://opensource-demo.orangehrmlive.com/ log in with the username Admin and the password admin123, open PIM from the side menu and tell me the heading of the search form at the top of that page",
+   "expected": "Employee Information",
+   "role": "learn"
+  },
+  {
+   "id": "s7_orangehrm_heading_02",
+   "family": "s7_orangehrm_heading",
+   "start_url": "https://opensource-demo.orangehrmlive.com/",
+   "task": "On https://opensource-demo.orangehrmlive.com/ log in with the username Admin and the password admin123, open PIM from the side menu and tell me the heading of the search form at the top of that page",
+   "expected": "Employee Information",
+   "role": "exact"
+  },
+  {
+   "id": "s7_orangehrm_heading_03",
+   "family": "s7_orangehrm_heading",
+   "start_url": "https://opensource-demo.orangehrmlive.com/",
+   "task": "On https://opensource-demo.orangehrmlive.com/ log in with the username Admin and the password admin123, open Recruitment from the side menu and tell me the heading of the search form at the top of that page",
+   "expected": "Candidates",
+   "role": "sibling"
+  },
+  {
+   "id": "s7_orangehrm_heading_04",
+   "family": "s7_orangehrm_heading",
+   "start_url": "https://opensource-demo.orangehrmlive.com/",
+   "task": "On https://opensource-demo.orangehrmlive.com/ log in with the username Admin and the password admin123, open Leave from the side menu and tell me the heading of the search form at the top of that page",
+   "expected": "Leave List",
+   "role": "sibling"
+  },
+  {
+   "id": "s8_base64_encode_01",
+   "family": "s8_base64_encode",
+   "start_url": "https://www.base64encode.org/",
+   "task": "On https://www.base64encode.org/ encode the text hello compass and tell me the encoded result",
+   "expected": "aGVsbG8gY29tcGFzcw==",
+   "role": "learn"
+  },
+  {
+   "id": "s8_base64_encode_02",
+   "family": "s8_base64_encode",
+   "start_url": "https://www.base64encode.org/",
+   "task": "On https://www.base64encode.org/ encode the text hello compass and tell me the encoded result",
+   "expected": "aGVsbG8gY29tcGFzcw==",
+   "role": "exact"
+  },
+  {
+   "id": "s8_base64_encode_03",
+   "family": "s8_base64_encode",
+   "start_url": "https://www.base64encode.org/",
+   "task": "On https://www.base64encode.org/ encode the text silver river and tell me the encoded result",
+   "expected": "c2lsdmVyIHJpdmVy",
+   "role": "sibling"
+  },
+  {
+   "id": "s8_base64_encode_04",
+   "family": "s8_base64_encode",
+   "start_url": "https://www.base64encode.org/",
+   "task": "Go to https://www.base64encode.org/, turn Quiet Morning 42 into Base64 and report the Base64 text",
+   "expected": "UXVpZXQgTW9ybmluZyA0Mg==",
+   "role": "reworded"
+  },
+  {
+   "id": "s9_todolist_left_01",
+   "family": "s9_todolist_left",
+   "start_url": "https://todolist.james.am/",
+   "task": "On https://todolist.james.am/ add the to-dos Buy milk, Call Sam and Pay rent, tick Buy milk as done and tell me what the counter below the list says",
+   "expected": "1 item left",
+   "role": "learn"
+  },
+  {
+   "id": "s9_todolist_left_02",
+   "family": "s9_todolist_left",
+   "start_url": "https://todolist.james.am/",
+   "task": "On https://todolist.james.am/ add the to-dos Buy milk, Call Sam and Pay rent, tick Buy milk as done and tell me what the counter below the list says",
+   "expected": "1 item left",
+   "role": "exact"
+  },
+  {
+   "id": "s9_todolist_left_03",
+   "family": "s9_todolist_left",
+   "start_url": "https://todolist.james.am/",
+   "task": "On https://todolist.james.am/ add the to-dos Sweep floor, Feed cat, Post letter and Book train, tick Feed cat as done and tell me what the counter below the list says",
+   "expected": "2 items left",
+   "role": "sibling"
+  },
+  {
+   "id": "s9_todolist_left_04",
+   "family": "s9_todolist_left",
+   "start_url": "https://todolist.james.am/",
+   "task": "On https://todolist.james.am/ add the to-dos Water roses, Fix lamp, Sell bike and Wash car, tick Fix lamp as done and tell me what the counter below the list says",
+   "expected": "2 items left",
+   "role": "sibling"
+  },
+  {
+   "id": "s10_semantic_faq_01",
+   "family": "s10_semantic_faq",
+   "start_url": "https://semantic-ui.com/modules/accordion.html",
+   "task": "On https://semantic-ui.com/modules/accordion.html open the question \"What is a dog?\" in the first accordion example and tell me the first sentence of its answer",
+   "expected": "domesticated animal",
+   "role": "learn"
+  },
+  {
+   "id": "s10_semantic_faq_02",
+   "family": "s10_semantic_faq",
+   "start_url": "https://semantic-ui.com/modules/accordion.html",
+   "task": "On https://semantic-ui.com/modules/accordion.html open the question \"What is a dog?\" in the first accordion example and tell me the first sentence of its answer",
+   "expected": "domesticated animal",
+   "role": "exact"
+  },
+  {
+   "id": "s10_semantic_faq_03",
+   "family": "s10_semantic_faq",
+   "start_url": "https://semantic-ui.com/modules/accordion.html",
+   "task": "On https://semantic-ui.com/modules/accordion.html open the question \"What kinds of dogs are there?\" in the first accordion example and tell me the first sentence of its answer",
+   "expected": "There are many breeds of dogs",
+   "role": "sibling"
+  },
+  {
+   "id": "s10_semantic_faq_04",
+   "family": "s10_semantic_faq",
+   "start_url": "https://semantic-ui.com/modules/accordion.html",
+   "task": "On https://semantic-ui.com/modules/accordion.html open the question \"How do you acquire a dog?\" in the first accordion example and tell me the first sentence of its answer",
+   "expected": "pet shops, private owners, or shelters",
+   "role": "sibling"
+  },
+  {
+   "id": "s11_unitconverters_01",
+   "family": "s11_unitconverters",
+   "start_url": "https://www.unitconverters.net/",
+   "task": "On https://www.unitconverters.net/ use the length converter on the page to convert 12 from Mile to Kilometer and tell me the result",
+   "expected": "19.312128",
+   "role": "learn"
+  },
+  {
+   "id": "s11_unitconverters_02",
+   "family": "s11_unitconverters",
+   "start_url": "https://www.unitconverters.net/",
+   "task": "On https://www.unitconverters.net/ use the length converter on the page to convert 12 from Mile to Kilometer and tell me the result",
+   "expected": "19.312128",
+   "role": "exact"
+  },
+  {
+   "id": "s11_unitconverters_03",
+   "family": "s11_unitconverters",
+   "start_url": "https://www.unitconverters.net/",
+   "task": "On https://www.unitconverters.net/ use the length converter on the page to convert 45 from Foot to Meter and tell me the result",
+   "expected": "13.716",
+   "role": "sibling"
+  },
+  {
+   "id": "s11_unitconverters_04",
+   "family": "s11_unitconverters",
+   "start_url": "https://www.unitconverters.net/",
+   "task": "Go to https://www.unitconverters.net/, work out with its length converter how many Meters are in 7 Yards and report the number",
+   "expected": "6.4008",
+   "role": "reworded"
+  },
+  {
+   "id": "s12_bagisto_price_01",
+   "family": "s12_bagisto_price",
+   "start_url": "https://commerce.bagisto.com/",
+   "task": "On https://commerce.bagisto.com/ search for Coastal Breeze Men's Blue Zipper Hoodie, open its product page and tell me its price",
+   "expected": "$55.99",
+   "role": "learn"
+  },
+  {
+   "id": "s12_bagisto_price_02",
+   "family": "s12_bagisto_price",
+   "start_url": "https://commerce.bagisto.com/",
+   "task": "On https://commerce.bagisto.com/ search for Coastal Breeze Men's Blue Zipper Hoodie, open its product page and tell me its price",
+   "expected": "$55.99",
+   "role": "exact"
+  },
+  {
+   "id": "s12_bagisto_price_03",
+   "family": "s12_bagisto_price",
+   "start_url": "https://commerce.bagisto.com/",
+   "task": "On https://commerce.bagisto.com/ search for EarthTone Men's Classic Brown Leather Jacket, open its product page and tell me its price",
+   "expected": "$149.99",
+   "role": "sibling"
+  },
+  {
+   "id": "s12_bagisto_price_04",
+   "family": "s12_bagisto_price",
+   "start_url": "https://commerce.bagisto.com/",
+   "task": "On https://commerce.bagisto.com/ search for PureStride Men's Classic White Sneakers, open its product page and tell me its price",
+   "expected": "$60.99",
+   "role": "sibling"
+  },
+  {
+   "id": "s13_octoperf_pets_01",
+   "family": "s13_octoperf_pets",
+   "start_url": "https://petstore.octoperf.com/",
+   "task": "On https://petstore.octoperf.com/ enter the store, open the Fish category, open Angelfish and tell me the list price of the Large Angelfish",
+   "expected": "$16.50",
+   "role": "learn"
+  },
+  {
+   "id": "s13_octoperf_pets_02",
+   "family": "s13_octoperf_pets",
+   "start_url": "https://petstore.octoperf.com/",
+   "task": "On https://petstore.octoperf.com/ enter the store, open the Fish category, open Angelfish and tell me the list price of the Large Angelfish",
+   "expected": "$16.50",
+   "role": "exact"
+  },
+  {
+   "id": "s13_octoperf_pets_03",
+   "family": "s13_octoperf_pets",
+   "start_url": "https://petstore.octoperf.com/",
+   "task": "On https://petstore.octoperf.com/ enter the store, open the Cats category, open Persian and tell me the list price of the Adult Female Persian",
+   "expected": "$93.50",
+   "role": "sibling"
+  },
+  {
+   "id": "s13_octoperf_pets_04",
+   "family": "s13_octoperf_pets",
+   "start_url": "https://petstore.octoperf.com/",
+   "task": "On https://petstore.octoperf.com/ enter the store, open the Birds category, open Finch and tell me the list price of the Adult Male Finch",
+   "expected": "$15.50",
+   "role": "sibling"
+  },
+  {
+   "id": "s14_roman_numerals_01",
+   "family": "s14_roman_numerals",
+   "start_url": "https://www.romannumerals.org/converter",
+   "task": "On https://www.romannumerals.org/converter convert the number 1984 to Roman numerals and tell me the result",
+   "expected": "MCMLXXXIV",
+   "role": "learn"
+  },
+  {
+   "id": "s14_roman_numerals_02",
+   "family": "s14_roman_numerals",
+   "start_url": "https://www.romannumerals.org/converter",
+   "task": "On https://www.romannumerals.org/converter convert the number 1984 to Roman numerals and tell me the result",
+   "expected": "MCMLXXXIV",
+   "role": "exact"
+  },
+  {
+   "id": "s14_roman_numerals_03",
+   "family": "s14_roman_numerals",
+   "start_url": "https://www.romannumerals.org/converter",
+   "task": "On https://www.romannumerals.org/converter convert the number 2749 to Roman numerals and tell me the result",
+   "expected": "MMDCCXLIX",
+   "role": "sibling"
+  },
+  {
+   "id": "s14_roman_numerals_04",
+   "family": "s14_roman_numerals",
+   "start_url": "https://www.romannumerals.org/converter",
+   "task": "Go to https://www.romannumerals.org/converter and report how 3667 is written in Roman numerals according to the converter",
+   "expected": "MMMDCLXVII",
+   "role": "reworded"
+  },
+  {
+   "id": "s15_md5_hash_01",
+   "family": "s15_md5_hash",
+   "start_url": "https://www.md5hashgenerator.com/",
+   "task": "On https://www.md5hashgenerator.com/ generate the MD5 hash of the text hello compass and tell me the hash",
+   "expected": "2404a3cc63c4dba7bb0b060c14896efe",
+   "role": "learn"
+  },
+  {
+   "id": "s15_md5_hash_02",
+   "family": "s15_md5_hash",
+   "start_url": "https://www.md5hashgenerator.com/",
+   "task": "On https://www.md5hashgenerator.com/ generate the MD5 hash of the text hello compass and tell me the hash",
+   "expected": "2404a3cc63c4dba7bb0b060c14896efe",
+   "role": "exact"
+  },
+  {
+   "id": "s15_md5_hash_03",
+   "family": "s15_md5_hash",
+   "start_url": "https://www.md5hashgenerator.com/",
+   "task": "On https://www.md5hashgenerator.com/ generate the MD5 hash of the text silver river and tell me the hash",
+   "expected": "63572ad99471e94224fb2dbb5f9b04ad",
+   "role": "sibling"
+  },
+  {
+   "id": "s15_md5_hash_04",
+   "family": "s15_md5_hash",
+   "start_url": "https://www.md5hashgenerator.com/",
+   "task": "On https://www.md5hashgenerator.com/ generate the MD5 hash of the text quiet morning and tell me the hash",
+   "expected": "046e5c6979643f69f4b23e4bfcc003f8",
+   "role": "sibling"
+  },
+  {
+   "id": "s16_webscraping_brand_01",
+   "family": "s16_webscraping_brand",
+   "start_url": "https://web-scraping.dev/products",
+   "task": "On https://web-scraping.dev/products open the apparel category, open Hiking Boots for Outdoor Adventures and tell me its brand",
+   "expected": "OutdoorGear",
+   "role": "learn"
+  },
+  {
+   "id": "s16_webscraping_brand_02",
+   "family": "s16_webscraping_brand",
+   "start_url": "https://web-scraping.dev/products",
+   "task": "On https://web-scraping.dev/products open the apparel category, open Hiking Boots for Outdoor Adventures and tell me its brand",
+   "expected": "OutdoorGear",
+   "role": "exact"
+  },
+  {
+   "id": "s16_webscraping_brand_03",
+   "family": "s16_webscraping_brand",
+   "start_url": "https://web-scraping.dev/products",
+   "task": "On https://web-scraping.dev/products open the apparel category, open Running Shoes for Men and tell me its brand",
+   "expected": "StrideAhead",
+   "role": "sibling"
+  },
+  {
+   "id": "s16_webscraping_brand_04",
+   "family": "s16_webscraping_brand",
+   "start_url": "https://web-scraping.dev/products",
+   "task": "On https://web-scraping.dev/products open the consumables category, open Box of Chocolate Candy and tell me its brand",
+   "expected": "ChocoDelight",
+   "role": "sibling"
+  },
+  {
+   "id": "s17_mealdb_amount_01",
+   "family": "s17_mealdb_amount",
+   "start_url": "https://www.themealdb.com/",
+   "task": "On https://www.themealdb.com/ search for Beef Wellington, open the recipe and tell me how much Puff Pastry it needs",
+   "expected": "500g",
+   "role": "learn"
+  },
+  {
+   "id": "s17_mealdb_amount_02",
+   "family": "s17_mealdb_amount",
+   "start_url": "https://www.themealdb.com/",
+   "task": "On https://www.themealdb.com/ search for Beef Wellington, open the recipe and tell me how much Puff Pastry it needs",
+   "expected": "500g",
+   "role": "exact"
+  },
+  {
+   "id": "s17_mealdb_amount_03",
+   "family": "s17_mealdb_amount",
+   "start_url": "https://www.themealdb.com/",
+   "task": "On https://www.themealdb.com/ search for Pad See Ew, open the recipe and tell me how much dark soy sauce it needs",
+   "expected": "2 tbsp",
+   "role": "sibling"
+  },
+  {
+   "id": "s17_mealdb_amount_04",
+   "family": "s17_mealdb_amount",
+   "start_url": "https://www.themealdb.com/",
+   "task": "On https://www.themealdb.com/ search for Lamb Biryani, open the recipe and tell me how much Basmati rice it needs",
+   "expected": "2 Cups",
+   "role": "sibling"
+  },
+  {
+   "id": "s18_cocktaildb_glass_01",
+   "family": "s18_cocktaildb_glass",
+   "start_url": "https://www.thecocktaildb.com/",
+   "task": "On https://www.thecocktaildb.com/ search for Negroni, open the drink called exactly Negroni and tell me which glass it is served in",
+   "expected": "Old-fashioned glass",
+   "role": "learn"
+  },
+  {
+   "id": "s18_cocktaildb_glass_02",
+   "family": "s18_cocktaildb_glass",
+   "start_url": "https://www.thecocktaildb.com/",
+   "task": "On https://www.thecocktaildb.com/ search for Negroni, open the drink called exactly Negroni and tell me which glass it is served in",
+   "expected": "Old-fashioned glass",
+   "role": "exact"
+  },
+  {
+   "id": "s18_cocktaildb_glass_03",
+   "family": "s18_cocktaildb_glass",
+   "start_url": "https://www.thecocktaildb.com/",
+   "task": "On https://www.thecocktaildb.com/ search for Moscow Mule, open the drink called exactly Moscow Mule and tell me which glass it is served in",
+   "expected": "Copper Mug",
+   "role": "sibling"
+  },
+  {
+   "id": "s18_cocktaildb_glass_04",
+   "family": "s18_cocktaildb_glass",
+   "start_url": "https://www.thecocktaildb.com/",
+   "task": "Go to https://www.thecocktaildb.com/, look up the drink Mojito and report the glass its page says to serve it in",
+   "expected": "Highball glass",
+   "role": "reworded"
+  },
+  {
+   "id": "s19_minecraft_blast_01",
+   "family": "s19_minecraft_blast",
+   "start_url": "https://minecraft.wiki/",
+   "task": "On https://minecraft.wiki/ search for Obsidian, open its page and tell me its blast resistance",
+   "expected": "1200",
+   "role": "learn"
+  },
+  {
+   "id": "s19_minecraft_blast_02",
+   "family": "s19_minecraft_blast",
+   "start_url": "https://minecraft.wiki/",
+   "task": "On https://minecraft.wiki/ search for Obsidian, open its page and tell me its blast resistance",
+   "expected": "1200",
+   "role": "exact"
+  },
+  {
+   "id": "s19_minecraft_blast_03",
+   "family": "s19_minecraft_blast",
+   "start_url": "https://minecraft.wiki/",
+   "task": "On https://minecraft.wiki/ search for Bookshelf, open its page and tell me its blast resistance",
+   "expected": "1.5",
+   "role": "sibling"
+  },
+  {
+   "id": "s19_minecraft_blast_04",
+   "family": "s19_minecraft_blast",
+   "start_url": "https://minecraft.wiki/",
+   "task": "On https://minecraft.wiki/ search for End Stone, open its page and tell me its blast resistance",
+   "expected": "9",
+   "role": "sibling"
+  },
+  {
+   "id": "s20_osrs_alch_01",
+   "family": "s20_osrs_alch",
+   "start_url": "https://oldschool.runescape.wiki/",
+   "task": "On https://oldschool.runescape.wiki/ search for Abyssal whip, open its page and tell me its High alch value",
+   "expected": "72000",
+   "role": "learn"
+  },
+  {
+   "id": "s20_osrs_alch_02",
+   "family": "s20_osrs_alch",
+   "start_url": "https://oldschool.runescape.wiki/",
+   "task": "On https://oldschool.runescape.wiki/ search for Abyssal whip, open its page and tell me its High alch value",
+   "expected": "72000",
+   "role": "exact"
+  },
+  {
+   "id": "s20_osrs_alch_03",
+   "family": "s20_osrs_alch",
+   "start_url": "https://oldschool.runescape.wiki/",
+   "task": "On https://oldschool.runescape.wiki/ search for Dragon scimitar, open its page and tell me its High alch value",
+   "expected": "60000",
+   "role": "sibling"
+  },
+  {
+   "id": "s20_osrs_alch_04",
+   "family": "s20_osrs_alch",
+   "start_url": "https://oldschool.runescape.wiki/",
+   "task": "Go to https://oldschool.runescape.wiki/, look up Rune platebody and report how many coins High alch gives for it",
+   "expected": "39000",
+   "role": "reworded"
+  },
+  {
+   "id": "s21_stardew_growth_01",
+   "family": "s21_stardew_growth",
+   "start_url": "https://stardewvalleywiki.com/Stardew_Valley_Wiki",
+   "task": "On https://stardewvalleywiki.com/Stardew_Valley_Wiki search for Parsnip, open its page and tell me its growth time",
+   "expected": "4 days",
+   "role": "learn"
+  },
+  {
+   "id": "s21_stardew_growth_02",
+   "family": "s21_stardew_growth",
+   "start_url": "https://stardewvalleywiki.com/Stardew_Valley_Wiki",
+   "task": "On https://stardewvalleywiki.com/Stardew_Valley_Wiki search for Parsnip, open its page and tell me its growth time",
+   "expected": "4 days",
+   "role": "exact"
+  },
+  {
+   "id": "s21_stardew_growth_03",
+   "family": "s21_stardew_growth",
+   "start_url": "https://stardewvalleywiki.com/Stardew_Valley_Wiki",
+   "task": "On https://stardewvalleywiki.com/Stardew_Valley_Wiki search for Pumpkin, open its page and tell me its growth time",
+   "expected": "13 days",
+   "role": "sibling"
+  },
+  {
+   "id": "s21_stardew_growth_04",
+   "family": "s21_stardew_growth",
+   "start_url": "https://stardewvalleywiki.com/Stardew_Valley_Wiki",
+   "task": "On https://stardewvalleywiki.com/Stardew_Valley_Wiki search for Cauliflower, open its page and tell me its growth time",
+   "expected": "12 days",
+   "role": "sibling"
+  },
+  {
+   "id": "s22_fileinfo_developer_01",
+   "family": "s22_fileinfo_developer",
+   "start_url": "https://fileinfo.com/",
+   "task": "On https://fileinfo.com/ search for the file extension psd, open its page and tell me the developer of the first file type listed",
+   "expected": "Adobe",
+   "role": "learn"
+  },
+  {
+   "id": "s22_fileinfo_developer_02",
+   "family": "s22_fileinfo_developer",
+   "start_url": "https://fileinfo.com/",
+   "task": "On https://fileinfo.com/ search for the file extension psd, open its page and tell me the developer of the first file type listed",
+   "expected": "Adobe",
+   "role": "exact"
+  },
+  {
+   "id": "s22_fileinfo_developer_03",
+   "family": "s22_fileinfo_developer",
+   "start_url": "https://fileinfo.com/",
+   "task": "On https://fileinfo.com/ search for the file extension blend, open its page and tell me the developer of the first file type listed",
+   "expected": "Blender Foundation",
+   "role": "sibling"
+  },
+  {
+   "id": "s22_fileinfo_developer_04",
+   "family": "s22_fileinfo_developer",
+   "start_url": "https://fileinfo.com/",
+   "task": "On https://fileinfo.com/ search for the file extension xcf, open its page and tell me the developer of the first file type listed",
+   "expected": "GIMP",
+   "role": "sibling"
+  },
+  {
+   "id": "s23_flagpedia_code_01",
+   "family": "s23_flagpedia_code",
+   "start_url": "https://flagpedia.net/index",
+   "task": "On https://flagpedia.net/index open Japan and tell me its calling code",
+   "expected": "81",
+   "role": "learn"
+  },
+  {
+   "id": "s23_flagpedia_code_02",
+   "family": "s23_flagpedia_code",
+   "start_url": "https://flagpedia.net/index",
+   "task": "On https://flagpedia.net/index open Japan and tell me its calling code",
+   "expected": "81",
+   "role": "exact"
+  },
+  {
+   "id": "s23_flagpedia_code_03",
+   "family": "s23_flagpedia_code",
+   "start_url": "https://flagpedia.net/index",
+   "task": "On https://flagpedia.net/index open Kenya and tell me its calling code",
+   "expected": "254",
+   "role": "sibling"
+  },
+  {
+   "id": "s23_flagpedia_code_04",
+   "family": "s23_flagpedia_code",
+   "start_url": "https://flagpedia.net/index",
+   "task": "Go to https://flagpedia.net/index, find Norway in the list and report the calling code shown on its page",
+   "expected": "47",
+   "role": "reworded"
+  },
+  {
+   "id": "s24_dinopics_period_01",
+   "family": "s24_dinopics_period",
+   "start_url": "https://dinosaurpictures.org/",
+   "task": "On https://dinosaurpictures.org/ search for Triceratops, open its page and tell me in which period it lived",
+   "expected": "Cretaceous",
+   "role": "learn"
+  },
+  {
+   "id": "s24_dinopics_period_02",
+   "family": "s24_dinopics_period",
+   "start_url": "https://dinosaurpictures.org/",
+   "task": "On https://dinosaurpictures.org/ search for Triceratops, open its page and tell me in which period it lived",
+   "expected": "Cretaceous",
+   "role": "exact"
+  },
+  {
+   "id": "s24_dinopics_period_03",
+   "family": "s24_dinopics_period",
+   "start_url": "https://dinosaurpictures.org/",
+   "task": "On https://dinosaurpictures.org/ search for Stegosaurus, open its page and tell me in which period it lived",
+   "expected": "Jurassic",
+   "role": "sibling"
+  },
+  {
+   "id": "s24_dinopics_period_04",
+   "family": "s24_dinopics_period",
+   "start_url": "https://dinosaurpictures.org/",
+   "task": "On https://dinosaurpictures.org/ search for Coelophysis, open its page and tell me in which period it lived",
+   "expected": "Late Triassic",
+   "role": "sibling"
+  },
+  {
+   "id": "s25_nhm_length_01",
+   "family": "s25_nhm_length",
+   "start_url": "https://www.nhm.ac.uk/discover/dino-directory.html",
+   "task": "On https://www.nhm.ac.uk/discover/dino-directory.html open Triceratops and tell me its length in metres",
+   "expected": "9.0",
+   "role": "learn"
+  },
+  {
+   "id": "s25_nhm_length_02",
+   "family": "s25_nhm_length",
+   "start_url": "https://www.nhm.ac.uk/discover/dino-directory.html",
+   "task": "On https://www.nhm.ac.uk/discover/dino-directory.html open Triceratops and tell me its length in metres",
+   "expected": "9.0",
+   "role": "exact"
+  },
+  {
+   "id": "s25_nhm_length_03",
+   "family": "s25_nhm_length",
+   "start_url": "https://www.nhm.ac.uk/discover/dino-directory.html",
+   "task": "On https://www.nhm.ac.uk/discover/dino-directory.html open Diplodocus and tell me its length in metres",
+   "expected": "26.0",
+   "role": "sibling"
+  },
+  {
+   "id": "s25_nhm_length_04",
+   "family": "s25_nhm_length",
+   "start_url": "https://www.nhm.ac.uk/discover/dino-directory.html",
+   "task": "On https://www.nhm.ac.uk/discover/dino-directory.html open Coelophysis and tell me its length in metres",
+   "expected": "2.0",
+   "role": "sibling"
+  },
+  {
+   "id": "s26_dafont_author_01",
+   "family": "s26_dafont_author",
+   "start_url": "https://www.dafont.com/",
+   "task": "On https://www.dafont.com/ search for the font Pacifico and tell me who made the font called exactly Pacifico",
+   "expected": "Vernon Adams",
+   "role": "learn"
+  },
+  {
+   "id": "s26_dafont_author_02",
+   "family": "s26_dafont_author",
+   "start_url": "https://www.dafont.com/",
+   "task": "On https://www.dafont.com/ search for the font Pacifico and tell me who made the font called exactly Pacifico",
+   "expected": "Vernon Adams",
+   "role": "exact"
+  },
+  {
+   "id": "s26_dafont_author_03",
+   "family": "s26_dafont_author",
+   "start_url": "https://www.dafont.com/",
+   "task": "On https://www.dafont.com/ search for the font Bebas Neue and tell me who made the font called exactly Bebas Neue",
+   "expected": "Dharma Type",
+   "role": "sibling"
+  },
+  {
+   "id": "s26_dafont_author_04",
+   "family": "s26_dafont_author",
+   "start_url": "https://www.dafont.com/",
+   "task": "Go to https://www.dafont.com/, look up the font Lobster and report its author",
+   "expected": "Pablo Impallari",
+   "role": "reworded"
+  },
+  {
+   "id": "s27_slackbuilds_maintainer_01",
+   "family": "s27_slackbuilds_maintainer",
+   "start_url": "https://slackbuilds.org/",
+   "task": "On https://slackbuilds.org/ search for zathura, open the package called exactly zathura and tell me who maintains it",
+   "expected": "B. Watson",
+   "role": "learn"
+  },
+  {
+   "id": "s27_slackbuilds_maintainer_02",
+   "family": "s27_slackbuilds_maintainer",
+   "start_url": "https://slackbuilds.org/",
+   "task": "On https://slackbuilds.org/ search for zathura, open the package called exactly zathura and tell me who maintains it",
+   "expected": "B. Watson",
+   "role": "exact"
+  },
+  {
+   "id": "s27_slackbuilds_maintainer_03",
+   "family": "s27_slackbuilds_maintainer",
+   "start_url": "https://slackbuilds.org/",
+   "task": "On https://slackbuilds.org/ search for ranger, open the package called exactly ranger and tell me who maintains it",
+   "expected": "Dimitris Zlatanidis",
+   "role": "sibling"
+  },
+  {
+   "id": "s27_slackbuilds_maintainer_04",
+   "family": "s27_slackbuilds_maintainer",
+   "start_url": "https://slackbuilds.org/",
+   "task": "On https://slackbuilds.org/ search for keepassxc, open the package called exactly keepassxc and tell me who maintains it",
+   "expected": "ArTourter",
+   "role": "sibling"
+  },
+  {
+   "id": "s28_nixos_license_01",
+   "family": "s28_nixos_license",
+   "start_url": "https://search.nixos.org/packages",
+   "task": "On https://search.nixos.org/packages search for jq and tell me the license of the package called exactly jq",
+   "expected": "MIT",
+   "role": "learn"
+  },
+  {
+   "id": "s28_nixos_license_02",
+   "family": "s28_nixos_license",
+   "start_url": "https://search.nixos.org/packages",
+   "task": "On https://search.nixos.org/packages search for jq and tell me the license of the package called exactly jq",
+   "expected": "MIT",
+   "role": "exact"
+  },
+  {
+   "id": "s28_nixos_license_03",
+   "family": "s28_nixos_license",
+   "start_url": "https://search.nixos.org/packages",
+   "task": "On https://search.nixos.org/packages search for tmux and tell me the license of the package called exactly tmux",
+   "expected": "BSD-3-Clause",
+   "role": "sibling"
+  },
+  {
+   "id": "s28_nixos_license_04",
+   "family": "s28_nixos_license",
+   "start_url": "https://search.nixos.org/packages",
+   "task": "Go to https://search.nixos.org/packages, look up the package htop and report its license",
+   "expected": "GPL-2.0-only",
+   "role": "reworded"
+  },
+  {
+   "id": "s29_brickset_pieces_01",
+   "family": "s29_brickset_pieces",
+   "start_url": "https://brickset.com/",
+   "task": "On https://brickset.com/ search for set 10179-1, open its page and tell me how many pieces it has",
+   "expected": "5197",
+   "role": "learn"
+  },
+  {
+   "id": "s29_brickset_pieces_02",
+   "family": "s29_brickset_pieces",
+   "start_url": "https://brickset.com/",
+   "task": "On https://brickset.com/ search for set 10179-1, open its page and tell me how many pieces it has",
+   "expected": "5197",
+   "role": "exact"
+  },
+  {
+   "id": "s29_brickset_pieces_03",
+   "family": "s29_brickset_pieces",
+   "start_url": "https://brickset.com/",
+   "task": "On https://brickset.com/ search for set 21309-1, open its page and tell me how many pieces it has",
+   "expected": "1969",
+   "role": "sibling"
+  },
+  {
+   "id": "s29_brickset_pieces_04",
+   "family": "s29_brickset_pieces",
+   "start_url": "https://brickset.com/",
+   "task": "Go to https://brickset.com/, look up LEGO set 10261-1 and report the number of pieces on its page",
+   "expected": "4124",
+   "role": "reworded"
+  },
+  {
+   "id": "s30_rijks_title_01",
+   "family": "s30_rijks_title",
+   "start_url": "https://www.rijksmuseum.nl/en/collection",
+   "task": "On https://www.rijksmuseum.nl/en/collection search the collection for the object number SK-A-2344 and tell me the title of the artwork it finds",
+   "expected": "The Milkmaid",
+   "role": "learn"
+  },
+  {
+   "id": "s30_rijks_title_02",
+   "family": "s30_rijks_title",
+   "start_url": "https://www.rijksmuseum.nl/en/collection",
+   "task": "On https://www.rijksmuseum.nl/en/collection search the collection for the object number SK-A-2344 and tell me the title of the artwork it finds",
+   "expected": "The Milkmaid",
+   "role": "exact"
+  },
+  {
+   "id": "s30_rijks_title_03",
+   "family": "s30_rijks_title",
+   "start_url": "https://www.rijksmuseum.nl/en/collection",
+   "task": "On https://www.rijksmuseum.nl/en/collection search the collection for the object number SK-A-2860 and tell me the title of the artwork it finds",
+   "expected": "The Little Street",
+   "role": "sibling"
+  },
+  {
+   "id": "s30_rijks_title_04",
+   "family": "s30_rijks_title",
+   "start_url": "https://www.rijksmuseum.nl/en/collection",
+   "task": "On https://www.rijksmuseum.nl/en/collection search the collection for the object number SK-A-3262 and tell me the title of the artwork it finds",
+   "expected": "Self-portrait",
+   "role": "sibling"
+  }
+ ]
+}

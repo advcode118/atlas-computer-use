@@ -161,7 +161,9 @@ const findAll = (spec) => {
       if (!ln.startsWith(L) || /[a-z0-9]/.test(ln.charAt(L.length))) return false;
       const have = toks(ln.slice(L.length)); if (want.length && have[0] !== want[0]) return false;
       let j = 0; for (const t of have) if (j < want.length && t === want[j]) j++; return j === want.length; });
-      if (hit.length) return [hit, 'lead']; } }
+      if (hit.length) return [hit, 'lead']; }
+    // a suggestion: the name on a line of its own, then a description that is different for each thing
+    hit = all.filter(e => roleOf(e) === spec.role && says(e, L)); if (hit.length === 1) return [hit, 'line']; }
   return [[], 'none']; };
 """
 
@@ -372,7 +374,7 @@ def value_in(text: str, params: dict[str, str]) -> bool:
     for v in (str(x) for x in params.values()):
         if len(v) < 2:
             continue
-        for f in {v, quote(v), quote_plus(v), _slug(v)}:
+        for f in {v, quote(v), quote_plus(v), _slug(v), v.replace(" ", "_")}:
             if re.search(_bounded(f), text, flags=re.I):
                 return True
     return False
@@ -417,6 +419,7 @@ def templatize(text: str, params: dict[str, str], *, url: bool = False) -> str:
         forms = [(f, "{" + name + "}") for f in (v, quote(v), quote_plus(v), quote(v.lower()), quote_plus(v.lower()))]
         if " " in v:
             forms.append((_slug(v), "{" + name + ":slug}"))  # /htc-touch-hd for "HTC Touch HD"
+            forms.append((v.replace(" ", "_"), "{" + name + "}"))  # /wiki/Mount_Kenya; spaces, _ and - compare as equal
         for f, gap in forms:
             if f and f in rest:
                 rest = _outside_gaps(rest, lambda x, f=f, gap=gap: re.sub(_bounded(f), lambda _m: gap, x))
@@ -578,6 +581,7 @@ def classify_failure(trace: dict[str, Any], *, graded: str = "") -> str:
 
 # ---- the browser side ------------------------------------------------------------------------------------------------
 
+FRAME_ELEMENTS = 80  # listed from all child frames together: a page with adverts has hundreds that nobody needs
 MAX_FRAMES = 4  # child frames looked into (visible ones, at least 60x40)
 NO_TARGET = ("goto", "press", "scroll", "back", "switch_tab", "close_tab", "wait")  # verbs that may have no element
 
@@ -709,16 +713,19 @@ class Tab:
             obs = tab.evaluate(OBSERVE_JS, 0)
             self._idx_frame = {}
             nxt = (obs["els"][-1]["i"] + 1) if obs.get("els") else 0
+            room = FRAME_ELEMENTS
             for f in self._frames(tab):
                 try:
                     sub = f.evaluate(OBSERVE_JS, nxt)
                 except Exception:  # noqa: BLE001
                     continue
-                for e in sub.get("els") or []:
+                sub["els"] = (sub.get("els") or [])[:room]
+                room -= len(sub["els"])
+                for e in sub["els"]:
                     e["frame"] = _frame_key(f)
                     self._idx_frame[e["i"]] = f
-                obs["els"] += sub.get("els") or []
-                if sub.get("els"):
+                obs["els"] += sub["els"]
+                if sub["els"]:
                     nxt = sub["els"][-1]["i"] + 1
                 if (sub.get("text") or "").strip():
                     obs["text"] = (obs.get("text") or "") + "\n" + sub["text"][:TEXT_CHARS]
@@ -748,6 +755,21 @@ class Tab:
             fr = self._in(tab, frame=spec.get("frame") or "")
             return fr.evaluate(PROBE_JS, spec) if fr is not None else {"idx": [], "how": "no-frame"}
         return self.on(work)
+
+    def refind(self, spec: dict, idx: Any) -> bool:
+        """Give the number back to an element the page drew again (a search box that wakes up when typed in), if exactly
+        one on the page is like it."""
+        got = self.resolve(spec)
+        boxes = ("textbox", "searchbox", "combobox")  # a search box may come back as one with suggestions
+        for role in boxes if spec.get("role") in boxes and not got.get("ok") else ():
+            got = self.resolve({**spec, "role": role, "cands": [], "near": ""})
+            if got.get("ok"):
+                break
+        if not got.get("ok") or got.get("n") != 1 or got.get("how") not in ("css", "name", "no-near"):
+            return False
+        self.on(lambda tab: self._in(tab, got["sel"]).evaluate(
+            "([s, i]) => document.querySelector(s).setAttribute('data-compass-i', i)", [got["sel"], str(idx)]))
+        return True
 
     def count(self, sel: str) -> int:
         return self.on(lambda tab: self._in(tab, sel).locator(sel).count())
@@ -1052,7 +1074,13 @@ def check_after(step: dict, url: str, text: str, values: dict[str, str], ids_fol
     after = step.get("after") or {}
     if after.get("url"):
         named_by_task = chosen_by_task(step)
-        return _path_matches(after["url"], url, values, ids_follow=ids_follow or named_by_task)
+        if _path_matches(after["url"], url, values, ids_follow=ids_follow or named_by_task):
+            return True
+        # A search with one hit opens it, and its address holds that thing's number. Another one's is right only if the
+        # page has a line that says exactly what was searched for.
+        said = {_low(x) for x in _lines(text)} if step.get("typed") else set()
+        return bool(said) and all(_low(values.get(n)) in said for n in step["typed"]) and \
+            _path_matches(after["url"], url, values, ids_follow=True)
     appear = [fill_in(x, values) for x in after.get("appear") or []]
     gone = [fill_in(x, values) for x in after.get("gone") or []]
     old = {_low(x) for x in _lines(before_text)} if before_text is not None else set()
@@ -1104,6 +1132,11 @@ def acting_params(skill: dict) -> set[str]:
         if ans.get("kind") == "pattern":
             used.update(rx.findall(ans.get("pre") or "") + rx.findall(ans.get("post") or ""))
     return used
+
+
+def says_fixed(skill: dict, task: str) -> bool:
+    """Does the task have the plain words the route was learned with ("the second laptop")? They are part of what it does."""
+    return all(re.search(_bounded(_low(v)), _low(task)) for v in skill.get("fixed") or [])
 
 
 def same_step(a: dict, b: dict) -> bool:
@@ -1241,6 +1274,9 @@ def _answer_spec(answer: str, evidence: str, final_text: str, params: dict[str, 
     return {"kind": "literal", "line": templatize(line, params), "answer": templatize(answer or line, params), "fresh": fresh}
 
 
+_NOTES = re.compile(r"(?:\[\d+\])+$")  # footnote marks at the end of a line ("8,849 m[1][2]"): each page has its own
+
+
 def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_text: str = "") -> tuple[str | None, str]:
     if not spec:
         return None, ""
@@ -1248,7 +1284,7 @@ def read_answer(spec: dict[str, Any], text: str, values: dict[str, str], start_t
     lines = [x for x in _lines(text) if _low(x) not in old]
     if spec.get("kind") == "pattern":
         pre, post = fill_in(spec["pre"], values), fill_in(spec["post"], values)
-        rx = re.compile("^" + _ctx_rx(pre) + r"\s*(.+?)\s*" + _ctx_rx(post) + "$", re.I)
+        rx = re.compile("^" + _ctx_rx(pre) + r"\s*(.+?)\s*" + _ctx_rx(_NOTES.sub("", post)) + r"(?:\[\d+\])*$", re.I)
         for line in lines:
             m = rx.match(line)
             if m and m.group(1).strip():

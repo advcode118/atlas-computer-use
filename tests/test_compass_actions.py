@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,7 @@ from compass.actions import (
     make_answer_spec,
     read_answer,
     route_skill,
+    says_fixed,
     template_regex,
     Trace,
     templatize,
@@ -51,10 +53,18 @@ class Actor:
         self.turns = list(turns)
         self.calls = 0
         self.seen: list[str] = []
+        self.reads: list[str] = []  # what the small call that only reads the result was shown
 
     def __call__(self, **kw: Any) -> dict[str, Any]:
-        self.calls += 1
         msg = kw["messages"][-1]["content"]
+        if kw.get("tag") == "act_read":  # not sure, unless the next turn says what it reads
+            self.reads.append(msg)
+            read = self.turns.pop(0)["read"] if self.turns and "read" in self.turns[0] else {}
+            time.sleep(read.get("sleep", 0))
+            read = read if "answer" in read else {}
+            return {"json": {"done": bool(read), "answer": read.get("answer", ""), "evidence": read.get("evidence", "")},
+                    "text": "", "usd": 0.0005, "attempts": 1}
+        self.calls += 1
         self.seen.append(msg)
         if kw.get("tag") == "act_route":
             return {"json": {"skill_id": "", "params": []}, "text": "", "usd": 0.0, "attempts": 1}
@@ -74,6 +84,7 @@ class Actor:
             steps.append({"verb": verb, "el": idx, "value": value})
         data = {"note": "", "steps": steps, "done": bool(turn.get("done")), "answer": turn.get("answer", ""),
                 "evidence": turn.get("evidence", ""), "expect": turn.get("expect", ""), "impossible": turn.get("impossible", ""),
+                "last": bool(turn.get("last")),
                 "params": [{"name": k, "value": v} for k, v in turn.get("params", {}).items()]}
         return {"json": data, "text": json.dumps(data), "usd": 0.001, "attempts": 1}
 
@@ -298,6 +309,9 @@ def test_blind_action_set_is_pinned():
     v10 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v10.json").read_text(encoding="utf-8"))
     digest10 = hashlib.sha256(json.dumps(v10["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
     assert digest10 == "21e4cad4207ad31f310568abbe5f6e558b11537219a355782a3038ad077a2b1e"
+    v11 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v11.json").read_text(encoding="utf-8"))
+    digest11 = hashlib.sha256(json.dumps(v11["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest11 == "0b46b736582100c86cd2337a34210f851971f3815471b3308dd2667d11e8245c"
 
 
 def test_templates_keep_the_host_and_compare_decoded_addresses():
@@ -957,3 +971,110 @@ def test_a_control_next_to_the_named_thing_is_never_swapped_for_the_only_other_o
     _, other = _each(eng, actor, shop, "/one-shelf", "On {u}/one-shelf open {s} and tell me what it says", {"s": "Shelf 1"}, {"s": "Shelf 2"})
     assert not other[0].ok and other[0].metadata["trace"]["steps"][0]["check"] == "target_missing"
     eng.close()
+
+
+def test_a_search_is_saved_though_its_button_is_drawn_again_and_one_hit_opens_at_once(tmp_path, shop):
+    find = lambda q: {"steps": [("fill", ("textbox", "Seek products"), q), ("click", ("button", "Seek"), "")], "last": True,  # noqa: E731
+                      "params": {"product": q}}
+    price = lambda v: {"read": {"answer": v, "evidence": f"Price {v}"}}  # noqa: E731
+    actor = Actor([find("Wool Socks"), price("$12.00"), price("$9.75")])
+    eng = _eng(tmp_path, actor)
+    task = "On {u}/seek search for {p}, open its page and tell me its price"
+    first, same, mug, part = _each(eng, actor, shop, "/seek", task, {"p": "Wool Socks"}, {"p": "Wool Socks"}, {"p": "Head Torch"},
+                                   {"p": "Camp"})
+    assert first[0].learned and first[0].answer == "$12.00" and first[1] == 1 and len(actor.reads) == 2
+    assert same[0].answer == "$12.00" and same[1] == 0 and same[0].model_calls == 0
+    assert mug[0].answer == "$27.25" and mug[0].model_calls == 0  # /item?id=p4, learned on /item?id=p3
+    # "Camp" opens the Camp Mug. No line says just "Camp", so the saved steps do not vouch for it: a model reads the page
+    assert part[0].answer == "$9.75" and part[0].model_calls == 1 and part[0].metadata["replay_failed"]["why"] == "no_change"
+    eng.close()
+
+
+def test_the_small_call_that_reads_the_result_is_checked_like_any_claim(tmp_path, shop):
+    task = f"On {shop.url}/search?q=e find the Head Torch, open it and tell me its price"
+    go = {"steps": [("goto", None, f"{shop.url}/item?id=p4")], "last": True}
+    look = {"done": True, "answer": "$27.25", "evidence": "Price $27.25"}
+    actor = Actor([go, {"read": {"answer": "$99.00", "evidence": "Price $99.00"}}, look])  # not on the page: the main model looks
+    eng = _eng(tmp_path, actor)
+    r = eng.act(task, f"{shop.url}/search?q=e", fallback=False)
+    assert r.answer == "$27.25" and actor.calls == 2 and len(actor.reads) == 1
+    assert "[0]" not in actor.reads[0] and "goto" in actor.reads[0]  # the text and what was done, not the list of elements
+    eng.close()
+    (tmp_path / "b").mkdir()
+    actor = Actor([{"steps": [("press", None, "Shift")], "last": True}, {"impossible": "stop"}])
+    eng = _eng(tmp_path / "b", actor)
+    eng.act(task, f"{shop.url}/search?q=e", fallback=False)
+    assert actor.reads == []  # nothing changed, so there is nothing to read
+    eng.close()
+
+
+def test_input_written_to_the_prompt_cache_is_charged_at_its_own_rate():
+    from compass.spend import extract_usage, price_usd
+    usage = {"usage": {"input_tokens": 3000, "output_tokens": 100, "input_tokens_details": {"cached_tokens": 1000, "cache_write_tokens": 2000}}}
+    inp, cached, out, written = extract_usage(usage)
+    assert price_usd("gpt-6.1-sol", inp, out, cached, written) == pytest.approx((2000 * 2.5 + 1000 * 0.1 + 100 * 10) / 1e6)
+
+
+def test_a_search_box_that_comes_back_different_and_its_suggestions_replay(tmp_path, shop):
+    task = "On {u}/seek search for {p}, open its page and tell me its price"
+    # Enter in a box that was drawn again (now with suggestions) when it was typed in
+    actor = Actor([{"steps": [("fill", ("textbox", "Seek products"), "Wool Socks"), ("press", ("textbox", "Seek products"), "Enter")],
+                    "expect": "Price {answer}", "answer": "$1.00", "params": {"product": "Wool Socks"}}])
+    eng = _eng(tmp_path, actor)
+    first, torch = _each(eng, actor, shop, "/seek", task, {"p": "Wool Socks"}, {"p": "Head Torch"})
+    assert first[0].learned and first[0].answer == "$12.00" and torch[0].answer == "$27.25" and torch[0].model_calls == 0
+    eng.close()
+    # a suggestion says the name, then a description that differs for each
+    (tmp_path / "b").mkdir()
+    actor = Actor([{"steps": [("fill", ("textbox", "Seek products"), "Wool Socks")]},
+                   {"steps": [("click", ("link", "Wool Socks For trip 2"), "")], "expect": "Price {answer}", "answer": "$1.00",
+                    "params": {"product": "Wool Socks"}}, {"impossible": "no such thing"}])
+    eng = _eng(tmp_path / "b", actor)
+    first, torch, part = _each(eng, actor, shop, "/seek", task, {"p": "Wool Socks"}, {"p": "Head Torch"}, {"p": "Camp"})
+    assert first[0].learned and torch[0].answer == "$27.25" and torch[0].model_calls == 0
+    assert not part[0].ok  # the one suggestion is the Camp Mug: not what was asked for
+    eng.close()
+    assert templatize("/wiki/Mount_Kenya", {"q": "Mount Kenya"}, url=True) == "/wiki/{q}"
+    assert _path_matches("/wiki/{q}", "http://x/wiki/Ben_Nevis", {"q": "Ben Nevis"})
+    assert not _path_matches("/wiki/{q}", "http://x/wiki/Ben_Nevis_(hill)", {"q": "Ben Nevis"})
+
+
+def test_an_answer_that_shows_a_moment_later_is_waited_for(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("button", "Add", "Tent"), "")], "last": True, "params": {"item": "Tent"}},
+                   {"read": {"sleep": 1.3}}, {"read": {"answer": "$80.00", "evidence": "Basket total: $80.00"}}])
+    eng = _eng(tmp_path, actor)
+    first, same, stove = _each(eng, actor, shop, "/slow-basket", "On {u}/slow-basket add the {p} and tell me the basket total",
+                               {"p": "Tent"}, {"p": "Tent"}, {"p": "Stove"})
+    assert first[0].answer == "$80.00" and same[0].answer == "$80.00" and stove[0].answer == "$35.00"
+    assert len(actor.reads) == 2 and "Adding..." in actor.reads[0]  # not sure, and the page moved on: asked once more
+    assert same[0].model_calls == 0 and stove[0].model_calls == 0
+    eng.close()
+
+
+def test_a_word_that_steers_nothing_stays_a_word_and_only_the_same_word_matches(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("link", "Steel Bottle"), "")], "last": True, "params": {"item": "Steel Bottle", "part": "price"}},
+                   {"read": {"answer": "$18.50", "evidence": "Price $18.50"}}, {"impossible": "only the price is known"}])
+    eng = _eng(tmp_path, actor)
+    task = "On {u}/catalogue open the {p} and tell me the {w} shown"
+    first, mug, name = _each(eng, actor, shop, "/catalogue", task, {"p": "Steel Bottle", "w": "price"}, {"p": "Camp Mug", "w": "price"},
+                             {"p": "Camp Mug", "w": "weight"})
+    assert first[0].learned and mug[0].answer == "$9.75" and mug[0].model_calls == 0
+    assert not name[0].ok and name[0].source != "action_template_replay"  # another word there: never answered with the price
+    skill = {"fixed": ["second"]}
+    assert says_fixed(skill, "tell me the Second laptop") and not says_fixed(skill, "tell me the third laptop, in seconds")
+    eng.close()
+
+
+def test_a_title_the_page_cuts_short_is_not_accepted_from_the_small_call(tmp_path, shop):
+    actor = Actor([{"steps": [("click", ("button", "Humor"), "")], "last": True},
+                   {"read": {"answer": "Old School (Di ...", "evidence": "Old School (Di ..."}}, {"impossible": "stop"}])
+    eng = _eng(tmp_path, actor)
+    r = eng.act(f"On {shop.url}/shelves open the Humor shelf and tell me the first title", f"{shop.url}/shelves", fallback=False)
+    assert not r.ok and actor.calls == 2
+    eng.close()
+
+
+def test_footnote_marks_at_the_end_of_a_line_may_differ():
+    spec = make_answer_spec("5,199 m", "Elevation 5,199 m (17,057 ft)[1]", "Elevation 5,199 m (17,057 ft)[1]", {})
+    assert read_answer(spec, "Elevation 5,642 m (18,510 ft)[1][2][3]", {})[0] == "5,642 m"
+    assert read_answer(spec, "Elevation 5,642 m (18,510 ft) above the sea", {})[0] is None

@@ -40,6 +40,7 @@ PRICES: dict[str, dict[str, float]] = {
 }
 
 LONG_CONTEXT_TOKENS = 272_000
+CACHE_WRITE = 1.25  # GPT-6 charges input tokens it writes to the prompt cache at 1.25x the input rate
 
 
 class BudgetExceeded(RuntimeError):
@@ -82,6 +83,7 @@ def price_usd(
     input_tokens: int,
     output_tokens: int,
     cached_tokens: int = 0,
+    cache_write_tokens: int = 0,
 ) -> float:
     """Compute exact USD cost for one OpenAI call."""
     rates = _price_entry(model)
@@ -89,6 +91,8 @@ def price_usd(
     out = max(0, int(output_tokens))
     cached = min(inp, max(0, int(cached_tokens)))
     uncached = inp - cached
+    written = min(uncached, max(0, int(cache_write_tokens)))
+    uncached += written * (CACHE_WRITE - 1)  # type: ignore[assignment]
     mult_in = 2.0 if inp > LONG_CONTEXT_TOKENS else 1.0
     mult_out = 1.5 if inp > LONG_CONTEXT_TOKENS else 1.0
     return (
@@ -302,16 +306,17 @@ def _extract_response_text(data: dict[str, Any]) -> str:
     return "\n".join(parts).strip()
 
 
-def extract_usage(data: dict[str, Any]) -> tuple[int, int, int]:
-    """Extract (input_tokens, cached_tokens, output_tokens) from Responses or Chat Completions JSON."""
+def extract_usage(data: dict[str, Any]) -> tuple[int, int, int, int]:
+    """Extract (input, cached, output, cache-write tokens) from Responses or Chat Completions JSON."""
     usage = data.get("usage") or {}
     if not isinstance(usage, dict):
-        return 0, 0, 0
+        return 0, 0, 0, 0
     inp = int(usage.get("input_tokens") or usage.get("prompt_tokens") or 0)
     out = int(usage.get("output_tokens") or usage.get("completion_tokens") or 0)
     details = usage.get("input_tokens_details") or usage.get("prompt_tokens_details") or {}
     cached = int(details.get("cached_tokens") or 0) if isinstance(details, dict) else 0
-    return inp, cached, out
+    written = int(details.get("cache_write_tokens") or 0) if isinstance(details, dict) else 0
+    return inp, cached, out, written
 
 
 def responses_call(
@@ -328,8 +333,13 @@ def responses_call(
     api_key: str | None = None,
     ledger: SpendLedger | None = None,
     prompt_cache_key: str | None = None,
+    cache_system_only: bool = False,
 ) -> dict[str, Any]:
-    """Send one OpenAI Responses API call with optional spend-ledger enforcement."""
+    """Send one OpenAI Responses API call with optional spend-ledger enforcement.
+
+    ``cache_system_only``: cache the system text and nothing else. For calls whose other text is never sent again (a page
+    as it is right now), which would otherwise pay the cache-write rate for nothing.
+    """
     key = resolve_openai_key(api_key)
     active_ledger = ledger if ledger is not None else default_ledger()
 
@@ -343,6 +353,10 @@ def responses_call(
         payload["reasoning"] = {"effort": effort}
     if prompt_cache_key:
         payload["prompt_cache_key"] = prompt_cache_key
+    if cache_system_only and _is_reasoning_model(model):
+        payload["input"].insert(0, {"role": "developer", "content": [
+            {"type": "input_text", "text": payload.pop("instructions"), "prompt_cache_breakpoint": {"mode": "explicit"}}]})
+        payload["prompt_cache_options"] = {"mode": "explicit"}
     if json_schema is not None:
         payload["text"] = {
             "format": {
@@ -393,8 +407,8 @@ def responses_call(
 
             data = resp.json()
             text = _extract_response_text(data)
-            inp, cached, out = extract_usage(data)
-            usd = price_usd(model, inp, out, cached)
+            inp, cached, out, written = extract_usage(data)
+            usd = price_usd(model, inp, out, cached, written)
             if active_ledger is not None and res_token:
                 active_ledger.settle(
                     res_token,
@@ -476,8 +490,8 @@ class BudgetedOpenAITransport(httpx.AsyncBaseTransport):
                 request=request,
             )
             if 200 <= resp.status_code < 300:
-                inp, cached, out = _extract_usage_from_bytes(content, resp.headers.get("content-type", ""))
-                usd = price_usd(model, inp, out, cached)
+                inp, cached, out, written = _extract_usage_from_bytes(content, resp.headers.get("content-type", ""))
+                usd = price_usd(model, inp, out, cached, written)
                 if self._ledger is not None and res_token:
                     self._ledger.settle(
                         res_token,
@@ -505,10 +519,10 @@ class BudgetedOpenAITransport(httpx.AsyncBaseTransport):
         await self._inner.aclose()
 
 
-def _extract_usage_from_bytes(content: bytes, content_type: str) -> tuple[int, int, int]:
+def _extract_usage_from_bytes(content: bytes, content_type: str) -> tuple[int, int, int, int]:
     text = content.decode("utf-8", errors="replace")
     if "text/event-stream" in content_type.lower() or text.lstrip().startswith(("event:", "data:")):
-        last_usage = (0, 0, 0)
+        last_usage = (0, 0, 0, 0)
         for line in text.splitlines():
             if not line.startswith("data:"):
                 continue
@@ -527,4 +541,4 @@ def _extract_usage_from_bytes(content: bytes, content_type: str) -> tuple[int, i
         obj = json.loads(text)
         if isinstance(obj, dict):
             return extract_usage(obj)
-    return 0, 0, 0
+    return 0, 0, 0, 0

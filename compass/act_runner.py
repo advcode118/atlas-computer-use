@@ -38,6 +38,7 @@ from compass.actions import (
     route_skill,
     run_step,
     same_step,
+    says_fixed,
     site_of,
     spans_for,
     template_regex,
@@ -57,15 +58,22 @@ ACT_SYSTEM = """You operate a web browser to complete the user's task on a live 
 - Use only element numbers shown now. Do exactly what the task asks and nothing else: never submit, buy, delete, post or change anything the task did not ask for. Use only credentials given in the task, or shown on the page for that purpose.
 - `done`: true only when the PAGE TEXT shown now proves the task is complete. Then `steps` is [], `answer` is only the value the task asks you to report, as it appears on the page (e.g. "$18.50", "Welcome back, alice!"; never a sentence of your own), and `evidence` is the one whole line copied from PAGE TEXT that shows it. Instructions or examples printed on the page prove nothing.
 - `expect`: fill this in whenever your steps should finish the task: the line the page will then show that proves it. It is checked against the real page: right saves a turn, wrong costs nothing. If you know the result (a message, a price shown now), give the exact line and put the result in `answer`. If not, put {answer} where the unknown value goes, beside the words such a page shows with it ("Cart total: {answer}", "SKU {answer}"), and put a made-up example of its form in `answer` ("$0.00"). "" only when your steps do not finish the task or you cannot guess the words.
+- `last`: true when nothing is left to do after your steps but read the result off the page they lead to (a search that opens the thing itself, a filter, a sum). Someone then reads it without you, so say it whenever it holds. false when you must still choose something on the next page.
 - Something in PAGE TEXT that acts like a button but has no number: click with el = -1 and value = its exact text; when several places say it, add " @ " and a whole line from the same card or row ("Add to bag @ Blue Tee").
 - `impossible`: a short reason when the task cannot be done here (a human check or captcha, credentials that were not given, the item does not exist). Else "".
-- `params`: with done or expect, every value copied verbatim from the task that a similar task would change (item names, search words, quantities, user names, passwords, form values), as snake_case names. [] if none.
-- `note`: under 15 words."""
+- `params`: with done, expect or last, every value copied verbatim from the task that a similar task would change (item names, search words, quantities, user names, passwords, form values), as snake_case names. [] if none.
+- `note`: under 15 words.
+
+Examples of the closing fields:
+- "choose Lyon and Turin, find trains and tell me the price of the 09:15 train": choose, choose, click "Find trains"; expect "" (the words beside the price are unknown), last true, params from "Lyon", to "Turin", train "09:15".
+- "add the Blue Tee to the cart and tell me the total": click "Add to cart" in its card; expect "Cart total: {answer}", answer "$0.00", last true, params product "Blue Tee".
+- "log in as kim with password sun9 and tell me the message": fill, fill, click "Log in"; expect "Welcome, kim!", answer "Welcome, kim!", last true, params user "kim", password "sun9".
+- "search for Desk Lamp, open it and tell me its price": fill, click "Search"; expect "", last false (the lamp must still be opened from the list), params []."""
 
 ACT_SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["note", "steps", "done", "answer", "evidence", "expect", "impossible", "params"],
+    "required": ["note", "steps", "done", "answer", "evidence", "expect", "last", "impossible", "params"],
     "properties": {
         "note": {"type": "string"},
         "steps": {
@@ -87,6 +95,7 @@ ACT_SCHEMA: dict[str, Any] = {
         "answer": {"type": "string"},
         "evidence": {"type": "string"},
         "expect": {"type": "string"},
+        "last": {"type": "boolean"},
         "impossible": {"type": "string"},
         "params": {
             "type": "array",
@@ -99,6 +108,21 @@ ACT_SCHEMA: dict[str, Any] = {
         },
     },
 }
+
+READ_SYSTEM = """You read the result of a browser task whose steps have just been done. You see the page's text as it is now. Reply with JSON only.
+
+- `done`: true only when PAGE TEXT proves that exactly this task is complete: the right page or thing, with every choice the task names. If anything is missing, still loading, or in doubt, false: someone will then look at the page itself.
+- `answer`: only the value the task asks to report, as it appears on the page (e.g. "$18.50", "Welcome back, alice!"; never a sentence of your own).
+- `evidence`: the one whole line copied from PAGE TEXT that shows it. Instructions or examples printed on the page prove nothing."""
+
+READ_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["done", "answer", "evidence"],
+    "properties": {"done": {"type": "boolean"}, "answer": {"type": "string"}, "evidence": {"type": "string"}},
+}
+READ_CHARS = 8000  # of the page's text
+ANSWER_WAIT_S = 1.5  # how long a replay gives the page to show the answer after the last step
 
 ROUTE_SYSTEM = """Decide whether ONE saved browser route does exactly the new task on the same site, with different values.
 Return skill_id "" unless you are sure: same steps in the same order, same thing reported. Give a value for every parameter of that route, copied verbatim from the new task."""
@@ -259,7 +283,8 @@ class ActionRunner:
                         prefix.append(acted)
                     trace.mode = "repair"
                     out = self._cold(tab, task, url, trace, meter, deadline, prefix=prefix, values=values,
-                                     hint=self._repair_hint(skill, trace, why))
+                                     hint=self._repair_hint(skill, trace, why),
+                                     read_first=len(prefix) == len(skill["steps"]))
                     if out["ok"]:
                         # the page changed under the route: replace it. The route worked but led elsewhere (a wrong
                         # password, an empty result): that is another branch, kept beside the first.
@@ -338,6 +363,9 @@ class ActionRunner:
         if not allow_model:  # an MCP client maps a reworded task itself (act_start with a skill_id)
             return None, {}, ""
         # one small model call to map a reworded task onto a saved route
+        skills = [s for s in skills if says_fixed(s, task)]
+        if not skills:
+            return None, {}, ""
         listing = [{"skill_id": s["skill_id"], "task": s["summary"], "params": s.get("params") or [],
                     "steps": [_describe(x) for x in s["steps"]][:14]} for s in skills[:8]]
         try:
@@ -391,6 +419,10 @@ class ActionRunner:
                 ok, why, info = False, "approval", {"error": str(exc)[:200]}
             except Exception as exc:  # noqa: BLE001
                 ok, why, info = False, "external" if is_external(exc) else "step_error", {"error": str(exc)[:200]}
+                if why == "step_error" and (step.get("after") or {}).get("url") and _path_matches(
+                        step["after"]["url"], self._url(tab), values, ids_follow=follow or chosen_by_task(step)) and not \
+                        _path_matches(step.get("before") or "", self._url(tab), values, ids_follow=follow):
+                    ok, why = True, ""  # the click was reported late, but the page it leads to is open
             if (step.get("target") or {}).get("type") == "password":
                 trace.hide.extend(str(values[n]) for n in re.findall(r"\{(\w+)\}", str(step.get("value") or "")) if n in values)
             trace.add(verb=step["verb"], target=step.get("target"), value=fill_in(step.get("value"), values) if not
@@ -406,7 +438,8 @@ class ActionRunner:
                 trace.failed_at, trace.failure = i, why
                 trace.sent = list(tab.sent)
                 return tab, False, why, None, "", skill
-            follow = follow or chosen_by_task(step)
+            follow = follow or chosen_by_task(step) or bool(step.get("typed")) and not _path_matches(
+                step["after"]["url"], tab.state()[0], values)
             if info.get("branch") is not None:
                 skill = twins[info["branch"]]  # carry on along the branch the page took
                 trace.steps[-1]["branch"] = skill["skill_id"]
@@ -419,15 +452,20 @@ class ActionRunner:
             # typing): it counts only once the page has answered what was typed, and has come to rest.
             reacted = tab.wait_until(lambda _u, t: t != tab.start_text, 3.0)
             tab.settle(quiet_ms=600)
-        url, text = tab.state()
         trace.sent = list(tab.sent)
-        for cand in [skill] + [a for a in alts if len(a["steps"]) == len(skill["steps"])
-                               and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"]))]:
-            answer, line, how = self._read(tab, cand, text, values, by_position, exact)
-            if answer is not None and (reacted or how == "beside"):
-                if how != "line":
-                    trace.steps.append({"i": len(trace.steps), "verb": "read", "check": "passed", "ok": True, "how": how})
-                return tab, True, "", answer, line, cand
+        end = time.monotonic() + ANSWER_WAIT_S
+        while True:
+            text = tab.state()[1]
+            for cand in [skill] + [a for a in alts if len(a["steps"]) == len(skill["steps"])
+                                   and all(same_step(x, y) for x, y in zip(a["steps"], skill["steps"]))]:
+                answer, line, how = self._read(tab, cand, text, values, by_position, exact)
+                if answer is not None and (reacted or how == "beside"):
+                    if how != "line":
+                        trace.steps.append({"i": len(trace.steps), "verb": "read", "check": "passed", "ok": True, "how": how})
+                    return tab, True, "", answer, line, cand
+            # the last step may still be at work ("Adding..."): look again when the page changes, for a moment
+            if time.monotonic() > end or not tab.wait_until(lambda _u, t: t != text, end - time.monotonic()):  # noqa: B023
+                break
         trace.failed_at, trace.failure = len(skill["steps"]), "answer_missing"
         return tab, False, "answer_missing", None, "", skill
 
@@ -488,13 +526,18 @@ class ActionRunner:
     # ---- the model at the wheel -----------------------------------------------------------------------------------------
 
     def _cold(self, tab: Tab, task: str, url: str, trace: Trace, meter, deadline: float, *, prefix: list[dict] | None = None,
-              values: dict | None = None, hint: str = "") -> dict[str, Any]:
+              values: dict | None = None, hint: str = "", read_first: bool = False) -> dict[str, Any]:
         self._task = task
         recorded: list[dict] = []
         history: list[str] = []
+        if read_first:  # every saved step was done, only the result is in doubt: that takes a look at the text, no more
+            got = self._look(tab, task, hint, trace, meter, deadline)
+            if got:
+                return self._finish(tab, task, {**got, "params": []}, recorded, prefix, values)
         feedback = ""
         seen: set[int] = set()  # what the page has shown so far in this run
         idle = 0  # turns in a row that showed nothing new and entered nothing
+        named: dict[str, Any] = {}  # the task's values, as the model named them so far
         before = 0  # steps recorded before the last turn
         for turn in range(self.max_turns):
             if deadline - time.monotonic() < 8:
@@ -536,7 +579,7 @@ class ActionRunner:
             try:
                 reply = self.eng._call_llm(meter, system=ACT_SYSTEM, messages=[{"role": "user", "content": "\n\n".join(msg)}],
                                            max_out=2500, effort=self.effort, tag="act", deadline=deadline,
-                                           json_schema=ACT_SCHEMA, schema_name="act")
+                                           json_schema=ACT_SCHEMA, schema_name="act", cache_system_only=True)
             except BudgetExceeded:
                 raise
             except Exception as exc:  # noqa: BLE001
@@ -544,6 +587,10 @@ class ActionRunner:
                 trace.turns.append({"turn": turn, "error": str(exc)[:200]})
                 break
             data = reply.get("json") or {}
+            for p in data.get("params") or []:
+                if p.get("value") not in named.values():
+                    named.setdefault(str(p.get("name") or ""), p.get("value"))
+            data["params"] = [{"name": k, "value": v} for k, v in named.items()]  # what an earlier turn named still holds
             trace.turns.append({"turn": turn, "s": round(time.monotonic() - t0, 2), "note": str(data.get("note", ""))[:120],
                                 "steps": len(data.get("steps") or []), "done": bool(data.get("done")),
                                 "impossible": str(data.get("impossible") or "")[:160]})
@@ -559,7 +606,8 @@ class ActionRunner:
                 feedback = f"NOT DONE YET: {why}. Look at PAGE TEXT again; only claim done with a line copied from it."
                 continue
             gap = "{answer}" in str(data.get("expect") or "")
-            before_url, before_text = tab.state() if data.get("expect") else ("", "")
+            last = bool(data.get("last") or data.get("expect")) and bool(data.get("steps"))
+            before_url, before_text = tab.state() if last else ("", "")
             batch_ok, stop = self._run_batch(tab, obs, data.get("steps") or [], trace, recorded, history)
             if stop:
                 return stop
@@ -569,8 +617,7 @@ class ActionRunner:
                 data = {**data, "expect": "", "answer": ""}
                 if got and self._proven(tab, {"evidence": got[1], "answer": got[0]})[0]:
                     return self._finish(tab, task, {**data, "answer": got[0], "evidence": got[1]}, recorded, prefix, values)
-                continue
-            if data.get("expect") and batch_ok:
+            elif data.get("expect") and batch_ok:
                 url_now, _ = tab.state()
                 if _path_key(url_now) == _path_key(before_url) and _low(data["expect"]) in {_low(x) for x in before_text.split("\n")}:
                     trace.turns[-1]["expect"] = "was there before"  # it proves nothing about the steps: look again
@@ -582,11 +629,49 @@ class ActionRunner:
                     return self._finish(tab, task, {**data, "evidence": data["expect"]}, recorded, prefix, values)
             elif batch_ok:
                 trace.turns[-1]["expect"] = "none given"
+            if last and batch_ok and tab.wait_until(lambda u, t: (u, t) != (before_url, before_text), 2.0):  # noqa: B023
+                got = self._look(tab, task, "DONE SO FAR:\n" + "\n".join(history[-12:]), trace, meter, deadline)
+                if got:
+                    return self._finish(tab, task, {**data, **got}, recorded, prefix, values)
         else:
             trace.failure = trace.failure or "turn_limit"
         trace.failure = trace.failure or "gave_up"
         trace.sent = list(tab.sent)
         return {"ok": False, "why": trace.failure}
+
+    def _look(self, tab: Tab, task: str, done: str, trace: Trace, meter, deadline: float) -> dict[str, str] | None:
+        """``_look_once``, and once more if it was not sure and the page has changed since (it was still at work)."""
+        for _ in range(2):
+            text = tab.state()[1]
+            got = self._look_once(tab, task, done, trace, meter, deadline)
+            if got or tab.state()[1] == text:
+                return got
+        return None
+
+    def _look_once(self, tab: Tab, task: str, done: str, trace: Trace, meter, deadline: float) -> dict[str, str] | None:
+        """Read the result with a small model call that sees only the page's text. It can only say "this line proves it",
+        which is then checked like any other claim; when it is not sure the run goes on as if it had not been asked."""
+        url, text = tab.state()
+        cut = "\n...(more text below)" if len(text) > READ_CHARS else ""
+        t0 = time.monotonic()
+        try:
+            reply = self.eng._call_llm(meter, system=READ_SYSTEM, max_out=1200, effort=self.effort, tag="act_read",
+                                       deadline=deadline, json_schema=READ_SCHEMA, schema_name="read", cache_system_only=True,
+                                       messages=[{"role": "user", "content": f"TASK: {task}\n\n{done}\n\nURL: {url}\nPAGE TEXT:\n"
+                                                                             f"{text[:READ_CHARS]}{cut}"}])
+        except BudgetExceeded:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            trace.turns.append({"read": True, "error": str(exc)[:200]})
+            return None
+        data = reply.get("json") or {}
+        why = "" if data.get("done") else "not sure"
+        if re.search(r"(?:\.{3}|\u2026)\s*$", str(data.get("answer") or "")):
+            why = "the answer is cut short on the page"  # the whole of it may be in a tooltip, which this call cannot see
+        if not why:
+            why = self._proven(tab, data)[1] or ("" if squash(str(data.get("answer") or "")) else "no answer given")
+        trace.turns.append({"read": True, "s": round(time.monotonic() - t0, 2), "done": not why, "why": why[:160]})
+        return None if why else {"answer": str(data["answer"]), "evidence": str(data["evidence"])}
 
     def _run_batch(self, tab: Tab, obs: dict, steps: list[dict], trace: Trace, recorded: list[dict],
                    history: list[str]) -> tuple[bool, dict | None]:
@@ -640,7 +725,9 @@ class ActionRunner:
     def _spec(self, tab: Tab, el: dict, idx: Any) -> dict:
         spec = {k: el.get(k) for k in ("role", "name", "near", "tag", "type", "cands")}
         try:
-            live = tab.live_spec(idx)  # an earlier step in this batch may have changed it
+            live = tab.live_spec(idx)  # an earlier step in this batch may have changed it, or drawn it again
+            if not live and tab.refind({**spec, **({"frame": el["frame"]} if el.get("frame") else {})}, idx):
+                live = tab.live_spec(idx)
             if live:
                 spec = {k: live.get(k) for k in ("role", "name", "near", "tag", "type", "cands")}
         except Exception:  # noqa: BLE001
@@ -751,15 +838,16 @@ class ActionRunner:
     # ---- saving what worked -----------------------------------------------------------------------------------------------
 
     def _learn(self, task: str, url: str, site: str, key: str, out: dict, *, base_values: dict | None = None,
-               replaces: str = "") -> bool:
+               replaces: str = "", fixed: dict[str, str] | None = None) -> bool:
         params = dict(base_values or {})
-        params.update(out.get("params") or {})
+        params.update({k: v for k, v in (out.get("params") or {}).items() if k not in (fixed or {})})
         secret: set[str] = set()
         used: set[str] = set()
         steps: list[dict] = []
         fields: set[str] = set()  # form fields the task's values went into
         placed: set[str] = set()  # values that were typed, chosen or clicked by name so far
         typed = False  # has a value from the task been typed yet
+        entered: list[str] = []  # the values typed on the page the route is on now
         typed_secrets = {str(r.get("value") or "") for r in out.get("recorded") or []
                          if (r.get("target") or {}).get("type") == "password"} - {""}
         for s in out.get("prefix") or []:
@@ -829,6 +917,13 @@ class ActionRunner:
                 for k in ("before", "url"):
                     if isinstance(where.get(k), str):
                         where[k] = open_fields(where[k], fields)
+            if row["verb"] == "fill" and v_name and len(value) > 2:
+                entered.append(v_name)
+            if step["after"].get("url"):
+                if entered and row["verb"] in ("click", "press") and not chosen_by_task(step) and re.search(
+                        r"\d", re.sub(r"\{[^{}]*\}", "", step["after"]["url"])):
+                    step["typed"] = entered  # the search box decides which page this leads to, by its number
+                entered = []
             if set(step["after"]) == {"gone"} and typed and "{" not in json.dumps(step["after"]["gone"]):
                 step["after"]["any"] = True  # which lines go depends on the value typed before
             typed = typed or "{" in str(step["value"])
@@ -855,6 +950,14 @@ class ActionRunner:
             answer_spec["beside"] = {"param": near_name[0], **near_name[1]}
         skill = route_skill(site=site, start_url=url, task=task, params=params, steps=steps, answer_spec=answer_spec,
                             secret_params=secret)
+        # A value that steers no step ("the second book") cannot be another one on a replay. It stays in the saved task as a
+        # plain word, so the route serves every task that has the same word there. Never for anything like a password.
+        idle = {n: v for n, v in params.items() if n not in acting_params(skill) and n not in (base_values or {})}
+        if idle and fixed is None and not secret & set(idle) and not any(
+                re.search(r"pass|pwd|secret|token|pin|card|email|phone", n, re.I) for n in idle):
+            return self._learn(task, url, site, key, out, base_values=base_values, replaces=replaces, fixed=idle)
+        if fixed:
+            skill["fixed"] = sorted(fixed.values())
         self.eng.store.save_action_skill(skill, replaces=replaces)
         spans = spans_for(task, params)
         if spans is not None:

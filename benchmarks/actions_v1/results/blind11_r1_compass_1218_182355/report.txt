@@ -1,0 +1,12 @@
+all          n=120 right=115 wrong= 0 unsure= 5 mean= 11.82s med=  7.59s p90= 23.43s $0.7340 calls=155
+first visit  n= 30 right= 29 wrong= 0 unsure= 1 mean= 17.51s med= 13.91s p90= 24.86s $0.4470 calls=81
+repeats      n= 90 right= 86 wrong= 0 unsure= 4 mean=  9.92s med=  5.06s p90= 16.74s $0.2870 calls=74
+exact        n= 30 right= 29 wrong= 0 unsure= 1 mean=  5.79s med=  3.73s p90= 13.00s $0.0518 calls=8
+same shape   n= 50 right= 48 wrong= 0 unsure= 2 mean= 12.01s med=  5.94s p90= 20.17s $0.1715 calls=48
+reworded     n= 10 right=  9 wrong= 0 unsure= 1 mean= 11.89s med=  8.23s p90= 25.80s $0.0637 calls=18
+failure classes: first_step=4, mid=1
+  s8_base64_encode_01 unsure unsure class=first_step failure=stuck at=None None | want aGVsbG8gY29tcGFzcw== | stopped after sending data: stuck
+  s8_base64_encode_02 unsure unsure class=first_step failure=stuck at=None None | want aGVsbG8gY29tcGFzcw== | stopped after sending data: stuck
+  s8_base64_encode_03 unsure unsure class=first_step failure=stuck at=None None | want c2lsdmVyIHJpdmVy | stopped after sending data: stuck
+  s8_base64_encode_04 unsure unsure class=first_step failure=stuck at=None None | want UXVpZXQgTW9ybmluZyA0Mg== | stopped after sending data: stuck
+  s29_brickset_pieces_03 unsure unsure class=mid failure=timeout at=2 None | want 1969 | stopped after sending data: timeout
