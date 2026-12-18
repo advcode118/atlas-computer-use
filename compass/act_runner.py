@@ -612,6 +612,9 @@ class ActionRunner:
                 target["cands"] = [c for c in target.get("cands") or [] if not value_in(c, params)]
                 if "{" not in target["name"]:
                     target.pop("first_named", None)
+                lead = re.match(r"\{\w+\}(?=\s+\S)", target["name"])
+                if lead:
+                    target["lead"] = lead.group(0)  # the task value starts a longer name (a whole product card)
             step = {
                 "verb": row["verb"],
                 "target": target,

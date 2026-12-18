@@ -430,3 +430,17 @@ def test_session_ids_in_the_query_and_opaque_ids_in_the_path():
     assert _path_matches("/product/01MA376DD82H7RJXE9H21XRYBP", "http://x/product/01MA376DD4J1QMEYV0ND5WZ8S9", {}, ids_follow=True)
     assert not _path_matches("/product/01MA376DD82H7RJXE9H21XRYBP", "http://x/product/01MA376DD4J1QMEYV0ND5WZ8S9", {})
     assert not _path_matches("/product/01MA376DD82H7RJXE9H21XRYBP", "http://x/category/01MA376DD4J1QMEYV0ND5WZ8S9", {}, ids_follow=True)
+
+
+def test_a_card_named_by_the_task_value_is_found_when_its_text_grows_and_never_by_a_longer_name(tmp_path, shop):
+    task = "On {u}/tools search for {s}, open the {n} page and tell me its price"
+    actor = Actor([{"steps": [("fill", ("textbox", "Search tools"), "pliers"), ("click", ("button", "Search"), "")]},
+                   {"steps": [("click", ("link", "Slip Joint Pliers A B C $9.17"), "")]},
+                   {"done": True, "answer": "$9.17", "evidence": "$9.17", "params": {"search": "pliers", "product": "Slip Joint Pliers"}}])
+    eng = _eng(tmp_path, actor)
+    assert eng.act(task.format(u=shop.url, s="pliers", n="Slip Joint Pliers"), f"{shop.url}/tools", fallback=False).learned
+    r = eng.act(task.format(u=shop.url, s="pliers", n="Long Nose Pliers"), f"{shop.url}/tools", fallback=False)
+    assert r.ok and r.model_calls == 0 and r.answer == "$14.24"  # its card also says "Out of stock"; its id is opaque
+    r = eng.act(task.format(u=shop.url, s="hammer", n="Claw Hammer"), f"{shop.url}/tools", fallback=False)
+    assert r.ok and r.model_calls == 0 and r.answer == "$11.48"  # not "Claw Hammer with Grip", listed first
+    eng.close()

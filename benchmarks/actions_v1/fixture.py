@@ -16,6 +16,10 @@ PRODUCTS = [
     ("p1", "Trail Backpack", 49.00), ("p2", "Steel Bottle", 18.50), ("p3", "Wool Socks", 12.00),
     ("p4", "Head Torch", 27.25), ("p5", "Rain Jacket", 89.90), ("p6", "Camp Mug", 9.75),
 ]
+TOOLS = [  # opaque ids, as some shops use
+    ("01HQ7A9ZK2", "Claw Hammer with Grip", 14.10, False), ("01HQ7B3MX8", "Claw Hammer", 11.48, False),
+    ("01HQ7C5RT4", "Slip Joint Pliers", 9.17, False), ("01HQ7D8WY1", "Long Nose Pliers", 14.24, True),
+]
 USERS = {"alice": "orchid-42", "bob": "maple-17"}
 
 _STYLE = "<style>body{font-family:sans-serif;max-width:760px;margin:20px auto}.card{border:1px solid #ccc;padding:8px;margin:6px 0}</style>"
@@ -160,6 +164,19 @@ class ShopFixture:
                 if u.path == "/catalogue":
                     links = "".join(f'<li><a href="/item?id={pid}">{html.escape(n)}</a></li>' for pid, n, _ in PRODUCTS)
                     return self._send(_page("Catalogue", f"<ul>{links}</ul>", user), sid)
+                if u.path == "/tools":  # whole cards as links; one card says "Out of stock"; one name starts another
+                    qv = (q.get("q") or [""])[0].lower()
+                    cards = "".join(
+                        f'<a class="card" href="/tool/{tid}"><h5>{html.escape(n)}</h5><div>A B C</div>'
+                        f'{"<div>Out of stock</div>" if out else ""}<div>${price:.2f}</div></a>'
+                        for tid, n, price, out in TOOLS if qv and qv in n.lower())
+                    form = ('<form method="get" action="/tools"><input name="q" aria-label="Search tools">'
+                            '<button type="submit">Search</button></form>')
+                    return self._send(_page("Tools", form + cards, user), sid)
+                if u.path.startswith("/tool/"):
+                    found = next((x for x in TOOLS if "/tool/" + x[0] == u.path), None)
+                    if found:
+                        return self._send(_page(found[1], f"<p>Unit price</p><p>${found[2]:.2f}</p>", user), sid)
                 if u.path == "/find":  # a search whose results repeat names (an older listing of the same product)
                     qv = (q.get("q") or [""])[0]
                     cards = ""

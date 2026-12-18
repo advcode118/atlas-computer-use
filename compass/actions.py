@@ -107,6 +107,15 @@ const findAll = (spec) => {
   let hit = all.filter(e => same(spec, e, false)); if (hit.length) return [hit, 'name'];
   hit = all.filter(e => same(spec, e, true)); if (hit.length) return [hit, 'loose'];
   if (spec.near) { hit = all.filter(e => same(Object.assign({}, spec, {near: ''}), e, false)); if (hit.length === 1) return [hit, 'no-near']; }
+  if (spec.lead) {  // a card named by the task value, then text that may grow ("Out of stock"): the value leads, the next
+    // word agrees and the learned rest follows in order
+    const L = low(spec.lead), toks = s => maskd(s).split(' ').filter(Boolean);
+    const want = low(spec.name).startsWith(L) ? toks(low(spec.name).slice(L.length)) : null;
+    if (want) { hit = all.filter(e => { if (roleOf(e) !== spec.role) return false; const ln = low(nameOf(e));
+      if (!ln.startsWith(L) || /[a-z0-9]/.test(ln.charAt(L.length))) return false;
+      const have = toks(ln.slice(L.length)); if (want.length && have[0] !== want[0]) return false;
+      let j = 0; for (const t of have) if (j < want.length && t === want[j]) j++; return j === want.length; });
+      if (hit.length) return [hit, 'lead']; } }
   return [[], 'none']; };
 """
 
@@ -141,7 +150,7 @@ RESOLVE_JS = "([spec, mark]) => {" + _PRELUDE + r"""
   if (hit.length === 1) pick = hit[0];
   else if (hit.length > 1 && Number.isInteger(spec.nth) && spec.nth < hit.length && spec.count === hit.length) pick = hit[spec.nth];
   if (!pick && spec.first_named) {  // the task names it and the route took the first one so named (a search's top result)
-    const nn = [...document.querySelectorAll(INTERACTIVE)].filter(vis).filter(e => same(Object.assign({}, spec, {near: ''}), e, false));
+    const nn = how === 'lead' ? hit : [...document.querySelectorAll(INTERACTIVE)].filter(vis).filter(e => same(Object.assign({}, spec, {near: ''}), e, false));
     if (nn.length) pick = nn[0]; }
   if (pick) pick.setAttribute('data-compass-t', mark);
   return { n: hit.length, how, ok: !!pick };
@@ -508,7 +517,7 @@ class Tab:
             while time.monotonic() < end:
                 try:
                     now_sig = tab.evaluate("() => [location.href, document.body ? document.body.innerText.length : 0, "
-                                           "document.getElementsByTagName('*').length]")
+                                           "document.body ? document.body.getElementsByTagName('*').length : 0]")
                 except Exception:  # noqa: BLE001 - navigating
                     now_sig = None
                 t = time.monotonic()
