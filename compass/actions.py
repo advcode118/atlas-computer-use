@@ -30,7 +30,8 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 
-from atlas.compass.pageweb import BrowserSession, NeedsApproval, PageError, Web, _loading, registrable, squash
+from atlas.compass.pageweb import (_STATISTICS, BrowserSession, NeedsApproval, PageError, Web, _loading, _other_site,
+                                   registrable, squash)
 
 ACT_VERBS = ("click", "fill", "choose", "check", "uncheck", "press", "goto")
 MAX_ELEMENTS = 160
@@ -52,15 +53,18 @@ const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.hei
   const s = getComputedStyle(e); if (s.visibility === 'hidden' || s.display === 'none') return false;
   // custom-styled boxes hide the real input with opacity 0 and draw a picture instead; it still takes clicks
   return Number(s.opacity) !== 0 || (e.tagName === 'INPUT' && ['checkbox', 'radio'].includes((e.type || '').toLowerCase())); };
-// Everything a person could act on, in page order. Many shops build buttons from plain <div>s with a script behind them:
-// the page shows the hand cursor there, so the outermost element that does, holding no control of its own, counts too.
+// Everything a person could act on, in page order. Many shops build buttons from plain <div>s with a script behind them.
+// Such an element counts when it holds no control of its own and either is the outermost one to show the hand cursor, or
+// carries its own click handler (React sets onclick, Vue keeps it in _vei).
+const handled = e => !!(e.onclick || (e._vei && e._vei.onClick)) && (e.innerText || '').length <= 300;
 const listed = () => { const found = new Set(document.querySelectorAll(INTERACTIVE)); const hand = e => getComputedStyle(e).cursor === 'pointer';
   const plain = document.querySelectorAll('div,span,li,td,p,b,strong,em,h1,h2,h3,h4,h5,figure,section,article');
   if (plain.length > 6000) return [...found];
   const extra = new Set();
-  for (const e of plain) { if (found.has(e) || !hand(e) || (e.parentElement && hand(e.parentElement))) continue;
+  for (const e of plain) { if (found.has(e) || !(handled(e) || (hand(e) && !(e.parentElement && hand(e.parentElement))))) continue;
     if (e.closest(INTERACTIVE) || e.closest('label') || e.querySelector(INTERACTIVE)) continue;
     if (norm(e.innerText) || e.getAttribute('aria-label') || e.getAttribute('title')) extra.add(e); }
+  for (const e of [...extra]) if ([...extra].some(x => x !== e && e.contains(x))) extra.delete(e);  // the inner one is the button
   return extra.size ? [...document.querySelectorAll('*')].filter(e => found.has(e) || extra.has(e)) : [...found]; };
 const roleOf = e => { const r = e.getAttribute('role'); if (r) return r.toLowerCase(); const t = e.tagName.toLowerCase();
   if (t === 'a') return 'link'; if (t === 'button' || t === 'summary') return 'button'; if (t === 'select') return 'combobox';
@@ -86,6 +90,7 @@ const nameOf = e => { const t = e.tagName.toLowerCase(); let s = labelOf(e);
   if (!norm(s) && ['input', 'textarea', 'select'].includes(t)) { const ty = (e.getAttribute('type') || '').toLowerCase();
     if (['button', 'submit', 'reset'].includes(ty)) s = e.value;
     else s = e.getAttribute('placeholder') || e.getAttribute('title') || e.getAttribute('name') || ''; }
+  if (!norm(s) && !e.matches(INTERACTIVE)) { const l = e.querySelector('[aria-label]'); if (l) s = l.getAttribute('aria-label'); }  // a picture of a cup
   if (!norm(s) && t !== 'select') s = e.innerText || e.textContent || '';
   if (!norm(s) && t === 'img') s = e.alt || '';
   if (!norm(s)) { const img = e.querySelector && e.querySelector('img[alt]'); s = (img && img.alt) || e.getAttribute('title') || ''; }
@@ -527,7 +532,9 @@ class Tab:
     def _watch(self, page: Any) -> None:
         def finished(request):
             try:
-                if request.method.upper() not in ("GET", "HEAD", "OPTIONS") and request.resource_type in ("document", "xhr", "fetch"):
+                counter = _other_site(request) and _STATISTICS.search(urlsplit(request.url).path)  # visitor statistics
+                if (request.method.upper() not in ("GET", "HEAD", "OPTIONS") and request.resource_type in ("document", "xhr", "fetch")
+                        and not (counter and request.resource_type != "document")):
                     self.sent.append(f"{request.method} {request.url[:200]}")
             except Exception:  # noqa: BLE001
                 pass

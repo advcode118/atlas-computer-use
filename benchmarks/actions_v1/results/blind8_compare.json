@@ -1,0 +1,153 @@
+{
+ "pairs": 19,
+ "excluded": [],
+ "all": {
+  "compass": {
+   "n": 19,
+   "right": 15,
+   "wrong": 0,
+   "unsure": 4,
+   "mean_s": 18.46,
+   "median_s": 6.31,
+   "p90_s": 49.42,
+   "usd": 0.1702
+  },
+  "browser_use": {
+   "n": 19,
+   "right": 19,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 15.62,
+   "median_s": 15.27,
+   "p90_s": 20.58,
+   "usd": 0.2349
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 5,
+   "right": 4,
+   "wrong": 0,
+   "unsure": 1,
+   "mean_s": 32.21,
+   "median_s": 14.41,
+   "p90_s": 14.79,
+   "usd": 0.0921
+  },
+  "browser_use": {
+   "n": 5,
+   "right": 5,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 15.3,
+   "median_s": 15.27,
+   "p90_s": 17.2,
+   "usd": 0.0593
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 14,
+   "right": 11,
+   "wrong": 0,
+   "unsure": 3,
+   "mean_s": 13.54,
+   "median_s": 4.46,
+   "p90_s": 15.54,
+   "usd": 0.0781
+  },
+  "browser_use": {
+   "n": 14,
+   "right": 14,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 15.73,
+   "median_s": 15.57,
+   "p90_s": 19.52,
+   "usd": 0.1756
+  }
+ },
+ "bars": {
+  "1_accuracy_at_least_bu": false,
+  "1_strictly_more_accurate": false,
+  "2_first_visit_within_1.25x": false,
+  "3_repeats_3x_faster": false,
+  "4_cheaper_total": true,
+  "4_repeats_3x_cheaper": false
+ },
+ "ratios": {
+  "first_visit_speed": 0.48,
+  "repeat_speed": 1.16,
+  "repeat_cost": 2.25,
+  "total_cost": 1.38
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:y3_tricentis_price_03",
+   "at": 3,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:y3_tricentis_price_04",
+   "at": 3,
+   "why": "answer_missing",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:y4_movie_cart_02",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:y5_commitquality_filter_03",
+   "at": 1,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [
+  {
+   "row": "r0:y1_coffee_cart_01",
+   "grade": "unsure",
+   "class": "first_step",
+   "failure": "gave_up",
+   "at": null,
+   "answer": null,
+   "want": "$19.00"
+  },
+  {
+   "row": "r0:y1_coffee_cart_02",
+   "grade": "unsure",
+   "class": "first_step",
+   "failure": "gave_up",
+   "at": null,
+   "answer": null,
+   "want": "$19.00"
+  },
+  {
+   "row": "r0:y1_coffee_cart_03",
+   "grade": "unsure",
+   "class": "first_step",
+   "failure": "gave_up",
+   "at": null,
+   "answer": null,
+   "want": "$18.00"
+  },
+  {
+   "row": "r0:y1_coffee_cart_04",
+   "grade": "unsure",
+   "class": "first_step",
+   "failure": "gave_up",
+   "at": null,
+   "answer": null,
+   "want": "$8.00"
+  }
+ ],
+ "browser_use_not_right": []
+}

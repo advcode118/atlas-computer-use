@@ -26,6 +26,7 @@ from compass.actions import (
     value_in,
 )
 from compass.act_runner import _param_for
+from compass.browser_use import FallbackOutcome
 from compass.engine import Compass
 
 _EL = re.compile(r'^\[(\d+)\] (\S+) ("(?:[^"\\]|\\.)*")(.*)$')
@@ -290,6 +291,9 @@ def test_blind_action_set_is_pinned():
     v8 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v8.json").read_text(encoding="utf-8"))
     digest8 = hashlib.sha256(json.dumps(v8["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
     assert digest8 == "8f0de6ba30c1fbd443aef83cadfadf04356de436bae7619da441908c4309af70"
+    v9 = json.loads((Path(__file__).resolve().parents[1] / "benchmarks" / "actions_v1" / "tasks_v9.json").read_text(encoding="utf-8"))
+    digest9 = hashlib.sha256(json.dumps(v9["blind"], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    assert digest9 == "4f8198b93b2d1037b57342cc45e0b96ffb1770f95920d9cc89be78a28bdf4b9a"
 
 
 def test_templates_keep_the_host_and_compare_decoded_addresses():
@@ -597,6 +601,28 @@ def test_buttons_made_of_divs_and_covered_checkboxes_work_and_replay(tmp_path, s
         {"steps": [("click", ("button", "Add to cart", "Acme Two"), "")]},
         {"done": True, "answer": "$299.00", "evidence": "Bag subtotal: $299.00", "params": {"brand": "Acme", "phone": "Acme Two"}}],
         "$299.00", t.format(u=shop.url, b="Orbit", p="Orbit Mini"), "$149.00")
+
+
+def test_drawings_with_a_click_handler_are_listed_and_replay(tmp_path, shop):
+    t = "On {u}/cups add a {d} and tell me the total"
+    _twice(tmp_path, shop, "/cups", t.format(u=shop.url, d="Latte"), [
+        {"steps": [("click", ("button", "Latte"), "")]},
+        {"done": True, "answer": "$4.00", "evidence": "Total: $4.00", "params": {"drink": "Latte"}}],
+        "$4.00", t.format(u=shop.url, d="Mocha"), "$5.00")
+
+
+def test_a_visitor_counter_is_not_something_sent(tmp_path, shop):
+    """Giving up after only a page's own statistics were posted still hands over; a real form post never does."""
+    asked = []
+
+    def hand_over(task, url, **kw):
+        asked.append(task)
+        return FallbackOutcome(ok=True, answer="$4.00", visited_urls=[], final_url=url, elapsed_s=0.1, model_calls=1, usd=0.0)
+    eng = _eng(tmp_path, Actor([{"impossible": "nothing to click"}]))
+    r = eng.act(f"On {shop.url}/cups add a Latte and tell me the total", f"{shop.url}/cups", commit_approved=True,
+                fallback_runner=hand_over)
+    assert r.source == "browser_use_fallback" and len(asked) == 1 and r.metadata["trace"]["sent"] == []
+    eng.close()
 
 
 def test_scrolling_loads_more_and_the_route_replays(tmp_path, shop):
