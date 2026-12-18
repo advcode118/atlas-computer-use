@@ -78,10 +78,14 @@ const nameOf = e => { const t = e.tagName.toLowerCase(); let s = labelOf(e);
   if (!norm(s) && t !== 'select') s = e.innerText || e.textContent || '';
   if (!norm(s)) { const img = e.querySelector && e.querySelector('img[alt]'); s = (img && img.alt) || e.getAttribute('title') || ''; }
   return norm(s).slice(0, 80); };
+let LINE_COUNT = null;  // how often each line occurs on the page: a badge on every card ("Free shipping") names nothing
+const lineCount = () => { if (!LINE_COUNT) { LINE_COUNT = new Map();
+  for (const l of (document.body ? document.body.innerText : '').split('\n')) { const k = low(l); if (k) LINE_COUNT.set(k, (LINE_COUNT.get(k) || 0) + 1); } }
+  return LINE_COUNT; };
 const nearOf = (e, name) => { const own = low(name); let p = e.parentElement;
   for (let k = 0; p && k < 6; k++, p = p.parentElement) { const txt = p.innerText || ''; if (txt.length > 700) return '';
     const lines = txt.split('\n').map(norm).filter(x => x && low(x) !== own && x.length > 1);
-    if (lines.length) return lines[0].slice(0, 60); }
+    if (lines.length) { const once = lines.find(x => lineCount().get(low(x)) === 1); return (once || lines[0]).slice(0, 60); } }
   return ''; };
 const candsOf = e => { const out = []; const t = e.tagName.toLowerCase();
   for (const a of ['data-test', 'data-testid', 'data-test-id', 'data-qa', 'id', 'name']) { const v = e.getAttribute(a);
@@ -600,19 +604,40 @@ def observed_change(before_url: str, before_text: str, after_url: str, after_tex
     return {"gone": gone} if gone else {}
 
 
-def check_after(step: dict, url: str, text: str, values: dict[str, str], ids_follow: bool = False) -> bool:
+def check_after(step: dict, url: str, text: str, values: dict[str, str], ids_follow: bool = False,
+                before_text: str | None = None) -> bool:
+    """Did the step do what it did when recorded? With ``before_text``, a line only counts as having appeared if the
+    page did not already show it before the step (a product name in the listing proves nothing about the cart)."""
     after = step.get("after") or {}
     if after.get("url"):
         named_by_task = "{" in str((step.get("target") or {}).get("name") or "")
         return _path_matches(after["url"], url, values, ids_follow=ids_follow or named_by_task)
     appear = [fill_in(x, values) for x in after.get("appear") or []]
     gone = [fill_in(x, values) for x in after.get("gone") or []]
+    old = {_low(x) for x in _lines(before_text)} if before_text is not None else set()
     if appear:
-        return any(_shown(x, text) for x in appear)
+        return any(_shown(x, line) and _low(line) not in old for x in appear for line in _lines(text))
     if gone:
         lines = {_low(x) for x in _lines(text)}
-        return any(_low(x) not in lines for x in gone)
+        return any(_low(x) not in lines and (before_text is None or _low(x) in old) for x in gone)
     return True
+
+
+def acting_params(skill: dict) -> set[str]:
+    """The parameters that change what the route does: typed, chosen, named as a target, or part of an address.
+
+    A parameter that only shows up in what the page says afterwards does not steer anything, so a route with one
+    replays only the task it was learned on (an exact repeat), never one with another value.
+    """
+    used: set[str] = set()
+    rx = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,39})\}")
+    for st in skill.get("steps") or []:
+        t = st.get("target") or {}
+        for field_ in (st.get("value"), t.get("name"), t.get("near"), *(t.get("cands") or []), st.get("before"),
+                       (st.get("after") or {}).get("url")):
+            used.update(rx.findall(str(field_ or "")))
+    used.update(rx.findall(str(skill.get("start_url") or "")))
+    return used
 
 
 def same_step(a: dict, b: dict) -> bool:
@@ -671,7 +696,8 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         if got_v is not None and got_v[0] != ("true" if verb == "check" else "false"):
             return False, "value_mismatch", info
         if got_v is None and step.get("after"):  # redrawn: the recorded change must show instead
-            if not tab.wait_until(lambda u, t: check_after(step, u, t, values, ids_follow), STEP_POST_WAIT_S, quiet_s=2.0):
+            if not tab.wait_until(lambda u, t: check_after(step, u, t, values, ids_follow, before_text), STEP_POST_WAIT_S,
+                                  quiet_s=2.0):
                 info["observed_after"] = observed_change(before_url, before_text, *tab.state())
                 return False, "no_change", info
     elif step.get("after"):
@@ -679,11 +705,11 @@ def run_step(tab: Tab, step: dict, values: dict[str, str], *, check: bool,
         hit: list[int] = []
 
         def landed(u: str, t: str) -> bool:
-            if check_after(step, u, t, values, ids_follow):
+            if check_after(step, u, t, values, ids_follow, before_text):
                 hit.append(-1)
                 return True
             for j, b in enumerate(alts):
-                if check_after(b, u, t, values, ids_follow):
+                if check_after(b, u, t, values, ids_follow, before_text):
                     hit.append(j)
                     return True
             return False
@@ -820,6 +846,6 @@ def is_external(exc: BaseException) -> bool:
 
 
 __all__ = [
-    "ACT_VERBS", "NeedsApproval", "Tab", "Trace", "check_after", "classify_failure", "fill_in", "make_answer_spec",
+    "ACT_VERBS", "NeedsApproval", "Tab", "Trace", "acting_params", "check_after", "classify_failure", "fill_in", "make_answer_spec",
     "read_answer", "render_observation", "route_skill", "run_step", "site_of", "spans_for", "template_regex", "templatize",
 ]

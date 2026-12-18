@@ -58,6 +58,21 @@ document.getElementById('basket').onclick = (e) => { e.preventDefault(); documen
 </script>"""
 
 
+CARDS_JS = """
+<div id="cards"></div><aside id="drawer"><p>Your bag</p><ul id="bag"></ul><p id="sub">SUBTOTAL $ 0.00</p></aside>
+<script>
+const items = [["Cactus Tee", 13.25], ["Skater Hoodie", 25.90], ["Blue Tee", 9.00], ["Grey Cap", 11.50]];
+const bag = [];
+const cards = document.getElementById('cards');
+items.forEach(([n, p]) => { const d = document.createElement('div'); d.className = 'card';
+  d.innerHTML = '<p>Free shipping</p><p>' + n + '</p><p>$' + p.toFixed(2) + '</p><button>Add to cart</button>';
+  d.querySelector('button').onclick = () => { bag.push([n, p]);
+    document.getElementById('bag').innerHTML = bag.map(x => '<li>' + x[0] + ' in bag</li>').join('');
+    document.getElementById('sub').textContent = 'SUBTOTAL $ ' + bag.reduce((a, x) => a + x[1], 0).toFixed(2); };
+  cards.append(d); });
+</script>"""
+
+
 class ShopFixture:
     def __init__(self, variant: int = 0):
         self.variant = variant
@@ -160,6 +175,8 @@ class ShopFixture:
                             '<form method="post" action="/demo-login"><label>User <input name="username"></label>'
                             '<label>Password <input type="password" name="password"></label><button type="submit">Enter</button></form>')
                     return self._send(_page("Demo sign-in", form, user), sid)
+                if u.path == "/cards":
+                    return self._send(_page("Cards", CARDS_JS, user), sid)
                 if u.path == "/samples":
                     return self._send(_page("Samples", BASKET_JS, user), sid)
                 if u.path == "/lists" or u.path.startswith("/lists/"):

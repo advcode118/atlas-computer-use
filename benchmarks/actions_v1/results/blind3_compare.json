@@ -1,0 +1,121 @@
+{
+ "pairs": 16,
+ "excluded": [],
+ "all": {
+  "compass": {
+   "n": 16,
+   "right": 14,
+   "wrong": 2,
+   "unsure": 0,
+   "mean_s": 4.49,
+   "median_s": 3.19,
+   "p90_s": 8.21,
+   "usd": 0.045
+  },
+  "browser_use": {
+   "n": 16,
+   "right": 16,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 15.12,
+   "median_s": 14.88,
+   "p90_s": 18.18,
+   "usd": 0.1901
+  }
+ },
+ "first_visit": {
+  "compass": {
+   "n": 4,
+   "right": 4,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 7.97,
+   "median_s": 8.23,
+   "p90_s": 8.94,
+   "usd": 0.0307
+  },
+  "browser_use": {
+   "n": 4,
+   "right": 4,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 16.26,
+   "median_s": 16.62,
+   "p90_s": 16.72,
+   "usd": 0.0496
+  }
+ },
+ "repeats": {
+  "compass": {
+   "n": 12,
+   "right": 10,
+   "wrong": 2,
+   "unsure": 0,
+   "mean_s": 3.32,
+   "median_s": 2.82,
+   "p90_s": 5.75,
+   "usd": 0.0143
+  },
+  "browser_use": {
+   "n": 12,
+   "right": 12,
+   "wrong": 0,
+   "unsure": 0,
+   "mean_s": 14.74,
+   "median_s": 14.25,
+   "p90_s": 15.65,
+   "usd": 0.1405
+  }
+ },
+ "bars": {
+  "1_accuracy_at_least_bu": false,
+  "1_strictly_more_accurate": false,
+  "2_first_visit_within_1.25x": true,
+  "3_repeats_3x_faster": true,
+  "4_cheaper_total": true,
+  "4_repeats_3x_cheaper": true
+ },
+ "ratios": {
+  "first_visit_speed": 2.04,
+  "repeat_speed": 4.44,
+  "repeat_cost": 9.83,
+  "total_cost": 4.22
+ },
+ "replay_check_failures": [
+  {
+   "row": "r0:w3_boni_web_form_03",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  },
+  {
+   "row": "r0:w3_boni_web_form_04",
+   "at": 2,
+   "why": "no_change",
+   "then": "action_repair",
+   "grade": "correct"
+  }
+ ],
+ "compass_not_right": [
+  {
+   "row": "r0:w2_react_cart_subtotal_03",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "$ 13.25",
+   "want": "25.90"
+  },
+  {
+   "row": "r0:w2_react_cart_subtotal_04",
+   "grade": "wrong",
+   "class": "misunderstanding",
+   "failure": "",
+   "at": null,
+   "answer": "$ 13.25",
+   "want": "9.00"
+  }
+ ],
+ "browser_use_not_right": []
+}

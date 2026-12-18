@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, Callable
 from atlas.compass.pageweb import NeedsApproval, PageError, Web, squash
 from compass.actions import (
     Tab,
+    acting_params,
     Trace,
     _low,
     _path_key,
@@ -263,7 +264,9 @@ class ActionRunner:
                 values = {n: task[a:b] for n, (a, b) in (ptr.get("spans") or {}).items()}
                 if set(values) >= set(skill.get("params") or []):
                     return skill, values, "exact"
-        skills = [s for s in store.action_skills_for_site(site) if s.get("steps")]
+        # a route can take other values only if every value steers a step; else it is good for its own task alone
+        skills = [s for s in store.action_skills_for_site(site) if s.get("steps")
+                  and set(s.get("params") or []) <= acting_params(s)]
         if not skills:
             return None, {}, ""
         low_task = _low(task)

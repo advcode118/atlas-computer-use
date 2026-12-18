@@ -14,6 +14,7 @@ import pytest
 from benchmarks.actions_v1.fixture import ShopFixture
 from compass.actions import (
     _path_matches,
+    acting_params,
     check_after,
     classify_failure,
     make_answer_spec,
@@ -341,3 +342,34 @@ def test_a_password_the_page_shows_is_read_there_on_replay_and_never_stored(tmp_
     eng.close()
     assert b"tulip-88" not in (tmp_path / "c.sqlite").read_bytes()
     assert "tulip-88" not in json.dumps(r1.metadata["trace"]) + json.dumps(r2.metadata["trace"])
+
+
+def test_a_route_that_ignores_a_value_never_replays_for_another_value(tmp_path, shop):
+    # every card starts with the same badge, so "near" must be the product name, and the route must follow it
+    task = "On {u}/cards add the {p} to the cart and tell me the cart subtotal"
+    actor = Actor([{"steps": [("click", ("button", "Add to cart", "Skater Hoodie"), "")], "expect": "SUBTOTAL $ 25.90",
+                    "answer": "$ 25.90", "params": {"product": "Skater Hoodie"}}])
+    eng = _eng(tmp_path, actor)
+    r1 = eng.act(task.format(u=shop.url, p="Skater Hoodie"), f"{shop.url}/cards", fallback=False)
+    assert r1.ok and r1.answer == "$ 25.90"
+    r2 = eng.act(task.format(u=shop.url, p="Blue Tee"), f"{shop.url}/cards", fallback=False)
+    assert r2.ok and r2.answer == "$ 9.00" and r2.model_calls == 0  # the click follows the product name
+    eng.close()
+
+    # a route whose value only shows up in what the page says afterwards is good for its own task only
+    blind = {"steps": [{"verb": "click", "target": {"role": "button", "name": "Add to cart", "near": "Free shipping"},
+                        "value": "", "before": "/cards", "after": {"appear": ["{product} in bag"]}}],
+             "params": ["product"], "start_url": "http://x/cards"}
+    assert acting_params(blind) == set()
+    blind["steps"][0]["target"]["near"] = "{product}"
+    assert acting_params(blind) == {"product"}
+
+
+def test_a_line_that_was_already_there_does_not_prove_a_step():
+    step = {"after": {"appear": ["Blue Tee"]}}
+    listing = "Free shipping\nBlue Tee\n$9.00\nAdd to cart"
+    assert not check_after(step, "http://x/cards", listing + "\nSUBTOTAL $ 13.25", {}, before_text=listing)
+    step2 = {"after": {"appear": ["{product} in bag"]}}
+    assert check_after(step2, "http://x/cards", listing + "\nBlue Tee in bag", {"product": "Blue Tee"}, before_text=listing)
+    counter = {"after": {"appear": ["Items in cart: 1"]}}
+    assert check_after(counter, "http://x/", "Items in cart: 2", {}, before_text="Items in cart: 1")
