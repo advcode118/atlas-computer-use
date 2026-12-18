@@ -473,3 +473,88 @@ def test_a_filter_that_listens_for_keys_sees_a_filled_value(tmp_path, shop):
     # the learned answer sat in the 2nd book, now hidden: its text is never read; the first book still shown is
     assert r2.ok and r2.answer == "Mia Holt"
     eng.close()
+
+
+def _mcp_call(tmp_path):
+    import asyncio
+
+    from atlas.compass.connector import Connector
+    from atlas.compass.memory_store import MemoryStore
+    from compass.mcp_server import build_mcp
+    from compass.store import CompassStore
+
+    class _Port:
+        def sweep(self, ttl_s):
+            return []
+
+        def close_all(self):
+            pass
+
+    store = CompassStore(tmp_path / "c.sqlite")
+    mcp = build_mcp(Connector(MemoryStore(tmp_path / "m.db"), _Port()), store)  # type: ignore[arg-type]
+
+    def call(tool: str, **args):
+        out = asyncio.run(mcp.call_tool(tool, args))
+        body = getattr(out, "structured_content", None) or (out[1] if isinstance(out, tuple) else None)
+        return body if body is not None else json.loads(out.content[0].text)
+    return call, store
+
+
+def _el(page: str, role: str, name: str) -> int:
+    hit = [e for e in _els(page) if e["role"] == role and e["name"].lower() == name.lower()]
+    assert hit, f"no {role} {name!r} in:\n{page}"
+    return hit[0]["i"]
+
+
+def test_an_mcp_client_drives_a_task_with_no_key_and_the_repeat_needs_no_model(tmp_path, shop):
+    call, store = _mcp_call(tmp_path)
+    task = f"Sign in at {shop.url}/login as alice with password orchid-42 and tell me the greeting"
+    s = call("act_start", task=task, start_url=f"{shop.url}/login", allow_sends=True)
+    assert s["status"] == "driving", s
+    page = s["page"]
+    out = call("act_step", session_id=s["session_id"], steps=[
+        {"verb": "fill", "el": _el(page, "textbox", "User name"), "value": "alice"},
+        {"verb": "fill", "el": _el(page, "textbox", "Password"), "value": "orchid-42"},
+        {"verb": "click", "el": _el(page, "button", "Sign in"), "value": ""}])
+    assert out["ok"] and "Welcome back, alice!" in out["page"], out
+    bad = call("act_done", session_id=s["session_id"], answer="Hello", evidence="Hello there")
+    assert not bad["ok"] and "not proven" in bad["error"]  # a line that is not on the page proves nothing
+    done = call("act_done", session_id=s["session_id"], answer="Welcome back, alice!", evidence="Welcome back, alice!",
+                params=[{"name": "username", "value": "alice"}, {"name": "password", "value": "orchid-42"}])
+    assert done["ok"] and done["learned"] and done["source"] == "action_agent", done
+    again = call("act_start", task=task, start_url=f"{shop.url}/login", allow_sends=True)
+    assert again["status"] == "verified" and again["answer"] == "Welcome back, alice!" and again["model_calls"] == 0
+    other = call("act_start", task=task.replace("alice", "bob").replace("orchid-42", "maple-17"),
+                 start_url=f"{shop.url}/login", allow_sends=True)
+    assert other["status"] == "verified" and other["answer"] == "Welcome back, bob!", other
+    store.close()
+    assert b"orchid-42" not in (tmp_path / "c.sqlite").read_bytes()
+
+
+def test_an_mcp_client_maps_a_reworded_task_onto_a_saved_route_and_sends_need_approval(tmp_path, shop):
+    call, store = _mcp_call(tmp_path)
+    task = f"Sign in at {shop.url}/login as alice with password orchid-42 and tell me the greeting"
+    s = call("act_start", task=task, start_url=f"{shop.url}/login")
+    out = call("act_step", session_id=s["session_id"], steps=[
+        {"verb": "fill", "el": _el(s["page"], "textbox", "User name"), "value": "alice"},
+        {"verb": "fill", "el": _el(s["page"], "textbox", "Password"), "value": "orchid-42"},
+        {"verb": "click", "el": _el(s["page"], "button", "Sign in"), "value": ""}])
+    assert out["status"] == "approval_required"  # the form posts: nothing is sent without the user's say-so
+    s = call("act_start", task=task, start_url=f"{shop.url}/login", allow_sends=True)
+    call("act_step", session_id=s["session_id"], steps=[
+        {"verb": "fill", "el": _el(s["page"], "textbox", "User name"), "value": "alice"},
+        {"verb": "fill", "el": _el(s["page"], "textbox", "Password"), "value": "orchid-42"},
+        {"verb": "click", "el": _el(s["page"], "button", "Sign in"), "value": ""}])
+    done = call("act_done", session_id=s["session_id"], answer="Welcome back, alice!", evidence="Welcome back, alice!",
+                params=[{"name": "username", "value": "alice"}, {"name": "password", "value": "orchid-42"}])
+    reworded = f"Using the account bob (password maple-17), log into {shop.url}/login; what does it greet me with?"
+    s2 = call("act_start", task=reworded, start_url=f"{shop.url}/login", allow_sends=True)
+    assert s2["status"] == "driving" and s2["saved_routes"][0]["skill_id"]
+    call("act_close", session_id=s2["session_id"])
+    r = call("act_start", task=reworded, start_url=f"{shop.url}/login", allow_sends=True,
+             skill_id=s2["saved_routes"][0]["skill_id"], values={"username": "bob", "password": "maple-17"})
+    assert r["status"] == "verified" and r["answer"] == "Welcome back, bob!" and r["source"] == "action_routed_replay", r
+    wrong = call("act_start", task=reworded, start_url=f"{shop.url}/login", allow_sends=True,
+                 skill_id=done.get("skill_id") or s2["saved_routes"][0]["skill_id"], values={"username": "carol", "password": "x"})
+    assert wrong["status"] == "error"  # values must be copied from the task
+    store.close()

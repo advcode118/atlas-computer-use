@@ -4,7 +4,8 @@ Model-free by default (zero LLM calls inside the server, no API keys required):
 - Exposes PR #205's 9 browser + SQLite skill connector tools (`session_open`, `page_read`,
   `page_act`, `save_skill`, `find_skill`, `run_skill`, `get_site_map`, `report_failure`,
   `trace_get`).
-- Also exposes `compass_stats`, plus optional `compass_run` and `compass_act` when `--enable-llm` is passed.
+- Also exposes `act_start`, `act_step`, `act_done` and `act_close` (the client's model drives a browser task; Compass
+  records, checks and saves the route), `compass_stats`, plus optional `compass_run` and `compass_act` when `--enable-llm` is passed.
 - Runs over stdio by default (`compass-mcp`), or streamable HTTP with bearer auth and
   rate limiting (`compass-mcp --http --port 8765`).
 """
@@ -33,7 +34,22 @@ Use it for any read-only lookup on a public site.
 3. After you have the answer, call save_skill once so the next lookup on this site is one call.
    Put everything that changes between tasks in {{slots}}. Then call run_skill with the same inputs:
    it must return the answer you found. If it does not, fix the steps and save again with skill_id.
+
+To DO something on a site (log in, search, filter, fill a form, add to a cart) use the act_* tools:
+1. act_start(task, start_url). A saved route replays at once and returns the answer. Otherwise you get a
+   session_id and the page: numbered elements and visible text (and any saved routes for the site).
+2. act_step(session_id, steps) with element numbers from the page you were shown. Batch steps on one page.
+3. act_done(session_id, answer, evidence, params): evidence is one whole line of page text that proves the
+   result; params are the values from the task that a similar task would change. Compass saves the route,
+   so the next such task replays with no model. Steps that send data stop unless allow_sends=true.
 """
+
+ACT_STEPS_HELP = (
+    "Up to 6 steps: {verb, el, value}. el is an element number from the page you were shown (-1 for none). "
+    "Verbs: click, fill (value replaces the text), choose (value = option label), check, uncheck, "
+    "press (value = key, e.g. Enter), goto (value = full address on this site, el -1). "
+    "A step that opens another page must be the last one."
+)
 
 STEPS_HELP = (
     "Ordered steps. First a goto, last a read. Ops: "
@@ -148,6 +164,52 @@ def build_mcp(
     def trace_get(trace_id: Annotated[str, Field(description="Trace ID from a prior run_skill call")]) -> dict[str, Any]:
         """Inspect one recorded execution trace by ID."""
         return _safe(connector.trace_get, trace_id)
+
+    agent: dict[str, Any] = {}
+
+    def _acts():
+        if "a" not in agent:
+            from compass.act_agent import AgentActions
+            from compass.engine import Compass
+
+            agent["a"] = AgentActions(Compass(store=store, model=model))
+        return agent["a"]
+
+    @mcp.tool(structured_output=True)
+    def act_start(
+        task: Annotated[str, Field(description="What to do on the site, with every value it needs (names, search words, credentials)")],
+        start_url: Annotated[str, Field(description="Address to start from")] = "",
+        allow_sends: Annotated[bool, Field(description="True only when the user approved sending data (submitting a "
+                                                       "form, logging in, adding to a cart)")] = False,
+        skill_id: Annotated[str, Field(description="Optional: a saved route from saved_routes that does exactly this task")] = "",
+        values: Annotated[dict[str, str], Field(description="With skill_id: a value for each of its params, copied from the task")] = {},  # noqa: B006
+    ) -> dict[str, Any]:
+        """Start a browser task. A saved route replays at once (no model); else returns a session to drive with act_step."""
+        return _safe(_acts().start, task, start_url, allow_sends=allow_sends, skill_id=skill_id, values=values)
+
+    @mcp.tool(structured_output=True)
+    def act_step(
+        session_id: Annotated[str, Field(description="session_id from act_start")],
+        steps: Annotated[list[dict[str, Any]], Field(description=ACT_STEPS_HELP)],
+    ) -> dict[str, Any]:
+        """Do steps on the open page; Compass records and checks each one and returns the page as it is now."""
+        return _safe(_acts().step, session_id, steps)
+
+    @mcp.tool(structured_output=True)
+    def act_done(
+        session_id: Annotated[str, Field(description="session_id from act_start")],
+        answer: Annotated[str, Field(description="Only the value the task asks for, as the page shows it")],
+        evidence: Annotated[str, Field(description="One whole line copied from the page text that shows the answer")],
+        params: Annotated[list[dict[str, str]], Field(description="[{name, value}] for every value from the task a "
+                                                                  "similar task would change, snake_case names")] = [],  # noqa: B006
+    ) -> dict[str, Any]:
+        """Finish: the evidence must be on the page. Saves the route so the next such task replays with no model."""
+        return _safe(_acts().done, session_id, answer, evidence, params)
+
+    @mcp.tool(structured_output=True)
+    def act_close(session_id: Annotated[str, Field(description="session_id from act_start")]) -> dict[str, Any]:
+        """Give up on a session and close its browser."""
+        return _safe(_acts().close, session_id)
 
     @mcp.tool(structured_output=True)
     def compass_stats() -> dict[str, Any]:

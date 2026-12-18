@@ -110,6 +110,8 @@ ROUTE_SCHEMA: dict[str, Any] = {
     },
 }
 
+NO_TARGET = ("goto", "press")  # verbs that may run with no element (el = -1)
+
 _PARAM_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
 
 
@@ -268,7 +270,8 @@ class ActionRunner:
 
     # ---- finding and replaying a saved route --------------------------------------------------------------------------
 
-    def _find_route(self, task: str, url: str, site: str, key: str, meter, deadline: float, notes: dict):
+    def _find_route(self, task: str, url: str, site: str, key: str, meter, deadline: float, notes: dict, *,
+                    allow_model: bool = True):
         store = self.eng.store
         ptr = store.load_action_pointer(key)
         if ptr:
@@ -297,6 +300,8 @@ class ActionRunner:
                     continue
                 if self._start_ok(s, url, values):
                     return s, values, "template"
+        if not allow_model:  # an MCP client maps a reworded task itself (act_start with a skill_id)
+            return None, {}, ""
         # one small model call to map a reworded task onto a saved route
         listing = [{"skill_id": s["skill_id"], "task": s["summary"], "params": s.get("params") or [],
                     "steps": [_describe(x) for x in s["steps"]][:14]} for s in skills[:8]]
@@ -451,32 +456,9 @@ class ActionRunner:
                     return self._finish(tab, task, data, recorded, prefix, values)
                 feedback = f"NOT DONE YET: {why}. Look at PAGE TEXT again; only claim done with a line copied from it."
                 continue
-            els = {e["i"]: e for e in obs.get("els") or []}
-            start_url = obs.get("url") or ""
-            batch_ok = bool(data.get("steps"))
-            for st in (data.get("steps") or [])[:6]:
-                verb, idx, value = st.get("verb"), st.get("el"), str(st.get("value") or "")
-                el = els.get(idx) if isinstance(idx, int) else None
-                if verb not in ("goto", "press") and el is None:
-                    history.append(f"- {verb} [{idx}]: no such element; nothing done")
-                    batch_ok = False
-                    break
-                if verb == "goto" and not value:
-                    batch_ok = False
-                    break
-                row = self._do(tab, verb, el, idx, value, trace)
-                history.append(f"- {_describe(row)} -> " + ("ok" if row.get("ok") else f"FAILED: {row.get('error', '')}")
-                               + (f"; now at {row['url_after']}" if row.get("url_after") and row.get("url_after") != row.get("url_before") else ""))
-                if row.get("approval"):
-                    trace.failure, trace.outcome = "approval", "approval_required"
-                    trace.sent = list(tab.sent)
-                    return {"ok": False, "why": row.get("error", "approval required"), "approval": True}
-                if not row.get("ok"):
-                    batch_ok = False
-                    break
-                recorded.append(row)
-                if row.get("url_after") != start_url:
-                    break
+            batch_ok, stop = self._run_batch(tab, obs, data.get("steps") or [], trace, recorded, history)
+            if stop:
+                return stop
             if data.get("expect") and batch_ok:
                 ok, why = self._proven(tab, {"evidence": data["expect"], "answer": data.get("answer", ""),
                                              "params": data.get("params") or []})
@@ -487,6 +469,39 @@ class ActionRunner:
         trace.failure = trace.failure or "gave_up"
         trace.sent = list(tab.sent)
         return {"ok": False, "why": trace.failure}
+
+    def _run_batch(self, tab: Tab, obs: dict, steps: list[dict], trace: Trace, recorded: list[dict],
+                   history: list[str]) -> tuple[bool, dict | None]:
+        """Do up to 6 steps on the page as ``obs`` showed it, recording each; stop at the first failure or new page.
+
+        Returns (all done, a result to stop with: approval needed)."""
+        els = {e["i"]: e for e in obs.get("els") or []}
+        start_url = obs.get("url") or ""
+        batch_ok = bool(steps)
+        for st in steps[:6]:
+            verb, idx, value = st.get("verb"), st.get("el"), str(st.get("value") or "")
+            el = els.get(idx) if isinstance(idx, int) else None
+            if verb not in NO_TARGET and el is None:
+                history.append(f"- {verb} [{idx}]: no such element; nothing done")
+                batch_ok = False
+                break
+            if verb == "goto" and not value:
+                batch_ok = False
+                break
+            row = self._do(tab, verb, el, idx, value, trace)
+            history.append(f"- {_describe(row)} -> " + ("ok" if row.get("ok") else f"FAILED: {row.get('error', '')}")
+                           + (f"; now at {row['url_after']}" if row.get("url_after") and row.get("url_after") != row.get("url_before") else ""))
+            if row.get("approval"):
+                trace.failure, trace.outcome = "approval", "approval_required"
+                trace.sent = list(tab.sent)
+                return False, {"ok": False, "why": row.get("error", "approval required"), "approval": True}
+            if not row.get("ok"):
+                batch_ok = False
+                break
+            recorded.append(row)
+            if row.get("url_after") != start_url:
+                break
+        return batch_ok, None
 
     def _do(self, tab: Tab, verb: str, el: dict | None, idx: Any, value: str, trace: Trace) -> dict[str, Any]:
         spec = None

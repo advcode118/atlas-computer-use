@@ -90,7 +90,7 @@ Install Compass for me by following https://compass-browser.vercel.app/install.m
 
 Compass uses its own Chromium, or Chrome or Edge if you have them. If you have none of these, run `uvx playwright install chromium`.
 
-**Anything else, over HTTP:** add `--http --port 8765 --token choose-a-secret` to the `uvx` command in step 2 (in place of `--help`), then connect to `http://127.0.0.1:8765/mcp` with the header `Authorization: Bearer choose-a-secret`. Add `--enable-llm` to also expose `compass_run`, which needs `OPENAI_API_KEY`.
+**Anything else, over HTTP:** add `--http --port 8765 --token choose-a-secret` to the `uvx` command in step 2 (in place of `--help`), then connect to `http://127.0.0.1:8765/mcp` with the header `Authorization: Bearer choose-a-secret`. Add `--enable-llm` to also expose `compass_run` and `compass_act`, which need `OPENAI_API_KEY`.
 
 ## Use it from Python
 
@@ -163,7 +163,7 @@ print(r.metadata["trace"])  # every step: what it targeted, what the check saw, 
 - **Nothing is sent without your say-so.** A step that would send a form (a POST, a checkout, a booking) stops with `approval_required` unless you pass `commit_approved=True`. Once something has been sent, Compass never starts again elsewhere, so nothing is sent twice.
 - **Passwords are never stored.** A saved route keeps where a password goes, not the password: it must come from the task each time, or be read again from the page when the page itself shows it (demo accounts). Traces show `(secret)`, also where a site puts the password in an address.
 - **Every run leaves a trace** that places a failure: the first step, the middle, the last few steps after most of the work was done, a misreading of the task, or the site (down, or asking for a human check). Pass `trace_dir=` or set `COMPASS_TRACE_DIR` to keep them.
-- **From an MCP client** the tool is `compass_act`, available when the server runs with `--enable-llm` (it needs an OpenAI key).
+- **From an MCP client, with no API key:** your agent drives with `act_start`, `act_step` and `act_done`. Compass records and checks every step, and the next such task replays from `act_start` with no model at all. With `--enable-llm` there is also `compass_act`, where Compass's own model drives (it needs an OpenAI key).
 
 **Results.** Six pre-registered blind sets of action tasks on 20 sites neither arm had seen (logins with right and wrong passwords, carts, filters, searches, forms, a calculator), 128 paired runs against Browser Use 1.0.12 with the same model:
 
