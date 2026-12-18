@@ -20,7 +20,7 @@ from compass.engine import Compass, CompassResult, start
 from compass.store import CompassStore, default_db_path
 from compass.verify import PageEvidence
 
-__version__ = "1.1.1"
+__version__ = "1.1.0"
 
 __all__ = [
     "Agent",
