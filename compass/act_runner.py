@@ -117,6 +117,9 @@ ROUTE_SCHEMA: dict[str, Any] = {
 _PARAM_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
 
 
+STUCK_TURNS = 3  # this many turns in a row with nothing new on the page
+
+
 def _params_from(reply: dict[str, Any], task: str) -> dict[str, str]:
     out: dict[str, str] = {}
     for p in reply.get("params") or []:
@@ -428,6 +431,9 @@ class ActionRunner:
         recorded: list[dict] = []
         history: list[str] = []
         feedback = ""
+        seen: set[int] = set()  # what the page has shown so far in this run
+        idle = 0  # turns in a row that showed nothing new and entered nothing
+        before = 0  # steps recorded before the last turn
         for turn in range(self.max_turns):
             if deadline - time.monotonic() < 8:
                 trace.failure = "timeout"
@@ -441,6 +447,14 @@ class ActionRunner:
                 trace.failure = "external"
                 trace.outcome = "human_check"
                 return {"ok": False, "why": "the site shows a human check"}
+            look = hash((obs.get("url"), obs.get("text")))
+            entered = any(r["verb"] in ("fill", "choose", "check", "uncheck", "upload") for r in recorded[before:])
+            idle = 0 if entered or look not in seen else idle + 1
+            seen.add(look)
+            before = len(recorded)
+            if idle >= STUCK_TURNS:  # it cannot find the way: hand over now, not after every turn is used up
+                trace.failure = "stuck"
+                break
             msg = [f"TASK: {task}", f"START: {url}"]
             if hint:
                 msg.append(hint)

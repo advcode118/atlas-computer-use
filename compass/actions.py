@@ -58,7 +58,7 @@ const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.hei
 // carries its own click handler (React sets onclick, Vue keeps it in _vei).
 const handled = e => !!(e.onclick || (e._vei && e._vei.onClick)) && (e.innerText || '').length <= 300;
 const listed = () => { const found = new Set(document.querySelectorAll(INTERACTIVE)); const hand = e => getComputedStyle(e).cursor === 'pointer';
-  const plain = document.querySelectorAll('div,span,li,td,p,b,strong,em,h1,h2,h3,h4,h5,figure,section,article');
+  const plain = document.querySelectorAll('a:not([href]),div,span,li,td,p,b,strong,em,h1,h2,h3,h4,h5,figure,section,article');
   if (plain.length > 6000) return [...found];
   const extra = new Set();
   for (const e of plain) { if (found.has(e) || !(handled(e) || (hand(e) && !(e.parentElement && hand(e.parentElement))))) continue;

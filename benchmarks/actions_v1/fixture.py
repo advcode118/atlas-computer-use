@@ -17,6 +17,11 @@ PRODUCTS = [
     ("p4", "Head Torch", 27.25), ("p5", "Rain Jacket", 89.90), ("p6", "Camp Mug", 9.75),
 ]
 EXTRA_PAGES = {
+    # links with no address, made into buttons by a script (jQuery shops)
+    "/sweets": ("Sweets", "<style>a.add{cursor:pointer}</style><div><h4>Nerds</h4><a class=add data-p=0.60>Add to basket</a></div>"
+                          "<div><h4>Bon Bons</h4><a class=add data-p=1.00>Add to basket</a></div><p id=t>Basket is empty</p><script>"
+                          "document.querySelectorAll('a.add').forEach(function(a){a.addEventListener('click',function(){document."
+                          "getElementById('t').textContent='Basket total: $'+a.dataset.p})})</script>"),
     # drawings with a click handler and no hand cursor, as in a Vue shop, on a page that reports to a visitor counter
     "/cups": ("Cups", "<ul id=m></ul><p id=t>Total: $0.00</p><script>[['Latte','$4.00'],['Mocha','$5.00']].forEach(function(c){"
                       "var li=document.createElement('li');li.innerHTML='<h4>'+c[0]+' '+c[1]+'</h4><div class=w><div aria-label='+c[0]+"

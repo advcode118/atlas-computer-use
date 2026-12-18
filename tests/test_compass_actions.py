@@ -611,6 +611,38 @@ def test_drawings_with_a_click_handler_are_listed_and_replay(tmp_path, shop):
         "$4.00", t.format(u=shop.url, d="Mocha"), "$5.00")
 
 
+def test_links_with_no_address_are_listed_and_replay(tmp_path, shop):
+    t = "On {u}/sweets add {s} to the basket and tell me the total"
+    _twice(tmp_path, shop, "/sweets", t.format(u=shop.url, s="Nerds"), [
+        {"steps": [("click", ("link", "Add to basket", "Nerds"), "")]},
+        {"done": True, "answer": "$0.60", "evidence": "Basket total: $0.60", "params": {"sweet": "Nerds"}}],
+        "$0.60", t.format(u=shop.url, s="Bon Bons"), "$1.00")
+
+
+def test_a_run_that_gets_nowhere_hands_over_early(tmp_path, shop):
+    asked = []
+
+    def hand_over(task, url, **kw):
+        asked.append(task)
+        return FallbackOutcome(ok=True, answer="$0.60", visited_urls=[], final_url=url, elapsed_s=0.1, model_calls=1, usd=0.0)
+    actor = Actor([{"steps": [("press", None, "Tab")]} for _ in range(12)])
+    eng = _eng(tmp_path, actor)
+    r = eng.act(f"On {shop.url}/sweets add Nerds to the basket and tell me the total", f"{shop.url}/sweets",
+                fallback_runner=hand_over)
+    assert r.source == "browser_use_fallback" and len(asked) == 1
+    assert actor.calls == 3 and r.metadata["trace"]["failure"] == "stuck"
+    eng.close()
+
+
+def test_filling_a_long_form_turn_by_turn_is_not_getting_nowhere(tmp_path, shop):
+    fills = [{"steps": [("fill", ("textbox", "Filter books"), v)]} for v in ("a", "b", "c", "d", "e")]
+    actor = Actor([*fills, {"impossible": "enough"}])
+    eng = _eng(tmp_path, actor)
+    r = eng.act(f"On {shop.url}/keyfilter try some letters", f"{shop.url}/keyfilter", fallback=False)
+    assert actor.calls == 6 and r.metadata["trace"]["failure"] == "gave_up"
+    eng.close()
+
+
 def test_a_visitor_counter_is_not_something_sent(tmp_path, shop):
     """Giving up after only a page's own statistics were posted still hands over; a real form post never does."""
     asked = []
