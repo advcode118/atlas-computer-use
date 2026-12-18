@@ -1,0 +1,101 @@
+{
+ "version": "actions_v5 (18 December 2026)",
+ "blind": [
+  {
+   "id": "w1_evil_calc_01",
+   "family": "w1_evil_calc",
+   "start_url": "https://testpages.eviltester.com/apps/server-side-calculator/",
+   "task": "On https://testpages.eviltester.com/apps/server-side-calculator/ enter 12 as the first number, choose plus, enter 30 as the second number, press Calculate and tell me the answer",
+   "expected": "42",
+   "role": "learn"
+  },
+  {
+   "id": "w1_evil_calc_02",
+   "family": "w1_evil_calc",
+   "start_url": "https://testpages.eviltester.com/apps/server-side-calculator/",
+   "task": "On https://testpages.eviltester.com/apps/server-side-calculator/ enter 12 as the first number, choose plus, enter 30 as the second number, press Calculate and tell me the answer",
+   "expected": "42",
+   "role": "exact"
+  },
+  {
+   "id": "w1_evil_calc_03",
+   "family": "w1_evil_calc",
+   "start_url": "https://testpages.eviltester.com/apps/server-side-calculator/",
+   "task": "On https://testpages.eviltester.com/apps/server-side-calculator/ enter 7 as the first number, choose times, enter 8 as the second number, press Calculate and tell me the answer",
+   "expected": "56",
+   "role": "sibling"
+  },
+  {
+   "id": "w1_evil_calc_04",
+   "family": "w1_evil_calc",
+   "start_url": "https://testpages.eviltester.com/apps/server-side-calculator/",
+   "task": "On https://testpages.eviltester.com/apps/server-side-calculator/ enter 100 as the first number, choose minus, enter 37 as the second number, press Calculate and tell me the answer",
+   "expected": "63",
+   "role": "sibling"
+  },
+  {
+   "id": "w2_shopify_price_01",
+   "family": "w2_shopify_price",
+   "start_url": "https://sauce-demo.myshopify.com/",
+   "task": "On https://sauce-demo.myshopify.com/ search for Grey jacket, open the Grey jacket product page and tell me its price",
+   "expected": "55.00",
+   "role": "learn"
+  },
+  {
+   "id": "w2_shopify_price_02",
+   "family": "w2_shopify_price",
+   "start_url": "https://sauce-demo.myshopify.com/",
+   "task": "On https://sauce-demo.myshopify.com/ search for Grey jacket, open the Grey jacket product page and tell me its price",
+   "expected": "55.00",
+   "role": "exact"
+  },
+  {
+   "id": "w2_shopify_price_03",
+   "family": "w2_shopify_price",
+   "start_url": "https://sauce-demo.myshopify.com/",
+   "task": "On https://sauce-demo.myshopify.com/ search for Noir jacket, open the Noir jacket product page and tell me its price",
+   "expected": "60.00",
+   "role": "sibling"
+  },
+  {
+   "id": "w2_shopify_price_04",
+   "family": "w2_shopify_price",
+   "start_url": "https://sauce-demo.myshopify.com/",
+   "task": "On https://sauce-demo.myshopify.com/ search for Striped top, open the Striped top product page and tell me its price",
+   "expected": "50.00",
+   "role": "sibling"
+  },
+  {
+   "id": "w3_toolshop_price_01",
+   "family": "w3_toolshop_price",
+   "start_url": "https://practicesoftwaretesting.com/",
+   "task": "On https://practicesoftwaretesting.com/ search for pliers, open the Slip Joint Pliers product page and tell me its price",
+   "expected": "9.17",
+   "role": "learn"
+  },
+  {
+   "id": "w3_toolshop_price_02",
+   "family": "w3_toolshop_price",
+   "start_url": "https://practicesoftwaretesting.com/",
+   "task": "On https://practicesoftwaretesting.com/ search for pliers, open the Slip Joint Pliers product page and tell me its price",
+   "expected": "9.17",
+   "role": "exact"
+  },
+  {
+   "id": "w3_toolshop_price_03",
+   "family": "w3_toolshop_price",
+   "start_url": "https://practicesoftwaretesting.com/",
+   "task": "On https://practicesoftwaretesting.com/ search for pliers, open the Long Nose Pliers product page and tell me its price",
+   "expected": "14.24",
+   "role": "sibling"
+  },
+  {
+   "id": "w3_toolshop_price_04",
+   "family": "w3_toolshop_price",
+   "start_url": "https://practicesoftwaretesting.com/",
+   "task": "On https://practicesoftwaretesting.com/ search for hammer, open the Claw Hammer product page and tell me its price",
+   "expected": "11.48",
+   "role": "sibling"
+  }
+ ]
+}
